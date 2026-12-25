@@ -8,13 +8,13 @@ import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { existing } from "./evaluations.js";
-import { studioRunFeedback } from "./feedback-store.js";
+import { runFeedbackStore } from "./feedback-store.js";
 
 /** A run the feedback can hang on: one with an index row (the stored feedback references it). */
 async function target(context: StudioRouteContext) {
   const found = await existing(context);
   if (found.indexed === undefined) throw new StudioProtocolError("not_found", `run ${found.runId} was not found`, 404);
-  return { ...found, feedback: studioRunFeedback(found.store) };
+  return { ...found, feedback: runFeedbackStore(found.store) };
 }
 /**
  * The caller's actor, or undefined under omega serve when the request identifies nobody: no usable x-omega-actor
@@ -48,12 +48,9 @@ function decodeCursor(cursor: string): { createdAt: string; position: number } {
   } catch { /* falls through to the refusal */ }
   throw invalidFeedback("$.cursor", "is not a cursor this server gave");
 }
-/** Refuses with 409 feedback_limit when the run already holds as many items as one run may. */
-export function assertFeedbackRoom(feedback: ReturnType<typeof studioRunFeedback>, runId: string): void {
-  if (feedback.count(runId) >= STUDIO_RUN_FEEDBACK_LIMITS.items) {
-    throw new StudioProtocolError("feedback_limit", `A run holds at most ${STUDIO_RUN_FEEDBACK_LIMITS.items} feedback items; delete one first.`, 409);
-  }
-}
+/** The refusal when a run holds as many items as one run may. */
+export const feedbackFull = () =>
+  new StudioProtocolError("feedback_limit", `A run holds at most ${STUDIO_RUN_FEEDBACK_LIMITS.items} feedback items; delete one first.`, 409);
 /** A stored item for a validated request, as the add route builds it. */
 export function newFeedback(request: StudioRunFeedbackRequest, runId: string, source: "api" | "studio", actor: string): StudioRunFeedback {
   return {
@@ -65,9 +62,10 @@ async function add(context: StudioRouteContext): Promise<void> {
   const request = parseStudioRunFeedbackRequest(parseJsonBody(await readBody(context.req, context.state.maxBodyBytes)));
   const actor = writer(context);
   const { runId, feedback } = await target(context);
-  assertFeedbackRoom(feedback, runId);
   const item = newFeedback(request, runId, sourceOf(context), actor);
-  feedback.save(item);
+  const outcome = await feedback.save(item, STUDIO_RUN_FEEDBACK_LIMITS.items);
+  if (outcome === "full") throw feedbackFull();
+  if (outcome === "gone") throw new StudioProtocolError("not_found", `run ${runId} was not found`, 404);
   context.reply.json(201, { protocol: STUDIO_RUN_FEEDBACK_PROTOCOL, feedback: { ...item, mine: true } });
 }
 async function list(context: StudioRouteContext): Promise<void> {
@@ -75,7 +73,7 @@ async function list(context: StudioRouteContext): Promise<void> {
   const query = parseStudioRunFeedbackQuery(context.url.searchParams);
   const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
   const { runId, feedback } = await target(context);
-  const page = feedback.page(runId, { ...(query.key === undefined ? {} : { key: query.key }), limit: query.limit, ...(after === undefined ? {} : { after }) });
+  const page = await feedback.page(runId, { ...(query.key === undefined ? {} : { key: query.key }), limit: query.limit, ...(after === undefined ? {} : { after }) });
   context.reply.json(200, {
     protocol: STUDIO_RUN_FEEDBACK_PROTOCOL, feedback: page.items.map((item) => ({ ...item, mine: actor !== undefined && item.actor === actor })),
     nextCursor: page.more && page.last !== undefined ? encodeCursor(page.last) : null
@@ -85,10 +83,10 @@ async function remove(context: StudioRouteContext): Promise<void> {
   const actor = writer(context);
   const { runId, feedback } = await target(context);
   const id = decodePathSegment(context.params.feedbackId ?? "", "feedback id");
-  const item = feedback.get(runId, id);
+  const item = await feedback.get(runId, id);
   if (item === undefined) throw new StudioProtocolError("not_found", `feedback ${id} was not found on run ${runId}`, 404);
   if (item.actor !== actor) throw new StudioProtocolError("feedback_not_owned", "Only the person who left this feedback can delete it.", 403);
-  feedback.remove(runId, id);
+  await feedback.remove(runId, id);
   context.reply.json(200, { protocol: STUDIO_RUN_FEEDBACK_PROTOCOL, id, runId, deleted: true });
 }
 // The server applies withStudioWriteReceipts to the two writes with the rest of its route table.

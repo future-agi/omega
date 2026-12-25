@@ -10,7 +10,7 @@ import {
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
 import { attachPasteInput, insertPaste } from "./pasted-input.js";
-import type { ChatCommandIo } from "./types.js";
+import type { ChatCommandIo } from "./types.js"; import { answerInWords, soundsLikeYes } from "./answer-words.js";
 
 /**
  * Line mode's trust card: the question the full-screen chat's launch card asks, for `omega chat --no-tui` at a terminal.
@@ -40,8 +40,8 @@ export interface LineModeTrustCardInput {
 /** The answer line's prompt. */
 export const LINE_MODE_TRUST_QUESTION = "Trust this folder? [trust]  [d] don't trust  [p] preview  [Enter] decide later: ";
 
-/** Printed once when a lone `t` is entered instead of the full word `trust`. */
-export const LINE_MODE_TRUST_SHORT_T_NOTE = "Type trust to trust this folder; t is not enough.";
+/** Printed once for `t`, `y` or `yes`: only the full word trusts a folder, because a yes may have been typed for something else. */
+export const lineModeTrustShortNote = (letter: string): string => `Type trust to trust this folder; ${letter} is not enough.`;
 
 /** Printed when the card is left unanswered. */
 export const LINE_MODE_TRUST_LATER_NOTE =
@@ -63,17 +63,17 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
   ].join("\n"), terminalColumns()));
   let reaskedShortTrust = false;
   for (;;) {
-    const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim().toLowerCase();
+    const answer = (await input.readAnswer(LINE_MODE_TRUST_QUESTION))?.trim().toLowerCase(); const no = answerInWords(answer ?? "") === "no";
     if (answer === "p" || answer === "preview") {
       input.write(wrapOutside(["Would load if trusted (names only; nothing runs):", ...directoryTrustPreview(input.workspaceRoot, input.env).map((line) => `  ${line}`), ""].join("\n"), terminalColumns()));
       continue;
     }
-    if (answer === "t" && !reaskedShortTrust) {
+    if (answer !== undefined && (answer === "t" || answerInWords(answer) === "yes" || soundsLikeYes(answer)) && !reaskedShortTrust) {
       reaskedShortTrust = true;
-      input.write(`${LINE_MODE_TRUST_SHORT_T_NOTE}\n`);
+      input.write(`${lineModeTrustShortNote(answer)}\n`);
       continue;
     }
-    const decision: DirectoryTrustDecision | undefined = answer === "trust" ? "trusted" : answer === "d" || answer === "don't trust" || answer === "dont trust" ? "reduced" : undefined;
+    const decision: DirectoryTrustDecision | undefined = answer === "trust" ? "trusted" : answer === "d" || no || answer === "don't trust" || answer === "dont trust" ? "reduced" : undefined;
     if (decision === undefined) {
       if (input.atStart !== true) input.write(`${LINE_MODE_TRUST_LATER_NOTE}\n`);
       return undefined;

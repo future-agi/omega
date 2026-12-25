@@ -6,7 +6,7 @@ import { cleanup, render } from "ink-testing-library";
 import { InMemoryMemoryStore, type ToolCall } from "@omega/core";
 import { ChatApp } from "./tui/App.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
-import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { ChatTuiController, TuiStatus } from "./tui/types.js";
 import { assertMeasurement, begin, cp, emitMeasurements, measure, payload, probes, producerInput, scripted,
@@ -69,7 +69,7 @@ for (const producer of ["SHELL", "TERMEXEC", "EDITPATH", "DELETEPATH", "WRITEADD
         view.rerender(app(40));
         await new Promise((resolve) => setTimeout(resolve, 40));
         vi.advanceTimersByTime(2_000);
-        view.stdin.write("v");
+        view.stdin.write("v"); await keyAlone();
         await new Promise((resolve) => setTimeout(resolve, 40));
         expect((view.lastFrame() ?? "").includes("the whole request") || (view.lastFrame() ?? "").includes("the whole change")
           || (view.lastFrame() ?? "").includes("the change as previewed"), `${id}: real full view opened`).toBe(true);

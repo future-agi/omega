@@ -134,7 +134,8 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
       workspaceRoot,
       sessionId,
       ...(freshRunNonce === undefined ? {} : { freshSessionId: gatewayFreshSessionId(sessionId, freshRunNonce) }),
-      onFailedTurn: (text) => { writeOut(io, `  ✗ turn failed: ${text.replace(/\n/g, "\n    ")}\n`); }
+      onFailedTurn: (text) => { writeOut(io, `  ✗ turn failed: ${text.replace(/\n/g, "\n    ")}\n`); },
+      onOtherProvider: (text) => { writeOut(io, `  ${text.replace(/\n/g, "\n    ")}\n`); }
     }),
     // With more than one user, no slash command runs: they read and change state beyond one conversation.
     ...(operator === undefined ? { slashCommandReply: GATEWAY_SLASH_REFUSAL } : {})

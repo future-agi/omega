@@ -256,11 +256,13 @@ export class ShellPathTracker {
    * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
    * it from its folder anyway. `inside`: which of the paths beside a quote inside it count. `starts`: the file the command starts
    * ({@link startedFile}). `signsIn`: the key it signs in with ({@link keyFiles}): outside the workspace that is no reading of it.
+   * `passedOver`: a word that counts as if it were not there (`wordsPassedOver`), once its value is known.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean; readonly inside?: QuotedPaths; readonly starts?: boolean; readonly signsIn?: boolean } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean; readonly inside?: QuotedPaths; readonly starts?: boolean; readonly signsIn?: boolean; readonly passedOver?: boolean } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
+    if (options.passedOver === true) return;
     if (field.literal !== undefined) {
       const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${options.starts === true}:${options.signsIn === true}:${options.inside}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
@@ -286,7 +288,7 @@ export class ShellPathTracker {
           if (named.includes(candidate) && !path.basename(candidate).startsWith(".") && (await this.realPath(absolute)) === undefined) continue; // a pattern finds only what is there
           if ((options.inText === true || candidate === secret) && (this.policy.protectedPaths?.includes(matched) ?? true)) continue;
           if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
-            if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text", matched);
+            if (options.mention === "asks" || options.mention === "names") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text", matched);
             if (options.mention === "loads") this.report("unresolvable_path_shape", "a program is given this protected file: it can read the file and may show its values", matched);
             if (options.mention === "writes") this.report("unresolvable_path_shape", `the command creates or changes this protected file${options.reopens === true ? ", and may read it back and show it" : ""}`, matched);
             continue;
@@ -380,10 +382,10 @@ export class ShellPathTracker {
   }
 
   /** What the programs of the line may open on Windows, each with words of its own reading (`windows-programs.ts`). */
-  async readWindowsPrograms(programs: readonly (readonly (string | undefined)[])[], isDirect: boolean): Promise<void> {
+  async readWindowsPrograms(programs: readonly (readonly (string | undefined)[])[], isDirect: boolean, isHandedOn: boolean): Promise<void> {
     const { protectedPathOf, protectedTargets = [], protectedNames = [], env = {} } = this.policy;
     if (!this.onWindows || protectedPathOf === undefined || this.hit !== undefined || programs.length === 0) return;
-    const { matched, questions } = await readWindowsPrograms(programs, isDirect, this.cwds, { env, temp: this.temp, targets: protectedTargets, names: protectedNames.filter((name) => !/[\\/]/.test(name)), protectedPathOf, realPath: this.realPath });
+    const { matched, questions } = await readWindowsPrograms(programs, isDirect, this.cwds, { env, temp: this.temp, targets: protectedTargets, names: protectedNames.filter((name) => !/[\\/]/.test(name)), protectedPathOf, realPath: this.realPath }, isHandedOn);
     if (matched !== undefined) {
       if ((await this.policy.mayRead?.(path.resolve(this.policy.root ?? "", matched))) === true) this.report("unresolvable_path_shape", MAY_CHANGE, matched);
       else this.hit = { matched };
@@ -583,8 +585,8 @@ export class ShellPathTracker {
 type QuotedPaths = "all" | "paths" | "none";
 
 const FIND_NAME_TESTS = new Set(["-path", "-ipath", "-name", "-iname", "-wholename", "-iwholename", "-regex", "-iregex"]);
-const EXCLUDE_ATTACHED = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)=/;
-const EXCLUDE_OPTION = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)$/;
+const EXCLUDE_ATTACHED = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern|ignore-glob|extend-exclude|(?:testPath|coveragePath|modulePath|watchPath)IgnorePatterns)=/;
+const EXCLUDE_OPTION = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern|ignore-glob|extend-exclude|(?:testPath|coveragePath|modulePath|watchPath)IgnorePatterns)$/;
 
 const isNot = (word: string | undefined): boolean => word === "!" || word === "-not";
 const isOr = (word: string | undefined): boolean => word === "-o" || word === "-or";
@@ -616,8 +618,10 @@ function findLeavesOut(words: readonly (string | undefined)[], at: number): bool
   if (isNot(words[at - 1])) {
     return !isNot(words[at - 2]) && !otherBranch(words.slice(at + 2), "(", ")", true) && !otherBranch(before.slice(0, -1).reverse(), ")", "(", !words.slice(at + 2).some((word) => FIND_ACTS.test(word ?? "")));
   }
-  const branch = [...before].reverse().find((word) => word !== "(");
-  const startsBranch = isOr(branch) || before.every((word) => word !== undefined && (!word.startsWith("-") || /^-(?:[HLP]|maxdepth|xdev|mount)$/.test(word)));
+  // What is no folder goes on to the next branch, as it would without this one.
+  const ahead = before.filter((word, index) => !(word === "-type" && before[index + 1] === "d") && !(word === "d" && before[index - 1] === "-type"));
+  const branch = [...ahead].reverse().find((word) => word !== "(");
+  const startsBranch = isOr(branch) || ahead.every((word) => word !== undefined && (!word.startsWith("-") || /^-(?:[HLP]|maxdepth|xdev|mount)$/.test(word)));
   if (!startsBranch || words.some((word) => word === "-depth" || word === "-d" || word === "-delete")) return false; // -prune does nothing with -depth
   const past = (index: number): number => (words[index] === ")" ? past(index + 1) : index);
   let next = at + 2;

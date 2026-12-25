@@ -1,12 +1,13 @@
-import type { StudioAnnotationQueue, StudioAnnotationQueueCounts, StudioAnnotationQueueItem, StudioAnnotationQueueSkipReason } from "@omega/studio-protocol";
-import { STUDIO_ANNOTATION_QUEUE_PROTOCOL } from "@omega/studio-protocol";
+import type { StudioAnnotationQueue, StudioAnnotationQueueCounts, StudioAnnotationQueueItem, StudioAnnotationQueueSkipReason, StudioRunFeedback } from "@omega/studio-protocol";
+import { STUDIO_ANNOTATION_QUEUE_PROTOCOL, StudioProtocolError } from "@omega/studio-protocol";
+import { studioRunFeedback } from "../runs/feedback-store.js";
 import { sqliteWrite, type SqliteConnection } from "../store/sqlite.js";
 import type { StudioDevStore } from "../store/dev-store.js";
 import { stampCovers } from "../presets/store.js";
 
 /** The authorization scope a caller's queue reads carry (omega serve): undefined, or the front's empty scope, is unrestricted. */
 export type AnnotationQueueScope = Readonly<Record<string, string>> | undefined;
-const scopedTo = (scope: AnnotationQueueScope): boolean => scope !== undefined && Object.keys(scope).length > 0;
+export const scopedTo = (scope: AnnotationQueueScope): boolean => scope !== undefined && Object.keys(scope).length > 0;
 
 /**
  * Additive part of the store schema (setupStudioSchema calls this): the nullable stamp_json of an annotation queue, the authorization
@@ -26,6 +27,76 @@ export interface AnnotationQueuePage<T> { readonly items: T[]; readonly last: An
 /** A queue item with the claim columns the protocol does not show. */
 export interface StoredAnnotationQueueItem extends StudioAnnotationQueueItem { readonly claimedBy: string | null; readonly claimedUntil: string | null }
 
+/** Whether a run is inside the caller's scope; with a run store URL the answer is read from the database. */
+export type AnnotationQueueVisible = (runId: string) => boolean | Promise<boolean>;
+export interface AnnotationQueuePageOptions { readonly limit: number; readonly after?: AnnotationQueuePosition; readonly scope?: AnnotationQueueScope }
+export interface AnnotationQueueItemPageOptions { readonly status?: "pending" | "done"; readonly limit: number; readonly after?: AnnotationQueuePosition }
+export interface AnnotationQueueClaimOptions { readonly skip?: readonly string[]; readonly item?: string }
+export interface AnnotationQueueAdded { readonly added: number; readonly skipped: Array<{ runId: string; reason: StudioAnnotationQueueSkipReason }> }
+/** A review of one item: its feedback, the item's own state and the note are one write, or none of it is. */
+export interface AnnotationQueueReview {
+  readonly visible: AnnotationQueueVisible;
+  /** The feedback to store for the item as the write reads it; throws the refusal of an item that cannot be reviewed (undefined: none, or out of scope). */
+  readonly feedback: (item: StoredAnnotationQueueItem | undefined) => readonly StudioRunFeedback[];
+  /** The most feedback items one run holds, and the refusal when it is full. */
+  readonly limit: number;
+  readonly full: () => Error;
+  readonly reviewer: string;
+  readonly now: string;
+  readonly note: string | null;
+}
+
+/** What the queue routes ask of a store: the SQLite file's queues, or those on the database of a run store URL (postgres-store.ts). */
+export interface StudioAnnotationQueueStore {
+  counts(queueId: string): Promise<StudioAnnotationQueueCounts>;
+  create(queue: StoredAnnotationQueue, stamp?: Readonly<Record<string, string>>): Promise<boolean>;
+  getCovered(id: string, scope: AnnotationQueueScope): Promise<StoredAnnotationQueue | undefined>;
+  page(options: AnnotationQueuePageOptions): Promise<AnnotationQueuePage<StoredAnnotationQueue>>;
+  itemRunIds(queueId: string): Promise<string[]>;
+  remove(id: string): Promise<void>;
+  addItems(queueId: string, runIds: readonly string[], visible: AnnotationQueueVisible, newId: () => string, now: string): Promise<AnnotationQueueAdded>;
+  item(queueId: string, itemId: string): Promise<StoredAnnotationQueueItem | undefined>;
+  itemPage(queueId: string, options: AnnotationQueueItemPageOptions, visible: AnnotationQueueVisible): Promise<AnnotationQueuePage<StoredAnnotationQueueItem>>;
+  claim(queueId: string, actor: string, now: string, until: string, visible: (runId: string) => boolean, options?: AnnotationQueueClaimOptions): Promise<StoredAnnotationQueueItem | undefined>;
+  review(queueId: string, itemId: string, review: AnnotationQueueReview): Promise<readonly StudioRunFeedback[]>;
+  removeItem(itemId: string): Promise<void>;
+}
+
+/** The annotation queues this server shows: on the database that holds the runs (a run store URL), else in its own file. */
+export function annotationQueueStore(store: StudioDevStore): StudioAnnotationQueueStore {
+  if (store.records.annotationQueues !== undefined) return store.records.annotationQueues;
+  if (store.runStoreExternal) throw new StudioProtocolError("storage_unavailable", "This run store does not keep annotation queues.", 501);
+  const own = studioAnnotationQueues(store);
+  // In the file a run's scope is read in the same turn; an answer that is not there yet lets nobody in.
+  const inTurn = (visible: AnnotationQueueVisible) => (runId: string): boolean => visible(runId) === true;
+  return {
+    counts: async (queueId) => own.counts(queueId),
+    create: async (queue, stamp) => own.create(queue, stamp),
+    getCovered: async (id, scope) => own.getCovered(id, scope),
+    page: async (options) => own.page(options),
+    itemRunIds: async (queueId) => own.itemRunIds(queueId),
+    remove: async (id) => own.remove(id),
+    addItems: async (queueId, runIds, visible, newId, now) => own.addItems(queueId, runIds, inTurn(visible), newId, now),
+    item: async (queueId, itemId) => own.item(queueId, itemId),
+    itemPage: async (queueId, options, visible) => own.itemPage(queueId, options, inTurn(visible)),
+    claim: async (queueId, actor, now, until, visible, options) => own.claim(queueId, actor, now, until, visible, options),
+    review: async (queueId, itemId, review) => {
+      const feedback = studioRunFeedback(store); // It makes its table: before the transaction, which a refused review rolls back.
+      return own.atomically(() => {
+        const found = own.item(queueId, itemId);
+        const saved = review.feedback(found !== undefined && inTurn(review.visible)(found.runId) ? found : undefined);
+        for (const entry of saved) {
+          if (feedback.count(entry.runId) >= review.limit) throw review.full();
+          feedback.save(entry);
+        }
+        own.markDone(itemId, review.reviewer, review.now, review.note);
+        return saved;
+      });
+    },
+    removeItem: async (itemId) => own.removeItem(itemId)
+  };
+}
+
 type Row = Record<string, unknown>;
 const col = (row: Row, name: string): unknown => Object.hasOwn(row, name) ? row[name] : undefined;
 const textCol = (row: Row, name: string): string => String(col(row, name) ?? "");
@@ -33,16 +104,16 @@ const nullableCol = (row: Row, name: string): string | null => {
   const value = col(row, name);
   return value === null || value === undefined ? null : String(value);
 };
-const queueOf = (row: Row): StoredAnnotationQueue => {
+export const queueOf = (row: Row): StoredAnnotationQueue => {
   const stored = JSON.parse(textCol(row, "queue_json")) as Omit<StoredAnnotationQueue, "protocol">;
   return { ...stored, protocol: STUDIO_ANNOTATION_QUEUE_PROTOCOL };
 };
-const itemOf = (row: Row): StoredAnnotationQueueItem => ({
+export const itemOf = (row: Row): StoredAnnotationQueueItem => ({
   id: textCol(row, "id"), runId: textCol(row, "run_id"), status: textCol(row, "status") === "done" ? "done" : "pending",
   addedAt: textCol(row, "added_at"), reviewedAt: nullableCol(row, "reviewed_at"), reviewer: nullableCol(row, "reviewer"),
   claimedBy: nullableCol(row, "claimed_by"), claimedUntil: nullableCol(row, "claimed_until")
 });
-const positionOf = (row: Row | undefined, column: string): AnnotationQueuePosition | undefined =>
+export const positionOf = (row: Row | undefined, column: string): AnnotationQueuePosition | undefined =>
   row === undefined ? undefined : { createdAt: textCol(row, column), position: Number(col(row, "position") ?? 0) };
 /** The item as the protocol shows it: without who holds it. */
 export function publicItem(item: StoredAnnotationQueueItem): StudioAnnotationQueueItem {
@@ -53,7 +124,16 @@ export function heldByAnother(item: StoredAnnotationQueueItem, actor: string, no
   return item.claimedBy !== null && item.claimedBy !== actor && item.claimedUntil !== null && item.claimedUntil > now;
 }
 
-/** Annotation queues and their items live beside the runs; the foreign keys remove an item with its run or queue. */
+/** Of a queue's pending items, oldest first: which the caller lets go (skipped ones they hold), and the one they get: the one they hold already, else the first that nobody holds. */
+export function pickClaim(rows: readonly StoredAnnotationQueueItem[], actor: string, now: string, options: AnnotationQueueClaimOptions): { readonly release: string[]; readonly pick: StoredAnnotationQueueItem | undefined } {
+  const skip = new Set(Object.hasOwn(options, "skip") ? options.skip ?? [] : []);
+  const only = Object.hasOwn(options, "item") ? options.item : undefined;
+  const open = rows.filter((item) => only === undefined ? !skip.has(item.id) : item.id === only);
+  const own = open.find((item) => item.claimedBy === actor && item.claimedUntil !== null && item.claimedUntil > now);
+  return { release: rows.filter((item) => skip.has(item.id) && item.claimedBy === actor).map((item) => item.id), pick: own ?? open.find((item) => !heldByAnother(item, actor, now)) };
+}
+
+/** Annotation queues in the SQLite file and their items live beside the runs; the foreign keys remove an item with its run or queue. */
 export function studioAnnotationQueues(store: StudioDevStore) {
   const db = store.sqlite;
   const one = (sql: string, ...params: Array<string | number | null>) => db.prepare(sql).get(...params);
@@ -154,26 +234,15 @@ export function studioAnnotationQueues(store: StudioDevStore) {
     claim(
       queueId: string, actor: string, now: string, until: string, visible: (runId: string) => boolean, options: { readonly skip?: readonly string[]; readonly item?: string } = {}
     ): StoredAnnotationQueueItem | undefined {
-      const skip = new Set(Object.hasOwn(options, "skip") ? options.skip ?? [] : []);
-      const only = Object.hasOwn(options, "item") ? options.item : undefined;
       return sqliteWrite(db, () => {
         const rows = all("SELECT * FROM studio_annotation_queue_items WHERE queue_id = ? AND status = 'pending' ORDER BY added_at ASC, rowid ASC", queueId)
           .map(itemOf).filter((item) => visible(item.runId));
+        const { release, pick } = pickClaim(rows, actor, now, options);
         // A skipped item the caller holds is let go, so another reviewer can take it.
-        for (const item of rows) if (skip.has(item.id) && item.claimedBy === actor) run("UPDATE studio_annotation_queue_items SET claimed_by = NULL, claimed_until = NULL WHERE id = ?", item.id);
-        if (only !== undefined || skip.size > 0) {
-          const open = rows.filter((item) => only === undefined ? !skip.has(item.id) : item.id === only);
-          const own = open.find((item) => item.claimedBy === actor && item.claimedUntil !== null && item.claimedUntil > now);
-          const pick = own ?? open.find((item) => !heldByAnother(item, actor, now));
-          if (pick === undefined) return undefined;
-          run("UPDATE studio_annotation_queue_items SET claimed_by = ?, claimed_until = ? WHERE id = ?", actor, until, pick.id);
-          return { ...pick, claimedBy: actor, claimedUntil: until };
-        }
-        const held = rows.find((item) => item.claimedBy === actor && item.claimedUntil !== null && item.claimedUntil > now);
-        const next = held ?? rows.find((item) => !heldByAnother(item, actor, now));
-        if (next === undefined) return undefined;
-        run("UPDATE studio_annotation_queue_items SET claimed_by = ?, claimed_until = ? WHERE id = ?", actor, until, next.id);
-        return { ...next, claimedBy: actor, claimedUntil: until };
+        for (const id of release) run("UPDATE studio_annotation_queue_items SET claimed_by = NULL, claimed_until = NULL WHERE id = ?", id);
+        if (pick === undefined) return undefined;
+        run("UPDATE studio_annotation_queue_items SET claimed_by = ?, claimed_until = ? WHERE id = ?", actor, until, pick.id);
+        return { ...pick, claimedBy: actor, claimedUntil: until };
       });
     },
     /** Marks a pending item done by `reviewer` with its note, in the caller's write. */

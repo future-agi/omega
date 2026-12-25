@@ -132,7 +132,7 @@ async function openChat({ asksForTrust = false, starts = true } = {}) {
     await new Promise((resolve) => setTimeout(resolve, 700)); // the card takes no key in its first moment
     stdin.write("\x1b[A");
     await vi.waitFor(() => expect(frame()).toMatch(/❯ .*trust this directory/u));
-    await new Promise((resolve) => setTimeout(resolve, 50)); // the Enter comes after the frame that shows the choice
+    await new Promise((resolve) => setTimeout(resolve, 200)); // the Enter comes after the frame that shows the choice, as fast as a hand
     stdin.write("\r");
     await vi.waitFor(() => expect(frame()).not.toMatch(/trust check/iu));
   }

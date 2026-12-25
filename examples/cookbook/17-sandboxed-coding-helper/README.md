@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1827`. The environment: `packages/core/src/sandbox.ts:7099-7125`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:1128`. Command grading: `packages/core/src/sandbox.ts:1928-1957`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:1117`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:973-987`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:106`. The report: `packages/core/src/sandbox.ts:827`.
+Path resolution: `packages/core/src/sandbox.ts:1827`. The environment: `packages/core/src/sandbox.ts:7099-7125`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:1128`. Command grading: `packages/core/src/sandbox.ts:1928-1957`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:1117`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:973-987`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:107`. The report: `packages/core/src/sandbox.ts:827`.
 
 </details>
 

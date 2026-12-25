@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createDefaultChatOperatorState } from "./operator-state.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
@@ -205,13 +208,13 @@ describe("safety controls chat surface", () => {
   it("grants an explicit writable root separately from read-only roots", async () => {
     const surface = safetySurface();
 
-    await expect(surface.registry.dispatch("/add-dir --write ../backend --json", undefined)).resolves.toBe(true);
+    await expect(surface.registry.dispatch("/add-dir --write ../tmp --json", undefined)).resolves.toBe(true);
 
     expect(parseJsonLines(surface.out.text())).toEqual([
       {
         sandboxAddWriteDir: {
           ...safetyMetadata(true),
-          path: "/backend",
+          path: "/tmp",
           activeNow: true,
           access: "read-list-write",
           writeAccess: true,
@@ -220,8 +223,41 @@ describe("safety controls chat surface", () => {
         }
       }
     ]);
-    expect(surface.state.extraWritableDirs).toEqual(["/backend"]);
+    expect(surface.state.extraWritableDirs).toEqual(["/tmp"]);
     expect(surface.state.extraReadDirs).toEqual([]);
+  });
+
+  it("takes ~ for the home folder, as the chat shows it, and answers in one plain line", async () => {
+    const home = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-add-dir-")));
+    vi.stubEnv("HOME", home);
+    try {
+      const other = path.join(home, "my work", "other");
+      mkdirSync(other, { recursive: true });
+      for (const typed of ["~/my work/other", '"~/my work/other"', other]) {
+        const surface = safetySurface();
+        await surface.registry.dispatch(`/add-dir --write ${typed}`, undefined);
+        expect(surface.state.extraWritableDirs, typed).toEqual([other]);
+        expect(surface.out.text().trim()).toBe(
+          `Omega can now change files in ${other}, for this chat. This does not hold for commands.`
+        );
+      }
+      const reads = safetySurface();
+      await reads.registry.dispatch("/add-dir ~/my work", undefined);
+      expect(reads.state.extraReadDirs).toEqual([path.join(home, "my work")]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("says no to a folder that does not exist, in place of an answer that sounds like yes", async () => {
+    for (const typed of ["/tmp/omega-no-such-folder", "/etc/hosts"]) {
+      const surface = safetySurface();
+      await surface.registry.dispatch(`/add-dir --write ${typed}`, undefined);
+      expect(surface.state.extraWritableDirs).toEqual([]);
+      expect(surface.out.text()).toContain(`there is no folder ${typed}, so nothing was changed`);
+      expect(surface.out.text()).not.toContain("can now change");
+    }
   });
 
   it("reports extra read directories outside the workspace as active read-list roots", async () => {

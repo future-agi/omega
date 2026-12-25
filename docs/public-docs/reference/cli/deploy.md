@@ -364,7 +364,7 @@ With `--control-plane`, local preflight leaves `env`, `node_version` and `image_
 
 <details><summary>Source</summary>
 
-- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:351-387`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
+- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:364-400`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
 - Local dotenv refusal and control plane preflight: `packages/agent-server/src/deploy/project-check.ts:71-87`; `packages/agent-server/src/deploy/project-check.ts:109-111`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 
 </details>

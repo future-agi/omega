@@ -25,6 +25,8 @@ import { holdSlashCommand } from "./startup-hold.js";
 import { createTuiTurnQueue, runNextTuiQueueItem } from "./turn-queue.js";
 
 const home = mkdtempSync(path.join(tmpdir(), "omega-startup-permissions-"));
+/** A folder beside the open one: a missing folder is refused, and one around the open folder too. */
+const shared = mkdtempSync(path.join(tmpdir(), "omega-startup-shared-"));
 const env = { HOME: home, OMEGA_HOME: home } as NodeJS.ProcessEnv;
 writeFileSync(
   path.join(home, "permission-profiles.json"),
@@ -34,6 +36,7 @@ writeFileSync(
 );
 afterAll(() => {
   rmSync(home, { recursive: true, force: true });
+  rmSync(shared, { recursive: true, force: true });
 });
 
 type Screen = Pick<ChatOperatorState, "permissionMode" | "browserAutonomy"> & {
@@ -63,9 +66,9 @@ const SCREEN: Readonly<Record<string, (screen: Screen) => Screen>> = {
   "/permission-profile guarded": profile("guarded", "auto-edit"),
   "/approve git push": (screen) => ({ ...screen, commands: ["git push"] }),
   "/approve clear": (screen) => ({ ...screen, commands: [] }),
-  "/add-dir /shared": (screen) => ({ ...screen, folders: [path.resolve("/shared")] }),
-  "/add-dir --write /shared": (screen) => ({ ...screen, writable: [path.resolve("/shared")] }),
-  "/add-repo /shared": (screen) => ({ ...screen, writable: [path.resolve("/shared")] }),
+  [`/add-dir ${shared}`]: (screen) => ({ ...screen, folders: [shared] }),
+  [`/add-dir --write ${shared}`]: (screen) => ({ ...screen, writable: [shared] }),
+  [`/add-repo ${shared}`]: (screen) => ({ ...screen, writable: [shared] }),
   "/browser approve": (screen) => ({ ...screen, browserAutonomy: "approve" }),
   "/browser auto": (screen) => ({ ...screen, browserAutonomy: "auto" }),
 };
@@ -355,8 +358,8 @@ describe("permission commands around messages while the chat starts", () => {
           "/mode default",
           "/permission-mode readonly",
           "/browser auto",
-          "/add-dir /shared",
-          "/add-repo /shared",
+          `/add-dir ${shared}`,
+          `/add-repo ${shared}`,
         ].includes(line),
     );
     for (const one of some) {

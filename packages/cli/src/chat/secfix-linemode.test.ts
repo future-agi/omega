@@ -3,6 +3,7 @@ import { makeChatApproveTool } from "./approval-gate.js";
 import { fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
 import { laneApprovalChannel } from "./background-runtime.js";
 import { askingAsLane } from "./lane-approval-origin.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 import type { ChatCommandIo } from "./types.js";
 
 const laneLabel = "background lane bg-7 · Reader";
@@ -22,7 +23,7 @@ function lineGate(producer: Parameters<typeof producerInput>[0], answer: string)
   const input = producerInput(producer, "fixture");
   let output = "";
   const readControlLine = vi.fn(async () => answer);
-  const register = vi.fn();
+  const answers = new SessionToolApprovals();
   const io: ChatCommandIo = {
     color: false,
     stdout: {
@@ -32,6 +33,7 @@ function lineGate(producer: Parameters<typeof producerInput>[0], answer: string)
       },
     },
     readControlLine,
+    sessionToolApprovals: answers,
   };
   const approve = makeChatApproveTool(
     io,
@@ -40,9 +42,12 @@ function lineGate(producer: Parameters<typeof producerInput>[0], answer: string)
     false,
     () => [],
     undefined,
-    register,
+    true,
+    undefined,
+    undefined,
+    () => true, // a trusted folder: the card offers its exact command for the chat
   );
-  return { run: () => approve(input.request), readControlLine, register, output: () => output };
+  return { run: () => approve(input.request), readControlLine, answers, output: () => output };
 }
 
 it("labels a lane's shared command card without changing its command text", async () => {
@@ -60,7 +65,7 @@ it.each(["a", "always"])(
     const decision = await asReader(card.run);
     expect(card.output()).not.toMatch(/\[a\]|\balways\b/);
     expect(decision.approved, "a lane cannot use the saved-rule token").toBe(false);
-    expect(card.register).not.toHaveBeenCalled();
+    expect(card.answers.commands).toEqual([]);
   },
 );
 
@@ -68,7 +73,7 @@ it.each(["", "not a choice"])("denies lane confirmation input %j by default", as
   const card = lineGate("TERMEXEC", answer);
   expect((await asReader(card.run)).approved).toBe(false);
   expect(card.output()).toContain("(default: deny)");
-  expect(card.register).not.toHaveBeenCalled();
+  expect(card.answers.commands).toEqual([]);
 });
 
 it.each(["EDITOLD", "WRITEADDED", "DELETEPATH"] as const)(
@@ -98,7 +103,7 @@ it("keeps foreground command choices and scope handling after a lane prompt", as
   await asReader(lane.run);
   const foreground = lineGate("TERMEXEC", "s");
   expect((await foreground.run()).approved).toBe(true);
-  expect(foreground.register).toHaveBeenCalledTimes(1);
+  expect(foreground.answers.commands).toEqual(["chmod 777 fixture"]);
   expect(foreground.output()).not.toContain(laneLabel);
   expect(foreground.output()).toContain("| from   : foreground");
   expect(foreground.output()).toContain("[o] once / [s] session / [d] deny (default: deny)");

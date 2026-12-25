@@ -7,6 +7,11 @@ import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
 const SERIAL = [
   "src/chat/tui/App.test.tsx",
   "src/chat/tui/live-controller.test.ts",
+  "src/chat/tui/live-controller-turns.test.ts",
+  "src/chat/tui/live-controller-audit.test.ts",
+  "src/chat/tui/live-controller-task-trees.test.ts",
+  "src/chat/tui/live-controller-shutdown.test.ts",
+  "src/chat/tui/live-controller-tools.test.ts",
   "src/chat/tui/components/ApiKeyOverlay.test.tsx",
   "src/chat/tui/components/ModelPicker.test.tsx",
   "src/chat/tui/components/CommandPalette.test.tsx",

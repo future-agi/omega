@@ -255,6 +255,6 @@ describe("TUI error safety", () => {
     expect(mixedCard.command).not.toContain(SECRET);
     expect(mixedCard.command).not.toContain("oauth-secret");
     expect(mixedCard.command).toContain("[redacted]");
-    expect(mixedCard.maskedSpanCount).toBe(3);
+    expect(mixedCard.maskedSpanCount).toBe(2);
   });
 });

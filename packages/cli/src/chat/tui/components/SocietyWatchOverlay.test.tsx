@@ -43,7 +43,7 @@ describe("SocietyWatchOverlay", () => {
   it("renders a header with member + working counts and each member section", () => {
     const ledger = societyWatchFromTree(foldSocietyTree(EVENTS));
     const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} ledger={ledger} onClose={() => {}} />).lastFrame() ?? "";
-    expect(out).toContain("⧉ society");
+    expect(out).toContain("Agents");
     expect(out).toContain("2 members");
     expect(out).toContain("1 working"); // a1 running, a2 joined
     expect(out).toContain("member 1/2");
@@ -86,7 +86,7 @@ describe("SocietyWatchOverlay", () => {
 
   it("shows the empty-forming state when the ledger has no members", () => {
     const out = render(<SocietyWatchOverlay theme={defaultTuiTheme} ledger={EMPTY_WATCH_LEDGER} onClose={() => {}} />).lastFrame() ?? "";
-    expect(out).toContain("still forming");
+    expect(out).toContain("No agent has started yet.");
     // Sweep flow f0016: the header read "0 members · all joined" beside that line.
     expect(out).toContain("0 members · forming");
     expect(out).not.toContain("all joined");
@@ -101,7 +101,7 @@ describe("SocietyWatchOverlay", () => {
     expect(lastFrame() ?? "").toContain("write the patch");
     board.apply(boardEvent(0, "agent.task.delegated", "coder", { objective: "write the patch" }));
     rerender(overlay());
-    expect(lastFrame() ?? "").toContain("⧉ society board");
+    expect(lastFrame() ?? "").toContain("Agents");
     expect(lastFrame() ?? "").not.toContain("member 2/2");
   });
 

@@ -263,17 +263,3 @@ export function fetchUntil(stop: AbortSignal, fetchImpl: typeof fetch): typeof f
     }
   };
 }
-
-/**
- * Sends the disk queue from a process that goes on running, as the flusher does and under its lock, so only one process
- * sends it. False when events are left there because the send failed.
- */
-export async function sendQueueWhileRunning(options: TelemetryFlushChildOptions): Promise<boolean> {
-  const { env } = options;
-  if (env[TELEMETRY_FLUSH_TOKEN_ENV] !== undefined) return true;
-  if (!existsSync(telemetryQueuePath(env))) return true;
-  const token = acquireFlushLock(env, options.nowMs?.() ?? Date.now());
-  if (token === undefined) return true; // another process is sending it
-  await runTelemetryFlushChild({ ...options, env: { ...env, [TELEMETRY_FLUSH_TOKEN_ENV]: token } });
-  return !existsSync(telemetryQueuePath(env));
-}

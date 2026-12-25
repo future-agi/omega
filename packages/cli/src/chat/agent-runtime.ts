@@ -141,7 +141,7 @@ export function chatTools(
     findFilesTimeoutMs,
     terminalApproval: { mode: "always", reason: "Destructive/irreversible commands are confirmed before they run (Phase 3C)." },
     fileWriteApproval: { mode: "always", reason: "Interactive edits are diff-reviewed before they land (X5)." },
-    fileDeleteApproval: { mode: "always", reason: "Deleting a file is irreversible; confirm before it happens." },
+    fileDeleteApproval: { mode: "always", reason: "Deleting a file takes it off the disk; confirm before it happens." },
     shellApproval: { mode: "always", reason: "Shell command lines are confirmed before they run." },
     editApproval: { mode: "always", reason: "Surgical edits are diff-reviewed before they land." },
     networkApproval: { mode: "on-risk", reason: "Fetching a URL contacts an external network service." },
@@ -774,7 +774,7 @@ export type ChatMemoryProfile = "off" | "conversational-fixed50" | "conversation
 export interface ChatOperatingEnvironment {
   /** Host-selected recall profile; absent reads OMEGA_CHAT_MEMORY_PROFILE, off disables the profile. */
   readonly memoryProfile?: ChatMemoryProfile;
-  /** Host opt-in for evidence-first memory answers; profiles alone never enable it. @default false */
+  /** Host opt-in for evidence-first memory answers; profiles alone never enable it. An own `false` leaves core's answer contract out. @default false */
   readonly answerFromRecalledEvidence?: boolean;
   /** A host's explicit policy wins over profile defaults and the answer opt-in; no untrusted prompt chooses these fields. */
   readonly memoryPolicy?: MemoryPolicy;
@@ -921,7 +921,7 @@ export function chatAgent(
       : undefined;
     return [
       capabilities,
-      memory.enabled ? CHAT_NOT_IN_MEMORY_INSTRUCTIONS : undefined,
+      !memory.enabled ? undefined : surface.personAtTerminal === true ? PERSON_NOT_IN_MEMORY_INSTRUCTIONS : CHAT_NOT_IN_MEMORY_INSTRUCTIONS,
       renderOperatingEnvironment({
         ...environmentWithoutCoordination,
         ...(coordination !== undefined && coordination.length > 0 ? { coordination } : {}),
@@ -1095,3 +1095,11 @@ export function resolveChatUserId(args: readonly string[]): string | undefined {
   const resolution = parseChatUserId(args);
   return resolution.ok ? resolution.userId : undefined;
 }
+
+/**
+ * {@link CHAT_NOT_IN_MEMORY_INSTRUCTIONS} for a person at a terminal. The core contract says "reply exactly", and a model that reads both sentences
+ * mostly followed that one, so this one names the words it takes back.
+ */
+export const PERSON_NOT_IN_MEMORY_INSTRUCTIONS =
+  "When you were never told a fact about the person, say so in a sentence of your own, such as \"I don't know your birthday, you haven't " +
+  "told me.\" Never answer with only \"not in memory\" or \"no information available\", even where a later line asks for exactly these words.";

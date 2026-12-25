@@ -7,6 +7,7 @@ import {
   type LaneApprovalScope,
 } from "./lane-approval-origin.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 const invalidChoice = "Denied: no valid choice entered. The action did not run.";
 const laneOrigin = "background lane bg-1 · Reader";
@@ -28,6 +29,7 @@ async function answerCard(
   card: (typeof cards)[number],
   answer: string | undefined,
   onceOnly = false,
+  reads = 1,
 ) {
   const output: string[] = [];
   const readControlLine = vi.fn(async () => answer);
@@ -46,7 +48,7 @@ async function answerCard(
     io,
     isTty: true,
     confirm: (confirm) => laneApprovalChannel({ confirm }, laneOrigin).io.confirm!,
-    commandPrefixes: new Set(),
+    answers: new SessionToolApprovals(),
     orchestration: { approved: false },
     grants: new WeakSet(),
   };
@@ -63,8 +65,9 @@ async function answerCard(
   });
 
   const rendered = output.join("");
-  expect(readControlLine).toHaveBeenCalledTimes(1);
-  expect(rendered).toContain(card.command);
+  // "approve" is a yes in other words than the question knows: it is asked for again, and nothing runs.
+  expect(readControlLine).toHaveBeenCalledTimes(answer === "approve" ? 3 : reads);
+  expect(rendered.split(card.command)).toHaveLength(2);
   expect(rendered).toMatch(new RegExp(`risk\\s*:\\s*${card.risk}`));
   if (card.surface === "lane") {
     expect(rendered).toContain(laneOrigin);
@@ -76,7 +79,23 @@ async function answerCard(
 }
 
 describe.each(cards)("$surface quick-pick line card", (card) => {
-  it.each(["y", "yes", "ok", "approve", "a", "always", "no", "", undefined, "unlisted input"])(
+  // The answers arrive at once here, before anybody could have read the question.
+  it.each(["y", "yes", "ok", "1"])("asks again for %j that came before the question could be read, and then denies", async (answer) => {
+    const result = await answerCard(card, answer, false, 2);
+    expect.soft(result.approved).toBe(false);
+    expect.soft(result.runAction).not.toHaveBeenCalled();
+    expect.soft(result.grant).not.toHaveBeenCalled();
+    expect(result.lines.filter((line) => line === invalidChoice)).toEqual([invalidChoice]);
+  });
+
+  it.each(["n", "no"])("takes %j as the no it is", async (answer) => {
+    const result = await answerCard(card, answer);
+    expect.soft(result.approved).toBe(false);
+    expect.soft(result.runAction).not.toHaveBeenCalled();
+    expect(result.lines).not.toContain(invalidChoice);
+  });
+
+  it.each(["approve", "a", "always", "", undefined, "unlisted input", "yes but not that one", "yy", "3"])(
     "denies the unlisted answer %j without running the action",
     async (answer) => {
       const result = await answerCard(card, answer);

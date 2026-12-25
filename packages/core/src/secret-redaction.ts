@@ -299,7 +299,7 @@ function redactUrlUserinfo(text: string): string {
     if (start === colon) continue;
     let end = colon + 3;
     while (end < text.length && text[end] !== "/" && text[end] !== "@" && !isWhitespace(text[end]!)) end += 1;
-    if (end === colon + 3 || text[end] !== "@") continue;
+    if (end === colon + 3 || text[end] !== "@" || isPlainUserinfo(text.slice(start, colon), text.slice(colon + 3, end))) continue;
     out += `${text.slice(kept, colon + 3)}${REDACTED_PLACEHOLDER}@`;
     kept = end + 1;
     colon = end;
@@ -314,7 +314,7 @@ function redactUrlUserinfo(text: string): string {
  */
 export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [URL_USERINFO_RULE, `$1${REDACTED_PLACEHOLDER}@`],
-  [/(Authorization:\s*)(Bearer|Basic)\s+\S+/gi, `$1$2 ${REDACTED_PLACEHOLDER}`],
+  [/(Authorization:\s*)(Bearer|Basic)\s+["']?[^\s"'`\\]+/gi, `$1$2 ${REDACTED_PLACEHOLDER}`],
   [/(\bBearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g, `$1${REDACTED_PLACEHOLDER}`],
   [/((?:api[_-]?key|secret|token|password|passwd|access[_-]?key)=)[^&\s"']+/gi, `$1${REDACTED_PLACEHOLDER}`],
   // A bare `key=` only as a URL query parameter (Google's `?key=AIza…`), so `key=value` in prose survives.
@@ -408,7 +408,8 @@ export interface SecretTextRedactionOptions {
 /**
  * Redacts secrets inside free text: every exact value in `options.values`, then every shape in
  * {@link SECRET_TEXT_REDACTION_RULES}; last, any run of a private-key body found in the input that is still in the
- * result. Returns a new string; the input is unchanged.
+ * result. Returns a new string; the input is unchanged. A value that only stands for a secret stays: a variable, a
+ * placeholder such as `your-key-here`, a type or a look-up in code (secret-text-values.ts).
  */
 export function redactSecretsInText(text: string, options: SecretTextRedactionOptions = {}): string {
   let out = text;
@@ -419,7 +420,8 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
     out = replaceLiteralSecret(out, value); // no String-separator Symbol.split/replace dispatch
   }
   for (const [pattern, replacement] of SECRET_TEXT_REDACTION_RULES) {
-    out = pattern === URL_USERINFO_RULE ? redactUrlUserinfo(out) : replaceSecretShape(out, pattern, replacement);
+    // A rule that keeps a name in front of the value keeps a value that only stands for the secret, too.
+    out = pattern === URL_USERINFO_RULE ? redactUrlUserinfo(out) : replaceSecretShape(out, pattern, replacement.startsWith("$1") ? maskNamedValue : replacement);
   }
   // The shared token shapes (JWT, Slack, ASIA session keys, fine-grained GitHub tokens) the rules above lack.
   out = redactSecretValuesInText(out);
@@ -433,10 +435,11 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
     const byStart = new Map(named.flatMap((finding) => (finding.span === undefined ? [] : [[finding.span.start, finding] as const])));
     out = redactFindings(out, [...byStart.values()]);
   }
+  out = maskPlacedSecrets(out, REDACTED_PLACEHOLDER);
   // passphrase= runs LAST: everything the rules above mask (a PEM block, a generated value
   // after a name, a --password argument) is masked before it, so a passphrase value read too far can only mask more,
   // never hide a credential from those rules.
-  out = regExpReplace(out, PASSPHRASE_ASSIGNMENT, `$1${REDACTED_PLACEHOLDER}`);
+  out = regExpReplace(out, PASSPHRASE_ASSIGNMENT, maskNamedValue);
   // A private key the steps above leave visible (a name rule took its BEGIN line, a known
   // value overlapped it, or it has no END line) is masked by its body, found in the INPUT. This step only replaces
   // text, so it never unmasks what the steps above masked.
@@ -448,7 +451,7 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
  * a value that is itself a name is scanned again) a value: the command-line form of an assignment.
  */
 const COMMAND_LINE_SECRET = new RegExp(
-  String.raw`(?<![A-Za-z0-9_.-])(-{0,2}[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]*)([ \t]+)` +
+  String.raw`(?<![A-Za-z0-9_.-])(-{0,2}[A-Za-z0-9_.-]{0,128}(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]{0,128})([ \t]+)` +
     String.raw`(?=(["']?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})\3(?![A-Za-z0-9+/_.~!@#$%^&*=-]))`,
   "gi"
 );
@@ -478,6 +481,9 @@ import { regExpExec, regExpMatchAll, regExpReplace, regExpTester } from "./own-f
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField } from "./own-fields.js";
+import { isPlainUserinfo, maskPlacedSecrets, maskValue } from "./secret-text-values.js";
+
+const maskNamedValue = (match: string): string => maskValue(match, REDACTED_PLACEHOLDER);
 
 const literalApply = Reflect.apply;
 const literalIndexOf = String.prototype.indexOf;

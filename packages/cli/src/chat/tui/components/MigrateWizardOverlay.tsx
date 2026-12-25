@@ -65,12 +65,7 @@ export function MigrateWizardOverlay({
   useInput(
     (ch, inkKey) => {
       const key = asAnswerKey(inkKey, ch);
-      const armed = consentShortcutsArmed({
-        shownMs: clock.shownMs(),
-        strayText: false,
-        arrivalBarrier: false,
-        keyHeld: clock.keyHeld()
-      });
+      const armed = consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() });
       const action = migrateWizardAction(ch, key, armed);
       if (action === "close") {
         onClose?.();

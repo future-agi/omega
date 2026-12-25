@@ -65,6 +65,16 @@ describe("omega serve's start lines (RC walk 3 R6)", () => {
     expect(lines).toContain("  ! tutor: A key is listed without its address. Give the address too.");
   });
 
+  it("ends the reason before the step, and says that the server reads the project only when it starts", () => {
+    const again = "  omega serve reads the project when it starts. After a correction, start it again.";
+    const refused = { ...ENTRIES[0]!, id: "tutor", loadError: { code: "module_failed", message: "KeyError: 'topic' (tutor.py:4)", hint: "Correct line 4 of tutor.py and save the file." } };
+    const lines = serveStartLines(handle("127.0.0.1", 8080, [refused]), created);
+    const at = lines.indexOf("  ! tutor: KeyError: 'topic' (tutor.py:4). Correct line 4 of tutor.py and save the file.");
+    expect(at).toBeGreaterThan(0);
+    expect(lines[at + 1]).toBe(again);
+    expect(serveStartLines(handle("127.0.0.1", 8080, [runnable("support", "agent")]), created)).not.toContain(again);
+  });
+
   it("R6 prints Check it but no runs create line when no entry can run", () => {
     const lines = serveStartLines(handle("127.0.0.1", 8080, ENTRIES.filter((entry) => entry.id === "broken" || entry.id === "plain")), created);
     expect(lines.some((line) => line.startsWith("Next:"))).toBe(false);

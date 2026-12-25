@@ -29,9 +29,19 @@ const NAMED_MODEL_REFUSALS: typeof MODEL_REFUSALS = [
   [400, /"type"\s*:\s*"invalid_model"/],
   // Groq for a model it has ended: console.groq.com/docs/deprecations.
   [400, /"code"\s*:\s*"model_decommissioned"/],
+  // NVIDIA for a model that this account may not call: forums.developer.nvidia.com/t/375613. The words name the account, so they are never shown.
+  [404, /"detail"\s*:\s*"Function '[^']*': Not found for account\b/],
+  // NVIDIA for a model it has ended: "The model '<name>' has reached its end of life on <date>".
+  [410, /\bmodel\b.{0,200}\breached its end of life\b/isu],
+  // Together: docs.together.ai/docs/error-codes, "Unable to access model <name>".
+  [404, /"code"\s*:\s*"model_not_available"/],
   // A server of one's own, such as vLLM, Ollama or LM Studio, and xAI, in their own words.
   [404, /\bmodel\b.{0,200}\b(?:not found|does not exist)\b/isu],
 ];
+
+/** What NVIDIA answers for a model name it does not know. A wrong address gets the same, so it counts only at NVIDIA's own. */
+export const saysNvidiaHasNoPage = (message: string): boolean =>
+  /\bfailed: 404 (?:404 )?page not found\s*$/u.test(message);
 
 /**
  * Whether a failed call says that the model does not exist, or that this account may not use it. A wrong address answers
@@ -43,7 +53,8 @@ export function namesModelRefusal(message: string): boolean {
   const status = Number(failed[1]);
   const body = withoutQuotedText(failed[2] ?? "");
   if (modelRequestRefusal(body) !== undefined) return false; // the model exists, and can not take this request
-  if (status === 404 && !/model|\bno endpoints found for\b/iu.test(body)) return false;
+  if (status === 404 && !/model|\bno endpoints found for\b|\bnot found for account\b/iu.test(body))
+    return false;
   return [...MODEL_REFUSALS, ...NAMED_MODEL_REFUSALS].some(
     ([code, words]) => code === status && words.test(body),
   );

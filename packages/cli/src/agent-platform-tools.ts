@@ -87,6 +87,8 @@ export interface PlatformBrowserProvider {
   unlockAgentInput(): void;
   isAgentInputLocked(): boolean;
   storageState?(): Promise<unknown | undefined>;
+  /** Whether the open browser answers within this time; true when none is open. */
+  answers?(withinMs: number): Promise<boolean>;
 }
 
 export interface PlatformBrowserProfile {

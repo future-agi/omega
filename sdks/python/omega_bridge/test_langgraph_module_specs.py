@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 import sys
 
-SELECTION_SHA256 = "b3887e43bd6873d04f4665d22331948b4aba21923b443639e8695bc80f940d58"
+SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
 S = None
 FACTORIES = """
 
@@ -75,23 +75,33 @@ def cases():
             self.served({"graphs": {"a": "./pkg/agents/graph.py:graph", "b": "pkg.agents.graph:make", "c": "pkg.agents.graph:make_async"}},
                         ["a", "b", "c"])
 
+        def refused_alone(self, root):
+            """The reason of the one graph `agent`, which did not load."""
+            entry, adapter, _ = S.REGISTRY.discover(root, S.REGISTRY.load_adapters())["agent"]
+            self.assertIsNone(adapter)
+            return str(entry["loadError"][0])
+
         def test_missing_module_missing_attribute_and_unsafe_specs_are_refused_at_load(self):
-            for ref in ("pkg.agents.nothere:graph", "pkg.agents.graph:nothere", "/abs/pkg/graph.py:graph", "/abs.module:graph",
+            for ref, reason in (("pkg.agents.nothere:graph", "The module pkg.agents.nothere is not in this project"),
+                                ("pkg.agents.graph:nothere", "`nothere` in pkg/agents/graph.py does not exist")):
+                self.clean()
+                with S.project(config={"graphs": {"agent": ref}}, extras=package(graph_source)) as root:
+                    self.assertIn(reason, self.refused_alone(root))
+                    self.assertEqual("pkg" in sys.modules, ref.endswith(":nothere"))  # Only a missing attribute is found after the import.
+            for ref in ("/abs/pkg/graph.py:graph", "/abs.module:graph",
                         "pkg.agents.graph:_private", "..pkg:graph", "pkg..agents:graph", "pkg/agents/graph:graph"):
                 self.clean()
                 with S.project(config={"graphs": {"agent": ref}}, extras=package(graph_source)) as root:
                     with self.assertRaises(ValueError, msg=ref):
                         S.REGISTRY.discover(root, S.REGISTRY.load_adapters())
-                    if ref != "pkg.agents.graph:nothere":  # only a missing attribute is found after the import
-                        self.assertNotIn("pkg", sys.modules, ref)
+                    self.assertNotIn("pkg", sys.modules, ref)
 
         def test_an_installed_package_named_in_a_spec_is_not_imported(self):
             # fi-security: no dynamic import of installed packages by name; the module resolves only inside the project root.
             self.assertNotIn("this", sys.modules)
             for ref in ("this:s", "json.tool:main", "langgraph.graph:StateGraph"):
                 with S.project(config={"graphs": {"agent": ref}}, extras=package(graph_source)) as root:
-                    with self.assertRaises(ValueError, msg=ref):
-                        S.REGISTRY.discover(root, S.REGISTRY.load_adapters())
+                    self.assertIn("The module " + ref.partition(":")[0] + " is not in this project", self.refused_alone(root))
             self.assertNotIn("this", sys.modules)
             self.assertNotIn("json.tool", sys.modules)
 

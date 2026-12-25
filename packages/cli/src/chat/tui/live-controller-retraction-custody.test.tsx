@@ -170,6 +170,11 @@ describe("real ChatApp retraction custody", () => {
     // The rejected text must already be gone while the replacement is pending, not just
     // cleared incidentally by a later failure card or accepted final answer.
     await vi.waitFor(() => expect(f.lastFrame()).not.toContain(DRAFT));
+    // And it stays gone: the rows above the input are drawn again after a moment.
+    for (let look = 0; look < 8; look += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(f.lastFrame()).not.toContain(DRAFT);
+    }
     if (ending === "interrupt") {
       f.stdin.write("\u001b");
       await vi.waitFor(() => expect(f.c.status.some((s) => s.statusLabel === "interrupted")).toBe(true));

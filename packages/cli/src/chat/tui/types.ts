@@ -1,3 +1,4 @@
+import type { UndoPlan } from "../undo-plan.js";
 import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
 /**
  * The data contract for the Ink chat TUI. Every component is a pure function of (its slice of this
@@ -398,6 +399,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly allowPermanent?: boolean; /** The folder is not trusted: no answer is remembered, and the card says so. */ readonly askedForLackOfTrust?: boolean;
   /** The folder is not trusted: an "always" answer is saved, but Omega can ask again until it is. */
   readonly permanentNeedsTrust?: boolean;
+  /** What an answer for the chat covers, or why none does (`CardYes`); only the chat's own gate says it. */
+  readonly yes?: import("../types.js").CardYes;
   /** Present only when a managed browser login has paused the agent for the operator. */
   readonly takeover?: TuiBrowserLoginTakeover;
   /**
@@ -515,6 +518,8 @@ export interface ChatTuiController {
   start(handlers: TuiEventHandlers): void | Promise<void>;
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
+  /** Before {@link submit}: the message begins with a pasted text, so its first words are no order to remember. */
+  beginsWithPaste?(text: string): void;
   /**
    * Submit a prompt from a local automation client without touching the visible composer. The reply is
    * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
@@ -661,8 +666,10 @@ export interface ChatTuiController {
   importLocalAgents?(rawArgs: string | undefined): Promise<{ readonly text: string }>;
   /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
   showDiff?(argv: readonly string[]): void;
-  /** UI-G1 — `/undo`: reverse-apply the last turn's file edits (git apply -R). */
-  undoEdits?(force?: boolean): void;
+  /** The question before `/undo`. Undefined when there is nothing to take back: `undoEdits` then says why. Changes nothing. */
+  undoPlan?(): UndoPlan | undefined;
+  /** UI-G1 — `/undo`: takes back the file changes of the last message. `plan`: what the person said yes to; when it is no longer so, nothing changes. */
+  undoEdits?(force?: boolean, plan?: UndoPlan): void;
   /** UI-G1 — `/redo`: re-apply the last undone turn's file edits. */
   redoEdits?(force?: boolean): void;
   /**
@@ -800,6 +807,10 @@ export interface ChatTuiController {
   awaitsModelChoice?(): boolean;
   /** "Not now" to {@link TuiEventHandlers.onAccessQuestion}: nothing is sent, and the message goes back to the box. */
   dismissAccessQuestion?(): void;
+  /** "Whenever this happens in this chat": `vendor` and the provider in use take over from each other by themselves from now on, and nobody else. */
+  agreeToOther?(vendor: string): void;
+  /** "Wait and try again" to {@link TuiEventHandlers.onAccessQuestion}: the message goes to the same provider once more. */
+  repeatAfterAccessQuestion?(): void;
   /** What to tell the person when the managed settings, as they are now, do not allow the model in use: no message is sent to it. */
   modelRuleRefusal?(): string | undefined;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
@@ -903,8 +914,8 @@ export interface TuiAccessQuestion {
   /** The provider that ended it. */
   readonly vendor: string;
   readonly choices: readonly AccessChoice[];
-  /** Whether the message it refused is sent after the choice. */
-  readonly waits: boolean;
+  /** How many messages wait for the choice: the refused one, and what the person typed after it. */
+  readonly waits: number;
 }
 
 /** What a chat that did not start was asked for with a flag or in the settings. */

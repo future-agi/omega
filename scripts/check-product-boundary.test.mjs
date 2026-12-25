@@ -158,6 +158,38 @@ test("fails public package dependencies and imports of private implementations",
   assert.match(result.output, /imports private package @omega\/billing/);
 });
 
+test("finds an import behind a quote or a backquote in a regular expression", () => {
+  // A scan that is not a parse takes the quote for the start of a text and reports no import after either line.
+  for (const line of ["export const a = (v: string) => `'${v.replace(/'/g, \"''\")}'`;", "export const b = /^```[^\\n]*/;"]) {
+    const result = runTemporaryFixture({
+      source: `${line}\nimport type { BillingEngine } from "@omega/billing";\nexport type Engine = BillingEngine;\n`
+    });
+
+    assert.equal(result.status, 1, line);
+    assert.match(result.output, /\[private-import\] packages\/framework\/src\/index\.ts imports private package @omega\/billing/);
+  }
+});
+
+test("finds an import whose name stands in brackets or has a type beside it", () => {
+  const forms = ['import("@omega/billing" as string)', 'import(("@omega/billing"))', 'import(<string>"@omega/billing")', 'import("@omega/billing"!)',
+    'require("@omega/billing" satisfies string)', 'module.require("@omega/billing")'];
+  for (const form of forms) {
+    const result = runTemporaryFixture({ source: `export const engine = ${form};\n` });
+
+    assert.equal(result.status, 1, form);
+    assert.match(result.output, /\[private-import\] packages\/framework\/src\/index\.ts imports private package @omega\/billing/);
+  }
+});
+
+test("every check reads the modules of a file through scripts/lib/module-specifiers.mjs", () => {
+  // `preProcessFile` only scans a file, so a check built on it can overlook an import (see the test above).
+  const root = path.join(scriptsDir, "..");
+  const listed = spawnSync("git", ["-C", root, "grep", "-lE", "\\.preProcessFile\\(", "--", "*.mjs", "*.cjs", "*.js", "*.ts", "*.tsx"], { encoding: "utf8" });
+
+  assert.equal(listed.stderr, "");
+  assert.deepEqual(listed.stdout.split("\n").filter(Boolean), []);
+});
+
 test("fails semantic paths for extracted product implementations", () => {
   const privateImplementationPaths = [
     "packages/framework/src/harness-os/managed/service.ts",

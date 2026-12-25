@@ -14,7 +14,7 @@
       "packages/cli/src/connect/models-dev.ts:183": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "947bc87740ee" }],
       "packages/cli/src/json-file.ts:44-55": [{ "text": "export function jsonSyntaxReason(text: string): string {", "sha": "b1629ec23596" }],
       "packages/cli/src/update/start-notice.ts:31": [{ "text": "export const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;", "sha": "4d133ec9cdec" }],
-      "packages/cli/src/update/update-command.ts:724-726": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }],
+      "packages/cli/src/update/update-command.ts:733-735": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }],
       "packages/cli/src/worker-exit-code.ts:63-72": [{ "text": "if (input.dispatched === 0 && input.failOnIdle) {", "sha": "10905e6a92c2" }],
       "packages/cli/src/worker-exit-code.ts:86-232": [{ "text": "/**", "sha": "9bac7c22adbb" }],
       "packages/core/src/agent-contract.ts:1028-1030": [{ "text": "code: \"tool.missing\",", "sha": "17f5daca6a78" }],

@@ -15,6 +15,7 @@
  * model-proposed command on an approval card, a plan preview, answer text) is never dropped.
  */
 
+import { sharesTerminal } from "./activity-indicator.js";
 import type { ChatCommandIo, ChatOutputStream } from "./types.js";
 
 const ANSI_SGR = /\x1b\[[0-9;]*m/gu;
@@ -112,6 +113,7 @@ export function withDebugReceiptFilter<Io extends ChatCommandIo>(
       return (stdout.write as (...args: unknown[]) => boolean)(kept, ...rest);
     }) as ChatOutputStream["write"],
   } as ChatOutputStream;
+  sharesTerminal(filtered, stdout);
   return { ...io, stdout: filtered };
 }
 

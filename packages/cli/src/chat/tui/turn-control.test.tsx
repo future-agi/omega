@@ -23,7 +23,6 @@
 import { act, useState } from "react";
 import { describe, expect, it, afterEach, vi } from "vitest";
 import { Composer } from "./components/Composer.js";
-import { approvalAction } from "./components/ApprovalOverlay.js";
 import { defaultTuiTheme } from "./theme.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 
@@ -453,42 +452,5 @@ describe("T3 — Enter behaves identically for typed and pasted input", () => {
     await settle();
 
     expect(submitted).toEqual(["ship it"]);
-  });
-});
-
-describe("T4 — a parked approval must not let prose make the security decision", () => {
-  // T4b — menu order is least-permissive first now (see APPROVAL_PERMISSION_RANK).
-  const opts = ["deny", "once", "session", "always"] as const;
-  const noKey = {};
-
-  it("does not approve from the letters of a typed sentence", () => {
-    // The owner typed "ok do this instead" at a parked `rm -rf`; the leading `o` APPROVED it.
-    for (const ch of "ok do this instead") {
-      const action = approvalAction(ch, noKey, 0, opts);
-      expect(action.kind).not.toBe("decide");
-    }
-  });
-
-  it("does not approve from 'stop, run the tests first'", () => {
-    for (const ch of "stop, run the tests first") {
-      const action = approvalAction(ch, noKey, 0, opts);
-      expect(action.kind).not.toBe("decide");
-    }
-  });
-
-  it("does not deny from the 'd' inside 'actually never mind just say hello'", () => {
-    for (const ch of "actually never mind just say hello") {
-      const action = approvalAction(ch, noKey, 0, opts);
-      expect(action.kind).not.toBe("decide");
-    }
-  });
-
-  it("still decides on an explicit, unambiguous confirm (arrow + Enter)", () => {
-    expect(approvalAction("", { downArrow: true }, 0, opts)).toEqual({ kind: "move", delta: 1 });
-    expect(approvalAction("", { return: true }, 1, opts)).toEqual({ kind: "decide", decision: "once" });
-  });
-
-  it("Esc still denies — cancelling a parked approval stays one keypress", () => {
-    expect(approvalAction("", { escape: true }, 0, opts)).toEqual({ kind: "decide", decision: "deny" });
   });
 });

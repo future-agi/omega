@@ -405,7 +405,7 @@ async function startWithProjectAuth(
             graphs: external.store.graphs, lineage: external.store.lineage, askedRuns: external.store.askedRuns,
             forks: external.store.forks, interrupts: external.store.interrupts, deletion: external.store.deletion,
             crons: (cronOptions) => external.store.crons(cronOptions),
-            policies: external.store.policies, retention: external.store.retention, evaluations: external.store.evaluations,
+            policies: external.store.policies, retention: external.store.retention, evaluations: external.store.evaluations, feedback: external.store.feedback, annotationQueues: external.store.annotationQueues,
             close: () => external.close(),
             ...(revisionLedger === undefined ? {} : { revisionLedger })
           }

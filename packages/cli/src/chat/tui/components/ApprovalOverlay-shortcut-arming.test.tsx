@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
+import { QUESTION_NEW_MS } from "../consent-gesture.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
 
@@ -15,7 +16,7 @@ const request: TuiApprovalRequest = {
 };
 
 describe("G6: approval shortcut labels follow arming", () => {
-  it("does not advertise the digit before 600ms, then advertises it after arming with motion off", async () => {
+  it("does not advertise the digit before it works, then advertises it, with motion off too", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
     let unmount: (() => void) | undefined;
@@ -33,9 +34,9 @@ describe("G6: approval shortcut labels follow arming", () => {
       expect(before).not.toMatch(/\b1 once\b/u);
       expect(before).toContain("once");
 
-      await vi.advanceTimersByTimeAsync(599);
+      await vi.advanceTimersByTimeAsync(QUESTION_NEW_MS - 1);
       expect(stripAnsi(view.lastFrame() ?? "")).not.toMatch(/\b1 once\b/u);
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(100);
       await vi.waitFor(() => expect(stripAnsi(view.lastFrame() ?? "")).toMatch(/\b1 once\b/u));
     } finally {
       unmount?.();

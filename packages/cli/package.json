@@ -1,6 +1,6 @@
 {
   "name": "@omega/cli",
-  "version": "1.12.2",
+  "version": "1.12.3",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -32,8 +32,8 @@
     "typecheck": "node ../../scripts/typecheck-package.mjs -p tsconfig.json --noEmit",
     "test:launcher-proxy": "node --test bin/launcher-proxy.test.mjs",
     "test": "pnpm test:launcher-proxy && pnpm --filter @omega/core build && pnpm test:parallel && pnpm test:tui-serial && pnpm test:hub-serial",
-    "test:parallel": "pnpm build && vitest run --passWithNoTests --exclude '**/*.live.test.ts' --exclude src/chat/tui/App.test.tsx --exclude src/chat/tui/live-controller.test.ts --exclude src/chat/tui/components/ApiKeyOverlay.test.tsx --exclude src/chat/tui/components/ModelPicker.test.tsx --exclude src/chat/tui/components/CommandPalette.test.tsx --exclude src/hub/hub-check.test.ts",
-    "test:tui-serial": "vitest run --passWithNoTests --maxWorkers=1 src/chat/tui/App.test.tsx src/chat/tui/live-controller.test.ts src/chat/tui/components/ApiKeyOverlay.test.tsx src/chat/tui/components/ModelPicker.test.tsx src/chat/tui/components/CommandPalette.test.tsx",
+    "test:parallel": "pnpm build && vitest run --passWithNoTests --exclude '**/*.live.test.ts' --exclude src/chat/tui/App.test.tsx --exclude src/chat/tui/live-controller.test.ts --exclude src/chat/tui/live-controller-turns.test.ts --exclude src/chat/tui/live-controller-audit.test.ts --exclude src/chat/tui/live-controller-task-trees.test.ts --exclude src/chat/tui/live-controller-shutdown.test.ts --exclude src/chat/tui/live-controller-tools.test.ts --exclude src/chat/tui/components/ApiKeyOverlay.test.tsx --exclude src/chat/tui/components/ModelPicker.test.tsx --exclude src/chat/tui/components/CommandPalette.test.tsx --exclude src/hub/hub-check.test.ts",
+    "test:tui-serial": "vitest run --passWithNoTests --maxWorkers=1 src/chat/tui/App.test.tsx src/chat/tui/live-controller.test.ts src/chat/tui/live-controller-turns.test.ts src/chat/tui/live-controller-audit.test.ts src/chat/tui/live-controller-task-trees.test.ts src/chat/tui/live-controller-shutdown.test.ts src/chat/tui/live-controller-tools.test.ts src/chat/tui/components/ApiKeyOverlay.test.tsx src/chat/tui/components/ModelPicker.test.tsx src/chat/tui/components/CommandPalette.test.tsx",
     "test:hub-serial": "vitest run --passWithNoTests --maxWorkers=1 src/hub/hub-check.test.ts",
     "test:live": "vitest run --config vitest.live.config.ts",
     "bundle": "node scripts/bundle.mjs"

@@ -24,10 +24,10 @@ export const ORGANISM_ENTRY_TOOL_CALL_ID = "omega-workflow-run-task-tree" as con
 export const ORGANISM_ENTRY_STATUS_TOOL_CALL_ID = "omega-workflow-organism-status" as const;
 export const ORGANISM_ENTRY_WAIT_MS = 1500 as const;
 export const ORGANISM_ENTRY_MAX_STEPS = 6 as const;
-const DUPLICATE_RUN_TASK_TREE_MESSAGE =
-  "run_task_tree already started for this turn; continue from the existing task-tree receipt instead of re-running the initial tree.";
-const DUPLICATE_DRIVE_TASK_TREE_MESSAGE =
-  "drive_task_tree already continued the latest task-tree receipt for this turn; inspect the receipt before driving again.";
+// What a second start or drive of the same tree is answered with. The two sentences stand in a file of their own, because
+// refused-answer.ts has to know them too: they are for the model, and never stand on the screen as Omega's answer.
+// Imported here so that the lines below keep the numbers that the docs cite.
+import { DUPLICATE_DRIVE_TASK_TREE_MESSAGE, DUPLICATE_RUN_TASK_TREE_MESSAGE } from "./task-tree-reminder.js";
 
 function textOf(content: string | readonly ContentPart[]): string {
   if (typeof content === "string") {

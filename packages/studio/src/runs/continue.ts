@@ -6,7 +6,7 @@
 import {
   canonicalJson, claimWaitingWorkflowRun, continueWorkflowRunRecord, releaseWorkflowRunClaim, saveClaimedWorkflowRun,
   workflowRunApprovalRequests, workflowRunBreakpointPause, workflowRunClaimId, workflowRunRecord, WorkflowRunClaimError, SqliteWorkflowRunStore, PostgresWorkflowRunStore,
-  type AgentWorkflow, type AgentWorkflowRunInput, type AgentWorkflowRunOutput, type JsonObject, type JsonValue, type WorkflowBreakpoints,
+  type AgentWorkflow, type AgentWorkflowCheckpoint, type AgentWorkflowRunInput, type AgentWorkflowRunOutput, type JsonObject, type JsonValue, type WorkflowBreakpoints,
   type WorkflowRunRecord, type WorkflowRunStore
 } from "@omega/core";
 import { publishedRequestMetadata, StudioProtocolError, type StudioContinueRequest, type StudioResumeRequest, type StudioRunStatus } from "@omega/studio-protocol";
@@ -27,13 +27,15 @@ import type { StudioRunIndexEntry, StudioRunOwner } from "./run-index.js";
 import type { StudioGatedRunWrites, StudioRunEventStore, StudioRunIndexStore } from "./run-store.js";
 import { hasSqliteRunCore, sqliteRunCore } from "./sqlite-run-store.js";
 
-// Replay support is derived from the live child, not a change to the executable envelope. Keep every other
-// declaration (and unknown capability values) in the identity check, including for non-bridge workflows.
+// Replay support is derived from the live child (its LangGraph packages among them), not a change to the executable envelope.
+// Keep every other declaration (and unknown capability values) in the identity check, including for non-bridge workflows.
 export function sameStudioContinuationWorkflow(recorded: AgentWorkflow, current: AgentWorkflow): boolean {
   const identity = (workflow: AgentWorkflow): AgentWorkflow => {
     if (!isBridgeWorkflow(workflow)) return workflow;
     const metadata = { ...workflow.metadata };
     if (metadata.bridgeCheckpointReplay === "idle-root-sdk-v1") delete metadata.bridgeCheckpointReplay;
+    if (metadata.bridgeSubgraphReplay === "declared-subgraph-v1") delete metadata.bridgeSubgraphReplay;
+    if (metadata.bridgePendingInterrupts === "head-v1") delete metadata.bridgePendingInterrupts;
     if (metadata.bridgeStateEdit === "native-update-only-v1") delete metadata.bridgeStateEdit;
     if (metadata.bridgeStateEditContinue === "idle-root-sdk-v1") delete metadata.bridgeStateEditContinue;
     return { ...workflow, metadata };
@@ -153,6 +155,15 @@ export async function claimStudioContinuation(
     }
   }
   if (checkpoint === undefined || entry.lastCheckpointId === undefined) {
+    // A LangGraph entry without checkpoint replay reports no checkpoints: the graph may have stopped at any step.
+    if (entry.workflow.metadata?.bridgeFramework === "langgraph" && entry.workflow.metadata.bridgeCheckpointReplay === undefined) {
+      throw conflict(`Run ${runId} cannot be continued: Omega could not read this graph's checkpoints when it ran, so it does not know which steps finished. `
+        + (ctx.fixture.workflow.metadata?.bridgeCheckpointReplay === undefined ? "The server says why when it starts. " : "") // It can read them by now.
+        + "Start the run again; every step runs again from the first one.");
+    }
+    if (entry.workflow.metadata?.bridgeFramework === "langgraph" && ownField(entry.input, "sessionId") === undefined) {
+      throw conflict(`Run ${runId} ran without a thread, so none of its checkpoints were kept and it cannot be continued. Start it again; a run on a thread can be continued after it is cut off.`);
+    }
     throw conflict(`Run ${runId} stopped before its first checkpoint, so there is nothing to continue from; start it again.`);
   }
   if (request.checkpointId !== undefined && request.checkpointId !== entry.lastCheckpointId) {
@@ -160,6 +171,15 @@ export async function claimStudioContinuation(
   }
   if (!sameStudioContinuationWorkflow(entry.workflow, ctx.fixture.workflow)) {
     throw conflict("Workflow changed since this run; load its original workflow before continuing");
+  }
+  // A LangGraph run that was cut off goes on by replaying its last checkpoint. A process that cannot read it (the packages
+  // changed) finds nothing to go on from and ends the run for good, so refuse before the claim. A run that waits at a
+  // pause needs no replay.
+  if (ownField(checkpoint, "phase") !== "waiting" && entry.workflow.metadata?.bridgeCheckpointReplay !== undefined
+      && ctx.fixture.workflow.metadata?.bridgeCheckpointReplay === undefined) {
+    throw conflict(`Run ${runId} cannot be continued now: Omega cannot read this graph's checkpoints, most often because of LangGraph packages it was not tested with. `
+      + "Nothing ran, and the run is kept as it is. The server says at start which packages to install; continue the run once it runs with them.",
+    { refusal: "bridge_checkpoint_unreadable", runId, checkpointId: entry.lastCheckpointId });
   }
   if (request.breakpoints !== undefined) assertStudioBreakpoints(ctx.fixture.workflow, request.breakpoints);
   // A bridged agent resumes with the dispatched input as the answer to its pending question, and Continue would
@@ -469,6 +489,28 @@ function isJsonObject(value: unknown): value is JsonObject {
 }
 
 /**
+ * Whether the native thread still is where the run stopped at `checkpoint`. A run that recorded its native checkpoint compares
+ * that one. A run made while Omega could not read the graph's checkpoints (packages it was not tested with) recorded none, or
+ * only older ones: exactly the questions it waits for must be pending, compared by LangGraph's ids. Measured with langgraph
+ * 1.2.21 to 1.3.6, a later turn of a loop, a replay, a new input, a state edit and a second interrupt() in one node each give a
+ * new id. A compiled breakpoint has none, and the adapter goes on from wherever the thread is by then, so another run's step
+ * could run: whether the thread is still at it is unknown.
+ */
+function nativeHeadNow(entry: StudioRunIndexEntry, checkpoint: AgentWorkflowCheckpoint | undefined, recorded: string | undefined,
+  native: { readonly checkpointId: string | null; readonly interruptIds: readonly string[] }): "here" | "moved" | "unknown" {
+  if (recorded !== undefined && entry.workflow.metadata?.bridgeCheckpointReplay !== undefined) return native.checkpointId === recorded ? "here" : "moved";
+  const pauses = langGraphPausesAt(entry.workflow, entry.steps, checkpoint)?.pauses;
+  if (pauses === undefined) return "moved";
+  const questions = pauses.filter((pause) => pause.kind === "interrupt");
+  if (questions.length === 0) return "unknown";
+  return questions.length === new Set(native.interruptIds).size && questions.every((pause) => pause.id !== null && native.interruptIds.includes(pause.id)) ? "here" : "moved";
+}
+
+const breakpointUnknown = (runId: string, checkpointId: string | undefined) =>
+  conflict(`Run ${runId} waits at a breakpoint, and Omega could not read this graph's checkpoints when it stopped, so it cannot show that the thread is still there. `
+    + "Nothing ran. Start the run again.", { refusal: "native_head_unknown", runId, checkpointId });
+
+/**
  * K1, native head: read in the same request, with the thread's admission held, when the entry proves `pendingInterrupts`
  * (head-v1). Continue with any native interrupt pending is 409 interrupt_pending naming the NATIVE ids (even where Studio's
  * record shows only a breakpoint). An explicit answer must name an id pending at the native head and the native head must
@@ -494,10 +536,11 @@ export async function assertNativeHeadForContinue(
   }
   if (request.answer === undefined) {
     if (native.interruptIds.length > 0) throw interruptPending(runId, entry.lastCheckpointId ?? "", native.interruptIds);
+    const last = entry.checkpoints.at(-1);
+    if (ownField(last, "phase") === "waiting" && nativeHeadNow(entry, last, recorded, native) === "unknown") throw breakpointUnknown(runId, entry.lastCheckpointId);
     return;
   }
-  // No recorded native checkpoint means the answer cannot be fenced: refuse rather than answer unfenced.
-  if (recorded === undefined || native.checkpointId !== recorded) {
+  if (nativeHeadNow(entry, entry.checkpoints.at(-1), recorded, native) !== "here") {
     throw conflict(`Run ${runId}'s native thread moved past checkpoint ${request.checkpointId ?? ""}; reload it before answering.`,
       { refusal: "native_head_moved", runId, checkpointId: entry.lastCheckpointId });
   }
@@ -510,7 +553,7 @@ export async function assertNativeHeadForContinue(
 /**
  * Shared native-head anchor check for bridged LangGraph resume / decision / approval / batch routes:
  * when the entry advertises `bridgePendingInterrupts: "head-v1"` and offers `readBridgePendingInterrupts`,
- * verify that the native thread's current checkpointId still matches the recorded native head and that every
+ * verify that the native thread still is where the run stopped (nativeHeadNow) and that every
  * expected LangGraph interrupt id is still pending. Stale anchors or unreadable heads are rejected with 409.
  */
 export async function assertNativeHeadForResume(
@@ -548,7 +591,9 @@ export async function assertNativeHeadForResume(
     const sdk = bridge !== null && typeof bridge === "object" && !Array.isArray(bridge) ? bridge.sdkCheckpoint : undefined;
     if (sdk !== null && typeof sdk === "object" && !Array.isArray(sdk) && typeof sdk.checkpointId === "string") { recorded = sdk.checkpointId; break; }
   }
-  if (recorded === undefined || head !== recorded) {
+  const now = nativeHeadNow(entry, entry.checkpoints[scanEnd], recorded, { checkpointId: head, interruptIds: ids });
+  if (now === "unknown") throw breakpointUnknown(runId, targetCheckpoint ?? entry.lastCheckpointId);
+  if (now === "moved") {
     throw conflict(`Run ${runId}'s native thread moved past checkpoint ${targetCheckpoint ?? ""}; reload it before resuming.`,
       { refusal: "native_head_moved", runId, checkpointId: targetCheckpoint ?? entry.lastCheckpointId });
   }

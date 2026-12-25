@@ -256,3 +256,31 @@ export function discardTelemetryQueues(env: NodeJS.ProcessEnv = process.env): vo
     }
   }
 }
+
+/**
+ * Writes a copy of the events that an open chat has not delivered yet, for the case that the chat is killed, and never
+ * holds the chat for it. Each copy has a name of its own, which a flusher takes for a queue that a killed one left.
+ * Undefined when it could not be written.
+ */
+export async function writeQueueCopy(
+  events: readonly QueuedTelemetryEvent[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | undefined> {
+  const unfinished = `${telemetryQueuePath(env)}.tmp.${process.pid}.${randomUUID()}`;
+  const copy = `${telemetryQueuePath(env)}${SENDING_MARKER}${process.pid}.${randomUUID()}`;
+  try {
+    await writeFileInBackground(unfinished, JSON.stringify(events), { mode: 0o600, flag: "wx" });
+    await rename(unfinished, copy);
+    return copy;
+  } catch {
+    await removeQueueCopy(unfinished);
+    return undefined;
+  }
+}
+
+export async function removeQueueCopy(copy: string | undefined): Promise<void> {
+  if (copy !== undefined) await rm(copy, { force: true }).catch(() => undefined);
+}
+
+// Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
+import { rename, rm, writeFile as writeFileInBackground } from "node:fs/promises";

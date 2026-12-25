@@ -292,7 +292,8 @@ if mode == "ctrlc2":
     wait_for([b"press Ctrl-C again"], asked, "SECOND_PRESS_HINT_NOT_SHOWN")
     os.write(fd, b"\\x03")
 else:
-    # Dismiss launch trust card with Esc, wait for idle composer, then send Ctrl+D
+    # Dismiss launch trust card with Esc, wait for idle composer, then send Ctrl+D. The card takes no key in its first moment.
+    drain(1.0)
     asked = len(buf)
     os.write(fd, b"\\x1b")
     wait_for([b"type a task"], asked, "IDLE_COMPOSER_NOT_SHOWN")

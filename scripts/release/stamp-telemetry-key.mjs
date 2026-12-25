@@ -30,6 +30,8 @@ export function telemetryDefines(env) {
   return {
     __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify((env.OMEGA_POSTHOG_KEY ?? "").trim()),
     __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify((env.OMEGA_POSTHOG_HOST ?? "").trim()),
+    // Set by scripts/ci/publish/build.mjs. Unset, core reads the version from its own package.json.
+    __OMEGA_BUILD_VERSION__: JSON.stringify((env.OMEGA_RELEASE_VERSION ?? "").trim()),
   };
 }
 
@@ -52,7 +54,7 @@ export async function stampTelemetryDefaults({
       target: "node22",
       define: telemetryDefines(env),
     });
-    if (/__OMEGA_BUILD_POSTHOG_(?:KEY|HOST)__/.test(code))
+    if (/__OMEGA_BUILD_(?:POSTHOG_KEY|POSTHOG_HOST|VERSION)__/.test(code))
       throw new Error(`${relative} still names a build-time identifier after the define`);
     await writeFile(file, code);
   }

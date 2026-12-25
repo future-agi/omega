@@ -61,4 +61,15 @@ describe("the verify-once work-style block follows the armed chat skeptic", () =
     expect(composed({ isTty: true, json: true })).not.toContain(VERIFY_ONCE);
     expect(composed({ isTty: false, json: true })).not.toContain(VERIFY_ONCE);
   });
+
+  it("tells a person's chat that a question is answered by reading, and a script nothing new", () => {
+    const rule = "A question gets an answer, not work.";
+    const text = composed({ isTty: true, json: false });
+    expect(text).toContain(rule);
+    // It takes back the completion contract that stands above it, so it has to come after it.
+    expect(text.indexOf(rule)).toBeGreaterThan(text.indexOf("do not finish while any row lacks an executed check"));
+    expect(text).toContain("Verify once: run the tests that cover the change");
+    expect(composed({ isTty: false, json: false, oneShot: true })).not.toContain(rule);
+    expect(composed({ isTty: true, json: true })).not.toContain(rule);
+  });
 });

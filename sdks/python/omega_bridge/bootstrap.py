@@ -22,10 +22,11 @@ watch_parent()
 from omega_bridge._orjson_compat import ensure_orjson
 ensure_orjson()
 from omega_bridge.store_migrate import migrate as migrate_legacy_stores, project_store
-from omega_bridge.registry import (ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value,
+from omega_bridge._load_errors import LoadRefused, asked_for, load_error
+from omega_bridge.registry import (ContractError, ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value,
                                    load_adapters, recover_checkpoint_rollbacks, state_parts, supports_native_replay, supports_pending_interrupts, supports_thread_copy, supports_thread_fork, ThreadForkRefused,
                                    supports_state_edit_continue,
-                                   thread_scope, thread_state, content_free_native, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit, validate_frame,
+                                   thread_scope, thread_state, content_free_native, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit, validate_frame, with_own_environment,
                                    _WireNumber, _compact_json_size)
 
 PROTOCOL = "omega-bridge/1"
@@ -139,10 +140,14 @@ try:
         for entry_id, (selected, adapter, agent) in catalog.items():
             if "loadError" not in selected and hasattr(adapter, "own_store_notice"):
                 adapter.own_store_notice(entry_id, agent)
-except Exception:
-    entry["loadError"] = ({"code": "module_failed", "message": "Callable import failed",
-                           "hint": "Check the module and exported callable in the project."} if explicit else
-                          {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None})
+except (Exception, SystemExit) as error:
+    if explicit:
+        entry["loadError"] = {"code": "module_failed", "message": "Callable import failed",
+                              "hint": "Check the module and exported callable in the project."}
+    elif isinstance(error, ContractError):
+        entry["loadError"] = {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None}
+    else:
+        entry["loadError"] = (error, None)
 
 CONTROL = Lock()
 from omega_bridge._event_loop import run_on_bridge_loop as _run_on_bridge_loop
@@ -316,16 +321,21 @@ _DECLARED_ENV_NAMES = frozenset(
 )
 
 
-def _sanitize_error_text(text):
-    cleaned = " ".join(str(text).splitlines()).strip()
-    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
+def _without_environment(text):
     for env_name, env_val in os.environ.items():
         if not env_val:
             continue
         if (len(env_val) >= 6 and _ENV_CRED_NAME_RE.search(env_name)) or (
             len(env_val) >= 8 and env_name in _DECLARED_ENV_NAMES
         ):
-            cleaned = cleaned.replace(env_val, "[REDACTED]")
+            text = text.replace(env_val, "[REDACTED]")
+    return text
+
+
+def _sanitize_error_text(text):
+    cleaned = " ".join(str(text).splitlines()).strip()
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
+    cleaned = _without_environment(cleaned)
     cleaned = _REDACTED_PATTERNS[0].sub("[REDACTED]", cleaned)
     cleaned = _REDACTED_PATTERNS[1].sub(r"\1 [REDACTED]", cleaned)
     cleaned = _REDACTED_PATTERNS[2].sub(r"\1\2[REDACTED]", cleaned)
@@ -339,6 +349,22 @@ def _format_exception_detail(exc, max_len=500):
     if len(detail) > max_len:
         detail = detail[: max_len - 3] + "..."
     return detail
+
+
+# The exceptions of discovery become words here. They hold no text of the error; the masking is for the name of a file or a folder.
+for selected, _, _ in catalog.values():
+    if isinstance(selected.get("loadError"), tuple):
+        error, subject = selected["loadError"]
+        asked = None if isinstance(error, (LoadRefused, ModuleNotFoundError, SyntaxError, SystemExit)) else asked_for(error)
+        words = load_error(PROJECT_ROOT, error, subject, asked)
+        # Only an entry whose words name the key asks for it: Omega starts the project once more with it, when it has it.
+        if asked is not None and (words["hint"] or "").endswith(f" needs {asked}."):
+            selected["requiredEnv"] = [asked]
+            with_own_environment({selected["id"]: (selected, None, None)})
+        selected["loadError"] = {key: value if key == "code" or value is None else _sanitize_error_text(value) for key, value in words.items()}
+
+if "loadError" in entry and entry["loadError"]["code"] == "module_failed" and not explicit:
+    entry["loadError"]["code"] = "discovery_failed"  # The reason of the whole catalog, not of one graph.
 
 
 def _format_failure_message(prefix, exc):
@@ -404,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise asyncio.CancelledError
             if "loadError" in selected:
                 code = selected["loadError"]["code"]
-                terminal = ("error", {"message": "Callable is unavailable" if explicit else "Adapter discovery failed",
+                terminal = ("error", {"message": "Callable is unavailable" if explicit else selected["loadError"]["message"],
                                       "code": code})
             elif explicit:
                 output = invoke(body)

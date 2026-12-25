@@ -1,7 +1,7 @@
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
-import { ownPromptTime } from "../prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "../prompt-ready.test-helper.js";
 import * as layout from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -183,7 +183,7 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
       try {
         await pause();
         vi.advanceTimersByTime(2_000);
-        view.stdin.write("1"); await pause();
+        view.stdin.write("1"); await keyAlone(); await pause();
         expect(onDecide).not.toHaveBeenCalled();
         expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
         const complete = decodeFixturePoint(await readEveryPage(view, onDecide, 40, true), probe.point);
@@ -218,7 +218,7 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
         await pause();
         vi.advanceTimersByTime(2_000);
         // A shortcut may not bypass the still-unseen command tail.
-        view.stdin.write("1"); await pause();
+        view.stdin.write("1"); await keyAlone(); await pause();
         expect(onDecide).not.toHaveBeenCalled();
         expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
         const complete = decodeFixturePoint(await readEveryPage(view, onDecide, 40), probe.point);
@@ -263,13 +263,13 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
       expect(lastPlan(plans).paintFits).toBe(true);
       // Keep id, command and width fixed: the review ledger cannot explain the
       // refusal just by resetting on a different request or a different wrapping.
-      view.rerender(card(8)); await pause();
+      view.rerender(card(5)); await pause();
       expect(lastPlan(plans).paintFits).toBe(false);
       expect(lastPlan(plans).warningVisible).toBe(false);
       expect(lastPlan(plans).chrome.warning).toBe(WARNING);
       expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
       for (const key of ["1", "2"]) {
-        view.stdin.write(key); await pause();
+        view.stdin.write(key); await keyAlone(); await pause();
         expect(onDecide).not.toHaveBeenCalled();
       }
       view.stdin.write(`${ESC}[B`); await pause();
@@ -280,7 +280,7 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
       view.rerender(card(40)); await pause();
       expect(lastPlan(plans).paintFits).toBe(true);
       expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
-      view.stdin.write("1"); await pause();
+      view.stdin.write("1"); await keyAlone(); await pause();
       expect(onDecide).toHaveBeenCalledTimes(1);
       expect(onDecide).toHaveBeenCalledWith("once");
     } finally { view.unmount(); }

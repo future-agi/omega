@@ -244,7 +244,7 @@ describe("omega chat full-screen interface in a REDUCED directory: the same sear
   it("asks before the search, and a decline sends nothing", async () => {
     const { approvals, sent, notices } = await tuiTurn("reduced");
     expect(approvals).toHaveLength(1);
-    expect(approvals[0]).toContain("web_search");
+    expect(approvals[0]).toContain("search the web");
     expect(sent).toEqual([]);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("omega chat: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, unless you chose full access. To trust it, run `omega permissions trust-directory trusted` in ");

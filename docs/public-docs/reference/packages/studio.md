@@ -5,18 +5,18 @@
 
 Local-first headless Omega Studio workflow graph and run server.
 
-Publication receipt: `@future-agi/omega-studio@1.12.2` at `https://registry.npmjs.org/` (2026-12-25T14:42:48.486Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio@1.12.3` at `https://registry.npmjs.org/` (2026-12-25T18:02:21.367Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-studio@1.12.2
+npm install @future-agi/omega-studio@1.12.3
 ```
 
 ## Entry points
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 128 |
+| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 129 |
 | `@omega/studio/testing` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
 | `@omega/studio/module-scope` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 39 |
 
@@ -91,6 +91,7 @@ npm install @future-agi/omega-studio@1.12.2
 | `jsonParseReason` | function | Why JSON.parse refused `text`, as "JSON <reason> at line N column M" or "JSON <reason>": the reason is the parser's own when it is on JSON_REASONS, "Unexpected character" for any "Unexpected token …", else "syntax error". | `packages/studio/src/project/parse-error.ts` |
 | `keptPackageCommand` | function | The command that runs, with this Node, the `omega` bin of the copy `omega update --yes` kept beside the caller's own package (`keptPackageDir`); `dir` must be that directory. | `packages/studio/src/module-scope.ts` |
 | `keptPackageDir` | function | Where `omega update --yes` keeps the package directory it replaced: its hidden sibling `.<name>.previous`. | `packages/studio/src/module-scope.ts` |
+| `langGraphVersionTable` | function | omega_bridge/adapters/_langgraph_versions.py of this installation; undefined when it has no Python bridge. | `packages/studio/src/project/langgraph-version-table.ts` |
 | `listAllStudioRunCandidates` | function | Every matching candidate of an entry in one pass: each link is read and charged once, whatever the filters, so the 10,000-link ceiling (a masked capacity failure) depends only on the entry, never on a context's visibility. | `packages/studio/src/runs/run-candidates.ts` |
 | `listStudioRunCandidates` | function | Entry links are scanned in bounded batches; core ordering alone cannot order a merged view. | `packages/studio/src/runs/run-candidates.ts` |
 | `loadStudioProject` | function | — | `packages/studio/src/project/entry-loader.ts` |

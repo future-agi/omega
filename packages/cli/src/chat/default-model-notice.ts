@@ -70,6 +70,47 @@ function refusedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
   return typeof refused === "object" && refused !== null ? { ...refused } : {};
 }
 
+/**
+ * Remembers that a person took `model` when `vendor` refused `standard`, Omega's default. It counts while that is the
+ * default: a newer one is tried again.
+ */
+export function rememberInsteadOfDefault(
+  vendor: string,
+  standard: string,
+  model: string,
+  env: NodeJS.ProcessEnv,
+): void {
+  const known = rememberedDefaults(env);
+  const place = insteadPlace(vendor, env);
+  const instead = { ...objectIn(known.instead), [place]: { default: standard, model } };
+  try {
+    writeChatConfigFileAtomically(noticeFile(env), { ...known, instead }, false);
+  } catch {
+    // The next start asks the provider again.
+  }
+}
+
+/** The model a person took when `vendor` refused `standard`, if they did. */
+export function insteadOfDefault(
+  vendor: string,
+  standard: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const instead = objectIn(rememberedDefaults(env).instead);
+  const place = insteadPlace(vendor, env);
+  const taken = objectIn(Object.hasOwn(instead, place) ? instead[place] : undefined);
+  return taken.default === standard && typeof taken.model === "string" && taken.model !== ""
+    ? taken.model
+    : undefined;
+}
+
+/** A server at an address of the person's own has other models than the provider. */
+const insteadPlace = (vendor: string, env: NodeJS.ProcessEnv): string =>
+  asksOwnServer(vendor, env) ? `${vendor} at another address` : vendor;
+
+const objectIn = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? { ...value } : {};
+
 /** Every model that a provider refused for this account and that is remembered here, as `<vendor>:<model>`. */
 export function refusedDefaultModels(env: NodeJS.ProcessEnv): readonly string[] {
   return Object.entries(refusedDefaults(env)).map(

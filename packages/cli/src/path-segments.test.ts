@@ -667,6 +667,7 @@ describe("request paths in the source", () => {
   /** Test support that ships in src. */
   const TEST_SUPPORT = new Set([
     "chat/orchestration-script-studio-recorder.test-helper.ts",
+    "chat/tui/live-controller.test-helper.ts",
     "hub/registry/registry-test-server.ts",
   ]);
   /** A path whose id is checked first (a pattern, or a refusal of "." and ".."), or whose value is a fixed word or a number. */

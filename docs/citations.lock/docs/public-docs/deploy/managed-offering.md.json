@@ -6,7 +6,7 @@
       "packages/agent-server/src/deploy/control-plane.ts:326-433": [{ "text": "export async function deployToControlPlane(", "sha": "7e709f35b9c2" }],
       "packages/cli/src/deploy-platform.ts:555-561": [{ "text": "if (ownField(draft, \"platform\") !== true && control !== undefined && futureAgiPlatformHost(control) !== undefined) {", "sha": "1cc0080e5533" }],
       "packages/cli/src/deploy-routing.ts:3-8": [{ "text": "/**", "sha": "cf3305370406" }],
-      "scripts/check-platform-sdk-imports.mjs:68-92": [{ "text": "export function findPlatformSdkUse(root, files) {", "sha": "285ee135c20e" }]
+      "scripts/check-platform-sdk-imports.mjs:68-92": [{ "text": "export function findPlatformSdkUse(root, files) {", "sha": "79c55d00b3b7" }]
     }
   }
 }

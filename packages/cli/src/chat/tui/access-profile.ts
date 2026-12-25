@@ -98,11 +98,16 @@ export function accessProfileStatusLine(current: {
   /** Whether the hardware cursor is kept at the input; omitted, the line does not mention it. */
   readonly hardwareCursor?: boolean;
 }): string {
-  const on = current.motion === ACCESS_ON_APPEARANCE.motion &&
-    current.theme === ACCESS_ON_APPEARANCE.theme &&
-    current.skin === ACCESS_ON_APPEARANCE.skin;
+  const on = accessProfileIsOn(current);
   const cursor = current.hardwareCursor === undefined ? "" : ` · hardware cursor ${current.hardwareCursor ? "on" : "off"}`;
   return on
     ? `accessibility profile: on (motion off · plain theme · mono skin${cursor}) — /access off restores your previous settings · for linear screen-reader output, run \`omega chat --no-tui --plain\``
     : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin${cursor}) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\``;
+}
+
+/** `/access on` holds: the three settings that no other command sets together. */
+export function accessProfileIsOn(current: { readonly motion: string; readonly theme: string; readonly skin: string }): boolean {
+  return current.motion === ACCESS_ON_APPEARANCE.motion &&
+    current.theme === ACCESS_ON_APPEARANCE.theme &&
+    current.skin === ACCESS_ON_APPEARANCE.skin;
 }

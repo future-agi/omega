@@ -357,7 +357,8 @@ describe("ASGI mount repair regressions", () => {
     const exitListeners = process.listenerCount("exit");
     const error: unknown = await createCustomMount(root).catch((failure: unknown) => failure);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe("Custom ASGI mount /python/ failed to start: ASGI application failed to start");
+    expect((error as Error).message).toBe("Custom ASGI mount /python/ failed to start: fails_import:app raised RuntimeError while it started. "
+      + "To see its error, run this in the project's folder with the Python it uses: python -m uvicorn fails_import:app");
     expect(String(error)).not.toContain(pathSentinel);
     expect(String(error)).not.toContain(secretSentinel);
     expectGone(Number(readFileSync(path.join(root, "failed-import-pid"), "utf8")));

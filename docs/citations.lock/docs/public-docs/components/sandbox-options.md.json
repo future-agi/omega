@@ -194,7 +194,7 @@
       "packages/core/src/sandbox.ts:941-962": [{ "text": "/**", "sha": "08f80360f4ff" }],
       "packages/core/src/sandbox.ts:964-971": [{ "text": "/**", "sha": "4ad29ec50d90" }],
       "packages/core/src/sandbox.ts:987": [{ "text": "const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, \"timeoutMs\"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(\" \");", "sha": "29b8c3daa15d" }],
-      "packages/core/src/sandbox.ts:992": [{ "text": "const looked = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, \"confineShell\"), this.root, ownFieldOf(this.antiLeak, \"readOnlyPaths\")), shell);", "sha": "28481ac60629" }],
+      "packages/core/src/sandbox.ts:992": [{ "text": "const looked = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, \"confineShell\"), this.root, ownFieldOf(this.antiLeak, \"readOnlyPaths\")), shell, onlyReads === true);", "sha": "23631f5d76fa" }],
       "packages/core/src/schema.ts:2391-2395": [{ "text": "for (const field of [\"inheritEnv\", \"secretEnv\", \"root\"] as const) {", "sha": "2f6250701812" }],
       "packages/core/src/types.ts:1357-1363": [{ "text": "/**", "sha": "268ddd299753" }],
       "packages/core/src/types.ts:1389-1401": [{ "text": "/**", "sha": "e0e9e91d7cb5" }],

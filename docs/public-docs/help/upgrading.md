@@ -69,7 +69,7 @@ pnpm build
 
 <details><summary>Source</summary>
 
-`packages/cli/src/update/update-command.ts:248-335`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:65-74`).
+`packages/cli/src/update/update-command.ts:253-340`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:65-74`).
 
 </details>
 
@@ -89,7 +89,7 @@ To update such a copy, update your checkout as above, then run `./install.sh` ag
 
 <details><summary>Source</summary>
 
-What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:97-117` and `packages/cli/src/update/update-command.ts:280-283`. The message with no server: `packages/cli/src/update/update-command.ts:352-354`, printed with exit 1 at `packages/cli/src/update/update-command.ts:412-421`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:177-204`.
+What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:100-120` and `packages/cli/src/update/update-command.ts:285-288`. The message with no server: `packages/cli/src/update/update-command.ts:357-359`, printed with exit 1 at `packages/cli/src/update/update-command.ts:417-426`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:177-204`.
 
 </details>
 
@@ -112,10 +112,11 @@ A copy that `scripts/install-remote.sh` installs records where it came from, and
 | Homebrew (`brew install future-agi/tap/omega`) | `brew update`, then `brew upgrade future-agi/tap/omega`, with the `brew` of the Homebrew prefix that installed omega | A notice on the next launch, with the command. Nothing is installed. |
 | npm, globally (`npm install -g @future-agi/omega`) | `npm i -g` for `@future-agi/omega@latest`, into a new copy beside the installed one, which then takes its place | The same, after the session that found the update exits |
 | npm, in a project's `node_modules` | Nothing. It prints `npm install @future-agi/omega@latest` for you to run in that project | A notice on the next launch |
+| pnpm, Yarn or bun | Nothing. It prints that program's own command, such as `pnpm update -g --latest @future-agi/omega`. pnpm 11 and later and Yarn 4 install a new version only when it is a day old; until then it says from when | A notice, once that program installs the version |
 
 Your installed omega keeps working when an update fails. npm never writes into the installed copy: the new copy gets a folder of its own beside it, named `.omega-update-…`. omega swaps the two only when the new copy is complete, starts, can open a chat, and is written through to the disk. Otherwise it says why, exits 1, deletes the new copy and keeps the old one. It does the same when npm gives an older version than the installed one, as npm can when its settings hold back new versions (`min-release-age` or `before`); it then also says when to try again. The installed copy can belong to another account, such as root after `sudo npm i -g`. When the folder above it is yours, omega still updates it, but cannot delete the old copy. It prints the `sudo rm -rf` command that does; the background update writes it to `~/.omega/auto-update.log`. npm can leave out an optional package without an error, for example when your registry does not have `playwright`, which the browser tools need. `omega update` then still updates, says what does not work and prints the npm command that puts the package back. The background update keeps the old version instead, and names the package in its log and in the launch notice; run `omega update` to go on without it.
 
-When the new version is installed while a chat is open, that chat says once `Omega 1.12.4 is installed. /restart uses it, this chat goes on.`, and never in the middle of an answer. `/restart` saves the chat, starts omega again in the same terminal and opens the same chat with its model and settings. Without it the chat goes on with the version it has. Homebrew, pnpm and Yarn keep each version in a folder of its own, so a chat of theirs says nothing: leave it with `/exit` and open it again with `omega chat --session <name>`.
+When the new version is installed while a chat is open, that chat says once `Omega 1.13.0 is installed. /restart uses it, this chat goes on.`, and never in the middle of an answer. `/restart` saves the chat, starts omega again in the same terminal and opens the same chat with its model and settings. Without it the chat goes on with the version it has. Homebrew, pnpm and Yarn keep each version in a folder of its own, so a chat of theirs says nothing: leave it with `/exit` and open it again with `omega chat --session <name>`.
 
 For Homebrew, omega checks the chat after `brew upgrade`, and reports a failure when it does not start.
 
@@ -361,7 +362,7 @@ What changes for a bot you run:
 
 <details><summary>Source</summary>
 
-The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-247`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:113-141`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:999-1014`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:50-60`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645`.
+The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-247`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:113-142`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:999-1014`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:50-60`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645`.
 
 </details>
 
@@ -583,7 +584,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:11476-11497`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6894-6897`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:11524-11545`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:6957-6960`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -710,7 +711,7 @@ A tool defined in code or imported from OpenAPI takes the same branch, rated by 
 
 <details><summary>Source</summary>
 
-The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2600-2624`, plan mode: `packages/cli/src/chat/approval-gate.ts:565-576`, `omega web`: `packages/cli/src/web-approval-gate.ts:192-208`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
+The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:2718-2742`, plan mode: `packages/cli/src/chat/approval-gate.ts:572-583`, `omega web`: `packages/cli/src/web-approval-gate.ts:192-208`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
 
 </details>
 
@@ -1435,7 +1436,7 @@ An older build's `omega schema migration-plan` reports `blocked` for a spec stam
 
 <details><summary>Source</summary>
 
-`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:589-603`, and runs it at `packages/cli/src/update/update-command.ts:639-705`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:324-337`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:95-178`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
+`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:594-608`, and runs it at `packages/cli/src/update/update-command.ts:644-710`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:329-342`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:95-178`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
 
 </details>
 

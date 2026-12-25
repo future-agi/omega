@@ -5,7 +5,7 @@
  * `\\?\UNC\...`) is decided from its text: only the command itself, once it may run, goes there. The one exception is a share
  * a workspace was opened on. On macOS and Linux every path is on this computer.
  */
-import { realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { regExpTest } from "./own-fields.js";
 
@@ -59,6 +59,43 @@ export function lookupSpelling(
     ? absolute
     : undefined;
 }
+
+/**
+ * Whether `absolute` lies on this computer, by its text and by the text of each link on its way. Windows follows a link to
+ * another computer as soon as somebody asks about a path behind it.
+ */
+export function isOnThisComputer(
+  absolute: string,
+  lookup: (place: string) => string | undefined = lookupSpelling,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (lookup(absolute) !== absolute) return false;
+  if (platform !== "win32") return true;
+  let at = path.parse(absolute).root;
+  let names = absolute.slice(at.length).split(path.sep);
+  try {
+    for (let links = 0; names.length > 0; ) {
+      const next = path.join(at, names.shift()!);
+      const found = lstatSync(next, { throwIfNoEntry: false });
+      if (found === undefined) return true;
+      if (!found.isSymbolicLink()) {
+        at = next;
+        continue;
+      }
+      const target = path.resolve(at, deviceSpelling(readlinkSync(next)));
+      links += 1;
+      if (links > 40 || lookup(target) === undefined) return false;
+      at = path.parse(target).root;
+      names = [...target.slice(at.length).split(path.sep), ...names];
+    }
+  } catch {
+    return false; // what cannot be read is not followed
+  }
+  return true;
+}
+/** The target of a link can begin with `\??\`, which is `\\?\` in the words of Windows itself. */
+const deviceSpelling = (target: string): string =>
+  target.startsWith("\\??\\") ? `\\\\?\\${target.slice(4)}` : target;
 
 /** `ask` about a path, in its {@link lookupSpelling}; rejects without asking when there is none. */
 export async function askDisk<T>(

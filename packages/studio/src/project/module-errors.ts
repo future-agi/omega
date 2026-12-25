@@ -10,7 +10,7 @@ const OMEGA_CORE_PACKAGES = new Set(["@future-agi/omega-core", "@omega/core"]);
 
 export function importLoadError(error: unknown, entry: { readonly id: string; readonly module: string; readonly root: string }): StudioEntryLoadError {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error), named = namedLoadError(error, entry); if (named !== undefined) return named;
   if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
     const pkg = message.match(/Cannot find package '([^']+)'/)?.[1];
     if (pkg !== undefined) {
@@ -59,12 +59,45 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
       };
     }
   }
-  const firstLine = message.split("\n")[0] ?? message;
   return {
     code: "module_failed",
-    message: `Entry "${entry.id}": importing ${entry.module} failed: ${error instanceof Error ? `${error.name}: ` : ""}${firstLine}`,
+    message: `Entry "${entry.id}": importing ${entry.module} failed: ${error instanceof Error ? `${error.name}: ` : ""}${reasonOf(message)}`,
     hint: null
   };
+}
+
+/** How many of a list of reasons a load error gives in full; the rest are counted. */
+const REASONS_SHOWN = 5;
+/** The longest list of reasons a load error gives, each of them whole: a cut could leave a part of an env value that the mask no longer knows. */
+const REASONS_MAX_LENGTH = 1_000;
+
+/**
+ * The first lines that announce the reasons of a wrong definition. The core throws a plain Error, so these words are what
+ * tells its check from an error of the project's own code, whose further lines can hold anything.
+ */
+const DEFINITION_CHECKS: ReadonlySet<string> = new Set([
+  "Invalid workflow definition:", "Invalid AgentWorkflow:", "Invalid AgentSpec:", "Invalid AgentBlueprint:", "Agent contract blocked:"
+]);
+/** One reason of such a check: where in the definition, then what is wrong there. */
+const DEFINITION_REASON = /^\$[^\s:]*: \S/;
+
+/**
+ * An error's message as one line: its first. One of Omega's own checks of a definition ("Invalid workflow definition:", then
+ * one reason on each line, as "$.edges[2].target: …") gives its reasons on that line too: they say where to look, and the
+ * terminal and the page show one line. No further line of any other error is shown: it may quote the project's code or a value.
+ */
+export function reasonOf(message: string): string {
+  const [first = "", ...rest] = message.split("\n").map((line) => line.trim());
+  const reasons = DEFINITION_CHECKS.has(first) ? rest.filter((line) => DEFINITION_REASON.test(line)) : [];
+  if (reasons.length === 0) return first;
+  let shown = "", count = 0;
+  for (const reason of reasons.slice(0, REASONS_SHOWN)) {
+    if (shown.length + 1 + reason.length > REASONS_MAX_LENGTH) break;
+    shown = `${shown} ${reason}`; count += 1;
+  }
+  const more = reasons.length - count;
+  if (count === 0) return `${first} ${more} reason${more === 1 ? "" : "s"}, too long to show.`;
+  return `${first}${shown}${more > 0 ? ` (and ${more} more)` : ""}`;
 }
 
 /**
@@ -80,3 +113,6 @@ function typeScriptSourceOf(missing: string): string | undefined {
   const stem = missing.slice(0, missing.length - extension.length);
   return (TYPESCRIPT_SOURCES[extension] ?? []).map((candidate) => `${stem}${candidate}`).find((candidate) => existsSync(candidate));
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { namedLoadError } from "./entry-errors.js";

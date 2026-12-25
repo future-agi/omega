@@ -3,8 +3,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { changedSince, isIgnoredProjectPath, watchStudioProject, type StudioProjectWatcher } from "./watcher.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { changedSince, isIgnoredProjectPath, studioOwnFiles, watchStudioProject, type StudioProjectWatcher } from "./watcher.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); });
@@ -51,6 +51,18 @@ describe("project watcher", () => {
     await wait(500);
     expect(batches).toHaveLength(seen);
   }, 10_000);
+
+  it("knows Studio's own files through a link, also where the native lookup of a real path fails, as on some Windows drives", () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-studio-watch-names-")));
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(path.join(root, "real", "project"), { recursive: true });
+    symlinkSync(path.join(root, "real"), path.join(root, "way"), "junction");
+    const known = () => studioOwnFiles(path.join(root, "way", "project"), [path.join(root, "real", "project", "runs.sqlite")])("runs.sqlite");
+    expect(known()).toBe(true);
+    const native = vi.spyOn(realpathSync, "native").mockImplementation(() => { throw new Error("EISDIR"); });
+    cleanups.push(() => native.mockRestore());
+    expect(known()).toBe(true);
+  });
 
   it("hands a burst of edits over once, after the quiet period, and nothing for ignored paths", async () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-studio-watch-")));

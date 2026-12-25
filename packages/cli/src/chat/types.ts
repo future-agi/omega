@@ -55,6 +55,8 @@ export interface ChatCommandIo {
    * script on stdin under a terminal on stdout is such a run.
    */
   readonly stdinIsTty?: boolean;
+  /** Every card of this run is answered by a program, never by a person: an answer for the rest of the chat has no meaning. */
+  readonly nobodyAnswers?: boolean;
   /** The full-screen chat hands on a line its person typed: not a script, although the stdin of this run is one. */
   readonly personTyped?: boolean;
   readonly color?: boolean;
@@ -96,6 +98,37 @@ export interface ChatCommandIo {
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
   /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */
   readonly onApprovalPrompt?: (request: ChatConfirmRequest) => void;
+}
+
+/**
+ * What a card says about an answer for the rest of the chat: what it would cover, or why no answer covers this ahead.
+ * Every text is Omega's own; names of the project in it are shown like the command itself.
+ */
+export interface CardYes {
+  /** What Omega wants to do, behind "Omega wants to ", when it is not a command or a change to a file: `rename a file`. */
+  readonly title?: string;
+  /** The folder it works in, by name: `shop`, `shop/packages/cli`, or `work/shop` with the home folder open. */
+  readonly place?: string;
+  /** The words of the plain yes when it is about more than one thing or lasts a little: `yes, both`. */
+  readonly once?: string;
+  /** What stands above the main lines of the card in place of "command": `files`. */
+  readonly about?: string;
+  /** What the answer for the chat covers, behind "yes, and ". Absent: the card offers none. */
+  readonly again?: string;
+  /** The same in a few words, for a terminal with few rows: `all edits in shop`. */
+  readonly brief?: string;
+  /** One or two sentences more about that. */
+  readonly note?: string;
+  /** Why this is asked about each time, behind "Always asks: ". */
+  readonly always?: string;
+  /** Why Omega asks at all, where that is not plain from the command, behind "Omega asks because ". */
+  readonly because?: string;
+  /** Whole sentences the person should have read before an answer for the chat. */
+  readonly beware?: readonly string[];
+  /** What a script of the project runs, and the file that says so. */
+  readonly runs?: { readonly text: string; readonly file: string };
+  /** What it ran when an earlier answer was given for it; empty when that was not one line. */
+  readonly changedFrom?: string;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {
@@ -165,7 +198,14 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
    * "the operator chose deny" and "nobody answered" need different next steps. A surface that never
    * calls it leaves the gate's neutral wording ("did not confirm").
    */
-  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void; readonly ruleKey?: string; /** The folder is not trusted, so the card offers only "once" and says so (`ASKED_FOR_LACK_OF_TRUST`). */ readonly askedForLackOfTrust?: boolean;
+  readonly reportDecline?: (cause: ChatConfirmDeclineCause) => void;
+  /**
+   * For a surface that shows one card at a time: asks the gate again, right before a card that waited comes up. The answer
+   * to an earlier card, another mode or a folder that lost its trust may have settled it: true runs it, false refuses it
+   * (the gate says why), undefined means the person has to be asked.
+   */
+  readonly settledMeanwhile?: () => Promise<boolean | undefined>;
+  readonly yes?: CardYes; /** "always" keeps these rules of scripts and tools instead of the exact command (kept-families.ts). */ readonly keepRules?: readonly string[]; readonly ruleKey?: string; /** The folder is not trusted, so the card offers only "once" and says so (`ASKED_FOR_LACK_OF_TRUST`). */ readonly askedForLackOfTrust?: boolean;
 }
 
 /** Why a confirmation came back "no" (see {@link ChatConfirmRequest.reportDecline}). */
@@ -354,13 +394,41 @@ export interface ChatTurnRecord {
   readonly sessionWarning?: string;
 }
 
-export interface ChatEditDelta {
+/** One file of a change /undo can take back. Null is no file. */
+export interface ChatEditSide {
+  /** As the tool was given it. */
   readonly path: string;
+  /** The file it stood for then, with links followed. A link can lead elsewhere by the time of /undo. */
+  readonly real?: string;
   readonly before: string | null;
-  readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
-  /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
-  readonly beforeUnknown?: true;
-  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8, or sent as base64). */
+  readonly after: string | null;
+  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8). */
   readonly beforeBytes?: Uint8Array;
   readonly afterBytes?: Uint8Array;
+  readonly beforeMode?: number;
+  readonly afterMode?: number;
+}
+
+/** A change one of Omega's file tools, or a command such as /save, made (edit-history-recorder.ts). */
+export interface ChatEditDelta extends ChatEditSide {
+  /** The place a moved file went to. */
+  readonly also?: ChatEditSide;
+  /** Why /undo cannot take it back. `before` and `after` are null then and say nothing. */
+  readonly cannotUndo?: string;
+  /** Why something else may have a part in it. /undo then changes nothing without --force. */
+  readonly doubt?: string;
+  /** `file_write` wrote it: the receipt of a merged background task lists these. */
+  readonly written?: true;
+  readonly reply?: ChatEditReply;
+}
+
+/** The answer of the chat a change belongs to: one object for each. `turn` counts from 1, for /rewind. */
+export interface ChatEditReply {
+  readonly turn: number;
+  /** What the person sent. */
+  readonly asked?: string;
+  /** Counts the messages and commands of the chat in the order they began. */
+  readonly nth?: number;
+  /** A command such as /save, not a message. */
+  readonly command?: true;
 }

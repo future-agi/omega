@@ -69,6 +69,11 @@ const TAKES_TEXT = setOf(
 );
 /** Commands of cmd that only show the names a pattern finds. */
 const LISTS = setOf("dir where tree");
+/** Options whose value says what a program leaves out. */
+const LEAVES_OUT = setOf(
+  "--ignore --ignore-dir --ignore-glob --ignore-pattern --exclude --exclude-dir --extend-exclude --testPathIgnorePatterns " +
+    "--coveragePathIgnorePatterns --modulePathIgnorePatterns --watchPathIgnorePatterns",
+);
 const CHANGES_FOLDER = setOf("cd chdir pushd set-location sl push-location");
 const BASH_LIKE = setOf("bash sh dash zsh");
 const POWERSHELL = setOf("powershell pwsh");
@@ -98,7 +103,7 @@ const MAX_LISTED = 500;
 /** The name of a program without its folder and its ending. */
 export const windowsProgramName = (word: string): string =>
   path.win32
-    .basename(word.replace(/^@/, ""))
+    .basename(word.replace(/^@+/, ""))
     .replace(/\.(?:exe|cmd|bat|com)\.*$/i, "")
     .toLowerCase();
 
@@ -220,7 +225,9 @@ function commandsOf(
   const isCmd = escape === "^";
   let open = 0;
   const isPlainBracket = (sign: string) =>
-    isCmd && ((sign === "(" && word !== undefined) || (sign === ")" && open === 0));
+    isCmd &&
+    ((sign === "(" && word !== undefined && !regExpTest(/^@+$/, word)) ||
+      (sign === ")" && open === 0));
   const endWord = () => {
     if (word === undefined) return;
     if (redirect === "") commands.at(-1)!.push(word);
@@ -263,6 +270,14 @@ function commandsOf(
   return { commands, targets, handsOn, goesOn };
 }
 
+/** Whether a program is named without a folder, or in one where Windows or Git for Windows has it: a project may hold another one of that name. */
+const isInstalled = (word: string): boolean =>
+  !regExpTest(/[\\/]/, word) ||
+  regExpTest(
+    /^[a-z]:[\\/](?:windows[\\/](?:system32|sysnative)[\\/]openssh|(?:program files(?: \(x86\))?[\\/])?git[\\/]usr[\\/]bin)[\\/][^\\/]+$/i,
+    word,
+  );
+
 const isOption = (word: string): boolean => regExpTest(/^(?:-|\/{1,2}[a-z?]+(?::|$))/i, word);
 
 /** What a word gives an option: `/f:list`, `-flist`, `--file=list`, `-Path:list`; and the path in a `file:` address. */
@@ -291,16 +306,16 @@ function opensNothing(
   for (const [at, word] of words.entries()) {
     if (regExpTest(WEB_ADDRESS, word)) out.add(at);
     // A key that ssh signs in with is used, and its text is shown to nobody.
-    if (regExpTest(/^(?:ssh|scp|sftp|ssh-add|ssh-copy-id)$/, program)) {
-      if (program === "ssh-add" || regExpTest(/^-i.|^(?:-o)?IdentityFile=/i, word)) out.add(at);
-      else if (word === "-i") out.add(at + 1);
+    if (regExpTest(/^(?:ssh|scp|sftp|ssh-add|ssh-copy-id)$/, program) && isInstalled(words[0]!)) {
+      if (
+        program === "ssh-add" ||
+        regExpTest(/^-(?:[46AaCfGgKkMNnqsTtVvXxYy]*i.|oIdentityFile=)|^IdentityFile=/, word)
+      )
+        out.add(at);
+      else if (regExpTest(/^-[46AaCfGgKkMNnqsTtVvXxYy]*i$/, word)) out.add(at + 1);
     }
     // A program that finds no files itself gets what it is to leave out as a text.
-    if (
-      OPENS_PATTERNS.has(program) ||
-      !regExpTest(/^--(?:ignore|exclude)(?![\w-]*(?:from|path|file))[\w-]*(?:=|$)/, word)
-    )
-      continue;
+    if (OPENS_PATTERNS.has(program) || !LEAVES_OUT.has(word.split("=", 1)[0]!)) continue;
     out.add(word.includes("=") ? at : at + 1);
   }
   const has = (option: RegExp) => words.some((word) => regExpTest(option, word));
@@ -308,7 +323,7 @@ function opensNothing(
   if (program === "findstr" || (isCmd && program === "find")) {
     const isPlain = (word: string) => regExpTest(/^[-/]{1,2}(?:[belrsixvnmopc]+|offline)$/i, word);
     const at = words.findIndex((word, index) => index > 0 && !isPlain(word));
-    if (at > 0 && !regExpTest(/^[-/]/, words[at]!) && !has(/^[-/]{1,2}[cgf]:/i)) out.add(at);
+    if (at > 0 && !regExpTest(/^[-/]/, words[at]!) && !has(/^[-/]{1,2}[a-z]*[cgf]:/i)) out.add(at);
   }
   // `find` shows the names it tests, and no text, unless it runs a program.
   if (program === "find" && !isCmd && !has(/^-(?:exec|ok)/))
@@ -344,7 +359,7 @@ function open(
 
 /** cmd ends the name of a command of its own at these signs: `cd..`, `type\x`, `echo.`. */
 const OWN_COMMAND =
-  /^(@?(?:call|cd|chdir|copy|del|dir|echo|erase|for|if|md|mkdir|mklink|move|popd|pushd|rd|rem|ren|rename|rmdir|set|start|title|type))(?=[.\\/:"+[\],;=])(.+)$/is;
+  /^(@*(?:call|cd|chdir|copy|del|dir|echo|erase|for|if|md|mkdir|mklink|move|popd|pushd|rd|rem|ren|rename|rmdir|set|start|title|type))(?=[.\\/:"+[\],;=])(.+)$/is;
 
 /** The command behind the condition of an `if`, and the name its `exist` asks for. */
 function behindIf(words: readonly string[]): {
@@ -420,7 +435,7 @@ function readCommand(
   }
   if (depth < MAX_DEPTH) {
     const { now } = reading;
-    const isShell = readShell(program, words, reading, env, depth + 1);
+    const isShell = readShell(program, words, reading, env, depth + 1, handsOn);
     reading.now = now; // where another shell goes leaves this one where it is
     if (isShell) return;
   }
@@ -471,7 +486,10 @@ function readFolderOptions(
 ): void {
   for (const [index, word] of words.entries()) {
     const value = words[index + 1] ?? "";
-    const folders = program === "findstr" ? /^[-/]{1,2}d:(.+)$/i.exec(word)?.[1] : undefined;
+    const folders = program === "findstr" ? /^[-/]{1,2}[a-z]*d:(.+)$/i.exec(word)?.[1] : undefined;
+    // `/f:/` names the files of its input, and `/f:LIST` those in a file.
+    if (program === "findstr" && regExpTest(/^[-/]{1,2}[a-z]*f:/i, word))
+      reading.questions.add(VALUE_NOT_KNOWN);
     if (folders !== undefined) for (const folder of folders.split(";")) goTo(folder, reading);
     if (program !== "forfiles") continue;
     if (regExpTest(/^[-/]{1,2}p$/i, word)) goTo(value, reading);
@@ -482,13 +500,14 @@ function readFolderOptions(
   }
 }
 
-/** Reads the text that `cmd /c`, PowerShell or a bash gets. False for any other program. */
+/** Reads the text that `cmd /c`, PowerShell or a bash gets. False for any other program. `isHandedOn`: the line around it hands on what it shows. */
 function readShell(
   program: string,
   words: readonly (string | undefined)[],
   reading: Reading,
   env: WindowsValues,
   depth: number,
+  isHandedOn: boolean,
 ): boolean {
   const isCmd = program === "cmd";
   if (!isCmd && !POWERSHELL.has(program) && !BASH_LIKE.has(program)) return false;
@@ -519,7 +538,7 @@ function readShell(
         : own
             .map((word) => (/\s/.test(word) && !word.includes('"') ? `"${word}"` : word))
             .join(" ");
-    readCmdText(text, reading, env, depth);
+    readCmdText(text, reading, env, depth, isHandedOn);
   } else if (POWERSHELL.has(program)) readPowerShellText(known.join(" "), reading, env, depth);
   else {
     const { commands, targets } = commandsOf(known[0] ?? "", "\\", /\s/, /[;&|()\n]/, "\"'`");
@@ -563,12 +582,51 @@ function roundsOf(words: readonly string[], loops: LoopValues): string[][] {
   return rounds;
 }
 
-function readCmdText(text: string, reading: Reading, env: WindowsValues, depth: number): void {
+/** The letter of the value of a loop. */
+const letterOf = (loop: readonly string[]): string | undefined =>
+  loop.map((word) => /^%%?([a-z])$/i.exec(word)?.[1]).find((each) => each !== undefined);
+
+/** Whether a command of cmd shows its words and does nothing else with them, alone or behind `do`, `else` or an `if`. */
+function justShows(words: readonly string[]): boolean {
+  const first = words[0]?.replace(/^@+/, "").toLowerCase();
+  if (first === undefined) return true;
+  if (first === "if") return justShows(behindIf(words).rest);
+  if (regExpTest(/^(?:|do|else)$/, first)) return justShows(words.slice(1));
+  return regExpTest(/^(?:rem|title|echo(?:$|[.,;:=+\/([\]]))/, first);
+}
+
+/** Whether a command of cmd is a `for`, alone or behind `do`, `else`, `call` or the condition of an `if`. */
+function isFor(words: readonly string[]): boolean {
+  const [first, ...rest] = words;
+  if (first === undefined) return false;
+  const name = first.replace(/^@+/, "").toLowerCase();
+  if (regExpTest(/^for(?:$|[\\/.:"+[\],;=])/, name)) return true;
+  if (name === "if") return isFor(behindIf(words).rest);
+  return regExpTest(/^(?:|do|else|call)$/, name) && isFor(rest);
+}
+
+function readCmdText(
+  text: string,
+  reading: Reading,
+  env: WindowsValues,
+  depth: number,
+  isHandedOn: boolean,
+): void {
   const read = commandsOf(filledForCmd(text, env), "^", /[\s,;=]/, /[&|()\n]/, '"');
-  const isFor = (words: readonly string[]) => words.some((word) => regExpTest(/^@?for$/i, word));
   const hasLoops = read.commands.some(isFor);
   const handsOn = read.handsOn || hasLoops;
   const loops: LoopValues = new Map();
+  /** Whether a command behind the brackets of a loop does more with its value than show it. */
+  const isOpened = (loop: readonly string[], at: number): boolean => {
+    const letter = letterOf(loop);
+    const names = (word: string) =>
+      [...word.matchAll(new RegExp(LOOP_VALUE, "gi"))].some((found) => found[2] === letter);
+    return (
+      letter === undefined ||
+      read.targets.some(names) ||
+      read.commands.slice(at + 1).some((words) => words.some(names) && !justShows(words))
+    );
+  };
   for (const [index, words] of read.commands.entries()) {
     const loop = read.commands[index - 1];
     const isSet = loop !== undefined && isFor(loop) && regExpTest(/^in$/i, loop.at(-1) ?? "");
@@ -582,14 +640,18 @@ function readCmdText(text: string, reading: Reading, env: WindowsValues, depth: 
     for (const known of isFor(words) ? [plain] : roundsOf(plain, loops)) {
       if (!isSet || (isLoop(/^\/f$/i) && regExpTest(/^['`]/, words[0] ?? "")))
         readCommand(known, "cmd", handsOn, reading, env, depth);
-      // The names a loop goes through; `/f` reads them itself, `/r` looks in every folder below, `/l` counts.
-      else if (!isLoop(/^\/l$/i))
+      // The names a loop goes through; `/f` reads them itself, `/r` looks in every folder below, `/l` counts. The other
+      // ones are only names: they count where the value of the loop stands, unless what it shows is handed on.
+      else if (
+        isLoop(/^\/f$/i) ||
+        read.handsOn ||
+        isHandedOn ||
+        (!isLoop(/^\/l$/i) && isOpened(loop, index))
+      )
         for (const each of known) open(each, true, isLoop(/^\/r$/i), reading);
     }
     if (isSet) {
-      const letter = loop
-        .map((word) => /^%%?([a-z])$/i.exec(word)?.[1])
-        .find((each) => each !== undefined);
+      const letter = letterOf(loop);
       const isKnown = !isLoop(/^\/[fr]$/i);
       if (letter !== undefined)
         loops.set(
@@ -813,12 +875,14 @@ export interface WindowsFinding {
 /**
  * Reads the programs a command starts. `programs`: the words of each, undefined for one whose value is not known; `isDirect`: started
  * by Omega itself and not by a bash, which would have found the files of a pattern. `folders`: where they may run.
+ * `isHandedOn`: the line may hand on what one of them shows, to another program or to a file.
  */
 export async function readWindowsPrograms(
   programs: readonly (readonly (string | undefined)[])[],
   isDirect: boolean,
   folders: Iterable<string>,
   checks: WindowsChecks,
+  isHandedOn = false,
 ): Promise<WindowsFinding> {
   const start = [...folders].slice(0, MAX_FOLDERS);
   const env = withWindowsValues(checks.env);
@@ -840,7 +904,7 @@ export async function readWindowsPrograms(
       words: [],
       questions: new Set(),
     };
-    const isOwnWord = !readShell(program, words, reading, env, 0);
+    const isOwnWord = !readShell(program, words, reading, env, 0, isHandedOn);
     if (isOwnWord) {
       // A bash has filled in values and patterns itself; what is left is for a program that looks for files on its own.
       if (!isDirect && !NATIVE.has(program)) continue;
@@ -881,9 +945,7 @@ export async function readWindowsPrograms(
 }
 
 /** Programs whose words are no files at all: numbers, names of processes and computers. */
-const TAKES_NO_FILE = setOf(
-  "taskkill tasklist netstat ping timeout sleep kill whoami hostname ipconfig",
-);
+const TAKES_NO_FILE = setOf("taskkill tasklist netstat ping sleep kill whoami hostname ipconfig");
 /** An address on the web, where a `?` and a `*` are signs like any other. */
 const WEB_ADDRESS = /^["']?(?!file:)[a-z][a-z0-9+.-]+:\/\/[^/]/i;
 

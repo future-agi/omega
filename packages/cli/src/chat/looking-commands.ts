@@ -1,0 +1,713 @@
+/**
+ * Which commands only look: they print something and change, start and send nothing. Every list here is closed, so an
+ * option or a program that is not named is not one of them. This file reads names in the folder and starts nothing but git,
+ * to ask whether a name is a commit.
+ */
+import {
+  accessSync,
+  constants,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { lookupSpelling } from "@omega/core";
+import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
+import { NO_GIT_PROGRAMS } from "./git-programs.js";
+import { isCommit } from "./git-reads.js";
+import type { PlainCommand, PlainWord } from "./plain-command-line.js";
+
+/** The folder that is open, with links followed. */
+export interface OpenFolder {
+  readonly root: string;
+  /** It is the person's home folder. */
+  readonly home: boolean;
+  /** Where the shell looks for programs. */
+  readonly searchPath: string;
+  /** `cd name` can lead to a folder of that name somewhere else (CDPATH), so Omega cannot follow it. */
+  readonly looksForFolders: boolean;
+}
+
+/** The open folder as the shell of this process sees it; undefined where command lines are not read (Windows) or it cannot be found. */
+export function openFolder(
+  root: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): OpenFolder | undefined {
+  const real = process.platform === "win32" ? undefined : realPlace(path.resolve(root));
+  if (real === undefined || !isFolder(real)) return undefined;
+  const home = realPlace(homedir());
+  return {
+    root: real,
+    home: home !== undefined && placeIn(real, home) !== undefined,
+    searchPath: env.PATH ?? "",
+    looksForFolders: (env.CDPATH ?? "") !== "",
+  };
+}
+
+/** The two objections the card has a sentence for. */
+export const NAMES_SECRETS = "it names a file that holds secrets";
+export const LEADS_OUTSIDE = "it leads outside this folder";
+
+/** Names that hold secrets or decide what git and Omega do. Templates such as `.env.example` are not among them. */
+const HOLDS_SECRETS = new RegExp(
+  `(?:^|/)(?:${[
+    "\\.git|\\.omega",
+    "\\.env(?!\\.(?:example|sample|template|dist)$)[^/]*|(?!(?:example|sample|template)\\.)[^/]*\\.env",
+    "\\.(?:ssh|aws|azure|kube|gnupg|docker|dockercfg|npmrc|pypirc|git-credentials|pgpass|my\\.cnf|vault-token|htpasswd|s3cfg|boto|terraformrc|terraform\\.d)",
+    "[._]netrc|\\.config/(?:gh|gcloud|hub|doctl|op)",
+    "id_(?:rsa|dsa|ed25519|ecdsa)[^/]*|[^/]*\\.(?:pem|key|p12|pfx|jks|keystore|kdbx|ovpn|ppk)|[^/]*\\.tfstate[^/]*",
+    "credentials$|(?:credentials[^/]*|secrets?|service[-_]?account[^/]*|client_secret[^/]*)\\.(?:json|ya?ml|toml|ini|txt|properties)",
+  ].join("|")})(?:/|$)`,
+  "iu",
+);
+/** The folder `secrets` of the open one is closed to the chat as a whole. */
+const SECRETS_FOLDER = /^secrets(?:\/|$)/iu;
+/** Whether a file of the open folder, or a folder on the way to it, holds secrets. */
+export const holdsSecrets = (place: string): boolean =>
+  regExpTest(HOLDS_SECRETS, place) || regExpTest(SECRETS_FOLDER, place);
+/** The same names for the searches Omega runs itself, as `grep` and `rg` take them. */
+const SECRET_FILES = [
+  ".env*",
+  ".netrc",
+  ".npmrc",
+  ".pypirc",
+  ".git-credentials",
+  "id_rsa*",
+  "id_ed25519*",
+  "id_ecdsa*",
+  "*.pem",
+  "*.key",
+  "*.p12",
+  "*.pfx",
+  "*.env",
+  "*.tfstate*",
+  "*.jks",
+  "*.keystore",
+  "*.kdbx",
+  "*.ovpn",
+  "*.ppk",
+  "id_dsa*",
+  "_netrc",
+  ".dockercfg",
+  ".pgpass",
+  ".my.cnf",
+  ".vault-token",
+  ".htpasswd",
+  ".s3cfg",
+  ".boto",
+  ".terraformrc",
+  "credentials",
+  ...["credentials*", "secret", "secrets", "service*account*", "client_secret*"].flatMap((name) =>
+    ["json", "y*ml", "toml", "ini", "txt", "properties"].map((ending) => `${name}.${ending}`),
+  ),
+];
+const SECRET_FOLDERS = [
+  ".git",
+  ".omega",
+  ".ssh",
+  ".aws",
+  ".azure",
+  ".kube",
+  ".gnupg",
+  ".docker",
+  ".config",
+  ".terraform.d",
+];
+/** The same for git, which is told to leave them out. No name stands there in full: the sandbox refuses a line that names one. */
+const LEFT_OUT_OF_GIT = [
+  ...SECRET_FILES,
+  ...SECRET_FOLDERS.flatMap((name) => (name === ".git" ? [] : [`${name}/**`])),
+]
+  .map(
+    (name) => `':(top,exclude,icase,glob)**/${regExpReplace(name, /[a-z](?=[^a-z]*$)/u, "[$&]")}'`,
+  )
+  .concat("':(top,exclude,icase,glob)secret[s]/**'")
+  .join(" ");
+/**
+ * `.gi[t]` for `.git`: the same name to `grep` and `rg`, and no path to the sandbox, which refuses a line that names a
+ * protected one, also where the line leaves it out.
+ */
+const asPattern = (name: string): string =>
+  name.includes("*") ? name : `${name.slice(0, -1)}[${name.at(-1)}]`;
+
+/** `target` with links followed, also when its last parts do not exist yet; undefined for a link that leads nowhere. */
+export function realPlace(target: string): string | undefined {
+  let at = target;
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      if (lookupSpelling(at) !== at) return undefined; // on another computer
+      return path.join(realpathSync(at), ...rest);
+    } catch {
+      if (path.dirname(at) === at || exists(at)) return undefined;
+      rest.unshift(path.basename(at));
+      at = path.dirname(at);
+    }
+  }
+}
+
+/** Something of this name is there, also a link that leads nowhere. */
+export function exists(target: string): boolean {
+  try {
+    lstatSync(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isFolder(target: string): boolean {
+  try {
+    return statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** `target` seen from `folder`: "." for the folder itself, undefined for a place outside it. */
+export function placeIn(folder: string, target: string): string | undefined {
+  const way = path.relative(folder, target);
+  if (way === "") return ".";
+  return way === ".." || way.startsWith(`..${path.sep}`) || path.isAbsolute(way)
+    ? undefined
+    : way.split(path.sep).join("/");
+}
+
+/** The names a pattern in the last part of a path stands for, as the shell would put them; undefined when Omega does not open it. */
+export function namesOfPattern(dir: string, pattern: string): readonly string[] | undefined {
+  const cut = pattern.lastIndexOf("/");
+  const head = cut < 0 ? "" : pattern.slice(0, cut + 1);
+  const last = pattern.slice(cut + 1);
+  if (regExpTest(/[*?[]/u, head) || regExpTest(/[[\]]/u, last) || last.includes("**"))
+    return undefined;
+  const plain = regExpReplace(last, /[.+^${}()|\\]/gu, "\\$&")
+    .replaceAll("*", ".*")
+    .replaceAll("?", ".");
+  const names = new RegExp(`^${plain}$`, "u");
+  try {
+    return readdirSync(path.resolve(dir, head))
+      .filter((name) => regExpTest(names, name) && (last.startsWith(".") || !name.startsWith(".")))
+      .map((name) => head + name);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Why a word that names a file or a folder needs a question; undefined when it does not. The place is the real one,
+ * from the folder the line has reached, and a pattern is opened here before the shell opens it.
+ */
+export function objectionToPath(
+  folder: OpenFolder,
+  dir: string,
+  word: Pick<PlainWord, "text" | "pattern">,
+): string | undefined {
+  const one = (text: string): string | undefined => {
+    if (regExpTest(HOLDS_SECRETS, text)) return NAMES_SECRETS;
+    const real = realPlace(path.resolve(dir, text));
+    const place = real === undefined ? undefined : placeIn(folder.root, real);
+    if (place === undefined) return `${LEADS_OUTSIDE}: ${text}`;
+    return holdsSecrets(place) ? NAMES_SECRETS : undefined;
+  };
+  if (!word.pattern) return one(word.text);
+  const names = namesOfPattern(dir, word.text);
+  if (names === undefined) return "it has a pattern Omega does not open";
+  for (const name of names) {
+    if (name.startsWith("-"))
+      return `a file here is called ${name}, and the command would read that as an option`;
+    const found = one(name);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** What may stand behind a program that only looks. */
+interface Looker {
+  readonly options: RegExp;
+  /** Options that take the next word along. */
+  readonly takesValue?: RegExp;
+  /** What the first plain word must be, when it is not a file. */
+  readonly first?: RegExp;
+  /** What the other plain words are: files, any text, or nothing. */
+  readonly words: "files" | "text" | "none";
+  /** It would wait for input without a pipe (or without a file). */
+  readonly needs?: "pipe" | "pipe or file";
+}
+const NOTHING = /^$/u;
+const COUNT_OF = {
+  options: /^-(?:\d+|[nc]\d*)$/u,
+  takesValue: /^-[nc]$/u,
+  words: "files",
+} as const;
+const LOOKERS: ReadonlyMap<string, Looker> = new Map<string, Looker>([
+  ["echo", { options: /^-[neE]+$/u, words: "text" }],
+  ["printf", { options: NOTHING, words: "text" }],
+  ["pwd", { options: /^-P$/u, words: "none" }],
+  ["true", { options: NOTHING, words: "none" }],
+  ["whoami", { options: NOTHING, words: "none" }],
+  ["uname", { options: /^-[asmr]+$/u, words: "none" }],
+  ["date", { options: NOTHING, first: /^\+/u, words: "none" }],
+  ["basename", { options: NOTHING, words: "text" }],
+  ["dirname", { options: NOTHING, words: "text" }],
+  ["which", { options: /^-a$/u, words: "text" }],
+  ["ls", { options: /^-[laAhtrS1dRFp]+$/u, words: "files" }],
+  ["tree", { options: /^-[adL]$/u, takesValue: /^-L$/u, words: "files" }],
+  ["file", { options: /^-b$/u, words: "files" }],
+  ["cat", { options: /^-[nb]+$/u, words: "files" }],
+  ["head", COUNT_OF],
+  ["tail", COUNT_OF],
+  ["wc", { options: /^-[lwcm]+$/u, words: "files" }],
+  ["nl", { options: /^-(?:ba|b)$/u, takesValue: /^-b$/u, words: "files" }],
+  ["du", { options: /^(?:-[shkac]+|-d|--max-depth=\d+)$/u, takesValue: /^-d$/u, words: "files" }],
+  ["df", { options: /^-[hk]+$/u, words: "files" }],
+  ["stat", { options: /^-[cf]$/u, takesValue: /^-[cf]$/u, words: "files" }],
+  ["diff", { options: /^-[uqwby]+$/u, words: "files" }],
+  ["sort", { options: /^-(?:[nrhu]+|k\S*|t\S?)$/u, takesValue: /^-[kt]$/u, words: "files" }],
+  ["uniq", { options: /^-[cdu]+$/u, words: "none", needs: "pipe" }],
+  ["cut", { options: /^-[dfc]\S*$/u, takesValue: /^-[dfc]$/u, words: "files" }],
+  ["tr", { options: /^-[ds]+$/u, words: "text", needs: "pipe" }],
+  [
+    "sed",
+    { options: /^-n$/u, first: /^\d+(?:,(?:\d+|\$))?p$/u, words: "files", needs: "pipe or file" },
+  ],
+  [
+    "jq",
+    {
+      options: /^-[rc]+$/u,
+      first: /^\.(?:[\w.]|\[\d*\]|\["[\w.-]*"\])*$/u,
+      words: "files",
+      needs: "pipe or file",
+    },
+  ],
+]);
+/**
+ * Programs whose `--version` starts nothing of the project. Not yarn, pnpm, cargo, rustc and go: a file of the project
+ * can name the program that answers.
+ */
+const SAY_THEIR_VERSION = /^(?:node|npm|bun|python3?|pip3?|git|java|ruby|php|deno|make|omega)$/u;
+/** Words the shell answers itself, wherever a program of that name lies. */
+const OF_THE_SHELL = new Set(["echo", "printf", "pwd", "true", "cd"]);
+
+/** What git shows, and the short options it may be asked with. */
+const GIT_LOOKS: ReadonlyMap<string, RegExp> = new Map([
+  ["status", /^(?:-s|-b|-sb|--short|--branch|--porcelain(?:=\w+)?)$/u],
+  [
+    "diff",
+    /^(?:--(?:stat|name-only|name-status|cached|staged|check|numstat|shortstat|word-diff|no-color)|-[wbU]\d*)$/u,
+  ],
+  [
+    "log",
+    /^(?:-\d+|-n|-p|--(?:oneline|graph|all|stat|name-only|decorate|no-merges|follow|(?:author|since|until|grep|format|pretty|max-count)=.*))$/u,
+  ],
+  ["show", /^(?:--(?:stat|name-only|oneline|no-patch|format=.*|pretty=.*)|-s)$/u],
+  ["branch", /^(?:-a|-r|-v|-vv|--list|--show-current)$/u],
+  ["blame", /^-[we]$/u],
+  ["ls-files", /^-[omst]$/u],
+  ["rev-parse", /^--(?:short|abbrev-ref|show-toplevel|verify)$/u],
+  ["describe", /^--(?:tags|always)$/u],
+  ["remote", /^-v$/u],
+]);
+/**
+ * Keys of a project's own git settings that start nothing. Any other key (a program for differences, a filter, another
+ * settings file, submodules) and the line asks. Hooks, the file monitor and the pager may be set: Omega switches them
+ * off for a line that only looks ({@link LOOKING_GIT}).
+ */
+const PLAIN_GIT_KEYS =
+  /^(?:core\.(?:hookspath|fsmonitor|pager|repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol)|remote\.[^=]*\.(?:url|fetch|gh-resolved)|branch\.[^=]*\.(?:remote|merge|rebase)|user\.(?:name|email)|init\.defaultbranch|pull\.(?:rebase|ff))$/iu;
+/** What Omega puts behind `git` in a line that only looks. */
+const LOOKING_GIT = ` --no-optional-locks ${NO_GIT_PROGRAMS.join(" ")}`;
+/** What it puts behind `status` and `diff`: a repository inside the project has settings of its own, so git stays out of it. */
+const NOT_INTO_REPOSITORIES = " --ignore-submodules=all";
+
+/** Whether the settings of the repository in `top` name no program git would start when somebody only looks. */
+function gitStartsNothing(top: string): boolean {
+  let text: string;
+  try {
+    if (!statSync(path.join(top, ".git")).isDirectory()) return false;
+    if (exists(path.join(top, ".git", "commondir"))) return false; // its settings lie in another folder
+    text = readFileSync(path.join(top, ".git", "config"), "utf8");
+  } catch {
+    return false;
+  }
+  let section = "";
+  for (const row of text.split("\n")) {
+    const entry = row.trim();
+    if (entry === "" || entry.startsWith("#") || entry.startsWith(";")) continue;
+    const head = regExpExec(/^\[([\w.-]+)(?:\s+"([^"\\]*)")?\]$/u, entry);
+    if (head !== null) {
+      section = head[2] === undefined ? head[1]! : `${head[1]}.${head[2]}`;
+      continue;
+    }
+    const key = regExpExec(/^([\w-]+)\s*(?:=|$)/u, entry);
+    if (key === null || entry.endsWith("\\") || !regExpTest(PLAIN_GIT_KEYS, `${section}.${key[1]}`))
+      return false;
+    if (regExpTest(/ext::|^-/u, entry.slice(entry.indexOf("=") + 1).trim())) return false;
+  }
+  return true;
+}
+
+/** Text that goes into the line when Omega runs it, at a place in the line. */
+export interface LineChange {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/** A command that only looks, with what Omega changes in it when it runs; or why it is not one. */
+export type LookResult =
+  | { readonly looks: true; readonly changes: readonly LineChange[] }
+  | { readonly looks: false; readonly why: string };
+
+const LOOKS: LookResult = { looks: true, changes: [] };
+const not = (why: string): LookResult => ({ looks: false, why });
+
+export function lookOf(folder: OpenFolder, command: PlainCommand, dir: string): LookResult {
+  const [program, ...rest] = command.words;
+  if (command.variables.length > 0) return not("it sets a variable");
+  if (command.output !== undefined) return not("it writes a file");
+  if (program.quoted || program.pattern) return not("it names no plain program");
+  for (const word of rest) {
+    const found = word.pattern ? objectionToPath(folder, dir, word) : undefined;
+    if (found !== undefined) return not(found);
+  }
+  const name = program.text;
+  if (programOfTheFolder(folder, name, dir)) return not(`${name} is a program of this folder`);
+  if (
+    rest.length === 1 &&
+    regExpTest(SAY_THEIR_VERSION, name) &&
+    (["--version", "-V"].includes(rest[0]!.text) ||
+      (rest[0]!.text === "-v" && !name.startsWith("python")) ||
+      (rest[0]!.text === "version" && ["git", "npm"].includes(name)))
+  )
+    return LOOKS;
+  if (name === "npm" && ["ls", "list"].includes(rest[0]?.text ?? "")) {
+    const plain = rest
+      .slice(1)
+      .every(({ text }) => regExpTest(/^(?:--depth(?:=\d+)?|\d+|-a|--all)$/u, text));
+    return plain ? LOOKS : not("npm ls has an option Omega does not know");
+  }
+  if (name === "find") return lookOfFind(folder, rest, dir);
+  if (name === "grep" || name === "rg")
+    return lookOfSearch(folder, name, program, rest, command.afterPipe, dir);
+  if (name === "git") return lookOfGit(folder, program, rest, dir);
+  const looker = LOOKERS.get(name);
+  return looker === undefined
+    ? not(`${name} does more than look`)
+    : lookOfPlain(folder, name, looker, rest, command.afterPipe, dir);
+}
+
+/**
+ * The program the shell would start for `name` in the folder `dir` lies in the open folder. In the home folder it is one
+ * the person installed, unless PATH names its place from the folder the line has reached (`./node_modules/.bin`).
+ */
+function programOfTheFolder(folder: OpenFolder, name: string, dir: string): boolean {
+  if (OF_THE_SHELL.has(name)) return false;
+  if (name.includes("/")) return !folder.home;
+  for (const entry of folder.searchPath.split(path.delimiter)) {
+    const file = path.resolve(dir, entry, name);
+    if (!mayStart(file)) continue;
+    if (!path.isAbsolute(entry)) return true;
+    if (folder.home) return false;
+    const real = realPlace(file);
+    return (
+      real === undefined ||
+      placeIn(folder.root, real) !== undefined ||
+      placeIn(folder.root, file) !== undefined
+    );
+  }
+  return false;
+}
+
+function mayStart(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return !isFolder(file);
+  } catch {
+    return false;
+  }
+}
+
+function lookOfPlain(
+  folder: OpenFolder,
+  name: string,
+  looker: Looker,
+  rest: readonly PlainWord[],
+  afterPipe: boolean,
+  dir: string,
+): LookResult {
+  let files = 0;
+  let wantsFirst = looker.first !== undefined;
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i]!;
+    const isOption = word.text.startsWith("-") && word.text.length > 1;
+    if (looker.words === "text") {
+      if (i === 0 && isOption && !regExpTest(looker.options, word.text))
+        return not(`${name} has the option ${word.text}`);
+      continue;
+    }
+    if (isOption) {
+      if (!regExpTest(looker.options, word.text)) return not(`${name} has the option ${word.text}`);
+      if (looker.takesValue !== undefined && regExpTest(looker.takesValue, word.text)) {
+        i += 1;
+        const value = rest[i];
+        if (value === undefined || value.pattern)
+          return not(`${name} has an option without its value`);
+        if (name === "stat" && value.text.includes("/"))
+          return not("stat names a file behind an option");
+      }
+      continue;
+    }
+    if (wantsFirst) {
+      if (!regExpTest(looker.first!, word.text)) return not(`${name} does more than look here`);
+      wantsFirst = false;
+      continue;
+    }
+    if (looker.words === "none") return not(`${name} has the word ${word.text}`);
+    const found = objectionToPath(folder, dir, word);
+    if (found !== undefined) return not(found);
+    if (name === "diff" && (word.pattern || isFolder(path.resolve(dir, word.text))))
+      return not("diff would show every file of a folder");
+    files += 1;
+  }
+  if (wantsFirst && name !== "date") return not(`${name} does more than look here`);
+  if (looker.needs !== undefined && !afterPipe && (looker.needs === "pipe" || files === 0))
+    return not(`${name} would wait for input`);
+  return LOOKS;
+}
+
+function lookOfFind(folder: OpenFolder, rest: readonly PlainWord[], dir: string): LookResult {
+  let places = true;
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i]!;
+    if (regExpTest(/^(?:[!()]|-(?:empty|print|print0|not|a|o|prune))$/u, word.text)) {
+      places = false;
+      continue;
+    }
+    if (
+      regExpTest(
+        /^-(?:maxdepth|mindepth|type|name|iname|path|size|mtime|mmin|newermt|printf|newer)$/u,
+        word.text,
+      )
+    ) {
+      places = false;
+      i += 1;
+      const value = rest[i];
+      if (value === undefined || value.pattern)
+        return not("find has an option without a plain value");
+      const found = word.text === "-newer" ? objectionToPath(folder, dir, value) : undefined;
+      if (found !== undefined) return not(found);
+      continue;
+    }
+    if (word.text.startsWith("-") || !places) return not(`find has the option ${word.text}`);
+    const found = objectionToPath(folder, dir, word);
+    if (found !== undefined) return not(found);
+  }
+  return LOOKS;
+}
+
+const NAMED_ENDING = /^(?:!?\*\.)(?!env|pem|key|p12|pfx|jks|kdbx|ovpn|ppk)[a-z0-9]{1,5}$/iu;
+
+/**
+ * `grep` and `rg`. A search through whole folders is changed when it runs: the files that hold secrets are left out, and
+ * links are not followed (`-R` runs as `-r`).
+ */
+function lookOfSearch(
+  folder: OpenFolder,
+  name: "grep" | "rg",
+  program: PlainWord,
+  rest: readonly PlainWord[],
+  afterPipe: boolean,
+  dir: string,
+): LookResult {
+  const changes: LineChange[] = [];
+  let hasPattern = false;
+  let files = 0;
+  let wholeFolders = name === "rg";
+  let listsFiles = false;
+  let optionsEnd = program.end;
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i]!;
+    const option = word.text;
+    if (!option.startsWith("-") || option.length === 1) {
+      if (!hasPattern && !listsFiles) {
+        hasPattern = true;
+        continue;
+      }
+      const found = objectionToPath(folder, dir, word);
+      if (found !== undefined) return not(found);
+      files += 1;
+      continue;
+    }
+    optionsEnd = word.end;
+    const value = (): PlainWord | undefined => {
+      i += 1;
+      if (rest[i] !== undefined) optionsEnd = rest[i]!.end;
+      return rest[i];
+    };
+    if (["-A", "-B", "-C", "-m", "-e"].includes(option)) {
+      if (value() === undefined) return not(`${name} has an option without its value`);
+      if (option === "-e") hasPattern = true;
+      continue;
+    }
+    if (regExpTest(/^(?:-[ABCm]\d+|--color(?:=\w+)?)$/u, option)) continue;
+    if (name === "rg") {
+      if (option === "--files") listsFiles = true;
+      else if (option === "-t") {
+        if (!regExpTest(/^\w+$/u, value()?.text ?? ""))
+          return not("rg has an option without its value");
+      } else if (option === "-g") {
+        if (!regExpTest(NAMED_ENDING, value()?.text ?? ""))
+          return not("rg has a pattern that can name files with secrets");
+      } else if (!regExpTest(/^-[nilcwFSvosH]+$/u, option))
+        return not(`rg has the option ${option}`);
+      continue;
+    }
+    const only = regExpExec(/^--(include|exclude|exclude-dir)=(.*)$/u, option);
+    if (only !== null) {
+      if (only[1] === "include" && !regExpTest(NAMED_ENDING, only[2]!))
+        return not("grep has a pattern that can name files with secrets");
+      continue;
+    }
+    if (!regExpTest(/^-[niEFGclvwoqHhsrR]+$/u, option)) return not(`grep has the option ${option}`);
+    if (option.includes("r") || option.includes("R")) wholeFolders = true;
+    if (option.includes("R"))
+      changes.push({ start: word.start, end: word.end, text: option.replaceAll("R", "r") });
+  }
+  if (!hasPattern && !listsFiles) return not(`${name} has nothing to search for`);
+  if (files === 0 && !afterPipe && !wholeFolders) return not(`${name} would wait for input`);
+  if (wholeFolders) {
+    const leftOut =
+      name === "rg"
+        ? [...SECRET_FILES, ...SECRET_FOLDERS].map((one) => `-g '!${asPattern(one)}'`)
+        : [
+            ...SECRET_FILES.map((one) => `'--exclude=${asPattern(one)}'`),
+            ...SECRET_FOLDERS.map((one) => `'--exclude-dir=${asPattern(one)}'`),
+          ];
+    changes.push({ start: optionsEnd, end: optionsEnd, text: ` ${leftOut.join(" ")}` });
+    if (exists(path.join(folder.root, "secrets")))
+      changes.push({
+        start: optionsEnd,
+        end: optionsEnd,
+        text: name === "rg" ? " -g '!secret[s]'" : " '--exclude-dir=secret[s]'",
+      });
+  }
+  return { looks: true, changes };
+}
+
+function lookOfGit(
+  folder: OpenFolder,
+  program: PlainWord,
+  rest: readonly PlainWord[],
+  dir: string,
+): LookResult {
+  const [verb, ...more] = rest;
+  const what = verb?.text ?? "";
+  const onlyLists =
+    (what === "stash" || what === "worktree") && more.length === 1 && more[0]!.text === "list";
+  const options = GIT_LOOKS.get(what);
+  if (!onlyLists && options === undefined) return not(`git ${what} does more than look`);
+  const top = repositoryOf(folder.root, dir);
+  if (top === undefined || !gitStartsNothing(top))
+    return not("the git settings of this project can start a program");
+  if (what === "remote" && namesPassword(top)) return not(NAMES_SECRETS);
+  const names: PlainWord[] = [];
+  if (!onlyLists) {
+    for (let i = 0; i < more.length; i += 1) {
+      const word = more[i]!;
+      if (word.text === "--") continue;
+      if (word.text.startsWith("-")) {
+        if (!regExpTest(options!, word.text)) return not(`git ${what} has the option ${word.text}`);
+        if (word.text === "-n") i += 1;
+        continue;
+      }
+      if (["branch", "remote", "status"].includes(what))
+        return not(`git ${what} has the word ${word.text}`);
+      names.push(word);
+      // `HEAD:notes.txt` and `:0:notes.txt` are the file `notes.txt` of a commit and of the next one.
+      const file = { ...word, text: regExpReplace(word.text, /^[^:]*:(?:\d:)?/u, "") };
+      const found = file.text === "" ? undefined : objectionToPath(folder, dir, file);
+      if (found !== undefined) return not(found);
+    }
+  }
+  const lines = linesOfGit(what, more, names, dir, rest.at(-1)?.end ?? program.end);
+  if (typeof lines === "string") return not(lines);
+  const changes: LineChange[] = [{ start: program.end, end: program.end, text: LOOKING_GIT }];
+  if (verb !== undefined && (what === "status" || what === "diff"))
+    changes.push({ start: verb.end, end: verb.end, text: NOT_INTO_REPOSITORIES });
+  return { looks: true, changes: [...changes, ...lines] };
+}
+
+/** Options with which git prints no line of a file. */
+const NO_LINES = /^(?:--(?:stat|name-only|name-status|numstat|shortstat|no-patch)|-s)$/u;
+
+/**
+ * What Omega puts into a git command that prints lines of files, so that it leaves out the files that hold secrets; or why
+ * it asks instead. A plain file that the command names was looked at by its name.
+ */
+function linesOfGit(
+  what: string,
+  words: readonly PlainWord[],
+  names: readonly PlainWord[],
+  dir: string,
+  end: number,
+): readonly LineChange[] | string {
+  const prints =
+    what === "log"
+      ? words.some(({ text }) => text === "-p")
+      : (what === "diff" || what === "show") &&
+        !words.some(({ text }) => regExpTest(NO_LINES, text));
+  if (!prints) return [];
+  if (words.some(({ text }) => text === "--follow"))
+    return "a file can have held secrets under another name";
+  const cut = words.find(({ text }) => text === "--");
+  const isFile = (word: PlainWord): boolean =>
+    word.pattern ||
+    (cut !== undefined && word.start > cut.start) ||
+    exists(path.resolve(dir, word.text));
+  const files = names.filter(isFile);
+  const others = names.filter((word) => !isFile(word));
+  // `git show HEAD:notes.txt`: files of a commit, each looked at by its name.
+  if (others.some(({ text }) => text.includes(":")))
+    return names.every(({ text }) => text.includes(":")) && what === "show"
+      ? []
+      : "it names a file of a commit";
+  const commits = others.flatMap(({ text }) => text.split(/\.{2,3}/u));
+  if (!commits.every((one) => one === "" || isCommit(dir, one)))
+    return "it names something git has that is no commit";
+  const plain = files.every(
+    (word) =>
+      !word.pattern &&
+      exists(path.resolve(dir, word.text)) &&
+      !isFolder(path.resolve(dir, word.text)),
+  );
+  if (files.length > 0 && plain) return [];
+  const first = files[0];
+  if (cut !== undefined || first === undefined)
+    return [{ start: end, end, text: `${cut === undefined ? " --" : ""} ${LEFT_OUT_OF_GIT}` }];
+  if (others.some((word) => word.start > first.start)) return "a file stands in front of a commit";
+  return [
+    { start: first.start, end: first.start, text: "-- " },
+    { start: end, end, text: ` ${LEFT_OUT_OF_GIT}` },
+  ];
+}
+
+/** Whether an address in the settings of the repository in `top` holds a name with a password. */
+function namesPassword(top: string): boolean {
+  try {
+    return regExpTest(/:\/\/[^/\s]*@/u, readFileSync(path.join(top, ".git", "config"), "utf8"));
+  } catch {
+    return true;
+  }
+}
+
+/** The repository git would use in `dir`, not above `root`; undefined when there is none, or one that is only its data. */
+export function repositoryOf(root: string, dir: string): string | undefined {
+  for (let at = dir; ; at = path.dirname(at)) {
+    if (exists(path.join(at, ".git"))) return at;
+    if (exists(path.join(at, "HEAD")) && exists(path.join(at, "objects"))) return undefined;
+    if (at === root || path.dirname(at) === at) return undefined;
+  }
+}

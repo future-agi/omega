@@ -82,6 +82,8 @@ export interface ShellLexResult {
   readonly spans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
   /** The same for the words of its `$(…)` and `<(…)`. */
   readonly innerSpans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
+  /** Where the comments of the line itself stand. */
+  readonly comments: readonly (readonly [start: number, end: number])[];
 }
 
 /** The part of a `''` or a `""` that the line writes in just these two characters. It is compared by identity: `$''` or an empty value never is it. */
@@ -154,7 +156,7 @@ export function lexShellLine(line: string, plainSh = false, simple: boolean | "p
   const tokens = lexer.list(false);
   const unread = simple === "partly" ? lexer.seen.differs === true : !simple && lexer.seen.unread === true && (lexer.seen.noList === true || lexer.anomalies.some((anomaly) => anomaly.startsWith(TOO_DEEP)) || !hasOpenEnd(line));
   if ((unread || lexer.seen.unread === true) && lexer.anomalies.length === 0) lexer.anomalies.push("a part whose end is not certain");
-  return { tokens, anomalies: lexer.anomalies, unread, differs: lexer.seen.differs === true, lists: lexer.seen.lists === true, noSum: lexer.seen.noSum === true, oldSums: lexer.seen.oldSums ?? [], early: lexer.seen.endsEarly === true, spans: lexer.spans, innerSpans: lexer.innerSpans };
+  return { tokens, anomalies: lexer.anomalies, unread, differs: lexer.seen.differs === true, lists: lexer.seen.lists === true, noSum: lexer.seen.noSum === true, oldSums: lexer.seen.oldSums ?? [], early: lexer.seen.endsEarly === true, spans: lexer.spans, innerSpans: lexer.innerSpans, comments: lexer.comments };
 }
 
 /**
@@ -297,6 +299,7 @@ class Lexer {
   private names = new Map<string, ShellWord>();
   private pending: PendingHeredoc[] = [];
   readonly spans = new Map<ShellWord, readonly [number, number]>();
+  readonly comments: (readonly [number, number])[] = [];
   readonly innerSpans = new Map<ShellWord, readonly [number, number]>();
   search: ShellSearch = { signs: 0 };
 
@@ -374,6 +377,7 @@ class Lexer {
       if (ch === "#") {
         const start = this.i;
         while (this.i < src.length && src[this.i] !== "\n") this.i += 1;
+        this.comments.push([start, this.i]);
         if (start === behind && src[this.i - 1] === "\\") behind = this.i + 1; // the line may go on
         continue;
       }

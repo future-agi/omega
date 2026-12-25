@@ -266,7 +266,7 @@ function writesFirst(provider: ContextPressureProvider, prompts = 1): void {
   });
 }
 type Window = Awaited<ReturnType<typeof openWindow>>;
-const cardOpen = (window: Window): boolean => window.screen().includes("esc deny");
+const cardOpen = (window: Window): boolean => /esc (?:no|deny)/u.test(window.screen());
 async function sayYes(window: Window): Promise<void> {
   await sleep(1_500); // a card takes no key in its first moment
   window.stdin.write("1");

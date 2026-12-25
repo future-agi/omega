@@ -3,6 +3,7 @@ import type {
   ChatBackgroundArtifact,
   ChatBackgroundMergeEditDelta
 } from "./background-tasks.js";
+import type { ChatEditDelta } from "./types.js";
 
 export interface ChatPendingBackgroundMerge {
   readonly taskId: string;
@@ -15,6 +16,11 @@ export interface ChatBackgroundMergeReceiptRecordInput {
   readonly merge: ChatPendingBackgroundMerge | undefined;
   readonly turn: number;
   readonly deltas: readonly ChatBackgroundMergeEditDelta[];
+}
+
+/** What a merge wrote, for its receipt: the changes of `file_write` since it began. A receipt with any lets the checkout of the task go. */
+export function mergedEdits(undoStack: readonly ChatEditDelta[], start: number): readonly ChatBackgroundMergeEditDelta[] {
+  return undoStack.slice(start).filter((edit) => edit.written === true).map(({ path, before, after }) => ({ path, before, after: after ?? "" }));
 }
 
 export async function recordChatBackgroundMergeReceipt(

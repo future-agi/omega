@@ -2,7 +2,7 @@ import { Terminal } from "@xterm/headless";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
-import { ownPromptTime } from "../prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "../prompt-ready.test-helper.js";
 import * as layout from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -134,7 +134,7 @@ describe("approval preview restores the protected notice slot", () => {
       await pause();
       expect(view.lastFrame() ?? "").not.toContain(String.fromCodePoint(0x200b));
       vi.advanceTimersByTime(2_000);
-      view.stdin.write("1"); await pause();
+      view.stdin.write("1"); await keyAlone(); await pause();
       expect(onDecide).not.toHaveBeenCalled();
       view.stdin.write(String.fromCodePoint(27)); await pause();
       expect(onDecide).toHaveBeenCalledWith("deny");

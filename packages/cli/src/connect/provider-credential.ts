@@ -27,6 +27,8 @@ export interface ProviderCredential {
   readonly hasNewer?: () => Promise<boolean>;
   /** Whether the last try to renew this sign-in got no answer, so that a refused old token says nothing about it. */
   readonly renewalCutOff?: () => boolean;
+  /** The models that the provider lists for this key, asked where the key is sent anyway; undefined when it does not say. */
+  readonly models?: () => Promise<readonly string[] | undefined>;
   /** False once the credential was removed or replaced. Rejects when its store cannot be read. */
   readonly held: () => Promise<boolean>;
 }

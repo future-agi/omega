@@ -14,6 +14,11 @@ export function listRunsWithChatSessions(api: StudioClient, query: { readonly st
   return api.listRuns({ ...query, include: STUDIO_RUN_LIST_INCLUDE_CHAT });
 }
 
+/** The same read without the chat sessions, for who opened a shared link: the terminal chats are not theirs to see. */
+export function listRunsOnly(api: StudioClient, query: Parameters<typeof listRunsWithChatSessions>[1]): Promise<StudioRunListPage> {
+  return api.listRuns(query);
+}
+
 /** The runs Studio holds, without the chat sessions: the ones each per-run read (titles, totals, branches) is for. */
 export function studioRuns(rows: readonly StudioRunListItem[]): readonly StudioRunListItem[] {
   return rows.some(isStudioChatSessionRun) ? rows.filter((run) => !isStudioChatSessionRun(run)) : rows;

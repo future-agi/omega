@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/sandbox.md": {
-      "packages/cli/src/chat/sandbox-policy.ts:201-248": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "341f150a7e07" }],
-      "packages/core/src/baseline-bash-tools.ts:216": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
+      "packages/cli/src/chat/sandbox-policy.ts:201-248": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "8307adca9f59" }],
+      "packages/core/src/baseline-bash-tools.ts:219": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
       "packages/core/src/framework.ts:7668": [{ "text": "hash = BigInt.asUintN(64, hash * 0x100000001b3n);", "sha": "9bb9b6dcf1e2" }],
       "packages/core/src/harness-os/sandbox-docker/provider.ts:295-358": [{ "text": "/**", "sha": "67db49dfa206" }],
       "packages/core/src/harness-os/sandbox/local-provider.ts:1-8": [{ "text": "/**", "sha": "b0f0372539d0" }],
@@ -35,7 +35,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:823-830": [{ "text": "export function sandboxShellConfinementUnavailableError(", "sha": "e3c9fbe27bfa" }],
       "packages/core/src/sandbox.ts:1-58": [{ "text": "/**", "sha": "8465197a3920" }],
       "packages/core/src/sandbox.ts:1085": [{ "text": "* disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.", "sha": "2e06157fa984" }],
-      "packages/core/src/sandbox.ts:1096-1161": [{ "text": "/**", "sha": "d8a80c362011" }],
+      "packages/core/src/sandbox.ts:1096-1161": [{ "text": "/**", "sha": "6fe3233d9e4b" }],
       "packages/core/src/sandbox.ts:1536-1825": [{ "text": "}", "sha": "c641e1017a6d" }],
       "packages/core/src/sandbox.ts:1827-1868": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "58c4297e3c90" }],
       "packages/core/src/sandbox.ts:1884-1912": [{ "text": "if (!this.antiLeak) {", "sha": "5a05a36493d5" }],

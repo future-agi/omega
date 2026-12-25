@@ -34,6 +34,7 @@ import {
 } from "../chat/release-proof.js";
 import { previousInstallDir, readInstallIdentity, renderBundleRollback, rollbackBundleInstall } from "./bundle-rollback.js";
 import { checkoutHead, recordCheckoutUpdate, renderCheckoutRollback, rollbackCheckout } from "./checkout-rollback.js";
+import { otherOwnerOf, ownerInstallCommand, type OtherOwner } from "./other-owner.js";
 import { npmPrefixOf, recordRegistryInstall, renderRegistryRollback, rollbackRegistryInstall } from "./registry-rollback.js";
 
 /** How the RUNNING CLI got onto this machine. */
@@ -47,9 +48,9 @@ export type InstallMethod =
   /**
    * The release package npm installed from a registry (its manifest carries the release identity): npm owns its files.
    * `prefix` is the npm prefix of a global install (`<prefix>/lib/node_modules/<package>`); a copy inside a project's
-   * node_modules has none.
+   * node_modules has none. `owner` is set when pnpm, Yarn or bun installed it, and not npm; then there is no `prefix`.
    */
-  | { readonly kind: "npm-registry"; readonly packageName: string; readonly version?: string; readonly prefix?: string }
+  | { readonly kind: "npm-registry"; readonly packageName: string; readonly version?: string; readonly prefix?: string; readonly owner?: OtherOwner }
   /**
    * Installed by Homebrew into a keg (`<prefix>/Cellar/omega/<version>/`, with Homebrew's install receipt): Homebrew
    * owns its files. `prefix` is the Homebrew prefix whose `bin/brew` manages it.
@@ -81,6 +82,8 @@ export interface InstallFacts {
   readonly homebrewKeg?: HomebrewKeg;
   /** The npm prefix that owns a global registry install (registry-rollback.ts npmPrefixOf); unset for a project's copy. */
   readonly npmGlobalPrefix?: string;
+  /** The program that installed a registry copy, when it was not npm (other-owner.ts). */
+  readonly otherOwner?: OtherOwner;
 }
 
 /**
@@ -106,7 +109,7 @@ export function classifyInstall(facts: InstallFacts): InstallMethod {
     const publishedAs = facts.nearestPackage?.publishedAs;
     if (publishedAs !== undefined && facts.ownedByInstaller !== true) {
       const prefix = facts.npmGlobalPrefix;
-      return { kind: "npm-registry", packageName: publishedAs, ...(version !== undefined ? { version } : {}), ...(prefix !== undefined ? { prefix } : {}) };
+      return { kind: "npm-registry", packageName: publishedAs, ...(version !== undefined ? { version } : {}), ...(facts.otherOwner !== undefined ? { owner: facts.otherOwner } : prefix !== undefined ? { prefix } : {}) };
     }
     return { kind: "npm-bundle", ...(version !== undefined ? { version } : {}) };
   }
@@ -134,13 +137,15 @@ export function detectInstallMethod(entryPath: string | undefined = process.argv
   const homebrewKeg = homebrewKegOf(real);
   const publishedAs = foundPackage?.manifest.publishedAs;
   const npmGlobalPrefix = foundPackage !== undefined && publishedAs !== undefined ? npmPrefixOf(foundPackage.packageDir, publishedAs) : undefined;
+  const otherOwner = foundPackage !== undefined && publishedAs !== undefined ? otherOwnerOf(foundPackage.packageDir, entryPath) : undefined;
   return classifyInstall({
     entryPath: real,
     ...(foundPackage !== undefined ? { nearestPackage: foundPackage.manifest } : {}),
     ...(ownedByInstaller ? { ownedByInstaller: true } : {}),
     ...(checkoutRoot !== undefined ? { checkoutRoot } : {}),
     ...(homebrewKeg !== undefined ? { homebrewKeg } : {}),
-    ...(npmGlobalPrefix !== undefined ? { npmGlobalPrefix } : {})
+    ...(npmGlobalPrefix !== undefined ? { npmGlobalPrefix } : {}),
+    ...(otherOwner !== undefined ? { otherOwner } : {})
   });
 }
 
@@ -720,6 +725,10 @@ async function runRollbackCommand(input: {
   readonly seams: UpdateCommandSeams;
 }): Promise<number> {
   const { io, env, method, seams } = input;
+  if (method.kind === "npm-registry" && method.owner !== undefined) {
+    writeOut(io, `omega update rollback — installed by ${method.owner.manager}, so omega changes nothing itself. To go back, install the version you want: ${ownerInstallCommand(method.owner, method.packageName, "<version>")}\n`);
+    return confirmedYes(input.args) ? 1 : 0;
+  }
   const installDir = method.kind === "npm-bundle" ? (seams.installDir ?? bundleInstallDir()) : undefined;
   const loaded = method.kind === "npm-registry" ? loadReleaseProofPack() : undefined;
   const meta = loaded !== undefined ? readReleaseMeta(loaded.bundle) : undefined;

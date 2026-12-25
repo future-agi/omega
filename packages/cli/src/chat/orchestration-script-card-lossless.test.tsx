@@ -8,6 +8,7 @@
  * No model or provider is called.
  */
 import { createHash } from "node:crypto";
+import { keyAlone } from "./tui/prompt-ready.test-helper.js";
 import type { JsonObject, LocalSandbox, ToolApprovalRequest, ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { InMemoryOmegaDurableTaskJournalStore } from "@omega/core";
 import { render } from "ink-testing-library";
@@ -91,7 +92,10 @@ describe("orchestration-script card wraps losslessly", () => {
     await sleep(700);
     stdin.write(DOWN);
     await sleep(80);
-    expect(readable(lastFrame() ?? "")).toContain("⏎ deny");
+    expect(readable(lastFrame() ?? "")).toContain("⏎ once");
+    stdin.write(ENTER); // not every row was on the screen yet
+    await keyAlone();
+    expect(onDecide).not.toHaveBeenCalled();
     stdin.write("v");
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/lines 1–\d+\s+of\s+\d+/u), { timeout: 5_000 });
     const painted = new Set<number>();

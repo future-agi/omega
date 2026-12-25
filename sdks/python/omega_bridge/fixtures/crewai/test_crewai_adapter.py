@@ -184,28 +184,29 @@ def test_declares_only_verified_optional_offline_controls(adapter, native, kind)
     assert len(found) == 1
     assert found[0].entry["requiredEnv"] == []
     optional = found[0].entry.get("optionalEnv")
-    assert optional[:4] == [
+    assert optional == [
         "CREWAI_DISABLE_VERSION_CHECK", "CREWAI_DISABLE_TELEMETRY",
         "CREWAI_DISABLE_TRACKING", "OTEL_SDK_DISABLED",
     ]
-    assert {"OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"} <= set(optional)
-    assert len(optional) == len(set(optional))
+    assert adapter.ANY_PROVIDER is True
 
 
-def test_does_not_ask_for_a_key_that_the_project_loaded_itself(adapter, native, monkeypatch):
-    from omega_bridge import project_environment
-
+def test_names_the_key_that_a_crew_cannot_answer_without(adapter, native, monkeypatch):
     Agent, Crew, Task, _, _, _, _ = native
-    monkeypatch.setattr(project_environment, "_AT_START", frozenset(("OPENAI_API_KEY", "PATH")))
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic, given to this process")
-    monkeypatch.setenv("GEMINI_API_KEY", "synthetic, from the project's .env")
-    agent = Agent(role="researcher", goal="answer", backstory="test", llm="gpt-4o-mini")
-    module = ModuleType("keys")
-    module.agent = Crew(agents=[agent], tasks=[Task(description="answer", expected_output="text", agent=agent)])
-    (found,) = adapter.find(module)
-    optional = found.entry["optionalEnv"]
-    assert not {"GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GEMINI_BASE_URL"} & set(optional)
-    assert {"OPENAI_API_KEY", "OPENAI_BASE_URL"} <= set(optional)
+    from crewai import LLM
+
+    def missing(llm):
+        agent = Agent(role="researcher", goal="answer", backstory="test", llm=llm)
+        module = ModuleType("keys")
+        module.agent = Crew(agents=[agent], tasks=[Task(description="answer", expected_output="text", agent=agent)])
+        (found,) = adapter.find(module)
+        return found.entry.get("missingEnv")
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert missing("gpt-4o-mini") == ["OPENAI_API_KEY"]
+    assert missing(LLM(model="gpt-4o-mini", api_key="the project's own")) is None
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic")
+    assert missing("gpt-4o-mini") is None
 
 
 def test_flow_previous_uses_native_inputs_current_wins_and_is_json(adapter, native, tmp_path, monkeypatch):

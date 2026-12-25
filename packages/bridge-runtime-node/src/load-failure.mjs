@@ -1,0 +1,312 @@
+// Why a project did not load, for the entry that is shown in its place, and why a run failed. The words are ours, as those of the Python bridge
+// (sdks/python/omega_bridge/_load_errors.py): the kind of the error, files inside the project, line numbers, a code of a fixed list, and the names
+// of packages and variables. Nothing of the error's own text is said: it can hold what the project read, and no mask finds every value.
+// `name` is a key that the project asked for while it was loading: Omega starts the project once more with it when it has it
+// (packages/studio/src/boundary/protected-project-loader.ts).
+import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { constants } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const NEUTRAL = Object.freeze({
+  code: "discovery_failed",
+  message: "Adapter discovery failed",
+  hint: null,
+});
+const PACKAGES = new Set(["node_modules", "venv", "env"]);
+const KEY = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN)\b/;
+const SECRET_NAMES = [
+  "KEY",
+  "TOKEN",
+  "SECRET",
+  "PASS",
+  "AUTH",
+  "CREDENTIAL",
+  "_URL",
+  "_URI",
+  "DSN",
+  "HEADERS",
+  "PROXY",
+];
+/** The project's code runs in this process and can change RegExp.prototype: this pattern carries what a replacement reads of it. */
+const REPLACE = RegExp.prototype[Symbol.replace],
+  KEY_TEXT = Object.defineProperties(
+    /\b(?:sk-|AIza|gh[pousr]_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9._*-]{4,}/gu,
+    {
+      exec: { value: RegExp.prototype.exec },
+      flags: { value: "gu" },
+      global: { value: true },
+      unicode: { value: true },
+    },
+  );
+
+/** A line of ours that names a file of the project: a folder or a file can have a key, or a value of the environment, in its name. */
+function shown(text) {
+  const values = Object.entries(process.env)
+    .filter(
+      ([name, value]) =>
+        value.length >= 6 && SECRET_NAMES.some((part) => name.toUpperCase().includes(part)),
+    )
+    .map(([, value]) => value);
+  for (const value of [...new Set(values)].sort((a, b) => b.length - a.length))
+    text = text.replaceAll(value, "[redacted]");
+  return Reflect.apply(REPLACE, KEY_TEXT, [text, "[redacted]"]);
+}
+
+/** The name of an error's class. A program can set it to any text, so only what can be a name is taken. */
+const kindOf = (error) =>
+  [error?.name, error?.constructor?.name].find(
+    (name) => typeof name === "string" && name !== "Object" && /^[A-Za-z_$][\w$]{0,79}$/.test(name),
+  ) ?? "Error";
+const SYSTEM_CODES = new Set([...Object.keys(constants.errno), "ENOTFOUND", "EAI_AGAIN"]);
+/** What the system or Node calls the fault (ECONNREFUSED, ERR_INVALID_URL), or the status that a provider answered with. */
+function codeOf(error) {
+  const code = [error?.code, error?.cause?.code].find(
+    (value) =>
+      typeof value === "string" &&
+      (SYSTEM_CODES.has(value) || /^ERR_[A-Z][A-Z_]{1,59}$/.test(value)),
+  );
+  if (code !== undefined) return code;
+  const status = ["statusCode", "status"]
+    .map((name) => Object.getOwnPropertyDescriptor(Object(error), name)?.value)
+    .find((value) => Number.isInteger(value) && value >= 400 && value <= 599);
+  if (status !== undefined) return `status ${status}`;
+  return error instanceof SyntaxError ? jsonPlace(error) : undefined;
+}
+/** Where a text stops being JSON. Node quotes a piece of the text beside it, and that is what the project read. */
+function jsonPlace(error) {
+  const text = String(error.message);
+  if (!/is not valid JSON|in JSON at position|JSON input/u.test(text)) return undefined;
+  const [, line, column] = /\(line (\d+) column (\d+)\)/u.exec(text) ?? [],
+    position = /at position (\d+)/u.exec(text)?.[1];
+  const place =
+    line !== undefined
+      ? `, line ${line} column ${column}`
+      : position !== undefined
+        ? `, position ${position}`
+        : "";
+  return `the text is not valid JSON${place}`;
+}
+
+/** A word of the source that Node names in a syntax error is left out, unless it is one of the language. */
+const LANGUAGE = new Set([
+  "async",
+  "await",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "default",
+  "else",
+  "export",
+  "extends",
+  "finally",
+  "for",
+  "from",
+  "function",
+  "if",
+  "import",
+  "let",
+  "new",
+  "return",
+  "static",
+  "super",
+  "this",
+  "throw",
+  "try",
+  "typeof",
+  "var",
+  "while",
+  "with",
+  "yield",
+]);
+/** The parser's sentence about the source, without a word of the source. */
+function grammar(said) {
+  const first = String(said).split(/[\n\r\u2028\u2029]/u, 1)[0];
+  // Of an import that a module does not give, both names stand in the source as names.
+  if (
+    /^The requested module '[\w@./:-]{1,120}' does not provide an export named '[\w$]{1,80}'$/u.test(
+      first,
+    )
+  )
+    return first;
+  // What was found in place of the expected sign ("got ...") is a piece of the source.
+  const words = first
+    .replace(/(["'`])(?:(?!\1).)*\1/gu, (whole) =>
+      LANGUAGE.has(whole.slice(1, -1)) || !/[\p{L}\p{N}]/u.test(whole) ? whole : "",
+    )
+    .replace(/^(Invalid regular expression).*$/u, "$1")
+    .replace(/,? got .*$/u, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return words.length <= 160 ? words : "";
+}
+
+function inProject(file, root) {
+  let relative;
+  try {
+    relative = path.relative(
+      root,
+      realpathSync(file.startsWith("file:") ? fileURLToPath(file) : file),
+    );
+  } catch {
+    return undefined;
+  }
+  const parts = relative.split(path.sep);
+  return relative === "" ||
+    path.isAbsolute(relative) ||
+    parts.some((part) => part.startsWith(".") || PACKAGES.has(part))
+    ? undefined
+    : parts.join("/");
+}
+/** Where a file of the project has its syntax error: Node says it only when it runs the file itself, and for TypeScript in the stack. */
+function syntaxError(error, root) {
+  const named =
+    typeof error.projectFile === "string"
+      ? error.projectFile
+      : /^(file:.*|\/.*):\d+\n/.exec(error.stack ?? "")?.[1];
+  const file = named === undefined ? undefined : inProject(named, root);
+  if (file === undefined) return undefined;
+  let stack = String(error.stack ?? ""),
+    said = error.message;
+  if (!/^[^\n]*:\d+\n/.test(stack)) {
+    stack =
+      spawnSync(process.execPath, ["--check", path.join(root, file)], {
+        encoding: "utf8",
+        timeout: 5000,
+        env: {},
+      }).stderr ?? "";
+    said = /^SyntaxError[^:\n]*: (.*)$/m.exec(stack)?.[1] ?? said;
+  }
+  const at = /^[^\n]*:(\d+)\n/.exec(stack)?.[1],
+    words = grammar(said);
+  const place = at === undefined ? file : `${file}:${at}`;
+  return {
+    ...NEUTRAL,
+    message: shown(`${place} has a syntax error${words === "" ? "" : `: ${words}`}`),
+    hint: shown(
+      at === undefined
+        ? `Correct ${file} and save the file.`
+        : `Correct line ${at} of ${file} and save the file.`,
+    ),
+  };
+}
+/** The first line of the project's own on the stack, the nearest one to the error. */
+function placeOf(error, root) {
+  for (const [, file, at] of String(error?.stack ?? "").matchAll(
+    /(?:\(|at (?:async )?)((?:file:|\/|[A-Za-z]:\\)[^()\n]*?):(\d+):\d+\)?$/gm,
+  )) {
+    const named = inProject(file, root);
+    if (named !== undefined) return { file: named, at };
+  }
+  return undefined;
+}
+/** The command that shows a person the whole error in their own terminal. */
+function runIt(file) {
+  const flag =
+    /\.[mc]?ts$/.test(file) && !process.features.typescript ? "--experimental-strip-types " : "";
+  return `node ${flag}${/^[\w./@-]+$/.test(file) ? file : JSON.stringify(file)}`;
+}
+function askedFor(error) {
+  for (
+    let each = error, depth = 0;
+    each instanceof Error && depth < 8;
+    each = each.cause, depth++
+  ) {
+    const name = KEY.exec(each.message)?.[0];
+    if (name !== undefined && !/^(FI_|OMEGA_|PYTHON|NODE_)/.test(name) && !process.env[name])
+      return name;
+  }
+  return undefined;
+}
+
+/** An error in one line for a run that failed: its kind, its code, and the key that it asks for by its name. */
+export function errorLine(error) {
+  if (!(error instanceof Error) && typeof error?.message !== "string") return "";
+  const name = askedFor(error);
+  return [kindOf(error), codeOf(error), ...(name === undefined ? [] : [`${name} is not set`])]
+    .filter((part) => part !== undefined)
+    .join(": ");
+}
+/** The end of a run that failed. */
+export function runFailure(error) {
+  const said = errorLine(error);
+  return {
+    kind: "error",
+    message: `Agent execution failed${said === "" ? "" : `: ${said}`}`,
+    code: "adapter_failed",
+  };
+}
+/** The key that a model of the AI SDK would stop for: its provider reads the key when it makes the headers of a call, and names it when there is none. */
+export function missingKey(model) {
+  const headers = model?.config?.headers;
+  if (typeof headers !== "function") return undefined;
+  try {
+    const made = headers();
+    if (typeof made?.catch === "function") made.catch(() => {});
+    return undefined;
+  } catch (error) {
+    return askedFor(error);
+  }
+}
+
+/** What an import names that is not there: a package by its name, or a file of the project. */
+function notThere(error, root) {
+  const missing = /Cannot find (?:package|module) '([^']+)'/.exec(error.message)?.[1],
+    from = / imported from (.+)$/m.exec(error.message)?.[1] ?? error.requireStack?.[0];
+  const file = from === undefined ? undefined : inProject(from, root);
+  if (missing === undefined || file === undefined) return NEUTRAL;
+  if (!path.isAbsolute(missing) && !missing.startsWith(".")) {
+    const name = /^(?:@[\w.-]{1,100}\/)?[\w.-]{1,100}(?=\/|$)/.exec(missing)?.[0];
+    return {
+      ...NEUTRAL,
+      message: shown(
+        `Error: Cannot find ${name === undefined ? "a package" : `the package '${name}'`} (${file})`,
+      ),
+      hint: shown(
+        name === undefined
+          ? `Correct the import in ${file} and save the file.`
+          : `Install ${name} in the project, for example with npm install, then save ${file}.`,
+      ),
+    };
+  }
+  const relative = path.isAbsolute(missing) ? path.relative(root, missing) : missing;
+  const name = relative.startsWith("..") ? path.basename(missing) : relative;
+  return {
+    ...NEUTRAL,
+    message: shown(
+      `Error: Cannot find ${/^[\w ./@-]{1,200}$/.test(name) ? `the file '${name.split(path.sep).join("/")}'` : "a file"} (${file})`,
+    ),
+    hint: shown(`Correct the import in ${file} and save the file.`),
+  };
+}
+
+export function loadFailure(error, projectRoot) {
+  const root = realpathSync(projectRoot);
+  const syntax = error instanceof SyntaxError ? syntaxError(error, root) : undefined;
+  if (syntax !== undefined) return { loadError: syntax };
+  if (error?.code === "ERR_MODULE_NOT_FOUND" || error?.code === "MODULE_NOT_FOUND")
+    return { loadError: notThere(error, root) };
+  // `loadedFile` is the file that was being loaded (registry.mjs): an error can have no line of the project on its stack.
+  const place = placeOf(error, root),
+    loaded = typeof error?.loadedFile === "string" ? inProject(error.loadedFile, root) : undefined;
+  const file = place?.file ?? loaded;
+  if (file === undefined) return { loadError: NEUTRAL };
+  const name = askedFor(error),
+    code = codeOf(error),
+    where = place === undefined ? file : `${file}:${place.at}`,
+    line = place === undefined ? file : `${file} line ${place.at}`;
+  return {
+    loadError: {
+      ...NEUTRAL,
+      message: shown(`${kindOf(error)}${code === undefined ? "" : `: ${code}`} (${where})`),
+      hint: shown(
+        name === undefined
+          ? `${place === undefined ? file : `Line ${place.at} of ${file}`} stopped it. To see the whole error, run \`${runIt(loaded ?? file)}\`. Repair the cause and save the file.`
+          : `${line} needs ${name}.`,
+      ),
+    },
+    ...(name === undefined ? {} : { name }),
+  };
+}

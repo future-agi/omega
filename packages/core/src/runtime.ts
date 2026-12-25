@@ -3599,8 +3599,8 @@ export class OmegaRuntime {
             messages.push({
               role: "user",
               metadata: { runtimeContinuation: "adversarial_verify_continuation" },
-              content: "[ADVERSARIAL-VERIFY] Do NOT finish yet. An independent verifier still finds your solution WRONG or INCOMPLETE after your repair: " +
-                `${verdict.refutation ?? "the task is not verifiably solved"}. Keep working on the task: re-examine your approach, fix the cause, RUN a check that proves it, then finish.` +
+              content: (sendBackOf(verdict) ?? "[ADVERSARIAL-VERIFY] Do NOT finish yet. An independent verifier still finds your solution WRONG or INCOMPLETE after your repair: " +
+                `${verdict.refutation ?? "the task is not verifiably solved"}. Keep working on the task: re-examine your approach, fix the cause, RUN a check that proves it, then finish.`) +
                 (approvalRejections.length > 0 ? `\n${APPROVAL_REJECTION_CONTINUATION_INSTRUCTION}` : "")
             });
             return { retry: true, receipt: undefined };
@@ -3612,12 +3612,12 @@ export class OmegaRuntime {
               metadata: { runtimeContinuation: "adversarial_verify" },
               // A verifier that could not look found no flaw: telling the agent its answer "appears
               // WRONG" would push it to change a correct answer over, say, a provider error.
-              content: "[ADVERSARIAL-VERIFY] Do NOT finish yet. " +
+              content: (sendBackOf(verdict) ?? "[ADVERSARIAL-VERIFY] Do NOT finish yet. " +
                 (verdict.verificationUnavailable === undefined
                   ? `An independent verifier checked your solution and it appears WRONG or INCOMPLETE: ${verdict.refutation ?? "the task is not verifiably solved"}. Re-examine, fix the issue, RUN a check that proves it, then finish.`
                   : "The independent verifier could not check your solution, so it found no flaw. " +
                     (verdict.refutation !== undefined ? `Its reason: ${verdict.refutation}. ` : "") +
-                    "Re-check your work, RUN a check that proves it, then finish.") +
+                    "Re-check your work, RUN a check that proves it, then finish.")) +
                 (approvalRejections.length > 0 ? `\n${APPROVAL_REJECTION_CONTINUATION_INSTRUCTION}` : "")
             });
             return { retry: true, receipt: undefined };
@@ -14326,4 +14326,19 @@ function returnedToolFailure(existing: RuntimeJournalRecord): JsonObject | undef
 function indeterminateStepAdvice(toolName: string): string {
   return `The step is a call of ${toolName}, and no saved result says how it ended. ` +
     "Check whether it took effect, then start a new run and tell the agent what you found.";
+}
+
+/**
+ * Key of the whole message that sends the agent back to work on a refutation, in place of the runtime's own sentence. Omega's own
+ * chat sets it on the verdict of its verifier when the person has the refused answer on the screen. No option: every other verifier
+ * gets the runtime's sentence, word for word. The runtime alone still decides whether the agent goes back.
+ */
+const SEND_BACK: unique symbol = Symbol.for("omega.adversarial-verify.send-back");
+
+/** The {@link SEND_BACK} of a verdict that found a flaw; undefined when it has none, or when the verifier could not look. */
+function sendBackOf(verdict: AdversarialVerifyResult): string | undefined {
+  const own = verdict.verificationUnavailable === undefined && Object.hasOwn(verdict, SEND_BACK)
+    ? (verdict as { readonly [SEND_BACK]?: unknown })[SEND_BACK]
+    : undefined;
+  return typeof own === "string" && own.length > 0 ? own : undefined;
 }

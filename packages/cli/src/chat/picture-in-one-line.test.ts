@@ -237,6 +237,21 @@ describe("the files of a message", () => {
     }
   });
 
+  it("are found by ~/ where the full path is allowed, and only there", async () => {
+    vi.stubEnv("HOME", root);
+    vi.stubEnv("USERPROFILE", root);
+    const { files } = await read("what is in @~/work/shot.png");
+    expect(files).toEqual([
+      expect.objectContaining({ path: "~/work/shot.png", part: expect.anything() }),
+    ]);
+    const outside = await read("what is in @~/outside.png");
+    expect(outside.files).toBeUndefined();
+    const reason = (notice: string | undefined) => notice?.split(": ").slice(1).join(": ");
+    const full = await read(`what is in @${path.join(root, "outside.png")}`);
+    expect(reason(outside.notices[0])).toBe(reason(full.notices[0]));
+    vi.unstubAllEnvs();
+  });
+
   it("are given only to a caller that sends them", async () => {
     const sandbox = new LocalSandbox(chatSandboxPolicy(home));
     expect(await resolveFileMentions(QUESTION_OF_A_PICTURE, sandbox)).not.toHaveProperty("files");

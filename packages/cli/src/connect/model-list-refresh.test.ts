@@ -8,9 +8,9 @@ import {
   MODEL_LIST_REFRESH_TTL_MS,
   formatModelListRefresh,
   loadCachedModelList,
-  modelsRefreshCommand,
   refreshModelList,
 } from "./model-list-refresh.js";
+import { modelsRefreshCommand } from "../models-refresh-command.js";
 import {
   MODEL_LIST_CACHE_FILE,
   NEW_MODEL_MARK_MS,

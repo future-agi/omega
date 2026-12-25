@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { VIEW_IMAGE_MAX_BYTES, type BinaryPart, type Message } from "@omega/core";
 import {
   attachmentKind,
+  attachmentOnDisk,
   attachmentPartOf,
   CHAT_IMAGE_INPUT_MAX_COUNT,
   CHAT_IMAGE_INPUT_MAX_RAW_BYTES,
@@ -75,7 +76,7 @@ export async function attachedFiles(
     };
     let bytes = 0;
     try {
-      if (ref.kind === "file") bytes = (await stat(ref.value)).size;
+      if (ref.kind === "file") bytes = (await stat(attachmentOnDisk(ref.value))).size;
       const notSent = limitReached(bytes, files);
       files.push(
         notSent === undefined

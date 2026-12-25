@@ -76,9 +76,10 @@ describe("the trust card of a small window", () => {
     async (columns) => {
       const { press, frame } = card(columns, 16);
       await press("");
-      expect(frame()).toContain("Trust · Run reduced · p: what it loads");
+      expect(frame()).toContain("1 Trust · 2 Reduced · p: what it loads");
+      await promptTakesEnter();
       await press("s");
-      expect(frame()).toContain("Trust · Run reduced");
+      expect(frame()).toContain("1 Trust · 2 Reduced");
       expect(frame()).not.toContain("p: what it loads");
     },
   );

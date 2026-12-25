@@ -7,7 +7,11 @@ import { chatCommand } from "../chat-command.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { asNewSignIn } from "../connect/shared-renewal.js";
 import { OmegaConnectStore } from "../connect/store.js";
-import { type LineAccessQuestion, typedAfterQuestion } from "./line-access-ended.js";
+import {
+  type LineAccessQuestion,
+  savedAfterSignIn,
+  typedAfterQuestion,
+} from "./line-access-ended.js";
 
 /** What the person types while a provider answers: it waits in the queue, as at a terminal. */
 const terminal = vi.hoisted(() => ({ type: (_line: string): void => {} }));
@@ -251,6 +255,40 @@ describe("a line chat whose sign-in the provider ended", () => {
     expect([...new Set(asked("chatgpt.com"))]).toEqual(["chatgpt.com 1"]);
     expect(process.listenerCount("SIGINT")).toBe(before);
   }, 60_000);
+
+  it("Ctrl+C after the sign-in and before the chat stands says what is saved and how to go on", async () => {
+    const before = process.listenerCount("SIGINT");
+    login.mockImplementation(async () => {
+      await signIn("anthropic", "fixture-new");
+      setImmediate(() => process.emit("SIGINT"));
+      return 0;
+    });
+    const exit = vi.spyOn(process, "exit").mockReturnValue(undefined as never);
+    await chat(["message one", "1", "/exit"]);
+    const said = vi
+      .mocked(process.stderr.write)
+      .mock.calls.map(([text]) => String(text))
+      .join("");
+    expect(said).toMatch(
+      /Your sign-in and your message are saved\. To go on: omega chat --session \S+, then \/retry sends the message\.\n/u,
+    );
+    expect(exit).toHaveBeenCalledWith(130);
+    expect(process.listenerCount("SIGINT")).toBe(before);
+  }, 60_000);
+
+  it("says only what is saved", () => {
+    const words = (account: boolean, isStored: boolean, refused?: string, waiting: string[] = []) =>
+      savedAfterSignIn(
+        { vendor: "openai", account, sessionId: "chat-1", kept: { refused, waiting } },
+        isStored,
+      );
+    expect(words(false, true)).toBe("Your key is saved. To go on: omega chat --session chat-1.");
+    expect(words(true, false, "one")).toBe(
+      "Your message is saved. To go on: omega chat --session chat-1, then /retry sends the message.",
+    );
+    expect(words(true, true, "one", ["two"])).toMatch(/What you typed after it is not saved\.$/u);
+    expect(words(true, false)).toBeUndefined();
+  });
 
   it("stays when the chosen provider does not connect, and sends nothing", async () => {
     const signedOutThenTwo = async (): Promise<string> => {

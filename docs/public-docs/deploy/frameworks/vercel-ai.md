@@ -1,15 +1,17 @@
 # Vercel AI SDK
 <!-- page: type=reference status=ready evidence=none -->
 
-The `vercel-ai` Node bridge adapter contract exposes native `ToolLoopAgent` objects from the AI SDK. The SDK retains its tool loop; the bridge supplies each request's messages and translates the resulting text stream.
+The `vercel-ai` Node bridge adapter contract exposes native `ToolLoopAgent` objects from the AI SDK, versions 5, 6 and 7. In version 5 the class is called `Experimental_Agent`. The SDK retains its tool loop; the bridge supplies each request's messages and translates the resulting text stream.
 
 ## Export your native agent
 
 Users must export their agent object.
 
-Define your agent with `ToolLoopAgent` from the installed `ai` package, then give that object a public export in its defining module. Native discovery selects modules with a static `ai` import or export-from declaration and recognizes the installed SDK's actual `ToolLoopAgent` identity, not a matching class name or a callable wrapper. When several public names refer to the same object in one module, the lexicographically smallest name identifies it.
+Define your agent with `ToolLoopAgent` from the installed `ai` package, then give that object a public export in its defining module. Native discovery selects modules with a static `ai` import or export-from declaration and recognizes the installed SDK's actual agent class, not a matching class name or a callable wrapper. Versions 5 and 6 ship one copy for `import` and one for `require`; an agent of either is found. When no such module holds an agent, the CommonJS files are looked at that export something and have a `require("ai")` that begins a line. When several public names refer to the same object in one module, the lexicographically smallest name identifies it.
 
 The tested export example (`packages/bridge-runtime-node/fixtures/vercel-ai/export-example.mjs:1-2`), imports the already-exported weather agent and re-exports the same object. It illustrates exposure of a native object, not a separate SDK, a callable wrapper, or a discovery entry point. Keep the public export in the defining module that imports `ai`. The fixture is used by the adapter's child-process tests; the link is a source reference, not a live-provider check.
+
+When a project exports something that has an agent's `generate` and `stream` methods and no agent of it is found, Omega lists that export with the reason instead of an empty Studio.
 
 ## Runtime and metadata
 
@@ -26,7 +28,7 @@ Prepare Node.js 22.18 or later, the project dependencies, and the provider envir
 | Required environment metadata | Empty list; provider requirements are not inferred |
 | Request input and final output | Text input; native final text in `final.output` |
 
-An empty `requiredEnv` list means the adapter does not identify the provider's required variables. It does not establish that the provider is keyless or that credentials are configured. Configure your selected provider in the prepared environment.
+An empty `requiredEnv` list means the adapter does not identify the provider's required variables. It does not establish that the provider is keyless or that credentials are configured. The key of each provider on [the list](../gateway-routing.md#what-goes-along-with-a-providers-key) that is set in the prepared environment reaches the agent with its address. When the model's provider needs a key that is missing, one line at the start names it.
 
 ## Caller-mediated replay
 
@@ -54,11 +56,11 @@ The fixture targets discovery, caller-mediated replay, and streaming through a r
 
 > [!WARNING]
 > **Limits.**
-> This scope does not establish Studio deployment, automatic activation without a manifest, runtime dependency installation, automatic credential configuration, live-provider behavior, or durable/native/save persistence. The Node runtime returns HTTP 404 with `error: run_not_active` for an unused cancel and HTTP 200 with `status: forgotten` for an idle thread forget; see `packages/bridge-runtime-node/src/runtime.mjs:129-147`. These idle control responses do not establish native provider cancellation, native checkpoint deletion, interrupt/resume, or active-run `cancelled` behavior for this adapter. A provider `AbortError` is failure coverage, not cancellation support.
+> This scope does not establish Studio deployment, automatic activation without a manifest, runtime dependency installation, automatic credential configuration, live-provider behavior, or durable/native/save persistence. The Node runtime returns HTTP 404 with `error: run_not_active` for an unused cancel and HTTP 200 with `status: forgotten` for an idle thread forget; see `packages/bridge-runtime-node/src/runtime.mjs:133-151`. These idle control responses do not establish native provider cancellation, native checkpoint deletion, interrupt/resume, or active-run `cancelled` behavior for this adapter. A provider `AbortError` is failure coverage, not cancellation support.
 
 ## Source references
 
 - `packages/bridge-runtime-node/src/registry.mjs` — discovery, entry and frame validation, and per-entry/thread data namespaces.
-- `packages/bridge-runtime-node/src/runtime.mjs:129-147` — Node child control responses; the same module handles requests, streaming, and iterator cleanup.
+- `packages/bridge-runtime-node/src/runtime.mjs:133-151` — Node child control responses; the same module handles requests, streaming, and iterator cleanup.
 - `packages/bridge-runtime-node/fixtures/vercel-ai/project/weather-agent.ts` — the native exported weather agent.
 - `packages/bridge-runtime-node/fixtures/vercel-ai/p58.test.mjs` — export provenance and the discovery, replay, streaming, and failure assertions.

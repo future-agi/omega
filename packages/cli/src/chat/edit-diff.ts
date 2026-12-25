@@ -1,6 +1,6 @@
 import { buildK1Display, isK1DisplayFor, k1OriginalRedactions, renderK1Section,
   type K1DisplayEnvelope, type K1SemanticIdentity } from "./decision-surface-envelope.js";
-import { redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
+import { withoutSecretsOnCard } from "./shown-secrets.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, countAddedRedactionSpans, formatApprovalMaskedNotice, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { lineColours } from "./line-colours.js";
 
@@ -32,10 +32,12 @@ export function computeLineDiff(oldText: string, newText: string): ChatLineDiff 
 }
 
 const EDIT_DIFF_PREVIEW_LINES = 20;
+/** Up to this many changed rows the question of the line chat prints all of them. */
+const EDIT_DIFF_QUESTION_LINES = 200;
 
 /** The direct line-mode yes path may authorize only the changed rows this card printed. */
 export function editDiffFullyShown(diff: ChatLineDiff): boolean {
-  return diff.removed.length <= EDIT_DIFF_PREVIEW_LINES && diff.added.length <= EDIT_DIFF_PREVIEW_LINES;
+  return diff.removed.length + diff.added.length <= EDIT_DIFF_QUESTION_LINES;
 }
 
 export function renderEditDiffCard(
@@ -44,7 +46,9 @@ export function renderEditDiffCard(
   isNew: boolean,
   color: boolean,
   hasHiddenControlCharacters = false,
-  origin?: string
+  origin?: string,
+  /** Print every changed row, not only the first ones. */
+  whole = editDiffFullyShown(diff)
 ): string {
   return renderDiffCard({
     pathArg,
@@ -53,7 +57,10 @@ export function renderEditDiffCard(
     color,
     hasHiddenControlCharacters,
     ...(origin === undefined ? {} : { origin }),
-    footer: "apply this edit? [y]es \u00b7 [N]o"
+    whole,
+    footer: whole
+      ? "apply this edit? [y]es \u00b7 [N]o"
+      : `apply this edit? It has ${diff.removed.length + diff.added.length} changed lines: [v] shows all of them and asks again \u00b7 [N]o`
   });
 }
 
@@ -80,8 +87,9 @@ function renderDiffCard(input: {
   readonly footer: string;
   readonly hasHiddenControlCharacters?: boolean;
   readonly origin?: string;
+  readonly whole?: boolean;
 }): string {
-  const max = EDIT_DIFF_PREVIEW_LINES;
+  const max = input.whole === true ? Number.POSITIVE_INFINITY : EDIT_DIFF_PREVIEW_LINES;
   const head = input.color ? lineColours().diff.header : "";
   const red = input.color ? lineColours().diff.removed : "";
   const green = input.color ? lineColours().diff.added : "";
@@ -89,9 +97,9 @@ function renderDiffCard(input: {
   const lines: string[] = [];
   let maskedSpans = 0;
   const display = (raw: string): string => {
-    const res = redactApprovalTextWithCount(sanitizeExternalTerminalText(raw));
-    maskedSpans += res.maskedSpans;
-    return res.text;
+    const plain = sanitizeExternalTerminalText(raw), text = withoutSecretsOnCard(plain);
+    if (text !== plain) maskedSpans += Math.max(1, countAddedRedactionSpans(plain, text));
+    return text;
   };
   lines.push(`${head}  \u250c edit \u00b7 ${display(input.pathArg)}${input.isNew ? " (new file)" : ""} \u00b7 -${input.diff.removed.length} +${input.diff.added.length}${reset}`);
   if (input.origin !== undefined) {

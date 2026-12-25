@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ModelRequestTooLargeError } from "@omega/core";
-import { formatTuiRenderCrash, formatTuiStartupException, formatTuiTurnError } from "./turn-error-copy.js";
+import { formatTuiRenderCrash, formatTuiStartupException, formatTuiToolNotRun, formatTuiTurnError } from "./turn-error-copy.js";
 
 const SECRET = "sk-ant-turn-copy-secret-424242";
 
@@ -364,3 +364,23 @@ it("reads a large damaged reply at once", () => {
   expect(formatTuiTurnError(new Error(`Model provider m failed: 403 ${"403 {".repeat(40_000)}`))).toContain("Message failed: your account is not allowed");
   expect(performance.now() - started).toBeLessThan(5_000);
 }, 120_000);
+
+describe("a call the person had said no to before", () => {
+  it("says that and nothing of the words for the model", () => {
+    const card = formatTuiToolNotRun(
+      "shell",
+      "Declined: the person said no to npm test before, so it was not asked again and did not run. Do not try it again; say in one sentence what is missing and offer another way.",
+    )!;
+    expect(card).toMatch(/^Not run: you said no to npm test\./u);
+    expect(card).toContain("name npm test");
+    expect(card).not.toMatch(/confirmation|Do not try|once or session|Ask again/u);
+  });
+
+  it("names the choice the card has now", () => {
+    const card = formatTuiToolNotRun(
+      "shell",
+      "Declined: this high-risk command not confirmed.",
+    )!;
+    expect(card).toContain("then choose yes to allow it");
+  });
+});

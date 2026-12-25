@@ -8,7 +8,7 @@
 // process environment there, and a host variable must not flow into a project's graph through a reference.
 // Errors name the file, a key or a line number, never a value.
 
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { withinRoot } from "../worker/installed-runtime.js";
 
@@ -153,7 +153,11 @@ export function readConfinedEnvFileText(root: string, setting: string, subject: 
   let info;
   try { info = lstatSync(file); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`${subject} file ${label} does not exist.`);
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      // Templates ship the example and leave the file itself to the person.
+      const example = /^[\w./-]+$/.test(setting) && existsSync(`${file}.example`) ? ` Copy the example first: cp ${setting}.example ${setting}` : "";
+      throw new Error(`${subject} file ${label} does not exist.${example}`);
+    }
     throw new Error(`${subject} file ${label} could not be read.`);
   }
   let real: string;

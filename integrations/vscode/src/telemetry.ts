@@ -192,12 +192,21 @@ export interface VsCodeTelemetryClient {
   shutdown(timeoutMs?: number): Promise<void>;
 }
 
+/** The version in the manifest of the extension installed at `extensionPath`, or undefined when it cannot be read. */
+export function extensionVersionAt(extensionPath: string): string | undefined {
+  try {
+    return ownStr(JSON.parse(readFileSync(path.join(extensionPath, "package.json"), "utf8")), "version");
+  } catch {
+    return undefined;
+  }
+}
+
 export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}): VsCodeTelemetryClient {
   const env = (own(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
   const allowInTest = own(options, "allowInTest") === true;
   const vscodeApi = own(options, "vscode") as VsCodeApi | undefined;
   const customFetch = own(options, "fetch") as VsCodeTelemetryFetch | undefined;
-  const version = ownStr(options, "extensionVersion") ?? "1.12.2";
+  const version = ownStr(options, "extensionVersion") ?? "0.0.0-dev";
 
   let vscodeHostEnabled = vscodeApi?.env?.isTelemetryEnabled !== false;
   let cachedInstallId: string | undefined;

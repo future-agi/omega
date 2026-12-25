@@ -11,6 +11,7 @@ from omega_bridge.registry import Found
 
 ADAPTER_ID = "google-adk"
 IMPORT_ROOTS = ("google",)
+ANY_PROVIDER = True
 # One ADK session per data directory: the runtime gives each entry and thread its own directory.
 _APP, _USER, _SESSION = "omega", "omega", "thread"
 # An update names its node with an entry-style name; ADK agent names may start with "_".

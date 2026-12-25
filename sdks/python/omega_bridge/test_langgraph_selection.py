@@ -64,6 +64,9 @@ RED_METHODS = (
     "test_config_ids_preserve_export_identity_and_isolate_checkpoint_scopes",
     "test_selected_factory_is_rejected_without_invocation",
     "test_missing_selected_export_is_failure_without_autodiscovery_fallback",
+    "test_one_graph_that_does_not_load_leaves_the_others",
+    "test_a_load_error_shows_no_text_of_the_project",
+    "test_a_module_is_found_in_the_src_folder_as_the_templates_lay_it_out",
 )
 CONTROL_METHODS = (
     "test_native_sqlite_oracle_reopens_and_isolates",
@@ -189,7 +192,7 @@ class Assertions(unittest.TestCase):
             self.assertIn("update", entry["streams"])
         return entries
 
-    def failure(self, runtime):
+    def failure(self, runtime, message="Adapter discovery failed"):
         for _ in range(2):
             status, description = runtime.get("describe")
             self.assertEqual(status, 200)
@@ -197,14 +200,33 @@ class Assertions(unittest.TestCase):
                 "id": "discovery-error", "label": "Adapter discovery failed",
                 "framework": None, "state": "replay", "streams": [],
                 "interrupts": False, "requiredEnv": [],
-                "loadError": {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None},
+                "loadError": {"code": "discovery_failed", "message": message, "hint": None},
             }])
         status, frames = request(runtime, "discovery-error")
         self.assertEqual(status, 200)
         terminal = self.terminal(frames, "error")
-        self.assertEqual(terminal["code"], "discovery_failed")
+        self.assertEqual((terminal["code"], terminal["message"]), ("discovery_failed", message))
         status, _ = request(runtime, "chosen")
         self.assertEqual(status, 400)
+
+    def graph_failure(self, runtime, entry, reason, ready=(), asked=()):
+        """One graph did not load: it is listed under its own name with the reason, a run of it says the same, the others are ready."""
+        status, description = runtime.get("describe")
+        self.assertEqual(status, 200)
+        entries = {item["id"]: item for item in description["entries"]}
+        self.assertEqual(sorted(entries), sorted([entry, *ready]))
+        failed = entries[entry]
+        self.assertEqual({key: failed[key] for key in failed if key != "loadError"}, {
+            "id": entry, "label": entry, "framework": None, "state": "replay", "streams": [], "interrupts": False, "requiredEnv": [*asked]})
+        self.assertEqual(failed["loadError"]["code"], "module_failed")
+        self.assertIn(reason, failed["loadError"]["message"])
+        for name in ready:
+            self.assertNotIn("loadError", entries[name])
+        status, frames = request(runtime, entry)
+        self.assertEqual(status, 200)
+        terminal = self.terminal(frames, "error")
+        self.assertEqual((terminal["code"], terminal["message"]), ("module_failed", failed["loadError"]["message"]))
+        return failed["loadError"]
 
     def terminal(self, frames, kind="final"):
         self.assertTrue(frames)
@@ -307,7 +329,9 @@ poisoned = build("unselected").compile(checkpointer=user_saver)
     def test_selected_factory_is_rejected_without_invocation(self):
         # One named RED, four bounded unsupported targets. Sibling makes fallback visible.
         # One-config factories are supported (test_langgraph_graph_factory.py); two plain arguments are not.
-        for target in ("factory_compiled", "factory_builder", "callable_value", "builder"):
+        for target, reason in (("factory_compiled", "Graph factories with two arguments"),
+                               ("factory_builder", "Graph factories must return a CompiledStateGraph"),
+                               ("callable_value", "Graph factories take no argument"), ("builder", "is a StateGraph that is not compiled")):
             source = GRAPH_SOURCE + '''
 builder = build("selected")
 def touched():
@@ -324,17 +348,23 @@ def callable_value(*args, **kwargs):
 '''
             with project(source, {"chosen": "./selected.py:" + target}) as root:
                 with child(root) as runtime:
-                    self.failure(runtime)
+                    self.graph_failure(runtime, "chosen", "`" + target + "` in selected.py")
+                    self.graph_failure(runtime, "chosen", reason)
                 # A one-config factory is called (as LangGraph Platform calls it) before its uncompiled
                 # builder result is refused; the other three are refused by signature or type alone.
                 self.assertEqual((root / "factory-called").exists(), target == "factory_builder")
 
     def test_missing_selected_export_is_failure_without_autodiscovery_fallback(self):
-        # Missing export is first, so the base failure is selection behavior, not grammar.
+        # A graph that names something that is not there is refused under its own name.
+        for target, reason in (("./selected.py:missing", "`missing` in selected.py does not exist"),
+                               ("./missing.py:agent", "./missing.py is not in this project"),
+                               ("missing.graph:agent", "The module missing.graph is not in this project")):
+            with project(GRAPH_SOURCE, config={"graphs": {"chosen": target}}) as root:
+                with child(root) as runtime:
+                    self.graph_failure(runtime, "chosen", reason)
+        # A setting that breaks the format is refused for the whole file.
         configs = (
-            {"graphs": {"chosen": "./selected.py:missing"}},
             {"graphs": {}},
-            {"graphs": {"chosen": "./missing.py:agent"}},
             {"graphs": {"chosen": "./selected.js:agent"}},
             {"graphs": {"chosen": "./selected.py:_private"}},
             # dependencies ["."] is accepted; a local directory that does not exist stays refused.
@@ -344,6 +374,40 @@ def callable_value(*args, **kwargs):
             with project(GRAPH_SOURCE + "\n_private = agent\n", config=config) as root:
                 with child(root) as runtime:
                     self.failure(runtime)
+
+
+    def test_one_graph_that_does_not_load_leaves_the_others(self):
+        broken = {
+            "package.py": ("from no_such_package import thing\n" + GRAPH_SOURCE, "ModuleNotFoundError: No module named 'no_such_package' (package.py:1)"),
+            "raises.py": (GRAPH_SOURCE + "\nraise RuntimeError('no database')\n", "RuntimeError (raises.py:"),
+            "syntax.py": ("x = 1\ndef agent(:\n", "syntax.py:2:11 has a syntax error: "),
+            "ends.py": ("import sys\nsys.exit(3)\n", "ends.py ends the program while it is loaded"),
+            "lookup.py": ("import os\nkey = os.environ['NO_SUCH_VARIABLE']\n", "KeyError (lookup.py:2)"),
+        }
+        for name, (source, reason) in broken.items():
+            with project(GRAPH_SOURCE, {"good": "./selected.py:agent", "bad": "./" + name + ":agent"}, extras={name: source}) as root:
+                with child(root) as runtime:
+                    error = self.graph_failure(runtime, "bad", reason, ready=("good",), asked=("NO_SUCH_VARIABLE",) if name == "lookup.py" else ())
+                    self.assertIn({"package.py": "Studio runs ", "raises.py": " of raises.py stopped it.", "ends.py": "__main__", "lookup.py": "lookup.py line 2 needs NO_SUCH_VARIABLE."}.get(name, " of " + name + " and save the file."), error["hint"])
+                    _, frames = request(runtime, "good")
+                    self.terminal(frames)
+
+    def test_a_load_error_shows_no_text_of_the_project(self):
+        with project(GRAPH_SOURCE + "\nraise RuntimeError('refused sk-proj-abcdefgh12345678')\n", {"chosen": "./selected.py:agent"}) as root:
+            with child(root) as runtime:
+                error = self.graph_failure(runtime, "chosen", "RuntimeError (selected.py:")
+                self.assertNotIn("abcdefgh", json.dumps(error))
+
+    def test_a_module_is_found_in_the_src_folder_as_the_templates_lay_it_out(self):
+        for extras, dependencies in (({"src/simple_agent/__init__.py": "", "src/simple_agent/graph.py": GRAPH_SOURCE}, ["."]),
+                                     ({"libs/one/simple_agent/graph.py": GRAPH_SOURCE}, ["./libs/one"]),
+                                     ({"libs/one/src/simple_agent/graph.py": GRAPH_SOURCE}, ["./libs/one"])):
+            config = {"dependencies": dependencies, "graphs": {"chosen": "simple_agent.graph:agent"}}
+            with project("raise AssertionError('not selected')\n", config=config, extras=extras) as root:
+                with child(root) as runtime:
+                    self.ready(runtime, ["chosen"])
+                    _, frames = request(runtime, "chosen")
+                    self.terminal(frames)
 
 
 class SelectionControls(Assertions):
@@ -590,13 +654,20 @@ class MinimalTemplateConfig(Assertions):
                 {"graphs": {"agent": "./agent/graph.py:graph"}, "python_version": version})
 
     def test_unsafe_dotted_refs_are_refused_before_import(self):
-        refs = ("os.path:join", "json:loads", "..x:y", ".agent.graph:graph", "agent..graph:graph",
-                "agent.graph.:graph", "agent.graph", "agent.graph:", "agent.missing:graph",
+        refs = ("..x:y", ".agent.graph:graph", "agent..graph:graph",
+                "agent.graph.:graph", "agent.graph", "agent.graph:",
                 "agent.graph:_private", "agent.graph:graph:extra", "agent/graph:graph",
-                "agent.class:graph", "agent.graph.py:graph", "agent.graph:class", "agent.graph:1graph",
+                "agent.class:graph", "agent.graph:class", "agent.graph:1graph",
                 ":graph", "agent.graph :graph")
         for ref in refs:
             self.assert_template_refused_before_import({"graphs": {"agent": ref}})
+        # A module that is not in the project, also one Python could import: refused under the graph's own name.
+        for ref in ("os.path:join", "json:loads", "agent.missing:graph", "agent.graph.py:graph"):
+            files = {**TEMPLATE, "agent/__init__.py": UNIMPORTABLE, "agent/graph.py": UNIMPORTABLE + TEMPLATE_GRAPH}
+            with project(config={"graphs": {"agent": ref}}, extras=files) as root:
+                entry, _, _ = REGISTRY.discover(root, REGISTRY.load_adapters())["agent"]
+                self.assertIn("The module " + ref.partition(":")[0] + " is not in this project", str(entry["loadError"][0]))
+                self.assertNotIn("agent", sys.modules)
         # A module or package that resolves outside the project root through a symlink.
         with tempfile.TemporaryDirectory(prefix="langgraph-outside-") as outside:
             (Path(outside) / "linked").mkdir()
@@ -620,7 +691,9 @@ class MinimalTemplateConfig(Assertions):
             (Path(outside) / "outsidetemplate.py").write_text(UNIMPORTABLE + TEMPLATE_GRAPH, encoding="utf-8")
             sys.path.append(outside)
             try:
-                self.assert_template_refused_before_import({"graphs": {"agent": "outsidetemplate:graph"}})
+                with project(config={"graphs": {"agent": "outsidetemplate:graph"}}, extras=TEMPLATE) as root:
+                    entry, _, _ = REGISTRY.discover(root, REGISTRY.load_adapters())["agent"]
+                    self.assertIn("The module outsidetemplate is not in this project", str(entry["loadError"][0]))
                 self.assertNotIn("outsidetemplate", sys.modules)
             finally:
                 sys.path.remove(outside)

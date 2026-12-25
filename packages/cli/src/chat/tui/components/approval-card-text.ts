@@ -1,9 +1,11 @@
 import type { K1PaintFragment } from "../../decision-surface-envelope.js";
-import { approvalTextLength, drawnApprovalText } from "../../approval-visible-text.js";
+import { approvalTextLength, drawnApprovalText, sanitizeApprovalText } from "../../approval-visible-text.js";
 import { mostCells } from "./approval-card-cells.js";
 import { styledCharsFromTokens, styledCharsToString, tokenize } from "@alcalzone/ansi-tokenize";
 import wrapAnsi from "wrap-ansi";
 import type { TuiApprovalDecision } from "../types.js";
+import type { CardYes } from "../../types.js";
+import { approvalRunsLines } from "../../approval-runs-lines.js";
 
 /**
  * The approval card's text layout, kept pure so the rules are testable without mounting Ink.
@@ -14,27 +16,68 @@ import type { TuiApprovalDecision } from "../types.js";
  * cut survives only for a single token wider than the whole panel, where there is no boundary to honour.
  */
 
-// Cache renderer results, not Unicode classifications, just as Ink's Output does.
-const unitWidths = new Map<string, number>();
-const lineWidths = new Map<string, number>();
+/** What one store may keep, in characters. A script of 20,000 rows takes about 3,000,000. */
+const STORED_CHARACTERS = 4_000_000;
+
+/**
+ * Renderer results by text (not Unicode classifications), just as Ink's Output keeps them.
+ *
+ * A card lays out EVERY row of a change again for each tier, each fit and each redraw, and its clock redraws it all the
+ * time. A store with room for fewer rows than the card has is emptied before a row is asked for the second time: at 128
+ * entries one redraw of a page of 16 KB took 0.5 s, and a key showed only seconds later. So the bound is the text that
+ * is kept, never the number of rows, and the card that closes lets go of all of it ({@link releaseApprovalRows}).
+ */
+function rendererStore<Value>(costOf: (value: Value) => number) {
+  const kept = new Map<string, Value>();
+  let characters = 0;
+  const release = (): void => {
+    kept.clear();
+    characters = 0;
+  };
+  return {
+    get: (key: string): Value | undefined => kept.get(key),
+    set: (key: string, value: Value): void => {
+      const cost = key.length + costOf(value);
+      if (cost > STORED_CHARACTERS) return;
+      if (characters + cost > STORED_CHARACTERS) release();
+      kept.set(key, value);
+      characters += cost;
+    },
+    release
+  };
+}
+const unitWidths = rendererStore<number>(() => 16);
+const lineWidths = rendererStore<number>(() => 16);
+/** A row is a string of its own, also when it holds one character. */
+const costOfRows = (rows: readonly string[]): number => rows.reduce((sum, row) => sum + row.length + 16, 16);
+
+/** Lets go of every kept row. The card calls it when it closes: what it showed can be megabytes. */
+export function releaseApprovalRows(): void {
+  for (const store of [unitWidths, lineWidths, paintRowsCache, wordRowsCache]) store.release();
+  lastDiff = undefined;
+}
+
+/** Printable ASCII. Each character is a unit of its own with one cell, so such a line needs no tokenizer to be measured or cut. */
+const PLAIN = /^[\x20-\x7e]*$/u;
+/** Codes a tokenizer may take for a style, which has no cells. */
+const CONTROL = /\p{Cc}/u;
 function paintUnitWidth(value: string): number {
   const cached = unitWidths.get(value);
   if (cached !== undefined) return cached;
   // Never less than Ink's own measure, so Ink does not wrap a row of the card again.
   const width = mostCells(value);
-  if (unitWidths.size >= 256) unitWidths.clear();
-  if (value.length <= 16_384) unitWidths.set(value, width);
+  unitWidths.set(value, width);
   return width;
 }
 
 /** The exact dependencies Ink resolves, guarded by approval-sanitize-renderer-deps.test.tsx. */
 export function approvalCellWidth(text: string): number {
+  if (PLAIN.test(text)) return text.length;
   const cached = lineWidths.get(text);
   if (cached !== undefined) return cached;
   const width = styledCharsFromTokens(tokenize(text)).reduce(
     (width, character) => width + paintUnitWidth(character.value), 0);
-  if (lineWidths.size >= 128) lineWidths.clear();
-  if (text.length <= 16_384) lineWidths.set(text, width);
+  lineWidths.set(text, width);
   return width;
 }
 
@@ -64,7 +107,7 @@ function approvalPaintUnits(line: string, columns: number) {
 
 // Like Ink's Output caches, retain only bounded, reusable paint results. This
 // avoids retokenizing the unchanged card for each gesture and each fit probe.
-const paintRowsCache = new Map<string, readonly string[]>();
+const paintRowsCache = rendererStore<readonly string[]>(costOfRows);
 
 /**
  * Ink first wraps Text, then Output walks styledCharsFromTokens(tokenize(line))
@@ -75,6 +118,7 @@ const paintRowsCache = new Map<string, readonly string[]>();
  */
 export function wrapApprovalPaint(text: string, width: number): string[] {
   const columns = Math.max(1, Math.floor(width));
+  if (!text.includes("\n") && approvalCellWidth(text) <= columns) return [text];
   const key = `${columns}\n${text}`;
   const cached = paintRowsCache.get(key);
   if (cached !== undefined) return [...cached];
@@ -112,17 +156,65 @@ export function wrapApprovalPaint(text: string, width: number): string[] {
   });
   // An indivisible paint unit wider than the viewport is retained, never clipped;
   // the common width-fit guard refuses every grant in that case.
-  if (text.length <= 16_384) {
-    if (paintRowsCache.size >= 128) paintRowsCache.clear();
-    paintRowsCache.set(key, rows);
-  }
+  paintRowsCache.set(key, rows);
   return [...rows];
 }
+
+/** What a person typed on a card, on one row that keeps its end, with the cursor. */
+export function approvalTypedRow(line: string, columns: number): string {
+  const units = approvalPaintUnits(drawnApprovalText(sanitizeApprovalText(line.replace(/\s+/gu, " "))), columns);
+  let from = units.length;
+  let used = 0;
+  while (from > 0 && used + paintUnitWidth(units[from - 1]!.value) <= columns - 4) {
+    from -= 1;
+    used += paintUnitWidth(units[from]!.value);
+  }
+  return `› ${from > 0 ? "…" : ""}${units.slice(from).map(({ value }) => value).join("")}▍`;
+}
+
+const wordRowsCache = rendererStore<readonly string[]>(costOfRows);
 
 /** Greedy body word wrap: consume break spaces, but measure and split Ink paint units. */
 export function wrapWords(line: string, width: number): string[] {
   const columns = Math.max(1, Math.floor(width));
-  if (approvalCellWidth(line) <= columns) return [line];
+  // A code point takes one cell or more and is one or two long in a string, so such a line is too long without being measured.
+  if ((line.length <= 2 * columns || CONTROL.test(line)) && approvalCellWidth(line) <= columns) return [line];
+  const key = `${columns}\n${line}`;
+  let rows = wordRowsCache.get(key);
+  if (rows === undefined) {
+    rows = PLAIN.test(line) ? plainWordRows(line, columns) : wordRows(line, columns);
+    wordRowsCache.set(key, rows);
+  }
+  return [...rows];
+}
+
+/** {@link wordRows} for a {@link PLAIN} line: the same cuts, found in the string itself. */
+function plainWordRows(line: string, columns: number): string[] {
+  const rows: string[] = [];
+  let start = 0;
+  while (line.length - start > columns) {
+    const end = start + columns;
+    // The row, and the character behind it: a space there ends the row too.
+    const row = line.slice(start, end + 1);
+    const space = row.lastIndexOf(" ");
+    const word = row.search(/[^ ]/u);
+    let next = start + space;
+    while (line[next] === " ") next += 1;
+    let after = next;
+    while (after < line.length && line[after] !== " " && after - next <= columns) after += 1;
+    if (space > word && word >= 0 && (next >= end || after - next <= columns)) {
+      rows.push(row.slice(0, space).trimEnd());
+      start = next;
+    } else {
+      rows.push(line.slice(start, end));
+      start = end;
+    }
+  }
+  if (start < line.length) rows.push(line.slice(start));
+  return rows;
+}
+
+function wordRows(line: string, columns: number): string[] {
   const characters = approvalPaintUnits(line, columns);
   const rows: string[] = [];
   /** Whether the word after `space` has begun by `end` and is wider than a row: it is cut in any case, so it starts here. */
@@ -297,6 +389,23 @@ function isChangeTone(tone: ApprovalDetailTone): boolean {
 /** The row that stands for context lines left out between two rows the card keeps. */
 export const APPROVAL_DIFF_GAP_ROW: ApprovalDetailRow = { text: "⋯", tone: "hunk" };
 
+interface DiffLines {
+  readonly lines: readonly { readonly tone: ApprovalDetailTone; readonly rows: readonly ApprovalDetailRow[] }[];
+  readonly all: readonly ApprovalDetailRow[];
+}
+/** The change that was laid out last: each tier of a card and each redraw ask for the same one. */
+let lastDiff: (DiffLines & { readonly body: string; readonly width: number }) | undefined;
+
+function diffLines(body: string, width: number): DiffLines {
+  if (lastDiff?.body === body && lastDiff.width === width) return lastDiff;
+  const lines = body.split("\n").map((text) => {
+    const tone = diffLineTone(text);
+    return { tone, rows: wrapWords(text, width).map((piece) => ({ text: piece, tone })) };
+  });
+  lastDiff = { body, width, lines, all: lines.flatMap((line) => line.rows) };
+  return lastDiff;
+}
+
 /**
  * X06 (PAR-04, LOOP-11) — fit a diff into `budget` rows, CHANGED LINES FIRST. The card used to show the
  * first rows of the diff, so a hunk's leading context used up the room: at 60x20 the `-status` / `+status`
@@ -307,21 +416,20 @@ export const APPROVAL_DIFF_GAP_ROW: ApprovalDetailRow = { text: "⋯", tone: "hu
  *   as still fits (3 lines, then 2, 1, 0), a `⋯` row where context between two kept rows was left out, and
  *   the actual wrapped disclosure (counted in `budget`) saying what was hidden;
  * - when even the changes alone do not fit, the first ones are kept (a `⋯` between two that context
- *   separated) and `hiddenChanged` says how many were not (the card then opens on deny and says so);
+ *   separated) and `hiddenChanged` says how many were not (the card then says so, and a yes waits for `v`);
  * - a preview the gate cut at 80 lines keeps its closing `… +N more diff lines` row on the card in every
- *   case, counted in `budget`, and `notPreviewed` carries N (the card then opens on deny as well).
+ *   case, counted in `budget`, and `notPreviewed` carries N (then no yes is taken).
  */
-export function fitApprovalDiff(detail: string, width: number, budget: number, viewKey = true): ApprovalDiffWindow {
+export function fitApprovalDiff(
+  detail: string, width: number, budget: number, viewKey = true,
+  hiddenLine: (window: ApprovalDiffWindow, viewKey: boolean) => string | undefined = approvalDiffHiddenLine
+): ApprovalDiffWindow {
   const preview = splitApprovalPreviewCap(detail);
   const notPreviewed = preview.notPreviewed;
   const capRows: ApprovalDetailRow[] = preview.capLine !== undefined
     ? wrapWords(preview.capLine, width).map((text) => ({ text, tone: "note" as const }))
     : [];
-  const lines = preview.body.split("\n").map((text) => {
-    const tone = diffLineTone(text);
-    return { tone, rows: wrapWords(text, width).map((piece) => ({ text: piece, tone })) };
-  });
-  const all = lines.flatMap((line) => line.rows);
+  const { lines, all } = diffLines(preview.body, width);
   const room = Math.max(1, Math.floor(budget));
   if (all.length + capRows.length <= room) {
     return { rows: [...all, ...capRows], hiddenRows: 0, hiddenChanged: 0, notPreviewed };
@@ -333,19 +441,20 @@ export function fitApprovalDiff(detail: string, width: number, budget: number, v
     hiddenChanged, notPreviewed
   });
   const fits = (window: ApprovalDiffWindow): boolean => {
-    const disclosure = approvalDiffHiddenLine(window, viewKey);
+    if (window.rows.length > room) return false; // every row takes at least one
+    const disclosure = hiddenLine(window, viewKey);
     return window.rows.reduce((count, row) => count + wrapApprovalPaint(row.text || " ", width).length, 0)
       + (disclosure === undefined ? 0 : wrapApprovalPaint(disclosure, width).length) <= room;
   };
   // Distance (in lines, inside one hunk) from each line to the nearest change.
   const distance = lines.map(() => Number.POSITIVE_INFINITY);
-  for (let i = 0; i < lines.length; i += 1) {
-    if (!isChangeTone(lines[i]!.tone)) continue;
-    distance[i] = 0;
-    for (const step of [-1, 1]) {
-      for (let j = i + step, d = 1; j >= 0 && j < lines.length && lines[j]!.tone !== "hunk"; j += step, d += 1) {
-        distance[j] = Math.min(distance[j]!, d);
-      }
+  const indexes = [...lines.keys()];
+  for (const direction of [indexes, [...indexes].reverse()]) {
+    let away = Number.POSITIVE_INFINITY;
+    for (const index of direction) {
+      const { tone } = lines[index]!;
+      away = tone === "hunk" ? Number.POSITIVE_INFINITY : isChangeTone(tone) ? 0 : away + 1;
+      distance[index] = Math.min(distance[index]!, away);
     }
   }
   const assemble = (keep: (index: number) => boolean): ApprovalDetailRow[] => {
@@ -361,7 +470,7 @@ export function fitApprovalDiff(detail: string, width: number, budget: number, v
     });
     return rows;
   };
-  for (const reach of [3, 2, 1, 0]) {
+  for (const reach of changedLines > room ? [] : [3, 2, 1, 0]) {
     const rows = assemble((index) => lines[index]!.tone === "hunk" || distance[index]! <= reach);
     const window = windowFor(rows, 0);
     if (fits(window)) return window;
@@ -423,6 +532,38 @@ export function approvalHeadline(kind: ApprovalCardKind): string {
   }
 }
 
+/** The headline of a card that knows the folder: what Omega wants to do, and where. */
+export function approvalHeadlineIn(kind: ApprovalCardKind, yes: CardYes): string {
+  const wants = yes.title ?? (kind === "file_edit" ? "change a file" : "run a command");
+  return `⚠ Omega wants to ${wants}${yes.place === undefined ? "" : ` in ${yes.place}`}`;
+}
+
+/** The lines under the headline: what the command runs, why it is asked about, and what a yes for the chat would mean here. */
+export function approvalYesLines(yes: CardYes): readonly string[] {
+  return [
+    ...approvalRunsLines(yes),
+    ...(yes.always !== undefined ? [`Always asks: ${yes.always}.`] : []),
+    ...(yes.because !== undefined ? [`Omega asks because ${yes.because}.`] : []),
+    ...(yes.again !== undefined ? (yes.beware ?? []) : [])
+  ];
+}
+
+/** An option in plain words. `short` is for the lines that name a choice in passing, `brief` for a terminal with few rows. */
+export function approvalYesLabel(option: TuiApprovalDecision, yes: CardYes, size: "whole" | "brief" | "short" = "whole"): string {
+  if (option === "deny") return "no";
+  if (option === "once") return size === "short" ? "yes" : (yes.once ?? "yes");
+  if (size === "short") return option === "session" ? "yes, for this chat" : "yes, and keep it";
+  if (size === "brief") return option === "session" ? `in this chat: ${yes.brief ?? "the same"}` : "and keep it";
+  return option === "session" ? `yes, and ${yes.again ?? "don't ask again for this in this chat"}` : "yes, also after I close Omega";
+}
+
+/** The line under the choices: what the answer for the chat covers besides, whatever is marked, so it is read before a key is pressed. */
+export function approvalYesGloss(option: TuiApprovalDecision, yes: CardYes): string {
+  if (option === "always") return `${yes.note ?? "It covers exactly this command."} It is kept until you take it back with /permissions; press Enter twice.`;
+  if (yes.again !== undefined && yes.note !== undefined) return yes.note;
+  return option === "deny" ? "nothing runs, and Omega looks for another way" : "this time only";
+}
+
 /** The small label above the card's main line. */
 export function approvalBodyLabel(kind: ApprovalCardKind): string {
   switch (kind) {
@@ -459,14 +600,14 @@ export function approvalKindGloss(kind: ApprovalCardKind, option: TuiApprovalDec
     return "run it, and stop asking before it splits work into tasks and starts agents for them until you close Omega — the agents' file edits and shell commands stay behind the approval gate";
   }
   if (kind === "file_edit" && option === "session") {
-    return "make this change, then stop asking about file edits until you close Omega — the same switch as ⇧⇥ and /mode auto-edit; deletes and shell commands still ask, /mode default asks again";
+    return "make this change, then stop asking about edits, new files and renames in this folder until you start a new chat or close Omega; deletes and shell commands still ask, /mode default asks again";
   }
   return approvalScriptGloss(kind, option);
 }
 
 /**
  * X07 (LOOP-12, PAR-16) — the name an option goes by on this card. On a file-edit card `session` is not
- * "this exact command": it turns on `auto-edit` for the session, so its pill says what it covers.
+ * "this exact command": it covers the edits in a folder, so its pill says so.
  */
 export function approvalOptionLabel(kind: ApprovalCardKind, option: TuiApprovalDecision): string | undefined {
   if (kind === "paid-route" && option === "once") return "switch";
@@ -474,7 +615,7 @@ export function approvalOptionLabel(kind: ApprovalCardKind, option: TuiApprovalD
 }
 
 /** The tip line under the footer, or `undefined` for none. */
-export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offersSession = false, typedAtCard = false): string | undefined {
+export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offersSession = false): string | undefined {
   switch (kind) {
     case "orchestration-script-refusal":
     case "paid-route":
@@ -482,14 +623,11 @@ export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offer
     case "orchestration":
       return "tip: ask for a task tree in your message (or /workflow organism) and this step won't ask";
     case "orchestration-script":
-      // Once is held until every line of the script was on screen. After text reached the card, v is text for the
-      // rest of its life (rule 9), so the tip names the keys that still work: tab or the arrows, and ctrl-o.
-      return typedAtCard
-        ? "tip: tab or ↑/↓ hands the keys back · ctrl-o shows every line of the script · after typing, v goes to your message"
-        : "tip: once needs every line seen (v) · covers this exact script; a changed script asks again";
+      // Once is held until every line of the script was on screen.
+      return "tip: once needs every line seen (v) · covers this exact script; a changed script asks again";
     case "file_edit":
       return offersSession
-        ? "tip: 2 or ⇧⇥ allows file edits for the rest of this session (/mode auto-edit)"
+        ? "tip: 2 or ⇧⇥ allows edits in this folder for the rest of this chat"
         : "tip: /mode auto-edit stops file-edit prompts after this";
     default:
       // M10K-010 — command/delete cards must never suggest `/mode auto-edit` (which only affects

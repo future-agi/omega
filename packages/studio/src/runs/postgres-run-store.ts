@@ -21,6 +21,8 @@ import { PostgresStudioRunDeletion } from "./postgres-run-delete.js";
 import { PostgresStudioRunEventStore } from "./postgres-run-events.js";
 import { PostgresStudioRunPolicyStore } from "./postgres-run-policies.js";
 import { PostgresStudioRunEvaluations } from "./postgres-run-evaluations.js";
+import { PostgresStudioRunFeedback } from "./postgres-run-feedback.js";
+import { PostgresStudioAnnotationQueues } from "../annotation-queues/postgres-store.js";
 import { PostgresStudioRunRetention } from "./postgres-run-retention.js";
 import { PostgresStudioRunIndexStore } from "./postgres-run-index.js";
 import { PostgresStudioIdempotencyKeys, PostgresStudioWriteKeyStore } from "./postgres-run-keys.js";
@@ -78,6 +80,10 @@ export class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords 
   readonly retention: PostgresStudioRunRetention;
   /** The evaluations of runs, read and listed by every server (postgres-run-evaluations.ts). */
   readonly evaluations: PostgresStudioRunEvaluations;
+  /** The feedback people left on runs, shown by every server (postgres-run-feedback.ts). */
+  readonly feedback: PostgresStudioRunFeedback;
+  /** The queues of runs that people review, shared by every server (annotation-queues/postgres-store.ts). */
+  readonly annotationQueues: PostgresStudioAnnotationQueues;
   /**
    * What this handle's writes of run content wait on first (postgres-connection.ts barrierPool): the server sets it to its shared mask
    * set's barrier (postgres-secret-masks.ts), so no event or checkpoint is stored before the mask of a value it may carry.
@@ -106,6 +112,8 @@ export class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords 
     this.policies = new PostgresStudioRunPolicyStore(pool, options.runEvents?.held);
     this.retention = new PostgresStudioRunRetention(pool, this.deletion);
     this.evaluations = new PostgresStudioRunEvaluations(pool, this.writeKeys);
+    this.feedback = new PostgresStudioRunFeedback(pool);
+    this.annotationQueues = new PostgresStudioAnnotationQueues(pool);
   }
 
   /**

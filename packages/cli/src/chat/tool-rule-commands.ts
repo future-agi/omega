@@ -49,8 +49,17 @@ export async function commandsOfCall(
   sandbox: Partial<Pick<LocalSandbox, "environmentOf">>,
   root: string = process.cwd(),
 ): Promise<CommandsForRules | undefined> {
+  if (commandLineFromArgs(call.arguments) === "" || !denyOrAsk(policies)) return undefined;
+  return commandsStartedByCall(call, sandbox, root);
+}
+
+/** The same for a call that carries a command, whatever the rules say. */
+export async function commandsStartedByCall(
+  call: Call,
+  sandbox: Partial<Pick<LocalSandbox, "environmentOf">>,
+  root: string = process.cwd(),
+): Promise<CommandsForRules> {
   const line = commandLineFromArgs(call.arguments);
-  if (line === "" || !denyOrAsk(policies)) return undefined;
   const command = stringField(call.arguments, "command");
   const words = call.arguments["args"];
   // `terminal_exec` starts a program with its arguments where the text needs no shell. Every other tool gets a line.

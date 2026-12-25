@@ -76,7 +76,7 @@ export async function startDevTunnel(options: TunnelOptions): Promise<{ url: str
       bytes += bounded.length; output[stream] = (output[stream] ?? "") + bounded.toString("utf8");
       const url = firstUrl(output[stream]!);
       if (url !== undefined) {
-        try { io.print(`Tunnel  ${url}  (public: anyone with this URL and the Studio key can use this project; Ctrl+C closes it)`); }
+        try { io.print(`Tunnel  ${url}  (Ctrl+C closes it)\n${TUNNEL_NOTICE}`); }
         catch (error) { fail(error instanceof Error ? error : new Error("Could not print the dev tunnel URL.")); return; }
         settled = true; ready = true; clearStartup();
         resolve({ url, stop });
@@ -89,4 +89,17 @@ export async function startDevTunnel(options: TunnelOptions): Promise<{ url: str
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
   });
+}
+
+/** What the link opens (packages/studio/src/auth/visitors.ts); last here, so the cited line numbers above are unchanged. */
+const TUNNEL_NOTICE = "Whoever has this link and the key can read all runs this project has kept: what was typed, the answers and what the tools returned. They can't change or start anything.";
+
+/** How the start asks Studio's server for the visitors' door and finds its port (packages/studio/src/auth/visitors.ts); the typed form comes in a later release. */
+export const VISITOR_DOOR: symbol = Symbol.for("omega.studio.visitorDoor");
+const VISITOR_PORT: symbol = Symbol.for("omega.studio.visitorPort");
+
+/** The port of the visitors' door, or undefined for a server without one. */
+export function visitorPortOf(server: object): number | undefined {
+  const port = Object.hasOwn(server, VISITOR_PORT) ? (server as Readonly<Record<symbol, unknown>>)[VISITOR_PORT] : undefined;
+  return typeof port === "number" ? port : undefined;
 }

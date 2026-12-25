@@ -1,262 +1,431 @@
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  CONSENT_DISARM_NOTICE,
-  CONSENT_TYPING_REFUSAL,
   type ConsentKey,
-  consentConfirmNotice,
-  consentGesture,
   printableRun,
-  safeDefaultIndex
+  QUESTION_NEW_MS,
+  QUESTION_OVER_WINDOW_MS,
+  type QuestionInput,
+  QuestionKeys,
 } from "./consent-gesture.js";
+import { keyRuns } from "./held-key.js";
+import { KEY_ALONE_MS, TYPING_PAUSE_MS } from "./typing-pause.js";
 
-/** Menu order after T4b: least permissive FIRST, so the prompt opens on index 0 and every grant is
- *  farther away. (It used to be `once · session · always · deny`, which left the SAVED grant one
- *  wrapping Tab from the opening index.) */
-const OPTS = ["deny", "once", "session", "always"] as const;
-const PERSISTED = ["always"] as const;
+const KEYS: Readonly<Record<string, ConsentKey>> = {
+  "\r": { return: true },
+  "\u001b": { escape: true },
+  "\t": { tab: true },
+  "\u001b[A": { upArrow: true },
+  "\u001b[B": { downArrow: true },
+  "\u007f": { backspace: true },
+};
 
-/** Every navigation key a distracted user can hit at a parked prompt, by name. */
-const NAV_KEYS: readonly (readonly [string, ConsentKey])[] = [
-  ["Tab", { tab: true }],
-  ["Up", { upArrow: true }],
-  ["Down", { downArrow: true }],
-  ["Left", { leftArrow: true }],
-  ["Right", { rightArrow: true }]
-];
-const ESC = "\u001b";
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
-/** Every sentence below was typed at a REAL parked prompt during the T4 investigation. */
-const SENTENCES = [
-  "ok do this instead",
-  "stop, run the tests first",
-  "actually never mind just say hello",
-  "yes please go ahead and do it",
-  "deny that and start over"
-];
-
-describe("consentGesture · prose can never decide", () => {
-  it("no character of any real sentence produces a decision", () => {
-    for (const sentence of SENTENCES) {
-      for (const ch of sentence) {
-        for (let sel = 0; sel < OPTS.length; sel += 1) {
-          const g = consentGesture(ch, {}, sel, OPTS, false);
-          expect(g.kind).not.toBe("commit");
-          expect(g.kind).not.toBe("cancel");
-        }
+/** A question with the keys 1 and 2, on the screen since `stood` ms. `answers` ends it, like a card. */
+function question(stood = 5_000, options: { readonly last?: string; readonly typing?: boolean; readonly begun?: boolean; readonly overWindow?: boolean } = {}) {
+  const emitter = new EventEmitter();
+  const runs = keyRuns(emitter);
+  const at = Date.now() - stood;
+  let typingUntil = options.typing === true ? Date.now() + 800 : 0;
+  const heard: QuestionInput[] = [];
+  const keys = new QuestionKeys({
+    shownMs: () => Date.now() - at,
+    newForMs: () => (options.overWindow === true ? QUESTION_OVER_WINDOW_MS : QUESTION_NEW_MS),
+    answeredLast: () => options.last,
+    typing: () => Date.now() < typingUntil,
+    typedOn: () => {
+      typingUntil = Date.now() + 800;
+    },
+    begun: () => options.begun === true,
+    sinceSameKey: () => runs.sinceSame,
+    isKey: (key) => /^\d$/u.test(key),
+    on: (input) => {
+      if (input.kind !== "line") heard.push(input);
+      return input.kind === "key" || input.kind === "enter" || input.kind === "words" || input.kind === "esc";
+    },
+  });
+  const press = (event: string): void => {
+    emitter.emit("input", event);
+    keys.press(Object.hasOwn(KEYS, event) ? "" : event.replace(/^\u001b(?=\[)/u, ""), KEYS[event] ?? {});
+  };
+  const wait = (ms: number): void => void vi.advanceTimersByTime(ms);
+  return {
+    keys,
+    heard,
+    press,
+    wait,
+    /** One key after the other, `gap` ms apart. */
+    type: (text: string, gap: number) => {
+      for (const sign of text) {
+        press(sign);
+        wait(gap);
       }
+    },
+    /** What answered it, after everything has come to rest. */
+    answer: () => {
+      wait(KEY_ALONE_MS + 50);
+      return heard.find(({ kind }) => kind === "key" || kind === "enter" || kind === "words" || kind === "esc");
+    },
+    message: () => heard.flatMap((input) => (input.kind === "message" ? [input.text] : [])).join(""),
+  };
+}
+
+describe("a key of the question", () => {
+  it.each(["1", "2", "१", "١", "１"])("%s answers when it is pressed alone", (key) => {
+    const card = question();
+    card.press(key);
+    expect(card.heard).toEqual([]);
+    expect(card.answer()).toEqual({ kind: "key", key: key === "2" ? "2" : "1" });
+  });
+
+  it("answers at once when Enter follows it", () => {
+    const card = question();
+    card.press("1");
+    card.press("\r");
+    expect(card.heard).toEqual([{ kind: "key", key: "1" }]);
+  });
+
+  it("a sign or a letter of another keyboard is no number", () => {
+    for (const sign of ["&", "é", '"']) {
+      const card = question();
+      card.press(sign);
+      expect(card.answer(), sign).toBeUndefined();
+      expect(card.keys.line).toBe(sign);
     }
   });
 
-  it("every character of a sentence is preserved as text, so nothing is silently eaten", () => {
-    for (const sentence of SENTENCES) {
-      const rebuilt = [...sentence]
-        .map((ch) => {
-          const g = consentGesture(ch, {}, 0, OPTS, false);
-          return g.kind === "text" ? g.text : "";
-        })
-        .join("");
-      expect(rebuilt).toBe(sentence);
+  it("is taken back by any other key, and another number takes its place", () => {
+    for (const [then, expected] of [["\u001b[B", undefined], ["\t", undefined], ["\u001b", { kind: "esc" }], ["\u007f", undefined], ["x", undefined], ["2", { kind: "key", key: "2" }]] as const) {
+      const card = question();
+      card.press("1");
+      card.press(then);
+      expect(card.answer(), JSON.stringify(then)).toEqual(expected);
     }
   });
 
-  // The half-fix that shipped first: letters inert, but a trailing Enter still decided — and a
-  // trailing Enter is exactly how a user finishes typing a message.
-  it("Enter after typing is REFUSED, with a reason to show the user", () => {
-    const g = consentGesture("", { return: true }, 0, OPTS, true);
-    expect(g).toEqual({ kind: "refuse", reason: CONSENT_TYPING_REFUSAL });
-    expect(CONSENT_TYPING_REFUSAL).toMatch(/typing/i);
-  });
-
-  it("the refusal holds at every option and however many times Enter is pressed", () => {
-    for (let sel = 0; sel < OPTS.length; sel += 1) {
-      for (let press = 0; press < 5; press += 1) {
-        expect(consentGesture("", { return: true }, sel, OPTS, true).kind).toBe("refuse");
+  it("a number at the start of a sentence is no answer, however slowly it is typed", () => {
+    for (const text of ["111 lines", "1111 lines", "2222 is the port", "222 files are missing", "11 o'clock", "33 tests fail"])
+      for (const gap of [320, 470, 650]) {
+        const card = question();
+        card.type(text, gap);
+        expect(card.answer(), `${text}, ${gap} ms`).toBeUndefined();
+        expect(card.keys.line).toBe(text);
       }
-    }
-  });
-});
-
-describe("consentGesture · the deliberate gesture still works", () => {
-  it("Enter commits the highlighted option when the user has not been typing", () => {
-    expect(consentGesture("", { return: true }, 0, OPTS, false)).toEqual({ kind: "commit", option: "deny" });
-    expect(consentGesture("", { return: true }, 1, OPTS, false)).toEqual({ kind: "commit", option: "once" });
   });
 
-  it("Esc always cancels — including after typing (it can only choose the safe outcome)", () => {
-    expect(consentGesture("", { escape: true }, 0, OPTS, false)).toEqual({ kind: "cancel" });
-    expect(consentGesture("", { escape: true }, 0, OPTS, true)).toEqual({ kind: "cancel" });
-  });
-
-  // T4b · rule 7 — Tab used to WRAP here (`sel < last ? +1 : -1`) while the arrows clamped, so from the
-  // end of the menu one Tab stepped BACKWARD into the neighbouring option. Every key now clamps.
-  it("arrows and Tab move within bounds, and NOTHING wraps", () => {
-    expect(consentGesture("", { downArrow: true }, 0, OPTS, false)).toEqual({ kind: "move", delta: 1 });
-    expect(consentGesture("", { upArrow: true }, 1, OPTS, false)).toEqual({ kind: "move", delta: -1 });
-    expect(consentGesture("", { upArrow: true }, 0, OPTS, false)).toEqual({ kind: "noop" });
-    expect(consentGesture("", { tab: true }, 0, OPTS, false)).toEqual({ kind: "move", delta: 1 });
-    expect(consentGesture("", { tab: true }, OPTS.length - 1, OPTS, false)).toEqual({ kind: "noop" });
-    expect(consentGesture("", { downArrow: true }, OPTS.length - 1, OPTS, false)).toEqual({ kind: "noop" });
-    expect(consentGesture("", { rightArrow: true }, OPTS.length - 1, OPTS, false)).toEqual({ kind: "noop" });
-  });
-
-  it("an empty option list cannot be committed", () => {
-    expect(consentGesture("", { return: true }, 0, [], false)).toEqual({ kind: "noop" });
-  });
-});
-
-// ── T4b · ONE REFLEX KEYSTROKE MUST NOT REACH A GRANT ─────────────────────────────────────────────
-// Reproduced on the real binary against a parked `chmod -R 777` (victim file 0o600 → 0o777): type an
-// ordinary sentence, press Tab (the completion key of the composer this prompt REPLACES), press Enter
-// → APPROVED as `always`, a SAVED rule. The barrier-clearing key was also the key that moved the
-// highlight, and it moved it onto the most permissive option.
-describe("consentGesture · a typed sentence plus ONE keystroke cannot reach a grant (T4b)", () => {
-  it("every navigation key after typing DISARMS and moves nothing", () => {
-    for (const [name, key] of NAV_KEYS) {
-      const g = consentGesture("", key, 0, OPTS, true, { persisted: PERSISTED });
-      expect(g, `${name} after typing`).toEqual({ kind: "disarm" });
+  it("counts after 0.7 seconds, and pressed again and again 0.7 seconds after the last press", () => {
+    const once = question();
+    once.press("1");
+    once.wait(KEY_ALONE_MS - 1);
+    expect(once.heard).toEqual([]);
+    once.wait(1);
+    vi.runOnlyPendingTimers();
+    expect(once.heard).toEqual([{ kind: "key", key: "1" }]);
+    for (const every of [320, 400, 500, 650]) {
+      const card = question();
+      card.type("1111", every);
+      expect(card.answer(), `every ${every} ms`).toEqual({ kind: "key", key: "1" });
+      expect(card.heard).toHaveLength(1);
     }
   });
 
-  it("the disarm holds at every index — no key both lifts the barrier and moves", () => {
-    for (let sel = 0; sel < OPTS.length; sel += 1) {
-      for (const [name, key] of NAV_KEYS) {
-        expect(consentGesture("", key, sel, OPTS, true, { persisted: PERSISTED }), `${name}@${sel}`)
-          .toEqual({ kind: "disarm" });
+  it("a sentence that begins with a number, however slowly it is typed", () => {
+    for (const text of ["1 more thing", "2 files are missing", "11 files", "12 of them"])
+      for (const gap of [350, 400]) {
+        const card = question();
+        card.type(text, gap);
+        expect(card.heard, `${text}, ${gap}`).toEqual([]);
+        expect(card.keys.line).toBe(text);
       }
-    }
   });
 
-  // The pin the missing test would have caught: WHICH option is highlighted after one keystroke from
-  // the opening state. A future reorder of the menu cannot silently re-create the trap.
-  it("pins the landing option for every key from the opening state (typed, then one key, then Enter)", () => {
-    const opening = safeDefaultIndex(OPTS, "deny");
-    const landings: Record<string, string> = {};
-    for (const [name, key] of NAV_KEYS) {
-      const g = consentGesture("", key, opening, OPTS, true, { persisted: PERSISTED });
-      // disarm moves nothing, so the landing index is still the opening one
-      const sel = g.kind === "move" ? opening + g.delta : opening;
-      landings[name] = OPTS[sel] ?? "(none)";
-      // …and the Enter that follows takes exactly that option, which must never be a grant
-      const after = consentGesture("", { return: true }, sel, OPTS, g.kind === "disarm" ? false : true, {
-        persisted: PERSISTED
-      });
-      expect(after, `${name} then Enter`).toEqual({ kind: "commit", option: "deny" });
-    }
-    expect(landings).toEqual({ Tab: "deny", Up: "deny", Down: "deny", Left: "deny", Right: "deny" });
+  it.each(["11", "111", "12", "1\r", "11\r"])("%j in one read is the first of them", (read) => {
+    const card = question();
+    card.press(read);
+    expect(card.answer()).toEqual({ kind: "key", key: "1" });
+    expect(card.heard).toHaveLength(1);
   });
 
-  it("the disarm is announced — a user who thinks their Tab moved the choice will press Enter on it", () => {
-    expect(CONSENT_DISARM_NOTICE).toMatch(/did NOT move/i);
+  it("works again after the text before it was deleted", () => {
+    const card = question();
+    card.press("y");
+    card.press("\u007f");
+    card.press("1");
+    expect(card.answer()).toEqual({ kind: "key", key: "1" });
   });
 
-  it("Enter never disarms: it is refused again and again while the user has typed", () => {
-    for (let press = 0; press < 5; press += 1) {
-      expect(consentGesture("", { return: true }, 0, OPTS, true, { persisted: PERSISTED }))
-        .toEqual({ kind: "refuse", reason: CONSENT_TYPING_REFUSAL });
-    }
-  });
-
-  it("after the disarm, choosing still costs a SECOND, aimed keystroke", () => {
-    // key 1: disarm (barrier down, highlight unmoved) — key 2: the actual move
-    expect(consentGesture("", { tab: true }, 0, OPTS, true, { persisted: PERSISTED })).toEqual({ kind: "disarm" });
-    expect(consentGesture("", { tab: true }, 0, OPTS, false, { persisted: PERSISTED }))
-      .toEqual({ kind: "move", delta: 1 });
-  });
-});
-
-// ── T4b · rule 8 — A GRANT THAT PERSISTS TAKES A SECOND, EXPLICIT ENTER ───────────────────────────
-describe("consentGesture · persisted grants confirm twice", () => {
-  const alwaysAt = OPTS.indexOf("always");
-
-  it("the first Enter on a persisted option asks; it does NOT commit", () => {
-    expect(consentGesture("", { return: true }, alwaysAt, OPTS, false, { persisted: PERSISTED }))
-      .toEqual({ kind: "confirm", option: "always" });
-  });
-
-  it("the second Enter on the SAME option commits it", () => {
-    expect(consentGesture("", { return: true }, alwaysAt, OPTS, false, { persisted: PERSISTED, awaiting: "always" }))
-      .toEqual({ kind: "commit", option: "always" });
-  });
-
-  it("a confirmation armed for one option never commits another", () => {
-    const onceAt = OPTS.indexOf("once");
-    expect(consentGesture("", { return: true }, onceAt, OPTS, false, { persisted: PERSISTED, awaiting: "always" }))
-      .toEqual({ kind: "commit", option: "once" });
-  });
-
-  it("non-persisted options still commit on the first Enter — the deliberate user is not slowed down", () => {
-    for (const option of ["deny", "once", "session"] as const) {
-      expect(consentGesture("", { return: true }, OPTS.indexOf(option), OPTS, false, { persisted: PERSISTED }))
-        .toEqual({ kind: "commit", option });
-    }
-  });
-
-  it("the confirmation says what it is confirming and that it outlives the run", () => {
-    expect(consentConfirmNotice("always")).toContain("always");
-    expect(consentConfirmNotice("always")).toMatch(/enter once more/i);
-    expect(consentConfirmNotice("always")).toMatch(/outlive this run/i);
-    // GATE-CT-011 — a reader who did not read the row must be able to tell from this line alone
-    // that they are mid-gesture, not refused, and that the grant has NOT been written yet.
-    expect(consentConfirmNotice("always")).toMatch(/would be saved/i);
-    expect(consentConfirmNotice("always")).toMatch(/nothing is saved yet/i);
-  });
-
-  // F24 review — with digit shortcuts, "any other key to back out" was a promise the approval card broke:
-  // `1` or `2` at the confirm step answers once / session (neither is saved). What every other key DOES
-  // do is skip the SAVE, so that is what the notice says — true at the approval card and at the trust
-  // ceremony alike, whether Enter or a digit asked.
-  it("promises only what every other key does: it skips the SAVE, it does not undo the answer", () => {
-    for (const viaShortcut of [false, true]) {
-      const notice = consentConfirmNotice("always", viaShortcut);
-      expect(notice).toMatch(/any other key to skip saving it/i);
-      expect(notice).not.toMatch(/any other key to back out/i);
-      expect(notice).toMatch(/nothing is saved yet/i);
+  it("works after a finished yes, a blank and a sign, once the person paused", () => {
+    for (const before of ["y", "yes", " ", "¡", "?"]) {
+      const card = question();
+      card.type(before, 50);
+      card.wait(TYPING_PAUSE_MS);
+      card.press("1");
+      expect(card.answer(), before).toEqual({ kind: "key", key: "1" });
     }
   });
 });
 
-describe("safeDefaultIndex", () => {
-  it("opens on the safe option when it is offered", () => {
-    expect(safeDefaultIndex(OPTS, "deny")).toBe(0);
-    expect(safeDefaultIndex(["deny", "once"] as const, "deny")).toBe(0);
-    expect(safeDefaultIndex(["once", "deny"] as const, "deny")).toBe(1);
+describe("a sentence is no key", () => {
+  const SENTENCES = [
+    "ok do this instead",
+    "stop, run the tests first",
+    "1 more thing: run the tests",
+    "2 files only, not the rest",
+    "12 files are enough",
+    "run step 1",
+    "yes but only the first 2",
+    "1. first the tests",
+  ];
+  it.each(SENTENCES.flatMap((text) => [30, 120, 250].map((gap) => [text, gap] as const)))(
+    "%j, a key every %i ms, stands on the question whole, and Enter gives it",
+    (text, gap) => {
+      const card = question();
+      card.type(text, gap);
+      expect(card.keys.line).toBe(text);
+      expect(card.heard).toEqual([]);
+      card.press("\r");
+      expect(card.heard).toEqual([{ kind: "words", text }]);
+    },
+  );
+
+  it.each(SENTENCES)("%j and Enter in one read is the same", (text) => {
+    const card = question();
+    card.press(`${text}\r`);
+    expect(card.heard).toEqual([{ kind: "words", text }]);
   });
 
-  // T4b — the fallback flipped from LAST to FIRST when the menus flipped to least-permissive-first.
-  // Falling back to the last option of an escalating menu would open the prompt on the MOST permissive
-  // choice on offer, which is the same class of mistake this file exists to prevent.
-  it("falls back to the FIRST (least permissive) option when the safe one is absent", () => {
-    expect(safeDefaultIndex(["once", "session"] as const, "deny" as never)).toBe(0);
-    expect(safeDefaultIndex([] as const, "deny" as never)).toBe(0);
+  it("an arrow or Tab in it answers nothing", () => {
+    const card = question();
+    card.type("ok do this instead", 30);
+    card.press("\t");
+    card.press("\u001b[B");
+    card.press("\r");
+    expect(card.heard.at(-1)).toEqual({ kind: "words", text: "ok do this instead" });
+    expect(card.heard.slice(0, -1).every(({ kind }) => kind === "unused")).toBe(true);
+  });
+});
+
+describe("what came before the question", () => {
+  it("a key that comes too early is not used, says so, and works when it is pressed again", () => {
+    for (const key of ["1", "\r", "\u001b"]) {
+      const card = question(50);
+      card.press(key);
+      expect(card.heard).toMatchObject([{ kind: "unused", why: "new" }]);
+      card.wait(1_500);
+      expect(card.heard).toHaveLength(1);
+      card.press(key);
+      expect(card.answer(), key).toBeDefined();
+    }
+  });
+
+  it("text that was on its way goes on into the message, with its digits and its Enter", () => {
+    const card = question(0, { typing: true });
+    card.type("ep 1 and then ok", 120);
+    card.press("\r");
+    card.press("1");
+    expect(card.answer()).toBeUndefined();
+    expect(card.message()).toBe("ep 1 and then ok1");
+    card.wait(900);
+    card.press("1");
+    expect(card.answer()).toEqual({ kind: "key", key: "1" });
+  });
+
+  it("a sentence that begins with an early digit keeps the digit", () => {
+    const card = question(200);
+    card.type("2 files only", 120);
+    expect(card.answer()).toBeUndefined();
+    expect(card.message()).toBe("2 files only");
+  });
+
+  it("Esc is a no as soon as the question can be read, also while text is on its way", () => {
+    const card = question(400, { typing: true });
+    card.press("\u001b");
+    expect(card.heard).toEqual([{ kind: "esc" }]);
+  });
+});
+
+describe("behind a message that was begun before the question", () => {
+  it.each(["1", "2"])("%s and Enter are the end of that message, together or one after the other", (digit) => {
+    for (const reads of [[digit, "\r"], [`${digit}\r`]]) {
+      const card = question(5_000, { begun: true });
+      for (const read of reads) card.press(read);
+      expect(card.answer()).toEqual({ kind: "words", text: digit });
+      expect(card.heard).toHaveLength(1);
+    }
+  });
+
+  it("a digit alone still answers", () => {
+    const card = question(5_000, { begun: true });
+    card.press("1");
+    expect(card.answer()).toEqual({ kind: "key", key: "1" });
+  });
+});
+
+describe("the key that answered the question before this one", () => {
+  it("is too early for 0.8 seconds, and the question says so", () => {
+    for (const [event, last] of [["1", "1"], ["\r", "Enter"]] as const) {
+      const card = question(500, { last });
+      card.press(event);
+      expect(card.answer(), last).toBeUndefined();
+      expect(card.heard).toMatchObject([{ kind: "unused", key: last, why: "new" }]);
+      card.press(event);
+      expect(card.answer(), last).toBeDefined();
+    }
+  });
+
+  it("counts at once when it is the Enter behind a word or a digit that was typed at this question", () => {
+    for (const [event, answer] of [["y", { kind: "words", text: "y" }], ["1", { kind: "key", key: "1" }]] as const) {
+      const card = question(400, { last: "Enter" });
+      card.press(event);
+      card.wait(50);
+      card.press("\r");
+      expect(card.answer(), event).toEqual(answer);
+    }
+  });
+});
+
+describe("in its first two moments", () => {
+  it("a question takes a key and gives no answer yet", () => {
+    for (const key of ["1", "\r"]) {
+      const card = question(QUESTION_NEW_MS);
+      card.press(key);
+      card.wait((key === "1" ? KEY_ALONE_MS : TYPING_PAUSE_MS) - 1);
+      expect(card.heard, key).toEqual([]);
+      expect(card.answer(), key).toBeDefined();
+    }
+  });
+
+  it("Enter behind a digit or behind a word gives no answer in them", () => {
+    for (const [text, expected] of [["1", { kind: "key", key: "1" }], ["y", { kind: "words", text: "y" }]] as const) {
+      const card = question(QUESTION_NEW_MS);
+      card.press(`${text}\r`);
+      card.wait(TYPING_PAUSE_MS - 1);
+      expect(card.heard, text).toEqual([]);
+      expect(card.answer(), text).toEqual(expected);
+    }
+  });
+
+  it("a question that goes away gives back what was typed on it, also while its Enter waits", () => {
+    const card = question(QUESTION_NEW_MS);
+    card.press("only the first one\r");
+    expect(card.keys.clear()).toBe("only the first one");
+    expect(card.answer()).toBeUndefined();
+    card.press("1");
+    expect(card.keys.clear()).toBe("1");
+  });
+
+  it("an Enter behind an arrow that came too early does not take what is marked", () => {
+    const card = question(100);
+    card.press("\u001b[B");
+    card.wait(300);
+    card.press("\r");
+    expect(card.answer()).toBeUndefined();
+    expect(card.heard).toMatchObject([{ why: "new" }, { why: "arrow" }]);
+  });
+});
+
+describe("over another window", () => {
+  const over = (stood: number) => question(stood, { overWindow: true });
+
+  it("a key that goes on with the keys for that window answers nothing, although the time is over", () => {
+    for (const [first, then] of [["\u001b[B", "1"], ["2", "\r"], ["\r", "1"]] as const) {
+      const card = over(QUESTION_OVER_WINDOW_MS - 100);
+      card.press(first);
+      card.wait(400);
+      card.press(then);
+      expect(card.answer(), JSON.stringify([first, then])).toBeUndefined();
+      expect(card.heard.map((input) => input.kind)).toEqual(["unused", "unused"]);
+      card.wait(1_000);
+      card.press(then);
+      expect(card.answer(), JSON.stringify([first, then])).toBeDefined();
+    }
+  });
+
+  it("the same key pressed again and again is a new try each time, and Esc never waits longer", () => {
+    const card = over(0);
+    for (let ms = 0; ms < QUESTION_OVER_WINDOW_MS + 1_500 && card.heard.every(({ kind }) => kind === "unused"); ms += 750) {
+      card.press("1");
+      card.wait(750);
+    }
+    expect(card.heard.at(-1)).toEqual({ kind: "key", key: "1" });
+    const other = over(QUESTION_OVER_WINDOW_MS - 100);
+    other.press("\u001b[B");
+    other.wait(200);
+    other.press("\u001b");
+    expect(other.heard.at(-1)).toEqual({ kind: "esc" });
+  });
+});
+
+describe("a key that is held down", () => {
+  it.each(["1", "\r"])("%j held since before the question answers nothing until it is let go", (key) => {
+    const card = question(0);
+    for (let repeat = 0; repeat < 40; repeat += 1) {
+      card.press(key);
+      card.wait(33);
+    }
+    expect(card.answer()).toBeUndefined();
+    expect(card.heard.at(-1)).toMatchObject({ kind: "unused", why: "held" });
+    card.wait(1_000);
+    card.press(key);
+    expect(card.answer()).toBeDefined();
+  });
+
+  it.each(["1", "\r"])("%j whose first repeat comes late answers nothing either", (key) => {
+    const card = question(0);
+    card.press(key);
+    card.wait(660);
+    for (let repeat = 0; repeat < 10; repeat += 1) {
+      card.press(key);
+      card.wait(33);
+    }
+    expect(card.answer()).toBeUndefined();
+  });
+
+  it("held at the question it is one press", () => {
+    const card = question();
+    for (let repeat = 0; repeat < 12; repeat += 1) {
+      card.press("1");
+      card.wait(35);
+    }
+    expect(card.answer()).toEqual({ kind: "key", key: "1" });
+    expect(card.heard).toHaveLength(1);
+  });
+
+  it("pressed for one question after the other it is a press each time", () => {
+    const card = question(300);
+    card.press("1");
+    card.wait(KEY_ALONE_MS + 100);
+    expect(card.heard).toEqual([{ kind: "key", key: "1" }]);
+  });
+});
+
+describe("a paste", () => {
+  it.each(["1", "yes", "rm -rf build\nyes"])("%j is for the message and answers nothing", (text) => {
+    const card = question();
+    card.press("\u001b[200~");
+    card.press(text);
+    card.press("\u001b[201~");
+    expect(card.answer()).toBeUndefined();
+    expect(card.message()).toBe(text);
+    card.press("1");
+    expect(card.answer()).toEqual({ kind: "key", key: "1" });
+  });
+
+  it("goes into a text that stands on the question", () => {
+    const card = question();
+    card.type("use ", 30);
+    card.press("[200~src/a.ts[201~");
+    card.press("\r");
+    expect(card.heard).toEqual([{ kind: "words", text: "use src/a.ts" }]);
   });
 });
 
 describe("printableRun", () => {
-  it("keeps ordinary typing", () => {
-    expect(printableRun("ok do this instead")).toBe("ok do this instead");
-    expect(printableRun("é 漢字 🙂")).toBe("é 漢字 🙂");
-  });
-
-  // T2's `[201~` reached the composer and got SENT. A control sequence is not typing, and must never
-  // be handed to the draft as if it were.
-  it("rejects any chunk containing ESC, so sequence garbage never enters the draft", () => {
-    expect(printableRun(`${ESC}[B`)).toBeUndefined();
-    expect(printableRun(`${ESC}[200~`)).toBeUndefined();
-    expect(printableRun(`${ESC}[201~`)).toBeUndefined();
-    expect(printableRun(ESC)).toBeUndefined();
-  });
-
-  it("normalises line breaks to content — a coalesced chunk is a paste, never a submit", () => {
-    expect(printableRun("ship it\r")).toBe("ship it\n");
-    expect(printableRun("a\r\nb")).toBe("a\n\nb");
-  });
-
-  it("drops other control bytes and reports nothing when there is no content", () => {
-    expect(printableRun("")).toBeUndefined();
-    expect(printableRun("\u0001")).toBeUndefined();
-    expect(printableRun("\u0003")).toBeUndefined();
+  it("keeps text and line breaks, and refuses an escape sequence", () => {
+    expect(printableRun("a\u0007b\r\nc")).toBe("ab\nc");
+    expect(printableRun("\u001b[31m")).toBeUndefined();
     expect(printableRun("\u007f")).toBeUndefined();
-    // control bytes mixed into real typing are dropped; the typing survives
-    expect(printableRun("a\u0001bc")).toBe("abc");
   });
 });

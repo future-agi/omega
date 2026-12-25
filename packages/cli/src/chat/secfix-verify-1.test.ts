@@ -34,6 +34,7 @@ import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { createChatInputCoordinator } from "./terminal-io.js";
 import { createWorkspaceTuiController } from "./tui/workspace-controller.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 function signal() {
   let resolve!: () => void;
@@ -82,6 +83,7 @@ async function fixture({ worktree = false, tty = true, json = false, line = fals
   }
   const asked: ChatConfirmRequest[] = [];
   const prefixes: string[] = [];
+  const answers = new SessionToolApprovals();
   const saveRule = () =>
     saveApprovalRule({ workspaceRoot: root, pattern: command, sessionId: "fixture-chat" });
   let answer: (request: ChatConfirmRequest) => Promise<string> = async () => "deny";
@@ -166,13 +168,13 @@ async function fixture({ worktree = false, tty = true, json = false, line = fals
     memory,
     tools: [terminal],
     approveTool: makeChatApproveTool(
-      io,
+      { ...io, sessionToolApprovals: answers },
       tty,
       sandbox,
       json,
       prefixList,
       undefined,
-      (prefix) => prefixes.push(prefix),
+      true,
       undefined,
       readRules,
       directoryTrustAutoApprovalGate({ workspaceRoot: root, env }),
@@ -223,6 +225,7 @@ async function fixture({ worktree = false, tty = true, json = false, line = fals
     io,
     asked,
     prefixes,
+    answers,
     prefixList,
     readRules,
     ran,
@@ -278,7 +281,7 @@ it.each([
     f.answer(async () => "always");
     await f.run();
     expect(f.ran).toHaveBeenCalledTimes(1);
-    expect(f.prefixes).toEqual([command]);
+    expect(f.answers.commands).toEqual([command]);
     expect(loadApprovalRules(f.root).rules.map((rule) => rule.pattern)).toEqual([command]);
 
     f.answer(async () => "deny");
@@ -322,7 +325,7 @@ it("keeps simultaneous decisions for the same command bound to their scope", asy
     ]),
   );
   expect(f.ran).toHaveBeenCalledTimes(1);
-  expect(f.prefixes).toEqual([]);
+  expect(f.answers.commands).toEqual([]);
 });
 
 it("shows only the line-mode card that owns the next answer", async () => {
@@ -352,7 +355,7 @@ it("shows only the line-mode card that owns the next answer", async () => {
   await Promise.all([foreground, lane.promise]);
   expect(simultaneousReads).toBe(1);
   expect(laneShownWithForeground).toBe(false);
-  expect(f.prefixes).toEqual([]);
+  expect(f.answers.commands).toEqual([]);
 });
 
 it("delivers a background line-mode response without replacing a waiting composer read", async () => {
@@ -373,7 +376,7 @@ it("delivers a background line-mode response without replacing a waiting compose
   expect(simultaneousReads).toBe(1);
   expect(result).toEqual({ value: "chat message", done: false });
   expect(f.ran).toHaveBeenCalledTimes(1);
-  expect(f.prefixes).toEqual([]);
+  expect(f.answers.commands).toEqual([]);
 });
 
 it("ignores a session grant callback when the channel denies the request", async () => {
@@ -389,7 +392,7 @@ it("ignores a session grant callback when the channel denies the request", async
   await lane.promise;
   expect(f.asked).toHaveLength(2);
   expect(f.ran).not.toHaveBeenCalled();
-  expect(f.prefixes).toEqual([]);
+  expect(f.answers.commands).toEqual([]);
 });
 
 it("starts a fresh scope for a nested lane and restores the parent's scope", async () => {
@@ -409,7 +412,7 @@ it("starts a fresh scope for a nested lane and restores the parent's scope", asy
     "background lane bg-2 · fixture",
   ]);
   expect(f.ran).toHaveBeenCalledTimes(2);
-  expect(f.prefixes).toEqual([]);
+  expect(f.answers.commands).toEqual([]);
 });
 
 it("does not transfer a browser response into saved or foreground grants", async () => {
@@ -435,7 +438,7 @@ it("does not transfer a browser response into saved or foreground grants", async
     { origin: "background lane bg-1 · fixture", grants: ["session"] },
   ]);
   expect(f.readRules).not.toHaveBeenCalled();
-  expect(f.prefixes).toEqual([]);
+  expect(f.answers.commands).toEqual([]);
   expect(f.ran).not.toHaveBeenCalled();
 });
 

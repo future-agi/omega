@@ -298,7 +298,7 @@ export function priceChatTurn(input: {
     return gatewayTurnCost(input.usage);
   }
   if (LOCAL_ROUTE.test(input.route?.providerId ?? input.providerId)) {
-    return { unpricedReason: "local usage · unpriced" };
+    return { unpricedReason: CHAT_LOCAL_REASON };
   }
   const price = chatTurnPrice(input.providerId, input.model, input.route?.providerId);
   if (price === undefined) return { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
@@ -917,3 +917,9 @@ export function formatSessionUsd(usd: number): string {
   const decimals = 1 - Math.floor(Math.log10(usd));
   return `$${decimals <= 100 ? usd.toFixed(decimals).replace(/0+$/, "") : usd.toPrecision(2)}`;
 }
+
+/** Why a turn of a local model has none. */
+export const CHAT_LOCAL_REASON = "local usage · unpriced";
+
+/** Whether a route's answers come from a model that runs locally. */
+export const isLocalRoute = (route: ModelProvider["route"] | undefined): boolean => LOCAL_ROUTE.test(route?.providerId ?? "");

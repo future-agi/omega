@@ -41,36 +41,37 @@ export function wrappedRows(text: string, width: number): number {
 /** Shown over the whole command and diff when `v` opens them inside the card. */
 export const APPROVAL_FULL_VIEW_HINT = "↑/↓ scroll · space/b page · v, q or esc back to the choice · ctrl-c deny + stop the turn";
 
-/** Shown on the choice screen when the user tries to approve while hidden lines have not been reviewed yet (M10K-003). */
-export const APPROVAL_REVIEW_REQUIRED_HINT = "review hidden lines first: press v (or ctrl-o) and page through with Space before approving · esc deny";
+export { APPROVAL_REVIEW_REQUIRED_HINT } from "./approval-card-small.js";
 
 /** Shown on the choice screen when parts of the change cannot be reviewed at the current terminal size / preview cap (M10K-003). */
 export const APPROVAL_UNREVIEWABLE_HINT = "cannot approve while parts of the change cannot be reviewed here — resize terminal or press esc to deny";
 
-/** Shown under the headline when even the smallest card does not fit, so nothing on it can be approved. */
-export const APPROVAL_WINDOW_TOO_SMALL = "window too small to approve · make it larger, or esc to deny";
+export { APPROVAL_WINDOW_TOO_SMALL } from "./approval-card-small.js";
 
-/** The card's key line: what Enter picks right now, or, after typing, that the next key only hands the keys back. */
-export function approvalFooterHint(label: string, typed: boolean): string {
+/** The card's key line: what Enter picks right now, or, while text stands on the card, what the keys do with it. */
+export function approvalFooterHint(label: string, typed: boolean, no = "deny"): string {
   return typed
-    ? "↑/↓ or tab hands the keys back (choice does not move) · esc deny · your typing is kept for your next message · ctrl-c deny + stop the turn"
-    : `↑/↓ or tab select · ⏎ ${label} · esc deny · typing goes to your next message · ctrl-c deny + stop the turn`;
+    ? `⏎ answers with what you typed · ⌫ deletes · esc ${no} · ctrl-c ${no} + stop the turn`
+    : `↑/↓ or tab select · ⏎ ${label} · esc ${no} · or type what to do instead · ctrl-c ${no} + stop the turn`;
 }
 
 /** The key line of a card in the `tight` tier (a short terminal): the same keys in fewer words. */
-export function approvalTightFooterHint(label: string, typed: boolean): string {
+export function approvalTightFooterHint(label: string, typed: boolean, no = "deny"): string {
   return typed
-    ? "↑/↓ hands the keys back · esc deny · ctrl-c deny + stop"
-    : `↑/↓ select · ⏎ ${label} · esc deny · ctrl-c deny + stop`;
+    ? `⏎ answers with it · ⌫ deletes · esc ${no} · ctrl-c ${no} + stop`
+    : `↑/↓ select · ⏎ ${label} · esc ${no} · ctrl-c ${no} + stop`;
 }
 
-/** How much chrome the card keeps: `full` (headline, tip), `compact` (short headline, no tip), `tight` (no margins, no gloss). */
-export type ApprovalCardTier = "full" | "compact" | "tight";
+/**
+ * How much chrome the card keeps: `full` (headline, tip), `compact` (short headline, no tip), `tight` (no margins, no
+ * gloss), `small` (approval-card-small.ts: no frame, and only what the window has rows for).
+ */
+export type ApprovalCardTier = "full" | "compact" | "tight" | "small";
 
 export interface ApprovalCardPlanInput {
   readonly decisionIdentity?: K1SemanticIdentity;
   readonly decisionDisplay?: K1DisplayEnvelope;
-  readonly request: Pick<TuiApprovalRequest, "command" | "detail" | "kind" | "allowedDecisions">;
+  readonly request: Pick<TuiApprovalRequest, "command" | "detail" | "kind" | "allowedDecisions" | "yes">;
   readonly columns: number;
   readonly rows: number;
   /** Takeovers paint these exact instruction/destination Text nodes, not a row estimate. */
@@ -81,10 +82,18 @@ export interface ApprovalCardPlanInput {
   /** Legacy call-site compatibility only; measurement uses the actual meta Text nodes. */
   readonly metaLines: number;
   readonly meta?: readonly string[];
+  /** The lines of `meta` that stand on every card, also the smallest: where the request comes from and where it runs. */
+  readonly keptMeta?: readonly string[];
+  /** The lines of `meta` that have to be read before a yes: a `small` card without room for them leaves them to `v`. */
+  readonly readMeta?: readonly string[];
   /** Actual wait row; room for its later appearance is still reserved when absent. */
   readonly waitLine?: string;
   /** The option pills as painted (`" esc deny "`, …), to count the rows they wrap onto. */
   readonly pills: readonly string[];
+  /** The same options in fewer words, for the `tight` tier. */
+  readonly tightPills?: readonly string[];
+  /** And for the `small` one: as they are drawn now, and with the keys they have once the keys work. */
+  readonly smallPills?: readonly { readonly now: string; readonly keyed: string }[];
   /** The line under the pills: the highlighted option's gloss, or a notice (kept in every tier). */
   readonly gloss: { readonly text: string; readonly notice: boolean };
   readonly footer: { readonly full: string; readonly tight: string };
@@ -107,16 +116,19 @@ export interface ApprovalPaintRow {
 }
 
 export interface ApprovalCardChrome {
-  readonly headline: string;
+  readonly headline: string | undefined;
   readonly warning: string | undefined;
-  readonly wait: string;
+  readonly wait: string | undefined;
   readonly meta: readonly string[];
   /** Explicit groups: the renderer paints one Text per group, with nested styled pills. */
   readonly pillGroups: readonly (readonly number[])[];
+  /** The texts of the pills, by index. */
+  readonly pills: readonly string[];
   readonly gloss: string | undefined;
-  readonly footer: string;
+  readonly footer: string | undefined;
   readonly tip: string | undefined;
   readonly margin: 0 | 1;
+  readonly border: boolean;
 }
 
 export interface ApprovalCardPlan {
@@ -140,8 +152,7 @@ export interface ApprovalCardPlan {
   readonly notPreviewed: number;
   /**
    * Not every changed line can be seen on this card: some are left off it, the preview itself was cut, or even
-   * the smallest layout is taller than the terminal can paint (a very short terminal). An edit card then
-   * opens on deny.
+   * the smallest layout is taller than the terminal can paint (a very short terminal). A yes then waits for `v`.
    */
   readonly hidesChanges: boolean;
   /** The entire disclosure lies within the painted terminal viewport, not scrollback. */
@@ -150,9 +161,14 @@ export interface ApprovalCardPlan {
   readonly reviewable: boolean;
   /** Something the request carries is not on the card, so `v` has something to show. */
   readonly anythingHidden: boolean;
+  /** The lines of `readMeta` are not on the card, so `v` shows them first. */
+  readonly metaHidden: boolean;
   /** Rows the body may take: what the full view (`v`) scrolls in. */
   readonly bodyRows: number;
 }
+
+/** In a window of at most this many rows the card is a `small` one as soon as `tight` leaves out what has to be read. */
+const SMALL_CARD_ROWS = 20;
 
 /** The rows an orchestration-script card needs on screen for its header (orchestration-script-card.ts). */
 const SCRIPT_CARD_HEAD_ROWS = 9;
@@ -163,8 +179,9 @@ const SCRIPT_CARD_HEAD_ROWS = 9;
  * the footer and the tip, each word-wrapped at the card's width), then the loosest tier whose body still
  * fits whole is used, else (an edit) the loosest that still shows every changed line, else the `tight`
  * tier, which gives the body all it can. An edit's diff gets at least {@link APPROVAL_MIN_DIFF_ROWS} rows
- * and is fitted CHANGED LINES FIRST ({@link fitApprovalDiff}).
- * Pure: the overlay renders from it, and the opening highlight reads `hidesChanges` from it.
+ * and is fitted CHANGED LINES FIRST ({@link fitApprovalDiff}). Where `tight` does not fit either, the card is a
+ * `small` one ({@link planSmallCard}). The marked choice does not depend on any of this.
+ * Pure: the overlay renders from it.
  */
 export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan {
   const panelWidth = Math.max(1, Math.floor(input.columns || 1));
@@ -190,7 +207,7 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
     if (input.takeover === true) return [...(input.takeoverBody ?? [])];
     const notice = commandNotice(shown);
     return [
-      ...(compactOn ? [] : [{ text: approvalBodyLabel(cardKind), tone: "label" as const }]),
+      ...(compactOn ? [] : [{ text: input.request.yes?.about ?? approvalBodyLabel(cardKind), tone: "label" as const }]),
       ...shown.map((text) => ({ text, tone: "main" as const })),
       ...(notice !== undefined ? [{ text: notice, tone: "muted" as const }] : []),
       ...(detail.length > 0 && !compactOn ? [{ text: approvalDetailLabel(cardKind), tone: "label" as const }] : []),
@@ -199,31 +216,36 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
     ];
   };
   // Packing is not a Yoga estimate: these very groups are rendered as separate Text nodes.
-  const pillGroups: number[][] = [];
-  for (const [index, pill] of input.pills.entries()) {
-    const last = pillGroups.at(-1);
-    if (last === undefined || approvalCellWidth(last.map((i) => input.pills[i]!).join("") + pill) > inner) {
-      pillGroups.push([index]);
-    } else last.push(index);
-  }
+  const grouped = (pills: readonly string[]): number[][] => {
+    const pillGroups: number[][] = [];
+    for (const [index, pill] of pills.entries()) {
+      const last = pillGroups.at(-1);
+      if (last === undefined || approvalCellWidth(last.map((i) => pills[i]!).join("") + pill) > inner) {
+        pillGroups.push([index]);
+      } else last.push(index);
+    }
+    return pillGroups;
+  };
+  const wholePills = { pills: input.pills, pillGroups: grouped(input.pills) };
+  const tightPills = input.tightPills === undefined ? wholePills : { pills: input.tightPills, pillGroups: grouped(input.tightPills) };
   const chrome = (tier: ApprovalCardTier): ApprovalCardChrome => ({
     headline: tier === "full" ? input.headline.full : input.headline.short,
     warning: input.warning,
     // The clock's reserved row is really painted, including before its first tick.
     wait: input.waitLine ?? " ",
     meta: input.meta ?? [],
-    pillGroups,
+    ...(tier === "tight" ? tightPills : wholePills),
     gloss: tier === "tight" && !input.gloss.notice ? undefined : input.gloss.text,
     footer: tier === "tight" ? input.footer.tight : input.footer.full,
     tip: tier === "full" ? input.tip : undefined,
-    margin: tier === "tight" ? 0 : 1
+    margin: tier === "tight" ? 0 : 1,
+    border: true
   });
   const chromeTexts = (value: ApprovalCardChrome): string[] => [
-    value.headline, ...(value.warning !== undefined ? [value.warning] : []), value.wait, ...value.meta,
-    ...value.pillGroups.map((group) => group.map((i) => input.pills[i]!).join("")),
-    ...(value.gloss !== undefined ? [value.gloss] : []), value.footer,
-    ...(value.tip !== undefined ? [value.tip] : [])
-  ];
+    value.headline, value.warning, value.wait, ...value.meta,
+    ...value.pillGroups.map((group) => group.map((i) => value.pills[i]!).join("")),
+    value.gloss, value.footer, value.tip
+  ].filter((text) => text !== undefined);
   const chromeHeight = (value: ApprovalCardChrome): number => 2 + 3 * value.margin
     + chromeTexts(value).reduce((sum, text) => sum + wrappedRows(text, inner), 0);
   const bodyHeight = (value: readonly ApprovalPaintRow[]): number => value.reduce(
@@ -231,14 +253,23 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
   const fitsWidth = (text: string, width: number): boolean => wrapApprovalText(text || " ", width)
     .every((row) => approvalCellWidth(row) <= width);
   const paintFits = (frame: ApprovalCardChrome, painted: readonly ApprovalPaintRow[]): boolean => panelWidth >= 7
+    && painted.length <= budget // every row takes at least one, so a long text needs no measuring
     && (input.takeover !== true || input.takeoverBody !== undefined)
     && chromeHeight(frame) + bodyHeight(painted) <= budget
     && chromeTexts(frame).every((text) => fitsWidth(text, inner))
     && painted.every((row) => fitsWidth(row.text, bodyWidth));
-  /** A card that does not fit loses its last rows, the choices among them, so it says why near the top. */
-  const paintedChrome = (value: ApprovalCardChrome, fits: boolean): ApprovalCardChrome =>
-    fits || input.takeover === true ? value : { ...value, wait: APPROVAL_WINDOW_TOO_SMALL };
-  const narrow = panelWidth <= 52 || input.rows <= 20;
+  const small = (): ApprovalCardPlan => {
+    // The compact script card leaves the command and most of the script out before.
+    const all = !compactOn ? 0 : input.request.command.split("\n").flatMap((line) => wrapWords(line, bodyWidth)).length
+      + layoutDetailRows(detailText ?? "", bodyWidth, false, true).length;
+    return planSmallCard(input, {
+      inner, bodyWidth, budget, isEdit, reviewable, commandRows: allLines, detailRows,
+      leftOut: compactOn ? all - detailRows.length : 0,
+      commandLabel: input.request.yes?.about ?? approvalBodyLabel(cardKind), detailLabel: approvalDetailLabel(cardKind)
+    });
+  };
+  const few = input.rows <= SMALL_CARD_ROWS;
+  const narrow = panelWidth <= 52 || few;
   const tiers: readonly ApprovalCardTier[] = narrow ? ["compact", "tight"] : ["full", "compact", "tight"];
   const editShown = allLines.slice(0, allLines.length > 2 ? 1 : 2);
   const editFit = (tier: ApprovalCardTier) => {
@@ -280,15 +311,15 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
     const { room: diffRoom, window: fitted } = editFit(tier);
     const detailHiddenLine = approvalDiffHiddenLine(fitted, input.viewKey);
     const painted = body(editShown, fitted.rows, detailHiddenLine);
-    const fits = paintFits(frame, painted);
+    if (!paintFits(frame, painted) || (few && (fitted.hiddenChanged > 0 || allLines.length > editShown.length))) return small();
     const overflow = allLines.length - editShown.length;
     return {
-      tier, inner, bodyWidth, chrome: paintedChrome(frame, fits), body: painted, paintFits: fits,
+      tier, inner, bodyWidth, chrome: frame, body: painted, paintFits: true, metaHidden: false,
       shown: editShown, overflow, detail: fitted.rows, detailHiddenLine,
       hiddenChanged: fitted.hiddenChanged, notPreviewed: fitted.notPreviewed,
-      hidesChanges: fitted.hiddenChanged > 0 || fitted.notPreviewed > 0 || !fits || !reviewable,
-      warningVisible: input.warning === undefined || fits, reviewable,
-      anythingHidden: overflow > 0 || fitted.hiddenRows > 0 || !fits,
+      hidesChanges: fitted.hiddenChanged > 0 || fitted.notPreviewed > 0 || !reviewable,
+      warningVisible: true, reviewable,
+      anythingHidden: overflow > 0 || fitted.hiddenRows > 0,
       bodyRows: Math.max(room, diffRoom)
     };
   }
@@ -314,14 +345,15 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
   while (shownCount > 1 && !paintFits(frame, body(allLines.slice(0, shownCount), detail, detailHiddenLine))) shownCount -= 1;
   const shown = allLines.slice(0, shownCount);
   const painted = body(shown, detail, detailHiddenLine);
-  const fits = paintFits(frame, painted);
+  if (!paintFits(frame, painted) || (few && input.takeover !== true && (allLines.length > shown.length || detailOverflow > 0))) return small();
   const overflow = input.takeover === true ? 0 : allLines.length - shown.length;
   return {
-    tier, inner, bodyWidth, chrome: paintedChrome(frame, fits), body: painted, paintFits: fits,
+    tier, inner, bodyWidth, chrome: frame, body: painted, paintFits: true, metaHidden: false,
     shown, overflow, detail, detailHiddenLine, hiddenChanged: 0, notPreviewed: 0,
-    hidesChanges: false, reviewable, warningVisible: input.warning === undefined || fits,
-    anythingHidden: overflow > 0 || detailOverflow > 0 || !fits || compactOn, bodyRows: room
+    hidesChanges: false, reviewable, warningVisible: true,
+    anythingHidden: overflow > 0 || detailOverflow > 0 || compactOn, bodyRows: room
   };
 }
 
 import { compactScriptDetail, scriptCardToggleRow } from "./approval-script-compact.js";
+import { planSmallCard } from "./approval-card-small.js";

@@ -61,7 +61,7 @@ function burst(stdin: { write: (data: string) => void }, text: string): void {
 /** Long enough for a queued microtask AND the React commit it schedules to land. */
 const settle = (ms = 250): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-const PLACEHOLDER_PREFIXES = ["type a task, or /help", "working…", "talking to "];
+const PLACEHOLDER_PREFIXES = ["type a task, or /help", "write here: ", "talking to "];
 
 /**
  * The composer's draft as a human reads it off the screen: the LAST bordered box in the frame, with
@@ -125,7 +125,7 @@ async function goBusy(
   burst(stdin, "first job");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
   stdin.write("\r");
-  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
   await settle(60);
 }
 
@@ -261,7 +261,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const draft = composerDraft(lastFrame() ?? "");
     expect(draft).toContain("omega-alt-a");
     expect(draft).toContain("omega-alt-b");
-    expect(lastFrame() ?? "").not.toMatch(/working/i);
+    expect(lastFrame() ?? "").not.toMatch(/Enter sends it when this is done/u);
   });
 
   it("$EDITOR opens on the live draft, not the last painted one", async () => {

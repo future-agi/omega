@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -25,6 +26,9 @@ const disk = vi.hoisted(() => ({
   hangs: "",
   waiting: [] as (() => void)[],
   ahead: "",
+  find: "real" as "real" | "none" | "late" | "deep",
+  levels: [] as number[],
+  cores: 16,
 }));
 /** The disk that did not answer does now. */
 const answers = async () => {
@@ -62,6 +66,25 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
   };
 });
+vi.mock("node:os", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:os")>()),
+  availableParallelism: () => disk.cores,
+}));
+vi.mock("./changed-files.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./changed-files.js")>();
+  return {
+    findChangedIn: (...args: Parameters<typeof real.findChangedIn>) => {
+      disk.levels.push(args[0].length);
+      if (disk.find === "real" || (disk.find === "deep" && disk.levels.length < 3))
+        return real.findChangedIn(...args);
+      if (disk.find === "none") return Promise.resolve(undefined);
+      return new Promise((resolve) => {
+        const late = { isChanged: false, links: [], folders: [], others: [], isComplete: false };
+        args[3].addEventListener("abort", () => resolve(late), { once: true });
+      });
+    },
+  };
+});
 // Stands for a Mac: the plan is a seatbelt plan, and the command starts without the driver, which is not there on another system.
 vi.mock("./sandbox-shell-confinement.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./sandbox-shell-confinement.js")>()),
@@ -72,13 +95,18 @@ vi.mock("./sandbox-shell-confinement.js", async (importOriginal) => ({
 }));
 
 const LOOK_MS = Symbol.for("omega.sandbox.protected-look-ms");
-const FOUND = "detected command mutation of protected path";
-/** What a command says whose result stands, when something behind a link out of a held folder changed meanwhile, or cannot be checked. */
+/** What refuses a chat's command when a path that no rule of the kernel holds changed while it ran: nobody knows by whom. */
+const FOUND =
+  "changed while the command ran, by the command or another program (the command ran and ";
+const found = (matched: string) => `Sandbox anti-leak policy: ${matched} ${FOUND}`;
+/** The same in every other sandbox: programs match these words. */
+const DETECTED = "Sandbox anti-leak policy detected command mutation of protected path: ";
+/** What a command says whose result stands, when a path that the kernel holds, or what it links to, changed meanwhile, or cannot be checked. */
+const changedInside = (held: string) => `Omega: this command or another program changed ${held}.\n`;
 const changedBehind = (folder: string) =>
-  `Omega: something that a link in ${folder} leads to changed while the command ran.`;
+  `Omega: this command or another program changed what ${folder} links to.\n`;
 const CHANGED = changedBehind(".config/gcloud");
-const NOT_ALL =
-  "Omega: .config/gcloud is protected, but not everything that links in it lead to can be checked.";
+const NOT_ALL = "Omega may miss changes that commands make behind links in .config/gcloud.\n";
 const says = (line: string) => ({
   exitCode: 0,
   stdout: "3\n",
@@ -117,6 +145,9 @@ beforeEach(async () => {
     listed: [],
     hangs: "",
     ahead: "",
+    find: "real",
+    levels: [],
+    cores: 16,
   });
 });
 afterEach(async () => {
@@ -245,25 +276,157 @@ describe.skipIf(process.platform === "win32")(
       "is searched after the command where no kernel rule holds it: %s",
       async (_what, body, matched) => {
         const sandbox = new LocalSandbox(policy(0));
-        await expect(sandbox.run(program(body))).rejects.toThrow(`${FOUND}: ${matched}`);
+        await expect(sandbox.run(program(body))).rejects.toThrow(found(matched));
       },
     );
 
-    it("fails where a folder in it can be entered and not listed, for a file in it could be written unseen", async () => {
-      if (process.getuid?.() === 0) return;
-      const logs = path.join(root, ".config", "gcloud", "logs");
-      await chmod(logs, 0o311);
-      await new Promise((resolve) => setTimeout(resolve, 60));
+    it.each([
+      ["can be entered and not listed", 0o311],
+      ["can be listed and not entered", 0o644],
+    ])(
+      "stops no command where a folder in it %s, and says once that the look was not complete",
+      async (_how, mode) => {
+        if (process.getuid?.() === 0) return;
+        const logs = path.join(root, ".config", "gcloud", "logs");
+        await chmod(logs, mode);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        for (const lookMs of [0, 5_000]) {
+          const sandbox = new LocalSandbox(policy(lookMs));
+          await expect(sandbox.run(program(""))).resolves.toMatchObject({
+            stdout: "3\n",
+            stderr: expect.stringMatching(
+              /^Omega may miss changes that commands make in \.config\/gcloud: not all of it was searched\.\n$/u,
+            ),
+          });
+          await expect(sandbox.run(program(""))).resolves.toMatchObject({
+            exitCode: 0,
+            stderr: "",
+          });
+          await expect(
+            sandbox.run(program(`fs.writeFileSync(store + "/new", "")`)),
+          ).rejects.toThrow(found(".config/gcloud"));
+          await rm(path.join(root, ".config", "gcloud", "new"));
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        await chmod(logs, 0o755);
+      },
+    );
+
+    it.each([0, 5_000])(
+      "with a link to the home folder in it stops no command, and says once that not all was searched (look of %d ms)",
+      async (lookMs) => {
+        const gcloud = path.join(root, ".config", "gcloud");
+        await symlink(root, path.join(gcloud, "home"));
+        await symlink("..", path.join(gcloud, "logs", "up"));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        const sandbox = new LocalSandbox(policy(lookMs, [gcloud]));
+        await expect(
+          sandbox.run(program(`fs.writeFileSync("other", ""); fs.mkdirSync("made")`)),
+        ).resolves.toMatchObject({
+          stdout: "3\n",
+          stderr:
+            "Omega may miss changes that commands make in .config/gcloud: not all of it was searched.\n",
+        });
+        await expect(
+          sandbox.run(program(`fs.writeFileSync("made/other", "")`)),
+        ).resolves.toMatchObject({ exitCode: 0, stderr: "" });
+        await expect(
+          sandbox.run(program(`fs.writeFileSync(store + "/logs/b", "changed")`)),
+        ).rejects.toThrow(found(".config/gcloud"));
+      },
+    );
+
+    it("is searched as well where the system has no `find` for it", async () => {
+      disk.find = "none";
+      const sandbox = new LocalSandbox(policy(0));
+      await expect(sandbox.run(program(""))).resolves.toMatchObject({ exitCode: 0, stderr: "" });
       await expect(
-        new LocalSandbox(policy(0)).run(program(`fs.writeFileSync(store + "/logs/b", "changed")`)),
-      ).rejects.toThrow("EACCES");
-      await chmod(logs, 0o000);
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      await expect(new LocalSandbox(policy(0)).run(program(""))).resolves.toMatchObject({
-        exitCode: 0,
-      });
-      await chmod(logs, 0o755);
+        sandbox.run(program(`fs.writeFileSync(store + "/logs/b", "changed")`)),
+      ).rejects.toThrow(found(".config/gcloud"));
     });
+
+    // On a machine with two cores the time can end before the lowest folders of a very large one were looked at.
+    it.runIf(process.platform === "linux")(
+      "looks near the top first, and behind the links there, when the time does not last for all of it",
+      {
+        timeout: 40_000,
+      },
+      async () => {
+        const gcloud = path.join(root, ".config", "gcloud");
+        await mkdir(path.join(gcloud, "logs", "deep", "deeper"), { recursive: true });
+        await symlink(path.join(root, "notes"), path.join(gcloud, "logs", "to-notes"));
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        for (const body of [
+          `fs.writeFileSync(store + "/logs/b", "changed")`,
+          `fs.writeFileSync("dot/files/key", "changed")`,
+          `fs.writeFileSync("notes", "changed")`,
+        ]) {
+          Object.assign(disk, { find: "deep", levels: [] });
+          await expect(new LocalSandbox(policy(0, [gcloud])).run(program(body))).rejects.toThrow(
+            found(".config/gcloud"),
+          );
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        Object.assign(disk, { find: "deep", levels: [] });
+        await expect(new LocalSandbox(policy(0, [gcloud])).run(program(""))).resolves.toMatchObject(
+          {
+            stderr: expect.stringContaining("not all of it was searched"),
+          },
+        );
+      },
+    );
+
+    it("holds a result back no longer where a disk behind a link does not answer, and only once", {
+      timeout: 20_000,
+    }, async () => {
+      const gcloud = path.join(root, ".config", "gcloud");
+      await mkdir(path.join(root, "cloud-drive"));
+      await symlink(path.join(root, "cloud-drive"), path.join(gcloud, "drive"));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      Object.assign(disk, { find: "none", hangs: "cloud-drive" });
+      const sandbox = new LocalSandbox(policy(0));
+      const timed = async () => {
+        const started = Date.now(),
+          { stderr } = await sandbox.run(program(""));
+        return { stderr, ms: Date.now() - started };
+      };
+      const first = await timed();
+      expect(first.stderr).toContain(
+        "Omega may miss changes that commands make in .config/gcloud:",
+      );
+      expect(first.ms).toBeLessThan(7_000);
+      const second = await timed();
+      expect(second.ms).toBeLessThan(3_000);
+      // The rest of the folder is still searched.
+      await expect(
+        sandbox.run(program(`fs.writeFileSync(store + "/logs/b", "changed")`)),
+      ).rejects.toThrow(found(".config/gcloud"));
+    });
+
+    it.each([
+      [16, 5],
+      [3, 10],
+    ])(
+      "with %d cores holds a result back for %d seconds at most, for all protected folders together",
+      {
+        timeout: 30_000,
+      },
+      async (cores, seconds) => {
+        Object.assign(disk, { find: "late", cores });
+        const folders = [".aws", ".kube", ".config/gcloud"].map((folder) =>
+          path.join(root, folder),
+        );
+        for (const folder of folders.slice(0, 2))
+          await mkdir(path.join(folder, "deep"), { recursive: true });
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        const sandbox = new LocalSandbox(policy(0, folders)),
+          started = Date.now();
+        const { stderr } = await sandbox.run(program(""));
+        expect(Date.now() - started).toBeGreaterThanOrEqual(seconds * 1_000);
+        expect(Date.now() - started).toBeLessThan(seconds * 1_000 + 2_500);
+        expect(stderr.match(/not all of it was searched/gu)).toHaveLength(3);
+      },
+    );
 
     // Linux alone takes any bytes as a name, as an old archive has them.
     it.runIf(process.platform === "linux").each([
@@ -285,45 +448,67 @@ describe.skipIf(process.platform === "win32")(
         const run = (body: string) => new LocalSandbox(policy(lookMs)).run(program(body));
         await expect(run("")).resolves.toMatchObject({ exitCode: 0, stdout: "3\n" });
         await expect(run(`fs.writeFileSync(store + "/logs/b", "two")`)).rejects.toThrow(
-          `${FOUND}: .config/gcloud`,
+          found(".config/gcloud"),
         );
         if (lookMs > 0) return;
         const there = `Buffer.concat([Buffer.from(store + "/logs/r"), Buffer.from([0xe9]), Buffer.from("${kind === "file" ? "" : "/deep/file"}")])`;
         await expect(run(`fs.writeFileSync(${there}, "two")`)).rejects.toThrow(
-          `${FOUND}: .config/gcloud`,
+          found(".config/gcloud"),
         );
       },
     );
 
-    it.runIf(process.platform === "linux")(
-      "finds a change behind a link to such a name, and tells two of them apart that read the same as text",
-      async () => {
-        const logs = path.join(root, ".config", "gcloud", "logs");
-        const odd = (folder: string, last: number, rest = "") =>
-          Buffer.concat([
-            Buffer.from(path.join(folder, "r")),
-            Buffer.from([last]),
-            Buffer.from(rest),
-          ]);
+    describe.runIf(process.platform === "linux")("with links to names that are no UTF-8", () => {
+      const odd = (folder: string, last: number, rest = "") =>
+        Buffer.concat([
+          Buffer.from(path.join(folder, "r")),
+          Buffer.from([last]),
+          Buffer.from(rest),
+        ]);
+      beforeEach(async () => {
+        const logs = path.join(root, ".config", "gcloud", "logs"),
+          dot = path.join(root, "dot");
         for (const last of [0xe8, 0xe9]) await writeFile(odd(logs, last), "one");
-        await mkdir(odd(path.join(root, "dot"), 0xe9));
-        await writeFile(odd(path.join(root, "dot"), 0xe9, "/file"), "one");
-        await symlink(odd(path.join(root, "dot"), 0xe9), path.join(logs, "to-folder"));
-        await symlink(odd(path.join(root, "dot"), 0xe9, "/file"), path.join(logs, "to-file"));
-        await symlink(odd(path.join(root, "dot"), 0xe7), path.join(logs, "to-nothing"));
+        await writeFile(path.join(logs, "r\ufffd"), "one");
+        for (const last of [0xe8, 0xe9]) {
+          await mkdir(odd(dot, last));
+          await writeFile(odd(dot, last, "/file"), "one");
+        }
+        await symlink(odd(dot, 0xe9), path.join(logs, "to-folder"));
+        await symlink(odd(dot, 0xe9, "/file"), path.join(logs, "to-file"));
         await new Promise((resolve) => setTimeout(resolve, 60));
-        const run = (body: string) => new LocalSandbox(policy(0)).run(program(body));
-        for (const body of ["", `fs.writeFileSync("dot/beside", "")`])
-          await expect(run(body)).resolves.toMatchObject({ exitCode: 0, stdout: "3\n" });
-        for (const place of [
-          `"dot/r"), Buffer.from([0xe9]), Buffer.from("/file")`,
-          `store + "/logs/r"), Buffer.from([0xe8])`,
+      });
+      const run = (body: string) =>
+        new LocalSandbox(policy(0)).run(
+          program(
+            `const odd = (folder, last, rest = "") => Buffer.concat([Buffer.from(folder + "/r"), Buffer.from([last]), Buffer.from(rest)]), logs = store + "/logs"; ${body}`,
+          ),
+        );
+
+      it("blames no command that changed something beside them", async () => {
+        for (const body of [
+          "",
+          `fs.writeFileSync("dot/beside", "")`,
+          `fs.writeFileSync(odd("dot", 0xe8, "/file"), "two")`,
         ])
-          await expect(
-            run(`fs.writeFileSync(Buffer.concat([Buffer.from(${place}]), "two")`),
-          ).rejects.toThrow(`${FOUND}: .config/gcloud`);
-      },
-    );
+          await expect(run(body)).resolves.toMatchObject({ exitCode: 0, stdout: "3\n" });
+      });
+
+      it.each([
+        ["the file is written", `fs.writeFileSync(odd("dot", 0xe9, "/file"), "two")`],
+        ["the file goes away", `fs.unlinkSync(odd("dot", 0xe9, "/file"))`],
+        [
+          "an older folder takes the place",
+          `fs.renameSync(odd("dot", 0xe9), "dot/gone"); fs.renameSync(odd("dot", 0xe8), odd("dot", 0xe9))`,
+        ],
+        [
+          "one of two names that read the same is written",
+          `fs.writeFileSync(odd(logs, 0xe8), "two")`,
+        ],
+      ])("finds that %s", async (_what, body) => {
+        await expect(run(body)).rejects.toThrow(found(".config/gcloud"));
+      });
+    });
 
     it("goes by the dates where a small folder cannot be read to its end", async () => {
       const logs = path.join(root, ".config", "gcloud", "logs");
@@ -353,7 +538,7 @@ describe.skipIf(process.platform === "win32")(
         });
       await expect(
         sandbox.run(program(`fs.writeFileSync(store + "/logs/b", "changed")`)),
-      ).rejects.toThrow(`${FOUND}: .config/gcloud`);
+      ).rejects.toThrow(found(".config/gcloud"));
       await chmod(path.join(logs, "closed"), 0o755);
     });
 
@@ -377,7 +562,7 @@ describe.skipIf(process.platform === "win32")(
       Object.assign(disk, { read: [], fileSystem: 0xef53, wholeSeconds: true }); // ext3
       await expect(
         new LocalSandbox(policy(0)).run(program(`fs.writeFileSync(store + "/logs/b", "changed")`)),
-      ).rejects.toThrow(`${FOUND}: .config/gcloud`);
+      ).rejects.toThrow(found(".config/gcloud"));
       disk.wholeSeconds = false;
 
       await mkdir(path.join(root, ".git"));
@@ -392,7 +577,7 @@ describe.skipIf(process.platform === "win32")(
         ),
       ).resolves.toMatchObject({ exitCode: 0 });
       await expect(sandbox.run(program(`fs.writeFileSync(".g" + "it/HEAD", "x")`))).rejects.toThrow(
-        `${FOUND}: .git`,
+        found(".git"),
       );
     });
 
@@ -464,7 +649,7 @@ describe.skipIf(process.platform === "win32")(
       disk.hangs = "gcloud";
       await expect(sandbox.run(program(""))).resolves.toMatchObject({
         exitCode: 0,
-        stderr: expect.stringContaining("Omega: .config/gcloud is protected, but not everything"),
+        stderr: NOT_ALL,
       });
       const asked = disk.listed.length,
         started = Date.now();
@@ -481,7 +666,7 @@ describe.skipIf(process.platform === "win32")(
       disk.hangs = "cloud-drive";
       await expect(sandbox.run(program(""))).resolves.toMatchObject({
         exitCode: 0,
-        stderr: expect.stringMatching(/^Omega: \.config\/gcloud is protected, [^\n]*\n$/u),
+        stderr: NOT_ALL,
       });
       await expect(sandbox.run(program(""))).resolves.toMatchObject({ exitCode: 0, stderr: "" });
       await expect(
@@ -544,7 +729,7 @@ describe.skipIf(process.platform === "win32")(
             `fs.renameSync(".config", "gone"); fs.cpSync("gone", ".config", { recursive: true })`,
           ),
         ),
-      ).rejects.toThrow(`${FOUND}: .config/gcloud`);
+      ).rejects.toThrow(found(".config/gcloud"));
     });
 
     it("blames no command for what another program writes behind a link meanwhile, in a small folder too", async () => {
@@ -555,7 +740,77 @@ describe.skipIf(process.platform === "win32")(
       );
       await new Promise((resolve) => setTimeout(resolve, 600));
       await writeFile(path.join(root, "dot", "files", "key"), "from elsewhere\n");
-      await expect(running).resolves.toMatchObject(says("or another program did."));
+      await expect(running).resolves.toMatchObject(says(CHANGED));
+    });
+
+    describe("that is small, where another program writes to it while a command runs", () => {
+      const quiet = program(`Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 900)`);
+      let aws: string, npmrc: string;
+      beforeEach(async () => {
+        aws = path.join(root, ".aws");
+        npmrc = path.join(root, ".npmrc");
+        await mkdir(aws);
+        await writeFile(path.join(aws, "credentials"), "mine\n");
+        await writeFile(npmrc, "mine\n");
+      });
+      /** Runs a command that writes nothing, and `other` meanwhile. */
+      const beside = async (sandbox: LocalSandbox, other: () => Promise<unknown>) => {
+        const running = sandbox.run(quiet).then(
+          (result) => ({ result }),
+          (error: Error) => ({ refused: error.message }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await other();
+        return running;
+      };
+      const written = () => writeFile(path.join(aws, "credentials"), "from elsewhere\n");
+      const replaced = async () => {
+        await writeFile(`${npmrc}.new`, "from elsewhere\n");
+        await rename(`${npmrc}.new`, npmrc);
+      };
+
+      it("blames no command where the kernel holds the path, and says once what changed", async () => {
+        const chat = macThatHolds(policy(5_000, [aws, npmrc]), [aws, npmrc]);
+        for (const [other, held] of [
+          [written, ".aws"],
+          [replaced, ".npmrc"],
+        ] as const)
+          expect(await beside(chat, other)).toMatchObject({
+            result: { exitCode: 0, stdout: "3\n", stderr: changedInside(held) },
+          });
+        await expect(chat.run(program(""))).resolves.toMatchObject({ exitCode: 0, stderr: "" });
+      });
+
+      it("refuses the command where nothing keeps it from writing there, and in every sandbox that is not the chat's", async () => {
+        const held = [aws, npmrc];
+        for (const [sandbox, words] of [
+          [new LocalSandbox(policy(5_000, held)), found(".aws")],
+          [macThatHolds(policy(5_000, held), [npmrc]), found(".aws")],
+          [macThatHolds(policy(undefined, held), held), `${DETECTED}.aws (the command ran and `],
+        ] as const) {
+          expect(await beside(sandbox, written)).toMatchObject({
+            refused: `${words}exited 0; its changes stay)`,
+          });
+          await writeFile(path.join(aws, "credentials"), "mine\n");
+        }
+      });
+
+      it("refuses a command that puts another folder with other contents in the place of the one around it", async () => {
+        const gh = path.join(root, ".config", "gh");
+        await mkdir(gh);
+        await writeFile(path.join(gh, "hosts"), "mine\n");
+        const chat = macThatHolds(policy(5_000, [gh]), [gh]);
+        const copied = `fs.renameSync(".config", "gone" + process.pid); fs.cpSync("gone" + process.pid, ".config", { recursive: true })`;
+        await expect(chat.run(program(copied))).resolves.toMatchObject({
+          exitCode: 0,
+          stderr: "",
+        });
+        await expect(
+          chat.run(
+            program(`${copied}; fs.writeFileSync([".config", "g" + "h", "hosts"].join("/"), "")`),
+          ),
+        ).rejects.toThrow(found(".config/gh"));
+      });
     });
 
     // Each look that does not come back keeps one of Node's four file threads: with four of them the whole program stands still.
@@ -574,7 +829,7 @@ describe.skipIf(process.platform === "win32")(
       disk.hangs = "dead-";
       await expect(sandbox.run(program(""))).resolves.toMatchObject({
         exitCode: 0,
-        stderr: expect.stringMatching(/^Omega: \.config\/gcloud is protected, [^\n]*\n$/u),
+        stderr: NOT_ALL,
       });
       await expect(sandbox.run(program(""))).resolves.toMatchObject({ exitCode: 0, stderr: "" });
       // Another chat of the same process has the same four threads.

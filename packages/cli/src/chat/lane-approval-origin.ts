@@ -1,6 +1,6 @@
 /** Approval routing and grant state for a lane that shares the chat runtime. */
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { ChatCommandIo, ChatConfirmRequest } from "./types.js"; import { ownField } from "../own-fields.js";
+import type { ChatCommandIo, ChatConfirmRequest } from "./types.js"; import { ownField } from "../own-fields.js"; import type { SessionToolApprovals } from "./session-tool-approvals.js";
 
 type ChatConfirm = NonNullable<ChatCommandIo["confirm"]>;
 type ApprovalGrant = NonNullable<ChatConfirmRequest["onApprovalScope"]>;
@@ -12,7 +12,8 @@ export interface LaneApprovalScope {
   readonly io: ChatCommandIo;
   readonly isTty: boolean;
   readonly confirm: LaneConfirm;
-  readonly commandPrefixes: Set<string>;
+  /** The answers a person gave this lane; the chat's own are not for it, and these are not for the chat. */
+  readonly answers: SessionToolApprovals;
   readonly orchestration: { approved: boolean };
   readonly grants: WeakSet<ApprovalGrant>;
 }

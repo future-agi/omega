@@ -1,5 +1,0 @@
----
-"@omega/cli": patch
----
-
-Changed: the chat is calm. It starts with one line about safety, such as "Omega asks before it changes anything here.", and `/status` says the rest: whether the folder is trusted, what waits for that, and what holds commands inside it. An answer stands alone, without a tip, token and cache figures, or rows about references, checked files, shown code and memory. A number comes when it matters: `82% full · /compact` from 70 percent on, and your credit when little is left. A written file that is missing or empty is still named, and so are full access, the effort level and the fast mode. `/new`, `/clear` and `/agents` answer in plain words, `/tasks` lists the old checkouts of background lanes, and a folder's listing leaves out Omega's own folder, which no tool may read. `/verbose` shows the rows again, `/features set tips on` brings the tips back (a saved choice is kept), `/cost` and `/context` hold the figures, and what scripts read (`-p`, `--json`, pipes) is unchanged.

@@ -4,11 +4,11 @@
  * - The card is the header (kind, bytes, lines, sha256), the first script lines and a "show all (v)" toggle, so the
  *   whole card is under 20 rows at 100x40 and fits at 80x24.
  * - The footer names the one-key choices "a approve · d deny · v view all"; Tab and Enter keep working.
- * - The letters follow the arming of the digit shortcuts (consent rule 9): before the card has been on screen
- *   CONSENT_SHORTCUT_ARM_MS, or after anything was typed at it, they are text and decide nothing. Deny stays the
- *   focused default. No model or provider is called; the card comes from the real chat approval gate.
+ * - The letters count when the digits do: in the card's first moment, and behind other text, they decide nothing.
+ *   Deny stays the marked choice. No model or provider is called; the card comes from the real chat approval gate.
  */
 import { createHash } from "node:crypto";
+import { keyAlone } from "./tui/prompt-ready.test-helper.js";
 import { render } from "ink-testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { CONSENT_SHORTCUT_ARM_MS } from "./tui/consent-gesture.js";
@@ -107,11 +107,11 @@ describe("sbqc s2: the script card is compact", () => {
     const card = await mount(100, 40);
     try {
       await armed();
-      card.stdin.write("v");
+      card.stdin.write("v"); await keyAlone();
       await vi.waitFor(() => expect(card.frame()).toContain("9 │ return { total, checks };"));
       for (const [index, line] of SCRIPT.split("\n").entries())
         expect(card.frame()).toContain(`${index + 1} │ ${line.slice(0, 60)}`);
-      card.stdin.write("v");
+      card.stdin.write("v"); await keyAlone();
       await vi.waitFor(() => expect(card.frame()).toContain("show all (v)"));
       expect(card.decided).toEqual([]);
     } finally {
@@ -124,7 +124,7 @@ describe("sbqc s2: the one-key letters follow the arming of the digits", () => {
   it("RED s2-key-unarmed: a before the card is armed does not approve", async () => {
     const card = await mount(100, 40);
     try {
-      card.stdin.write("a");
+      card.stdin.write("a"); await keyAlone();
       await sleep(150);
       expect(card.decided).toEqual([]);
     } finally {
@@ -138,9 +138,9 @@ describe("sbqc s2: the one-key letters follow the arming of the digits", () => {
       await armed();
       card.stdin.write("x");
       await sleep(50);
-      card.stdin.write("a");
+      card.stdin.write("a"); await keyAlone();
       await sleep(100);
-      card.stdin.write("d");
+      card.stdin.write("d"); await keyAlone();
       await sleep(100);
       expect(card.decided).toEqual([]);
     } finally {
@@ -152,10 +152,10 @@ describe("sbqc s2: the one-key letters follow the arming of the digits", () => {
     const card = await mount(100, 40);
     try {
       await armed();
-      card.stdin.write("a");
+      card.stdin.write("a"); await keyAlone();
       await vi.waitFor(() => expect(card.frame()).toContain("9 │ return { total, checks };"));
       expect(card.decided).toEqual([]);
-      card.stdin.write("a");
+      card.stdin.write("a"); await keyAlone();
       await vi.waitFor(() => expect(card.decided).toEqual(["once"]));
     } finally {
       card.unmount();
@@ -166,7 +166,7 @@ describe("sbqc s2: the one-key letters follow the arming of the digits", () => {
     const card = await mount(100, 40);
     try {
       await armed();
-      card.stdin.write("d");
+      card.stdin.write("d"); await keyAlone();
       await vi.waitFor(() => expect(card.decided).toEqual(["deny"]));
     } finally {
       card.unmount();
@@ -178,6 +178,10 @@ describe("sbqc s2: the one-key letters follow the arming of the digits", () => {
     try {
       await armed();
       card.stdin.write("\r");
+      await vi.waitFor(() => expect(card.frame()).toContain("press 1 to allow it after all"));
+      expect(card.decided).toEqual([]);
+      await keyAlone();
+      card.stdin.write("\r");
       await vi.waitFor(() => expect(card.decided).toEqual(["deny"]));
     } finally {
       card.unmount();
@@ -188,9 +192,9 @@ describe("sbqc s2: the one-key letters follow the arming of the digits", () => {
     const card = await mount(100, 40);
     try {
       await armed();
-      card.stdin.write("v");
+      card.stdin.write("v"); await keyAlone();
       await vi.waitFor(() => expect(card.frame()).toContain("9 │ return { total, checks };"));
-      card.stdin.write("v");
+      card.stdin.write("v"); await keyAlone();
       await vi.waitFor(() => expect(card.frame()).toContain("show all (v)"));
       card.stdin.write("\t");
       await sleep(100);

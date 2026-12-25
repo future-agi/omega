@@ -1,6 +1,6 @@
 import type { JsonObject, MemoryRecord, RunOutput, ToolResult } from "@omega/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./turn-output.js";
+import { renderFailedTurnOutput, renderPostTurnActions, renderRefusedAnswer, renderSuccessfulTurnOutput } from "./turn-output.js";
 import type { ChatLearnedRecord, ChatSentinelRecord, ChatToolCallRecord } from "./types.js";
 import type { ChatInitiator } from "./run-initiator.js";
 
@@ -215,6 +215,32 @@ describe("successful turn output", () => {
     expect(out.text()).toBe("\n");
   });
 
+  it("lays a table and a formula out in a chat, and leaves the answer of a one-shot in its form", () => {
+    const content = "| Day | Workout |\n|---|---|\n| **Monday** | Rest |\n\nMean: \\(\\frac{2+4}{2}=3\\)";
+    const shown = (oneShot: boolean): string => {
+      const out = capture();
+      renderSuccessfulTurnOutput({
+        io: { stdout: out.stdout, color: false, ...(oneShot ? { oneShot: true } : {}) },
+        json: false,
+        isTty: true,
+        turnRich: true,
+        turnLiveStream: false,
+        streamed: "",
+        turn: 1,
+        line: "hi",
+        events: [],
+        run: run(),
+        content,
+        toolCalls: [],
+        attempt: 1,
+        sessionCost: { priced: false, usd: 0 }
+      });
+      return out.text();
+    };
+    expect(shown(false)).toBe("Day    │ Workout\n  ───────┼────────\n  Monday │ Rest\n  \n  Mean: (2 + 4) / 2 = 3\n");
+    expect(shown(true)).toBe("| Day | Workout |\n  |---|---|\n  | Monday | Rest |\n  \n  Mean: \\(\\frac{2+4}{2}=3\\)\n");
+  });
+
   it("appends only the missing suffix when completed content extends streamed live text", () => {
     const out = capture();
 
@@ -349,6 +375,18 @@ describe("a last test run that failed", () => {
     for (const [line, exitCode] of [["fix the bug in calc.js", 0], ["run the tests", 1]] as const) {
       expect(shown(line, exitCode, { person: true }).out).not.toContain("last test run");
       expect(JSON.parse(shown(line, exitCode, { json: true }).out)).not.toHaveProperty("lastTestRunFailed");
+    }
+  });
+});
+
+describe("an answer that the check refused, in the line chat", () => {
+  it("stands as an answer does, with what was found below it, and no control character of the model gets through", () => {
+    for (const turnRich of [false, true]) {
+      const out = capture();
+      renderRefusedAnswer({ stdout: out.stdout, color: false }, { answer: "Made index.html.\u001b[2J\nOpen it in a browser.\n", flaw: "no sound yet" }, turnRich);
+      const text = out.text();
+      expect(text).toMatch(/Made index\.html\.[\s\S]*Open it in a browser\.\n\n {2}↻ A second look found: no sound yet\. Omega works on it; its last answer follows\.\n$/u);
+      expect(text).not.toContain("\u001b[2J");
     }
   });
 });

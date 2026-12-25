@@ -372,7 +372,7 @@ describe("the full-screen chat", () => {
     return { ctrl, cards, calls, turn };
   }
 
-  it("keeps a session answer over turns, until /new, /clear or a new connection", async () => {
+  it("keeps a session answer over turns and /clear, until /new or a new connection", async () => {
     const { ctrl, cards, calls, turn } = await chat("session");
     try {
       expect(await turn()).toBe(1);
@@ -382,11 +382,10 @@ describe("the full-screen chat", () => {
       expect(calls).toHaveLength(3);
       ctrl.dispatchSlash!("/new");
       await vi.waitFor(async () => expect(await turn()).toBe(2), { timeout: 45_000 });
-      ctrl.noteViewCleared!(); // the App's `/clear`
-      expect(await turn()).toBe(3);
-      expect(await turn()).toBe(3);
+      ctrl.noteViewCleared!(); // the App's `/clear` tidies the screen
+      expect(await turn()).toBe(2);
       expect((await ctrl.reconnectMcp!("work")).ok).toBe(true);
-      expect(await turn()).toBe(4);
+      expect(await turn()).toBe(3);
       const saved = path.join(folder, ".omega");
       expect(existsSync(saved) ? readdirSync(saved) : []).not.toContain("approval-rules.json");
     } finally {

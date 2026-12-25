@@ -6,6 +6,7 @@ import { linkCheck, matchesOf } from "../../../forward-match.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
+import { INLINE_MARKS_AND_LINKS } from "../inline-marks.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -21,12 +22,20 @@ export interface MarkdownProps extends WithTheme {
 //   3  code   `code`
 //   4  bold   **bold**
 //   5  italic *italic*
-const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+const INLINE_RE = INLINE_MARKS_AND_LINKS;
 
 /** Whether the marker at a place can begin a match: a bracket only when it opens a link. */
 function inlineCheck(text: string): (start: number) => boolean {
   const link = linkCheck(text);
   return (start) => text[start] !== "[" || link(start);
+}
+
+/** Bold or italic words; code in them, as in **`/cost`**, is drawn as code. */
+function emphasized(theme: WithTheme["theme"], text: string): ReactNode {
+  if (!text.includes("`")) return bidiVisualText(text);
+  return text.split(/`([^`]+)`/u).map((part, k) => k % 2 === 1
+    ? <Text key={k} color={theme.accentBright}>{bidiLtrText(part)}</Text>
+    : <Fragment key={k}>{bidiVisualText(part)}</Fragment>);
 }
 
 /** Parse one line of inline markdown into styled <Text> fragments (link/bold/italic/code). */
@@ -69,13 +78,13 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
     } else if (m[4] !== undefined) {
       parts.push(
         <Text key={parts.length} bold>
-          {bidiVisualText(m[4])}
+          {emphasized(theme, m[4])}
         </Text>
       );
     } else if (m[5] !== undefined) {
       parts.push(
         <Text key={parts.length} italic>
-          {bidiVisualText(m[5])}
+          {emphasized(theme, m[5])}
         </Text>
       );
     }
@@ -217,7 +226,7 @@ const QUOTE_RE = /^\s*>\s?(.*)$/;
  * inside a <Text> (an Ink hard rule). Renders headings, emphasis/code, fenced blocks,
  * lists (bullet/numbered/task, nested with hanging indent), quotes, GitHub pipe tables,
  * hairline rules, and [label](url) links (styled label + an OSC-8 hyperlink for http/https
- * + the bare URL shown — nothing is fetched), and pictures as one line of text. Inline `$…$` and display `$$…$$` math render as
+ * + the bare URL shown — nothing is fetched), and pictures as one line of text. Inline `$…$`, `\(…\)` and display `$$…$$`, `\[…\]` math render as
  * LaTeX→unicode (W4-07); currency and other non-math `$` stay literal.
  */
 export const Markdown = memo(function Markdown({ theme, text, columns }: MarkdownProps) {
@@ -420,7 +429,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           </Box>
           {renderWithPictures(theme, item.text, pictureWidth - item.indent - item.marker.length, (prose) => (
             <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
-              {renderInline(theme, prose)}
+              {renderInlineMath(theme, prose)}
             </Text>
           ))}
         </Box>

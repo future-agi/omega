@@ -21,8 +21,12 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "pushes commits or refs to a remote repository";
     case "git_network":
       return "contacts a remote Git server or URL";
+    case "git_changes_repository":
+      return "changes the git repository of this project";
     case "git_command_hook":
       return "configures a Git hook or pager that executes an arbitrary command";
+    case "far_act":
+      return "publishes something or can change another computer, and Omega cannot take it back";
     case "outside_workspace_path":
       return "references a path or symlink resolving outside the workspace";
     case "privilege_escalation":
@@ -57,7 +61,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "file_edit":
       return "a file edit — review the diff before it lands";
     case "file_delete":
-      return "deleting a file is irreversible";
+      return "deletes it from the disk";
     case "orchestration":
       // Deliberately NOT "each lane asks": what a lane's gated call does depends on how that lane's
       // approval handler is wired (see the shell lane's background-runtime hazard). What is true on every
@@ -101,6 +105,10 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return undefined;
   }
 }
+
+/** What the card of a `file_delete` says about /undo. */
+export const DELETE_CAN_BE_UNDONE = "/undo can bring this file back while this chat is open";
+export const DELETE_IS_FINAL = "/undo cannot bring it back";
 
 /**
  * The suffix an approval card puts after its headline. A known factor becomes its sentence; an

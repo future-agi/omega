@@ -5,6 +5,7 @@ from pathlib import Path
 from types import ModuleType
 from urllib.parse import urlsplit
 
+from omega_bridge.project_environment import set_by_project
 from omega_bridge.registry import Found
 
 ADAPTER_ID = "openai-agents"
@@ -12,6 +13,18 @@ IMPORT_ROOTS = ("agents",)
 _TRACES = ("The OpenAI Agents SDK also sends its traces, with your key, to OpenAI. "
            "To stop: OPENAI_AGENTS_DISABLE_TRACING=1")
 _traces_said = False
+
+
+def _own_key() -> bool:
+    """Whether the project has a key or a client of its own: from a .env file, or given to the SDK in code. None is asked for then."""
+    if set_by_project("OPENAI_API_KEY"):
+        return True
+    try:
+        from agents.models import _openai_shared as shared
+
+        return bool(shared.get_default_openai_key() or shared.get_default_openai_client())
+    except Exception:  # Another version of the SDK: the key is asked for, as before.
+        return False
 
 
 def _say_where_traces_go() -> None:
@@ -48,6 +61,7 @@ def find(module: ModuleType) -> tuple[Found, ...]:
     from agents import Agent
 
     found, seen = [], set()
+    own_key = _own_key()
     for name, agent in sorted(vars(module).items()):
         if name.startswith("_") or not isinstance(agent, Agent) or id(agent) in seen:
             continue
@@ -64,7 +78,8 @@ def find(module: ModuleType) -> tuple[Found, ...]:
             "state": "native",
             "streams": ["message", "update"],
             "interrupts": False,
-            "requiredEnv": ["OPENAI_API_KEY"] if default_openai else [],
+            "requiredEnv": ["OPENAI_API_KEY"] if default_openai and not own_key else [],
+            **({"optionalEnv": ["OPENAI_API_KEY"]} if default_openai and own_key else {}),
             "inputSchema": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "object"}}]},
         }))
     if found:

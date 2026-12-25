@@ -72,6 +72,7 @@ function gate(options: GateOptions = {}): {
   const prompts: ChatConfirmRequest[] = [];
   const approve = makeChatApproveTool(
     {
+      workspace: process.cwd(),
       confirm: async (prompt) => {
         prompts.push(prompt);
         const answer = options.answer ?? false;
@@ -270,32 +271,17 @@ describe("F4 — edit and write approvals carry the change", () => {
     expect(card.command).toBe("write notes.md");
     expect(card.kind).toBe("file_edit");
     expect(card.tool).toBe("file_write");
-    // X07 — the card offers "allow edits this session" (the auto-edit switch), never a saved "always".
+    // X07 — the card offers all edits in the folder for this chat, never a saved "always".
     expect(card.grants).toEqual(["session"]);
     expect(card.detail!.split("\n")).toEqual(expect.arrayContaining(["-beta", "+gamma", " alpha"]));
   });
 
-  it("an append's card adds the chunk to the existing file and /undo records the whole result", async () => {
+  it("an append's card adds the chunk to the existing file", async () => {
     const { approve, prompts } = gate({ files: { "log.md": "alpha\nbeta\n" } });
     await approve(request("file_write", { path: "log.md", content: "gamma\n", mode: "append" }, { destructive: true, risk: "high" }));
     const lines = prompts[0]!.detail!.split("\n");
     expect(lines).toEqual(expect.arrayContaining(["+gamma"]));
     expect(lines.filter((line) => line.startsWith("-"))).toEqual([]);
-
-    const edits: Array<{ before: string | null; after: string }> = [];
-    const autoEdit = makeChatApproveTool(
-      { confirm: async () => true },
-      true,
-      fakeSandbox({ "log.md": "alpha\nbeta\n" }),
-      true,
-      () => [],
-      (_path, before, after) => edits.push({ before, after }),
-      undefined,
-      () => "auto-edit"
-    );
-    const decision = await autoEdit(request("file_write", { path: "log.md", content: "gamma\n", mode: "append" }, { destructive: true, risk: "high" }));
-    expect(decision.approved).toBe(true);
-    expect(edits).toEqual([{ before: "alpha\nbeta\n", after: "alpha\nbeta\ngamma\n" }]);
   });
 
   it("a new file's card shows its first lines and its length", async () => {

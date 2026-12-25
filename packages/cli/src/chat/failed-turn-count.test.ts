@@ -11,6 +11,7 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { providerFailureWords } from "./auth-error-hint.js";
 import {
   countTranscriptTurns,
   failedTurnsFields,
@@ -18,7 +19,7 @@ import {
   resumedTranscriptMessages,
   resumedTurnCount,
 } from "./transcript-turns.js";
-import { failedTurnMessage } from "./turn-checkpoint.js";
+import { createFailedTurnRecord, failedTurnMessage } from "./turn-checkpoint.js";
 
 /** Answers a prompt, and fails the ones that start with `fail`. */
 class FlakyProvider implements ModelProvider {
@@ -141,6 +142,55 @@ describe("a resumed session with failed turns", () => {
     const [, painted] = resumedTranscriptMessages(history);
     expect(painted?.text.startsWith(`Turn failed: ${said}`)).toBe(true);
     expect(history[1]?.content).toContain(error);
+  });
+
+  it.each([
+    // OpenRouter speaks for the provider behind it; that one's own words are in `raw`.
+    [
+      '{"error":{"message":"Provider returned error","code":429,"metadata":{"raw":"some/model:free is temporarily rate-limited upstream. Please retry shortly.","provider_name":"X"}}}',
+      ": some/model:free is temporarily rate-limited upstream. Please retry shortly",
+    ],
+    [
+      '{"error":{"message":"Provider returned error","code":429,"metadata":{"raw":"{\\"error\\":{\\"message\\":\\"Too many tokens.\\"}}"}}}',
+      ": Too many tokens",
+    ],
+    ['{"error":{"message":"Provider returned error","code":429}}', ""],
+    ['{"error":{"message":"Provider returned error","metadata":{"raw":"<html>busy</html>"}}}', ""],
+    ['{"error":{"message":"Rate limit reached for gpt-6."}}', ": Rate limit reached for gpt-6"],
+  ])("calls a limit a limit, and says how long it still is: %s", async (body, words) => {
+    const said = async (error: Error) => {
+      const { error: text, retryAt } = await createFailedTurnRecord({ error });
+      return providerFailureWords({ error: text, retryAt });
+    };
+    const refused = new Error(`Model provider some/model failed: 429 ${body}`);
+    expect(await said(refused)).toBe(`the provider's limit was reached (429)${words}.`);
+    const named = Object.assign(refused, { [Symbol.for("omega.model-error.named-wait")]: 90_000 });
+    expect(await said(named)).toBe(
+      `the provider's limit was reached (429)${words}. Try again in 2 minutes.`,
+    );
+    const record = await createFailedTurnRecord({ error: named });
+    expect(providerFailureWords(record, Date.now() + 91_000)).not.toContain("Try again");
+  });
+
+  it.each([
+    '{"error":{"message":"The engine is currently overloaded, please try again later","type":"engine_overloaded_error"}}',
+    '{"error":{"code":"1113","message":"Insufficient balance or no resource package. Please recharge."}}',
+    '{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota"}}',
+  ])("leaves a 429 that is no limit in the provider's words: %s", (body) => {
+    const error = `Model provider some/model failed: 429 ${body}`;
+    const words = `${JSON.parse(body).error.message.replace(/\.$/u, "")} (429).`;
+    expect(providerFailureWords({ error })).toBe(words);
+    const retryAt = new Date(60_000).toISOString();
+    expect(providerFailureWords({ error, retryAt }, 0)).toBe(`${words} Try again in 1 minute.`);
+  });
+
+  it("takes the end of OpenRouter's own limit from its answer", () => {
+    const body = `{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429,"metadata":{"headers":{"X-RateLimit-Reset":"7200000"}}}}`;
+    const error = `Model provider some/model failed: 429 ${body}`;
+    const words =
+      "the provider's limit was reached (429): Rate limit exceeded: free-models-per-day.";
+    expect(providerFailureWords({ error }, 0)).toBe(`${words} Try again in 2 hours.`);
+    expect(providerFailureWords({ error }, 7_200_001)).toBe(words);
   });
 
   it("counts the same in the full-screen chat, and a turn that failed and then answered is not failed", () => {

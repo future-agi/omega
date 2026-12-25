@@ -43,6 +43,27 @@ describe("module specs route to the Python bridge", () => {
     expect(ran(root)).toBe(false);
   });
 
+  it.each([
+    ["the src folder, as the templates of langgraph new lay a project out", { "src/simple_agent/graph.py": "MARKER" }, {}, "./src/simple_agent/graph.py"],
+    ["a local dependency", { "libs/one/simple_agent/graph.py": "MARKER" }, { dependencies: ["./libs/one"] }, "./libs/one/simple_agent/graph.py"],
+    ["a local dependency's src folder", { "libs/one/src/simple_agent/graph.py": "MARKER" }, { dependencies: ["./libs/one"] }, "./libs/one/src/simple_agent/graph.py"],
+    ["the project before its src folder", { "simple_agent/graph.py": "MARKER", "src/simple_agent/graph.py": "MARKER" }, {}, "./simple_agent/graph.py"]
+  ])("finds a module in %s", (_name, files, extra, module) => {
+    const root = project({ agent: "simple_agent.graph:graph" }, files, extra);
+    expect(discoverStudioProject(root).langgraphSelection).toEqual({ config: "./langgraph.json", module, export: "graph", id: "agent" });
+    expect(ran(root)).toBe(false);
+  });
+
+  it("leaves a graph whose file is not there to the Python child, which names it, when another graph is there", () => {
+    for (const missing of ["./nofile.py:graph", "nomodule.graph:graph"]) {
+      const root = project({ good: "./other.py:app", bad: missing });
+      const source = discoverStudioProject(root);
+      expect(source.bridges).toHaveLength(1);
+      expect(source.langgraphSelection, "a collection has no single selection, also with one graph left").toBeUndefined();
+      expect(() => discoverStudioProject(project({ bad: missing }))).toThrow(/langgraph\.json graphs\.bad: .*(?:nofile|nomodule).* was not found inside the project\./);
+    }
+  });
+
   it("accepts the { path, description } object form with a module spec", () => {
     const root = project({ agent: { path: "pkg.agents.graph:make_graph", description: "d" } });
     expect(discoverStudioProject(root).langgraphSelection).toMatchObject({ module: "./pkg/agents/graph.py", export: "make_graph" });

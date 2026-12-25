@@ -168,7 +168,7 @@ export interface ChatSandboxPolicyOptions {
   readonly protectIgnoredPaths?: boolean;
   /** Explicit credential names to pass to chat shell commands. */
   readonly secretEnv?: readonly string[];
-  /** Stable per-lane variables inherited by every command in an isolated lane. */
+  /** A person is asked about every command here: the git commands of an ordinary day may change the repository once they said yes. */ readonly gitWork?: boolean; /** Stable per-lane variables inherited by every command in an isolated lane. */
   readonly laneEnvironment?: Readonly<Record<string, string>>;
 }
 
@@ -238,7 +238,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     // Asked instead of refused ONLY while shell confinement is active; LocalSandbox checks that itself.
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
     antiLeak: {
-      ...antiLeak, [PROTECTED_LOOK_MS]: CHAT_PROTECTED_LOOK_MS,
+      ...antiLeak, [PROTECTED_LOOK_MS]: CHAT_PROTECTED_LOOK_MS, ...(options.gitWork === true ? { [GIT_WORK]: holdsSecrets } : {}),
       ...(options.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
     },
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
@@ -549,10 +549,10 @@ function resolveEffectiveChatNetworkFields(
   };
 }
 
-import { ownField, regExpTest } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js"; import { holdsSecrets } from "./looking-commands.js";
 
 /** Read by core's `LocalSandbox` alone (`sandbox.ts`, the look at the protected paths before a command). */
-const PROTECTED_LOOK_MS: symbol = Symbol.for("omega.sandbox.protected-look-ms");
+const PROTECTED_LOOK_MS: symbol = Symbol.for("omega.sandbox.protected-look-ms"), GIT_WORK: symbol = Symbol.for("omega.sandbox.git-work");
 /** A command of the chat starts at once in any folder: in the home folder the protected paths can hold a million files. */
 const CHAT_PROTECTED_LOOK_MS = 200;
 /**

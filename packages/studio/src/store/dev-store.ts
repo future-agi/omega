@@ -191,7 +191,8 @@ export class StudioDevStore {
         ...(external.chatStarts === undefined ? {} : { chatStarts: external.chatStarts }),
         ...(external.interrupts === undefined ? {} : { interrupts: external.interrupts }), ...(external.deletion === undefined ? {} : { deletion: external.deletion }),
         ...(external.policies === undefined ? {} : { policies: external.policies }), ...(external.retention === undefined ? {} : { retention: external.retention }),
-        ...(external.evaluations === undefined ? {} : { evaluations: external.evaluations })
+        ...(external.evaluations === undefined ? {} : { evaluations: external.evaluations }), ...(external.feedback === undefined ? {} : { feedback: external.feedback }),
+        ...(external.annotationQueues === undefined ? {} : { annotationQueues: external.annotationQueues })
       };
     } else {
       this.runStore = new SqliteStudioRunStore(index, events, runtimeLeaseLiveness ? { leases: new SqliteStudioRuntimeLeases(db) } : {});

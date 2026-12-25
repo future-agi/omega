@@ -68,7 +68,7 @@ Source:
 - `packages/cli/src/gateway/gateway-turn-policy.ts:91-107`
 - `packages/cli/src/gateway/gateway-turn-policy.ts:126-148`
 - `packages/cli/src/gateway/gateway-command.ts:61-83`
-- `packages/cli/src/gateway/gateway-command.ts:115-141`
+- `packages/cli/src/gateway/gateway-command.ts:115-142`
 
 </details>
 
@@ -112,8 +112,8 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:9948-9988`
-- `packages/cli/src/agent-platform-tools.ts:259-259`
+- `packages/browser-tools-provider/src/index.ts:10055-10095`
+- `packages/cli/src/agent-platform-tools.ts:261-261`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -126,9 +126,9 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 
 Source:
 
-- `packages/browser-tools-provider/src/index.ts:446-462`
-- `packages/browser-tools-provider/src/index.ts:7732-7756`
-- `packages/browser-tools-provider/src/index.ts:8059-8075`
+- `packages/browser-tools-provider/src/index.ts:447-463`
+- `packages/browser-tools-provider/src/index.ts:7839-7863`
+- `packages/browser-tools-provider/src/index.ts:8166-8182`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>
@@ -147,8 +147,8 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:36-45`
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
-- `sdks/python/omega_bridge/bootstrap.py:121-123`
-- `sdks/python/omega_bridge/bootstrap.py:267-270`
+- `sdks/python/omega_bridge/bootstrap.py:122-124`
+- `sdks/python/omega_bridge/bootstrap.py:272-275`
 
 </details>
 
@@ -236,10 +236,10 @@ Studio keeps named annotation queues of stored runs for people to review. A revi
 
 Source:
 
-- `packages/studio/src/annotation-queues/store.ts:150-176`
-- `packages/studio/src/annotation-queues/routes.ts:113-163`
+- `packages/studio/src/annotation-queues/store.ts:230-256`
+- `packages/studio/src/annotation-queues/routes.ts:116-159`
 - `packages/studio-protocol/src/annotation-queue.ts:6-16`
-- `packages/studio/src/annotation-queues/routes.ts:149-150`
+- `packages/studio/src/annotation-queues/routes.ts:151-152`
 
 </details>
 
@@ -296,7 +296,7 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:329-368`
+- `packages/cli/src/agent-platform-tools.ts:331-370`
 - `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
 - `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
 - `packages/cli/src/chat/browser-upload-attachments.ts:173-199`

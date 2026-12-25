@@ -76,7 +76,7 @@ describe("a pattern in a folder with very many files", () => {
     async (files) => {
       large.files = files;
       for (const line of [
-        "ls data/*.json",
+        "wc -l data/*.json",
         "wc -l data/*",
         "for f in data/*.json; do echo $f; done",
       ]) {
@@ -84,38 +84,39 @@ describe("a pattern in a folder with very many files", () => {
         expect(found.protectedPath).toBeUndefined();
         expect(details(found).length).toBeGreaterThan(0);
       }
+      expect(details(await check("ls data/*.json"))).toEqual([]); // it opens none of them
     },
   );
 
   it("does not stand in the way of the rest of the line", async () => {
     large.files = 25_000;
     const paths = Array.from({ length: 1_000 }, (_, k) => `src/a${k}.ts`).join(" ");
-    expect((await check(`ls data/*.json; wc -l ${paths}`)).protectedPath).toBeUndefined();
-    expect((await check("ls data/*.json; cat keys/k")).protectedPath?.matched).toBe("keys/k");
-    expect((await check("ls data/*.json; cat ke*/k")).protectedPath?.matched).toBe("keys/k");
-    expect((await check("ls data/*.json; tool")).denied?.program).toBe("tool");
+    expect((await check(`wc -l data/*.json; wc -l ${paths}`)).protectedPath).toBeUndefined();
+    expect((await check("wc -l data/*.json; cat keys/k")).protectedPath?.matched).toBe("keys/k");
+    expect((await check("wc -l data/*.json; cat ke*/k")).protectedPath?.matched).toBe("keys/k");
+    expect((await check("wc -l data/*.json; tool")).denied?.program).toBe("tool");
   });
 
   it("leaves the patterns after it to be read", async () => {
     large.files = 25_000;
     symlinkSync("keys/k", path.join(root, "link-a"));
-    expect((await check("ls data/*; cat link-*")).protectedPath?.matched).toBe("keys/k");
+    expect((await check("wc -l data/*; cat link-*")).protectedPath?.matched).toBe("keys/k");
   });
 
   it("is asked about when its names are long and there are very many", async () => {
     large.files = 120_000;
     large.start = "name-".repeat(40);
-    const found = await check("ls data/*n*a*m*e*.txt; cat src/a.ts");
+    const found = await check("wc -l data/*n*a*m*e*.txt; cat src/a.ts");
     expect(found.protectedPath).toBeUndefined();
     expect(details(found)).toEqual([TOO_LARGE]);
-    expect((await check("ls data/*n*a*m*e*.txt; cat keys/k")).protectedPath?.matched).toBe(
+    expect((await check("wc -l data/*n*a*m*e*.txt; cat keys/k")).protectedPath?.matched).toBe(
       "keys/k",
     );
   });
 
   it("is listed a bounded number of times for one line", async () => {
     large.files = 120_000;
-    const line = Array.from({ length: 2_000 }, (_, k) => `ls data/x${k}*`).join("; ");
+    const line = Array.from({ length: 2_000 }, (_, k) => `wc -l data/x${k}*`).join("; ");
     const found = await check(line);
     expect(found.protectedPath).toBeUndefined();
     expect(details(found)).toContain(TOO_LARGE);

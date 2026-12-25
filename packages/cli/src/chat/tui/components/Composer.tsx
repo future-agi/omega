@@ -449,6 +449,8 @@ export interface ComposerProps extends WithTheme {
    * to true so a surface that does not know keeps the historical wording.
    */
   readonly modelTurnSteerable?: boolean;
+  /** The running rows above name the keys that matter now: the row of keys below stays away. */
+  readonly keysHidden?: boolean;
   /**
    * OMEGA-QA-011 — a slash command's question is open and the composer is answering it, so Enter
    * submits the answer and Esc cancels the command rather than driving a turn.
@@ -520,6 +522,8 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
+  /** A pasted text, big or small, landed at the start of the draft. */
+  readonly onPastedAtStart?: (text: string) => void;
   /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
   readonly pasteLedger?: () => readonly CollapsedPaste[];
   /** The draft now shows text from elsewhere (history, undo): these are the pastes behind its tokens. */
@@ -1087,6 +1091,7 @@ export const Composer = memo(function Composer({
   placeholder = "",
   busy = false,
   modelTurnSteerable = true,
+  keysHidden = false,
   answeringQuestion = false,
   history = NO_HISTORY,
   commands = [],
@@ -1106,6 +1111,7 @@ export const Composer = memo(function Composer({
   newlineBinding = DEFAULT_NEWLINE_BINDING,
   submitBinding = DEFAULT_SUBMIT_BINDING,
   onPasteCollapsed,
+  onPastedAtStart,
   pasteLedger,
   onPastesRestored,
   historyPastes,
@@ -1553,6 +1559,7 @@ export const Composer = memo(function Composer({
     emitChange(next);
     setCursor(curCursor + insert.length);
     if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
+    if (curCursor === 0 && clipText !== undefined) { onPastedAtStart?.(clipText); }
   };
 
   /** An Enter that came before the folder of the draft's `@path` was read, with the draft it was pressed on. */
@@ -2079,6 +2086,8 @@ export const Composer = memo(function Composer({
         submitBinding
       }
     );
+    const pasted = curCursor !== 0 || key.ctrl || key.meta ? undefined : forcePaste ? input : pasteChunkText(input);
+    if (pasted !== undefined) { onPastedAtStart?.(pasted); }
     // W1-13 — a collapsed paste's payload goes to App's ledger BEFORE any state lands, so the
     // token in the draft is never without its payload.
     if (result.collapsedPaste !== undefined) {
@@ -2493,12 +2502,12 @@ export const Composer = memo(function Composer({
                   // OMEGA-QA-003 — the ⌃S half of this line is no longer a constant promise: while a
                   // shell or slash command holds the HUD there is no model turn to steer, and the
                   // shared policy says so here in the same words the key handler acts on.
-                  ? busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false })
+                  ? keysHidden ? undefined : busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false })
                   // ⇧⏎ is NOT advertised: without a keyboard protocol most terminals send it as a plain
                   // CR, which SENDS the half-written draft. ⌃J is a distinct byte everywhere.
                   : inputCostPreview !== undefined
                 ? `${formatInputCostPreview(inputCostPreview)} · ⏎ send`
-                : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
+                : keysHidden ? undefined : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
         </Text>
       </Box>
     </Box>

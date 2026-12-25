@@ -13,7 +13,7 @@ import type { StudioCheckpoint, StudioClient, StudioHistoryPage, StudioRunListIt
 import type { DrawerProps } from "../app/registry.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
-import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
+import { onSharedLink, refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { relativeTime, runOrigin, runRole } from "../annotation-queues/run-words.js";
 import { originTitle, runFallbackTitle, useRunRowTitles } from "./run-title.js";
 import { useQueuedRuns } from "../annotation-queues/queued-runs.js";
@@ -32,7 +32,7 @@ import { useEntryNames, useRunAssistants } from "../presets/run-assistants.js";
 import { monitorGroupLabel } from "../monitor/monitor-model.js";
 import { formatDuration } from "../state/lifecycle.js";
 import type { BranchPlace } from "../fork/useBranchNames.js";
-import { ChatSessionRow, isStudioChatSessionRun, listRunsWithChatSessions, studioRuns } from "./chat-session-rows.js";
+import { ChatSessionRow, isStudioChatSessionRun, listRunsOnly, listRunsWithChatSessions, studioRuns } from "./chat-session-rows.js";
 import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, RunsLine, runsHeading, statusWords, type RunsFilter } from "./runs-frame.js";
 import "../presets/presets.css";
 import "./runs.css";
@@ -276,7 +276,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
     const id = ++reads.current;
     const server = project === NO_PROJECT || project === DELETED_PROJECT ? "" : project;
     setLoading(true); setProblem(undefined);
-    connection.call((api) => listRunsWithChatSessions(api, { ...(filter === "" ? {} : { status: filter }), ...(server === "" ? {} : { project: server }), limit: PAGE_SIZE, offset })).then(
+    connection.call((api) => (onSharedLink(connection.info) ? listRunsOnly : listRunsWithChatSessions)(api, { ...(filter === "" ? {} : { status: filter }), ...(server === "" ? {} : { project: server }), limit: PAGE_SIZE, offset })).then(
       (page: StudioRunListPage) => {
         if (!active.current || id !== reads.current) return;
         const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];

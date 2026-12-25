@@ -9,6 +9,7 @@ import { OmegaConnectStore } from "../../connect/store.js";
 import { createProfile, setActiveProfile } from "../profiles.js";
 import { readChatModelMemory, rememberEnvKey } from "../unnamed-model.js";
 import { ChatApp } from "./App.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 
 const folders: string[] = [];
@@ -110,7 +111,8 @@ async function chat(
       () => expect(packed(inst.lastFrame() ?? "")).toContain(packed(question)),
       waits,
     );
-    inst.stdin.write("y");
+    await promptTakesEnter();
+    inst.stdin.write("1");
   };
   return { inst, seen, yes, keyIn, project, env, ...homes };
 }

@@ -19,7 +19,7 @@ import type { JsonObject, ToolResult } from "@omega/core";
 import { ownField } from "../../own-fields.js";
 import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
-import { redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { withoutShownSecrets } from "../shown-secrets.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
@@ -237,7 +237,7 @@ function terminalSafeJsonString(value: string): string {
     const body = text.slice(1, -1);
     const literal = body.replace(/\\(["\\/])/gu, "$1");
     if (isCredentialKeyName(literal)) return literal;
-    return redactVisibleCredentialAndPathText(body)
+    return withoutShownSecrets(body)
       .replace(/\\(?:["\\/bfnrt]|u[\da-fA-F]{4})/gu, (escape) => JSON.parse(`"${escape}"`) as string);
   }
 }
@@ -249,7 +249,7 @@ function jsonStringText(value: string): string {
 
 /** What the receipt's final safeTuiText pass does to one JSON string value, applied before a cut instead. */
 function redactedJsonString(value: string): string {
-  return redactVisibleCredentialAndPathText(terminalSafeJsonString(value));
+  return withoutShownSecrets(terminalSafeJsonString(value));
 }
 
 const JSON_REDACTED_VALUE = JSON.stringify("[redacted]");

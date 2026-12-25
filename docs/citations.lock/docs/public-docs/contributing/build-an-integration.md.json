@@ -27,7 +27,7 @@
       "packages/memory/vitest.config.ts:5": [{ "text": "include: [\"src/**/*.test.ts\"],", "sha": "d7b56327be24" }],
       "packages/model-provider-adapter/src/cli.ts:78": [{ "text": "const exitCode = result.ready || hasFlag(commandArgs, \"--allow-failed\") ? 0 : 1;", "sha": "ff4039e9018f" }],
       "scripts/check-product-boundary.mjs:252-278": [{ "text": "for (const [packagePath, workspacePackage] of discovered) {", "sha": "c7ca760a02c5" }],
-      "scripts/check-product-boundary.mjs:371-410": [{ "text": "function isForbiddenPrivatePackageSpecifier(specifier, privatePackageNames) {", "sha": "9c59af530c86" }],
+      "scripts/check-product-boundary.mjs:371-410": [{ "text": "function isForbiddenPrivatePackageSpecifier(specifier, privatePackageNames) {", "sha": "5d576a735c47" }],
       "scripts/docs/gates/_page.mjs:65-84": [{ "text": "export const META_KEYS = {", "sha": "90c12c3694ee" }],
       "scripts/docs/gates/page-meta.mjs:133-142": [{ "text": "function checkEvidence(page, type, report) {", "sha": "2e231922f62b" }],
       "scripts/docs/gates/page-meta.mjs:42-65": [{ "text": "export const REQUIRED_SECTIONS = {", "sha": "5f6829001861" }],

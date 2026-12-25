@@ -23,6 +23,7 @@ import { makeChatApproveTool, renderConfirmGate } from "./approval-gate.js";
 import { saveApprovalRule, type ApprovalRule } from "./approval-rules.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { askingAsLane } from "./lane-approval-origin.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
 import { createTrackedInkRenderer } from "./tui/ink-test-renderer.test-helper.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
@@ -221,7 +222,7 @@ describe("the gate", () => {
       io: { confirm: async (request: ChatConfirmRequest) => cards.push(request) > 0 },
       isTty: true,
       confirm: (confirm: NonNullable<ChatCommandIo["confirm"]>) => confirm,
-      commandPrefixes: new Set<string>(),
+      answers: new SessionToolApprovals(),
       orchestration: { approved: false },
       grants: new WeakSet<object>(),
     };

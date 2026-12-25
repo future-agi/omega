@@ -24,7 +24,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-it("keeps a running lane on per-edit review after the foreground edit card enables auto-edit", async () => {
+it("keeps a running lane on per-edit review after the foreground edit card allows edits for the chat", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "omega-lane-permission-mode-"));
   const fixture = "lane-review.txt";
   const original = "fixture before\n";
@@ -134,7 +134,7 @@ it("keeps a running lane on per-edit review after the foreground edit card enabl
     expect(foregroundCard.allowedDecisions).toContain("session");
     controller.resolveApproval(foregroundCard.id, "session");
     await expect(foregroundDecision).resolves.toBe(true);
-    expect(controller.permissionMode?.()).toBe("auto-edit");
+    expect(controller.permissionMode?.()).toBe("default"); // the answer is the chat's, the mode stays
 
     releaseProvider.resolve();
     const first = await Promise.race([
@@ -143,7 +143,7 @@ it("keeps a running lane on per-edit review after the foreground edit card enabl
     ]);
     expect(
       first.kind,
-      "the running lane must ask for edit review rather than inheriting foreground auto-edit",
+      "the running lane must ask for edit review rather than taking the chat's answer",
     ).toBe("review");
     if (first.kind !== "review") return;
     expect(first.card.command).toContain(fixture);

@@ -25,7 +25,8 @@ import { cellsAtMost } from "ink";
 import wrapAnsi from "wrap-ansi";
 import { SHORT_TEXT, linkCheck, replaceEach } from "../../forward-match.js";
 import { receiptCellWidth } from "./receipt-layout.js";
-import { BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence } from "./markdown-format.js";
+import { BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence, withoutCodeMarks } from "./markdown-format.js";
+import { INLINE_MARKS_AND_LINKS } from "./inline-marks.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
 
 /** Terminal rows the live block may never go below: header + a body row + its note. */
@@ -175,7 +176,7 @@ export function tailWrappedRows(text: string, width: number, maxRows: number, su
 
 // ── Markdown row estimate: mirrors components/Markdown.tsx block for block ────────────────────────
 
-const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+const INLINE_RE = INLINE_MARKS_AND_LINKS;
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
 
@@ -187,7 +188,7 @@ function inlineCheck(text: string): (start: number) => boolean {
 
 function plainOf(whole: string, label?: string, url?: string, code?: string, bold?: string, italic?: string): string {
   if (label !== undefined && url !== undefined) return url !== label ? `${label} (${url})` : label;
-  return code ?? bold ?? italic ?? whole;
+  return code ?? withoutCodeMarks(bold ?? italic ?? whole);
 }
 
 /** The text `renderInline` paints: emphasis/code markers dropped, a link shown as `label (url)`. */
@@ -306,7 +307,7 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
     }
     const table = parseTableAt(lines, i);
     if (table !== null) {
-      const rows = (): number => renderTableLines(table, cols).lines.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => s.text).join(""), width), 0);
+      const rows = (): number => renderTableLines(table, cols).lines.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => (s.kind === "border" ? s.text : inlineMathPlain(s.text))).join(""), width), 0);
       blocks.push({ start, end: table.next, rows });
       i = table.next;
       continue;
@@ -318,7 +319,7 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
       if (heading !== null) return lineRowCount(heading[2] ?? "", width, inlineMathPlain);
       if (quote !== null) return lineRowCount(quote[1] ?? "", width, inlineMathPlain, "│ ");
       if (isThematicBreak(line)) return 1;
-      if (item !== null) return lineRowCount(item.text, width - item.indent - receiptCellWidth(item.marker), inlinePlain);
+      if (item !== null) return lineRowCount(item.text, width - item.indent - receiptCellWidth(item.marker), inlineMathPlain);
       return lineRowCount(line, width, inlineMathPlain);
     };
     blocks.push({ start, end: i + 1, rows });
@@ -422,9 +423,9 @@ export interface LiveBlockPlanInput {
   readonly settledCount: number;
   /** Estimated rows of each live tool-lane entry, in order. */
   readonly toolRows: readonly number[];
-  /** Thinking shape: absent, the one-line compact status, or the verbose stream. */
-  readonly thinking: "none" | "compact" | "verbose";
-  /** Verbose thinking: wrapped rows of its text (with the cursor). */
+  /** The model's thinking is on the screen. */
+  readonly thinking: boolean;
+  /** Wrapped rows of its text (with the cursor). */
   readonly thinkingTextRows: number;
   /** The answer has started — the body then gets the larger share. */
   readonly hasAnswer: boolean;
@@ -441,7 +442,7 @@ export interface LiveBlockPlan {
   readonly laneNote: boolean;
   /** Whether the thinking section is painted (false only when the budget has no rows for it). */
   readonly thinkingShown: boolean;
-  /** Verbose thinking text rows to show (its tail). */
+  /** Rows of the thinking to show (its tail). */
   readonly thinkingTextRows: number;
   /** Rows for the body, its note included. */
   readonly bodyRows: number;
@@ -449,7 +450,7 @@ export interface LiveBlockPlan {
 
 /**
  * Share the block's budget: 2 rows of header (margin + `▌ omega`), the tool lane (at most half, newest
- * last, older entries folded into a note row), the thinking section (verbose text at most a third once
+ * last, older entries folded into a note row), the thinking section (its text at most a third once
  * the answer is streaming), then the body gets the rest. The body always keeps one row (the answer's
  * newest row or its note); the lane and thinking only take rows beyond it, so a tiny budget drops them
  * (note rows included) instead of painting past it. The floor is the header, that body row and the
@@ -485,8 +486,7 @@ export function planLiveBlock(input: LiveBlockPlanInput): LiveBlockPlan {
   room -= laneRows;
   let thinkingTextRows = 0;
   let thinkingRows = 0;
-  if (input.thinking === "compact" && room >= 2) thinkingRows = 2;
-  if (input.thinking === "verbose") {
+  if (input.thinking) {
     const cap = input.hasAnswer ? Math.max(1, Math.floor((avail - 2) / 3)) : Math.max(1, avail - 3);
     thinkingTextRows = Math.min(Math.max(1, input.thinkingTextRows), cap, room - 2);
     if (thinkingTextRows >= 1) thinkingRows = 2 + thinkingTextRows;

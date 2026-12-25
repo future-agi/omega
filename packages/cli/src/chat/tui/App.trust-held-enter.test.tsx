@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildTrustCeremony } from "../directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { ChatApp } from "./App.js";
-import { TRUST_TYPING_PAUSED } from "./components/TrustPrompt.js";
+import { TRUST_TEXT_KEPT } from "./components/TrustPrompt.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import {
   createGitTestWorkspace,
@@ -83,13 +83,12 @@ async function openCard(waiting: readonly string[]) {
     async answerHoldingEnter(typed: string, answer: "trust" | "no"): Promise<void> {
       if (typed !== "") {
         stdin.write(typed);
-        await vi.waitFor(() => expect(screen()).toContain(TRUST_TYPING_PAUSED));
-        stdin.write(UP); // after typing, the first arrow only wakes the card
-        await sleep(50);
+        await vi.waitFor(() => expect(screen()).toContain(TRUST_TEXT_KEPT));
       }
+      await promptTakesEnter();
       if (answer === "trust") {
         stdin.write(UP);
-        await promptTakesEnter();
+        await sleep(50);
       }
       stdin.write(ENTER);
       holding = setInterval(() => stdin.write(ENTER), REPEAT_MS);

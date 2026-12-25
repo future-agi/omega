@@ -7,6 +7,8 @@
 
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { SHORT_TEXT, placeFinder, replaceEach } from "../../forward-match.js";
+import { INLINE_MARKS } from "./inline-marks.js";
+import { withPlainFormulas } from "./math-format.js";
 
 export type TableAlign = "left" | "center" | "right";
 
@@ -69,9 +71,14 @@ export function parseTableAt(lines: readonly string[], start: number): ParsedTab
   return { headers, align, rows, next: i };
 }
 
+/** The text of bold or italic words with code in them, as in **`/cost`**: the backticks are markers there, too. */
+export function withoutCodeMarks(text: string): string {
+  return text.replace(/`([^`]+)`/g, "$1");
+}
+
 /** Strip inline markdown markers (`code`, **bold**, *italic*) so table column widths match rendered cells. */
 export function visibleInlineText(s: string): string {
-  return s.replace(/`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g, (_m, code, bold, italic) => code ?? bold ?? italic ?? "");
+  return s.replace(INLINE_MARKS, (_m, code, bold, italic) => code ?? withoutCodeMarks(bold ?? italic ?? ""));
 }
 
 const ANSI_STRIP_RE = /(?:\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][\s\S]*?(?:\u0007|\u001b\\)|\u009b[0-?]*[ -/]*[@-~])/g;
@@ -640,7 +647,7 @@ function elideMiddle(text: string, width: number): string {
 }
 
 /**
- * The table with each picture as its one line of text, no wider than an equal share of the table, so the layout
+ * The table with its formulas in plain signs and each picture as its one line of text, no wider than an equal share of the table, so the layout
  * below never has to wrap it. A cell's text is still read as inline markdown, so markers that would restyle the
  * picture's text are left out.
  */
@@ -650,7 +657,7 @@ function tableWithPictureText(table: ParsedTable, width: number): ParsedTable {
   const literal = (text: string): string =>
     visibleInlineText(text) === text && !/\$.*\$|\]\(/u.test(text) ? text : text.replace(/[*`$]/gu, "").replaceAll("](", "] (");
   const cell = (text: string): string => splitPictures(text, share)
-    ?.map((segment) => segment.kind === "picture" ? literal(segment.text) : segment.text).join(" ") ?? text;
+    ?.map((segment) => segment.kind === "picture" ? literal(segment.text) : withPlainFormulas(segment.text)).join(" ") ?? withPlainFormulas(text);
   return { ...table, headers: table.headers.map(cell), rows: table.rows.map((row) => row.map(cell)) };
 }
 
@@ -824,6 +831,73 @@ export function wrapCellText(text: string, width: number): string[] {
   return out.length > 0 ? out : [""];
 }
 
+/** The text of a cell as {@link visibleInlineText} gives it, and for each of its characters the marker that styles it. */
+function cellMarkers(source: string): { readonly text: string; readonly markers: readonly string[] } {
+  let text = "";
+  const markers: string[] = [];
+  const add = (part: string, marker: string): void => {
+    text += part;
+    for (let i = 0; i < part.length; i += 1) markers.push(marker);
+  };
+  let last = 0;
+  for (const match of source.matchAll(INLINE_MARKS)) {
+    add(source.slice(last, match.index), "");
+    if (match[1] !== undefined) add(match[1], "`");
+    else {
+      const marker = match[2] !== undefined ? "**" : "*";
+      (match[2] ?? match[3] ?? "").split(/`([^`]+)`/u).forEach((part, k) => add(part, k % 2 === 0 ? marker : marker === "**" ? "**`" : "`"));
+    }
+    last = match.index + match[0].length;
+  }
+  add(source.slice(last), "");
+  return { text, markers };
+}
+
+/** `text` with its markers: `markerAt` names the one of each of its characters. A space at the end of a style is left plain, as a marker has to touch a word. */
+function withMarkers(text: string, markerAt: (unit: string, index: number) => string): string {
+  const units = text.split("");
+  const markers = units.map(markerAt);
+  const closed = (marker: string): string => (marker.length > 1 && marker.endsWith("`") ? `\`${marker.slice(0, -1)}` : marker);
+  let out = "";
+  let open = "";
+  units.forEach((unit, index) => {
+    const own = markers[index] ?? "";
+    const marker = unit === " " && (markers[index - 1] !== own || markers[index + 1] !== own) ? "" : own;
+    if (marker !== open) out += closed(open) + marker;
+    open = marker;
+    out += unit;
+  });
+  return out + closed(open);
+}
+
+/**
+ * The lines of a cell, each with its own markers. The text is broken as it reads on screen; bold, italic or code that
+ * goes on in the next line is closed at the end of a line and opened again in the next. Half a pair is no marker.
+ */
+function wrapStyledCell(source: string, width: number): string[] {
+  const { text, markers } = cellMarkers(source);
+  let at = 0;
+  const skipSpace = (): void => {
+    while (at < text.length && /\s/u.test(text[at]!)) at += 1;
+  };
+  return wrapCellText(text, width).map((line) => {
+    skipSpace();
+    return withMarkers(line, (unit) => {
+      const marker = markers[at] ?? "";
+      if (unit === " ") skipSpace();
+      else at += 1;
+      return marker;
+    });
+  });
+}
+
+/** A table's key clipped to `width` cells; what is left of it keeps its style. */
+function clipStyledLabel(source: string, width: number): string {
+  const { text, markers } = cellMarkers(source);
+  const clipped = clipLabel(text, width);
+  return clipped === text ? source : withMarkers(clipped, (_unit, index) => markers[index] ?? "");
+}
+
 /** Clip a label to `width` terminal columns with an ellipsis (transpose KEY column only — data cells never truncate). */
 function clipLabel(s: string, width: number): string {
   if (terminalDisplayWidth(s) <= width) return s;
@@ -867,7 +941,7 @@ function pickTableStrategy(table: ParsedTable, maxWidth: number): { strategy: Ta
 /** Lay out the header/rule/rows grid (natural, shrink and wrap share this; wrap wraps cell text). */
 function gridTableLines(table: ParsedTable, widths: readonly number[], sep: string, junction: string, wrap: boolean): TableLine[] {
   const emitRow = (cells: readonly string[], kind: TableSegmentKind): TableLine[] => {
-    const cellLines = widths.map((w, c) => (wrap ? wrapCellText(cells[c] ?? "", w) : [cells[c] ?? ""]));
+    const cellLines = widths.map((w, c) => (wrap ? wrapStyledCell(cells[c] ?? "", w) : [cells[c] ?? ""]));
     const height = cellLines.reduce((m, ls) => Math.max(m, ls.length), 1);
     const out: TableLine[] = [];
     for (let k = 0; k < height; k += 1) {
@@ -898,11 +972,11 @@ function transposeTableLines(table: ParsedTable, maxWidth: number): TableLine[] 
   records.forEach((row, ri) => {
     if (ri > 0) lines.push({ segments: [{ text: "─".repeat(ruleWidth), kind: "border" }] });
     table.headers.forEach((header, c) => {
-      const valueLines = wrapCellText(row[c] ?? "", valueWidth);
+      const valueLines = wrapStyledCell(row[c] ?? "", valueWidth);
       valueLines.forEach((value, k) => {
         lines.push({
           segments: [
-            { text: k === 0 ? padCell(clipLabel(header, keyWidth), keyWidth, "left") : " ".repeat(keyWidth), kind: "header" },
+            { text: k === 0 ? padCell(clipStyledLabel(header, keyWidth), keyWidth, "left") : " ".repeat(keyWidth), kind: "header" },
             { text: WIDE_SEP, kind: "border" },
             { text: value, kind: "cell" }
           ]

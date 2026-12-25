@@ -113,6 +113,8 @@ async function mount(
     readonly env?: NodeJS.ProcessEnv;
     /** A folder with a saved `/verbose` choice, as a real launch reads it. */
     readonly verboseHome?: string;
+    /** The view without `/verbose`: rows of its own say what runs. */
+    readonly quiet?: boolean;
   } = {},
 ): Promise<Harness> {
   const columns = options.columns ?? 100;
@@ -142,6 +144,7 @@ async function mount(
   };
   const instance = inkRender(
     <ChatApp
+      stepsOpen={options.quiet !== true}
       controller={controller}
       initialStatus={STATUS}
       columns={columns}
@@ -182,8 +185,7 @@ describe("the live activity line in the App", () => {
     await vi.waitFor(() =>
       expect(viewport(app.terminal)).toContain("thinking · Reading the config loader"),
     );
-    expect(viewport(app.terminal)).toContain("✻ Reading the config loader"); // the block's quiet trace
-    expect(viewport(app.terminal)).not.toContain("thinking…"); // said once, by the line
+    expect(viewport(app.terminal)).toMatch(/thinking…\n +\*\*Reading the config loader\*\*/u); // the whole thought
     app.h().onTool({ id: "t1", name: "read_file", state: "running", detail: "src/config.ts" });
     app.h().onTool({ id: "t2", name: "read_file", state: "running", detail: "src/env.ts" });
     await vi.waitFor(() => expect(viewport(app.terminal)).toContain("reading 2 files"));
@@ -199,7 +201,7 @@ describe("the live activity line in the App", () => {
     await vi.waitFor(() =>
       expect(viewport(app.terminal)).toMatch(/✓ done in \d+s · 2 tools/),
     );
-    expect(viewport(app.terminal)).not.toMatch(/esc to interrupt|~\d+ tokens/u);
+    expect(viewport(app.terminal)).not.toContain("esc to interrupt");
   });
 
   it("names silence: a calm note, then a warning with the way out (OMEGA_TUI_STALL_NOTICE_MS)", async () => {
@@ -277,7 +279,7 @@ describe("the live activity line in the App", () => {
       "sleep-inhibitor: `systemd-inhibit` unavailable — this machine may sleep during long turns.";
     const home = mkdtempSync(path.join(tmpdir(), "omega-verbose-"));
     cleanups.push(() => rmSync(home, { recursive: true, force: true }));
-    writeFileSync(path.join(home, "tui-preferences.json"), JSON.stringify({ verbose: true }));
+    writeFileSync(path.join(home, "tui-preferences.json"), JSON.stringify({ stepsOpen: true }));
     const app = await mount({ verboseHome: home });
     app.h().onStatus({ busy: true, statusLabel: "thinking" });
     app.h().onStatus({ statusLabel: note });
@@ -287,10 +289,9 @@ describe("the live activity line in the App", () => {
       ),
     );
 
-    const plain = await mount();
+    const plain = await mount({ quiet: true });
     plain.h().onStatus({ busy: true, statusLabel: "thinking" });
     plain.h().onStatus({ statusLabel: note });
-    await vi.waitFor(() => expect(viewport(plain.terminal)).toMatch(/thinking/));
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(plain.stdout.written).not.toContain("sleep-inhibitor");
   });

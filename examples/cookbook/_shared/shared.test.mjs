@@ -8,10 +8,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { dirname, join, relative } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 import * as testing from "@omega/core/testing";
 import { runAgent } from "@omega/core";
 import { classifyCookbookImports } from "../../../scripts/check-repository-hygiene.mjs";
+import { namedModules } from "../../../scripts/lib/module-specifiers.mjs";
 import * as fixtures from "./fixtures.mjs";
 import * as model from "./model.mjs";
 import { envShowingWarnings, printedWarnings, unexplainedWarnings } from "./warnings.mjs";
@@ -214,10 +214,9 @@ test("cookbook recipes import published @future-agi/omega-* packages instead of 
     const text = readFileSync(file, "utf8");
     for (const item of classifyCookbookImports(rel, text)) violations.push(`${item.path}: ${item.reason}`);
     if (/\.(?:[cm]?[jt]s|[cm]?tsx)$/i.test(rel)) {
-      const pre = ts.preProcessFile(text, true, true);
-      for (const imp of pre.importedFiles) {
-        if (/(?:^|[\\/])packages(?:[\\/]|$)/.test(imp.fileName)) {
-          violations.push(`${rel}: TS import "${imp.fileName}" references a relative packages/ path`);
+      for (const { specifier } of namedModules(text, rel)) {
+        if (/(?:^|[\\/])packages(?:[\\/]|$)/.test(specifier)) {
+          violations.push(`${rel}: TS import "${specifier}" references a relative packages/ path`);
         }
       }
     }

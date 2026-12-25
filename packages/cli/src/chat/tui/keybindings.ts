@@ -51,6 +51,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃C", action: "interrupt the turn · clear the draft · exit when idle (press twice)" },
       { keys: "⌃P", action: "command palette", rebind: "palette" },
       // App's global handler opens it before any keymap lookup (and /keymap reserves the chord).
+      { keys: "⌃O", action: "all steps, also while Omega works (all agents while a team works)" },
       { keys: "⌃T", action: "transcript pager — full tool output · /copy · /raw" },
       { keys: "⌃X", action: "switch session (resume picker)", rebind: "sessions" },
       // CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.

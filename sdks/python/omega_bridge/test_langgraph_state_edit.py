@@ -26,7 +26,7 @@ import sys
 import _pg_reads as P
 from unittest.mock import patch
 
-SELECTION_SHA256 = "b3887e43bd6873d04f4665d22331948b4aba21923b443639e8695bc80f940d58"
+SELECTION_SHA256 = "efb8f99bb162be5926405800934874cb4516f26d53148760e8c5c422e0db51ba"
 IDENTITY_TRANSPORT_SHA256 = "2ba0552923ae501e25b7ba781c87739dc60b6e81725c7cc9d46035ba05c5291a"
 S = IDENTITY_TRANSPORT = None
 GRAPHS = {"chosen": "./selected.py:agent"}
@@ -239,9 +239,12 @@ def envelope(**fields):
     return {"__omega_command__": fields}
 
 
-def request(runtime, *, resume=None, identity=False, thread="stable"):
+GO_ON = {}  # After an edit that leaves no next step an input is the thread's next one; an empty one ends the edit.
+
+
+def request(runtime, *, resume=None, identity=False, thread="stable", given=None):
     body = {"runId": "state-edit-" + secrets.token_hex(12), "entryId": "chosen",
-            "threadId": thread, "input": S.INPUT, "previous": None, "history": [],
+            "threadId": thread, "input": S.INPUT if given is None else given, "previous": None, "history": [],
             "resume": resume, "traceparent": "", "contentLane": True}
     if identity:
         body["checkpointIdentity"] = True
@@ -597,7 +600,7 @@ def cases():
                     self.assertEqual(after[1:], before)
                     self.assertEqual(counts(root, MULTI_COUNTS), oracle[0]["counts"])
                     if mode == "same-child":
-                        self.multi_plain(runtime, root, oracle[1])
+                        self.multi_plain(runtime, root, oracle[1], left=oracle[0]["next"])
                 if mode in ("same-child", "edit-only"):
                     return
                 thread = "stable"
@@ -611,10 +614,10 @@ def cases():
                     thread = "copy"
                 with S.child(root) as restarted:
                     self.ready(restarted, ["chosen"])
-                    self.multi_plain(restarted, root, oracle[1], thread=thread)
+                    self.multi_plain(restarted, root, oracle[1], thread=thread, left=oracle[0]["next"])
 
-        def multi_plain(self, runtime, root, expected, thread="stable"):
-            status, frames = request(runtime, thread=thread)
+        def multi_plain(self, runtime, root, expected, thread="stable", left=()):
+            status, frames = request(runtime, thread=thread, given=None if left else GO_ON)
             self.assertEqual(status, 200)
             terminal = self.terminal(frames, expected["terminal"]["kind"])
             if expected["terminal"]["kind"] == "final":
@@ -729,7 +732,7 @@ agent = builder.compile()
                     self.assertEqual(counts(root, MULTI_COUNTS), before_counts)
                     self.assertIsNotNone(before[1]["state-edit.json"])
                 # The kept marker still gives the one plain continuation.
-                self.multi_plain(runtime, root, oracle[1])
+                self.multi_plain(runtime, root, oracle[1], left=oracle[0]["next"])
 
         def test_multi_edit_at_declared_subgraph_pauses_matches_native(self):
             # A declared subgraph holding two pauses of its own: every origin is proven, the edit is native update_state.
@@ -975,8 +978,8 @@ agent = builder.compile()
                 observed_inputs.append(value)
                 yield (), "values", {"streamed": True}
 
-            async def run(agent, directory):
-                events = S.ADAPTER.run(agent, S.INPUT, {"dataDir": str(directory), "entryId": "chosen",
+            async def run(agent, directory, given):
+                events = S.ADAPTER.run(agent, given, {"dataDir": str(directory), "entryId": "chosen",
                     "threadId": "stable", "runId": "markerless-recovery", "contentLane": True, "resume": None})
                 try:
                     return [frame async for frame in events]
@@ -987,14 +990,16 @@ agent = builder.compile()
                 agent = importlib.import_module("selected").agent
                 with patch.object(saver, "aget_tuple", get_tuple), patch.object(S.ADAPTER, "_checkpointer", checkpointer), \
                         patch.object(type(agent), "astream", stream):
-                    for label, intent_base, expected in (("matching", "base", None),
-                                                         ("different base", "earlier-base", S.INPUT),
-                                                         ("no intent", None, S.INPUT)):
+                    # The thread has ended: an input is its next one, and only an empty one goes on with the edit.
+                    for label, intent_base, given, expected in (("matching", "base", GO_ON, None),
+                                                                ("matching, with an input", "base", S.INPUT, S.INPUT),
+                                                                ("different base", "earlier-base", S.INPUT, S.INPUT),
+                                                                ("no intent", None, S.INPUT, S.INPUT)):
                         directory = root / label
                         directory.mkdir()
                         if intent_base is not None:
                             (directory / "state-edit-intent.json").write_text(json.dumps(["stable", intent_base, "a" * 32]))
-                        frames = asyncio.run(run(agent, directory))
+                        frames = asyncio.run(run(agent, directory, given))
                         self.assertEqual(frames, [{"kind": "final", "output": {"streamed": True}}])
                         self.assertEqual(observed_inputs, [expected], label)
                         observed_inputs.clear()
@@ -1041,7 +1046,7 @@ agent = builder.compile()
                     self.assertRegex(intent[2], r"^[0-9a-f]{32}$")
                     with S.child(root) as restarted:
                         self.ready(restarted, ["chosen"])
-                        self.turn(restarted, root, oracle[2])
+                        self.turn(restarted, root, oracle[2], given=GO_ON if inferred else None)
                         self.assertEqual(oracle[2]["values"]["total"], 120 if inferred else 230)
                     if inferred:
                         # Copy must preserve consumption when None created no new root.
@@ -1181,7 +1186,7 @@ agent = builder.compile()
                 parent = asyncio.run(history(root))[0]["checkpoint_id"]
                 self.edit(runtime, root, {"update": UPDATE}, oracle[1], identity=False, parent=parent)
                 self.assertEqual(oracle[1]["next"], [])
-                self.turn(runtime, root, oracle[2])
+                self.turn(runtime, root, oracle[2], given=GO_ON)
                 self.turn(runtime, root, oracle[3])
 
         def test_fork_middle_checkpoint_preserves_parent_and_continues_after_restart(self):

@@ -238,7 +238,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
         return answer(onDecline);
       case "submit": {
         const validation = validateElicitationValues(fields, readValues() as ElicitationRawValues);
-        if (validation.ok && !editedRef.current && !consentShortcutsArmed({ shownMs: clock.shownMs(), strayText: false, arrivalBarrier: false, keyHeld: clock.keyHeld() })) {
+        if (validation.ok && !editedRef.current && !consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() })) {
           setUnread(true);
           return "drop";
         }

@@ -13,7 +13,7 @@ The build installs production dependencies from the lockfile. The Node bridge, t
 
 <details><summary>Source</summary>
 
-- Graph selection and TypeScript: `packages/studio/src/project/foreign-sources.ts:351-401`; `packages/bridge-runtime-node/src/typescript-resolution.mjs`.
+- Graph selection and TypeScript: `packages/studio/src/project/foreign-sources.ts:364-414`; `packages/bridge-runtime-node/src/typescript-resolution.mjs`.
 - Dependency install and output: `packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41`; `packages/cli/src/deploy-command.ts:2192-2219`; `packages/cli/src/deploy-command.ts:2616-2622`.
 - Health failure: `packages/agent-server/src/deploy/local-docker.ts:2145-2152`.
 
@@ -97,11 +97,11 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 
 <details><summary>Source</summary>
 
-- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:280-298`; `packages/cli/scripts/bundle.mjs:765-793`.
-- Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:264-277`; `packages/studio/src/project/foreign-sources.ts:351-387`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
+- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:287-305`; `packages/cli/scripts/bundle.mjs:779-807`.
+- Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:277-290`; `packages/studio/src/project/foreign-sources.ts:364-400`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
-- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:582-594`; `packages/studio-adapter-bridge/src/process.ts:1004-1021`.
-- Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:15-24`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:157-169`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:185-195`.
+- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:595-607`; `packages/studio-adapter-bridge/src/process.ts:1004-1021`.
+- Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:18-27`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:160-172`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:188-198`.
 - Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1218-1221`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1233-1269`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:922-932`.
 
 </details>
@@ -124,7 +124,7 @@ The [reference source](../../../../packages/bridge-runtime-node/fixtures/langgra
 
 <details><summary>Source</summary>
 
-- Discovery mode and replay: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-66`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:171-180`. Test: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164`.
+- Discovery mode and replay: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:57-69`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:174-183`. Test: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164`.
 
 </details>
 
@@ -165,7 +165,7 @@ If the config refusal leaves no runnable graph, `/health` returns HTTP 503 with 
 
 <details><summary>Source</summary>
 
-- Config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:351-401`.
+- Config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:364-414`.
 - Docker preflight: `packages/agent-server/src/deploy/project-check.ts:109-119`; `packages/agent-server/src/deploy/project-check.ts:146`.
 - Token options and required startup authentication: `packages/cli/src/serve-command.ts:79-80`; `packages/cli/src/serve-command.ts:212-220`; `packages/agent-server/src/serve/token.ts:75-99`.
 - Serve refusal assertion and unauthenticated health: `packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62`; `packages/agent-server/src/serve/front-server.ts:493-498`; `packages/agent-server/src/serve/health.ts:79-104`.
@@ -186,14 +186,14 @@ The native graph stream supplies incremental `message` text. A successful `final
 
 Native errors, interrupts, unsupported outputs, invalid frames, missing terminals, and iterator-cleanup failures must produce sanitized failure rather than a fabricated successful final. This adapter does not support interrupt/resume; `resume` is `null`.
 
-The Node runtime returns HTTP 404 with `error: run_not_active` when the run ID is not active. A thread forget returns HTTP 200 with `status: forgotten` even if there was no state to remove. For a selected graph with saved state, the runtime deletes that thread's checkpoint directory. These responses do not imply native graph cancellation or interrupt/resume support. See [`packages/bridge-runtime-node/src/runtime.mjs:129-147`](../../../../packages/bridge-runtime-node/src/runtime.mjs#L129-L147).
+The Node runtime returns HTTP 404 with `error: run_not_active` when the run ID is not active. A thread forget returns HTTP 200 with `status: forgotten` even if there was no state to remove. For a selected graph with saved state, the runtime deletes that thread's checkpoint directory. These responses do not imply native graph cancellation or interrupt/resume support. See [`packages/bridge-runtime-node/src/runtime.mjs:133-151`](../../../../packages/bridge-runtime-node/src/runtime.mjs#L129-L147).
 
 The calculator check ran a real Node child and the native SDK, with the model's HTTP replies simulated. It covered automatic discovery, streaming and replay of caller-supplied history across a child restart. Separate selected-graph tests cover object input, final channel values and checkpoint recovery across a child restart. The checks do not exercise live model providers.
 
 <details><summary>Source</summary>
 
-- Stream and final frame: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:183-221`.
-- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:129-147`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:222-258`.
+- Stream and final frame: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:186-224`.
+- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:133-151`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:269-305`.
 - Selected graph checks: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:66-110`.
 
 </details>

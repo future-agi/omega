@@ -37,6 +37,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { ownField } from "../../own-fields.js";
 import { safeTuiDetailText } from "./error-safety.js";
 import { deriveToolResultState } from "./tool-result-status.js";
 import {
@@ -177,7 +178,7 @@ const RUNS_SOMETHING = /agent|bash|delegate|exec|forge|mcp|python|run|script|soc
  */
 export function mayHoldATestRun(result: RedGreenToolResult): boolean {
   if (SHELL_TOOL.test(result.name.toLowerCase())) return !shellCommandOnlyLooks(commandText({ name: result.name, ok: true, content: result.content }));
-  return result.readOnly !== true && !WORKSPACE_MUTATION_TOOLS.has(result.name.toLowerCase()) && RUNS_SOMETHING.test(result.name);
+  return ownField(result, "readOnly") !== true && !WORKSPACE_MUTATION_TOOLS.has(result.name.toLowerCase()) && RUNS_SOMETHING.test(result.name);
 }
 
 /** The command of the last test run among a turn's results, when that run failed. Undefined when it passed, or none ran. */

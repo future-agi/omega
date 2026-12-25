@@ -10,6 +10,7 @@
 
 import type { JsonValue } from "@omega/core";
 import type { StudioRunStore } from "./run-store.js";
+import type { StudioAnnotationQueueStore } from "../annotation-queues/store.js";
 import type { RuntimeIdentity } from "../store/revision-ownership.js";
 import type { PostgresStudioInterruptStore } from "./postgres-interrupts.js";
 import type { PostgresStudioRunDeletion } from "./postgres-run-delete.js";
@@ -22,7 +23,7 @@ import type { Transact } from "./postgres-connection.js";
 import type { StagedReceipt } from "../receipts/receipt-log.js";
 import type { StudioRunLink, StudioThreadRow } from "../threads/thread-store.js";
 import type { StudioStoredRunPolicy } from "./durability.js";
-import type { StudioRunEvaluation, StudioThreadTtl, StudioWebhookContext } from "@omega/studio-protocol";
+import type { StudioRunEvaluation, StudioRunFeedback, StudioThreadTtl, StudioWebhookContext } from "@omega/studio-protocol";
 import type { JsonObject } from "@omega/core";
 
 /** Threads and the links from runs to them. A run's link order is its start order, on every replica. */
@@ -151,6 +152,8 @@ export interface StudioRunNoticeStore {
   get(noticeId: string): Promise<StudioRunNoticeRow | undefined>;
   /** Pending notices of this store's environment due by `now`, oldest first (none on a store without an environment). */
   due(now: string, limit: number): Promise<StudioRunNoticeRow[]>;
+  /** `due`, and nobody is given these notices again before `until`: what servers that share the queue send from (the Postgres store). */
+  take?(now: string, until: string, limit: number): Promise<StudioRunNoticeRow[]>;
   pendingCount(): Promise<number>;
   sent(noticeId: string, at: string, accepted: { readonly eventId: string | null; readonly webhookStatus: string | null }, status?: number): Promise<void>;
   rejected(noticeId: string, at: string, status: number, code: string): Promise<void>;
@@ -208,6 +211,25 @@ export interface StudioRunEvaluationStore {
   list(runId: string): Promise<StudioRunEvaluation[]>;
 }
 
+/** Where a page of feedback ended: the next one goes on after it. */
+export interface StudioRunFeedbackPosition { readonly createdAt: string; readonly position: number }
+export interface StudioRunFeedbackPage { readonly items: readonly StudioRunFeedback[]; readonly last: StudioRunFeedbackPosition | undefined; readonly more: boolean }
+export type StudioRunFeedbackScores = ReadonlyMap<string, readonly Pick<StudioRunFeedback, "key" | "score">[]>;
+
+/** The feedback people left on runs (runs/feedback.ts), each kept with its run and deleted with it. */
+export interface StudioRunFeedbackStore {
+  /** Stores the item, unless its run holds `limit` items already ("full") or is not there any more ("gone"). */
+  save(item: StudioRunFeedback, limit: number): Promise<"saved" | "full" | "gone">;
+  /** One page, newest first. */
+  page(runId: string, options: { readonly key?: string; readonly limit: number; readonly after?: StudioRunFeedbackPosition }): Promise<StudioRunFeedbackPage>;
+  /** The scores left on these runs, by run id. */
+  scoresFor(runIds: readonly string[]): Promise<StudioRunFeedbackScores>;
+  get(runId: string, id: string): Promise<StudioRunFeedback | undefined>;
+  remove(runId: string, id: string): Promise<void>;
+  /** Runs with an item for the key, and with that value (compared as text) when one is given. */
+  runsWith(key: string, value?: string): Promise<ReadonlySet<string>>;
+}
+
 /** The records a store keeps beside the run index and event log. */
 export interface StudioRunRecords {
   readonly threads: StudioThreadsStore;
@@ -224,6 +246,10 @@ export interface StudioRunRecords {
   readonly retention?: PostgresStudioRunRetention;
   /** Only a store whose run rows are shared by several servers keeps the evaluations of runs itself (the Postgres store); the SQLite store's are its file's (runs/evaluations-store.ts). */
   readonly evaluations?: StudioRunEvaluationStore;
+  /** As `evaluations`: the SQLite store's feedback is its file's (runs/feedback-store.ts). */
+  readonly feedback?: StudioRunFeedbackStore;
+  /** As `evaluations`: the SQLite store's annotation queues are its file's (annotation-queues/store.ts). */
+  readonly annotationQueues?: StudioAnnotationQueueStore;
 }
 
 /** A run store with threads, keys and notices: what the SQLite dev store (`records`) and the Postgres store are. */

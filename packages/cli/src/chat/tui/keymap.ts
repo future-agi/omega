@@ -239,7 +239,7 @@ export function applyKeymapCommand(
     return { ok: true, overrides: rest, keymap: resolved.keymap, note: `${action} reset to default` };
   }
   if (action === undefined || key === undefined) {
-    return { ok: false, reason: "usage: /keymap set <action> <key> (e.g. /keymap set palette ctrl+o)" };
+    return { ok: false, reason: "usage: /keymap set <action> <key> (e.g. /keymap set palette ctrl+b)" };
   }
   if (!isTuiKeymapAction(action)) {
     return { ok: false, reason: `unknown action "${action}" — actions: ${TUI_KEYMAP_ACTIONS.map((a) => a.action).join(" · ")}` };

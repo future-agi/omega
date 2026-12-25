@@ -345,10 +345,15 @@ async function chatAtComposer(
   extra: Record<string, string> = {},
   cols = 80,
   rows = 24,
+  steps: "open" | "closed" = "open",
 ): Promise<ChatSession> {
   const session = new ChatSession(freshMachine(extra), cols, rows);
   await session.until("type a task", "the composer", 240_000);
   await sleep(1_500);
+  if (steps === "open") {
+    await session.submit("/verbose verbose");
+    await session.until("output mode: verbose", "the open steps");
+  }
   return session;
 }
 
@@ -480,6 +485,32 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
     }
   }, 600_000);
 
+  it("the running rows of the closed steps: no colour, a calm repaint rate, and gone when the answer is there", async () => {
+    const session = await chatAtComposer(
+      { NO_COLOR: "1", OMEGA_REDUCED_MOTION: "1", OMEGA_TUI_STALL_NOTICE_MS: "60000" },
+      60,
+      20,
+      "closed",
+    );
+    try {
+      await session.submit("CALM-ANSWER please");
+      await session.until(/▌ Thinking · Esc stops\s+\d+s/, "the running row", 60_000);
+      let repaints = 0;
+      for (const end = Date.now() + 5_000; repaints !== session.repaints; await sleep(700)) {
+        expect(Date.now(), "the screen kept repainting").toBeLessThan(end);
+        repaints = session.repaints;
+      }
+      // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
+      await sleep(2_500);
+      expect(session.repaints - repaints).toBeLessThanOrEqual(1);
+      const after = await session.until(/✓ done in \d+s/, "the settled summary", 30_000);
+      expect(after).not.toContain("Esc stops");
+      expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
+    } finally {
+      await session.close();
+    }
+  }, 600_000);
+
   it("NO_COLOR and OMEGA_REDUCED_MOTION: a still dot, plain glyphs, no colour, and a calm repaint rate", async () => {
     const session = await chatAtComposer(
       { NO_COLOR: "1", OMEGA_REDUCED_MOTION: "1", OMEGA_TUI_STALL_NOTICE_MS: "60000" },
@@ -504,7 +535,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
       await sleep(2_500);
       expect(session.repaints - repaints).toBeLessThanOrEqual(1);
-      await session.until(/✓ done in \d+s/, "the settled summary", 30_000);
+      await session.until(/✓ done(?: in \d+s|…)/u, "the settled summary, cut off in 60 columns", 30_000);
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {
       await session.close();

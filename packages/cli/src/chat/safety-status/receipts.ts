@@ -16,6 +16,7 @@ import {
 export function safetyStatusReceipt(input: SafetyStatusReceiptInput): SafetyStatusToolResult {
   const snapshot = operatorSnapshot(input.state);
   const mode = snapshot.permissionMode ?? "default";
+  const allowedCommands = [...input.state.approvedCommandPrefixes, ...input.state.approvedToolCalls.commands];
   const extraReadRoots = snapshot.extraReadDirs.map((root) => path.resolve(input.workspaceRoot, root));
   const configuredReadRoots = input.configuredReadRoots.map((root) => path.resolve(input.workspaceRoot, root));
   return {
@@ -26,11 +27,12 @@ export function safetyStatusReceipt(input: SafetyStatusReceiptInput): SafetyStat
       mode,
       description: describePermissionMode(mode),
       sessionApprovedShellPrefixes: {
-        count: snapshot.approvedCommands.length,
-        prefixes: [...snapshot.approvedCommands],
+        count: allowedCommands.length,
+        prefixes: allowedCommands,
         sessionOnly: true,
         appliesTo: "terminal_exec",
       },
+      allowedInChat: [...snapshot.approvedCommands],
       autoApproval: {
         allActions: mode === "full-access",
         fileEdits: mode === "auto-edit" || mode === "full-access",
@@ -85,14 +87,14 @@ export function safetyStatusReceipt(input: SafetyStatusReceiptInput): SafetyStat
     },
     latestWorkflow: latestWorkflowSafetyStatus(input.lastWorkflowReceipt, {
       mode,
-      approvedPrefixCount: snapshot.approvedCommands.length,
+      approvedPrefixCount: allowedCommands.length,
       configuredReadRootCount: configuredReadRoots.length,
       extraReadRootCount: extraReadRoots.length,
       mutationsBlocked: mode === "plan",
     }),
     nextActions: safetyNextActions({
       mode,
-      approvedPrefixCount: snapshot.approvedCommands.length,
+      approvedPrefixCount: allowedCommands.length,
       configuredReadRootCount: configuredReadRoots.length,
       extraReadRootCount: extraReadRoots.length,
     }),

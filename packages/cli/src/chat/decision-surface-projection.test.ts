@@ -341,6 +341,9 @@ describe("K1 decision-surface projection contract", () => {
   });
 
   it("K1-P26 maps a redaction replacement atom to its original span, not replacement length", () => {
+    const long = `${"a".repeat(300_000)}SECRET${"b".repeat(300_000)}`;
+    const whole = projectRedactedDecisionField("r", long, () => [{ start: 300_000, end: 300_006, replacement: "[masked]" }]);
+    expect(layoutDecisionProjection(whole).text).toBe(long.replace("SECRET", "[masked]"));
     const projection = projectRedactedDecisionField("r", "abcd", () => [{ start: 1, end: 3, replacement: "[masked]" }]);
     const rendered = layoutDecisionProjection(projection);
     expect(rendered.spans.map((s) => [s.sourceStart, s.sourceEnd, s.displayStart, s.displayEnd]))

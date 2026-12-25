@@ -284,7 +284,7 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
         expect(screen, `${card.id}: the answers were cut`).toContain("esc deny");
         expect(lastRow(screen), `${card.id}: the status bar was cut`).toContain(STATUS.model);
         if (card === EDIT_CARD) expect(screen).toContain("+status: ready for review");
-        if (card === WRITE_CARD) expect(screen).toMatch(/changed lines hidden/u);
+        if (card === WRITE_CARD) expect(screen).toMatch(/changed lines hidden|\+\d+ lines, v shows them/u);
         await expectIntact(harness, `${card.id} card`);
         await press(harness, ESC);
         await pause(250);

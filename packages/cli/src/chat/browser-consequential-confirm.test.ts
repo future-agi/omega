@@ -75,7 +75,7 @@ describe("the line-mode chat's confirmer (requestChatConfirmation on the prompt 
     for (const answer of ["", "d", "n", "maybe", "y", "yes", "s", "session"]) {
       const denied: string[] = [];
       await expect(lineModeConfirmer(io(answer, denied), true)(request), JSON.stringify(answer)).resolves.toBe(false);
-      expect(denied.join("").includes("Denied: no valid choice entered. The action did not run.")).toBe(answer !== "d");
+      expect(denied.join("").includes("Denied: no valid choice entered. The action did not run.")).toBe(!["d", "n"].includes(answer));
     }
   });
 });

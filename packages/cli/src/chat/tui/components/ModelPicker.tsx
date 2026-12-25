@@ -385,12 +385,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     if (confirm !== undefined && vendorForModels !== undefined) {
       // Expensive-pick confirm: Enter is explicit; one-key shortcuts wait for the card to settle so a
       // key that arrived with the picker cannot switch models accidentally.
-      const armed = consentShortcutsArmed({
-        shownMs: clock.shownMs(),
-        strayText: false,
-        arrivalBarrier: false,
-        keyHeld: clock.keyHeld()
-      });
+      const armed = consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() });
       const action = expensiveConfirmAction(ch, asAnswerKey(key, ch), armed, confirm.assessment.cheaper !== undefined);
       if (action === "cancel") { setConfirm(undefined); return; }
       if (action === "accept") {

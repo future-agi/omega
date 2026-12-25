@@ -211,8 +211,9 @@ export function comparePermissions(
   // A rule restricts, so a rule that is gone is what loosens.
   lists("profile rules", profileRules(after, context), profileRules(before, context));
   lists("commands", before.approvedCommandPrefixes, after.approvedCommandPrefixes);
-  if (before.approvedToolCalls.tools.length > after.approvedToolCalls.tools.length)
-    set("commands", false, true);
+  const answers = ({ approvedToolCalls }: ChatOperatorState): number =>
+    approvedToolCalls.tools.length + approvedToolCalls.commands.length;
+  if (answers(before) > answers(after)) set("commands", false, true);
   lists("folders", before.extraReadDirs, after.extraReadDirs);
   lists("writable folders", before.extraWritableDirs ?? [], after.extraWritableDirs ?? []);
   const asks = (state: ChatOperatorState): boolean => state.browserAutonomy === "approve";

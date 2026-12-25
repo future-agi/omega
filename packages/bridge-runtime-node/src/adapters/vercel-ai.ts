@@ -1,9 +1,13 @@
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import type { ReadableStream, ReadableStreamDefaultReader } from 'node:stream/web';
 import { pathToFileURL } from 'node:url';
+import { missingKey, runFailure } from '../load-failure.mjs';
 
 export const ADAPTER_ID = 'vercel-ai';
 export const IMPORT_ROOTS = ['ai'];
+export const ANY_PROVIDER = true;
 
 type Module = Readonly<Record<string, unknown> & { __file__: string; __name__: string }>;
 type Message = { role: 'user' | 'assistant'; content: string };
@@ -18,22 +22,48 @@ type NativeAgent = {
 };
 type State = Readonly<{ history: readonly unknown[]; resume: unknown; contentLane: boolean }>;
 type Terminal = { kind: 'final'; output: string } | { kind: 'error'; message: string; code: string };
-const failure = (): Terminal => ({ kind: 'error', message: 'Agent execution failed', code: 'adapter_failed' });
+const failure = (error?: unknown): Terminal => runFailure(error);
+
+type AgentClass = abstract new (...given: never[]) => unknown;
+const looksLikeAgent = (value: unknown): boolean => value !== null && typeof value === 'object'
+  && ['generate', 'stream'].every(name => typeof (value as Record<string, unknown>)[name] === 'function');
+/**
+ * The agent classes of the project's SDK: ToolLoopAgent, in version 5 Experimental_Agent. Versions 5 and 6 hold one copy for `import` and one
+ * for `require`, each with classes of its own, and an agent belongs to the copy that the project loaded. The copy for `import` comes first.
+ */
+async function* agentClasses(file: string): AsyncGenerator<AgentClass> {
+  const require = createRequire(file), packageFile = require.resolve('ai/package.json');
+  const main = JSON.parse(await readFile(packageFile, 'utf8')).exports?.['.'];
+  const targets = [main?.import, main?.default, main?.require].map(target => target?.default ?? target).filter(target => typeof target === 'string');
+  for (const copy of new Set([...targets.map(target => resolve(dirname(packageFile), target)), require.resolve('ai')])) {
+    const sdk = await import(pathToFileURL(copy).href);
+    for (const name of ['ToolLoopAgent', 'Experimental_Agent']) if (typeof sdk[name] === 'function') yield sdk[name];
+  }
+}
 
 // Optional SDK loading happens only during discovery, using the project's package identity.
 export async function find(module: Module) {
-  const { ToolLoopAgent } = await import(pathToFileURL(createRequire(module.__file__).resolve('ai')).href);
+  // A copy is loaded only while an export with an agent's methods is still without its class.
+  const open = new Set(Object.keys(module).filter(name => !name.startsWith('_')).map(name => module[name]).filter(looksLikeAgent));
+  const native = new Set<unknown>();
+  if (open.size > 0) for await (const Agent of agentClasses(module.__file__)) {
+    for (const agent of open) if (agent instanceof Agent) { native.add(agent); open.delete(agent); }
+    if (open.size === 0) break;
+  }
   const seen = new Set<unknown>();
   const found = [];
   for (const name of Object.keys(module).sort()) {
     const agent = module[name];
-    if (name.startsWith('_') || !(agent instanceof ToolLoopAgent) || seen.has(agent)) continue;
+    if (name.startsWith('_') || !native.has(agent) || seen.has(agent)) continue;
     seen.add(agent);
+    const settings = agent as { settings?: { model?: unknown }; _settings?: { model?: unknown } };
+    const lacks = missingKey(settings.settings?.model ?? settings._settings?.model);
     found.push({ agent, entry: {
       id: `${module.__name__}.${name}`, label: name, framework: 'ai',
       state: 'replay', streams: ['message'], interrupts: false,
       // Provider configuration is unknown, not inferred from the SDK or environment.
       requiredEnv: [], inputSchema: { type: 'string' },
+      ...(lacks === undefined ? {} : { missingEnv: [lacks] }),
     } });
   }
   return found;
@@ -74,6 +104,7 @@ export async function* run(agent: NativeAgent, input: unknown, state: State) {
           if (state.contentLane) yield { kind: 'message', text: part.text };
           break;
         case 'error':
+          throw (part as { error?: unknown }).error ?? new Error('The model gave an error without a reason');
         case 'abort':
         case 'tool-error':
         case 'tool-output-denied':
@@ -110,8 +141,8 @@ export async function* run(agent: NativeAgent, input: unknown, state: State) {
       throw new Error('Invalid final text');
     }
     terminal = { kind: 'final', output: output.text };
-  } catch {
-    terminal = failure();
+  } catch (error) {
+    terminal = failure(error);
   } finally {
     try {
       controller.abort();

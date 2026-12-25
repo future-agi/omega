@@ -311,15 +311,15 @@ describe("4. cross-turn Ctrl-C reset in ChatApp", () => {
 
     // Turn 1: busy -> Ctrl-C interrupts cleanly and settles busy=false
     handlers!.onStatus({ busy: true, statusLabel: "thinking" });
-    await vi.waitFor(() => expect(inst.lastFrame() ?? "").toContain("working…"));
+    await vi.waitFor(() => expect(inst.lastFrame() ?? "").toContain("Enter sends it when this is done"));
     inst.stdin.write("\x03");
     await vi.waitFor(() => expect(interrupts).toBe(1));
-    await vi.waitFor(() => expect(inst.lastFrame() ?? "").not.toContain("working…"));
+    await vi.waitFor(() => expect(inst.lastFrame() ?? "").not.toContain("Enter sends it when this is done"));
     expect(stops).toBe(0);
 
     // Turn 2 (immediately, well within IDLE_CTRL_C_EXIT_WINDOW_MS): busy -> Ctrl-C must interrupt, NOT exit!
     handlers!.onStatus({ busy: true, statusLabel: "thinking" });
-    await vi.waitFor(() => expect(inst.lastFrame() ?? "").toContain("working…"));
+    await vi.waitFor(() => expect(inst.lastFrame() ?? "").toContain("Enter sends it when this is done"));
     inst.stdin.write("\x03");
     await vi.waitFor(() => expect(interrupts).toBe(2));
     expect(stops).toBe(0);

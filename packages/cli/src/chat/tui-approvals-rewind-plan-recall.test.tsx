@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { keyAlone } from "./tui/prompt-ready.test-helper.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import React from "react";
@@ -91,25 +92,25 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
     );
     await new Promise((r) => setTimeout(r, 600));
     // Early approval must be refused
-    stdin.write("1");
+    stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual([]);
 
     // Open full view and page to the end; digits there are viewer keys, never consent
-    stdin.write("v");
+    stdin.write("v"); await keyAlone();
     await new Promise((r) => setTimeout(r, 40));
     for (let i = 0; i < 6; i += 1) {
       stdin.write(" ");
       await new Promise((r) => setTimeout(r, 25));
     }
     expect(lastFrame() ?? "").toContain("VALUE_090 = 90");
-    stdin.write("1");
+    stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual([]);
     // Back on the card (warning and options on screen), the review unlocks approve once
     stdin.write("q");
     await new Promise((r) => setTimeout(r, 40));
-    stdin.write("1");
+    stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual(["once"]);
     unmount();

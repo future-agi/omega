@@ -7,13 +7,14 @@
  * refusal that the serial App suite does not walk.
  */
 import { mkdtempSync, rmSync } from "node:fs";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ChatApp } from "../App.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
-import { TRUST_TYPING_PAUSED, TrustPrompt } from "../components/TrustPrompt.js";
+import { TRUST_TEXT_KEPT, TrustPrompt } from "../components/TrustPrompt.js";
 import { buildTrustCeremony, resolveDirectoryTrust } from "../../directory-trust.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createMockTuiController } from "../mock-controller.js";
@@ -114,12 +115,13 @@ describe("story: trust short-card", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
       const frame = lastFrame() ?? "";
       expect(frame).toContain("run reduced");
-      expect(frame).toContain("trust this directory");
+      expect(frame).toContain("1 trust, also next time");
       expect(frame).toContain("esc decide later"); // TUI-B08: Esc saves nothing; it used to record "reduced"
       expect(frame).not.toContain("managed · active");
       expect(frame.split("\n")).toHaveLength(20);
       expect(frame.split("\n").every((line) => line.length <= 40)).toBe(true);
 
+      await promptTakesEnter();
       stdin.write("\x1b");
       await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
       const compactFrame = lastFrame() ?? "";
@@ -154,7 +156,7 @@ describe("story: trust short-card", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
       stdin.write("stop, run the tests first");
       stdin.write("\r");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(TRUST_TYPING_PAUSED));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(TRUST_TEXT_KEPT));
       expect(lastFrame() ?? "").toMatch(/trust check/i);
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).not.toBe("trusted");
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).not.toBe("reduced");

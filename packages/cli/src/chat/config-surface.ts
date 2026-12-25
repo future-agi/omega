@@ -61,7 +61,7 @@ import {
   resolveChatLocale,
   type ChatLocale
 } from "./locale.js";
-import { writeOut } from "./utils.js";
+import { writeOut } from "./utils.js"; import { printableName } from "./directory-trust-preview.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 
 const PERMISSIONS_READONLY_PROTOCOL = "omega-chat-permissions-readonly/v0";
@@ -1352,7 +1352,7 @@ function formatPermissionsReadOnlyHuman(kind: PermissionsReadOnlyAction, receipt
     `  permissions ${kind}:`,
     `    store              : ${receipt.path}`,
     `    ${noun}s        : ${receipt.count}`,
-    `    session approvals  : ${receipt.session.sessionApprovals.length > 0 ? receipt.session.sessionApprovals.join(", ") : "none"}`,
+    `    session approvals  : ${receipt.session.sessionApprovals.length > 0 ? receipt.session.sessionApprovals.map(printableName).join(", ") : "none"}`,
     `    extra read dirs    : ${receipt.session.extraReadDirs.length > 0 ? receipt.session.extraReadDirs.join(", ") : "none"}`,
     `    read command       : ${kind === "queue" ? receipt.commands.queue : receipt.commands.grants}`,
     ...(receipt.workflow !== undefined ? [`    workflow           : ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),

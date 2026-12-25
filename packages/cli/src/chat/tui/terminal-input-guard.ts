@@ -49,7 +49,7 @@
  * tested without Ink; {@link installTerminalInputGuard} is the thin emitter hook.
  */
 
-import { isEnterRun } from "./held-key.js";
+import { FIRST_REPEAT_MS, isEnterRun, pressedKey } from "./held-key.js";
 import { COMPOSER_ALT_ENTER_MS, createTerminalReplyFilter } from "./terminal-input.js";
 
 const ESC = "\u001b";
@@ -388,7 +388,10 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return undefined;
       }
 
-      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKittyKeypadEnter(event) ?? event;
+      if (FOCUS_REPORT.test(event)) {
+        return undefined;
+      }
+      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKeypad(event) ?? event;
 
       if (isCtrlCEvent(normalized)) {
         if (lastCtrlCAt !== undefined && at - lastCtrlCAt < options.exitWindowMs) {
@@ -464,10 +467,20 @@ export function installTerminalInputGuard(
     if (filtered === undefined) {
       return false;
     }
-    notePerson();
     if (typeof filtered === "string") {
+      const before = answerRepeats(filtered);
+      if (before === true) {
+        keyRuns(emitter as unknown as Parameters<typeof keyRuns>[0]).see(filtered);
+        return false;
+      }
+      if (before !== undefined) {
+        notePerson(before);
+        broadcast(before);
+      }
+      notePerson(filtered);
       return broadcast(filtered);
     }
+    notePerson(ESC);
     const sent = broadcast(ESC);
     const queue: string[] = [];
     held = { queue, timer: setTimeout(() => release(filtered.char, queue), ESC_SPLIT_CHAR_DELAY_MS) };
@@ -515,7 +528,12 @@ const KITTY_LOCK_MODIFIER_MASK = 64 | 128; // CapsLock | NumLock
 const CONTROL_KEYS_AROUND_TEXT = /^[\u0000-\u001f\u007f]+|[\u0000-\u001f\u007f]+$/g;
 const KITTY_RELEASE_EVENT = /^\u001b\[\d+(?::\d*)*;\d+:3(?:;[\d:]*)?[A-Za-z~u]$/;
 const MODIFY_OTHER_KEYS_EVENT = /^\u001b\[27;(\d+);(\d+)~$/;
-const KITTY_KP_ENTER_EVENT = /^\u001b\[57414((?:;\d+(?::\d+)?(?:;[\d:]+)?)?)u$/;
+/** `CSI key ; modifiers u`, with the text field that some terminals add. */
+const KITTY_KEYPAD_EVENT = /^\u001b\[(\d+)(?:;(\d*)((?::\d+)?)(?:;[\d:]*)?)?u$/;
+/** The number pad in a terminal's application mode: `ESC O` and one letter. */
+const APPLICATION_KEYPAD_EVENT = /^\u001bO([j-yMX])$/;
+/** The terminal says that its window got or lost the focus. An earlier program may have left this report switched on. */
+const FOCUS_REPORT = /^\u001b\[[IO]$/;
 
 function isKittyCtrlCEvent(event: string): boolean {
   const match = CTRL_C_KITTY.exec(event);
@@ -563,16 +581,42 @@ export function modifyOtherKeysAsKitty(event: string): string | undefined {
   return `${ESC}[${codepoint};${modifier}u`;
 }
 
+/** The kitty protocol numbers the number pad from 57399: ten digits, then these signs, then Enter at 57414. */
+const KEYPAD_SIGNS = "0123456789./*-+\r=,";
+const KEYPAD_FIRST = 57399;
+/** What comes after them: the keys that a number pad has while NumLock is off. */
+const KEYPAD_MOVES: Readonly<Record<number, string>> = {
+  57417: "D", 57418: "C", 57419: "A", 57420: "B", 57421: "5~", 57422: "6~", 57423: "H", 57424: "F", 57425: "2~", 57426: "3~"
+};
+/** The letters of the application mode: `j` to `y` are the signs from `*`, `M` is Enter and `X` is `=`. */
+const APPLICATION_KEYPAD: Readonly<Record<string, string>> = { M: "\r", X: "=", j: "*", k: "+", l: ",", m: "-", n: ".", o: "/" };
+
 /**
- * Rewrite Kitty keypad Enter (`ESC[57414...u`) into standard Return (`ESC[13...u`), preserving
- * modifiers and event types so plain Numpad Enter submits and Shift+Numpad Enter inserts a newline.
+ * A key of the number pad as the key it stands for. Ink knows these codes but gives them no text, so a digit of the
+ * number pad did nothing at all in iTerm2 and Alacritty. Modifiers and the event type stay.
  */
-export function normalizeKittyKeypadEnter(event: string): string | undefined {
-  const match = KITTY_KP_ENTER_EVENT.exec(event);
+export function normalizeKeypad(event: string): string | undefined {
+  const application = regExpExec(APPLICATION_KEYPAD_EVENT, event)?.[1];
+  if (application !== undefined) {
+    return Object.hasOwn(APPLICATION_KEYPAD, application) ? APPLICATION_KEYPAD[application] : String(application.charCodeAt(0) - 0x70);
+  }
+  const match = regExpExec(KITTY_KEYPAD_EVENT, event);
   if (match === null) {
     return undefined;
   }
-  return `${ESC}[13${match[1] ?? ""}u`;
+  const code = Number(match[1]);
+  const modifiers = `;${match[2] || "1"}${match[3] ?? ""}`;
+  const sign = code >= KEYPAD_FIRST ? KEYPAD_SIGNS[code - KEYPAD_FIRST] : undefined;
+  if (sign !== undefined) {
+    return `${ESC}[${sign.charCodeAt(0)}${match[2] === undefined ? "" : modifiers}u`;
+  }
+  const move = Object.hasOwn(KEYPAD_MOVES, code) ? KEYPAD_MOVES[code]! : undefined;
+  if (move === undefined) {
+    return match[2] === "" ? `${ESC}[${code}${modifiers}u` : undefined;
+  }
+  const plain = match[2] === undefined || (Number(match[2]) - 1 & ~KITTY_LOCK_MODIFIER_MASK) <= 0;
+  if (move.endsWith("~")) return `${ESC}[${move.slice(0, -1)}${plain ? "" : modifiers}~`;
+  return plain ? `${ESC}[${move}` : `${ESC}[1${modifiers}${move}`;
 }
 
 // ── Rule 6: an Esc that arrived in the same read as the next key ─────────────────────────────────
@@ -612,7 +656,7 @@ export interface TerminalInputGuardOptions {
  * barrier), closing the card's full view, or abandoning a submit the controller never acknowledged.
  * A `1` landing there would grant the command. So while the held key is broadcast, consent surfaces
  * (the approval card, the trust prompt) read it through {@link asConsentKey}: still Alt+key, which
- * every consent rule treats as stray text that never decides. Listeners run synchronously inside the
+ * never decides. Listeners run synchronously inside the
  * broadcast, so the flag never reaches any other key.
  */
 let deliveringHeldSplitKey = false;
@@ -669,15 +713,94 @@ export function splitCoalescedEscape(event: string): string | undefined {
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { regExpExec } from "../../own-fields.js";
+import { questionKey } from "../answer-words.js";
+import { keyRuns } from "./held-key.js";
+import { msSince, TYPING_PAUSE_MS } from "./typing-pause.js";
 
 let lastInputAt = 0;
 let quietBefore = Number.POSITIVE_INFINITY;
 
+/** When text was last typed for something that is no question of Omega. An Enter ends it. */
+let typedAt = Number.NEGATIVE_INFINITY;
+let typedBefore = typedAt;
+
 /** A key or a paste goes to the key handlers now; the terminal's own reports do not count. */
-function notePerson(): void {
+function notePerson(event: string): void {
   const now = Date.now();
   quietBefore = now - lastInputAt;
   lastInputAt = now;
+  typedBefore = typedAt;
+  if (isEnterRun(event.slice(-1))) typedAt = Number.NEGATIVE_INFINITY;
+  else if (!event.startsWith(ESC)) typedAt = now;
+}
+
+/** The key that the handlers get now was for a question of Omega, not for a message. */
+export function questionTookKey(): void {
+  typedAt = typedBefore;
+}
+
+/** When text was last typed for something that is no question of Omega (`-Infinity`: that text was sent, or there is none). */
+export const typedElsewhereAt = (): number => typedAt;
+
+/** The questions of Omega that are on the screen now. */
+let questions = 0;
+
+/** A question is on the screen until the function this returns is called. */
+export function questionOnScreen(): () => void {
+  questions += 1;
+  return () => { questions -= 1; };
+}
+
+export const questionIsOnScreen = (): boolean => questions > 0;
+
+/** The key that answered a question, and when it was pressed last. */
+let answer: { readonly key: string; at: number; again: string | undefined } | undefined;
+
+/** `key` (as {@link pressedKey} names it) answered a question. */
+export function answeredWithKey(key: string): void {
+  answer = { key: sameOnAnyPad(key), at: Date.now(), again: undefined };
+  answeredLast = answer.key;
+  missed = undefined;
+}
+
+let answeredLast: string | undefined;
+/** The key that answered the latest question, as a question names its keys. */
+export const lastAnsweringKey = (): string | undefined => (answeredLast === "enter" ? "Enter" : answeredLast);
+
+/** The latest press that was dropped behind an answer. */
+let missed: { readonly key: string; readonly at: number } | undefined;
+
+/** That press, for a question that comes up right after it. */
+export function missedAnswerKey(): string | undefined {
+  const key = missed !== undefined && msSince(missed.at) < FIRST_REPEAT_MS ? missed.key : undefined;
+  missed = undefined;
+  return key;
+}
+
+/** The 1 of the number pad, of the upper row and of another script are one key here. */
+function sameOnAnyPad(key: string): string {
+  const code = regExpExec(/^\u001b\[(\d+)u$/, key)?.[1];
+  return questionKey(code === undefined ? key : String.fromCodePoint(Number(code)));
+}
+
+/**
+ * Presses of the key that answered a question, held down or pressed again, are not text for the message line that comes
+ * back, and an Enter right after the answer does not send what waits there. Returns true for such a press. When other
+ * text follows it at once it did begin a text: it is returned then, to be delivered first.
+ */
+function answerRepeats(event: string): string | true | undefined {
+  if (answer === undefined || questions > 0) return undefined;
+  const now = Date.now();
+  const key = sameOnAnyPad(pressedKey(event) ?? "");
+  if (key !== ESC && (key === answer.key || key === "enter") && msSince(answer.at, now) < FIRST_REPEAT_MS) {
+    answer.at = now;
+    missed = { key: key === "enter" ? "Enter" : key, at: now };
+    answer.again = key === "enter" ? undefined : event;
+    return true;
+  }
+  const { again, at } = answer;
+  answer = undefined;
+  return again !== undefined && msSince(at, now) < TYPING_PAUSE_MS && !event.startsWith(ESC) && !isEnterRun(event) ? again : undefined;
 }
 
 /** When the last key or paste came, whoever got it: the message box, a form or a card. */

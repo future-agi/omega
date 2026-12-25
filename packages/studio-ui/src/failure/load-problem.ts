@@ -79,7 +79,10 @@ export function loadProblemWords(error: EntryLoadError, module: string, options:
     detail: detail === "" ? "omega dev could not load it." : detail,
     hint,
     // The server's fix already says to save (and that Studio reloads): said once, never twice.
-    next: hint !== undefined && /\bsave\b/i.test(hint) ? `${back} as soon as it loads; this card updates itself.`
+    // A step that starts omega again, or gives the key to a deployment, is not done with a save.
+    next: hint !== undefined && /\bstart omega again\b/i.test(hint) ? `${back} once omega has started again and it loads.`
+      : hint !== undefined && /\bomega deploy\b/i.test(hint) ? `${back} once it is deployed again and loads.`
+      : hint !== undefined && /\bsave\b/i.test(hint) ? `${back} as soon as it loads; this card updates itself.`
       : `${back} as soon as it loads: this card updates itself when you save the file.`
   };
 }

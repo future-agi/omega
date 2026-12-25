@@ -60,7 +60,10 @@ describe("reading the dotenv file a langgraph.json names", () => {
   });
 
   it("refuses a missing file by name", () => {
-    expect(() => readLangGraphDotenv(project(), ".env")).toThrow("langgraph.json env file .env does not exist.");
+    const root = project();
+    expect(() => readLangGraphDotenv(root, ".env")).toThrow(/^langgraph\.json env file \.env does not exist\.$/);
+    writeFileSync(path.join(root, ".env.example"), "OPENAI_API_KEY=\n");
+    expect(() => readLangGraphDotenv(root, ".env")).toThrow("langgraph.json env file .env does not exist. Copy the example first: cp .env.example .env");
   });
 
   it("refuses paths outside the project, directories and symbolic links", () => {

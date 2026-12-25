@@ -29,7 +29,7 @@
       "packages/core/src/learning.ts:4575-4581": [{ "text": "if (review.artifactKind === \"memory_promotion\") {", "sha": "7636fc847e8f" }],
       "packages/core/src/learning.ts:6032-6043": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
       "packages/core/src/learning.ts:6750-6760": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
-      "packages/core/src/runtime-tool-result-screen.ts:56-61": [{ "text": "*/", "sha": "b0265f63cdc8" }],
+      "packages/core/src/runtime-tool-result-screen.ts:78-83": [{ "text": "*/", "sha": "b0265f63cdc8" }],
       "packages/core/src/runtime.ts:8592-8602": [{ "text": "};", "sha": "13cc0f424f2b" }]
     }
   }

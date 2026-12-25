@@ -4,7 +4,7 @@ import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { VIEW_IMAGE_MAX_BYTES } from "@omega/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   attachmentIsThere,
   CHAT_IMAGE_INPUT_MAX_COUNT,
@@ -100,6 +100,29 @@ describe("attachedFiles", () => {
     const reason = new Error("cancelled");
     abort.abort(reason);
     await expect(attachedFiles([file(shot)], { signal: abort.signal })).rejects.toBe(reason);
+  });
+});
+
+describe("the home folder", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("is what ~/ stands for at the start of a file's name", async () => {
+    vi.stubEnv("HOME", root);
+    vi.stubEnv("USERPROFILE", root);
+    await writeFile(path.join(root, "two words.png"), PIXEL);
+    for (const [text, name] of [
+      ["look at ~/shot.png", "~/shot.png"],
+      ["look at @~/shot.png", "~/shot.png"],
+      ['look at @"~/two words.png"', "~/two words.png"],
+      ["look at ~\\shot.png", "~\\shot.png"],
+    ] as const) {
+      const { refs, cleanedText } = detectAttachmentRefs(text, attachmentIsThere);
+      expect(refs, text).toEqual([file(name)]);
+      expect(cleanedText).toBe("look at");
+      expect(said(await attachedFiles(refs)), text).toEqual(["image"]);
+    }
+    for (const text of ["save it as ~/out.png", "save it as @~/out.png", "see @~root/shot.png"])
+      expect(detectAttachmentRefs(text, attachmentIsThere).refs, text).toEqual([]);
   });
 });
 

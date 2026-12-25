@@ -4,6 +4,8 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { loadFailure } from './load-failure.mjs';
+import { ownEnvironment } from './project-environment.mjs';
 import { discover, forgetThread, jsonValue, LangGraphSelectionError, loadAdapters, selectLangGraph, threadState, UnsafeThreadPath, validateFrame } from './registry.mjs';
 
 const protocol = 'omega-bridge/1', port = Number(process.env.OMEGA_BRIDGE_PORT), token = process.env.OMEGA_BRIDGE_TOKEN;
@@ -39,7 +41,9 @@ try {
   const code = langgraph ? error instanceof LangGraphSelectionError && ['export_not_found', 'kind_mismatch'].includes(error.message) ? error.message : 'module_failed'
     : explicit ? 'module_failed' : 'discovery_failed';
   const typescript = langgraph && error instanceof LangGraphSelectionError ? typescriptErrors[error.message] : undefined;
-  fallback.loadError = typescript ?? { code, message: langgraph ? 'LangGraph selection failed' : explicit ? 'Callable import failed' : 'Adapter discovery failed', hint: null };
+  const failed = langgraph || explicit ? undefined : loadFailure(error, projectRoot);
+  if (failed?.name !== undefined) Object.assign(fallback, { requiredEnv: [failed.name], ownEnv: ownEnvironment() });
+  fallback.loadError = failed?.loadError ?? typescript ?? { code, message: langgraph ? 'LangGraph selection failed' : explicit ? 'Callable import failed' : 'Adapter discovery failed', hint: null };
   catalog = new Map([[fallback.id, { entry: fallback, adapter: null, agent: null }]]);
 }
 const active = new Map(), forgetting = new Set();

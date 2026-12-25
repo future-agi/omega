@@ -89458,6 +89458,8 @@ export interface ShellLineVerdict {
         readonly via?: string;
     };
     readonly instead?: string;
+    readonly notPassedOver: readonly string[];
+    readonly onlyReads?: boolean;
     // (undocumented)
     readonly protectedPath?: {
         readonly matched: string;

@@ -28,6 +28,10 @@ import { RunRecordControl } from '@omega/studio-protocol';
 import type { RunSteerOutcome } from '@omega/core';
 import type { ServerResponse } from 'node:http';
 import { StudioActiveRun } from '@omega/studio-protocol';
+import type { StudioAnnotationQueue } from '@omega/studio-protocol';
+import type { StudioAnnotationQueueCounts } from '@omega/studio-protocol';
+import type { StudioAnnotationQueueItem } from '@omega/studio-protocol';
+import type { StudioAnnotationQueueSkipReason } from '@omega/studio-protocol';
 import type { StudioAskedBy } from '@omega/studio-protocol';
 import { StudioChangeDelta } from '@omega/studio-protocol';
 import { StudioChangeSnapshot } from '@omega/studio-protocol';
@@ -76,6 +80,7 @@ import { StudioResumeRequest } from '@omega/studio-protocol';
 import { StudioRunCancellationReason } from '@omega/studio-protocol';
 import { StudioRunEvaluation } from '@omega/studio-protocol';
 import { StudioRunEventView } from '@omega/studio-protocol';
+import { StudioRunFeedback } from '@omega/studio-protocol';
 import type { StudioRunLineage } from '@omega/studio-protocol';
 import { StudioRunPolicy } from '@omega/studio-protocol';
 import { StudioRunRequest } from '@omega/studio-protocol';
@@ -180,6 +185,85 @@ interface AdoptedRevisionWork {
     // (undocumented)
     readonly runId: string;
 }
+
+// @public (undocumented)
+interface AnnotationQueueAdded {
+    // (undocumented)
+    readonly added: number;
+    // (undocumented)
+    readonly skipped: Array<{
+        runId: string;
+        reason: StudioAnnotationQueueSkipReason;
+    }>;
+}
+
+// @public (undocumented)
+interface AnnotationQueueClaimOptions {
+    // (undocumented)
+    readonly item?: string;
+    // (undocumented)
+    readonly skip?: readonly string[];
+}
+
+// @public (undocumented)
+interface AnnotationQueueItemPageOptions {
+    // (undocumented)
+    readonly after?: AnnotationQueuePosition;
+    // (undocumented)
+    readonly limit: number;
+    // (undocumented)
+    readonly status?: "pending" | "done";
+}
+
+// @public
+interface AnnotationQueuePage<T> {
+    // (undocumented)
+    readonly items: T[];
+    // (undocumented)
+    readonly last: AnnotationQueuePosition | undefined;
+    // (undocumented)
+    readonly more: boolean;
+}
+
+// @public (undocumented)
+interface AnnotationQueuePageOptions {
+    // (undocumented)
+    readonly after?: AnnotationQueuePosition;
+    // (undocumented)
+    readonly limit: number;
+    // (undocumented)
+    readonly scope?: AnnotationQueueScope;
+}
+
+// @public
+interface AnnotationQueuePosition {
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly position: number;
+}
+
+// @public
+interface AnnotationQueueReview {
+    readonly feedback: (item: StoredAnnotationQueueItem | undefined) => readonly StudioRunFeedback[];
+    // (undocumented)
+    readonly full: () => Error;
+    readonly limit: number;
+    // (undocumented)
+    readonly note: string | null;
+    // (undocumented)
+    readonly now: string;
+    // (undocumented)
+    readonly reviewer: string;
+    // (undocumented)
+    readonly visible: AnnotationQueueVisible;
+}
+
+// @public
+type AnnotationQueueScope = Readonly<Record<string, string>> | undefined;
+
+// @public
+type AnnotationQueueVisible = (runId: string) => boolean | Promise<boolean>;
 
 // @public
 interface CoreRecordFacts {
@@ -408,6 +492,35 @@ class PostgresRunRevision {
 }
 
 // @public (undocumented)
+class PostgresStudioAnnotationQueues implements StudioAnnotationQueueStore {
+    constructor(pool: PostgresPool);
+    // (undocumented)
+    addItems(queueId: string, runIds: readonly string[], visible: AnnotationQueueVisible, newId: () => string, now: string): Promise<AnnotationQueueAdded>;
+    // (undocumented)
+    claim(queueId: string, actor: string, now: string, until: string, visible: (runId: string) => boolean, options?: AnnotationQueueClaimOptions): Promise<StoredAnnotationQueueItem | undefined>;
+    // (undocumented)
+    counts(queueId: string): Promise<StudioAnnotationQueueCounts>;
+    // (undocumented)
+    create(queue: StoredAnnotationQueue, stamp?: Readonly<Record<string, string>>): Promise<boolean>;
+    // (undocumented)
+    getCovered(id: string, scope: AnnotationQueueScope): Promise<StoredAnnotationQueue | undefined>;
+    // (undocumented)
+    item(queueId: string, itemId: string): Promise<StoredAnnotationQueueItem | undefined>;
+    // (undocumented)
+    itemPage(queueId: string, options: AnnotationQueueItemPageOptions, visible: AnnotationQueueVisible): Promise<AnnotationQueuePage<StoredAnnotationQueueItem>>;
+    // (undocumented)
+    itemRunIds(queueId: string): Promise<string[]>;
+    // (undocumented)
+    page(options: AnnotationQueuePageOptions): Promise<AnnotationQueuePage<StoredAnnotationQueue>>;
+    // (undocumented)
+    remove(id: string): Promise<void>;
+    // (undocumented)
+    removeItem(itemId: string): Promise<void>;
+    // (undocumented)
+    review(queueId: string, itemId: string, review: AnnotationQueueReview): Promise<readonly StudioRunFeedback[]>;
+}
+
+// @public (undocumented)
 class PostgresStudioChatStarts implements StudioChatStarts {
     constructor(pool: PostgresPool);
     // (undocumented)
@@ -570,6 +683,27 @@ class PostgresStudioRunEventStore implements StudioRunEventStore {
 }
 
 // @public (undocumented)
+class PostgresStudioRunFeedback implements StudioRunFeedbackStore {
+    constructor(pool: PostgresPool);
+    // (undocumented)
+    get(runId: string, id: string): Promise<StudioRunFeedback | undefined>;
+    // (undocumented)
+    page(runId: string, options: {
+        readonly key?: string;
+        readonly limit: number;
+        readonly after?: StudioRunFeedbackPosition;
+    }): Promise<StudioRunFeedbackPage>;
+    // (undocumented)
+    remove(runId: string, id: string): Promise<void>;
+    // (undocumented)
+    runsWith(key: string, value?: string): Promise<ReadonlySet<string>>;
+    // (undocumented)
+    save(item: StudioRunFeedback, limit: number): Promise<"saved" | "full" | "gone">;
+    // (undocumented)
+    scoresFor(runIds: readonly string[]): Promise<StudioRunFeedbackScores>;
+}
+
+// @public (undocumented)
 class PostgresStudioRunGraphStore implements StudioRunGraphRecords {
     constructor(pool: PostgresPool);
     // (undocumented)
@@ -710,6 +844,7 @@ class PostgresStudioRunNoticeStore implements StudioRunNoticeStore {
         readonly webhookContext: StudioWebhookContext | null;
     }): Promise<void>;
     shutdown(): void;
+    take(now: string, until: string, limit: number): Promise<StudioRunNoticeRow[]>;
 }
 
 // @public (undocumented)
@@ -755,6 +890,7 @@ class PostgresStudioRunRetention {
 // @public (undocumented)
 class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords {
     constructor(pool: PostgresPool, options?: Pick<PostgresStudioRunStoreOptions, "clock" | "environment" | "runEvents">, revisionOverlap?: boolean, contentBarrier?: PostgresContentBarrier);
+    readonly annotationQueues: PostgresStudioAnnotationQueues;
     // (undocumented)
     readonly askedRuns: StudioAskedRunStore;
     readonly chatStarts: PostgresStudioChatStarts;
@@ -766,6 +902,7 @@ class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords {
     readonly evaluations: PostgresStudioRunEvaluations;
     // (undocumented)
     readonly events: PostgresStudioRunEventStore;
+    readonly feedback: PostgresStudioRunFeedback;
     // (undocumented)
     readonly forks: PostgresStudioForkStore;
     readonly graphs: PostgresStudioRunGraphStore;
@@ -1417,6 +1554,17 @@ interface StopCancellationKey {
 }
 
 // @public
+type StoredAnnotationQueue = Omit<StudioAnnotationQueue, "counts">;
+
+// @public
+interface StoredAnnotationQueueItem extends StudioAnnotationQueueItem {
+    // (undocumented)
+    readonly claimedBy: string | null;
+    // (undocumented)
+    readonly claimedUntil: string | null;
+}
+
+// @public
 interface StoredInterruptEvent {
     // (undocumented)
     readonly at: string;
@@ -1426,6 +1574,34 @@ interface StoredInterruptEvent {
     readonly row: StudioInterruptRow;
     // (undocumented)
     readonly seq: number;
+}
+
+// @public
+interface StudioAnnotationQueueStore {
+    // (undocumented)
+    addItems(queueId: string, runIds: readonly string[], visible: AnnotationQueueVisible, newId: () => string, now: string): Promise<AnnotationQueueAdded>;
+    // (undocumented)
+    claim(queueId: string, actor: string, now: string, until: string, visible: (runId: string) => boolean, options?: AnnotationQueueClaimOptions): Promise<StoredAnnotationQueueItem | undefined>;
+    // (undocumented)
+    counts(queueId: string): Promise<StudioAnnotationQueueCounts>;
+    // (undocumented)
+    create(queue: StoredAnnotationQueue, stamp?: Readonly<Record<string, string>>): Promise<boolean>;
+    // (undocumented)
+    getCovered(id: string, scope: AnnotationQueueScope): Promise<StoredAnnotationQueue | undefined>;
+    // (undocumented)
+    item(queueId: string, itemId: string): Promise<StoredAnnotationQueueItem | undefined>;
+    // (undocumented)
+    itemPage(queueId: string, options: AnnotationQueueItemPageOptions, visible: AnnotationQueueVisible): Promise<AnnotationQueuePage<StoredAnnotationQueueItem>>;
+    // (undocumented)
+    itemRunIds(queueId: string): Promise<string[]>;
+    // (undocumented)
+    page(options: AnnotationQueuePageOptions): Promise<AnnotationQueuePage<StoredAnnotationQueue>>;
+    // (undocumented)
+    remove(id: string): Promise<void>;
+    // (undocumented)
+    removeItem(itemId: string): Promise<void>;
+    // (undocumented)
+    review(queueId: string, itemId: string, review: AnnotationQueueReview): Promise<readonly StudioRunFeedback[]>;
 }
 
 // @public (undocumented)
@@ -2962,6 +3138,43 @@ interface StudioRunEventStore {
 }
 
 // @public (undocumented)
+interface StudioRunFeedbackPage {
+    // (undocumented)
+    readonly items: readonly StudioRunFeedback[];
+    // (undocumented)
+    readonly last: StudioRunFeedbackPosition | undefined;
+    // (undocumented)
+    readonly more: boolean;
+}
+
+// @public
+interface StudioRunFeedbackPosition {
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly position: number;
+}
+
+// @public (undocumented)
+type StudioRunFeedbackScores = ReadonlyMap<string, readonly Pick<StudioRunFeedback, "key" | "score">[]>;
+
+// @public
+interface StudioRunFeedbackStore {
+    // (undocumented)
+    get(runId: string, id: string): Promise<StudioRunFeedback | undefined>;
+    page(runId: string, options: {
+        readonly key?: string;
+        readonly limit: number;
+        readonly after?: StudioRunFeedbackPosition;
+    }): Promise<StudioRunFeedbackPage>;
+    // (undocumented)
+    remove(runId: string, id: string): Promise<void>;
+    runsWith(key: string, value?: string): Promise<ReadonlySet<string>>;
+    save(item: StudioRunFeedback, limit: number): Promise<"saved" | "full" | "gone">;
+    scoresFor(runIds: readonly string[]): Promise<StudioRunFeedbackScores>;
+}
+
+// @public (undocumented)
 interface StudioRunGraph {
     // (undocumented)
     readonly entryId: string;
@@ -3287,6 +3500,7 @@ interface StudioRunNoticeStore {
         readonly webhookContext: StudioWebhookContext | null;
     }): Promise<void>;
     shutdown?(): void;
+    take?(now: string, until: string, limit: number): Promise<StudioRunNoticeRow[]>;
 }
 
 // @public
@@ -3380,10 +3594,12 @@ export class StudioRunRecorder {
 
 // @public
 interface StudioRunRecords {
+    readonly annotationQueues?: StudioAnnotationQueueStore;
     readonly chatStarts?: StudioChatStarts;
     // (undocumented)
     readonly deletion?: PostgresStudioRunDeletion;
     readonly evaluations?: StudioRunEvaluationStore;
+    readonly feedback?: StudioRunFeedbackStore;
     // (undocumented)
     readonly idempotency: StudioIdempotencyKeys;
     readonly interrupts?: PostgresStudioInterruptStore;

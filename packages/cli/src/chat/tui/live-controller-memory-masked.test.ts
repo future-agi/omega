@@ -153,6 +153,59 @@ describe("the TUI transcript and masked memory writes", () => {
     expect(masked.map((record) => record.content)).toEqual(["The user's billing contact is [REDACTED:pii.email]"]);
     expect(notices(c.messages).map((m) => m.text)).toEqual(["memory: masked pii.email in 1 write"]);
   }, 60_000);
+
+  /** Sends the messages one after the other: the facts that are kept, and the lines about them. */
+  async function told(provider: ModelProvider, messages: readonly string[], args: readonly string[] = [], pasted: readonly string[] = []) {
+    const memory = new InMemoryMemoryStore();
+    const c = collector();
+    controller = createLiveTuiController({
+      io: { provider, memory, sessionStore: new InMemoryDurableRunStore(), workspace: workspaceRoot },
+      args: ["--model", "fixture", "--brain-dir", brainDir, ...args],
+      workspaceRoot
+    });
+    await controller.start(c.handlers);
+    const [first, ...others] = messages;
+    if (first === "/mode plan") controller.setPermissionMode!("plan");
+    for (const [index, message] of (first === "/mode plan" ? others : messages).entries()) {
+      if (pasted.includes(message)) controller.beginsWithPaste!(message);
+      controller.submit(message);
+      await vi.waitFor(() => expect(settled(c.status)).toBe(index + 1), { timeout: 20_000 });
+    }
+    const facts = (await memory.list("workspace")).filter(({ tags }) => tags?.includes("user-fact"));
+    return {
+      facts: facts.map(({ content }) => content),
+      lines: c.messages.map(({ text }) => text).filter((text) => /^(?:✓ |Not saved|Plan mode)/u.test(text))
+    };
+  }
+
+  it("keeps what it is told to remember when the model only answers, once, with one line", async () => {
+    const order = "remember that my landlord is Mr Okafor";
+    const { facts, lines } = await told(new ScriptedProvider("Noted."), [order, "from now on answer in German", order]);
+    expect(facts).toEqual(["my landlord is Mr Okafor", "from now on answer in German"]);
+    expect(lines).toEqual([
+      expect.stringMatching(/^✓ Saved for this project: my landlord is Mr Okafor\. /u),
+      expect.stringMatching(/^✓ Saved for this project: from now on answer in German\. /u),
+      expect.stringMatching(/^✓ Already saved for this project: my landlord is Mr Okafor\. /u)
+    ]);
+  }, 90_000);
+
+  it("adds nothing when the model saved it, when it was a question, and with --no-learning", async () => {
+    const byModel = await told(new RememberProvider("The landlord is Mr Okafor."), ["remember that my landlord is Mr Okafor"]);
+    expect(byModel).toEqual({ facts: ["The landlord is Mr Okafor."], lines: [] });
+    await controller?.shutdown?.();
+    const asked = await told(new ScriptedProvider("Yes."), ["remember when we moved the server?", "do you remember my landlord?"]);
+    expect(asked).toEqual({ facts: [], lines: [] });
+    await controller?.shutdown?.();
+    const mail = "Remember that the office closes at six.";
+    const pasted = await told(new ScriptedProvider("Noted."), [mail], [], [mail]);
+    expect(pasted).toEqual({ facts: [], lines: [] });
+    await controller?.shutdown?.();
+    const planned = await told(new ScriptedProvider("Noted."), ["/mode plan", mail]);
+    expect(planned).toEqual({ facts: [], lines: ["Plan mode saves nothing. /remember keeps it."] });
+    await controller?.shutdown?.();
+    const off = await told(new ScriptedProvider("Noted."), ["remember that my landlord is Mr Okafor"], ["--no-learning"]);
+    expect(off).toEqual({ facts: [], lines: [] });
+  }, 90_000);
 });
 
 describe("a turn merged with its automatic continuation", () => {

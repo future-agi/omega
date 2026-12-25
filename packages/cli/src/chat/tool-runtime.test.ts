@@ -1862,6 +1862,50 @@ describe("chat tool runtime", () => {
     expect(writes).toEqual(["tools: browser: unavailable (missing binary)\n"]);
   });
 
+  it("does not wait for the login of a browser that hangs when the person leaves", async () => {
+    const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-chat-tools-"));
+    const cases = [
+      { leaving: true, answers: false, did: ["asked", "closed"] },
+      { leaving: true, answers: true, did: ["asked", "saved", "closed"] },
+      { leaving: false, answers: false, did: ["saved", "closed"] },
+    ];
+    for (const { leaving, answers, did } of cases) {
+      const seen: string[] = [];
+      const runtime = await createChatToolRuntime({
+        provider: new EchoModelProvider(),
+        config: {},
+        workspaceRoot,
+        io: { env: {}, stdout: { write: () => true } as unknown as NodeJS.WriteStream },
+        json: false,
+        isTty: true,
+        buildBaseTools: () => [],
+        loadMcpTools: async () => ({ tools: [], notes: [], diagnostics: [] }),
+        discoverPlatformTools: async () => ({
+          tools: [],
+          notes: [],
+          browserProvider: {
+            close: async () => { seen.push("closed"); },
+            answers: async () => { seen.push("asked"); return answers; },
+            lockAgentInput: () => {},
+            unlockAgentInput: () => {},
+            isAgentInputLocked: () => false,
+          },
+          browserProfile: {
+            name: "work",
+            path: "",
+            clear: async () => true,
+            clearedSinceOpen: () => false,
+            clearedElsewhere: async () => false,
+            save: async () => { seen.push("saved"); return true; },
+          },
+        }),
+      });
+      await runtime.dispose({ leaving });
+      expect(seen).toEqual(did);
+    }
+    await rm(workspaceRoot, { recursive: true, force: true });
+  });
+
   it("creates chat sandboxes rooted to the workspace", async () => {
     const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-chat-tools-"));
     await writeFile(path.join(workspaceRoot, "allowed.txt"), "ok");

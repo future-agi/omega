@@ -306,6 +306,7 @@ export interface BrowserPageSource {
     // (undocumented)
     currentUrl(): string;
     dispatchInput?(evt: TakeoverInputEvent): Promise<void>;
+    endWhenSilent?(): () => void;
     // (undocumented)
     hasPage(): boolean;
     lastNavError?(): string | undefined;
@@ -2090,6 +2091,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
     activateTab(id: string, modelGeneration?: number): Promise<BrowserTabDescriptor[]>;
     activeTabId(): string | undefined;
     aggregateTable(input: OmegaBrowserTableAggregateInput): Promise<OmegaBrowserTableAggregateResult>;
+    answers(withinMs: number): Promise<boolean>;
     assertModelPixelPublication(generation?: number): void;
     beginTaskEvidence(scopeId: string): void;
     bindSession(sessionId: string): void;
@@ -2124,6 +2126,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
     downloadDiagnostics(): readonly DownloadDiskDiagnostic[];
     downloadsEnabled(): boolean;
     drag(input: OmegaBrowserDragInput, signal?: AbortSignal): Promise<OmegaBrowserToolResult>;
+    endWhenSilent(): () => void;
     readonly engine: OmegaBrowserEngine;
     fillForm(input: OmegaBrowserFillFormInput, signal?: AbortSignal): Promise<OmegaBrowserToolResult>;
     // (undocumented)

@@ -1,0 +1,60 @@
+import { memo, useEffect, useSyncExternalStore } from "react";
+import { Box, Text } from "ink";
+import type { MotionLevel } from "../motion.js";
+import type { WithTheme } from "../types.js";
+import type { RunTally } from "../run-status.js";
+
+export interface RunStatusProps extends WithTheme {
+  readonly tally: RunTally;
+  readonly columns: number;
+  readonly rows: number;
+  /** `/access on`: the rows change every ten seconds. */
+  readonly calm: boolean;
+  readonly motion: MotionLevel;
+  /** Ctrl+O opens all steps; false when `/keymap` put another action on it. */
+  readonly stepsKey: boolean;
+}
+
+/**
+ * The rows above the input while the agent works, rewritten in place (run-status.ts finds the words):
+ *
+ *   ▌ The test only fails when the clock is behind.                 1m 12s
+ *     running   npm test -- login                                       6s
+ *     so far    12 steps · nothing changed yet
+ *     Nothing needs you · Esc stops · Ctrl+O all steps
+ *
+ * Every row is one row: the words are fitted to the window before they come here.
+ */
+export const RunStatus = memo(function RunStatus({
+  theme,
+  tally,
+  columns,
+  rows,
+  calm,
+  motion,
+  stepsKey,
+}: RunStatusProps) {
+  const view = useSyncExternalStore(tally.subscribe, tally.getSnapshot);
+  useEffect(
+    () => tally.fitTo({ columns, rows, calm, motion, key: stepsKey }),
+    [tally, columns, rows, calm, motion, stepsKey],
+  );
+  if (view.rows.length === 0) return null;
+  return (
+    <Box marginTop={1} flexDirection="column">
+      {view.rows.map((row, index) => (
+        <Text
+          key={index}
+          wrap="truncate-end"
+          color={row.warn ? theme.warn : row.first ? theme.text : theme.muted}
+        >
+          <Text color={theme.accent} bold>
+            {row.first ? "▌ " : "  "}
+          </Text>
+          {row.label === "" ? null : <Text color={theme.accent}>{row.label}</Text>}
+          {row.text}
+        </Text>
+      ))}
+    </Box>
+  );
+});

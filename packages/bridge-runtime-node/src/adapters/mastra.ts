@@ -2,9 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { missingKey, runFailure } from '../load-failure.mjs';
 
 export const ADAPTER_ID = 'mastra';
 export const IMPORT_ROOTS = ['@mastra/core'];
+export const ANY_PROVIDER = true;
 
 export async function find(module: Record<string, unknown>) {
   const require = createRequire(module.__file__ as string);
@@ -15,19 +17,31 @@ export async function find(module: Record<string, unknown>) {
     throw error;
   }
   const manifest = JSON.parse(await readFile(packageFile, 'utf8'));
-  const target = manifest.exports?.['./agent']?.import?.default;
-  if (typeof target !== 'string' || !target.startsWith('./')) throw new TypeError('Unsupported Mastra ESM export');
-  const { Agent } = await import(pathToFileURL(resolve(dirname(packageFile), target)).href);
-  if (typeof Agent !== 'function') throw new TypeError('Missing native Mastra Agent');
+  const load = async (target: unknown) => {
+    if (typeof target !== 'string' || !target.startsWith('./')) throw new TypeError('Unsupported Mastra ESM export');
+    const { Agent } = await import(pathToFileURL(resolve(dirname(packageFile), target)).href);
+    if (typeof Agent !== 'function') throw new TypeError('Missing native Mastra Agent');
+    return Agent;
+  };
+  const Agent = await load(manifest.exports?.['./agent']?.import?.default);
+  // A CommonJS project holds the package's other copy, with a class of its own.
+  const common = manifest.exports?.['./agent']?.require?.default;
+  const other = Object.keys(module).some(name => {
+    const value = module[name] as { generate?: unknown; stream?: unknown } | null;
+    return !name.startsWith('_') && value !== null && typeof value === 'object' && !(value instanceof Agent)
+      && typeof value.generate === 'function' && typeof value.stream === 'function';
+  });
+  const classes = other && typeof common === 'string' ? [Agent, await load(common)] : [Agent];
   const seen = new Set<unknown>();
   const found = [];
   for (const name of Object.keys(module).sort()) {
     const agent = module[name];
-    if (name.startsWith('_') || seen.has(agent) || !(agent instanceof Agent)) continue;
+    if (name.startsWith('_') || seen.has(agent) || !classes.some(native => agent instanceof native)) continue;
     seen.add(agent);
+    const lacks = missingKey((agent as { model?: unknown }).model);
     found.push({ agent, entry: { id: `${module.__name__}.${name}`, label: name,
       framework: '@mastra/core', state: 'replay', streams: ['message', 'update'],
-      interrupts: false, requiredEnv: [] } });
+      interrupts: false, requiredEnv: [], ...(lacks === undefined ? {} : { missingEnv: [lacks] }) } });
   }
   return found;
 }
@@ -55,6 +69,9 @@ function text(value: unknown): string {
 }
 
 export async function* run(agent: unknown, input: unknown, threadState: ThreadState) {
+  try { yield* execute(agent, input, threadState); } catch (error) { yield runFailure(error); }
+}
+async function* execute(agent: unknown, input: unknown, threadState: ThreadState) {
   if (threadState.resume !== null) throw new Error('Mastra resume is unsupported');
   const messages = [...threadState.history.map(turn => ({ role: turn.role, content: text(turn.content) })),
     { role: 'user', content: text(input) }];
@@ -72,7 +89,7 @@ export async function* run(agent: unknown, input: unknown, threadState: ThreadSt
       const next = await reader.read();
       if (next.done) break;
       const chunk = next.value;
-      if (failures.has(chunk.type)) throw new Error('Mastra execution did not complete');
+      if (failures.has(chunk.type)) throw (chunk.payload as { error?: unknown } | undefined)?.error ?? new Error('Mastra execution did not complete');
       if (chunk.type === 'finish') {
         const reason = chunk.payload?.stepResult?.reason;
         if (reason !== 'stop' && reason !== 'length') throw new Error('Mastra completion was unsuccessful');

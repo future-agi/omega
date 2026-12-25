@@ -16,10 +16,17 @@ import {
   type ResolveConnectBackendOptions,
 } from "../connect/backend.js";
 import { isVendorAddress } from "../connect/own-address.js";
+import {
+  isLocalServerVendor,
+  probeLocalServer,
+  rememberedLocalServerProbe,
+} from "../connect/local-server-probe.js";
+import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { telemetryHttpStatus } from "../telemetry/schema.js";
 import {
   GATEWAY_DEFAULT_IN_190,
+  insteadOfDefault,
   isRefusedDefaultModel,
   rememberDefaultModel,
   rememberRefusedDefaultModel,
@@ -27,6 +34,7 @@ import {
 import { GATEWAY_FALLBACK_MODEL } from "./gateway-billed-cost.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { MODEL_REFUSALS } from "./model-refusals.js";
+import { unnamedDefaultOf, withUnnamedDefault } from "./other-models.js";
 import { previousSmallOpenAiModel } from "./openai-small-model.js";
 import { resolveChatRequestedReasoningEffort } from "./reasoning-effort-provider.js";
 import { earlierDefault, isAllowed } from "./start-default-model.js";
@@ -126,10 +134,16 @@ export function wrapEachDefault(
   const found = pairs.get(provider);
   // The wrapper sends the same credential, so a chat that goes on with either model stops as well when it is removed.
   const carried = (each: ModelProvider) =>
-    withProviderCredential(wrap(each), providerCredential(each));
+    withUnnamedDefault(
+      withProviderCredential(wrap(each), providerCredential(each)),
+      unnamedDefaultOf(each),
+    );
   return found === undefined
     ? carried(provider)
-    : pairDefaults(carried(found.primary), wrapEachDefault(found.previous, wrap), found.pair);
+    : withUnnamedDefault(
+        pairDefaults(carried(found.primary), wrapEachDefault(found.previous, wrap), found.pair),
+        unnamedDefaultOf(provider),
+      );
 }
 
 /**
@@ -364,9 +378,46 @@ export function resolveGatewayDefault(
  * in the settings is used as it is. The default can go on with the default before it, when that one still works and the
  * managed settings allow it; a provider that refused the default once starts on the previous one until the default changes. So
  * does a machine whose managed settings do not allow the new default, and a server at an address of the person's own, also
- * after the vendor has ended the previous one.
+ * after the vendor has ended the previous one. A model that the person took when the provider refused the default goes before
+ * all of them. The provider is marked as one whose model nobody named (chat/refused-default.ts), but not that of a sign-in with
+ * a default of its own: its list of models is another one, and that of ChatGPT is {@link NEXT_CHATGPT_MODELS}.
  */
 export async function resolveDefaultConnectBackend(
+  options: ResolveConnectBackendOptions,
+  notice: (line: string) => void,
+): Promise<ConnectBackendResolution> {
+  const started = await resolveUnnamedStart(options, notice);
+  const env = options.env ?? process.env;
+  const { vendor } = options;
+  const { defaultModel, modelEnv } = VENDOR_PROFILES[vendor];
+  const named = options.model !== undefined || (env[modelEnv]?.trim() ?? "") !== "";
+  if (!started.ok || named) return started;
+  const { provider, authMode } = started;
+  if (defaultModelForVendor(vendor, authMode) !== defaultModel) return started;
+  const { models } = providerCredential(provider) ?? {};
+  const ask = options.fetch !== undefined ? { env, fetch: options.fetch } : { env };
+  withUnnamedDefault(provider, {
+    vendor,
+    standard: defaultModel,
+    signIn: authMode === "oauth",
+    listed: async () =>
+      isLocalServerVendor(vendor) ? (await probeLocalServer(vendor, ask)).models : await models?.(),
+  });
+  return started;
+}
+
+/** The model that a person took on a local server which did not have the default, while that server still has it. */
+function takenOnLocalServer(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | undefined {
+  const { defaultModel, modelEnv } = VENDOR_PROFILES[vendor];
+  if (!isLocalServerVendor(vendor) || env[modelEnv]?.trim()) return undefined;
+  const taken = insteadOfDefault(vendor, defaultModel, env);
+  const has = rememberedLocalServerProbe(vendor)?.models ?? [];
+  return taken !== undefined && has.includes(taken) && isAllowed(vendor, taken, env)
+    ? taken
+    : undefined;
+}
+
+async function resolveUnnamedStart(
   options: ResolveConnectBackendOptions,
   notice: (line: string) => void,
 ): Promise<ConnectBackendResolution> {
@@ -383,7 +434,12 @@ export async function resolveDefaultConnectBackend(
   }
   if (!resolved.ok || options.model !== undefined) return resolved;
   const earlier = earlierDefault(vendor, resolved.model, env);
-  if (earlier === undefined) return resolved;
+  if (earlier === undefined) {
+    const taken = takenOnLocalServer(vendor, env);
+    if (taken === undefined || taken === resolved.model) return resolved;
+    const now = await resolveConnectBackend({ ...options, model: taken });
+    return now.ok ? now : resolved;
+  }
   const { model, because } = earlier;
   const before = await resolveConnectBackend({ ...options, model });
   if (!before.ok) return resolved;

@@ -42,7 +42,7 @@ Direct mode refuses endpoint IDs (`whep_...`) with `webhook_unavailable`; they r
 
 - `packages/studio/src/threads/run-start.ts:522-539`: Admission requires enabled delivery, a notice-compatible workflow ID and an allowed destination.
 - `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.allowsWebhook`): Direct destinations must be HTTPS URLs on an exact allowlisted origin; null destinations remain admissible.
-- `packages/agent-server/src/serve/run-events/sender.ts:213-248`: Persisted destinations are rechecked, refused destinations are rejected and redirects are disabled.
+- `packages/agent-server/src/serve/run-events/sender.ts:223-258`: Persisted destinations are rechecked, refused destinations are rejected and redirects are disabled.
 - `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.queueFor`): Direct mode queues no callback without a string destination; only terminal or settled waiting/paused states are notified.
 - `packages/agent-server/src/serve/run-events/config.ts:98-109`: Check runs and invalid revision/environment stamps produce no notice configuration.
 
@@ -64,7 +64,7 @@ Unlike [LangSmith's `webhooks.headers` env templates](https://docs.langchain.com
 
 - `packages/agent-server/src/serve/run-events/config.ts:74-126`: One-shot consumption, direct-only configuration, environment stripping and memory-only credential attachment.
 - `packages/agent-server/src/serve/run-events/config.ts:146-195`: Header shape, duplicate detection, reserved names, ASCII values and byte limits; errors omit values.
-- `packages/agent-server/src/serve/run-events/sender.ts:213-279`: Destination checks precede headers, fixed headers win, and failures record only transport/status-derived codes.
+- `packages/agent-server/src/serve/run-events/sender.ts:223-289`: Destination checks precede headers, fixed headers win, and failures record only transport/status-derived codes.
 
 </details>
 
@@ -76,7 +76,7 @@ The JSON protocol is **`omega-run-callback/v1`**, distinct from the central cont
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/run-events/sender.ts:231-248`: The sender signs the stored UTF-8 body and sends JSON with the notice ID, without central credentials in direct mode.
+- `packages/agent-server/src/serve/run-events/sender.ts:241-258`: The sender signs the stored UTF-8 body and sends JSON with the notice ID, without central credentials in direct mode.
 - `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.queueFor`): Direct notices use their own protocol and snapshot matching terminal core-run output, or null, into the persisted body.
 
 </details>
@@ -91,10 +91,10 @@ The stored protocol prevents changing modes from reinterpreting an old central o
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/run-events/sender.ts:16-28`: Retry, expiry, purge and pending-cap constants.
-- `packages/agent-server/src/serve/run-events/sender.ts:213-221`: Stored protocol mismatches defer delivery without a request instead of converting modes.
-- `packages/agent-server/src/serve/run-events/sender.ts:260-301`: Direct 2xx versus central 202 acknowledgement, permanent rejection, transport-derived codes, jittered backoff and housekeeping.
-- `packages/agent-server/src/serve/run-events/sender.ts:361-368`: Retry-After accepts seconds or dates, capped at 15 minutes.
+- `packages/agent-server/src/serve/run-events/sender.ts:17-31`: Retry, expiry, purge and pending-cap constants.
+- `packages/agent-server/src/serve/run-events/sender.ts:223-231`: Stored protocol mismatches defer delivery without a request instead of converting modes.
+- `packages/agent-server/src/serve/run-events/sender.ts:270-311`: Direct 2xx versus central 202 acknowledgement, permanent rejection, transport-derived codes, jittered backoff and housekeeping.
+- `packages/agent-server/src/serve/run-events/sender.ts:371-378`: Retry-After accepts seconds or dates, capped at 15 minutes.
 - `packages/studio/src/runs/run-index.ts`: `StudioRunNotices.due`, `sent`, `rejected`, `retryLater`, `expire`, `capPending` and `purge`: Environment-scoped delivery, saved acknowledgement status, insertion-age expiry, pending-cap eviction and settled-notice purge.
 - `packages/agent-server/src/serve/agent-server.ts:612-626`: Shutdown attempts a bounded flush before closing the store.
 

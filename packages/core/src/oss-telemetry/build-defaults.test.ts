@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./build-defaults.js", () => ({
   BUILD_POSTHOG_KEY: "dummy-release-build-key",
   BUILD_POSTHOG_HOST: "https://ingest.example.test",
+  BUILD_OMEGA_VERSION: "9.8.7",
 }));
 
 const { readOssTelemetryStatus, resolvePostHogApiKey, resolvePostHogHost } = await import(

@@ -50,6 +50,14 @@ test("reports every way a script, a Python module or a manifest takes in the pla
   ]);
 });
 
+test("finds an import behind a quote or a backquote in a regular expression", () => {
+  const found = scan({
+    "a.ts": `const quoted = (v: string) => \`'\${v.replace(/'/g, "''")}'\`;\nimport { x } from "${SDK}";\n`,
+    "b.mjs": `const fence = /^\`\`\`[^\\n]*/;\nimport { x } from "${SDK}/deployments";\n`
+  });
+  assert.deepEqual(found, [`a.ts: imports ${SDK}`, `b.mjs: imports ${SDK}/deployments`]);
+});
+
 test("does not mistake a name in prose, a string, Omega's own packages or a lookalike module for an import", () => {
   const found = scan({
     "docs/page.md": `Install it with \`npm i ${SDK}\` and \`pip install futureagi\`, then \`from fi import FutureAGIClient\`.\n`,

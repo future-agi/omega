@@ -12,7 +12,7 @@
  * experimental badges come from the same JSON files as docs/public-docs/reference/cli.md.
  */
 import { cmp } from "./shard-io.mjs";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -441,9 +441,8 @@ export async function buildBinaryShard({ repoRoot, commit, bin, scratchRoot }) {
 export async function extract({ repoRoot, packages, out, check = false, commit } = {}) {
   if (path.resolve(repoRoot) !== path.resolve(REPO_ROOT)) throw new Error("scripts/reference/cli must run from the repository it documents");
   const pin = gitCommit(repoRoot, commit);
-  const scratchRoot = path.join(os.tmpdir(), "omega-reference-cli");
-  rmSync(scratchRoot, { recursive: true, force: true });
-  mkdirSync(scratchRoot, { recursive: true });
+  // A folder of its own: a second run at the same time must not delete this one's.
+  const scratchRoot = mkdtempSync(path.join(os.tmpdir(), "omega-reference-cli-"));
   try {
     const omega = await buildOmegaShard({ repoRoot, commit: pin, scratchRoot });
     const shards = [omega.shard];

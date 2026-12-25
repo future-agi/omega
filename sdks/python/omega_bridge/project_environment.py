@@ -22,3 +22,8 @@ def _host(value: str) -> str | None:
         return urlsplit(value.strip()).hostname if "://" in value else None
     except ValueError:
         return None
+
+
+def missing(name: str | None) -> dict[str, list[str]]:
+    """The part of an entry that names a key without which its model cannot run, when this process does not have it."""
+    return {} if name is None or os.environ.get(name) else {"missingEnv": [name]}

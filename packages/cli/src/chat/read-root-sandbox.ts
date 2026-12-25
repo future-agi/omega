@@ -10,8 +10,9 @@ import {
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { SPAWN_OBSERVER, type ObservedCommand } from "../second-signal.js";
-import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { keepingResult } from "./kept-result.js"; import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { startToolWait } from "./tool-wait.js";
+import { withChangedRun } from "./changed-run.js";
 import { hasYesToLine, withYesToLine } from "./unfinished-line.js";
 
 export interface ReadRootSandboxOptions {
@@ -41,7 +42,7 @@ export class ReadRootSandbox extends LocalSandbox {
       ...(options.policyOptions ?? {}),
       ...(options.containerFullAccess === true ? { containerFullAccess: true } : {})
     };
-    super(chatSandboxPolicy(primaryRoot, policyOptions));
+    super(chatSandboxPolicy(primaryRoot, { ...policyOptions, gitWork: true }));
     this.primaryRoot = primaryRoot;
     this.containerFullAccess = options.containerFullAccess === true;
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
@@ -70,7 +71,7 @@ export class ReadRootSandbox extends LocalSandbox {
     const other = Object.hasOwn(command, SPAWN_OBSERVER) ? (command as ObservedCommand)[SPAWN_OBSERVER] : undefined;
     let endWait = startToolWait("not started yet: looking at the protected files in this folder");
     const observed: ObservedCommand = {
-      ...command,
+      ...withChangedRun(this, command),
       env: this.withChatSecrets(command.env),
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
       ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {}),
@@ -80,7 +81,7 @@ export class ReadRootSandbox extends LocalSandbox {
         other?.(spawn);
       }
     };
-    const result = await withYesToLine(this, command, () => super.run(observed)).catch(throwWithWayToRead).finally(() => endWait());
+    const result = await withYesToLine(this, command, () => keepingResult(() => super.run(observed))).catch(throwWithWayToRead).finally(() => endWait());
     await Promise.all([stdout?.flush(), stderr?.flush()]);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
   }
@@ -109,6 +110,11 @@ export class ReadRootSandbox extends LocalSandbox {
    */
   protected override fileToolReadRoots(): readonly string[] {
     return [this.primaryRoot, ...this.extraReadRoots()];
+  }
+
+  /** Where the file tools can change files: the open folder, and what `/add-dir --write` added. */
+  fileToolWriteRoots(): readonly string[] {
+    return [this.primaryRoot, ...this.extraWritableRoots()];
   }
 
   /** The dynamic writable roots are explicit session grants, not the read-only `/add-dir` roots. */

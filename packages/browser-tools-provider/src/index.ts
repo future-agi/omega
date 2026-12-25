@@ -9,6 +9,7 @@ export type { BrowserWorkspaceBinding } from "./workspace-binding.js";
 export type { TrustedBrowserAttachment, TrustedBrowserAttachRequest, TrustedBrowserAttachResolver } from "./trusted-browser-attachment.js";
 export * from "./traject-hook.js";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { BROWSER_CLOSE_LIMIT_MS, browserAnswers, closeLimit, endOfLaunchedProcess, watchForSilence } from "./browser-close-limit.js";
 import { withBackgroundNetworkingOff } from "./chromium-background-networking.js";
 import { hostCalls, modelToolCalls, runtimeCalls } from "./denial-callers.js";
 import { createHmac, randomBytes, type Hmac } from "node:crypto";
@@ -1429,6 +1430,12 @@ export class OmegaPlaywrightBrowserToolsProvider {
   private attachmentConnecting: Promise<Page> | undefined;
   /** Close is a barrier too: no new admission until the pending client has been disconnected. */
   private closing: Promise<void> | undefined;
+  /** The tab of a call that was stopped is being closed: the next call starts after that, in a new browser when this one hangs. */
+  private stopping: Promise<void> | undefined;
+  /** Set while a browser is being started: gives that start up, for a close that waited its full time. */
+  private giveUpStart: (() => void) | undefined;
+  /** The open browser gave no answer for the whole limit: closing it waits no second time. */
+  private foundSilent = false;
   /** Phase 4: the loopback noVNC endpoint of the attached container, surfaced by {@link vncEndpoint}. */
   private readonly vncEndpointConfig: { readonly host: string; readonly novncPort: number; readonly cdpPort?: number } | undefined;
   /** Phase 5: the PER-SESSION container endpoint resolver; when set, `getPage` attaches per bound session. */
@@ -2789,10 +2796,13 @@ export class OmegaPlaywrightBrowserToolsProvider {
     signal?.throwIfAborted();
     if (signal === undefined) return this.withOriginPolicyDenial(operation, navigation, { page });
     let closing: Promise<void> | undefined;
+    let stopWatching: (() => void) | undefined;
     const abort = (): void => {
+      // A browser that hangs closes no tab either: then its process ends, and this call and the next one do not wait for it.
+      stopWatching = this.endWhenSilent();
       // Closing a CDP client alone leaves remote actions running. Close THIS action's tab, never
       // whichever tab/session the provider may now point at, and never the shared browser/context.
-      closing = page.close({ runBeforeUnload: false }).catch(() => undefined);
+      closing = this.stopping = page.close({ runBeforeUnload: false }).catch(() => undefined);
     };
     signal.addEventListener("abort", abort, { once: true });
     try {
@@ -2800,6 +2810,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
     } finally {
       signal.removeEventListener("abort", abort);
       await closing;
+      stopWatching?.();
       signal.throwIfAborted();
     }
   }
@@ -4597,7 +4608,8 @@ export class OmegaPlaywrightBrowserToolsProvider {
 
   /**
    * Closes the browser and its tabs. A browser attached over CDP is disconnected, and its pages are
-   * left open.
+   * left open. A browser that hangs is not waited for longer than a few seconds: the process this
+   * provider started is then ended, with its children, and the next use starts a new one.
    */
   async close(): Promise<void> {
     if (this.closing !== undefined) return this.closing;
@@ -4608,7 +4620,47 @@ export class OmegaPlaywrightBrowserToolsProvider {
   }
 
   private async closeProvider(): Promise<void> {
+    const limit = closeLimit(() => {
+      this.giveUpStart?.();
+      return this.letGoOfHungBrowser();
+    }, this.foundSilent ? 0 : BROWSER_CLOSE_LIMIT_MS);
+    try {
+      await this.closeWithin(limit.passed);
+    } finally {
+      limit.stop();
+    }
+  }
+
+  /** Ends the browser process this provider started. A browser it only attached to is disconnected and lives on. */
+  private async letGoOfHungBrowser(): Promise<void> {
+    const end = this.connectedOverCdp || this.browser !== this.launchedBrowser ? undefined : endOfLaunchedProcess(this.launchedBrowser);
+    if (end !== undefined) await end();
+    else if (this.connectedOverCdp) await this.browser?.close().catch(() => undefined);
+  }
+
+  /**
+   * Watches the open browser from now on, for a caller that is about to leave it: when it no longer answers at all, it is let go of as
+   * in {@link close}, and every call that waited for it fails. One that is only slow is waited for. Returns the call that ends the watch.
+   */
+  endWhenSilent(): () => void {
+    return watchForSilence(() => this.context, () => { void this.letGoOfHungBrowser().catch(() => undefined); });
+  }
+
+  /**
+   * Whether the open browser answers within this time; true when none is open. For someone who leaves and does not want to wait: after a
+   * `false` the next {@link close} ends the browser at once.
+   */
+  async answers(withinMs: number): Promise<boolean> {
+    const context = this.context;
+    const answered = await browserAnswers(context, withinMs);
+    if (!answered && this.context === context) this.foundSilent = true;
+    return answered;
+  }
+
+  /** The close itself. After `passed` nothing is waited for any more, and the provider is ready for a new browser. */
+  private async closeWithin(passed: Promise<void>): Promise<void> {
     const adoptedOverCdp = this.connectedOverCdp;
+    const orPassed = (work: Promise<void> | undefined): Promise<void> => Promise.race([Promise.resolve(work).catch(() => undefined), passed]);
     // Admission is closed before this task runs. Invalidate qualified/persistent admission before
     // draining the common materialization promise, including direct session-affine storage reads.
     if (this.attachOnly) {
@@ -4630,16 +4682,16 @@ export class OmegaPlaywrightBrowserToolsProvider {
     this.disposePageLogs?.();
     this.tabManager?.dispose();
     this.tabManager = undefined;
-    await this.clearCdpOriginBoundaries();
-    await this.clearServiceWorkerBypasses();
+    await orPassed(this.clearCdpOriginBoundaries());
+    await orPassed(this.clearServiceWorkerBypasses());
     if (this.connectedOverCdp) {
       // Attached to a container's Chromium over CDP: DISCONNECT the client (browser.close() drops the CDP
       // connection) but NEVER close the adopted context/pages — the container keeps its login + stays alive for
       // reconnect. Closing the context here would tear down the very page the human's VNC view is rendering.
-      await this.browser?.close().catch(() => undefined);
+      await orPassed(this.browser?.close());
     } else {
-      await this.context?.close().catch(() => undefined);
-      await this.browser?.close().catch(() => undefined);
+      await orPassed(this.context?.close());
+      await orPassed(this.browser?.close());
     }
     this.letGoOfCdpEndpointScope();
     await this.closeOriginPolicyProxy();
@@ -5128,7 +5180,14 @@ export class OmegaPlaywrightBrowserToolsProvider {
     if (context === undefined) {
       return undefined;
     }
-    const state = await context.storageState();
+    let stopWatching = (): void => {};
+    const silent = new Promise<never>((_, reject) => {
+      stopWatching = watchForSilence(() => context, () => {
+        this.foundSilent = this.context === context;
+        reject(new Error(`The browser did not answer for ${BROWSER_CLOSE_LIMIT_MS / 1_000} seconds, so its cookies and local storage could not be read.`));
+      });
+    });
+    const state = await Promise.race([context.storageState(), silent]).finally(() => stopWatching());
     return { ...state, cookies: state.cookies.filter((cookie) => !isStorageSeedCookie(cookie)) };
   }
 
@@ -5228,6 +5287,8 @@ export class OmegaPlaywrightBrowserToolsProvider {
    */
   private wireBackingDisconnect(): void {
     this.intentionallyClosing = false;
+    this.foundSilent = false;
+    const browser = this.browser;
     // A dead browser's egress proxy serves nothing, yet it would listen on loopback until the next launch or
     // close(): stop it with the browser. Only this launch's proxy; a later launch's own proxy is left alone.
     const egressProxy = this.originPolicyProxy;
@@ -5236,7 +5297,8 @@ export class OmegaPlaywrightBrowserToolsProvider {
     const died = (): void => {
       if (egressProxy !== undefined && this.originPolicyProxy === egressProxy) void this.closeOriginPolicyProxy();
       if (scopeRelease !== undefined && this.releaseCdpEndpointScope === scopeRelease) this.letGoOfCdpEndpointScope();
-      this.handleBackingDisconnect();
+      // A browser that was left behind may end only after a new one was started: that one stays.
+      if (this.browser === undefined || this.browser === browser) this.handleBackingDisconnect();
     };
     this.browser?.on("disconnected", died);
     this.context?.on("close", died);
@@ -5752,6 +5814,12 @@ export class OmegaPlaywrightBrowserToolsProvider {
   /** Authoritative admission for every page-producing path, including storageState's direct call. */
   private async getSessionPage(): Promise<Page> {
     if (this.closing !== undefined) throw new BrowserCdpAttachError(undefined);
+    const stopping = this.stopping;
+    if (stopping !== undefined) {
+      await stopping;
+      if (this.stopping === stopping) this.stopping = undefined;
+      return this.getSessionPage();
+    }
     if (this.attachmentConnecting !== undefined) {
       await this.attachmentConnecting;
       // Re-evaluate binding, policy and close after the previous materialization settles.
@@ -5760,7 +5828,7 @@ export class OmegaPlaywrightBrowserToolsProvider {
     // Publish the barrier before invoking a resolver or any other embedder callback.
     const connecting = Promise.resolve().then(() => {
       if (this.closing !== undefined) throw new BrowserCdpAttachError(undefined);
-      return this.getLegacyPage();
+      return this.getLegacyPage().then((page) => this.inOpenTab(page));
     });
     this.attachmentConnecting = connecting;
     try {
@@ -5771,6 +5839,16 @@ export class OmegaPlaywrightBrowserToolsProvider {
     } finally {
       if (this.attachmentConnecting === connecting) this.attachmentConnecting = undefined;
     }
+  }
+
+  /**
+   * A call that was stopped takes its tab with it, and a page can close itself. When that was the only tab, the browser goes on in a new
+   * one: in the same context, so with the same logins and under the same rules. Only a browser that this provider started.
+   */
+  private async inOpenTab(page: Page): Promise<Page> {
+    if (!pageIsClosed(page) || this.tabManager === undefined || this.browser === undefined || this.browser !== this.launchedBrowser) return page;
+    if (this.tabManager.activePage() === undefined) await this.tabManager.openTab();
+    return this.page ?? page;
   }
 
   private async getLegacyPage(): Promise<Page> {
@@ -5957,6 +6035,25 @@ export class OmegaPlaywrightBrowserToolsProvider {
     return this.engine === "chromium" ? { ...options, args: withBackgroundNetworkingOff(options.args) } : options;
   }
 
+  /** The browser that is being started, or an error once a close has given it up. One that comes after that is ended at once. */
+  private async startUnlessClosed(starting: Promise<Browser>): Promise<Browser> {
+    let givenUp = false;
+    const tooLate = new Promise<never>((_, reject) => {
+      this.giveUpStart = () => {
+        givenUp = true;
+        reject(new Error("The browser was closed while it was starting."));
+      };
+    });
+    void starting.then(async (browser) => {
+      if (givenUp) await (endOfLaunchedProcess(browser) ?? (() => browser.close()))();
+    }).catch(() => undefined);
+    try {
+      return await Promise.race([starting, tooLate]);
+    } finally {
+      this.giveUpStart = undefined;
+    }
+  }
+
   /** Launch a fresh in-process browser (the container-tier fail-closed fallback + the default non-container path). */
   private async launchInProcess(
     injectedStorageState?: unknown,
@@ -5982,13 +6079,13 @@ export class OmegaPlaywrightBrowserToolsProvider {
       ? undefined
       : await this.startOriginPolicyProxy(originPolicy, originPolicySessionId);
     try {
-      this.browser = await browserType.launch({
+      this.browser = await this.startUnlessClosed(browserType.launch({
         headless: this.headless,
         ...(discoveredChromiumExecutable !== undefined
           ? { executablePath: discoveredChromiumExecutable }
           : {}),
         ...(egressProxy === undefined ? this.launchOptions : this.withQuietChromium(boundaryLaunchOptions(this.engine, this.launchOptions, egressProxy.browser)))
-      });
+      }));
       this.launchedBrowser = this.browser;
     } catch (error) {
       await this.closeOriginPolicyProxy();
@@ -6137,6 +6234,16 @@ export class OmegaPlaywrightBrowserToolsProvider {
    * take-over, so a rebind never races a live human window).
    */
   private async teardownConnection(): Promise<void> {
+    const limit = closeLimit(() => this.letGoOfHungBrowser());
+    try {
+      await this.teardownWithin(limit.passed);
+    } finally {
+      limit.stop();
+    }
+  }
+
+  private async teardownWithin(passed: Promise<void>): Promise<void> {
+    const orPassed = (work: Promise<void> | undefined): Promise<void> => Promise.race([Promise.resolve(work).catch(() => undefined), passed]);
     // A DELIBERATE disconnect (session rebind), not a crash — suppress the disconnect-listener fire (the fresh
     // attach re-arms + re-clears the guard in wireBackingDisconnect).
     this.intentionallyClosing = true;
@@ -6148,11 +6255,11 @@ export class OmegaPlaywrightBrowserToolsProvider {
     this.disposePageLogs?.();
     this.tabManager?.dispose();
     this.tabManager = undefined;
-    await this.clearCdpOriginBoundaries();
-    await this.clearServiceWorkerBypasses();
-    await this.stopScreencast().catch(() => undefined);
-    await this.stopReporter().catch(() => undefined);
-    await this.browser?.close().catch(() => undefined);
+    await orPassed(this.clearCdpOriginBoundaries());
+    await orPassed(this.clearServiceWorkerBypasses());
+    await orPassed(this.stopScreencast());
+    await orPassed(this.stopReporter());
+    await orPassed(this.browser?.close());
     this.letGoOfCdpEndpointScope();
     await this.closeOriginPolicyProxy();
     this.page = undefined;

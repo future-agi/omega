@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { keyAlone } from "./tui/prompt-ready.test-helper.js";
 import path from "node:path";
 import {
   InMemoryMemoryStore, type JsonObject, type LocalSandbox, type ModelProvider, type ModelRequest,
@@ -125,7 +126,7 @@ describe("orchestration approval display redaction", () => {
     expect.soft(card.allowedDecisions).toEqual(["deny"]);
     // `1` is the once shortcut after the overlay's arming window.
     await new Promise((resolve) => setTimeout(resolve, 700));
-    stdin.write("1");
+    stdin.write("1"); await keyAlone();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect.soft(decide).not.toHaveBeenCalled();
     if (decide.mock.calls.length === 0) stdin.write("\u001b");

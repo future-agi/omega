@@ -24,6 +24,7 @@ import {
   stepLine,
   type PackageManagerInstall,
 } from "../update/package-manager-update.js";
+import { ownerRunWords } from "../update/other-owner.js";
 import { commandLine, visibleText } from "../update/registry-rollback.js";
 import { isNewerVersion } from "../update/release-source.js";
 import {
@@ -195,6 +196,12 @@ function npmLine(
   platform: NodeJS.Platform,
   writable: (dir: string) => boolean,
 ): UpdateLine | undefined {
+  if (method.owner !== undefined)
+    return line(
+      "close this chat",
+      `${manualCommandFor(method)}${method.owner.global ? "" : " in that project"}`,
+      [...ownerRunWords(method.owner)],
+    );
   const step = packageManagerSteps(method)?.[0];
   if (method.prefix === undefined || step === undefined)
     return line("close this chat", `${manualCommandFor(method)} in that project`, ["npx", "omega"]);

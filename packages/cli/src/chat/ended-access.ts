@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { ProviderCredential } from "../connect/provider-credential.js";
+import { ownServerHost } from "../connect/own-server-host.js";
 import type { EndedMark } from "../connect/store.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { signInAllowedCandidates } from "../sign-in-policy.js";
@@ -32,7 +33,8 @@ const ACCESS_ENDS = [
   "no credit",
   "no access",
 ] as const;
-export type AccessEnd = (typeof ACCESS_ENDS)[number];
+/** `no answer` is no end: the provider is busy or away (own-server.ts), and nothing remembers it. */
+export type AccessEnd = (typeof ACCESS_ENDS)[number] | "no answer";
 
 /** What ended, in one plain sentence. */
 export interface EndedAccess {
@@ -70,7 +72,7 @@ export function accessEnd(reply: string): AccessEnd | undefined {
     case "copilot":
       return "no access";
     case "entitlement":
-      return /403\s*\{/u.test(said) ? "no access" : undefined; // a proxy on the way answers with a page
+      return /403\s*\[?\s*\{/u.test(said) ? "no access" : undefined; // a proxy on the way answers with a page
     default:
       return undefined;
   }
@@ -146,7 +148,8 @@ export function newerAccessText({ vendor, authMode }: Sent, isSentAgain: boolean
 }
 
 /** A key in the environment goes before a saved one, but not before an account: another key is no way on then. */
-function signInChoice({ vendor, why }: EndedAccess, sent: Sent): readonly AccessChoice[] {
+function firstChoice({ vendor, why }: EndedAccess, sent: Sent | undefined): readonly AccessChoice[] {
+  if (why === "no answer" || sent === undefined) return [{ kind: "again", label: "Wait and try again" }];
   const account = accountName(vendor);
   if (sent.authMode === "oauth") {
     const label = isGone(why)
@@ -246,12 +249,12 @@ function endedInShort({ vendor, authMode }: Sent, why: AccessEnd): string {
   }
 }
 
-/** `Anthropic` or `GitHub Copilot`: the provider's name without the note in brackets. */
+/** `Anthropic`, `GitHub Copilot` or `NVIDIA`: the provider's name without the note in brackets or its service. */
 export const makerName = (vendor: string): string =>
-  (chatProviderCatalogEntryForBackend(vendor)?.label ?? vendor).replace(/ \(.*\)$/u, "");
+  (chatProviderCatalogEntryForBackend(vendor)?.label ?? vendor).replace(/ (?:\(.*\)|NIM)$/u, "");
 
 /** What a person calls the account they sign in with. */
-const accountName = (vendor: string): string =>
+export const accountName = (vendor: string): string =>
   vendor === "anthropic" ? "Claude" : isOpenAi(vendor) ? "ChatGPT" : makerName(vendor);
 
 const isOpenAi = (vendor: string): boolean => vendor === "openai" || vendor === "openai-chatgpt";
@@ -267,6 +270,13 @@ function credentialWords(sent: Sent, env: NodeJS.ProcessEnv): string {
 /** One way on after an access ended. */
 export type AccessChoice =
   | { readonly kind: "not-now"; readonly label: string }
+  /** The message goes to the same provider again. */
+  | {
+      readonly kind: "again";
+      readonly label: string;
+      /** The card does this without a key after a moment: the first time for a message. */
+      readonly byItself?: true;
+    }
   /** `account`: its sign-in; else a key is typed. */
   | { readonly kind: "sign-in"; readonly label: string; readonly account: boolean }
   | {
@@ -274,6 +284,12 @@ export type AccessChoice =
       readonly label: string;
       readonly vendor: string;
       readonly model: string;
+      /** Another model of the same provider, for a default that it refused: the person pays as before. */
+      readonly insteadOfDefault?: true;
+      /** The provider in use only does not answer just now: the next chat starts as before. */
+      readonly forNow?: true;
+      /** From now on the chat goes on with it by itself when the provider in use does not answer. */
+      readonly always?: true;
     };
 
 /** A provider as the model list shows it. */
@@ -287,9 +303,17 @@ interface ListedProvider {
   readonly ended?: string;
 }
 
+/** ` Your message is kept.`, or how many are; nothing when none waits. */
+export const keptWords = (messages: number): string =>
+  messages === 0
+    ? ""
+    : messages === 1
+      ? " Your message is kept."
+      : ` Your ${messages} messages are kept.`;
+
 /** A way on, and what it does to the `messages` that wait for the choice. */
 export function choiceWords({ kind, label }: AccessChoice, messages: number): string {
-  if (messages === 0) return label;
+  if (messages === 0 || kind === "again") return label;
   const yours = messages === 1 ? "your message" : "your messages";
   if (kind !== "not-now") return `${label}, and send ${yours}`;
   return `${label} (${yours} ${messages === 1 ? "goes" : "go"} back to the input)`;
@@ -307,7 +331,7 @@ export const SEND_AGAIN = "/retry --replace --quiet";
  */
 export function accessChoices(
   ended: EndedAccess,
-  sent: Sent,
+  sent: Sent | undefined,
   listed: readonly ListedProvider[],
   env: NodeJS.ProcessEnv,
 ): readonly AccessChoice[] {
@@ -320,14 +344,28 @@ export function accessChoices(
       const paying = payingCredential(vendor, env);
       if (paying === undefined) return [];
       const isAccount = paying.authMode === "oauth";
+      const source = paying.source === "env" ? "env" : "store";
+      const credential = credentialWords({ vendor, source, ...(isAccount ? { authMode: "oauth" } : {}) }, env);
       const paid = isAccount
         ? `paid with your ${accountName(vendor)} ${vendor === "anthropic" || isOpenAi(vendor) ? "plan" : "sign-in"}`
-        : `each request charged to ${credentialWords({ vendor, source: paying.source === "env" ? "env" : "store" }, env)}`;
-      const label = `Go on with ${makerName(vendor)} (${defaultModel}), ${paid}`;
-      return [{ kind: "go-on" as const, label, vendor, model: defaultModel, isAccount }];
+        : `each request charged to ${credential}`;
+      const server = ownServerHost(vendor, isAccount, env);
+      const label =
+        server === undefined
+          ? `Go on with ${makerName(vendor)} (${defaultModel}), ${paid}`
+          : `Go on with your server ${server} (${defaultModel}), with ${credential}`;
+      const always = `Go on with ${server === undefined ? makerName(vendor) : `your server ${server}`} now and whenever this happens in this chat, ${server === undefined ? paid : `with ${credential}`}`;
+      const forNow = ended.why === "no answer" ? ({ forNow: true } as const) : {};
+      return [{ kind: "go-on" as const, label, vendor, model: defaultModel, isAccount, always, ...forNow }];
     })
     .sort((left, right) => Number(right.isAccount) - Number(left.isAccount))
-    .slice(0, MOST_OTHERS)
-    .map(({ isAccount: _, ...choice }) => choice);
-  return [...signInChoice(ended, sent), ...others, { kind: "not-now", label: "Not now" }];
+    .slice(0, MOST_OTHERS);
+  const choices: AccessChoice[] = others.map(({ isAccount: _, always: _always, ...choice }) => choice);
+  // By itself a chat goes on with a key only: a sign-in is made for one provider's own program.
+  const byItself = ended.why === "no answer" ? others.find(({ isAccount }) => !isAccount) : undefined;
+  if (byItself !== undefined) {
+    const { vendor, model, always } = byItself;
+    choices.push({ kind: "go-on", label: always, vendor, model, always: true, forNow: true });
+  }
+  return [...firstChoice(ended, sent), ...choices, { kind: "not-now", label: "Not now" }];
 }

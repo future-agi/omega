@@ -43,8 +43,8 @@ export function scriptCardToggleRow(scriptLines: number, shownRows: readonly { r
 
 /** The footer of a script card: the one-key choices once they work; Tab and Enter work throughout. */
 export function approvalScriptFooterHint(label: string, armed: boolean, typed: boolean): string {
-  if (typed) return "↑/↓ or tab hands the keys back · esc deny · your typing is kept · ctrl-c stop";
+  if (typed) return "⏎ answers with what you typed · ⌫ deletes · esc deny · ctrl-c stop";
   return armed
     ? `a approve · d deny · v view all · ↑/↓/tab select · ⏎ ${label} · ctrl-c stop`
-    : `↑/↓ or tab select · ⏎ ${label} · esc deny · typing goes to your next message · ctrl-c stop`;
+    : `↑/↓ or tab select · ⏎ ${label} · esc deny · or type what to do instead · ctrl-c stop`;
 }

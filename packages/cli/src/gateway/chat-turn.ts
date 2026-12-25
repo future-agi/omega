@@ -40,6 +40,8 @@ export async function createChatTurnRunner(opts: {
   readonly freshSessionId?: string;
   /** Receives the full text of a failed turn, which the chat does not get. */
   readonly onFailedTurn?: (text: string) => void;
+  /** Receives the line that names the provider which answered in the place of a busy one. */
+  readonly onOtherProvider?: (text: string) => void;
 }): Promise<ChatTurnRunner> {
   let acc = "";
   let lastSystem = "";
@@ -63,6 +65,7 @@ export async function createChatTurnRunner(opts: {
       if (m.role === "assistant") acc = m.text;
       if (m.liveStream === "discard") acc = "";
       if (m.role === "system") lastSystem = m.text;
+      if (/^failover-\d/u.test(m.id)) opts.onOtherProvider?.(m.text);
     },
     onStreamDelta: (d) => { acc += d; },
     onStreamEnd: () => { const r = resolveTurn; resolveTurn = undefined; r?.(acc.length > 0 ? acc : lastSystem); },

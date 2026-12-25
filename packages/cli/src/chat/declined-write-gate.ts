@@ -46,6 +46,8 @@ export interface EnforceDeclinedWritesInput<TContext> {
    * by the same rule, read fresh per call so `/mode` applies immediately.
    */
   readonly permissionMode?: () => ChatPermissionMode;
+  /** The person allowed edits for this chat on a card, so an edit may run without being asked about, as in auto-edit. */
+  readonly editsAllowed?: () => boolean;
   /** Called when a carried-forward decline refuses a call, so the surface can say so out loud. */
   readonly onRefused?: (event: { readonly toolName: string; readonly paths: readonly string[] }) => void;
 }
@@ -63,7 +65,7 @@ export function enforceDeclinedWrites<TContext>(
           shouldEnforce: () => input.permissionMode!() !== "full-access",
           // auto-edit runs file edits unasked, so an edit cannot be how the operator changes their mind
           // about a path they declined in this turn: it is refused like the shell route.
-          fileEditsAutoApproved: () => input.permissionMode!() === "auto-edit"
+          fileEditsAutoApproved: () => input.permissionMode!() === "auto-edit" || input.editsAllowed?.() === true
         }
       : {}),
     ...(input.onRefused !== undefined ? { onRefused: input.onRefused } : {})
@@ -99,6 +101,8 @@ export interface RefusedTeamChanges {
 export interface TrustOrRefusal {
   (): boolean;
   readonly heldBack?: () => boolean;
+  /** The person refused a team's changes since their last message, in any folder. */
+  readonly refused?: () => boolean;
 }
 
 /** @param personAnswers False where the surface itself denies every card (a gateway's headless turn): its "no" is nobody's. */
@@ -122,7 +126,7 @@ export function createRefusedTeamChanges(personAnswers = true): RefusedTeamChang
     }),
     refused: () => refused,
     permissionMode: (mode) => (!refused || mode === "plan" ? mode : editsAllowed ? "auto-edit" : "default"),
-    trust: (allowed) => Object.assign(() => !refused && allowed(), { heldBack: () => refused && allowed() }),
+    trust: (allowed) => Object.assign(() => !refused && allowed(), { heldBack: () => refused && allowed(), refused: () => refused }),
     allowEdits: () => { editsAllowed = refused; },
     lift: () => { refused = false; editsAllowed = false; },
   };

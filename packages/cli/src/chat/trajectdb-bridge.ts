@@ -381,7 +381,7 @@ export function rankTrajectoriesBm25(
   query: string,
   options: {
     readonly workspace?: string;
-    readonly limit?: number;
+    readonly limit?: number; readonly env?: NodeJS.ProcessEnv;
   } = {}
 ): TrajectorySearchHit[] {
   const queryTokens = [...new Set(tokenizeTrajectoryText(query))];
@@ -405,7 +405,7 @@ export function rankTrajectoriesBm25(
 
   const k1 = 1.5;
   const b = 0.75;
-  const targetWorkspace = options.workspace !== undefined ? path.resolve(options.workspace) : undefined;
+  const isHere = options.workspace !== undefined ? recordsOfFolder(options.workspace, options.env ?? process.env) : undefined;
   const scored: TrajectorySearchHit[] = [];
 
   for (const { record, tokens } of docs) {
@@ -431,8 +431,8 @@ export function rankTrajectoriesBm25(
     // Overlap bonus rewards matching multiple distinct query terms.
     const overlapRatio = matchedTerms / queryTokens.length;
     let score = bm25 * (1 + 0.5 * overlapRatio);
-    const sameWorkspace = targetWorkspace !== undefined
-      && path.resolve(record.workspace) === targetWorkspace;
+    const sameWorkspace = isHere !== undefined
+      && isHere(record);
     if (sameWorkspace) {
       score *= 2.0;
     }
@@ -618,14 +618,14 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     existsSync(legacyDefaultStorePath)
   ) {
     try {
-      const resolvedWs = path.resolve(options.workspaceRoot);
+      const isHere = recordsOfFolder(options.workspaceRoot, env);
       const deleted = deletedTurnIds(legacyDefaultStorePath), legacyRecords = readLocalTrajectories(legacyDefaultStorePath).filter(({ id }) => !deleted.has(id)); // the line that marks a deleted chat is no record, so it is not copied
       const matchingLegacy = legacyRecords.filter((rec) => {
         const recUser = ownField(rec, "userId");
         if (scopedUserId !== undefined) {
           return recUser === scopedUserId;
         }
-        return recUser === undefined && path.resolve(rec.workspace) === resolvedWs;
+        return recUser === undefined && isHere(rec);
       });
       if (matchingLegacy.length > 0) {
         mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 }); noteFirstStartBefore(storePath, env); // see appendLocalTrajectory
@@ -713,9 +713,9 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         return cachedLocalRecords;
       }
       const filtered = readAllScopedLocalTrajectories();
-      const resolvedWs = path.resolve(options.workspaceRoot);
+      const isHere = recordsOfFolder(options.workspaceRoot, env);
       cachedTotalCount = filtered.length;
-      cachedWorkspaceCount = filtered.filter((r) => path.resolve(r.workspace) === resolvedWs).length;
+      cachedWorkspaceCount = filtered.filter(isHere).length;
       cachedLocalRecords = filtered.length > MAX_IN_MEMORY_TRAJECTORY_CACHE
         ? filtered.slice(filtered.length - MAX_IN_MEMORY_TRAJECTORY_CACHE)
         : filtered;
@@ -913,7 +913,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       // Scan the full local JSONL history on search so records older than the 200-entry in-memory
       // recent cache remain searchable.
       const deleted = opts?.withoutDeleted === true ? deletedTurnIds(storePath) : new Set<string>(), localRecords = readAllScopedLocalTrajectories().filter((r) => !deleted.has(r.id)), deletedTraces = new Set([...deleted].flatMap((id) => [id, deriveTrajectTraceId(id)]));
-      const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit });
+      const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit, env });
       if (!connected || activeUrl === undefined) {
         return localHits;
       }
@@ -934,7 +934,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
           byId.set(localMatch.id, {
             record: localMatch,
             score: Number(boosted.toFixed(4)),
-            sameWorkspace: path.resolve(localMatch.workspace) === path.resolve(workspace),
+            sameWorkspace: recordsOfFolder(workspace, env)(localMatch),
             source: "remote"
           });
         } else if (scopedUserId === undefined && !ofNamedUsers.has(remote.trace_id) && typeof remote.preview === "string" && remote.preview.trim().length > 0) {
@@ -1346,5 +1346,44 @@ export function trajectoryServerAddress(url: string | undefined): string | undef
   const normalized = normalizeHttpUrl(url);
   return normalized === undefined ? undefined : new URL(normalized).origin;
 }
+
+/** The folder behind the links of `folder`, or `folder` when it is not there. */
+function realFolder(folder: string): string {
+  try {
+    return realpathSync(folder);
+  } catch {
+    return path.resolve(folder);
+  }
+}
+
+/**
+ * Whether the name a record stores for `folder` can be compared. It can when the folder is stored as it is, or when only the user's
+ * own home in it became `~`. A folder in another home becomes `~` too, and one that looks like a key or is very long is masked or
+ * cut: other folders share such a name.
+ */
+function storedFolderIsClear(folder: string, env: NodeJS.ProcessEnv): boolean {
+  const stored = trajectoryText(folder, "folder");
+  if (stored === folder) return true;
+  const homes = [env.HOME, env.USERPROFILE, homedir()].flatMap((home) =>
+    home === undefined || home === "" ? [] : [path.resolve(home), realFolder(home)],
+  );
+  return homes.some((home) => {
+    const shown = trajectoryText(home, "folder");
+    return (
+      !shown.includes("[redacted") &&
+      (folder === home || folder.startsWith(`${home}${path.sep}`)) &&
+      stored === `${shown}${folder.slice(home.length)}`
+    );
+  });
+}
+
+/** Whether a record is of the project folder `workspace`: a record has `~/app` for a folder in the user's home. */
+export function recordsOfFolder(workspace: string, env: NodeJS.ProcessEnv): (record: { readonly workspace: string }) => boolean {
+  const folder = path.resolve(workspace);
+  const stored = new Set([folder, realFolder(folder)].filter((name) => storedFolderIsClear(name, env)).map((name) => trajectoryText(name, "folder")));
+  return (record) => stored.has(record.workspace) || path.resolve(record.workspace) === folder;
+}
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { deletedTurnIds, markChatDeleted } from "./deleted-chat-turns.js";

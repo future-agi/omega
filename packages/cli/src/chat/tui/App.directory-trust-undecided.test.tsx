@@ -14,12 +14,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
-import { TRUST_CARD_JUST_OPENED } from "./components/TrustPrompt.js";
+import { promptTakesEnter } from "./prompt-ready.test-helper.js";
+import { TRUST_TOO_EARLY } from "./components/TrustPrompt.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import {
   buildTrustCeremony,
   directoryTrustAllowsRelaxations,
   directoryTrustStorePath,
+  savedDirectoryTrustDecision,
   recordDirectoryTrustDecision,
   resolveDirectoryTrust,
 } from "../directory-trust.js";
@@ -92,23 +94,23 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { controller, starts } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    await sleep(100);
+    await promptTakesEnter();
     expect(starts()).toBe(0);
     stdin.write("\x1b");
     await vi.waitFor(() => expect(starts()).toBe(1));
   });
 
-  it("the launch card opens on 'run reduced': one reflexive Enter keeps the session reduced and saves nothing", async () => {
+  it("the launch card opens on 'run reduced': one reflexive Enter keeps the session reduced, and the answer is kept", async () => {
     const { ws, env } = setup();
     const { controller } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out and saved approvals ask again");
-    await sleep(50);
+    expect(flat(lastFrame())).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first");
+    await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
-    expect(existsSync(directoryTrustStorePath(env))).toBe(false);
+    expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("reduced");
   });
 
   it("behind a first screen that took keys, an Enter pressed as the card opens answers nothing", async () => {
@@ -117,7 +119,7 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { lastFrame, stdin } = launch(ws, env, controller, true);
     await vi.waitFor(() => {
       stdin.write("\r");
-      expect(flat(lastFrame())).toContain(TRUST_CARD_JUST_OPENED);
+      expect(flat(lastFrame())).toContain(TRUST_TOO_EARLY);
     }, { interval: 5 });
     expect(starts()).toBe(0);
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
@@ -131,6 +133,7 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { controller } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await promptTakesEnter();
     stdin.write("\x1b");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
@@ -159,7 +162,7 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { controller, starts } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-    await sleep(50);
+    await promptTakesEnter();
     stdin.write("p"); // preview is information-only and stays off the choice list
     await sleep(20);
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("would load if trusted"));

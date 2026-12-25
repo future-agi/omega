@@ -14,7 +14,7 @@ import { DEFAULT_STUDIO_PORT, exactPortProblem } from "./dev-port.js";
 import { runStudioDevInTerminal } from "./dev-terminal.js";
 import { printStudioDevStart } from "./dev-print.js";
 import { startStudioDev, StudioTypeScriptNodeVersionRefusal } from "./dev-start.js";
-import { startDevTunnel } from "./dev-tunnel.js";
+import { startDevTunnel, visitorPortOf } from "./dev-tunnel.js";
 
 export { loadStudioWorkflow, startStudioDev, type LoadedStudioWorkflow, type StudioDevHandle } from "./dev-start.js";
 
@@ -242,8 +242,8 @@ export function studioDevHelp(): string {
     "Each entry names a module and an export: a defineWorkflow() result, a defineTeam() graph or an agent.",
     "Workflow and team modules that export `app` (createOmega) run through app.runWorkflow and Continue",
     "through app.resumeWorkflow, with their own tools. --workflow <module> serves one module as before.",
-    "Entry modules load and run in a worker process, never in omega dev itself: TypeScript through the",
-    "project's tsx when it depends on it, else Node's own type stripping (Node 22.18 or later). Saving a file",
+    "Entry modules load and run in a worker process, never in omega dev itself: TypeScript through",
+    "Node's own type stripping (Node 22.18 or later), so without enums and namespaces, also where the project has tsx. Saving a file",
     "in the project restarts only the worker (--reload); threads, runs and the link stay, runs it was",
     "executing show as interrupted, and older runs say they ran on an older graph. A worker that exits on its",
     "own is restarted the same way. --inspect starts the worker with the Node inspector on 127.0.0.1.",
@@ -255,7 +255,7 @@ export function studioDevHelp(): string {
     `Runs are kept in the SQLite dev store ${DEFAULT_STUDIO_STORE_PATH}: every checkpoint is saved as it happens.`,
     `Use Continue to resume an interrupted run from its last checkpoint.\n${STUCK_APPROVAL_RECOVERY_HELP}`,
     "The API is at /studio/v1 (OpenAPI at /studio/v1/openapi.json, rendered at /docs). --tunnel forwards traffic through Cloudflare;",
-    "otherwise nothing is sent to another host, except traces go to Future AGI with FI_API_KEY and FI_SECRET_KEY unless OMEGA_FI_TRACING=off.",
+    "Omega also sends anonymous usage data and crash reports (off: omega telemetry off or OMEGA_TELEMETRY=0), and traces to Future AGI with FI_API_KEY and FI_SECRET_KEY unless OMEGA_FI_TRACING=off. Your project's own calls go where it sends them.",
     `In a terminal, omega dev opens Studio in your browser on port ${DEFAULT_STUDIO_PORT}, else the next free one that browsers`,
     "open (never one Firefox or Safari refuse, such as 4190), prints a short",
     "summary, and answers o (open Studio again) and q (stop); --no-open leaves the browser alone and prints the link to",
@@ -331,7 +331,8 @@ async function withDevTunnel(parsed: StudioDevArgs, print: (line: string) => voi
   let tunnel: Awaited<ReturnType<typeof startDevTunnel>> | undefined;
   try {
     if (enabled) {
-      tunnel = await startDevTunnel({ host: handle.server.host, port: handle.server.port, env: process.env, io: { print: emit }, signal: controller.signal });
+      const door = visitorPortOf(handle.server); if (door === undefined) throw new Error("This Studio server has no door for a dev tunnel.");
+      tunnel = await startDevTunnel({ host: handle.server.host, port: door, env: process.env, io: { print: emit }, signal: controller.signal });
       const admit = Object.hasOwn(handle, "allowRuntimeOrigin") ? handle.allowRuntimeOrigin : undefined;
       if (admit === undefined) throw new Error("This Studio server cannot admit a dev tunnel origin.");
       admit(tunnel.url);

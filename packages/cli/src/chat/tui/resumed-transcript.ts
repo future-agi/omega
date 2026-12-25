@@ -86,7 +86,7 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
     const failedTurn = chatFailedTurnOf(message);
-    const words = failedTurn === undefined ? undefined : providerFailureWords(failedTurn.error);
+    const words = failedTurn === undefined ? undefined : providerFailureWords(failedTurn);
     const text = words === undefined ? message.content : message.content.replace(failedTurn!.error, () => words);
     out.push({ id, role: message.role, text, ...(failedTurn !== undefined ? { failedTurn } : {}) });
   });

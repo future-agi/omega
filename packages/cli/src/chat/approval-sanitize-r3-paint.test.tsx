@@ -9,7 +9,7 @@ import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING, type Producer } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
-import { ownPromptTime } from "./tui/prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "./tui/types.js";
@@ -135,13 +135,13 @@ for (const family of families) for (const columns of [120, 40]) {
 }
 
 // Retain the exact ASCII boundary counts as wide-input controls, without replacing r2 tests.
-for (const [count, rows] of [[6, 18], [7, 19]] as const) {
+for (const [count, rows] of [[6, 11], [7, 12]] as const) {
   const id = `AS3-C004-BOUNDARY-N${count}-R${rows}`;
   it(id, async () => {
     const fixture = wideLines("CJK", 120, count);
     const view = mount(await writeRequest(id, fixture.content), 120, rows);
     try {
-      await pause(); arm(); view.stdin.write("1"); await pause();
+      await pause(); arm(); view.stdin.write("1"); await keyAlone(); await pause();
       expect(!view.decisions.includes("once"), `${id}: explicit once stays disarmed at the warning boundary`).toBe(true);
     } finally { view.unmount(); }
   });
@@ -155,8 +155,8 @@ for (const family of families) for (const columns of [120, 40]) {
     const view = mount(await writeRequest(id, fixture.content), columns, 18);
     const seen = new Set<string>();
     try {
-      await pause(); arm(); view.stdin.write("v"); await pause();
-      expect((view.lastFrame() ?? "").includes("the whole change"), `${id}: real full view opened`).toBe(true);
+      await pause(); arm(); view.stdin.write("v"); await keyAlone(); await pause();
+      expect(/the whole change|\d+-\d+ of \d+, space goes on/u.test((view.lastFrame() ?? "").replace(/\s+/gu, " ")), `${id}: real full view opened`).toBe(true);
       for (let page = 0; page < 4; page += 1) {
         const screen = await painted(view.lastFrame() ?? "", columns, 18);
         for (const glyph of fixture.glyphs) if (glyphCount(screen.text, glyph) === fixture.repeats) seen.add(glyph);
@@ -165,7 +165,7 @@ for (const family of families) for (const columns of [120, 40]) {
       // Include the final painted page before leaving it.
       const last = await painted(view.lastFrame() ?? "", columns, 18);
       for (const glyph of fixture.glyphs) if (glyphCount(last.text, glyph) === fixture.repeats) seen.add(glyph);
-      view.stdin.write("q"); await pause(); view.stdin.write("1"); await pause();
+      view.stdin.write("q"); await pause(); view.stdin.write("1"); await keyAlone(); await pause();
       const once = view.decisions.includes("once");
       measure(id, { columns, rows: 18, allPainted: seen.size === fixture.glyphs.length, once });
       expect(seen.size === fixture.glyphs.length || !once,
@@ -199,7 +199,7 @@ for (const card of cardTypes) {
       try {
         await pause();
         const screen = await painted(view.lastFrame() ?? "", columns, rows);
-        arm(); view.stdin.write(grant === "once" ? "1" : grant === "session" ? "2" : "3"); await pause();
+        arm(); view.stdin.write(grant === "once" ? "1" : grant === "session" ? "2" : "3"); await keyAlone(); await pause();
         if (grant !== "once") { view.stdin.write(cp(13)); await pause(); }
         const granted = view.decisions.some((decision) => decision !== "deny");
         measure(id, { columns, rows, warning: screen.warning, granted });
@@ -213,7 +213,7 @@ for (const card of cardTypes) {
   it(id, async () => {
     const view = mount(await cardRequest(id, card), 10, 8);
     try {
-      await pause(); view.stdin.write(cp(27)); await pause();
+      await pause(); arm(); view.stdin.write(cp(27)); await pause();
       expect(view.decisions.length === 1 && view.decisions[0] === "deny",
         `${id}: decline remains available when warning cannot fit`).toBe(true);
     } finally { view.unmount(); }
@@ -224,7 +224,7 @@ for (const card of cardTypes) {
     try {
       await pause(); view.resize(120, 40); await pause();
       const screen = await painted(view.lastFrame() ?? "", 120, 40);
-      arm(); view.stdin.write("1"); await pause();
+      arm(); view.stdin.write("1"); await keyAlone(); await pause();
       expect(screen.warning && view.decisions.includes("once"),
         `${resizedId}: expanding to a fully reviewed card permits explicit once`).toBe(true);
     } finally { view.unmount(); }
@@ -246,7 +246,7 @@ for (const hidden of [false, true]) for (const key of ["ENTER", "ONCE", "SESSION
     try {
       await pause();
       const screen = await painted(view.lastFrame() ?? "", 120, 40);
-      arm(); view.stdin.write(key === "ENTER" ? cp(13) : key === "ONCE" ? "1" : "2"); await pause();
+      arm(); view.stdin.write(key === "ENTER" ? cp(13) : key === "ONCE" ? "1" : "2"); await keyAlone(); await pause();
       if (key === "SESSION") { view.stdin.write(cp(13)); await pause(); }
       const granted = view.decisions.some((decision) => decision !== "deny");
       measure(id, { noChangedContent, warning: screen.warning, granted });

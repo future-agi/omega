@@ -500,7 +500,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:259-281`).
+Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:262-284`).
 
 </details>
 
@@ -508,7 +508,7 @@ Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:262-281`).
+Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:265-284`).
 
 </details>
 
@@ -516,7 +516,7 @@ Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1818-1822`); runtime propagation (`packages/core/src/runtime.ts:8184-8185`) and separate result screening (`packages/core/src/runtime.ts:10873-10887`); shell reader (`packages/core/src/baseline-bash-tools.ts:286-298`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
+Declaration (`packages/core/src/types.ts:1818-1822`); runtime propagation (`packages/core/src/runtime.ts:8184-8185`) and separate result screening (`packages/core/src/runtime.ts:10873-10887`); shell reader (`packages/core/src/baseline-bash-tools.ts:289-301`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:160-182`), and failure notice (`packages/core/src/command-output-spill.ts:106-119`).
 
 </details>
 
@@ -743,7 +743,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9117-9134`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9139-9142`, `packages/core/src/runtime.ts:9194`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14278-14304`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9222-9227`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:914-921` and `file_read`'s at `packages/core/src/personal-tools.ts:2100-2107`.
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9117-9134`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9139-9142`, `packages/core/src/runtime.ts:9194`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14278-14304`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9222-9227`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:917-924` and `file_read`'s at `packages/core/src/personal-tools.ts:2102-2109`.
 
 </details>
 

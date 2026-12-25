@@ -58,6 +58,16 @@ import {
 } from "./auto-update.js";
 import { fetchHomebrewFormulaLatestVersion } from "./homebrew-formula.js";
 import { commandLine, npmWord, recordRegistryInstall, visibleText } from "./registry-rollback.js";
+import {
+  cameOut,
+  localTime,
+  oldEnough,
+  timesOf,
+  OWNER_WAIT_MS,
+  ownerUpdateCommand,
+  type OtherOwner,
+  type VersionTimes,
+} from "./other-owner.js";
 import { isNewerVersion } from "./release-source.js";
 import { regExpTest } from "../own-fields.js";
 import {
@@ -162,7 +172,7 @@ export function packageManagerSteps(
       },
     ];
   }
-  return method.prefix === undefined
+  return method.prefix === undefined || method.owner !== undefined
     ? undefined
     : [{ tool: "npm", prefix: method.prefix, packageName: method.packageName }];
 }
@@ -184,6 +194,7 @@ export function stepLine(
 /** The command a user runs by hand for `method`, as printed in advice and notices. Pure. */
 export function manualCommandFor(method: PackageManagerInstall): string {
   if (method.kind === "homebrew") return `brew upgrade ${method.formula}`;
+  if (method.owner !== undefined) return ownerUpdateCommand(method.owner, method.packageName);
   return method.prefix === undefined
     ? `npm install ${method.packageName}@latest`
     : `npm install -g ${method.packageName}@latest`;
@@ -200,6 +211,9 @@ export interface StepResult {
 /** Test seams for {@link runPackageManagerUpdate}; production runs brew and npm for real. */
 export interface PackageManagerSeams extends StagedInstallSeams {
   readonly lockWaitMs?: number;
+  /** The newest version and when each one came out (default: registry.npmjs.org); undefined when unknown. */
+  readonly versionTimes?: (packageName: string) => Promise<VersionTimes | undefined>;
+  readonly now?: () => number;
   /** When a version was published, as the registry writes it (default: registry.npmjs.org); undefined when unknown. */
   readonly publishedAt?: (packageName: string, version: string) => Promise<string | undefined>;
   /** The latest published version (default: the tap formula, or registry.npmjs.org). */
@@ -309,23 +323,24 @@ async function fetchLatestPublishedVersion(target: {
   return undefined;
 }
 
-async function fetchPublishedAt(
-  packageName: string,
-  version: string,
-): Promise<string | undefined> {
+async function fetchVersionTimes(packageName: string): Promise<VersionTimes | undefined> {
   try {
     const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(packageName)}`, {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(5_000),
     });
-    const time = res.ok ? ((await res.json()) as { time?: unknown } | null)?.time : undefined;
-    if (time === null || typeof time !== "object" || !Object.hasOwn(time, version))
-      return undefined;
-    const at = (time as Record<string, unknown>)[version];
-    return typeof at === "string" ? at : undefined;
+    return res.ok ? timesOf(await res.json()) : undefined;
   } catch {
     return undefined;
   }
+}
+
+async function fetchPublishedAt(
+  packageName: string,
+  version: string,
+): Promise<string | undefined> {
+  const times = await fetchVersionTimes(packageName);
+  return times === undefined ? undefined : cameOut(times, version)?.toISOString();
 }
 
 const HELD_BACK =
@@ -341,7 +356,7 @@ async function heldBackNote(
   const at = new Date((await (seams.publishedAt ?? fetchPublishedAt)(packageName, latest)) ?? "");
   const out = Number.isNaN(at.getTime())
     ? `omega ${latest} is out`
-    : `omega ${latest} came out on ${at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`;
+    : `omega ${latest} came out on ${localTime(at)}`;
   return `${HELD_BACK}.\n    ${visibleText(out)}. Run \`omega update\` again once it is old enough for them.`;
 }
 
@@ -702,6 +717,10 @@ export function packageManagerAdvice(method: PackageManagerInstall): string {
   if (method.kind === "homebrew") {
     return `omega update — installed by Homebrew (${method.formula}${version}), but omega could not find the Homebrew prefix that owns it.\n  update with: \`brew update && brew upgrade ${method.formula}\`.\n`;
   }
+  if (method.owner !== undefined) {
+    const { manager, global } = method.owner;
+    return `omega update — installed by ${manager}${global ? "" : " in a project"} (${method.packageName}${version}); ${manager} manages these files, so omega changes nothing.\n  update with: \`${manualCommandFor(method)}\`${global ? "" : " in that project"}.\n`;
+  }
   return `omega update — installed by npm in a project's node_modules (${method.packageName}${version}); that project owns it, so omega changes nothing.\n  update with: \`npm install ${method.packageName}@latest\` in that project.\n`;
 }
 
@@ -719,8 +738,101 @@ export async function runPackageManagerUpdate(input: {
   const { args, io, env, method } = input;
   const seams = input.seams ?? {};
   if (hasFlag(args, "--background")) return runBackgroundRefresh(env, method, seams);
-  if (hasFlag(args, "--check")) return runCheck(io, env, method, seams);
-  return runUpdate(io, env, method, seams, hasFlag(args, "--yes") || hasFlag(args, "-y"));
+  const check = hasFlag(args, "--check");
+  const yes = hasFlag(args, "--yes") || hasFlag(args, "-y");
+  if (method.kind === "npm-registry" && method.owner !== undefined)
+    return adviseOwner(io, env, method, method.owner, seams, { check, yes });
+  if (check) return runCheck(io, env, method, seams);
+  return runUpdate(io, env, method, seams, yes);
+}
+
+/** The newest version, and the newest one the install's own program installs now. */
+interface Offer {
+  readonly latest: string;
+  readonly ready: string | undefined;
+  readonly times?: VersionTimes;
+}
+
+async function offerFor(
+  method: PackageManagerInstall,
+  seams: PackageManagerSeams,
+): Promise<Offer | undefined> {
+  if (method.kind !== "npm-registry" || method.owner?.waits !== true) {
+    const latest = await latestFor(method, seams);
+    return latest === undefined ? undefined : { latest, ready: latest };
+  }
+  const times = await (seams.versionTimes ?? fetchVersionTimes)(method.packageName);
+  if (times === undefined) return undefined;
+  return { latest: times.latest, ready: oldEnough(times, (seams.now ?? Date.now)()), times };
+}
+
+/**
+ * `omega update` and `omega update --check` for a copy that pnpm, Yarn or bun installed: what is out, the command of
+ * that program, and from when it works. omega runs nothing, so `--yes` exits 1 when there is something to do.
+ */
+async function adviseOwner(
+  io: ChatCommandIo,
+  env: NodeJS.ProcessEnv,
+  method: Extract<PackageManagerInstall, { readonly kind: "npm-registry" }>,
+  owner: OtherOwner,
+  seams: PackageManagerSeams,
+  asked: { readonly check: boolean; readonly yes: boolean },
+): Promise<number> {
+  const offer = await offerFor(method, seams);
+  const current = method.version;
+  if (offer === undefined || current === undefined) {
+    if (asked.check)
+      writeOut(
+        io,
+        "omega update — couldn't check for the latest version (offline or registry unreachable).\n",
+      );
+    else writeOut(io, packageManagerAdvice(method));
+    return asked.check || asked.yes ? 1 : 0;
+  }
+  const ready =
+    offer.ready !== undefined && isNewerVersion(current, offer.ready) ? offer.ready : undefined;
+  persistUpdateCheckState(
+    withSkipped(
+      {
+        lastCheck: Date.now(),
+        latestVersion: ready ?? current,
+        updateAvailable: ready !== undefined,
+        installedBy: "npm",
+      },
+      env,
+    ),
+    env,
+  );
+  const held = offer.latest !== ready && isNewerVersion(ready ?? current, offer.latest);
+  if (ready === undefined && !held) {
+    writeOut(io, `omega update — up to date (${current}).\n`);
+    return 0;
+  }
+  const { manager } = owner;
+  const command = `\`${manualCommandFor(method)}\`${owner.global ? "" : " in that project"}`;
+  if (!asked.check)
+    writeOut(
+      io,
+      `omega update — installed by ${manager} (omega ${current}), so omega changes nothing itself.\n`,
+    );
+  const start = asked.check ? "omega update — " : "  ";
+  if (ready !== undefined)
+    writeOut(io, `${start}${ready} is available (you have ${current}).\n  update with: ${command}.\n`);
+  if (held) {
+    const at = offer.times === undefined ? undefined : cameOut(offer.times, offer.latest);
+    const out = `${offer.latest} ${at === undefined ? "is out" : `came out on ${localTime(at)}`}`;
+    const from =
+      at === undefined
+        ? "Then"
+        : `From ${localTime(new Date(at.getTime() + OWNER_WAIT_MS + 60_000))}`;
+    writeOut(
+      io,
+      `${ready === undefined ? `${start}${out} (you have ${current})` : `  ${out} too`}. ${manager} installs a new version only when it is a day old, unless you set another time.\n` +
+        `  ${from}, update with: ${command}.\n` +
+        `  Do not install \`${method.packageName}@latest\` before that: ${manager} can put back an older version than yours.\n`,
+    );
+  }
+  return asked.yes ? 1 : 0;
 }
 
 async function runCheck(
@@ -921,6 +1033,24 @@ async function runUpdate(
   }
   const found = locked.value;
   if (found === undefined) return 1;
+  if (
+    method.kind === "npm-registry" &&
+    latest !== undefined &&
+    found === current &&
+    isNewerVersion(found, latest)
+  ) {
+    // A newer version is out, and this npm does not give it yet: the notice stays.
+    persistUpdateCheckState(
+      withSkipped(
+        { lastCheck: Date.now(), latestVersion: latest, updateAvailable: true, installedBy: "npm" },
+        env,
+      ),
+      env,
+    );
+    const why = await heldBackNote(method.packageName, latest, seams);
+    writeOut(io, `  ✗ not updated: npm gave omega ${found} again, the installed version.\n    ${why}\n`);
+    return 1;
+  }
   persistUpdateCheckState(
     {
       lastCheck: Date.now(),
@@ -1067,11 +1197,13 @@ async function runBackgroundRefresh(
   seams: PackageManagerSeams,
 ): Promise<number> {
   const prior = readUpdateCheckState(env);
-  const latest = await latestFor(method, seams);
-  if (latest === undefined) {
+  const offer = await offerFor(method, seams);
+  if (offer === undefined) {
     persistUpdateCheckState({ ...(prior ?? {}), lastCheck: Date.now() }, env); // keep the daily cadence and the notice
     return 0;
   }
+  // Only a version its program installs now is news.
+  const latest = offer.ready ?? method.version ?? offer.latest;
   const current = method.version;
   const updateAvailable = current !== undefined && isNewerVersion(current, latest);
   const skippedVersion = prior?.skippedVersion;

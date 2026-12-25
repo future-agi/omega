@@ -512,10 +512,10 @@ interrupts wait.
   Each is decided before anything is resumed.
 - An `Idempotency-Key` on a command start is refused with 422: Studio's resume keeps no
   key, so a retry would resume whatever waits next instead of replaying the answer.
-- Refused with 422: the Send form of `goto` (`{node, input}`) and `update` as
-  `[[key, value], ...]` pairs, which need the bridge capability
-  `commandInput: "send-pairs-v1"` (not on this server), and `graph` (`Command.PARENT`),
-  which Studio has no carrier for.
+- The Send form of `goto` (`{node, input}`, alone or in a list) and `update` as
+  `[[key, value], ...]` pairs reach a Python LangGraph entry: its bridge has the
+  capability `commandInput: "send-pairs-v1"`. Refused with 422: `graph`
+  (`Command.PARENT`), which Studio has no carrier for.
 
 ## Stateless runs
 

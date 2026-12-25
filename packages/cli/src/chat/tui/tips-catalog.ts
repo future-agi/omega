@@ -17,7 +17,7 @@ export const CURATED_OMEGA_TIPS: readonly FooterTip[] = [
   },
   {
     id: "ctrl-o-details",
-    text: "Press Ctrl+O (or run /verbose) to expand grouped tool progress and full tool output",
+    text: "Press Ctrl+O to see all steps and what they printed; /verbose keeps them open in the chat",
     commands: ["/verbose"],
   },
   {

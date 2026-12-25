@@ -136,7 +136,7 @@ export const GUIDES = tab("Guides", [
     title: "Terminal agent",
     items: under("chat/", [
       ["index", "Overview"],
-      ...["setup-and-login", "sessions-and-context", "compaction", "approvals-and-safety", "sandbox-and-safety", "slash-commands", "background-tasks"],
+      ...["setup-and-login", "sessions-and-context", "compaction", "approvals-and-safety", "what-a-yes-covers", "sandbox-and-safety", "slash-commands", "background-tasks"],
       ...["mcp-plugins-and-skills", "customize"],
       "orchestration-script-run-checks",
       "orchestration-script-runs",

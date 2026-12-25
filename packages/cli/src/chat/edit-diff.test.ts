@@ -23,13 +23,13 @@ describe("chat edit diff", () => {
   });
 
   it("caps long previews and preserves color wrappers when requested", () => {
-    const before = Array.from({ length: 25 }, (_, index) => `before-${index}`).join("\n");
-    const after = Array.from({ length: 25 }, (_, index) => `after-${index}`).join("\n");
+    const before = Array.from({ length: 125 }, (_, index) => `before-${index}`).join("\n");
+    const after = Array.from({ length: 125 }, (_, index) => `after-${index}`).join("\n");
     const rendered = renderEditDiffCard("large.txt", computeLineDiff(before, after), false, true);
 
     expect(rendered).toContain(lineColours().diff.header);
-    expect(rendered).toContain("5 more removed");
-    expect(rendered).toContain("5 more added");
+    expect(rendered).toContain("105 more removed");
+    expect(rendered).toContain("105 more added");
   });
 
   it("keeps credential env checks unmasked without notice, and discloses masked secret spans", () => {

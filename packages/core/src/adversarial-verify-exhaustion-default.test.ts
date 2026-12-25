@@ -50,6 +50,23 @@ describe("adversarialVerify exhaustion default (L06-F05)", () => {
     expect(out.metadata?.adversarialVerification).toMatchObject({ status: "refuted" });
   });
 
+  it("sends the agent back with the verifier's own message when it gives one, else with the runtime's sentence", async () => {
+    const KEY = Symbol.for("omega.adversarial-verify.send-back");
+    const sentBack = async (sendBack: string | undefined): Promise<string[]> => {
+      const requests: ModelRequest[] = [];
+      const recording: ModelProvider = { ...answerer, generate: async (request) => { requests.push(request); return { content: `Answer ${requests.length}.` }; } };
+      const verifier: AdversarialVerifier = { verify: async (input) => ({ ...await p5Verifier.verify(input), ...(sendBack !== undefined ? { [KEY]: sendBack } : {}) }) };
+      await runAgent(agentSpec, "What is 6*7?", { providers: [recording], adversarialVerify: { verifier, maxRetries: 1, continueOnRefutation: { maxContinuations: 1 } } });
+      return requests.slice(1).map((request) => String(request.messages.at(-1)?.content));
+    };
+    expect(await sentBack("Say it with units.")).toEqual(["Say it with units.", "Say it with units."]);
+    for (const absent of [undefined, ""]) {
+      const [repair, continued] = await sentBack(absent);
+      expect(repair).toBe("[ADVERSARIAL-VERIFY] Do NOT finish yet. An independent verifier checked your solution and it appears WRONG or INCOMPLETE: the answer omits the units. Re-examine, fix the issue, RUN a check that proves it, then finish.");
+      expect(continued).toBe("[ADVERSARIAL-VERIFY] Do NOT finish yet. An independent verifier still finds your solution WRONG or INCOMPLETE after your repair: the answer omits the units. Keep working on the task: re-examine your approach, fix the cause, RUN a check that proves it, then finish.");
+    }
+  });
+
   it("delivers a model skeptic's refuted answer by default", async () => {
     const out = await runAgent(agentSpec, "What is 6*7?", {
       providers: [answerer],

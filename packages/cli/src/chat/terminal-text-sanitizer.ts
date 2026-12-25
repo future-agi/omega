@@ -156,7 +156,7 @@ export function hasHiddenApprovalText(value: unknown, decodeUriComponent = false
   return false;
 }
 
-const REDACTED_MARKER_SPAN_RE = /\[redacted(?:-[a-z0-9-]+)?\]/giu;
+const REDACTED_MARKER_SPAN_RE = /\[redacted(?:-[a-z0-9-]+|:secret\.[a-z0-9-]+| private key)?\]/giu;
 
 /** Count `[redacted*]` spans newly introduced between `before` and `after`. */
 export function countAddedRedactionSpans(before: string, after: string): number {

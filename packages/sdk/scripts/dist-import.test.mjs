@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { namedModules } from '../../../scripts/lib/module-specifiers.mjs';
 
 // Guards the built package: it runs against packages/sdk/dist, so build first (the package `test` script does).
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(packageRoot, 'dist');
 const deployClient = join(dist, 'deploy-client');
-const typescript = createRequire(join(packageRoot, '../../package.json'))('typescript');
 
-function relativeSpecifiers(text) {
-  return typescript.preProcessFile(text, true, true).importedFiles
-    .map(({ fileName }) => fileName)
+function relativeSpecifiers(file) {
+  return namedModules(readFileSync(file, 'utf8'), file)
+    .map(({ specifier }) => specifier)
     .filter(name => name.startsWith('./') || name.startsWith('../'));
 }
 
@@ -32,7 +31,7 @@ test('every relative import inside dist/deploy-client resolves to a file', () =>
   const files = readdirSync(deployClient).filter(name => /\.(?:js|d\.ts)$/.test(name));
   assert.ok(files.includes('client.js'), 'dist/deploy-client/client.js must exist');
   for (const name of files) {
-    for (const specifier of relativeSpecifiers(readFileSync(join(deployClient, name), 'utf8'))) {
+    for (const specifier of relativeSpecifiers(join(deployClient, name))) {
       const target = resolve(dirname(join(deployClient, name)), name.endsWith('.d.ts') ? specifier.replace(/\.js$/, '.d.ts') : specifier);
       assert.ok(target.startsWith(`${deployClient}/`) && existsSync(target), `dist/deploy-client/${name} imports ${specifier}, which is not in dist/deploy-client`);
     }

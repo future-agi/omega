@@ -61,9 +61,9 @@ describe("what a line does to the permissions", () => {
     ["/approve clear the cache", { commands: "looser" }],
     ["/approve clear", {}],
     ["/sandbox-add-read-dir ../shared", { folders: "looser" }],
-    ["/add-dir --write ../backend", { "writable folders": "looser" }],
-    ["/add-repo ../backend", { "writable folders": "looser" }],
-    ["/repo-add ../backend --json", { "writable folders": "looser" }],
+    ["/add-dir --write ../tmp", { "writable folders": "looser" }],
+    ["/add-repo ../tmp", { "writable folders": "looser" }],
+    ["/repo-add ../tmp --json", { "writable folders": "looser" }],
     ["/browser approve", { browser: "stricter" }],
   ])("%s", (line, changed) => {
     const state = createChatOperatorState(undefined);
@@ -80,6 +80,7 @@ describe("what a line does to the permissions", () => {
     "/mode nosuch",
     "/add-dir --write",
     "/add-dir --write /",
+    "/add-dir --write /no-such-folder",
     "/add-repo",
   ])("%s is refused", (line) => {
     expect(read(line)).toMatchObject({ refused: true });
@@ -131,13 +132,13 @@ describe("what a line does to the permissions", () => {
     // A new command that sets a permission belongs in `permissionCommands` (session-permissions.ts):
     // only then does it cover the right messages when it is sent while the chat starts.
     expect(found).toEqual({
-      "chat-command.ts": 8,
+      "chat-command.ts": 7,
       "chat/config.ts": 1,
       "chat/operator-state.ts": 1,
       "chat/safety-controls-surface.ts": 8,
       "chat/session-permissions.ts": 1,
       "chat/slash-command-composition.ts": 1,
-      "chat/tui/live-controller.ts": 10,
+      "chat/tui/live-controller.ts": 9,
       "chat/tui/startup-permissions.ts": 3,
     });
   });

@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "@omega/core";
-import { parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
+import { parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine, visibleInlineText, terminalDisplayWidth } from "./markdown-format.js";
 
 /** Flatten one laid-out table line to its visible text. */
 const lineText = (l: TableLine): string => l.segments.map((s) => s.text).join("");
+
+/** A model's answer to "give me a running plan for every day of the week". */
+const RUNNING_PLAN = [
+  "| Day | Workout |",
+  "|---|---|",
+  "| **Monday** | **Easy run:** 20–30 minutes at a conversational pace |",
+  "| **Tuesday** | **Strength or cross-training:** 30 minutes—squats, lunges, calf raises, planks, and cycling or swimming |",
+  "| **Wednesday** | **Intervals:** 5-minute warm-up, then 6 × 1 minute brisk running / 2 minutes easy walking or jogging, followed by a cool-down |",
+  "| **Thursday** | **Rest or gentle recovery:** 20–30-minute walk and light stretching |",
+  "| **Friday** | **Easy run:** 25–35 minutes relaxed |",
+  "| **Saturday** | **Long easy run:** 35–50 minutes; increase gradually, not more than about 10% per week |",
+  "| **Sunday** | **Rest:** Complete rest or gentle mobility work |",
+];
 
 describe("parseTableAt", () => {
   const lines = [
@@ -180,6 +193,38 @@ describe("renderTableLines (W2-14 — natural → shrink → wrap → transpose)
     const { strategy, lines } = renderTableLines(t, 25);
     expect(strategy).toBe("transpose");
     expect(lines.map(lineText).join("\n")).toContain("Alpha");
+  });
+
+  it("keeps a bold word whole and bold when the cells beside it wrap", () => {
+    const { strategy, lines } = renderTableLines(parse(RUNNING_PLAN), 108);
+    expect(strategy).toBe("wrap");
+    const days = lines.map((line) => line.segments[0]!.text.trimEnd()).filter((day) => day.startsWith("*"));
+    expect(days).toEqual(["**Monday**", "**Tuesday**", "**Wednesday**", "**Thursday**", "**Friday**", "**Saturday**", "**Sunday**"]);
+    for (const line of lines) {
+      const text = visibleInlineText(lineText(line));
+      expect(text).not.toContain("*");
+      expect(terminalDisplayWidth(text)).toBeLessThanOrEqual(108);
+    }
+  });
+
+  it("closes bold, italic and code at the end of a line and opens them again in the next", () => {
+    const cells = ["**Strength or cross-training:** 30 minutes", "*slow and easy the whole way*", "`npm run build --workspace app`", "**run `npm run build --workspace app` here**", "*first `npm install` and then build*"];
+    for (const cell of cells) {
+      for (const width of [22, 26, 34]) {
+        const { lines } = renderTableLines(parse(["| k | what |", "|---|---|", `| x | ${cell} |`]), width);
+        const pieces = lines.slice(2).map((line) => visibleInlineText(line.segments[2]!.text).trimEnd());
+        expect({ width, text: pieces.join(" ") }).toEqual({ width, text: visibleInlineText(cell) });
+      }
+    }
+  });
+
+  it("transpose: a clipped key and a wrapped value keep their style", () => {
+    const names = ["**Location of the office**", "**Role**", "**Team**", "**Started**", "**Notes**"];
+    const t = parse([`| ${names.join(" | ")} |`, "|---|---|---|---|---|", "| **Berlin and also Hamburg** | eng | core | 2021 | *writes the kernels* |"]);
+    const { strategy, lines } = renderTableLines(t, 22);
+    expect(strategy).toBe("transpose");
+    for (const line of lines) expect(visibleInlineText(line.segments.map((s) => s.text).join(""))).not.toContain("*");
+    expect(lines[0]!.segments[0]!.text).toMatch(/^\*\*Location of…?.*\*\*$/u);
   });
 
   it("clamps degenerate widths instead of throwing", () => {

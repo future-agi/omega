@@ -1,4 +1,4 @@
-import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
+import { withoutSecretsOnCard, withoutShownSecrets } from "../shown-secrets.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import { currentHeldSecretValues, currentHeldStoreSecretValues } from "../../connect/known-secret-values.js";
@@ -201,8 +201,7 @@ function incompleteHeldSecretTailStart(text: string, heldValues: readonly string
 }
 
 function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const shaped = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
-  const text = maskHeldSecretValues(shaped, liveMaskedSecretValues());
+  const text = maskHeldSecretValues(maskLocalPaths ? withoutShownSecrets(value) : withoutSecretsOnCard(value), liveMaskedSecretValues());
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }

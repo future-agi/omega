@@ -65,7 +65,7 @@ describe("unconfined chat shell", () => {
   it("offers once or deny only on the card when the shell is unconfined, and session/always where it is confined", async () => {
     const cards: ChatConfirmRequest[] = [];
     const confirm = async (request: ChatConfirmRequest) => { cards.push(request); return false; };
-    const addPrefix = (): void => {};
+    const addPrefix = true;
     await makeChatApproveTool({ confirm }, false, sandboxWithMount({ enforced: false }), true, () => [], undefined, addPrefix, undefined, undefined, trusted)(
       terminal("chmod", ["777", "perm.txt"])
     );
@@ -140,6 +140,9 @@ describe("which hosts are asked about every command, and which count as confined
   });
 });
 
+/** A line that only looks, in a folder that is not trusted: it runs. Windows asks, because command lines are not read for this there. */
+const ONLY_LOOKS = process.platform === "win32" ? { approved: false, asked: 1 } : { approved: true, asked: 0 };
+
 // The gate over the real sandbox with the report Windows gives. On Windows the last test reads the sandbox's own report.
 describe("chat's commands on a host with no kernel sandbox", () => {
   let root: string;
@@ -162,7 +165,7 @@ describe("chat's commands on a host with no kernel sandbox", () => {
     const cards: ChatConfirmRequest[] = [];
     const io = { env: {}, stdout: { write: () => true }, confirm: async (card: ChatConfirmRequest) => { cards.push(card); return false; } };
     const decision = await makeChatApproveTool(io, true, options.sandbox ?? sandboxHere(), false, () => options.approved ?? [],
-      undefined, () => {}, () => "default", undefined, () => options.trust ?? true)(request);
+      undefined, true, () => "default", undefined, () => options.trust ?? true)(request);
     return { approved: decision.approved, asked: cards.length, factor: cards[0]?.factor, grants: cards[0]?.grants, reason: decision.reason ?? "" };
   };
 
@@ -182,7 +185,8 @@ describe("chat's commands on a host with no kernel sandbox", () => {
     expect(await decide(shell("cat hello.txt"), { sandbox })).toMatchObject({ approved: true, asked: 0 });
     for (const line of ["git push --force", "PATH=.:$PATH git status"]) expect(await decide(shell(line), { sandbox })).toMatchObject({ approved: false, asked: 1 });
     expect(await decide(shell("cat .env"), { sandbox })).toMatchObject({ approved: false, asked: 0 });
-    expect(await decide(shell("cat hello.txt"), { sandbox, trust: false })).toMatchObject({ approved: false, asked: 1 });
+    expect(await decide(shell("cat hello.txt"), { sandbox, trust: false })).toMatchObject(ONLY_LOOKS);
+    expect(await decide(shell("tar cf hello.tar hello.txt"), { sandbox, trust: false })).toMatchObject({ approved: false, asked: 1 });
   });
 
   it("rates a line as on a host that confines nothing", async () => {
@@ -227,8 +231,9 @@ describe("chat's commands on a host with no kernel sandbox", () => {
     expect(await decide(shell("cat .env"))).toMatchObject({ approved: false, asked: 0 });
   });
 
-  it("asks about every command in a folder that is not trusted", async () => {
-    expect(await decide(shell("cat hello.txt"), { trust: false })).toMatchObject({ approved: false, asked: 1, factor: "reduced_directory" });
+  it("asks about every command that does more than look in a folder that is not trusted", async () => {
+    expect(await decide(shell("cat hello.txt"), { trust: false })).toMatchObject(ONLY_LOOKS);
+    expect(await decide(shell("tar cf hello.tar hello.txt"), { trust: false })).toMatchObject({ approved: false, asked: 1, factor: "reduced_directory" });
   });
 
   it("keeps the rules of managed settings", async () => {

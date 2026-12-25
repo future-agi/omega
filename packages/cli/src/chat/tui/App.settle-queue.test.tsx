@@ -172,7 +172,7 @@ describe("settle lane — Ctrl-C and Esc hold the queue the same way", () => {
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
     stdin.write("queued follow-up");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("queued follow-up"));
     stdin.write("\r");
@@ -207,7 +207,7 @@ describe("settle lane — a recurring schedule cannot pile up queued turns", () 
     stdin.write("long job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("long job"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
 
     // `/schedule every 30s …` firing three times during one long turn.
     fire!("check the build");
@@ -297,7 +297,7 @@ describe("DX8-CORE-03 local stop restores held input", () => {
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/working/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter sends it when this is done/u));
     stdin.write("queued follow-up");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("queued follow-up"));
     stdin.write("\r");

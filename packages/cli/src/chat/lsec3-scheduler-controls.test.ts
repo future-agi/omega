@@ -192,7 +192,7 @@ it("Ink refuses a scheduled shell line and sends queued exit text as a model pro
   await expect.poll(() => ink.lastFrame()?.replace(/\s+/g, " ")).toContain(SHELL_REFUSAL);
 
   handlers!.onStatus({ busy: true, statusLabel: "fixture busy" });
-  await expect.poll(() => ink.lastFrame()).toContain("fixture busy");
+  await expect.poll(() => ink.lastFrame()).toContain("Esc stops");
   fire!(SHELL_PROMPT, "scheduled");
   fire!("exit", "scheduled");
   expect(submit).not.toHaveBeenCalled();

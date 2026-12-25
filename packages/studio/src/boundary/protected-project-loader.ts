@@ -10,10 +10,10 @@ import type { JsonObject } from "@omega/core";
 // unwrapped and never becomes an entry diagnostic or a retry. Ordinary module failures (a syntax error, a missing
 // package) stay that entry's named load error, as in the public loader.
 
-import { bridgeChildEnvironment } from "./bridge-child-environment.js"; import { ownEnvironmentOf } from "./entry-environment.js"; import { providerSettingSecrets } from "./provider-setting-secrets.js";
+import { bridgeChildEnvironment } from "./bridge-child-environment.js"; import { entryEnvironment, ownEnvironmentOf } from "./entry-environment.js"; import { providerSettingSecrets } from "./provider-setting-secrets.js";
 import { type NameList, addressLeftOut, isProviderAddress, isProviderSetting, keysWithoutTheirSettings, otherHostOf, PROVIDER_KEY_SETTINGS, providerSettingsBeside } from "./provider-settings.js";
 import { workerSessionEnvironment } from "../worker/worker-env.js";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -34,7 +34,7 @@ import { isJavaScriptBridge, isNodeDiscoveryBridge, isPythonDiscoveryBridge, pyt
 import { StudioSecretValues, StudioStreamRedactor } from "../http/redaction.js";
 import { StudioEntryLoadFailure } from "../project/kinds/kind.js";
 import type { StudioEntryDeclarationSource, StudioProjectSource } from "../project/manifest.js";
-import { importLoadError } from "../project/module-errors.js";
+import { importLoadError, reasonOf } from "../project/module-errors.js";
 import { projectEntryDisplayMetadata, type StudioEntryBody, type StudioProject, type StudioProjectEntry } from "../project/types.js";
 import type { StudioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
 import { parseStudioPythonDebug, STUDIO_PYTHON_DEBUG_VARIABLE, type StudioPythonDebug } from "../worker/python-debug.js";
@@ -63,6 +63,11 @@ const REFUSED_CHILD_NAMES: ReadonlySet<string> = new Set([
   "PATH", "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", "IFS", "HOME"
 ]);
 const REFUSED_CHILD_SUFFIXES: readonly string[] = ["_BASE_URL", "_API_BASE", "_API_HOST"];
+const PROVIDER_KEYS: ReadonlySet<string> = new Set(PROVIDER_KEY_SETTINGS.flatMap(({ keys }) => keys));
+/** Whether `name` is the key of a provider on the list. */
+const isProviderKey = (name: string): boolean => PROVIDER_KEYS.has(name);
+/** How often a project is started again because it asked for a key while it loaded, or because a file of it loads only now. */
+const LOADING_KEYS_MAX = 6;
 const refusedChildName = (name: string): boolean => {
   const upper = name.toUpperCase();
   return REFUSED_CHILD_PREFIXES.some((prefix) => upper.startsWith(prefix)) || REFUSED_CHILD_NAMES.has(upper) ||
@@ -215,7 +220,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       if (checked((): boolean => isBoundaryFailure(error))) throw error;
     }
 
-    const rootUrl: FileUrl = pathToFileURL(source.root).href;
+    const rootUrl: FileUrl = pathToFileURL(source.root).href, canonicalRoot: string = realpathSync.native(source.root);
     const failures: Map<FileUrl, unknown> = new Map<FileUrl, unknown>();
     const modules: Map<string, ModuleNamespace> = new Map<string, ModuleNamespace>();
     let pythonDebugTaken = false;
@@ -230,9 +235,9 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       try {
         return await after(checked((): Promise<ModuleNamespace> => imports.importFile(ticket, edge)));
       } catch (error: unknown) {
-        fatal(error);
-        failures.set(targetFileUrl, error);
-        throw error;
+        const unsupported: Error | undefined = checked((): Error | undefined => unsupportedSourceOf(error, canonicalRoot)); if (unsupported === undefined) fatal(error); // A project file of a kind Studio does not load is that entry's error; each other refusal is fatal.
+        failures.set(targetFileUrl, unsupported ?? error);
+        throw unsupported ?? error;
       }
     }
 
@@ -506,8 +511,13 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         const secretParts = ordinary.flatMap((name) => providerSettingSecrets(name, ownValue(variables, name) ?? ""));
         return ordinary.length === 0 ? command : Object.assign({}, command, { ordinary, secretParts });
       };
-      // One line for each start of omega, not for each save.
-      const sayOnce = (text: string): void => { if (String(lifecycle.view().generationId) === "1") process.stderr.write(`${text}\n`); };
+      // One line for each start of omega, not for each save, and not again when the process is started with one more key.
+      const said = new Set<string>();
+      const sayOnce = (text: string): void => {
+        if (String(lifecycle.view().generationId) !== "1" || said.has(text)) return;
+        said.add(text);
+        process.stderr.write(`${text}\n`);
+      };
       /**
        * `names` with what belongs to the keys among them. `bridge.env` and an operator's list are exact as they are written: when one names a
        * key and not its address, `omega serve` starts the agent with just that and says where the key goes, and on a person's own machine
@@ -575,6 +585,9 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         const value = valueOf(name);
         if (value !== undefined) osEnvironment[name] = value;
       }
+      // A project is started once to learn the names it wants and again with them: the bridge's line on LangGraph releases is shown once.
+      let saidOfLangGraph: string | undefined;
+      const once = (text: string): string => text.replace(/^LangGraph: this project has .*\n/m, (line) => { if (line === saidOfLangGraph) return ""; saidOfLangGraph = line; return line; });
       // One listener per session: only the first Python child that serves takes --debug-port; a later one gets none (never a port clash).
       async function begin(command: BridgeSource, variables: Readonly<Record<string, string | undefined>>, debug?: StudioPythonDebug): Promise<BridgeStart> {
         lifecycle.assertLive(ticket, LOAD_STATES);
@@ -584,7 +597,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           return typeof value !== "string" ? [] : added.has(name) ? providerSettingSecrets(name, value) : [value, ...providerSettingSecrets(name, value)];
         })], exactValues);
         const output = { stdout: new StudioStreamRedactor(outputSecrets), stderr: new StudioStreamRedactor(outputSecrets) };
-        const write = (text: string): void => { if (text !== "") process.stderr.write(text); };
+        const write = (text: string): void => { const shown = once(text); if (shown !== "") process.stderr.write(shown); };
         // Under an operator limit, a declared name takes the server's value only when the operator lists it, else the project's own value.
         const limited = OPERATOR_PASSTHROUGH === undefined ? undefined
           : childEnvironmentOf(command.env, OPERATOR_PASSTHROUGH);
@@ -629,26 +642,70 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         sayOwnAddresses(effectiveBridge.env, own);
         sayOwnKeys(effectiveBridge.env, own);
       }
-      if (automatic) {
-        const listedBy = (result: Extract<BridgeStart, { readonly ok: true }>, field: "requiredEnv" | "optionalEnv"): string[] =>
-          [...new Set(result.values.flatMap((value) => value.entry[field] ?? []))].sort();
+      // Under an operator limit, a required name is checked against the value the child gets: the server's when the operator lists it,
+      // else the project's own (a value only the server sets, off the operator's list, is missing).
+      const childValueOf = (name: string): string | undefined => OPERATOR_PASSTHROUGH === undefined ? valueOf(name)
+        : refusedName(name) ? undefined
+        : (OPERATOR_PASSTHROUGH.has(name) || added.has(name) ? ownValue(SERVER_ENVIRONMENT, name) : undefined) ?? ownValue(projectOwn, name);
+      /** Why the agents' names cannot be given to their process, or undefined when they can. */
+      const problem = (names: readonly string[]): string | undefined => {
+        if (names.length > BRIDGE_MAX_VARIABLES) return "requiredEnv/optionalEnv list too many variable names";
+        for (const name of names) {
+          const refused = bridgeVariableProblem(name)
+            ?? (/^PYTHON/i.test(name) ? `requiredEnv/optionalEnv refuse ${name}; the ${nodeDiscovery ? "Node" : "Python"} launcher removes PYTHON* variables` : undefined)
+            ?? (nodeDiscovery && /^NODE_/i.test(name) ? `requiredEnv/optionalEnv refuse ${name}; the Node launcher removes NODE_* variables` : undefined)
+            ?? (!nodeDiscovery && pythonBridgeRuntimeVariableProblem(name) !== undefined ? `requiredEnv/optionalEnv refuse ${pythonBridgeRuntimeVariableProblem(name)}` : undefined);
+          if (refused !== undefined) return refused;
+        }
+        return undefined;
+      };
+      /** The one step that gives the project the variable `name`, which it does not have. `handed`: an agent names it, so Omega hands it on. */
+      const stepFor = (name: string, handed = isProviderKey(name)): string => {
+        if (problem([name]) !== undefined) return "Omega never gives an agent process a variable of this name, as with every OMEGA_* and FI_* one; read it under another name.";
+        if ((ownValue(BOOT_DATA_ROOT_ENVIRONMENT, "OMEGA_DEPLOY_NAME") ?? "") !== "") return `give it to the deployment with omega deploy --secret ${name}.`;
+        if (OPERATOR_PASSTHROUGH !== undefined) return "this server does not give it to the project; its operator can list it in OMEGA_BRIDGE_ENV_PASSTHROUGH.";
+        const there = Boolean(valueOf(name)), listed = existsSync(path.join(source.root, "langgraph.json"));
+        if (!there && handed) return "set it in the shell where you start omega, and start omega again.";
+        const place = `add "${name}": "" to "env" in langgraph.json, or the line ${name}= to the file that "env" names`;
+        if (!there) return listed ? `set it in the shell where you start omega, ${place}, and start omega again.` : "load it in the project, for example from a .env file.";
+        return listed ? `it is set in your shell, but only model providers' keys reach a project by themselves; ${place}, and save.`
+          : "it is set in your shell, but only model providers' keys reach a project by themselves; load it in the project, for example from a .env file.";
+      };
+      const values = (): readonly BridgeEntryValue[] => started.ok ? started.values : [];
+      const loaded = (): readonly BridgeEntryValue["entry"][] => values().flatMap(({ entry }) => entry.loadError === undefined ? [entry] : []);
+      // Each file and each graph of the project loads by itself. One that did not load names in `requiredEnv` the key that it asked for meanwhile:
+      // what the agents that did load need is not in question then. The project is started again with such a key, and with what is set beside
+      // it: only a key of the providers' list, or a name given to this deployment, and only when it has a value here.
+      const askedWhileLoading = (): readonly string[] => [...new Set(values().flatMap(({ entry }) => entry.loadError === undefined ? [] : entry.requiredEnv.slice(0, 1)))]
+        .filter((name) => !running.env.includes(name) && (isProviderKey(name) || DEPLOY_DECLARED_ENV.includes(name)) && problem([name]) === undefined && (childValueOf(name) ?? "") !== "");
+      // `running` is the command of the process that is there, `handedOn` what it was started with. An entry that needs a name which nobody gives
+      // stands in `lacking`.
+      let running = effectiveBridge;
+      let handedOn: Readonly<Record<string, string>> = osEnvironment;
+      let lacking: ReadonlyMap<string, string> = new Map();
+      for (let round = 1, keyStarts = 0; automatic; round += 1) {
+        for (let keys = askedWhileLoading(); keys.length > 0 && keyStarts < LOADING_KEYS_MAX; keys = askedWhileLoading()) {
+          keyStarts += 1;
+          const wanted = [...running.env, ...keys], own = ownEnvironmentOf(started.values.map((value) => value.entry)), env = withSettings(wanted, keptOut(wanted, own), own);
+          started.process.stop();
+          await after(started.process.exited);
+          const given = env.flatMap((name): [string, string][] => { const value = valueOf(name); return value === undefined ? [] : [[name, value]]; });
+          // Masked before the process has them, as the selected names below.
+          environment.declareValues(given.flatMap(([name, value]) => [...(added.has(name) ? [] : [value]), ...providerSettingSecrets(name, value)]));
+          const secrets: readonly string[] = Object.freeze(environment.secretValues());
+          await after(checked((): Promise<void> => announceSecrets(secrets)));
+          handedOn = { ...handedOn, ...Object.fromEntries(given) };
+          running = { ...effectiveBridge, env: [...env].sort() };
+          started = await begin(running, handedOn, round === 1 ? undefined : debugWanted);
+          if (!started.ok) return [failedBridge(started.loadError)];
+        }
+        const listedBy = (field: "requiredEnv" | "optionalEnv"): string[] => [...new Set(loaded().flatMap((entry) => entry[field] ?? []))].sort();
         const refuse = (message: string, hint: string | null = null): readonly StudioProjectEntry[] => {
           if (started.ok) started.process.stop();
           return [failedBridge({ code: "env_unreadable", message, hint })];
         };
-        const problem = (names: readonly string[]): string | undefined => {
-          if (names.length > BRIDGE_MAX_VARIABLES) return "requiredEnv/optionalEnv list too many variable names";
-          for (const name of names) {
-            const refused = bridgeVariableProblem(name)
-              ?? (/^PYTHON/i.test(name) ? `requiredEnv/optionalEnv refuse ${name}; the ${nodeDiscovery ? "Node" : "Python"} launcher removes PYTHON* variables` : undefined)
-              ?? (nodeDiscovery && /^NODE_/i.test(name) ? `requiredEnv/optionalEnv refuse ${name}; the Node launcher removes NODE_* variables` : undefined)
-              ?? (!nodeDiscovery && pythonBridgeRuntimeVariableProblem(name) !== undefined ? `requiredEnv/optionalEnv refuse ${pythonBridgeRuntimeVariableProblem(name)}` : undefined);
-            if (refused !== undefined) return refused;
-          }
-          return undefined;
-        };
-        const required = listedBy(started, "requiredEnv");
-        const optional = listedBy(started, "optionalEnv");
+        const required = listedBy("requiredEnv");
+        const optional = listedBy("optionalEnv");
         const adapterNames = [...new Set([...required, ...optional])].sort();
         const invalid = problem(adapterNames);
         if (invalid !== undefined) return refuse(invalid);
@@ -660,17 +717,17 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           (name) => problem([name]) === undefined && !required.includes(name) && !optional.includes(name)
         );
         const own: Readonly<Record<string, string | null>> = ownEnvironmentOf(started.values.map((value) => value.entry));
-        const given = [...new Set([...effectiveBridge.env, ...deployDeclared])], out = keptOut([...adapterNames, ...given], own);
-        const asked = [...new Set([...adapterNames, ...deployDeclared])].sort();
-        const complete = withSettings([...new Set([...effectiveBridge.env, ...asked])], out, own);
+        // A framework that runs models of any provider gets the key of each one on the list that is set, but none of a provider for which the project
+        // has a key itself: that one stays the one that is used. `missingEnv` names a key that an agent's model has not got.
+        const described = started.values.map((value) => entryEnvironment(value.entry)), anyProvider = described.some((entry) => entry.anyProvider === true);
+        const wanted = [...(anyProvider ? PROVIDER_KEY_SETTINGS.filter(({ keys }) => !keys.some((key) => Object.hasOwn(own, key) || projectGives(key))).flatMap(({ keys }) => keys) : []),
+          ...described.flatMap((entry) => entry.missingEnv ?? []).filter(isProviderKey)].filter((name) => childValueOf(name));
+        const given = [...new Set([...running.env, ...deployDeclared])], out = keptOut([...adapterNames, ...given, ...wanted], own);
+        const asked = [...new Set([...adapterNames, ...deployDeclared, ...wanted])].sort();
+        const complete = withSettings([...new Set([...running.env, ...asked])], out, own);
         const names = [...new Set([...asked, ...complete.filter((name) => added.has(name))])].sort();
         const selected: Record<string, string> = Object.create(null) as Record<string, string>;
         const missing: string[] = [];
-        // Under an operator limit, a required name is checked against the value the child gets: the server's when the operator lists it,
-        // else the project's own (a value only the server sets, off the operator's list, is missing).
-        const childValueOf = (name: string): string | undefined => OPERATOR_PASSTHROUGH === undefined ? valueOf(name)
-          : refusedName(name) ? undefined
-          : (OPERATOR_PASSTHROUGH.has(name) || added.has(name) ? ownValue(SERVER_ENVIRONMENT, name) : undefined) ?? ownValue(projectOwn, name);
         for (const name of names) {
           const value = valueOf(name);
           const needed = required.includes(name);
@@ -681,15 +738,21 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           if (typeof value === "string" && (value !== "" || !needed)) selected[name] = value;
           else if (needed) missing.push(name);
         }
-        if (missing.length > 0) return refuse(`Missing required variables: ${missing.join(", ")}`, `Pass ${missing.map((n) => `--secret ${n}`).join(" ")} or set ${missing.join(", ")} in --env-file.`);
+        // An agent that lacks a name says so itself, and the others go on; when all of them do, the project has nothing to start.
+        lacking = new Map(loaded().flatMap(({ id, requiredEnv }) => { const name = requiredEnv.find((item) => missing.includes(item)); return name === undefined ? [] : [[id, name]]; }));
+        if (missing.length > 0 && lacking.size === started.values.length) return refuse(`Missing required variables: ${missing.join(", ")}`, `This project needs ${missing.join(", ")}: ${stepFor(missing[0]!, true)}`);
         const forwarded = Object.keys(selected);
-        const forwardedNames = [...new Set([...effectiveBridge.env, ...forwarded])].sort();
+        const forwardedNames = [...new Set([...running.env, ...forwarded])].sort();
         const forwardingProblem = problem(forwardedNames);
         if (forwardingProblem !== undefined) return refuse(forwardingProblem);
-        sayAddresses(forwarded);
+        sayAddresses(forwardedNames);
         sayOwnAddresses(forwardedNames, own);
         sayOwnKeys(forwardedNames, own);
-        if (forwarded.length > 0 || debugWanted !== undefined) {
+        // A process that has its keys from above, or from the round before, goes on when nothing is added.
+        const restarted = running !== effectiveBridge, more = forwarded.some((name) => !running.env.includes(name) && childValueOf(name) !== undefined);
+        if (!(restarted ? more : forwarded.length > 0) && (debugWanted === undefined || round > 1)) break;
+        const before = new Map(loaded().map((entry) => [entry.id, entry]));
+        {
           started.process.stop();
           await after(started.process.exited);
           // Register only selected values, never OS passthrough; no second child before masking acknowledges.
@@ -703,16 +766,33 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
             const selectedSecrets: readonly string[] = Object.freeze(environment.secretValues());
             await after(checked((): Promise<void> => announceSecrets(selectedSecrets)));
           }
-          started = await begin({ ...bridge, env: forwardedNames }, { ...osEnvironment, ...selected }, debugWanted);
+          handedOn = { ...handedOn, ...selected };
+          started = await begin({ ...bridge, env: forwardedNames }, handedOn, debugWanted);
           if (!started.ok) return [failedBridge(started.loadError)];
-          const nextRequired = listedBy(started, "requiredEnv");
-          const nextOptional = listedBy(started, "optionalEnv");
+          running = { ...bridge, env: forwardedNames };
+          const nextRequired = listedBy("requiredEnv");
+          const nextOptional = listedBy("optionalEnv");
           const refused = problem([...new Set([...nextRequired, ...nextOptional])]);
           if (refused !== undefined) return refuse(refused);
-          if (nextRequired.join("\n") !== required.join("\n")) return refuse(`requiredEnv changed after restart: ${nextRequired.join(", ")}`);
-          if (nextOptional.join("\n") !== optional.join("\n")) return refuse(`optionalEnv changed after restart: ${nextOptional.join(", ")}`);
+          // Only an agent that was there before can have changed its names. One whose file loads only now brings its own.
+          const changed = (field: "requiredEnv" | "optionalEnv"): boolean => loaded().some((entry) => {
+            const was = before.get(entry.id);
+            if (was === undefined) return false;
+            // A provider's key may move from one list to the other: a project that loads it itself needs none from here, until it gets one.
+            const all = (each: BridgeEntryValue["entry"]): readonly string[] => [...each.requiredEnv, ...each.optionalEnv ?? []];
+            const names = (each: BridgeEntryValue["entry"]): string => [...new Set(each[field] ?? [])].filter((name) => !(isProviderKey(name) && all(was).includes(name) && all(entry).includes(name))).sort().join("\n");
+            return names(entry) !== names(was);
+          });
+          if (changed("requiredEnv")) return refuse(`requiredEnv changed after restart: ${nextRequired.join(", ")}`);
+          if (changed("optionalEnv")) return refuse(`optionalEnv changed after restart: ${nextOptional.join(", ")}`);
         }
+        if (round >= LOADING_KEYS_MAX || started.values.every(({ entry }) => before.has(entry.id))) break;
       }
+      /** "agent.py line 7 needs OPENAI_API_KEY." with the one step that gives it. */
+      const withStep = <E extends { readonly hint: string | null }>(entry: BridgeEntryValue["entry"], error: E): E => {
+        const name = entry.requiredEnv[0];
+        return name === undefined || error.hint === null ? error : { ...error, hint: `${error.hint.replace(/\.$/u, "")}: ${stepFor(name)}` };
+      };
       const clash: BridgeEntryValue | undefined = started.values.find((value: BridgeEntryValue): boolean => used.has(value.entry.id));
       if (clash !== undefined) {
         started.process.stop();
@@ -728,7 +808,12 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           ...projectEntryDisplayMetadata({ ...value.entry, runtime: started.description.agent })
         };
         const inputSchema = value.entry.inputSchema === undefined ? {} : { inputSchema: value.entry.inputSchema };
-        if (value.entry.loadError !== undefined) return { ...shown, loadError: bridgeLoadError(value.entry.loadError, value.hidden) };
+        if (value.entry.loadError !== undefined) return { ...shown, loadError: bridgeLoadError(withStep(value.entry, value.entry.loadError), value.hidden) };
+        const without = entryEnvironment(value.entry).missingEnv?.[0];
+        // It is not kept from running: the project may load the key when a run starts.
+        if (without !== undefined) sayOnce(`omega: ${value.entry.id} needs ${without} for its model and does not have it: ${stepFor(without)}`);
+        const lacks = lacking.get(value.entry.id);
+        if (lacks !== undefined) return { ...shown, loadError: { code: "env_unreadable", message: `Missing required variables: ${lacks}`, hint: `${value.entry.id} needs ${lacks}: ${stepFor(lacks, true)}` } };
         let body: StudioEntryBody;
         try { body = checked((): StudioEntryBody => kind.load(value, { module: {}, where: `${bridge.module}#${value.entry.id}` })); }
         catch (error: unknown) {
@@ -798,7 +883,7 @@ function failed(declaration: StudioEntryDeclarationSource, loadError: StudioEntr
 
 function failureOf(error: unknown): StudioEntryLoadError {
   if (error instanceof StudioEntryLoadFailure) return error.loadError;
-  return { code: "module_failed", message: error instanceof Error ? error.message : String(error), hint: null };
+  return { code: "module_failed", message: reasonOf(error instanceof Error ? error.message : String(error)), hint: null };
 }
 
 function defaultLabel(body: StudioEntryBody, id: string): string {
@@ -862,3 +947,6 @@ function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefi
   }
   return undefined;
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { unsupportedSourceOf } from "../project/unsupported-source.js";
