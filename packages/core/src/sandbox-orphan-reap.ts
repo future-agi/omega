@@ -10,7 +10,7 @@
  * reuses a pid or a group id is left alone. When every command exited cleanly with no surviving group members and no
  * background/daemonized spawn was requested, `dispose()` skips scanning the host process table entirely.
  */
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "./own-programs.js";
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 

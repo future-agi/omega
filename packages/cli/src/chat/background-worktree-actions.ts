@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawnForPerson as spawn, type ChildProcess } from "../own-programs.js";
 import { splitEditorCommand } from "./input-source.js";
 import type { ChatBackgroundWorktreeArtifact } from "./background-tasks.js";
 

@@ -6,7 +6,7 @@ import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
 import { armHeadlessExit, isHeadlessChatLaunch } from "./cli-headless-exit.js";
 import { cliVersion } from "./cli-version.js";
 import { randomUUID } from "node:crypto";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "./own-programs.js";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";

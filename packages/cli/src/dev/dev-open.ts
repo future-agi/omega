@@ -6,7 +6,7 @@
 // that handles http links, so an editor that opens .html files never gets it), else plain `open`; `xdg-open` on
 // Linux; `rundll32.exe url.dll,FileProtocolHandler` on Windows (direct, no `cmd.exe`).
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnForPerson as spawn, spawnSync } from "../own-programs.js";
 import { homedir } from "node:os";
 import { closeSync, constants, fchmodSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
 import path from "node:path";

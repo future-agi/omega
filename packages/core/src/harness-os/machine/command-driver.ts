@@ -21,7 +21,7 @@
  *   4. A malformed or wrong-protocol response is a TYPED refusal, never a silently-accepted machine.
  *      A provisioner that returns garbage must not be able to make us believe a VM exists.
  */
-import { spawn } from "node:child_process";
+import { spawnForProject as spawn } from "../../own-programs.js";
 
 import {
   MachineError,

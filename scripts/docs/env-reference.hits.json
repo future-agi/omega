@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5440,
+    "filesScanned": 5443,
     "variables": 688,
     "documented": 531,
     "undocumented": 157,
@@ -5678,7 +5678,7 @@
         "packages/cli/src/chat/backend-resolution.ts:320",
         "packages/cli/src/chat/gateway-billed-cost.ts:533",
         "packages/cli/src/chat/model-surface.ts:382",
-        "packages/cli/src/chat/previous-default-model.ts:334",
+        "packages/cli/src/chat/previous-default-model.ts:343",
         "packages/cli/src/cli-main.ts:7971",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",

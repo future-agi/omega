@@ -56,7 +56,7 @@
  * @module society-work-directory
  */
 
-import { execFile } from "node:child_process";
+import { execFile } from "./own-programs.js";
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants, type Stats } from "node:fs";
 import {

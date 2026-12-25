@@ -17,7 +17,7 @@
  * Keep this file dependency-free apart from Node builtins. A static import added here is loaded
  * before the operator sees anything, which is the defect this shape exists to prevent.
  */
-import "./quiet-sqlite-warning.js";
+import "./programs-from-path.js"; import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { installBrokenPipeHandlers, isReaderGone } from "./broken-pipe.js";
 import { paintStartupProgress } from "./startup-progress.js";

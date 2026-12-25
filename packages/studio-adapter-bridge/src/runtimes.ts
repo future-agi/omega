@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // OMEGA_BRIDGE_SERDE_RESTRICTED is the host's own decision on checkpointer.serde (always "0" or "1"; the child refuses a start without it), so it passes through too.
 // OMEGA_BRIDGE_POSTGRES_URI_PATH is the host's hand-off of the child's own database role (a path, never the URI); the host's admin and key paths stay out.
 const controls = new Set(["OMEGA_BRIDGE_PORT", "OMEGA_BRIDGE_TOKEN", "OMEGA_BRIDGE_DATA", "OMEGA_BRIDGE_PROTOCOL", "OMEGA_BRIDGE_DEBUG_PORT", "OMEGA_BRIDGE_DEBUG_WAIT", "OMEGA_BRIDGE_POSTGRES_URI_PATH", "OMEGA_BRIDGE_SERDE_RESTRICTED"]);
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+const env = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => !(value === "omega" && name.toUpperCase() === "NODEFAULTCURRENTDIRECTORYINEXEPATH") &&
   !/^(PYTHON|FI_)/i.test(name) && (!/^OMEGA_/i.test(name) || controls.has(name))));
 const venv = path.join(process.cwd(), ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const child = spawn(existsSync(venv) ? venv : "python3", [

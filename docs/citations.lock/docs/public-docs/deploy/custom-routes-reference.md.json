@@ -23,7 +23,7 @@
       "packages/agent-server/src/serve/mounts/langgraph/mount.ts:870": [{ "text": "if (match.route.delegate !== undefined) { await delegated(context, admission, id => assistantOf(id, false, true), isBridgeEntry); return; }", "sha": "0982c906604b" }],
       "packages/agent-server/src/serve/mounts/langgraph/translate.ts:145-156": [{ "text": "// Crons and the store, served by the front's own mounts (see `delegate`).", "sha": "af88d65dafd2" }],
       "packages/studio-protocol/src/manifest.ts:149-163": [{ "text": "/**", "sha": "442258d88147" }],
-      "packages/studio/src/module-scope.ts:287-312": [{ "text": "export function userModuleUrl(reference: string, cwd: string): string {", "sha": "ad482e810009" }]
+      "packages/studio/src/module-scope.ts:287-312": [{ "text": "export function userModuleUrl(reference: string, cwd: string): string {", "sha": "cd5805e964ec" }]
     }
   }
 }

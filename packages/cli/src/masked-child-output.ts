@@ -12,7 +12,7 @@
  * can show (outputSpellingsOf), split across chunks whatever the delay between them. Accepted cost: the child no longer writes to a
  * terminal, so its colours and progress redraws may change.
  */
-import { spawn } from "node:child_process";
+import { spawnForProject as spawn } from "./own-programs.js";
 import type { Readable } from "node:stream";
 import { REDACTED_PLACEHOLDER } from "@omega/core";
 import { environmentSecretValues } from "./connect/known-secret-values.js";

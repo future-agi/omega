@@ -10,7 +10,7 @@
 // custom `command` binary/wrapper is supplied. Nothing secret goes in argv or error messages:
 // connection strings and passwords are always redacted via {@link psqlFailureSummary}.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../../own-programs.js";
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 
 import { splitPostgresConnectionPassword } from "@omega/memory/event-log";

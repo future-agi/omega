@@ -23,7 +23,7 @@
  * stopped without one (a partial result is still printed; an answer that only leaves parts out, or was made without a plan, is 0), 2 for a usage error or no model, and
  * {@link SOCIETY_RUN_BUDGET_EXIT} (3) when its budget stopped it.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";

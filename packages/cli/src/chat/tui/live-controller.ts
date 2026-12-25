@@ -268,7 +268,7 @@ import { formatMcpAddProbeNote, probeMcpServer, type McpAddProbeOutcome } from "
 import { buildMcpToolChecklist, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import { computeReviewDiff, parseReviewScope } from "../git-diff.js";
 import { formatReviewDiffFailure } from "../git-diff-failure.js";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "../../own-programs.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createSleepInhibitor } from "./sleep-inhibitor.js";
 import { writeTuiAgentParityEvidenceResult } from "./agent-parity-evidence.js";

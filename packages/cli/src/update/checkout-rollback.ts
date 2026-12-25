@@ -11,7 +11,7 @@
  *
  * Nothing here touches the network.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../own-programs.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ignoredByGit, pathsInTheWay } from "./checkout-in-the-way.js";

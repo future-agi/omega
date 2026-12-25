@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn } from "./own-programs.js";
 import { captureGitWorkingTreePatchInputs, resolveCodeWorkerPatchCaptureBase, runGitCapture } from "./code-worker-patch-capture-persistence.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";

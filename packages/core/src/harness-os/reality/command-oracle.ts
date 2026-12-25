@@ -6,7 +6,7 @@
  * ground-truth check. The default executor is a real `node:child_process` spawn (injectable for tests).
  */
 
-import { spawn } from "node:child_process";
+import { spawnForProject as spawn } from "../../own-programs.js";
 import type {
   GroundTruthCheckInput,
   GroundTruthCheckStatus,

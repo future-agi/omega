@@ -258,7 +258,7 @@ import {
   directoryTrustWithheldFiles,
   directoryTrustWithheldLine,
   resolveGitRoot
-} from "./chat/directory-trust.js";
+, askTrustForPrograms } from "./chat/directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet, withheldSkillsNotice } from "./chat/learned-skills-loader.js";
 import { sanitizeSkillToken } from "./chat/skills-registry.js";
 import {
@@ -511,7 +511,7 @@ export async function chatCommand(
   }
   const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   const names = withPlainNames(args, io.env ?? process.env); args = names.args;
-  if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env };
+  if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env }; askTrustForPrograms(io.env, true);
   if (names.changed.length > 0) {
     stopStartupProgress(); // or the notice lands on the end of its line
     (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed));

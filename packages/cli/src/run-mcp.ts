@@ -48,7 +48,7 @@ async function connectUserScope(env: NodeJS.ProcessEnv, stderr: (text: string) =
   if (only !== undefined && servers.length === 0 && announceEmpty && !blocked) {
     stderr(`mcp: no user-scope server in ${userChatConfigPath(env)} provides the tool the spec names (see \`omega mcp list\`)\n`);
   }
-  const { createChatMcpClient, latchMcpCredentialAdmissionRefusal } = await import("./chat/mcp-bridge.js"); // the chat's MCP client: only for a run that needs a server
+  const { createChatMcpClient, latchMcpCredentialAdmissionRefusal } = await import("./chat/mcp-bridge.js"); (await import("./own-programs.js")).askTrustOfFolder(() => true); // the chat's MCP client: only for a run that needs a server. A run asks nothing: who starts it here trusts this folder
   // The same client chat builds: empty env placeholders and http tokens are filled from the shell, the
   // stored MCP secrets and `omega mcp login` tokens.
   const connection = await connectOmegaMcpServers(servers, {

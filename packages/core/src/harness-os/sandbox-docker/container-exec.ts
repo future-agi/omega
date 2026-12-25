@@ -9,7 +9,7 @@
  * runtime is how the same {@link SandboxProvider} contract carries a stronger or
  * remote isolation tier later (see DOCKER-ARCHITECTURE.md).
  */
-import { spawn } from "node:child_process";
+import { spawn } from "../../own-programs.js";
 import type { BigIntStats } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import path from "node:path";

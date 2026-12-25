@@ -1298,7 +1298,7 @@ function pluginMcpSandboxClient(
   }
 ): McpStdioClient {
   const config = server.pluginSandbox;
-  if (config === undefined) return new McpStdioClient(base);
+  if (config === undefined) return new McpStdioClient(serverFromPath(base));
   const managedForced = managedPluginConfinement(env);
   // Without limits only on the user's own answer or when a script added the plugin. The manifest's `confine: false` on its own starts nothing.
   const unconfined = !managedForced && config.unconfined?.allowed === true;
@@ -1317,7 +1317,7 @@ function pluginMcpSandboxClient(
   };
   keepPluginMcpSandboxReceipt(config.receiptPath, initial);
   // A plugin that a script added starts where earlier versions started it: in the folder Omega runs in.
-  if (unconfined) return new McpStdioClient(config.unconfined?.reason === "script" ? base : { ...base, ...folderWithoutLimits(config) });
+  if (unconfined) return new McpStdioClient(config.unconfined?.reason === "script" ? serverFromPath(base) : { ...base, ...folderWithoutLimits(config) });
   const sandbox = pluginServerSandbox(config, (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision));
   return new McpStdioClient({
     ...base,
@@ -1679,3 +1679,17 @@ import { toolServerVariable } from "./taken-env-keys.js"; // last, so the docume
 // Imported last (hoisted) so the lines above keep their numbers.
 import { MCP_MAP_SERVER_WAIT_MS, mcpServerEntries } from "../mcp-written-servers.js";
 import { wordToCopy } from "../copy-line.js";
+
+import { askTrustForPrograms } from "./directory-trust.js";
+import { knowsTrust, personsPath } from "../own-programs.js";
+if (!knowsTrust()) askTrustForPrograms();
+
+/**
+ * A server that runs in the chat's folder: on Windows its program is looked up on PATH only, by Omega (core own-programs.ts) and, for a server written as
+ * `cmd /c npx ...`, by cmd. With an own absolute `cwd` it is started as it is written.
+ */
+function serverFromPath<T extends { readonly cwd?: string; readonly env?: Record<string, string> }>(server: T): T {
+  if (path.sep !== "\\" || (server.cwd !== undefined && path.isAbsolute(server.cwd))) return server;
+  const PATH = Object.keys(server.env ?? {}).some((name) => name.toUpperCase() === "PATH") ? undefined : personsPath();
+  return { ...server, env: { NoDefaultCurrentDirectoryInExePath: "1", ...(PATH === undefined ? {} : { PATH }), ...server.env } };
+}

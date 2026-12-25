@@ -14,7 +14,7 @@
  *   regression), and (d) compact TUI verification receipt summary.
  * - **`off` mode:** Verification disabled cleanly.
  */
-import { spawn } from "node:child_process";
+import { spawnForProject as spawn } from "../own-programs.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";

@@ -9,7 +9,7 @@
  * one process; a lock older than {@link FLUSH_LOCK_STALE_MS} (a flusher that was killed) is taken over. The flusher
  * claims the queue by renaming it, so events added while it sends are never deleted with the sent batch.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "../own-programs.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";

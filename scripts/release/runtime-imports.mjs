@@ -122,9 +122,9 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     "module": "dist/module-scope.js",
     "line": 285,
     "call": "import",
-    "argument": "userModuleUrl(reference, cwd)",
+    "argument": "findProgramsAsUser(userModuleUrl(reference, cwd))",
     "count": 1,
-    "reason": "imports a validated file: URL for the user's project entry module"
+    "reason": "imports a validated file: URL for the user's project entry module; findProgramsAsUser returns the URL it is given"
   },
   {
     "artifact": "@omega/studio",
@@ -132,9 +132,9 @@ export const REVIEWED_COMPUTED_IMPORTS = Object.freeze([
     "module": "dist/module-scope.js",
     "line": 296,
     "call": "import",
-    "argument": "url",
+    "argument": "findProgramsAsUser(url)",
     "count": 1,
-    "reason": "imports an admitted file: URL after verifying new URL(url).protocol === \"file:\""
+    "reason": "imports an admitted file: URL after verifying new URL(url).protocol === \"file:\"; findProgramsAsUser returns the URL it is given"
   },
   {
     "artifact": "@omega/studio",

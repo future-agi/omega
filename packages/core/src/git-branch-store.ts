@@ -15,7 +15,7 @@
  * dir to run a variant's evaluation in.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "./own-programs.js";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { BranchStore, BranchVariant } from "./evolutionary-branch-population.js";

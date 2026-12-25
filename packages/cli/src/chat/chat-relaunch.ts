@@ -8,7 +8,7 @@
  * exit path), the request runs `omega chat` again in the new folder on the carried session, with the
  * terminal handed straight to it, and this process exits with the new chat's exit code.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../own-programs.js";
 import { withCarriedSettings, type CarriedSettings } from "./carried-settings.js"; import { withKeptBackend } from "./kept-backend.js";
 import { argumentToCopy } from "../copy-line.js";
 

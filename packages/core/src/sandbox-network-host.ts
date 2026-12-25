@@ -31,7 +31,7 @@
  * (`unshare … true`), and where that fails, `docker version` and then `docker info` once per process
  * (5 s at most each).
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import {

@@ -60,7 +60,7 @@ import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type Remot
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js"; import { keepAppleToolLookups } from "./sandbox-apple-tool-lookup.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { routeWslProcess } from "./wsl.js";
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { programFile, spawnForModel as spawn, spawnSync, type ChildProcessWithoutNullStreams } from "./own-programs.js";
 import {
   accessSync,
   constants as fsConstants,
@@ -6525,12 +6525,12 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       // A Windows host cannot start a Linux command with a `\\wsl$` cwd directly. Route it
       // through the owning distribution, translating the cwd and path arguments first.
       const program: McpStdioSpawnPlan = routed !== undefined
-        ? { command: routed.command, args: routed.args }
-        : detached ? options : windowsCommandSpawn(options.command, options.args, windowsSpawnHost(options.env));
+        ? { command: programFile(routed.command) ?? routed.command, args: routed.args }
+        : detached ? options : windowsCommandSpawn(options.command, options.args, windowsSpawnHost(options.env, options.cwd));
       child = spawn(program.command, [...program.args], {
         ...(program.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
         cwd: routed?.cwd ?? options.cwd,
-        env: routed?.env ?? options.env,
+        env: routed?.env ?? searchEnvironment(options.args, options.env, options.cwd),
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
         detached,
         windowsHide: true
@@ -6627,7 +6627,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       const result = {
         exitCode: cancelled ? 130 : 1,
         ...output,
-        stderr: output.stderr || (cancelled ? "Command cancelled." : (detached ? undefined : windowsMissingCommandMessage(options.command, options.args, error, windowsSpawnHost(options.env))) ?? spawnFailureText(error, options)),
+        stderr: output.stderr || (cancelled ? "Command cancelled." : (detached ? undefined : windowsMissingCommandMessage(options.command, options.args, error, windowsSpawnHost(options.env, options.cwd))) ?? spawnFailureText(error, options)),
         timedOut,
         timeoutMs: options.timeoutMs,
         ...(cancelled ? { cancelled: true } : {}),
@@ -8069,7 +8069,7 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
 import type { ChildProcess } from "node:child_process";
 import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup } from "./sandbox-orphan-reap.js";
 import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js";
-import { killWindowsProcessTree, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
+import { killWindowsProcessTree, searchEnvironment, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
 
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
 /** A run command may carry a function under this symbol: the sandbox tells it what it started (the local process id, which is also its process group id, or the Docker container id). Observation only; it changes nothing about the command. */

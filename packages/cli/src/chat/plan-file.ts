@@ -7,7 +7,7 @@
  * edited file is parsed back with the same rules as a drafted plan, and only the edited plan runs once it
  * is approved. A file that no longer parses runs nothing and says why.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSyncForPerson as spawnSync } from "../own-programs.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";

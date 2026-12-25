@@ -12,7 +12,7 @@
  * This launcher is not reachable from the interpreter host: on darwin `resolveOrchestrationLauncher` returns
  * `sandbox_unavailable` (fi-sec option b), because a text-only profile test does not prove confinement at runtime.
  */
-import { execFile } from "node:child_process";
+import { execFile } from "../own-programs.js";
 import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import type {

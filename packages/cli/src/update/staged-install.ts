@@ -11,7 +11,7 @@
  * Used by `omega update`, its background run (package-manager-update.ts) and `omega update rollback`
  * (registry-rollback.ts) for npm installs; the space check and the start check also cover Homebrew.
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync } from "../own-programs.js";
 import { createHash } from "node:crypto";
 import {
   accessSync,

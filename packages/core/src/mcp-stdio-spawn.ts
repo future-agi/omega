@@ -7,7 +7,7 @@
  * metacharacters stay literal in both cmd.exe parses (the command line and the shim's `%*`). `%` is
  * neutralised so `%VAR%` never expands, and a CR or LF, which cmd.exe cannot escape, is refused.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { pathFolders, spawn, type ChildProcess } from "./own-programs.js";
 import { existsSync } from "node:fs";
 import type { Socket } from "node:net";
 import path from "node:path";
@@ -46,7 +46,7 @@ export function resolveWindowsCommand(
   const hasDirectory = /[\\/]/.test(command) || /^[A-Za-z]:/.test(command);
   const directories = hasDirectory
     ? [""]
-    : (envValue(host.env, "PATH") ?? "").split(";").filter((dir) => dir.length > 0);
+    : pathFolders(envValue(host.env, "PATH"));
   const base =
     host.cwd !== undefined && !path.win32.isAbsolute(command)
       ? path.win32.join(host.cwd, command)

@@ -8,7 +8,7 @@
  * write it could make them run a program of its choice. Without a kept answer, though, every confined
  * `git` looks it up again. So Omega asks once itself, outside the sandbox and in the background.
  */
-import { spawn } from "node:child_process";
+import { spawn } from "./own-programs.js";
 import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";

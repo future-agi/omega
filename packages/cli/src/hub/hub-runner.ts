@@ -8,7 +8,7 @@
  * `omega hub run` loads it too. A live run loads scripts/hub/live-preload.mjs: the same sign-in guard
  * and workspace resolution, without the network guard, because it reaches the vendor on purpose.
  */
-import { spawn } from "node:child_process";
+import { spawnForPerson as spawn } from "../own-programs.js";
 import { existsSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";

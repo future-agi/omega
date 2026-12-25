@@ -6,7 +6,7 @@
  * kills the process group, and a scrubbed env built from a fixed minimal base plus an
  * explicit allowlist (never a blanket `process.env` spread).
  */
-import { spawn } from "node:child_process";
+import { spawnForProject as spawn } from "../../own-programs.js";
 import { StringDecoder } from "node:string_decoder";
 import { SandboxError } from "./errors.js";
 import type { SandboxOutputObserver } from "./types.js";

@@ -5,7 +5,7 @@
  *
  * No `@omega/core` import: the chat fast start reads this before it loads anything else.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "./own-programs.js";
 import {
   accessSync,
   constants,

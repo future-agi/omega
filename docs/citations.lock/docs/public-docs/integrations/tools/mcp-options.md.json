@@ -26,7 +26,7 @@
       "packages/core/src/mcp.ts:1649-1671": [{ "text": "/**", "sha": "104cc8eeeda9" }],
       "packages/core/src/mcp.ts:1686-1697": [{ "text": "const initialized = await this.requestRaw(\"initialize\", {", "sha": "dd6cf6bf65c0" }],
       "packages/core/src/mcp.ts:1688-1692": [{ "text": "capabilities: {", "sha": "15f8cd467045" }],
-      "packages/core/src/mcp.ts:1728-1741": [{ "text": "const spawnOptions: SpawnOptionsWithoutStdio = {", "sha": "7efd75274d9c" }],
+      "packages/core/src/mcp.ts:1728-1741": [{ "text": "const spawnOptions: SpawnOptionsWithoutStdio = {", "sha": "1a43bfd7e001" }],
       "packages/core/src/mcp.ts:1756-1758": [{ "text": "child.stderr.on(\"data\", (chunk: Buffer) => {", "sha": "6f4ba8d42835" }],
       "packages/core/src/mcp.ts:1770-1775": [{ "text": "child.on(\"exit\", (code, signal) => {", "sha": "3a38e2251c75" }],
       "packages/core/src/mcp.ts:1828-1855": [{ "text": "const expire = (): void => {", "sha": "0c1bf811e3a2" }],

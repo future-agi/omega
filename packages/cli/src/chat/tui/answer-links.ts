@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawnSyncForPerson as spawnSync } from "../../own-programs.js";
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";

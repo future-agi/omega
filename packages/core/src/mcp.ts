@@ -1,6 +1,6 @@
 import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
-import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
+import { looksOnPathOnly, spawnForProject, spawnForPerson, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "./own-programs.js";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"; import { ambientMcpStdioNames, defaultMcpStdioSpawnHost, mcpStdioSpawnPlan, terminateMcpStdioChild } from "./mcp-stdio-spawn.js";
 import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
 import path from "node:path";
@@ -1738,7 +1738,7 @@ export class McpStdioClient implements McpClient {
           ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
           env: spawnOptions.env ?? {}
         })
-      : spawn(plan.command, [...plan.args], spawnOptions);
+      : (looksOnPathOnly(env) ? spawnForPerson : spawnForProject)(plan.command, [...plan.args], spawnOptions);
     this.child = child;
     this.stdoutBuffer = ""; forgetMcpStdioText(this.stdoutText);
 

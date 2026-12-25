@@ -15,7 +15,7 @@
  * plus a `127.0.0.1::` publish keeps the binding loopback-only. Containers carry the
  * workspace, provider, and ownership-nonce labels so `destroyWorkspace` can prove any leaked container.
  */
-import { spawn } from "node:child_process";
+import { spawn } from "../../own-programs.js";
 import { randomBytes } from "node:crypto";
 import {
   DEFAULT_SERVICE_MAX_LOG_BYTES,

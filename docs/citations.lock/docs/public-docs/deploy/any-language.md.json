@@ -39,7 +39,7 @@
       "packages/studio-adapter-bridge/src/protocol.ts:1446-1482": [{ "text": "/**", "sha": "2f69f049cad6" }],
       "packages/studio-adapter-bridge/src/protocol.ts:358-359": [{ "text": "/** The longest line of the process's own output (or of an error it reports) that is shown anywhere. */", "sha": "b4510266c1f2" }],
       "packages/studio-adapter-bridge/src/protocol.ts:560-624": [{ "text": "/** POST /omega-bridge/v1/runs. */", "sha": "9ee9b238362c" }],
-      "packages/studio-adapter-bridge/src/runtimes.ts:9-29": [{ "text": "const controls = new Set([\"OMEGA_BRIDGE_PORT\", \"OMEGA_BRIDGE_TOKEN\", \"OMEGA_BRIDGE_DATA\", \"OMEGA_BRIDGE_PROTOCOL\", \"OMEGA_BRIDGE_DEBUG_PORT\", \"OMEGA_BRIDGE_DEBUG_WAIT\", \"OMEGA_BRIDGE_POSTGRES_URI_PATH\", \"OMEGA_BRIDGE_SERDE_RESTRICTED\"]);", "sha": "5f31225d0456" }],
+      "packages/studio-adapter-bridge/src/runtimes.ts:9-29": [{ "text": "const controls = new Set([\"OMEGA_BRIDGE_PORT\", \"OMEGA_BRIDGE_TOKEN\", \"OMEGA_BRIDGE_DATA\", \"OMEGA_BRIDGE_PROTOCOL\", \"OMEGA_BRIDGE_DEBUG_PORT\", \"OMEGA_BRIDGE_DEBUG_WAIT\", \"OMEGA_BRIDGE_POSTGRES_URI_PATH\", \"OMEGA_BRIDGE_SERDE_RESTRICTED\"]);", "sha": "f0e8c6f2d439" }],
       "packages/studio-adapter-bridge/src/thread-state.ts:15-39": [{ "text": "/** The data root inside a deployed image: on the /data volume, which a local deploy keeps across revisions. */", "sha": "6a5803e51fa7" }],
       "packages/studio-adapter-bridge/src/thread-state.ts:98-175": [{ "text": "/** The thread's state, or undefined for a thread that has none yet. A file that is not one throws BridgeThreadStateError. */", "sha": "85c671f09786" }],
       "packages/studio-protocol/src/manifest.ts:149-214": [{ "text": "/**", "sha": "1467415788be" }],

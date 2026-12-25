@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnForProject as spawn } from "../own-programs.js";
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {

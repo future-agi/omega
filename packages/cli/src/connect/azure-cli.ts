@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile } from "../own-programs.js";
 import { promisify } from "node:util";
 import { RedactedSecret } from "./redacted-secret.js";
 import type { ConnectCredential } from "./store.js";

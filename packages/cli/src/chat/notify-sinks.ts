@@ -17,7 +17,7 @@ import { hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTer
  * landed so receipts key "(saved)" on the real outcome. Every sink is best-effort: a broken hook,
  * an unreachable Telegram API, or an unwritable disk must never break the session.
  */
-import { spawn } from "node:child_process";
+import { spawnForPerson as spawn } from "../own-programs.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
