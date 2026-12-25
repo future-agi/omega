@@ -153,7 +153,14 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
   // What was typed on Home's card for this agent is in the box when the conversation opens.
   useEffect(() => {
     const carried = takeCarried(entryId);
-    if (carried !== undefined && mode === "message") writeMessage(carried);
+    if (carried === undefined) return;
+    if (mode === "message") { writeMessage(carried.text); return; }
+    // A form takes it in the field the card named; a form without such a field, and an agent that declares nothing, in the JSON box.
+    touched.current = true;
+    const shown = field === undefined ? undefined : draftFromValue(field, carried.input as Json);
+    if (shown !== undefined) { setDraftState(shown); setEditing(true); return; }
+    setRaw(JSON.stringify(carried.input, null, 2));
+    setMode("raw");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [draft, setDraftState] = useState<Draft>(() => (field === undefined ? null : draftFromValue(field, lastInput as Json) ?? emptyDraft(field)));

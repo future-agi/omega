@@ -36,6 +36,7 @@ import { cancelWithUndo, runUndoable, takesStopAndUndo, undoTurn } from "../run/
 import { deploymentStopView, subscribeDeploymentStop } from "../deployment/stop-state.js";
 import { RerunFromHere } from "./RerunFromHere.js";
 import { ToolCallRow } from "./ToolCallRow.js";
+import { Markdown } from "../render/Markdown.js";
 import "./chat.css";
 
 export function BridgeChatScreen(props: EntryViewProps): ReactElement {
@@ -158,7 +159,7 @@ export function chatRoute(route: GraphRoute, chat: boolean): GraphRoute {
   return { ...route, step: undefined, nodeId: undefined, tab: undefined, view: chat ? "transcript" : undefined };
 }
 
-/** The conversation, top to bottom; text is always text, never markup, and a tool call opens to its arguments and result. */
+/** The conversation, top to bottom; a reply with its headings, lists and bold words (render/Markdown.tsx reads no HTML), and a tool call opens to its arguments and result. */
 export function LangChainTranscript({ items, rerun, edit, ui }: {
   readonly items: readonly LangChainChatItem[]; readonly rerun?: RerunOffer | undefined; readonly edit?: EditOffer | undefined;
   readonly ui?: TranscriptUi | undefined;
@@ -263,7 +264,7 @@ function TranscriptItem({ item, rerun, edit, ui }: {
               {item.toolCalls.map((call) => <ToolCallRow key={call.id} call={call} pending />)}
             </ul>
           )}
-          {item.text !== "" && <div className="chat-bubble" data-testid="chat-text">{item.text}</div>}
+          {item.text !== "" && <div className="chat-bubble" data-testid="chat-text"><Markdown text={item.text} /></div>}
           <ItemImages item={item} />
           {own}
           {action}

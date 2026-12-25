@@ -11,6 +11,7 @@ import { RefusedNote } from "../connection/RefusedNote.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { DeploymentStopNotice } from "../deployment/DeploymentStopNotice.js";
 import { servedBy } from "../deployment/stop-words.js";
+import { takeCarried } from "../input/carried-text.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
 import { StopAndUndo } from "../run/StopAndUndo.js";
 import { ComposerBox } from "../input/ComposerBox.js";
@@ -43,6 +44,8 @@ export interface ComposerProps {
   readonly reading?: boolean | undefined;
   /** The conversation the box writes to: a message Enter queued while it was read is sent only to it. */
   readonly thread?: string | undefined;
+  /** The agent the chat is with: what was typed on its card on Home, before Open, is in the box when the chat opens. */
+  readonly entryId?: string | undefined;
 }
 
 interface Chosen extends StudioChatImage { readonly id: number; readonly src: string; readonly bytes: number }
@@ -72,7 +75,7 @@ export interface ComposerDraft {
 }
 
 export const Composer = forwardRef<ComposerDraft, ComposerProps>(function Composer(
-  { title, answering, sending, problem, onSend, onStop, onStopAndUndo, images = false, above, startsConversation = false, blocked, reading = false, thread }, draft
+  { title, answering, sending, problem, onSend, onStop, onStopAndUndo, images = false, above, startsConversation = false, blocked, reading = false, thread, entryId }, draft
 ): ReactElement {
   const [text, setText] = useState("");
   const [tried, setTried] = useState(false);
@@ -84,6 +87,10 @@ export const Composer = forwardRef<ComposerDraft, ComposerProps>(function Compos
   const nextId = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const carried = entryId === undefined ? undefined : takeCarried(entryId);
+    if (carried !== undefined) setText((current) => (current === "" ? carried.text : current));
+  }, [entryId]);
   useImperativeHandle(draft, () => ({ fill(question) { setText(question); setTried(false); field.current?.focus(); } }), []);
   const total = (list: readonly Chosen[]) => list.reduce((sum, image) => sum + image.bytes, 0);
   // A caller the server's list refuses to run (or, with no conversation yet, to start one) is not handed a box that takes typing and

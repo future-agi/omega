@@ -26,7 +26,7 @@ import { useDevState } from "../drift/DevEvents.js";
 import { releaseBootShell } from "../app/boot-shell.js";
 import { HOME_ORIENTATION_KEY, STUDIO_GUIDE_URL } from "../app/help-content.js";
 import type { Navigate } from "../router/useRoute.js";
-import { agentPurpose, entryInput, exampleTexts } from "./agent-input.js";
+import { agentPurpose, entryInput, exampleTexts, textInput } from "./agent-input.js";
 import { AgentCard } from "./AgentCard.js";
 import { EmptyProject } from "./EmptyProject.js";
 const LazyStartFromSample = lazy(() => import("./StartFromSample.js").then((module) => ({ default: module.StartFromSample })));
@@ -374,7 +374,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
                           onOpen={() => {
                             // What was typed on the card goes with the person into the conversation.
                             const typed = book.drafts.find((draft) => draft.identity === identity && draft.entry.id === entry.id)?.text ?? "";
-                            if (typed.trim() !== "") { carryText(entry.id, typed); writeDraft(entry, ""); }
+                            if (typed.trim() !== "") { carryText(entry.id, typed, shape.kind === "text" ? textInput(shape, typed) : typed); writeDraft(entry, ""); }
                             navigate({ kind: "entry", entryId: entry.id, runId: undefined, xray: 0 });
                           }}
                         />

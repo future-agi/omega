@@ -333,7 +333,7 @@ describe("Home Open keeps what was typed", () => {
     const card = render().find((node) => node.type === AgentCard)!;
     (card.props.onOpen as () => void)();
     expect(h.navigate).toHaveBeenCalledWith({ kind: "entry", entryId: "support", runId: undefined, xray: 0 });
-    expect(takeCarried("support")).toBe("Where is order A-1042?");
+    expect(takeCarried("support")?.text).toBe("Where is order A-1042?");
     expect(draftText()).toBe("");
   });
 });

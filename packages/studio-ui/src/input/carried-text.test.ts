@@ -7,7 +7,7 @@ describe("text carried from Home into a conversation", () => {
   it("is given once, to the agent it was typed for", () => {
     carryText("support", "Where is order A-1042?");
     expect(takeCarried("checkout")).toBeUndefined();
-    expect(takeCarried("support")).toBe("Where is order A-1042?");
+    expect(takeCarried("support")).toEqual({ text: "Where is order A-1042?", input: "Where is order A-1042?" });
     expect(takeCarried("support")).toBeUndefined();
   });
   it("carries nothing for blank text", () => {
