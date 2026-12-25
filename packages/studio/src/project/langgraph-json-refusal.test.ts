@@ -31,8 +31,10 @@ const REFUSED: ReadonlyArray<readonly [string, unknown, readonly string[], strin
     "node_version 24 is not supported; the runtime image runs Node 22.", "set node_version to 22 or remove it"],
   ["dockerfile_lines", { ...GRAPH, dockerfile_lines: ["RUN echo do-not-echo-this-line"] }, ["agent.mjs"],
     "Unsupported LangGraph execution setting: dockerfile_lines.", SETTINGS_FIX],
-  ["api_version and image_distro", { ...GRAPH, api_version: "0.2", image_distro: "wolfi" }, ["agent.mjs"],
+  ["an api_version langgraph-cli does not take", { ...GRAPH, api_version: "do-not-echo-this-version" }, ["agent.mjs"],
     "Unsupported LangGraph execution setting: api_version.", SETTINGS_FIX],
+  ["an image_distro langgraph-cli does not take", { ...GRAPH, image_distro: "do-not-echo-this-image" }, ["agent.mjs"],
+    "Unsupported LangGraph execution setting: image_distro.", SETTINGS_FIX],
   ["a .cjs module", { graphs: { agent: "./agent.cjs:graph" } }, ["agent.cjs"],
     "./agent.cjs is not a file type Omega can run for LangGraph execution.", "point langgraph.json at a .js, .mjs, .ts, .mts or .cts file"],
   ["no export", { graphs: { agent: "./agent.mjs" } }, ["agent.mjs"],
@@ -72,6 +74,7 @@ describe("a langgraph.json that cannot run", () => {
 describe("a langgraph.json that runs", () => {
   it.each([
     ["one built graph", GRAPH],
+    ["the image keys every new LangGraph project has", { ...GRAPH, api_version: "0.2", image_distro: "wolfi" }],
     ["an inline env map", { ...GRAPH, env: { FOO: "inline-value" } }],
     ["a supported node_version", { ...GRAPH, node_version: "22" }],
     ["dependencies of the project root", { ...GRAPH, dependencies: ["."] }],

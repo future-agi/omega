@@ -19,7 +19,7 @@ Each runnable graph becomes an entry named by its graph ID and runs in a separat
 
 A malformed descriptor, such as a numeric value or an empty export after `:`, rejects the whole config. After descriptor validation, Studio root discovery can report an execution-selection or child-load failure separately from valid entries. Local Docker preflight rejects the project if it finds a refused selector; fix or remove each refused selector before retrying.
 
-The Node bridge compiles TypeScript in memory without type-checking and does not apply `tsconfig.json` aliases such as `paths`. When the selected entry is `.ts`, `.mts` or `.cts`, a relative `./state.js` import can resolve to `state.ts` if `state.js` is missing. For a JavaScript entry, emit `state.js` or select a TypeScript entry instead.
+The Node bridge compiles TypeScript in memory without type-checking, with esbuild or, in the npm package, with the TypeScript compiler Omega ships, and does not apply `tsconfig.json` aliases such as `paths`. From the nearest `tsconfig.json` inside the project it takes only the settings that change what the code does when it runs: `experimentalDecorators`, `emitDecoratorMetadata`, `useDefineForClassFields`, and `target` for the default of the last one. A `.tsx` file is not loaded. When the selected entry is `.ts`, `.mts` or `.cts`, a relative `./state.js` import can resolve to `state.ts` if `state.js` is missing. For a JavaScript entry, emit `state.js` or select a TypeScript entry instead.
 
 For Python, a root `langgraph.json` can select 1–64 graphs. Use `./<module>.py:<export>` with Python identifiers in the path and a public export. Do not select `./__init__.py`. A graph may also use a dotted module location or an object with `path` and an optional `description`.
 
@@ -32,9 +32,9 @@ Each selected graph becomes a Studio entry. The config accepts `$schema`, valid 
 - Generated source pointer and JSON-only reader: `packages/studio/src/project/foreign-sources.ts:18-35`.
 - Normal manifest parsing and foreign-source records: `packages/studio-protocol/src/manifest.ts:204-229`.
 - Existing assertions for metadata-only import and output symlinks: `packages/cli/src/deploy-import.test.ts:29-60`; `packages/cli/src/deploy-import.test.ts:77-102`.
-- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:84-98`.
+- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:171-185`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:137-151`.
 - Python graph eligibility for deployment: `packages/studio/src/project/foreign-sources.ts:146-190`; `packages/studio/src/project/foreign-sources.ts:197-230`.
-- JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:250-257`; `packages/studio/src/project/foreign-sources.ts:373-401`; `packages/studio/src/project/manifest.ts:89-94`.
+- JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:250-257`; `packages/studio/src/project/foreign-sources.ts:376-404`; `packages/studio/src/project/manifest.ts:89-94`.
 - Docker refusal: `packages/agent-server/src/deploy/project-check.ts:117-118`; `packages/agent-server/src/deploy/project-check.ts:146`.
 
 </details>
@@ -153,7 +153,7 @@ The Python graph bridge accepts these `http` keys beside `app` and a top-level `
 
 Metadata import accepts `node_version`, `env`, `image_distro` and `api_version` for JavaScript without applying them. It does not read the dotenv file or copy inline values to the manifest or output.
 
-For selected JavaScript graphs, use `graphs`, `$schema`, supported [`http` settings](#http-settings) other than `http.app`, and optional `dependencies: ["."]` at the root. Omega reads `http.configurable_headers` but applies it only to Python graphs. A root `langgraph.json` also accepts `env` and `node_version`; `20` and `22` do not change the default Node 22 image. Remove `image_distro`, `dockerfile_lines` and `api_version` to run or deploy locally. Omega builds the image itself.
+For selected JavaScript graphs, use `graphs`, `$schema`, supported [`http` settings](#http-settings) other than `http.app`, and optional `dependencies: ["."]` at the root. Omega reads `http.configurable_headers` but applies it only to Python graphs. A root `langgraph.json` also accepts `env` and `node_version`; `20` and `22` do not change the default Node 22 image. It also accepts `image_distro` and `api_version` and does not apply them; Omega builds the image itself. Remove `dockerfile_lines` to run or deploy locally.
 
 For eligible Python and root JavaScript projects, `env` accepts an inline map from names to strings or a dotenv path for direct serving. Omega stages these values for the graph process, not Studio.
 
@@ -188,7 +188,7 @@ The Python bridge's configured-graph path accepts only `graphs`, an optional str
 <summary>Source</summary>
 
 - Metadata import and HTTP options: `packages/studio/src/langgraph/config.ts:219-272`.
-- JavaScript launch settings: `packages/studio/src/project/foreign-sources.ts:351-387`.
+- JavaScript launch settings: `packages/studio/src/project/foreign-sources.ts:351-390`.
 - Bundle exclusion and dotenv preflight: `packages/agent-server/src/deploy/bundle.ts:138-163`; `packages/agent-server/src/deploy/bundle.ts:358-359`; `packages/agent-server/src/deploy/bundle.test.ts:140-152`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 - Shell precedence and bridge environment: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
 - HTTP settings parsing and refusals: `packages/studio/src/langgraph/http-config.ts:52-107`.

@@ -356,6 +356,9 @@ function nodeLangGraphSelections(
   // The bundler excludes the dotenv file referenced by the root langgraph.json.
   const allowed = ["graphs", "$schema", "dependencies", "http", ...(config === "./langgraph.json" ? ["env", "node_version"] : [])];
   for (const key of Object.keys(raw)) {
+    // `langgraph new` writes image_distro into every project. It and api_version shape only the image LangGraph's own platform
+    // builds, and Omega builds none from them: a value langgraph-cli takes is left aside, as for a Python project.
+    if ((key === "image_distro" || key === "api_version") && pythonBuildKeyProblem(key, raw[key]) === undefined) continue;
     if (!allowed.includes(key) && !acceptedSettings.includes(key)) throw unsupportedSetting(key);
   }
   if (Object.hasOwn(raw, "dependencies") && (!atRoot || !Array.isArray(raw.dependencies) || raw.dependencies.length !== 1 || raw.dependencies[0] !== ".")) throw unsupportedDependencies();
