@@ -141,7 +141,7 @@ tool get_weather ok=true -> {"city":"Lisbon","forecast":"sunny, 24 degrees"}
 answer: In Lisbon today it is sunny and 24 degrees.
 ```
 
-Continue to the [Quickstart](quickstart.md).
+Continue: [Quickstart](quickstart.md), [from npm](quickstart-npm.md).
 
 ## Variations
 
@@ -339,13 +339,13 @@ Future AGI tracing is configured only by both keys (`packages/core/src/futureagi
 
 ## If something goes wrong
 
-- A build or install error: [Install and build](../help/troubleshooting/install-and-build.md).
-- `omega doctor` reports a failed check: [Diagnostics](../help/troubleshooting/diagnostics.md).
+- A build or install error, an old version: [Install and build](../help/troubleshooting/install-and-build.md).
+- A failed `omega doctor` check: [Diagnostics](../help/troubleshooting/diagnostics.md).
 - A run fails with `Model provider … failed: 401`: [Models and keys](../help/troubleshooting/models-and-keys.md).
 
 ## Related
 
-- [Quickstart](quickstart.md): first agent, no key, then on a real model.
-- [The omega CLI](cli.md): what each command is for.
+- [Quickstart](quickstart.md): first agent, no key, then a real model.
+- [The omega CLI](cli.md): what each command does.
 - [Project structure](project-structure.md): an agent as files, from `omega init`.
 - [Supported environments](../reference/supported-environments.md): Node versions and operating systems.

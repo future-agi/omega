@@ -173,7 +173,7 @@ export async function runVendorTree({ planner = createPlannerModel(), workers = 
 
 <details><summary>Source</summary>
 
-The options and the budget check: `packages/core/src/society-tree.ts:2604-2614`. Seeded children and their depth: `packages/core/src/society-tree.ts:2745-2762`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:1123`. Children run concurrently: `packages/core/src/society-tree.ts:1908-1910`. Verification and its event: `packages/core/src/society-tree.ts:1674-1709`, `packages/core/src/society-tree.ts:2157-2168`.
+The options and the budget check: `packages/core/src/society-tree.ts:2604-2614`. Seeded children and their depth: `packages/core/src/society-tree.ts:2751-2768`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:1123`. Children run concurrently: `packages/core/src/society-tree.ts:1908-1910`. Verification and its event: `packages/core/src/society-tree.ts:1674-1709`, `packages/core/src/society-tree.ts:2157-2168`.
 
 </details>
 

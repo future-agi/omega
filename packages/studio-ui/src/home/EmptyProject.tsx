@@ -1,8 +1,8 @@
 // Home for a project with no agents (STUDIO-10X §6.2, "Empty project"): one sentence and three cards. "Start from a
 // sample" (given as `start`: StartFromSample.tsx, present only when omega dev can create one) comes first; "Add Studio
 // to my code" shows the manifest to add, with Copy; "Using another framework?" names as supported only what omega dev
-// opens (Omega projects, and a root langgraph.json naming Python ./file.py:graph graphs or JavaScript or TypeScript graphs;
-// critique B2) and lists what Studio can't do yet (§9.1, the public "Not yet" list) one click away. A folder with another
+// opens (Omega projects, a root langgraph.json naming Python ./file.py:graph graphs or JavaScript or TypeScript graphs, and
+// Python agents the bridge's adapters find; critique B2) and lists what Studio can't do yet (§9.1, the public "Not yet" list) one click away. A folder with another
 // framework's project file (`langgraph.json`, from `/info`) that still shows no agents gets one line naming it and the
 // configs that do not open yet, so the empty list is explained, never a card that implies Studio opens it. When Studio
 // shows what was added is said in the words the first card uses for a first agent: Studio reloads on its own once the
@@ -31,8 +31,6 @@ export const NOT_YET: ReadonlyArray<readonly [string, string]> = [
   ["Opening a LangGraph config with dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies, "
     + "python_version or other settings Studio does not apply",
     "until each is proven on an unmodified project"],
-  ["OpenAI Agents SDK and CrewAI projects", "bridges are not bundled with automatic Studio discovery yet (use an explicit omega.studio.json bridge)"],
-  ["Editing the memory store", "not designed yet"],
   ["Hosted review of tests", "not planned for the local Studio"],
   ["Attaching a Python debugger to non-LangGraph Python bridges", "Python LangGraph supports --debug-port (debugpy); Node uses --inspect"]
 ];
@@ -69,7 +67,8 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
             <p key={file} data-testid="found-framework">Found <code>{file}</code>. {FOUND_WORDS[file]}</p>
           ))}
           <p>Studio opens Omega projects, and a LangGraph project whose root <code>langgraph.json</code> names Python <code>./file.py:graph</code> graphs
-            or JavaScript or TypeScript graphs. OpenAI Agents and CrewAI bridges are not bundled with automatic Studio discovery yet.</p>
+            or JavaScript or TypeScript graphs. It also finds Python agents made with OpenAI Agents, CrewAI and other frameworks in the project's files,
+            once their packages are installed. An OpenAI Agents project also needs <code>OPENAI_API_KEY</code> set where you start <code>omega dev</code>.</p>
           <details className="not-yet" data-testid="not-yet">
             <summary>What Studio can't do yet</summary>
             <ul className="not-yet-list">

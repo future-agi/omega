@@ -7,3 +7,4 @@
 export * from "./types.js";
 export * from "./engine.js";
 export * from "./scheduler.js";
+export * from "./repo-skill-consolidator.js";
