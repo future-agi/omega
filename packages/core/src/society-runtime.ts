@@ -3221,11 +3221,11 @@ export async function runSociety(
     },
       (error: unknown) => { end(memberSignal?.aborted ? "abort" : "failure"); throw error; });
   };
-  const runMemberAgent: typeof runPhaseAgent = (partId, memberId, ...args) => memberTaskPin === undefined
-    ? runPhaseAgent(partId, memberId, ...args)
-    : memberTaskPin.runMember(memberId, () => runPhaseAgent(partId, memberId, ...args));
-  const executor = options.workerExecutor;
-  if (executor !== undefined && (memberTaskPin !== undefined || options.phaseTrace !== undefined)) options = { ...options, workerExecutor: async (input) => {
+  const regionLeaseRuntime = resolveSocietyRegionLeaseRuntime(options, candidates);
+  const runMemberAgent: typeof runPhaseAgent = (partId, memberId, agent, ...rest) => runMemberWithRegionLease(regionLeaseRuntime, candidates, memberId, () => memberTaskPin === undefined ? runPhaseAgent(partId, memberId, withMemberRegionLeaseAgent(regionLeaseRuntime, candidates, memberId, agent), ...rest) : memberTaskPin.runMember(memberId, () => runPhaseAgent(partId, memberId, withMemberRegionLeaseAgent(regionLeaseRuntime, candidates, memberId, agent), ...rest)));
+  // Automatic file-region lease wrapping preserves exact citation line numbers above.
+  const executor = wrapExecutorWithRegionLease(options.workerExecutor, regionLeaseRuntime, candidates);
+  if (executor !== undefined && (regionLeaseRuntime !== undefined || memberTaskPin !== undefined || options.phaseTrace !== undefined)) options = { ...options, workerExecutor: async (input) => {
     const invoke: typeof executor = memberTaskPin === undefined ? executor
       : (lane) => memberTaskPin.runMember(lane.assignee, () => executor(lane));
     if (options.phaseTrace === undefined) return invoke(input);
@@ -7570,7 +7570,7 @@ export async function runSociety(
     ...(from !== undefined ? { continues: { societyId: from.societyId, subtaskIds: [...from.finished.keys()] } } : {}),
     waves: waves.map((subtaskIds, index) => ({ index, subtaskIds: [...subtaskIds] })),
     ...(planShape !== undefined ? { planShape: { ...planShape } } : {}),
-    ...(planReview !== undefined ? { planReview } : {}),
+    ...(planReview !== undefined ? { planReview } : {}), ...(regionLeaseRuntime !== undefined ? { regionLeaseStats: regionLeaseRuntime.stats() } : {}),
     subtaskExecution: subtasks.flatMap((subtask) => {
       const progress = progressLedger.perSubtask.get(subtask.id);
       const spend = societySpendOf(spendRun.parts.get(subtask.id));
@@ -8985,3 +8985,103 @@ async function settleOnClock(promise: Promise<void>, clock: WorkClock): Promise<
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { memberForPart } from "./society-tree-stopped-parts.js";
+
+/** Automatic file-region lease options merged into `SocietyRuntimeOptions` at EOF to preserve citation line numbers. */
+export interface SocietyRuntimeOptions {
+  /** Pre-created region-lease runtime threaded from `runSocietyTree` or the caller. */
+  readonly regionLeaseRuntime?: SocietyRegionLeaseRuntime;
+  /** Automatic file-region lease configuration for shared-workspace multi-agent runs. */
+  readonly regionLeases?: SocietyRegionLeaseOptions;
+}
+
+/** File-region lease telemetry merged into `SocietyRunResult` at EOF to preserve citation line numbers. */
+export interface SocietyRunResult {
+  /** Lease grants, conflicts, violations, and active count when region-lease coordination was active. */
+  readonly regionLeaseStats?: SocietyRegionLeaseStats;
+}
+
+function resolveSocietyRegionLeaseRuntime(
+  options: SocietyRuntimeOptions,
+  candidates: readonly SocietyCandidate[],
+): SocietyRegionLeaseRuntime | undefined {
+  if (options.regionLeases?.enabled === false) return undefined;
+  if (options.regionLeaseRuntime !== undefined) return options.regionLeaseRuntime;
+  const shouldEnable =
+    options.regionLeases?.enabled === true
+    || (options.workDirectory !== undefined && candidates.length >= 2);
+  if (!shouldEnable) return undefined;
+  return createSocietyRegionLeaseRuntime({
+    ...(options.meshBus !== undefined ? { meshBus: options.meshBus } : {}),
+    roster: candidates.map((c) => c.id),
+    ...(options.regionLeases !== undefined ? { options: options.regionLeases } : {}),
+  });
+}
+
+function withMemberRegionLeaseAgent<T extends object>(
+  leaseRuntime: SocietyRegionLeaseRuntime | undefined,
+  candidates: readonly SocietyCandidate[],
+  memberId: string,
+  agent: T,
+): T {
+  if (leaseRuntime === undefined || !("instructions" in agent)) return agent;
+  const peerIds = candidates.map((c) => c.id).filter((id) => id !== memberId);
+  const leasePrompt = leaseRuntime.buildPromptForMember(memberId, peerIds);
+  const baseInstructions = typeof agent.instructions === "string" ? agent.instructions : "";
+  const instructions = baseInstructions.length > 0 ? `${baseInstructions}\n\n${leasePrompt}` : leasePrompt;
+  const rawTools = "tools" in agent ? (agent as { readonly tools?: unknown }).tools : undefined;
+  const wrappedTools = Array.isArray(rawTools)
+    ? rawTools.map((entry: unknown) =>
+        typeof entry === "object" && entry !== null && "execute" in entry && typeof entry.execute === "function"
+          ? leaseRuntime.wrapWorkspaceTools(memberId, [entry as ToolDefinition])[0] ?? entry
+          : entry
+      )
+    : undefined;
+  return {
+    ...agent,
+    instructions,
+    ...(wrappedTools !== undefined ? { tools: wrappedTools } : {}),
+  } as T;
+}
+
+async function runMemberWithRegionLease<T>(
+  leaseRuntime: SocietyRegionLeaseRuntime | undefined,
+  _candidates: readonly SocietyCandidate[],
+  memberId: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (leaseRuntime === undefined) return run();
+  try {
+    return await run();
+  } finally {
+    leaseRuntime.releaseAgent(memberId);
+  }
+}
+
+type SocietyWorkerExecutorFn = NonNullable<SocietyRuntimeOptions["workerExecutor"]>;
+
+function wrapExecutorWithRegionLease(
+  executor: SocietyWorkerExecutorFn | undefined,
+  leaseRuntime: SocietyRegionLeaseRuntime | undefined,
+  candidates: readonly SocietyCandidate[],
+): SocietyWorkerExecutorFn | undefined {
+  if (executor === undefined || leaseRuntime === undefined) return executor;
+  const allPeerIds = candidates.map((c) => c.id);
+  return async (input) => {
+    const leasePrompt = leaseRuntime.buildPromptForMember(input.assignee, allPeerIds);
+    const meshInbox = input.meshInbox !== undefined && input.meshInbox.length > 0
+      ? `${input.meshInbox}\n\n${leasePrompt}`
+      : leasePrompt;
+    try {
+      return await executor({ ...input, meshInbox });
+    } finally {
+      leaseRuntime.releaseAgent(input.assignee);
+    }
+  };
+}
+
+import {
+  createSocietyRegionLeaseRuntime,
+  type SocietyRegionLeaseOptions,
+  type SocietyRegionLeaseRuntime,
+  type SocietyRegionLeaseStats,
+} from "./society-region-lease-wiring.js";

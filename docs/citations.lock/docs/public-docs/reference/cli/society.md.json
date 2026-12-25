@@ -12,7 +12,7 @@
       "packages/cli/src/society-command.ts:445-547": [{ "text": "const unformedReason = (plan: FormedSocietyPlan): string => `best fit 0: no candidate fits any role; ${!plan.providerId.startsWith(\"model-bidder:\") ? \"name the roles in the candidates' words, or bid with --model\" : plan.assignments.some((assignment) => assignment.rationale.startsWith(\"capability scorer used (\")) ? \"the model's bids failed, so the capability scorer scored them (see each rationale)\" : \"the model scored every candidate 0\"}`;", "sha": "10bfad9245ed" }],
       "packages/cli/src/society-command.ts:553-657": [{ "text": "export async function societyCommand(", "sha": "9e11ee76224e" }],
       "packages/cli/src/society-command.ts:63-135": [{ "text": "// ---------------------------------------------------------------------------", "sha": "ea0c3e664519" }],
-      "packages/cli/src/society-run-command.ts:251-639": [{ "text": "export async function runSocietyRunSubcommand(args: readonly string[], io: SocietyRunIo): Promise<number> {", "sha": "e51ae5dc7aec" }],
+      "packages/cli/src/society-run-command.ts:251-639": [{ "text": "export async function runSocietyRunSubcommand(args: readonly string[], io: SocietyRunIo): Promise<number> {", "sha": "5ae46b933700" }],
       "packages/cli/src/society-run-command.ts:266-271": [{ "text": "const secondsArg = valueAfter(args, \"--max-seconds\");", "sha": "c3a2ba9360e1" }],
       "packages/cli/src/society-run-command.ts:272-318": [{ "text": "const tokenArg = valueAfter(args, \"--token-budget\");", "sha": "d96f73abe716" }],
       "packages/cli/src/society-run-command.ts:333-366": [{ "text": "const startedAt = Date.now();", "sha": "2b8af38fda8f" }],

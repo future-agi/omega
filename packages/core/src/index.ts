@@ -1591,3 +1591,4 @@ export {
   type TribunalSolverFn,
   type TribunalTaskInput,
 } from "./dual-family-tribunal.js";
+export * from "./society-region-lease-wiring.js";

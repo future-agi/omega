@@ -631,7 +631,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
       : "no (the run delivered its result)");
   lines.push(
     `  Roles       : ${report.roles.length > 0 ? cutForDisplay(report.roles.join(report.route === "elastic" ? "; " : ", "), 300) : "none"}`,
-    `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`, ...(report.plan !== undefined ? [`  Plan        : ${societyRunPlanLine(report.plan)}`] : []),
+    `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`, ...(report.plan !== undefined ? [`  Plan        : ${societyRunPlanLine(report.plan)}`] : []), ...(formatSocietyReportLeaseLine(report.regionLeases) !== undefined ? [formatSocietyReportLeaseLine(report.regionLeases)!] : []),
     ...(report.inFlightAtStop !== undefined && report.inFlightAtStop.calls > 0 ? [inFlightLine(report.inFlightAtStop)] : []),
     ...verificationLines, ...(report.note !== undefined ? [`  Note        : ${report.note}`] : []),
     `  Terminated  : ${terminatedText}`,
@@ -1283,4 +1283,24 @@ import type { SwarmPlannerTarget } from "./society/swarm-hub.js";
 function withSilentUsage(watched: { silentUsage(): SocietyRunReport["usage"] }, usage: SocietyRunReport["usage"]): SocietyRunReport["usage"] {
   const silent = watched.silentUsage();
   return { inputTokens: usage.inputTokens + silent.inputTokens, outputTokens: usage.outputTokens + silent.outputTokens };
+}
+
+/** `regionLeases`, merged into `SocietyRunReport` at EOF so cited lines keep their numbers. */
+export interface SocietyRunReport {
+  /** Active/conflict/violation file-region lease counters when multi-agent workspace leasing ran. */
+  readonly regionLeases?: {
+    readonly active: number;
+    readonly conflicts: number;
+    readonly violations?: number;
+  };
+}
+
+function formatSocietyReportLeaseLine(
+  leases: SocietyRunReport["regionLeases"],
+): string | undefined {
+  if (leases === undefined) return undefined;
+  const violations = leases.violations ?? 0;
+  if (leases.active <= 0 && leases.conflicts <= 0 && violations <= 0) return undefined;
+  const summary = `leases: ${leases.active} active, ${leases.conflicts} conflicts${violations > 0 ? `, ${violations} violations` : ""}`;
+  return `  Leases      : ${summary}`;
 }

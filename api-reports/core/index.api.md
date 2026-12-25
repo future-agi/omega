@@ -25941,6 +25941,24 @@ export function createSocietyRateGovernor(options: {
 export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger;
 
 // @public
+export function createSocietyRegionLeaseRuntime(input: CreateSocietyRegionLeaseRuntimeInput): SocietyRegionLeaseRuntime;
+
+// @public
+export interface CreateSocietyRegionLeaseRuntimeInput {
+    // (undocumented)
+    readonly meshBus?: SocietyMeshBus;
+    // (undocumented)
+    readonly onViolation?: (info: {
+        readonly agentId: string;
+        readonly result: DiffBoundaryCheckResult;
+    }) => void;
+    // (undocumented)
+    readonly options?: SocietyRegionLeaseOptions;
+    // (undocumented)
+    readonly roster: readonly string[];
+}
+
+// @public
 export function createSocietyRunLimiter(size: number, options?: SocietyRunLimiterOptions): SocietyRunLimiter;
 
 // @public
@@ -34389,6 +34407,16 @@ interface Extracted {
 }
 
 // @public
+export interface ExtractedToolRegionClaim {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly startLine: number;
+}
+
+// @public
 export function extractHttpErrorStatus(error: unknown): number | undefined;
 
 // @public
@@ -34434,6 +34462,9 @@ export function extractSkillCandidate(trajectory: VerifiedTrajectoryRecord, opts
     readonly name?: string;
     readonly minExamples?: number;
 }): SkillCandidate | undefined;
+
+// @public
+export function extractToolRegionClaims(toolName: string, args: unknown): readonly ExtractedToolRegionClaim[];
 
 // @public
 export function extractTraceContext(headers: TraceContextHeaderSource): TraceContext;
@@ -36983,6 +37014,12 @@ export function formatOmegaSecretLeasePolicyEvaluation(evaluation: OmegaSecretLe
 
 // @public
 export function formatOmegaShellArgv(argv: readonly string[]): string;
+
+// @public
+export function formatRegionLeaseConflictError(conflict: RegionConflict): string;
+
+// @public
+export function formatRegionLeaseSummary(stats: Pick<SocietyRegionLeaseStats, "active" | "conflicts" | "violations">): string;
 
 // @public
 export function formatSchemaErrors(errors: readonly SchemaValidationError[], subject?: string): string;
@@ -85685,6 +85722,11 @@ export interface RunSocietyTreeOptions {
 }
 
 // @public
+export interface RunSocietyTreeOptions {
+    readonly regionLeases?: SocietyRegionLeaseOptions;
+}
+
+// @public
 export type RunSteerOutcome = {
     readonly status: "delivered";
     readonly runId: string;
@@ -93431,6 +93473,63 @@ export interface SocietyReceiptCarryLedger {
 export function societyReceiptCarryToJson(value: SocietyReceiptCarry): JsonObject;
 
 // @public
+export interface SocietyRegionLeaseOptions {
+    readonly coordinator?: FileRegionLeaseCoordinator;
+    readonly enabled?: boolean;
+    readonly onEvent?: (event: SocietyRegionLeaseTelemetryEvent) => void;
+    readonly protocol?: RegionLeaseProtocol;
+}
+
+// @public
+export interface SocietyRegionLeaseRuntime {
+    buildPromptForMember(agentId: string, peerIds: readonly string[]): string;
+    // (undocumented)
+    readonly coordinator: FileRegionLeaseCoordinator;
+    // (undocumented)
+    readonly meshBus: SocietyMeshBus;
+    // (undocumented)
+    readonly protocol: RegionLeaseProtocol;
+    releaseAgent(agentId: string): number;
+    stats(): SocietyRegionLeaseStats;
+    verifyUnifiedDiffBeforeMerge(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
+    wrapWorkspaceTools(agentId: string, tools: readonly ToolDefinition[]): readonly ToolDefinition[];
+}
+
+// @public
+export interface SocietyRegionLeaseStats {
+    // (undocumented)
+    readonly active: number;
+    // (undocumented)
+    readonly conflicts: number;
+    // (undocumented)
+    readonly grants: number;
+    // (undocumented)
+    readonly releases: number;
+    // (undocumented)
+    readonly violations: number;
+}
+
+// @public
+export interface SocietyRegionLeaseTelemetryEvent {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly conflict?: RegionConflict;
+    // (undocumented)
+    readonly endLine?: number;
+    // (undocumented)
+    readonly kind: "acquired" | "conflict" | "violation" | "released";
+    // (undocumented)
+    readonly path?: string;
+    // (undocumented)
+    readonly releasedCount?: number;
+    // (undocumented)
+    readonly startLine?: number;
+    // (undocumented)
+    readonly violationCount?: number;
+}
+
+// @public
 export interface SocietyRemoteControl {
     // (undocumented)
     readonly control: (request: SocietyRemoteControlRequest) => Promise<SocietyRemoteControlStatus>;
@@ -93573,6 +93672,11 @@ export interface SocietyRunResult {
 // @public
 export interface SocietyRunResult {
     readonly planningFailure?: string;
+}
+
+// @public
+export interface SocietyRunResult {
+    readonly regionLeaseStats?: SocietyRegionLeaseStats;
 }
 
 // @public
@@ -93764,6 +93868,12 @@ export interface SocietyRuntimeOptions {
 // @public
 export interface SocietyRuntimeOptions {
     readonly runLimiter?: SocietyRunLimiter;
+}
+
+// @public
+export interface SocietyRuntimeOptions {
+    readonly regionLeaseRuntime?: SocietyRegionLeaseRuntime;
+    readonly regionLeases?: SocietyRegionLeaseOptions;
 }
 
 // @public
@@ -94183,7 +94293,7 @@ export interface SocietyTreeEventJournal {
 }
 
 // @public
-export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.control" | "agent.mesh.message";
+export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.control" | "agent.mesh.message" | "society.region_lease.violation";
 
 // @public
 export interface SocietyTreeFailedChild {
@@ -94236,6 +94346,11 @@ export interface SocietyTreeResult {
     readonly terminationDiagnostics?: readonly SocietyTerminationDiagnostic[];
     readonly trace: SocietyRunResult["trace"];
     readonly usage: SocietyTreeNodeUsage;
+}
+
+// @public
+export interface SocietyTreeResult {
+    readonly regionLeaseStats?: SocietyRegionLeaseStats;
 }
 
 // @public
