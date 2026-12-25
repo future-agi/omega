@@ -46,6 +46,18 @@ describe("composerShape", () => {
     expect(composerShape({ type: "object", properties: { message: { type: "string" } } })).toEqual({ kind: "form" });
     expect(composerShape(null)).toEqual({ kind: "raw" });
   });
+
+  it("gives a message box, sent as the text itself, to one that takes a text beside something else, or was given one before", () => {
+    const plain = { kind: "message", key: "", title: undefined, examples: [], plain: true };
+    expect(composerShape({ oneOf: [{ type: "string" }, { type: "array", items: { type: "object" } }] })).toEqual(plain);
+    expect(composerShape({ anyOf: [{ type: "object" }, { type: "string" }] })).toEqual(plain);
+    expect(composerShape({ type: ["string", "null"] })).toEqual(plain);
+    expect(composerShape(null, "Say hello")).toEqual(plain);
+    // A fixed word is no text to write, and an object or a list is none either.
+    expect(composerShape({ oneOf: [{ type: "string", enum: ["yes"] }, { type: "object" }] })).toEqual({ kind: "form" });
+    expect(composerShape({ anyOf: [{ type: "object" }, { type: "array" }] })).toEqual({ kind: "form" });
+    expect(composerShape(null, { question: "x" })).toEqual({ kind: "raw" });
+  });
 });
 
 describe("inputSummary and conversationName", () => {

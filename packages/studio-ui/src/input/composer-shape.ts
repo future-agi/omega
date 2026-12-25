@@ -59,6 +59,13 @@ export function lastUserMessage(messages: unknown): string | undefined {
 /** An Agent entry's composer (its Graph view): a message box whose input is the text itself, as Chat sends it. */
 export const PLAIN_MESSAGE_SHAPE: ComposerShape = { kind: "message", key: "", title: undefined, examples: [], plain: true };
 
+/** Whether a schema takes a text as the whole input beside something else (`oneOf: [string, array]`, as OpenAI Agents says it). */
+function takesText(schema: InputSchema): boolean {
+  if (Array.isArray(schema.type)) return schema.type.includes("string");
+  const either = schema.oneOf ?? schema.anyOf;
+  return Array.isArray(either) && either.length > 1 && either.some((item) => isRecord(item) && item.type === "string" && item.enum === undefined && item.const === undefined);
+}
+
 const LIST_SHAPE: ComposerShape = { kind: "message", key: HISTORY_KEY, title: undefined, examples: [], list: true };
 
 /** An input that is a chat message list and nothing else: `{ "messages": [{ "role": "user", "content": "…" }] }`. */
@@ -67,12 +74,13 @@ function isMessageListInput(input: unknown): boolean {
 }
 
 /**
- * The composer for a declared input schema (null: the agent declares none). A graph that declares nothing but has been
- * given a chat message list (its last input, `lastInput`) takes messages too: the box is a message box, not JSON.
+ * The composer for a declared input schema (null: the agent declares none). One that declares nothing but has been given a
+ * chat message list or a text (its last input, `lastInput`) takes messages too: the box is a message box, not JSON.
  */
 export function composerShape(schema: InputSchema | null | undefined, lastInput?: unknown): ComposerShape {
   if (schema === undefined) return { kind: "raw" };
-  if (schema === null) return isMessageListInput(lastInput) ? LIST_SHAPE : { kind: "raw" };
+  if (schema === null) return isMessageListInput(lastInput) ? LIST_SHAPE : typeof lastInput === "string" ? PLAIN_MESSAGE_SHAPE : { kind: "raw" };
+  if (takesText(schema)) return PLAIN_MESSAGE_SHAPE;
   const properties = isRecord(schema.properties) ? schema.properties : {};
   if (schema.type === "object" && Object.keys(properties).length === 1 && isHistoryField(properties[HISTORY_KEY])) return LIST_SHAPE;
   const required = Array.isArray(schema.required) ? schema.required.filter((item: unknown): item is string => typeof item === "string") : [];
