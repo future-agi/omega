@@ -84,14 +84,18 @@ describe("shadow-undo-wiring, resilient failover, and dreaming repo playbook", (
     const dir = mkdtempSync(path.join(tmpdir(), "omega-dream-playbook-"));
     tempDirs.push(dir);
     const ok1 = await recordChatDreamingEpisode(dir, {
+      episodeId: "ep-1",
+      timestamp: 1_766_620_800_000,
       repoRoot: dir,
-      commands: [{ command: "pnpm test", exitCode: 0, kind: "test" }],
+      commands: [{ command: "pnpm test", exitCode: 0, category: "test" }],
       touchedFiles: ["src/auth.ts"],
       succeeded: true,
     });
     const ok2 = await recordChatDreamingEpisode(dir, {
+      episodeId: "ep-2",
+      timestamp: 1_766_620_860_000,
       repoRoot: dir,
-      commands: [{ command: "pnpm test", exitCode: 0, kind: "test" }],
+      commands: [{ command: "pnpm test", exitCode: 0, category: "test" }],
       touchedFiles: ["src/auth.ts"],
       succeeded: true,
     });

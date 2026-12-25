@@ -83,8 +83,7 @@ describe("capability-acquisition-wiring (5-tier demand-driven engine)", () => {
         deferredTools: [],
         registeredSlashCommands: ["/help", "/apex"],
         model: "claude-opus-5-5",
-        cwd: "/tmp/ws",
-        memory: { enabled: true },
+        memory: { enabled: true, learningEnabled: false },
       },
       { detail: "detailed" },
     );
