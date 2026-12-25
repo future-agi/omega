@@ -18,6 +18,7 @@
  * managed adapters and the `remote` sandbox run against recording providers, the container and machine providers run a
  * fake runtime CLI, and DockerSandbox stops at its `docker create` (no daemon).
  */
+import { execFile } from "node:child_process";
 import { accessSync, appendFileSync, constants as fsConstants, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -544,6 +545,12 @@ describe("PPOLL-SANDBOX: the fields under test are the declared optional fields"
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe("PPOLL-SANDBOX controls: each adapter runs the probe as asked on a clean prototype", () => {
+  // The first Docker CLI call of the run pays the daemon's cold start (5 s on the Linux runner, ~200 ms after), so it
+  // happens here and not inside the DockerSandbox control's own 5 s budget.
+  beforeAll(async () => {
+    if (DOCKER === undefined) return;
+    await new Promise<void>((resolve) => { execFile(DOCKER, ["info", "--format", "{{json .SecurityOptions}}"], { timeout: 60_000 }, () => resolve()); });
+  }, 70_000);
   it("LocalSandbox runs the probe in the root with no arguments, no stdin and the minimal environment", async () => {
     const outcome = await RUNNERS.LocalSandbox(fixture, {}) as { run: { exitCode: number; stdout: string } };
     expect(outcome.run.exitCode, CONTROL).toBe(0);

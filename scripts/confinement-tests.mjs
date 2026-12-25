@@ -148,6 +148,11 @@ export const EXPECTED_SKIPS = {
       reason: "reads the macOS machine id; confinement-macos runs it",
     },
     {
+      file: "packages/core/src/sandbox-linux-hidden-folders.test.ts",
+      title: "root, in a project below another user's closed folder (real namespaces)",
+      reason: "runs only as root (process.getuid() === 0); the job runs the tests as the runner's own user",
+    },
+    {
       file: "packages/core/src/sandbox-linux-mount-sockgrp.test.ts",
       title: "live L4",
       reason: "--state no-id-helpers runs it; L3 needs the helpers",
