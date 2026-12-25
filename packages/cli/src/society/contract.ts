@@ -37,7 +37,7 @@ export type SocietyEvent =
   | { readonly kind: "rollup"; readonly nodeId: string; readonly summary: string }
   // A node's execution check (`verifyNode`) gave its verdict, passed on as the check returned it.
   | { readonly kind: "check"; readonly nodeId: string; readonly ok: boolean; readonly verified?: boolean; readonly reason?: string }
-  | { readonly kind: "final"; readonly text: string };
+  | { readonly kind: "final"; readonly text: string } | { readonly kind: "lease"; readonly active: number; readonly conflicts: number; readonly violations?: number };
 
 /**
  * The execution check's reason for an answer with no runnable block in it: there was nothing to run, so the answer is
@@ -109,4 +109,17 @@ export const EMPTY_SOCIETY_TREE: SocietyTree = { nodes: new Map(), totalAgents: 
 export interface SocietyTreeAgent {
   /** How many times the member started, when more than once: a failed member whose part was run again. */
   readonly attempts?: number;
+}
+
+/** Live file-region lease counters folded onto `SocietyTree` for the TUI activity panel and CLI receipts. */
+export interface SocietyRegionLeaseSummary {
+  readonly active: number;
+  readonly conflicts: number;
+  readonly violations?: number;
+}
+
+/** `regionLeases`, merged into `SocietyTree` at EOF so cited lines keep their numbers. */
+export interface SocietyTree {
+  /** Active file-region leases, conflicts, and pre-merge violations when multi-agent workspace leasing is on. */
+  readonly regionLeases?: SocietyRegionLeaseSummary;
 }

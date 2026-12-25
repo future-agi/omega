@@ -1533,3 +1533,19 @@ async function copyHoldsWork(copy: SocietyWorkDirectoryCopy, snapshot: SocietyWo
     return (await lstatIfPresent(copy.path).catch(() => true)) !== undefined;
   }
 }
+
+/**
+ * Validate a member unified diff against its active file-region leases before merging into the shared work directory.
+ * Emits a violation telemetry event (and optional `society.region_lease.violation` trace event) when out-of-lease
+ * hunks are detected.
+ */
+export function verifySocietyWorkDirectoryDiffWithLeases(
+  leaseRuntime: SocietyRegionLeaseRuntime,
+  agentId: string,
+  unifiedDiff: string,
+): DiffBoundaryCheckResult {
+  return leaseRuntime.verifyUnifiedDiffBeforeMerge(agentId, unifiedDiff);
+}
+
+import type { DiffBoundaryCheckResult } from "./society-region-lease.js";
+import type { SocietyRegionLeaseRuntime } from "./society-region-lease-wiring.js";
