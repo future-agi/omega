@@ -582,7 +582,7 @@ async function runChatCommand(
   // Only the bin, which passes no io, makes chat own SIGINT and SIGTERM. A prompt argument replaces
   // stdin below, so this is read first. An in-process caller keeps its signals and its exit: one that
   // injects stdin or stdout, and an in-process main() that passes no io.
-  const ownsProcessSignals = commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined; const toolSurfaceLaunch = parseToolSurfaceLaunchArgs(args); if (toolSurfaceLaunch.error !== undefined) { process.stderr.write(toolSurfaceLaunch.error); return 2; } args = toolSurfaceLaunch.strippedArgs; io = applyToolSurfaceLaunchEnv(io, toolSurfaceLaunch);
+  const ownsProcessSignals = commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined; const toolSurfaceLaunch = parseToolSurfaceLaunchArgs(args); if (toolSurfaceLaunch.error !== undefined) { process.stderr.write(toolSurfaceLaunch.error); return 2; } args = toolSurfaceLaunch.strippedArgs; io = applyToolSurfaceLaunchEnv(io, toolSurfaceLaunch, ownsProcessSignals);
 
   // Reserve stdout for the live protocol. Session notices, slash commands and approval
   // prompts still reach the operator without getting mixed into event records.
@@ -4335,11 +4335,12 @@ function parseToolSurfaceLaunchArgs(args: readonly string[]): {
 
 function applyToolSurfaceLaunchEnv(
   io: ChatCommandIo,
-  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean }
+  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean },
+  ownsProcessSignals = false
 ): ChatCommandIo {
+  if (launch.mode === undefined && launch.apex !== true && !ownsProcessSignals) return io;
   const baseEnv = io.env ?? process.env;
   const chatSessionDefault = baseEnv["OMEGA_CHAT_SESSION"] === undefined ? { OMEGA_CHAT_SESSION: "1" } : {};
-  if (launch.mode === undefined && launch.apex !== true && Object.keys(chatSessionDefault).length === 0) return io;
   return {
     ...io,
     env: {

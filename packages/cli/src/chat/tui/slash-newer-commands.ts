@@ -36,6 +36,7 @@ export const SLASH_NAMES_AFTER_1_9_0: ReadonlySet<string> = new Set([
  * (`/la` for `/last`), so these stand behind the older commands wherever the letters fit both.
  */
 export const SLASH_LISTED_AFTER_1_9_0: ReadonlySet<string> = new Set([
+  "/apex",
   ...SLASH_NAMES_AFTER_1_9_0,
   "/add-dir --write",
   "/deep-research",

@@ -711,7 +711,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_CHAT_ALLOWED_FETCH_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:11` | `@omega/cli` |
 | `OMEGA_CHAT_RESTART` | `packages/cli/src/chat/restart-note.ts:57`, `packages/cli/src/chat/restart-note.ts:62`, `packages/cli/src/chat/restart-note.ts:63` (+1 more) | `@omega/cli` |
 | `OMEGA_CHAT_SECRET_ENV` | `packages/cli/src/chat/sandbox-policy.ts:118`; named at `packages/cli/src/chat/sandbox-policy.ts:111` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION` | `packages/core/src/omega-apex-organs.ts:375`; named at `packages/cli/src/chat-command.ts:4341` | `@omega/cli`, `@omega/core` |
+| `OMEGA_CHAT_SESSION` | `packages/core/src/omega-apex-organs.ts:375`; named at `packages/cli/src/chat-command.ts:4343` | `@omega/cli`, `@omega/core` |
 | `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:63` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:65` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:64` | `@omega/cli` |
