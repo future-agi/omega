@@ -9422,3 +9422,7 @@ function textAfterTurnRecallBlock(text: string): string | undefined {
   const after = text.slice(end + TURN_RECALL_BLOCK_CLOSE.length);
   return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
 }
+
+export * from "./cognitive-auto-router.js";
+export * from "./resilient-provider-router.js";
+export * from "./shadow-undo.js";

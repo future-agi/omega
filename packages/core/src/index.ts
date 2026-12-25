@@ -1597,3 +1597,6 @@ export {
 export { LocalOnlyError, assertLocalOnlyUrl, localOnlyEnabled, localOnlyFetch } from "./local-only.js"; export { localOnlyProviderBlockReason } from "./local-only-provider.js";
 export { localOnlyBlockReason, localOnlyRedirectError } from "./local-only-rule.js";
 export * from "./society-region-lease-wiring.js";
+export * from "./cognitive-auto-router.js";
+export * from "./resilient-provider-router.js";
+export * from "./shadow-undo.js";

@@ -1857,8 +1857,116 @@ interface ChunkerPort {
     }[], goal: string, maxTokens: number): Promise<RecodeChunk>;
 }
 
+// @public
+export function classifyProviderFailoverError(error: unknown): {
+    readonly retryable: boolean;
+    readonly reason: ProviderFailoverReason;
+    readonly statusCode?: number;
+};
+
 // @public (undocumented)
 const clearThread: unique symbol;
+
+// @public
+export interface CognitiveAutoRouter {
+    // (undocumented)
+    promote(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+        readonly availableModels?: readonly string[];
+    }): CognitiveExecutionTier;
+    // (undocumented)
+    route(input: CognitiveRoutingInput): CognitiveRoutingDecision;
+}
+
+// @public
+export interface CognitiveAutoRouterOptions {
+    // (undocumented)
+    readonly costWeight?: number;
+    // (undocumented)
+    readonly defaultWorkspaceSignals?: CognitiveWorkspaceSignals;
+    // (undocumented)
+    readonly latencyWeight?: number;
+}
+
+// @public
+export interface CognitiveEscalationSignal {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly kind: "stagnation" | "policy_violation" | "provider_refusal" | "effort_drop" | "repeated_test_failure";
+}
+
+// @public
+export type CognitiveExecutionTier = "solo_fast" | "solo_apex" | "advisor_watch" | "society_leased" | "society_deliberation";
+
+// @public
+export interface CognitiveRoutingDecision {
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly evcScore: number;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly reasons: readonly string[];
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly suggestedApex: boolean;
+    // (undocumented)
+    readonly suggestedDeliberation: boolean;
+    // (undocumented)
+    readonly tier: CognitiveExecutionTier;
+    // (undocumented)
+    readonly tierScores: Readonly<Record<CognitiveExecutionTier, number>>;
+}
+
+// @public
+export interface CognitiveRoutingInput {
+    readonly costWeight?: number;
+    readonly latencyWeight?: number;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly workspaceSignals?: CognitiveWorkspaceSignals;
+}
+
+// @public
+export interface CognitiveTaskFeatures {
+    // (undocumented)
+    readonly ambiguity: number;
+    // (undocumented)
+    readonly decomposability: number;
+    // (undocumented)
+    readonly highStakes: number;
+    // (undocumented)
+    readonly mutationRisk: number;
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly scope: number;
+}
+
+// @public
+export interface CognitiveWorkspaceSignals {
+    // (undocumented)
+    readonly availableModels?: readonly string[];
+    // (undocumented)
+    readonly changedFiles?: number;
+    // (undocumented)
+    readonly dirtyFiles?: number;
+    // (undocumented)
+    readonly fileCount?: number;
+    // (undocumented)
+    readonly hasBrowserTools?: boolean;
+    // (undocumented)
+    readonly hasComputerUseTools?: boolean;
+    // (undocumented)
+    readonly hasTests?: boolean;
+    // (undocumented)
+    readonly historicalFailRate?: number;
+    // (undocumented)
+    readonly mentionedFiles?: readonly string[];
+}
 
 // @public
 interface CollectiveEvidenceDecision {
@@ -2644,6 +2752,9 @@ interface Countermeasure {
 // @public (undocumented)
 type CountermeasureKind = "restore-controllability" | "de-arouse" | "compress-context" | "reappraise";
 
+// @public
+export function createCognitiveAutoRouter(options?: CognitiveAutoRouterOptions): CognitiveAutoRouter;
+
 // @public (undocumented)
 export function createFrameworkBundle(options: DefineFrameworkBundleOptions): OmegaFrameworkArtifactBundle;
 
@@ -2664,6 +2775,12 @@ export function createOmegaAppFromBrief(brief: string, options?: OmegaAppFromBri
 
 // @public (undocumented)
 export function createOmegaAppProofReleaseEvidence(result: OmegaAppProofResult, options?: OmegaAppProofReleaseEvidenceOptions): OmegaAppProofReleaseEvidence;
+
+// @public
+export function createResilientProviderRouter(providers: readonly ModelProvider[], options?: ResilientProviderRouterOptions): ResilientModelProvider;
+
+// @public
+export function createShadowUndoManager(repoRoot: string, options?: ShadowUndoManagerOptions): ShadowUndoManager;
 
 // @public
 type CuriosityGapKind = "low_confidence" | "high_surprise" | "unresolved_reference" | "novel_input";
@@ -2906,6 +3023,9 @@ export interface DefineWorkflowOptions {
     readonly steps: readonly OmegaWorkflowStepLike[];
     readonly version?: string;
 }
+
+// @public
+export function detectSilentEffortDrop(response: ModelResponse, request?: ModelRequest): boolean;
 
 // @public
 interface DiagnoseOutput {
@@ -3435,6 +3555,9 @@ interface ExpireDueWorkflowRunsResult {
 }
 
 // @public
+export function extractCognitiveFeatures(input: CognitiveRoutingInput): CognitiveTaskFeatures;
+
+// @public
 interface FactsInInput {
     readonly facts: readonly {
         readonly id: string;
@@ -3708,6 +3831,9 @@ interface FreshStartReceipt {
 
 // @public
 export function gatewayModel(options?: OmegaGatewayModelOptions): ModelProvider;
+
+// @public
+export function getCognitiveAutoRouter(target: object | undefined): CognitiveAutoRouter | undefined;
 
 // @public
 interface GoalFrame {
@@ -7414,6 +7540,11 @@ interface PressureSignals {
 }
 
 // @public
+export function promoteCognitiveTier(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+    readonly availableModels?: readonly string[];
+}): CognitiveExecutionTier;
+
+// @public
 type ProposedToolInputSchema = JsonObject & {
     readonly type: "object";
     readonly properties: JsonObject;
@@ -7440,6 +7571,27 @@ interface ProviderDefaultsOptOut {
     readonly serverTools?: false;
     readonly serviceTier?: "priority" | false;
 }
+
+// @public
+export interface ProviderFailoverEvent {
+    // (undocumented)
+    readonly cooldownUntilMs?: number;
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly fromProviderId: string;
+    // (undocumented)
+    readonly reason: ProviderFailoverReason;
+    // (undocumented)
+    readonly statusCode?: number;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly toProviderId: string;
+}
+
+// @public
+export type ProviderFailoverReason = "rate_limit_429" | "transient_403_503" | "provider_refusal" | "effort_drop" | "provider_error";
 
 // @public
 class ProviderRegistry {
@@ -7554,6 +7706,22 @@ interface RememberReceipt {
 }
 
 // @public
+export interface ResilientModelProvider extends ModelProvider {
+    getCooldowns(): ReadonlyMap<string, number>;
+    resetCooldown(providerId: string): void;
+}
+
+// @public
+export interface ResilientProviderRouterOptions {
+    readonly cooldownMs?: number;
+    readonly detectEffortDrop?: boolean;
+    readonly id?: string;
+    readonly maxFailovers?: number;
+    readonly now?: () => number;
+    readonly onFailover?: (event: ProviderFailoverEvent) => void;
+}
+
+// @public
 interface ResolvedBiasGuardConfig {
     // (undocumented)
     readonly anchorDriftThreshold: number;
@@ -7637,6 +7805,9 @@ interface RotDetector {
     // (undocumented)
     inspect(input: ContextRotInspectionInput): OmegaContextRotSignal | undefined;
 }
+
+// @public
+export function routeTaskCognitively(input: CognitiveRoutingInput): CognitiveRoutingDecision;
 
 // @public
 export function runAgent(agentLike: OmegaAgent | DefineAgentOptions, input: OmegaRunValue, options?: RunAgentOptions): Promise<RunOutput>;
@@ -8492,6 +8663,57 @@ interface SemanticDistillerPort {
         content: string;
     }[], goal: string): Promise<DistilledLesson[]>;
     readonly id: string;
+}
+
+// @public
+export interface ShadowCheckpoint {
+    // (undocumented)
+    readonly commitSha: string;
+    // (undocumented)
+    readonly createdAtIso: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly treeSha: string;
+    // (undocumented)
+    readonly turnId: string;
+}
+
+// @public
+export interface ShadowUndoManager {
+    checkpoint(options?: {
+        readonly turnId?: string;
+        readonly label?: string;
+    }): Promise<ShadowCheckpoint>;
+    diffFromCheckpoint(turnId: string): Promise<string>;
+    listCheckpoints(): Promise<readonly ShadowCheckpoint[]>;
+    pruneOldShadows(keepCount?: number): Promise<number>;
+    undo(turnId: string): Promise<ShadowUndoResult>;
+}
+
+// @public
+export interface ShadowUndoManagerOptions {
+    readonly gitBin?: string;
+    readonly maxCheckpoints?: number;
+    readonly refPrefix?: string;
+}
+
+// @public
+export interface ShadowUndoResult {
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly removedUntrackedFiles: number;
+    // (undocumented)
+    readonly restoredFiles: number;
+    // (undocumented)
+    readonly turnId: string;
 }
 
 // @public
@@ -9966,6 +10188,9 @@ interface WebSearchResult {
     // (undocumented)
     readonly url: string;
 }
+
+// @public
+export function withCognitiveAutoRouter<T extends object>(target: T, router: CognitiveAutoRouter): T;
 
 // @public
 type WorkflowAgentRunOptions = Pick<OmegaRuntimeRunOptions, "onModelStreamEvent" | "onModelResponse" | "onModelFailure" | "onToolResult" | "onToolPlan" | "onToolExecutionStarted" | "onToolExecutionSettled" | "onTurnCommitted" | "journal" | "strictToolAllowlist" | "outputTruncation">;
