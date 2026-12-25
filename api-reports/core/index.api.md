@@ -25901,6 +25901,9 @@ export function createSocietyCollaborationHub(options: SocietyCollaborationHubOp
 export function createSocietyCriterionReceipt(input: SocietyCriterionReceiptFields): SocietyCriterionVerificationReceipt;
 
 // @public
+export function createSocietyDeliberationOrchestrator<TAnswer = string>(options: SocietyDeliberationOptions<TAnswer>): SocietyDeliberationOrchestrator<TAnswer>;
+
+// @public
 export function createSocietyDispatch(deps: SocietyDispatchDeps): SocietyDispatch;
 
 // @public
@@ -28920,6 +28923,212 @@ export function deleteChildCheckpointRows(db: WorkflowChildCheckpointDatabase, r
 // @public
 export function deleteWorkflowThread(checkpointer: WorkflowCheckpointer, threadId: string): Promise<WorkflowThreadLifecycleReceipt>;
 
+// @public
+export type DeliberationEventSubtype = "society.deliberation.started" | "society.deliberation.round" | "society.deliberation.quorum" | "society.deliberation.matrix" | "society.deliberation.synthesized";
+
+// @public
+export interface DeliberationExcludedMember {
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly reason: DeliberationExclusionReason;
+    // (undocumented)
+    readonly round: number;
+}
+
+// @public
+export type DeliberationExclusionReason = "refusal" | "abstention" | "empty" | "effort_drop" | "error";
+
+// @public
+export interface DeliberationMember<TAnswer = string> {
+    // (undocumented)
+    readonly apex?: boolean;
+    // (undocumented)
+    readonly family?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly provider?: string;
+    // (undocumented)
+    readonly role?: DeliberationRole;
+    // (undocumented)
+    readonly run: (input: DeliberationRoundInput) => Promise<DeliberationMemberResult<TAnswer>>;
+}
+
+// @public
+export interface DeliberationMemberResult<TAnswer = string> {
+    // (undocumented)
+    readonly answer: TAnswer | null;
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly evidence?: readonly string[];
+    // (undocumented)
+    readonly rawText: string;
+    // (undocumented)
+    readonly reasoningTokens?: number;
+    // (undocumented)
+    readonly refused?: boolean;
+    // (undocumented)
+    readonly requestedEffort?: string;
+    // (undocumented)
+    readonly servedModel?: string;
+}
+
+// @public
+export interface DeliberationMemberSnapshot<TAnswer = string> {
+    // (undocumented)
+    readonly excludedReason?: DeliberationExclusionReason;
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly result: DeliberationMemberResult<TAnswer>;
+    // (undocumented)
+    readonly role?: DeliberationRole;
+}
+
+// @public
+export type DeliberationMode = "answer" | "patch" | "auto";
+
+// @public
+export interface DeliberationPeerClaim {
+    // (undocumented)
+    readonly answerSummary: string;
+    // (undocumented)
+    readonly derivationTail: string;
+    // (undocumented)
+    readonly evidence?: readonly string[];
+    readonly label: string;
+}
+
+// @public
+export interface DeliberationResult<TAnswer = string> {
+    // (undocumented)
+    readonly dissentSummary: string;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly events: readonly DeliberationTraceEvent[];
+    // (undocumented)
+    readonly excludedMembers: readonly DeliberationExcludedMember[];
+    // (undocumented)
+    readonly finalAnswer: TAnswer | null;
+    // (undocumented)
+    readonly finalPatch?: PatchProposal;
+    // (undocumented)
+    readonly matrix?: PatchCrossTestMatrix;
+    // (undocumented)
+    readonly mode: Exclude<DeliberationMode, "auto">;
+    // (undocumented)
+    readonly policyAuditPassed?: boolean;
+    // (undocumented)
+    readonly quorumReached: boolean;
+    // (undocumented)
+    readonly quorumSize: number;
+    // (undocumented)
+    readonly quorumThreshold: number;
+    // (undocumented)
+    readonly roundsCompleted: number;
+    // (undocumented)
+    readonly roundSnapshots: readonly DeliberationRoundSnapshot<TAnswer>[];
+    // (undocumented)
+    readonly route: DeliberationRoute;
+    // (undocumented)
+    readonly servedModels: readonly string[];
+}
+
+// @public
+export type DeliberationRole = "architect" | "implementer" | "adversarial_tester" | "security_auditor" | "synthesizer" | (string & {});
+
+// @public
+export interface DeliberationRoundInput {
+    readonly anonymizedPeers?: readonly DeliberationPeerClaim[];
+    // (undocumented)
+    readonly crossExamPrompt?: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    readonly round: number;
+    // (undocumented)
+    readonly systemPrompt?: string;
+}
+
+// @public
+export interface DeliberationRoundSnapshot<TAnswer = string> {
+    // (undocumented)
+    readonly members: readonly DeliberationMemberSnapshot<TAnswer>[];
+    // (undocumented)
+    readonly quorumReached: boolean;
+    // (undocumented)
+    readonly quorumSize: number;
+    // (undocumented)
+    readonly quorumThreshold: number;
+    // (undocumented)
+    readonly round: number;
+}
+
+// @public
+export type DeliberationRoute = "quorum_fastpath" | "peer_refined" | "synthesized" | "patch_fastpath" | "patch_synthesized" | "unresolved";
+
+// @public
+export type DeliberationSynthesizerFn<TAnswer = string> = (input: DeliberationSynthesizerInput<TAnswer>) => Promise<DeliberationMemberResult<TAnswer>>;
+
+// @public
+export interface DeliberationSynthesizerInput<TAnswer = string> {
+    // (undocumented)
+    readonly anonymizedClaims: readonly DeliberationPeerClaim[];
+    // (undocumented)
+    readonly dissentSummary: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly rounds: readonly DeliberationRoundSnapshot<TAnswer>[];
+    // (undocumented)
+    readonly synthesizerSystemPrompt: string;
+    // (undocumented)
+    readonly synthesizerUserPrompt: string;
+    // (undocumented)
+    readonly systemPrompt?: string;
+}
+
+// @public
+export interface DeliberationTraceEvent {
+    // (undocumented)
+    readonly details?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly distinctModelCount: number;
+    // (undocumented)
+    readonly excludedCount?: number;
+    // (undocumented)
+    readonly memberCount: number;
+    // (undocumented)
+    readonly mode: Exclude<DeliberationMode, "auto">;
+    // (undocumented)
+    readonly quorumSize?: number;
+    // (undocumented)
+    readonly quorumThreshold?: number;
+    // (undocumented)
+    readonly round?: number;
+    // (undocumented)
+    readonly route?: DeliberationRoute;
+    // (undocumented)
+    readonly subtype: DeliberationEventSubtype;
+}
+
+// @public
+export type DeliberationTrigger = "auto_multimodel" | "explicit" | "stagnation" | "high_risk_mutation" | "provider_refusal" | "effort_drop";
+
 // @public (undocumented)
 export const DELIVERABLE_COMPARE_DEFAULT_CHANGES = 100;
 
@@ -29666,6 +29875,9 @@ export interface DetectKnowledgeGapsOptions {
 
 // @public
 export function detectLoginWall(input: LoginWallInput): LoginWallResult;
+
+// @public
+export function detectReasoningEffortDrop(sample: ReasoningEffortSample | undefined): boolean;
 
 // @public
 export function detectShellNetworkIsolation(result: {
@@ -38251,6 +38463,12 @@ export function getOmegaSchemaArtifactDefinition(kind: OmegaSchemaArtifactKind):
 export function getPreviousState<State extends JsonValue = JsonValue>(): State | undefined;
 
 // @public
+export function getSocietyDeliberationConfig(options: object | undefined): SocietyDeliberationAutoOptions | undefined;
+
+// @public
+export function getSocietyDeliberationTelemetry(result: object | undefined): SocietyDeliberationTelemetry | undefined;
+
+// @public
 export function getStreamWriter(name?: string): StreamWriter;
 
 // @public
@@ -42707,6 +42925,9 @@ export interface InvestmentSelection {
 
 // @public
 export function isAbortedSpendProvenanceScope(): boolean;
+
+// @public
+export function isAbstentionOrRefusalAnswer(text: string | null | undefined): boolean;
 
 // @public
 export function isAdmittedTurnOutcome<R, C>(outcome: WrappedTurnOutcome<R, C>): outcome is AdmittedTurnOutcome<R, C>;
@@ -55475,6 +55696,9 @@ export function normalizeLeasePath(rawPath: string): string;
 export function normalizeLessonDedupeText(text: string): string;
 
 // @public
+export function normalizeModelFamily(model: string, explicitFamily?: string): string;
+
+// @public
 export function normalizeModelUsage(value: unknown): ModelUsage | undefined;
 
 // @public
@@ -57182,6 +57406,9 @@ export const OMEGA_SOCIETY_CAPABILITY_PLANE_PROTOCOL: "omega-society-capability-
 
 // @public
 export const OMEGA_SOCIETY_CRITERION_VERIFICATION_PROTOCOL: "omega-society-criterion-verification/v0";
+
+// @public
+export const OMEGA_SOCIETY_DELIBERATION_SYNTHESIZER_PROMPT: string;
 
 // @public (undocumented)
 export const OMEGA_SOCIETY_EMERGENCE_PROTOCOL: "omega-society-emergence/v1";
@@ -73643,6 +73870,9 @@ export interface PassthroughSpec {
 }
 
 // @public
+export type PatchBuildStrategy = "isolated_proposals" | "cooperative_leased";
+
+// @public
 export type PatchContentComparison = "same" | "different" | "unverified";
 
 // @public
@@ -73651,8 +73881,115 @@ export interface PatchContentDigestIndex {
     readonly undigestedPaths: readonly string[];
 }
 
+// @public
+export interface PatchCrossTestCell {
+    // (undocumented)
+    readonly failingCases?: readonly string[];
+    // (undocumented)
+    readonly output?: string;
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly patchMemberId: string;
+    // (undocumented)
+    readonly testMemberId: string;
+}
+
+// @public
+export interface PatchCrossTestMatrix {
+    // (undocumented)
+    readonly bestPatchMemberId: string | null;
+    // (undocumented)
+    readonly cells: readonly PatchCrossTestCell[];
+    readonly passMatrix: readonly (readonly boolean[])[];
+    // (undocumented)
+    readonly passRatesByPatch: Readonly<Record<string, number>>;
+    // (undocumented)
+    readonly patchMemberIds: readonly string[];
+    // (undocumented)
+    readonly testMemberIds: readonly string[];
+}
+
+// @public
+export type PatchCrossTestRunnerFn = (patch: PatchProposal, testOwner: PatchProposal) => Promise<{
+    readonly passed: boolean;
+    readonly failingCases?: readonly string[];
+    readonly output?: string;
+}>;
+
+// @public
+export interface PatchDeliberationMember {
+    // (undocumented)
+    readonly apex?: boolean;
+    // (undocumented)
+    readonly family?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly proposePatch: (input: PatchProposalInput) => Promise<Omit<PatchProposal, "memberId" | "model" | "family">>;
+    // (undocumented)
+    readonly provider?: string;
+    // (undocumented)
+    readonly role?: DeliberationRole;
+}
+
 // @public (undocumented)
 export function patchDurableRunRecord(current: DurableRunRecord, patch: DurableRunPatch): DurableRunRecord;
+
+// @public
+export interface PatchProposal {
+    // (undocumented)
+    readonly diff: string;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly filesTouched?: readonly string[];
+    // (undocumented)
+    readonly memberId: string;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly refused?: boolean;
+    // (undocumented)
+    readonly summary?: string;
+    // (undocumented)
+    readonly testDescription?: string;
+    // (undocumented)
+    readonly testSuiteId?: string;
+}
+
+// @public
+export interface PatchProposalInput {
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly strategy: PatchBuildStrategy;
+}
+
+// @public
+export type PatchSynthesizerFn = (input: PatchSynthesizerInput) => Promise<Omit<PatchProposal, "memberId" | "model" | "family"> & {
+    readonly memberId?: string;
+    readonly model?: string;
+    readonly family?: string;
+}>;
+
+// @public
+export interface PatchSynthesizerInput {
+    // (undocumented)
+    readonly matrix: PatchCrossTestMatrix;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly proposals: readonly PatchProposal[];
+}
 
 // @public
 export function patternCheck(pattern: RegExp | string, options?: PatternGuardrailCheckOptions): GuardrailCheckFunction;
@@ -80491,6 +80828,18 @@ export type RealtimeWireData = string | Uint8Array;
 export const REASON_OVER_MEMORIES_LINE: string;
 
 // @public
+export interface ReasoningEffortSample {
+    // (undocumented)
+    readonly outputTokens?: number;
+    // (undocumented)
+    readonly rawText?: string;
+    // (undocumented)
+    readonly reasoningTokens?: number;
+    // (undocumented)
+    readonly requestedEffort?: string;
+}
+
+// @public
 export function rebuildWorkflowForkInput(workflow: AgentWorkflow, parent: AgentWorkflowRunInput, finished: ReadonlySet<string>): {
     readonly input: AgentWorkflowRunInput;
     readonly inherited: WorkflowForkDecision[];
@@ -80811,6 +81160,9 @@ export interface RecordManager {
         timeAtLeast?: number;
     }): Promise<void>;
 }
+
+// @public
+export function recordSocietyDeliberationTelemetry(target: object, telemetry: SocietyDeliberationTelemetry): void;
 
 // @public
 export interface RecordSpendInput {
@@ -90628,6 +90980,9 @@ export interface ShopifyToolsOptions {
 }
 
 // @public
+export function shouldAutoEnableDeliberation(members: readonly SocietyDeliberationModelDescriptor[], options?: SocietyDeliberationAutoOptions): boolean;
+
+// @public
 export function shouldDeferParallelMutations(options: {
     readonly completionAuditActive: boolean;
     readonly headlessAutonomous: boolean;
@@ -92482,6 +92837,93 @@ export interface SocietyDebateWinner {
 export interface SocietyDefinition {
     readonly members: readonly SocietyMemberDefinition[];
     readonly name: string;
+}
+
+// @public
+export interface SocietyDeliberationAutoOptions {
+    readonly enabled?: boolean;
+    readonly maxRounds?: number;
+    readonly minDistinctModels?: number;
+    readonly mode?: DeliberationMode;
+    readonly quorumThreshold?: number;
+    readonly trigger?: DeliberationTrigger;
+}
+
+// @public
+export interface SocietyDeliberationModelDescriptor {
+    // (undocumented)
+    readonly family?: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly provider?: string;
+}
+
+// @public
+export interface SocietyDeliberationOptions<TAnswer = string> {
+    readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
+    readonly clock?: () => number;
+    readonly fallbackSynthesizer?: DeliberationSynthesizerFn<TAnswer>;
+    readonly maxDerivationChars?: number;
+    readonly maxRounds?: number;
+    readonly members?: readonly DeliberationMember<TAnswer>[];
+    readonly onEvent?: (event: DeliberationTraceEvent) => void;
+    readonly patchMembers?: readonly PatchDeliberationMember[];
+    readonly patchSynthesizer?: PatchSynthesizerFn;
+    readonly policyVerifier?: PolicyPreMutationVerifier;
+    readonly quorumThreshold?: number;
+    readonly runPatchTest?: PatchCrossTestRunnerFn;
+    readonly synthesizer?: DeliberationSynthesizerFn<TAnswer>;
+    readonly synthesizerSystemPrompt?: string;
+}
+
+// @public
+export class SocietyDeliberationOrchestrator<TAnswer = string> {
+    constructor(options: SocietyDeliberationOptions<TAnswer>);
+    deliberateAnswer(input: {
+        readonly prompt: string;
+        readonly systemPrompt?: string;
+        readonly metadata?: Readonly<Record<string, unknown>>;
+    }): Promise<DeliberationResult<TAnswer>>;
+    deliberatePatch(input: {
+        readonly prompt: string;
+        readonly strategy?: PatchBuildStrategy;
+        readonly metadata?: Readonly<Record<string, unknown>>;
+    }): Promise<DeliberationResult<string>>;
+}
+
+// @public
+export interface SocietyDeliberationTelemetry {
+    // (undocumented)
+    readonly autoActivated: boolean;
+    // (undocumented)
+    readonly distinctFamilies: readonly string[];
+    // (undocumented)
+    readonly distinctModels: readonly string[];
+    // (undocumented)
+    readonly enabled: boolean;
+    // (undocumented)
+    readonly eventsEmitted: number;
+    // (undocumented)
+    readonly memberCount: number;
+    // (undocumented)
+    readonly mode: DeliberationMode;
+    // (undocumented)
+    readonly quorumReached: boolean;
+    // (undocumented)
+    readonly quorumSize?: number;
+    // (undocumented)
+    readonly quorumThreshold?: number;
+    // (undocumented)
+    readonly roundsCompleted: number;
+    // (undocumented)
+    readonly route?: DeliberationRoute;
+    // (undocumented)
+    readonly trigger: DeliberationTrigger;
 }
 
 // @public
@@ -97927,6 +98369,12 @@ export function summarizeContextVersionRepairRehearsal(rehearsal: ContextVersion
 
 // @public (undocumented)
 export function summarizeDelegatedWorkSession(session: DelegatedWorkSession): JsonObject;
+
+// @public
+export function summarizeDeliberationRoster(members: readonly SocietyDeliberationModelDescriptor[]): {
+    readonly distinctModels: readonly string[];
+    readonly distinctFamilies: readonly string[];
+};
 
 // @public (undocumented)
 export function summarizeDeploymentHealthCheckResult(result: AgentDeploymentHealthCheckResult): JsonObject;
@@ -106469,6 +106917,9 @@ export function withSemanticIndex(store: WorkflowStore, options: SemanticWorkflo
 
 // @public
 export function withSemanticResponseCache(provider: ModelProvider, cache: SemanticResponseCacheStore, options: SemanticResponseCacheOptions): ModelProvider;
+
+// @public
+export function withSocietyDeliberation<TOptions extends object>(options: TOptions, config: SocietyDeliberationAutoOptions): TOptions;
 
 // @public
 export function withSpecialistRoles(formation: SocietyFormationRecord, specialistRoles: readonly SocietyRole[] | undefined): SocietyFormationRecord;

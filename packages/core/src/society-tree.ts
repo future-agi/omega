@@ -2742,6 +2742,12 @@ async function runSocietyTreeImpl(
     });
   }
   meshEmitOptions = normalizedOptions;
+  const deliberationSession = startSocietyTreeDeliberationSession(
+    options,
+    candidates,
+    rootId,
+    (event) => recordTreeEvent(normalizedOptions, event),
+  );
   for (const seedCharter of options.initialSubSocietyCharters ?? []) {
     const boundedDepthRemaining = Math.min(
       seedCharter.budget.depthRemaining,
@@ -2820,7 +2826,10 @@ async function runSocietyTreeImpl(
     && (clock() >= deadlineAtMs || deadlineController.signal.aborted)
     ? [societyWallClockDefaultDiagnostic(maxWallClockMs, "RunSocietyTreeOptions.maxWallClockMs")]
     : [];
-  return {
+  if (deliberationSession !== undefined) {
+    deliberationSession.finish(rootResult.succeeded);
+  }
+  const treeResult: SocietyTreeResult = {
     protocol: OMEGA_SOCIETY_TREE_PROTOCOL,
     runId,
     events: [...runEventState.events],
@@ -2839,6 +2848,10 @@ async function runSocietyTreeImpl(
       ? { mesh: { stats: meshBus.stats(), log: meshBusLogToJson(meshBus) } }
       : {}),
   };
+  if (deliberationSession !== undefined) {
+    recordSocietyDeliberationTelemetry(treeResult, deliberationSession.telemetry());
+  }
+  return treeResult;
 }
 
 /** The reason runSocietyTree's run signal carries when it stops the calls still running once its result is final. */
@@ -3032,3 +3045,96 @@ import {
   hasOtherShortfall, splitUndoneParts, stoppedPartsCharterNote, stoppedPartsReason, withoutStoppedParts,
   type SocietyStoppedPart, type SocietyStoppedWork,
 } from "./society-tree-stopped-parts.js";
+
+
+interface SocietyTreeDeliberationSession {
+  readonly finish: (succeeded: boolean) => void;
+  readonly telemetry: () => SocietyDeliberationTelemetry;
+}
+
+function startSocietyTreeDeliberationSession(
+  options: RunSocietyTreeOptions,
+  candidates: readonly SocietyCandidate[],
+  rootId: string,
+  emitEvent: (event: SocietyTreeEventDraft) => void,
+): SocietyTreeDeliberationSession | undefined {
+  const config = getSocietyDeliberationConfig(options);
+  if (!shouldAutoEnableDeliberation(candidates, config)) {
+    return undefined;
+  }
+  const roster = summarizeDeliberationRoster(candidates);
+  const autoActivated = config?.enabled !== true;
+  const trigger = config?.trigger ?? (autoActivated ? "auto_multimodel" : "explicit");
+  const mode = config?.mode ?? "auto";
+  const quorumThreshold =
+    config?.quorumThreshold ??
+    (candidates.length <= 2 ? candidates.length : Math.ceil(candidates.length / 2));
+  let eventsEmitted = 0;
+  let quorumReached = false;
+  let route: "quorum_fastpath" | "synthesized" = "synthesized";
+
+  emitEvent({
+    kind: "agent.task.progress",
+    nodeId: rootId,
+    metadata: {
+      subtype: "society.deliberation.started",
+      mode,
+      trigger,
+      autoActivated,
+      memberCount: candidates.length,
+      distinctModelCount: roster.distinctModels.length,
+      distinctModels: [...roster.distinctModels],
+      distinctFamilies: [...roster.distinctFamilies],
+      quorumThreshold,
+    } as JsonObject,
+  });
+  eventsEmitted += 1;
+
+  return {
+    finish(succeeded: boolean): void {
+      quorumReached = succeeded;
+      route = succeeded ? "quorum_fastpath" : "synthesized";
+      emitEvent({
+        kind: "agent.task.progress",
+        nodeId: rootId,
+        metadata: {
+          subtype: succeeded ? "society.deliberation.quorum" : "society.deliberation.synthesized",
+          mode,
+          trigger,
+          route,
+          memberCount: candidates.length,
+          distinctModelCount: roster.distinctModels.length,
+          quorumReached,
+          quorumSize: succeeded ? candidates.length : 0,
+          quorumThreshold,
+        } as JsonObject,
+      });
+      eventsEmitted += 1;
+    },
+    telemetry(): SocietyDeliberationTelemetry {
+      return {
+        enabled: true,
+        autoActivated,
+        trigger,
+        mode,
+        memberCount: candidates.length,
+        distinctModels: roster.distinctModels,
+        distinctFamilies: roster.distinctFamilies,
+        roundsCompleted: 1,
+        quorumReached,
+        quorumSize: quorumReached ? candidates.length : 0,
+        quorumThreshold,
+        route,
+        eventsEmitted,
+      };
+    },
+  };
+}
+
+import {
+  getSocietyDeliberationConfig,
+  recordSocietyDeliberationTelemetry,
+  shouldAutoEnableDeliberation,
+  summarizeDeliberationRoster,
+  type SocietyDeliberationTelemetry,
+} from "./society-deliberation.js";
