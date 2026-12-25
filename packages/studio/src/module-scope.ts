@@ -42,7 +42,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker, type WorkerOptions } from "node:worker_threads";
 import { refusePublicHelperInWorker, requireBootstrapCapability } from "./boundary/private-runtime-bridge.js";
 import type { BootstrapCapability } from "./boundary/contracts.js";
-import { admittedProjectCoreRoot } from "./worker/project-core-entry-scope.js";
+import { admittedProjectCoreRoot, admittedWorkspaceRoot } from "./worker/project-core-entry-scope.js";
 import type { StudioWorkerStartup } from "./worker/ipc.js";
 import type { RegisteredWorkerCore } from "./worker/core-origin.js";
 import { resolutionNeutralStartupToken } from "./worker/launch-policy.js";
@@ -671,8 +671,9 @@ function projectCorePath(root: string, target: string, allowLinks: boolean): str
 }
 
 // The first selected slot only, inside the admitted project. An unsafe nearer node_modules or
-// scope is a refusal, never a reason to search a different hoisted copy. Above-project hoisting
-// has no grant here (resolveProjectDependency's separate general contract is unchanged).
+// scope is a refusal, never a reason to search a different hoisted copy. Above the project only the
+// node_modules at the root of its workspace is asked (selectedCoreSlot), where npm, yarn and bun put a
+// package's dependencies (resolveProjectDependency's separate general contract is unchanged).
 function projectCoreSlot(root: string, file: string, name: typeof PUBLISHED_CORE | typeof WORKSPACE_CORE): string | undefined {
   let dir = path.dirname(file);
   for (;;) {
@@ -701,16 +702,35 @@ function projectCoreSlot(root: string, file: string, name: typeof PUBLISHED_CORE
   }
 }
 
+function selectedCoreSlot(
+  root: string, workspace: string | undefined, file: string, name: typeof PUBLISHED_CORE | typeof WORKSPACE_CORE
+): string | undefined {
+  const own = projectCoreSlot(root, file, name);
+  return own !== undefined || workspace === undefined ? own : projectCoreSlot(workspace, path.join(workspace, "package.json"), name);
+}
+
+// pnpm's store, or bun's, which is laid out alike: in the node_modules that holds the slot or, in a workspace, in one
+// between it and the admitted root. The link's own target says which.
+function projectCoreStore(root: string, modules: string, destination: string): string {
+  for (let dir = path.dirname(modules); insideProjectCoreTarget(root, dir); dir = path.dirname(dir)) {
+    for (const name of [".pnpm", ".bun"]) {
+      const store = path.join(dir, "node_modules", name);
+      if (insideProjectCoreTarget(store, destination)) return projectCorePath(root, store, false);
+    }
+    if (dir === root) break;
+  }
+  throw new Error();
+}
+
 function publishedProjectCore(root: string, slot: string): { readonly root: string; readonly version?: string } {
   if (!lstatSync(slot).isSymbolicLink()) {
     const resolved = projectCorePath(root, slot, false);
     if (!lstatSync(resolved).isDirectory()) throw new Error();
     return { root: resolved };
   }
-  const modules = path.dirname(path.dirname(slot));
-  const store = projectCorePath(modules, path.join(modules, ".pnpm"), false);
-  if (!lstatSync(store).isDirectory()) throw new Error();
   const destination = projectCoreLinkTarget(slot);
+  const store = projectCoreStore(root, path.dirname(path.dirname(slot)), destination);
+  if (!lstatSync(store).isDirectory()) throw new Error();
   if (!insideProjectCoreTarget(root, destination) || !insideProjectCoreTarget(store, destination)) throw new Error();
   const parts = path.relative(store, destination).split(path.sep);
   if (parts.length !== 4 || parts[1] !== "node_modules" || parts.slice(2).join("/") !== PUBLISHED_CORE) throw new Error();
@@ -809,20 +829,22 @@ async function projectDependencyNamespaces(
     const file = realpathSync.native(path.resolve(fileURLToPath(url))); // native on both sides: on Windows a typed c: and a junction that says C: are one folder; resolve: below a hidden folder new URL can keep `/dir/..`
     const root = admittedProjectCoreRoot(pathToFileURL(file).href);
     if (root === undefined || !inside(root, file) || !lstatSync(file).isFile()) throw new Error();
+    const workspaceRoot = admittedWorkspaceRoot(pathToFileURL(file).href);
+    const boundary = workspaceRoot ?? root;
     // After admission: Studio's tsx pair is recomputed from this root and entry. Never throws; undefined refuses
     // wherever a launch is needed (a conditional root export, a workspace link), exactly as before.
     const launch = projectCoreNativeLaunch(startup, root, file);
     const namespaces = new Set<Readonly<Record<string, unknown>>>();
-    const slot = projectCoreSlot(root, file, PUBLISHED_CORE);
+    const slot = selectedCoreSlot(root, workspaceRoot, file, PUBLISHED_CORE);
     let publishedUrl: string | undefined;
     let publishedAliasMatched = false;
     if (slot !== undefined) {
       if (lstatSync(slot).isSymbolicLink() && launch !== undefined && workerCore !== undefined &&
           workerCore.origin.mode === "native-esm" && workerCore.namespace !== undefined) {
         const destination = projectCoreLinkTarget(slot);
-        if (insideProjectCoreTarget(root, destination)) {
+        if (insideProjectCoreTarget(boundary, destination)) {
           let candidateRoot: string | undefined;
-          try { candidateRoot = projectCorePath(root, destination, false); } catch { candidateRoot = undefined; }
+          try { candidateRoot = projectCorePath(boundary, destination, false); } catch { candidateRoot = undefined; }
           if (candidateRoot !== undefined && lstatSync(candidateRoot, { throwIfNoEntry: false })?.isDirectory() && realpathSync.native(slot) === candidateRoot) {
             const manifestFile = projectCorePath(candidateRoot, path.join(candidateRoot, "package.json"), false);
             const manifest: unknown = JSON.parse(readFileSync(manifestFile, "utf8"));
@@ -836,7 +858,7 @@ async function projectDependencyNamespaces(
         }
       }
       if (!publishedAliasMatched) {
-        const selected = publishedProjectCore(root, slot);
+        const selected = publishedProjectCore(boundary, slot);
         publishedUrl = projectCoreRootExport(selected.root, launch, selected.version);
       }
     }
@@ -844,7 +866,7 @@ async function projectDependencyNamespaces(
     // cannot bypass B's native-origin requirement or cause effects before a B refusal.
     // Ignore unrelated non-link internal copies. A genuine workspace link is not a new import
     // permit: it can only reuse the worker's retained registered instance under native semantics.
-    const workspace = projectCoreSlot(root, file, WORKSPACE_CORE);
+    const workspace = selectedCoreSlot(root, workspaceRoot, file, WORKSPACE_CORE);
     if (workspace !== undefined && lstatSync(workspace).isSymbolicLink()) {
       if (launch === undefined || workerCore === undefined || workerCore.origin.mode !== "native-esm" ||
           workerCore.namespace === undefined) throw new Error();

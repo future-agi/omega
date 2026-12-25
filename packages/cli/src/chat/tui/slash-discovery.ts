@@ -1,5 +1,4 @@
 import { CHAT_COMMAND_GUIDE_LOOP_TOKENS } from "../command-center.js";
-import { localizedCommandSummary, type OmegaLocale } from "../locale.js";
 
 export interface SlashDiscoveryEntry {
   readonly name: string;
@@ -16,8 +15,6 @@ export interface SlashDiscoveryEntry {
   readonly safeNext?: readonly string[];
   /** True for alias stub entries — kept matchable when typed, never listed in menus. */
   readonly isAlias?: boolean;
-  /** True for entries rendered by the curated bare-"/" core view. */
-  readonly coreTier?: boolean;
 }
 
 export interface SlashDiscoveryFlow {
@@ -61,9 +58,8 @@ const SLASH_DISCOVERY_COMMAND_CENTER_SEEDS = new Set<string>([
 ]);
 
 /**
- * The curated core tier: the ~14 commands a first-time user actually reaches for, in rank order, with
- * plain-language one-liners. Bare "/" lists ONLY these (plus a muted "N more" row); everything else is
- * reachable by typing, via group tabs, or through `/help all`.
+ * The curated core tier: the ~14 commands a first-time user actually reaches for, with plain-language one-liners.
+ * The tips name them and a search ranks them first. The order of the menu itself is in slash-menu-words.ts.
  */
 export interface SlashCoreTierCommand {
   readonly token: string;
@@ -97,15 +93,7 @@ export const SLASH_CORE_TIER_SUMMARIES: ReadonlyMap<string, string> = new Map(
   SLASH_CORE_TIER.map((command) => [command.token, command.summary])
 );
 
-/** Core slash copy in the user's locale; English remains the stable fallback for unsupported locales. */
-export function localizedSlashCoreTier(locale?: OmegaLocale | string): readonly SlashCoreTierCommand[] {
-  return SLASH_CORE_TIER.map((command) => ({
-    token: command.token,
-    summary: localizedCommandSummary(command.token, command.summary, locale),
-  }));
-}
-
-/** Operator / diagnostics / release tooling: hidden from menus + prefix search unless nothing else matches. */
+/** Operator / diagnostics / release tooling: never listed before something is typed, and last among typed matches. */
 const SLASH_DISCOVERY_ADVANCED_TOKENS = new Set<string>([
   "/release",
   "/release-notes",
@@ -161,7 +149,7 @@ const SLASH_DISCOVERY_ADVANCED_TOKENS = new Set<string>([
 
 export type SlashDiscoveryVisibility = "core" | "standard" | "advanced";
 
-/** Visibility tier for progressive disclosure: core (bare "/"), standard (browse/search), advanced (typed or /help all). */
+/** Visibility tier: core and standard commands are listed, advanced ones only once something is typed (or by /help all). */
 export function slashDiscoveryVisibility(entry: SlashDiscoveryEntry): SlashDiscoveryVisibility {
   const tokens = slashDiscoveryTokens(entry);
   if (tokens.some((token) => SLASH_CORE_TIER_SUMMARIES.has(token))) {
@@ -236,112 +224,6 @@ const SLASH_DISCOVERY_CATEGORY_PURPOSE: Readonly<Record<string, string>> = {
   operator: "control permissions, sandbox, health, keymaps, and display posture",
   extension: "run project or user extension commands",
 };
-
-/**
- * The ONE menu taxonomy (7 outcome groups + "More"). Every command maps to exactly one group; unmapped
- * commands land in "More" instead of leaking internal category labels into the tab strip.
- */
-export const SLASH_MENU_GROUP_ORDER = ["basics", "files", "coding", "agents", "apps", "session", "settings", "more"] as const;
-
-export type SlashMenuGroupId = (typeof SLASH_MENU_GROUP_ORDER)[number];
-
-const SLASH_MENU_GROUP_LABELS: Readonly<Record<SlashMenuGroupId, string>> = {
-  basics: "Basics",
-  files: "Files",
-  coding: "Coding",
-  agents: "Agents",
-  apps: "Apps & tools",
-  session: "Session",
-  settings: "Settings",
-  more: "More",
-};
-
-/**
- * TUI-B09 (X19, audit PWR-06) — the Basics group: twelve commands for the first ten minutes, one of them the
- * single "start here" (`/onboard`, also `/getstarted`). It held 54 rows. No other command is ever grouped
- * as Basics; the guides that overlapped with `/onboard` (`/home`, `/now`, `/quickstart`, `/tour`, `/setup`)
- * keep working from their own groups.
- */
-export const SLASH_MENU_BASICS_COMMANDS: readonly string[] = [
-  "/help", "/onboard", "/model", "/login", "/new", "/resume", "/init", "/status", "/mode", "/clear", "/stop", "/exit",
-];
-
-const SLASH_MENU_GROUP_BY_TOKEN: Readonly<Record<string, SlashMenuGroupId>> = {
-  "/help": "basics", "/new": "basics", "/clear": "basics", "/resume": "basics", "/continue": "session", "/model": "basics",
-  "/models": "settings", "/login": "basics", "/logout": "settings", "/status": "basics", "/home": "session",
-  "/now": "session", "/quickstart": "more", "/onboard": "basics", "/getstarted": "basics", "/tour": "more",
-  "/overview": "session", "/exit": "basics", "/stop": "basics", "/quit": "basics", "/ask": "coding",
-  "/actions": "session", "/setup": "settings", "/instructions": "files", "/init": "basics",
-  "/activity": "session", "/queue": "session", "/changelog": "more", "/offload": "agents", "/forge": "apps",
-  "/privacy": "settings", "/profiles": "settings", "/terminal-setup": "settings", "/debug-config": "settings",
-  "/sandbox-add-read-dir": "settings", "/trust": "settings",
-  "/add": "files", "/mention": "files", "/read-only": "files", "/drop": "files", "/map": "files",
-  "/map-refresh": "files", "/load": "files", "/save": "files", "/ls": "files", "/context": "files",
-  "/copy-context": "files", "/image": "files", "/cd": "files",
-  "/code": "coding", "/review": "coding", "/code-review": "coding", "/security-review": "coding",
-  "/pr-comments": "coding", "/run": "coding", "/test": "coding", "/lint": "coding", "/git": "coding",
-  "/commit": "coding", "/branch": "coding", "/diff": "coding", "/undo": "coding", "/redo": "coding",
-  "/architect": "coding", "/plan": "coding", "/simplify": "coding", "/verify": "coding", "/eval": "coding",
-  "/agents": "agents", "/society": "agents", "/society-mode": "agents", "/society-config": "agents",
-  "/talk": "agents", "/background": "agents", "/tasks": "agents", "/task-tree": "agents", "/task": "agents",
-  "/merge-task": "agents", "/resume-task": "agents", "/cancel-task": "agents", "/delegate": "agents",
-  "/workflow": "agents", "/route": "agents", "/agent": "agents", "/processes": "agents", "/ps": "agents",
-  "/connect": "apps", "/channels": "apps", "/notifications": "apps", "/mcp": "apps", "/tools": "apps",
-  "/capabilities": "apps", "/resources": "apps", "/prompts": "apps", "/apps": "apps", "/plugins": "apps",
-  "/plugin": "apps", "/skills": "apps", "/browser": "apps", "/chrome": "apps", "/import": "apps",
-  "/platforms": "apps", "/realtime": "apps",
-  "/sessions": "session", "/share": "session", "/history": "session", "/compact": "session", "/export": "session",
-  "/fork": "session", "/archive": "session", "/title": "session", "/rewind": "session", "/retry": "session",
-  "/usage": "session", "/tokens": "session", "/cost": "session", "/memory": "session", "/learned": "session",
-  "/correct": "session", "/learn": "session", "/forget": "session", "/audit": "session",
-  "/rollback": "session", "/why": "session", "/handoff": "session", "/recap": "session", "/goal": "session",
-  "/side": "session", "/btw": "session", "/last": "session", "/copy": "session", "/paste": "session", "/delete": "session",
-  "/settings": "settings", "/config": "settings", "/theme": "settings", "/skin": "settings",
-  "/indicator": "settings", "/keys": "settings", "/keybindings": "settings", "/keymap": "settings",
-  "/vim": "settings", "/mode": "basics", "/permissions": "settings", "/sandbox": "settings",
-  "/approve": "settings", "/verbose": "settings", "/effort": "settings", "/fast": "settings",
-  "/personality": "settings", "/output-style": "settings", "/statusline": "settings", "/color": "settings",
-  "/focus": "settings", "/scroll-speed": "settings", "/voice": "settings", "/tui": "settings",
-  "/raw": "settings", "/doctor": "settings", "/health": "settings", "/hooks": "settings",
-};
-
-const SLASH_MENU_GROUP_BY_CATEGORY: Readonly<Record<string, SlashMenuGroupId>> = {
-  core: "basics",
-  setup: "basics",
-  native: "basics",
-  context: "files",
-  workflow: "coding",
-  capabilities: "apps",
-  team: "agents",
-  memory: "session",
-  session: "session",
-  operator: "settings",
-  extension: "more",
-};
-
-/** The single menu group for a command: explicit token mapping first, category fallback, else "More". */
-export function slashDiscoveryMenuGroup(entry: SlashDiscoveryEntry): SlashMenuGroupId {
-  const tokens = slashDiscoveryTokens(entry);
-  let group: SlashMenuGroupId | undefined;
-  for (const token of tokens) {
-    group = SLASH_MENU_GROUP_BY_TOKEN[token];
-    if (group !== undefined) {
-      break;
-    }
-  }
-  const resolved = group ?? SLASH_MENU_GROUP_BY_CATEGORY[entry.category ?? ""] ?? "more";
-  // Basics is the curated list only: a core-category command that is not on it goes to More (TUI-B09).
-  return resolved === "basics" && !tokens.some((token) => SLASH_MENU_BASICS_COMMANDS.includes(token)) ? "more" : resolved;
-}
-
-export function slashMenuGroupLabel(id: string): string {
-  return SLASH_MENU_GROUP_LABELS[id as SlashMenuGroupId] ?? "More";
-}
-
-export function slashMenuGroupOrder(id: string): number {
-  const found = SLASH_MENU_GROUP_ORDER.indexOf(id as SlashMenuGroupId);
-  return found === -1 ? SLASH_MENU_GROUP_ORDER.length : found;
-}
 
 const SLASH_DISCOVERY_FLOW_BY_TOKEN: Readonly<Record<string, SlashDiscoveryFlow>> = {
   "/home": { id: "start", label: "Start", detail: "good first commands and session overview" },

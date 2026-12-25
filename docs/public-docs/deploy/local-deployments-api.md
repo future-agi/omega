@@ -105,7 +105,7 @@ HTTP/1.1 401 Unauthorized
 www-authenticate: Bearer realm="omega-studio"
 content-type: application/json; charset=utf-8
 
-{"error":{"code":"unauthorized","message":"This request carries no valid bearer token for this agent server."}}
+{"error":{"code":"unauthorized","message":"This request carries no valid bearer token for this agent server.","details":{"expects":"serve_token"}}}
 ```
 
 ## From code

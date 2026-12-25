@@ -564,7 +564,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         bound.stop("spend_budget", spendStop);
         return { passed: false, reason: `elastic society stopped at the ${spendStop}` };
       }
-      const concernStop = elasticConcernStop(bound, concerns, [...completedByUnitId.keys()], lastRoundFailedUnits.length); if (concernStop !== undefined) return { passed: false, reason: concernStop }; if (lastRoundFailedUnits.length > 0) {
+      const concernStop = elasticConcernStop(bound, concerns, [...completedByUnitId.keys()], lastRoundFailedUnits.map(({ id, error }) => evidence.plan?.errors.get(id) ?? error)); if (concernStop !== undefined) return { passed: false, reason: concernStop }; if (lastRoundFailedUnits.length > 0) {
         const ids = lastRoundFailedUnits.map((u) => u.id).join(", ");
         return { passed: false, reason: `${lastRoundFailedUnits.length} member unit${lastRoundFailedUnits.length === 1 ? "" : "s"} failed (${ids})` };
       }
@@ -755,7 +755,7 @@ function elasticPlanObject(reply: string): Record<string, unknown> | undefined {
 
 // Members that could not act, and content the provider refused (member-output-check.ts). At the end so the cited lines
 // above keep their numbers.
-import { societyMemberOutputConcern, societyProviderRefusal } from "./member-output-check.js";
+import { isProviderFailure, societyMemberOutputConcern, societyProviderRefusal } from "./member-output-check.js";
 
 /** The stop when the provider refused a member's content: the units and the first reason. Undefined when none was refused. */
 function elasticRefusalStop(refused: ReadonlyMap<string, string>): string | undefined {
@@ -790,14 +790,21 @@ export interface ElasticMemberRunnerInput {
 
 /**
  * The stop a round's members call for, or undefined: the provider refused a member's content (the same content is
- * refused again, so no further round), or every member of the plan that finished could not do its part. The bound is
+ * refused again, so no further round), a member's model call failed while `OMEGA_MODEL_RETRY=off` sends none again (a
+ * further round would), or every member of the plan that finished could not do its part. The bound is
  * stopped with the reason, so the turn ends with the members' finished work.
  */
 function elasticConcernStop(bound: ElasticExecutionBound, concerns: { readonly unable: ReadonlyMap<string, string>; readonly refused: ReadonlyMap<string, string> },
-  completed: readonly string[], failedUnits: number): string | undefined {
+  completed: readonly string[], failures: readonly string[]): string | undefined {
   const refused = elasticRefusalStop(concerns.refused);
   if (refused !== undefined) { bound.stop("provider_refusal", refused); return refused; }
-  if (failedUnits > 0 || completed.length === 0 || !completed.every((id) => concerns.unable.has(id))) return undefined;
+  const notSentAgain = modelRetryEnabled(process.env.OMEGA_MODEL_RETRY, true) ? undefined : failures.find(isProviderFailure);
+  if (notSentAgain !== undefined) {
+    const why = `a member's model call failed, and OMEGA_MODEL_RETRY=off sends none again: ${cutForDisplay(notSentAgain.replace(/\s+/gu, " ").trim(), 200)}`;
+    bound.stop("provider_refusal", why);
+    return why;
+  }
+  if (failures.length > 0 || completed.length === 0 || !completed.every((id) => concerns.unable.has(id))) return undefined;
   const unable = elasticUnableStop(concerns.unable);
   bound.stop("members_unable", unable);
   return unable;
@@ -851,5 +858,5 @@ interface ElasticExecutionEvidence {
   };
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { withSocietyModelRetry } from "./society-model-retry.js";
+import { withSocietyModelRetry } from "./society-model-retry.js"; import { modelRetryEnabled } from "@omega/core";
 import { societyUnfinishedNote, type SocietyUnfinishedPart } from "./unfinished-parts.js";

@@ -395,7 +395,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Wrapping a retrying provider replaces its policy instead of stacking a second one (3 x 3 attempts). A layer over
   // one (`withCallBudget`, a redaction) is kept: the wrapper under it retries, and what that one ruled final is not re-sent.
   const previous = inheritedThroughPlainLayers<{ inner: ModelProvider; replaySafe?: ModelRetryOptions["isAdditionalReplaySafe"]; resendStreamCut?: boolean;
-    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; namedRetries?: number; connectionBackoff?: ConnectionBackoff }>(given, RETRY_INNER);
+    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; namedRetries?: number; connectionBackoff?: ConnectionBackoff; rateLimitBackoff?: RateLimitBackoff }>(given, RETRY_INNER);
   const inner = previous?.inner ?? given;
   // Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it
   // does not silently lose the rate-limit retry; pass `isAdditionalReplaySafe` to replace the rule.
@@ -407,7 +407,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     ? { ...options, resendStreamCutAfterOutput: true } : options;
   const resendStreamCutAfterOutput = options.resendStreamCutAfterOutput === true;
   options = withInheritedGatewayErrorGrant(options, previous?.resendGatewayError === true, previous?.resendInternalServerError === true);
-  options = withInheritedNamedRetries(withInheritedConnectionBackoff(options, previous?.connectionBackoff), previous?.namedRetries);
+  options = withInheritedNamedRetries(withInheritedConnectionBackoff(options, previous?.connectionBackoff), previous?.namedRetries); const rateLimitBackoff = rateLimitBackoffOf(options, previous?.rateLimitBackoff); options = { ...options, ...(rateLimitBackoff === undefined ? {} : { [RATE_LIMIT_BACKOFF]: rateLimitBackoff }) };
   const resendStreamCutRunBudget = options.resendStreamCutRunBudget ?? previous?.resendStreamCutRunBudget ?? DEFAULT_STREAM_CUT_RESEND_RUN_BUDGET;
   if (!Number.isInteger(resendStreamCutRunBudget) || resendStreamCutRunBudget < 0) {
     throw new TypeError("Model retry resendStreamCutRunBudget must be a non-negative integer.");
@@ -417,7 +417,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   options = { ...options, ...(budget === undefined ? {} : { totalRetryBudgetMs: budget }), isTransient: notRuledFinal(options.isTransient ?? isTransientModelError) };
   const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);
   const policy = resolveModelTransportRetryPolicy(options); const countsSilence = namedModelRetriesOf(options) !== undefined;
-  const totalRetryBudgetMs = ownField(policy, "totalRetryBudgetMs");
+  const totalRetryBudgetMs = ownField(policy, "totalRetryBudgetMs"); const pauses = policy.maxRetries === 0 ? undefined : rateLimitBackoff; const openPauses = (): RateLimitWaits => rateLimitWaits(pauses, random, errorWords);
   const { maxRetries, baseDelayMs, maxDelayMs } = policy;
   const baseTransient = options.isTransient ?? isTransientModelError;
   const transient = (error: unknown): boolean => baseTransient(error) || (gatewayGrant?.includeInternalServerError === true && gatewayResendStatus(error, true) === 500 && !isModelTransportFinal(error));
@@ -446,25 +446,25 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   const tooLong = (error: unknown): boolean => (askedMs(error) ?? 0) > maxRetryAfterMs;
 
   const retry = async (attempt: number, error: unknown, request: ModelRequest, remaining: number | undefined,
-    cut?: { readonly resentAfterCut: true; readonly cutCause: ModelStreamCutCause } | GatewayErrorTicket["info"], connection?: ConnectionResend): Promise<number> => {
+    cut?: { readonly resentAfterCut: true; readonly cutCause: ModelStreamCutCause } | GatewayErrorTicket["info"], connection?: ConnectionResend, pause?: number, before = 0): Promise<number> => {
     const exponentialCap = modelRetryDelayMs(attempt, baseDelayMs, maxDelayMs);
     // A stream-cut resend waits with jitter whatever `jitter` is, and at least half the backoff for its attempt: no resend loop.
-    const scheduled = connection !== undefined ? connectionWaitMs(connection, maxDelayMs, remaining, random) : cut !== undefined ? exponentialCap / 2 + random() * (exponentialCap / 2) : jitter === "full" ? random() * exponentialCap : exponentialCap;
+    const scheduled = pause !== undefined ? pause : connection !== undefined ? connectionWaitMs(connection, maxDelayMs, remaining, random) : cut !== undefined ? exponentialCap / 2 + random() * (exponentialCap / 2) : jitter === "full" ? random() * exponentialCap : exponentialCap;
     const asked = askedMs(error);
     let askedWithJitter = asked ?? 0;
     if (asked !== undefined && asked > 0 && jitter !== "none") {
       const maxBonus = remaining !== undefined && asked <= remaining
         ? Math.min(asked * 0.5, Math.max(0, remaining - asked))
         : asked * 0.5;
-      askedWithJitter = Math.min(maxRetryAfterMs, asked + random() * maxBonus);
+      askedWithJitter = pauses === undefined ? Math.min(maxRetryAfterMs, asked + random() * maxBonus) : asked + random() * Math.min(maxBonus, Math.max(0, maxRetryAfterMs * LONGEST_ASKED_SPREAD - asked)); // never all at one moment
     }
     const delay = Math.max(scheduled, askedWithJitter);
     const delayMs = remaining === undefined ? delay : Math.max(1, Math.ceil(delay));
-    if (remaining !== undefined && (!Number.isFinite(delayMs) || delayMs > remaining)) throw markModelTransportFinal(error, attempt > 0);
-    onRetry?.({ attempt: attempt + 1, delayMs, error, request, ...cut, ...connectionInfo(connection) });
-    transportRetryObserver.getStore()?.({ attempt: attempt + 1, delayMs, error });
+    if (remaining !== undefined && (!Number.isFinite(delayMs) || delayMs > remaining)) throw markModelTransportFinal(error, attempt + before > 0);
+    onRetry?.({ attempt: attempt + before + 1, delayMs, error, request, ...cut, ...connectionInfo(connection), ...(pause === undefined ? {} : { [RATE_LIMIT_PAUSE]: true }) });
+    transportRetryObserver.getStore()?.({ attempt: attempt + before + 1, delayMs, error });
     await sleepWithSignal(sleep(delayMs, request.signal), request.signal);
-    onRetryResume?.({ attempt: attempt + 1, request });
+    onRetryResume?.({ attempt: attempt + before + 1, request });
     return delayMs;
   };
 
@@ -485,10 +485,10 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => createRetryingModelProvider(map(inner), options),
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
-      const maxRetries = modelCallRetriesLeft(policy.maxRetries); let remaining = totalRetryBudgetMs; let sent = 0; const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
+      const maxRetries = modelCallRetriesLeft(policy.maxRetries); let remaining = totalRetryBudgetMs; let sent = 0; const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 }; const pauseCall = openPauses();
       let stallRetried = false;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-        throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried) request = refreshProviderRequestMask(request);
+        throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried || pauseCall.resends > 0) request = refreshProviderRequestMask(request);
         const generate = inner.generate;
         // Retain physical-send authority through post-send decorators (including settlement).
         // Each attempt owns its scope; a replacement error must leave with the same authority.
@@ -522,9 +522,9 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             if (!countsSilence) attempt -= 1; // on top of a default count; one of the retries when a person named their number
             continue;
           }
-          let granted: boolean | "cut" | "gateway" = false; if (isProviderMaskRefusal(error) || request.signal?.aborted === true || !(granted = replaySafe(error, proof, false, noSend)) || attempt >= maxRetries || !transient(error) || tooLong(error)) throw markModelTransportFinal(error, attempt > 0);
-          const connection = connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error); const gatewayTicket = gatewayErrorTicketOf(takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, false)); const waited = await refundIfRefused(retry(attempt, error, callerRequest, remaining, gatewayTicket?.info, connection), gatewayTicket);
-          if (remaining !== undefined) remaining -= waited; if (connection !== undefined) connectionCall.resends += 1; const traced = reportGenerateResend(() => generateResendEvent(inner.id, attempt + 1, waited, error, gatewayTicket, connection, remaining, noSend?.closedBeforeResponse(error) === true)); if (traced !== undefined) await traced;
+          let granted: boolean | "cut" | "gateway" = false; let pause: number | "over" | undefined; if (isProviderMaskRefusal(error) || request.signal?.aborted === true || !(granted = replaySafe(error, proof, false, noSend)) || (pauses === undefined && attempt >= maxRetries) || !transient(error) || tooLong(error) || (pause = pauseCall.next(error, callerRequest, askedMs(error), attempt < maxRetries)) === "over" || (pause === undefined && attempt >= maxRetries)) throw markModelTransportFinal(error, attempt + pauseCall.resends > 0); if (pause !== undefined) granted = true;
+          const connection = connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error); const gatewayTicket = gatewayErrorTicketOf(takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, false)); const waited = await refundIfRefused(retry(attempt, error, callerRequest, remaining, gatewayTicket?.info, connection, pause, pauseCall.resends), gatewayTicket);
+          if (remaining !== undefined) remaining -= waited; if (connection !== undefined) connectionCall.resends += 1; const nth = attempt + pauseCall.resends + 1; const traced = reportGenerateResend(() => generateResendEvent(inner.id, nth, waited, error, gatewayTicket, connection, remaining, noSend?.closedBeforeResponse(error) === true)); if (traced !== undefined) await traced; pauseCall.waited(waited, pause, error); if (pause !== undefined) attempt -= 1; // such a wait is none of the usual tries
         } finally {
           noSend?.finish();
         }
@@ -538,14 +538,14 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     const retryingStream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
       const maxRetries = modelCallRetriesLeft(policy.maxRetries); const cutChain = streamCutResendChain();
-      const cutRun = streamCutResendRun(); const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
+      const cutRun = streamCutResendRun(); const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 }; const pauseCall = openPauses();
       const cutCap = Math.min(STREAM_CUT_RESENDS_PER_CALL, maxRetries);
       let remaining = totalRetryBudgetMs; let sent = 0;
       let replacingReasoning = false;
       // The stream-idle guard (model-stream-stall.ts): a stalled stream is sent once more, apart from the transport retries unless a person named their number.
       let stallRetried = false;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-        throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried) request = refreshProviderRequestMask(request);
+        throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried || pauseCall.resends > 0) request = refreshProviderRequestMask(request);
         let output: "none" | "reasoning" | "committed" = "none";
         // What the stream-cut resend counts as model output: any output state above, a usage delta, and any raw frame
         // other than a Chat Completions frame that carries nothing (a role-only frame). It leaves the replay state as it is.
@@ -637,12 +637,12 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             && modelRequestDispatchState(error) !== "unknown";
           const cutGrant = resendStreamCut && output === "none" && !cutOutput && cutChain !== undefined && !cutChain.output &&
             cutChain.resends < STREAM_CUT_RESENDS_PER_CALL && !isModelResendVetoed(noSend, callerRequest);
-          let granted: boolean | "cut" | "gateway" = false;
+          let granted: boolean | "cut" | "gateway" = false; let pause: number | "over" | undefined;
           if (yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || replacingReasoning ||
               (output === "committed" && !postOutputCutGrant) ||
               !(granted = postOutputCutGrant ? true : replaySafe(error, proof, output === "reasoning", noSend, cutGrant)) ||
-              attempt >= maxRetries || !transient(error) || tooLong(error) ||
-              (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput))) throw markModelTransportFinal(error, attempt > 0);
+              (pauses === undefined && attempt >= maxRetries) || !transient(error) || tooLong(error) ||
+              (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput)) || (pause = pauseCall.next(error, callerRequest, askedMs(error), attempt < maxRetries)) === "over" || (pause === undefined && attempt >= maxRetries)) throw markModelTransportFinal(error, attempt + pauseCall.resends > 0); if (pause !== undefined) granted = true;
           const connection = postOutputCutGrant ? undefined : connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error);
           const gatewayTicket = postOutputCutGrant ? undefined : yield* takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, true);
           if (granted === "cut" && cutRun !== undefined && cutRun.resends >= resendStreamCutRunBudget) {
@@ -665,7 +665,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           }
           let waited: number;
           try {
-            waited = await retry(attempt, error, callerRequest, remaining, cutCause === undefined ? gatewayTicket?.info : { resentAfterCut: true, cutCause }, connection);
+            waited = await retry(attempt, error, callerRequest, remaining, cutCause === undefined ? gatewayTicket?.info : { resentAfterCut: true, cutCause }, connection, pause, pauseCall.resends);
           } catch (refused) {
             if (cutCause !== undefined) {
               // Nothing was sent again: the chain and the run keep this resend.
@@ -691,7 +691,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
               ...(typeof byteCount === "number" ? { bytesReceived: byteCount } : {})
             } };
           }
-          if (gatewayTicket !== undefined) yield withConnectionEventFields(gatewayTicket.event(attempt + 1), connection, waited);
+          if (gatewayTicket !== undefined) yield withConnectionEventFields(gatewayTicket.event(attempt + pauseCall.resends + 1), connection, waited); pauseCall.waited(waited, pause, error); if (pause !== undefined) attempt -= 1;
         } finally {
           noSend?.finish();
         }
@@ -703,7 +703,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
 
   retryPhysicalMaps.set(wrapped, wrapped[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!);
   Object.defineProperty(wrapped, RETRY_INNER, { value: {
-    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, namedRetries: namedModelRetriesOf(options), connectionBackoff
+    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, namedRetries: namedModelRetriesOf(options), connectionBackoff, rateLimitBackoff
   } });
   carryModelProviderDefaults(given, wrapped); return keepInternalCallsOnGenerate(inner, wrapped);
 }
@@ -1378,3 +1378,139 @@ import { createResendAllowance } from "./model-resend-allowance.js";
  */
 const RESET_FIRST_RESEND_JITTER_MS = 50;
 import { modelCallRetriesLeft } from "./model-call-resends.js";
+
+// The waits for a rate limit. Declared last so the lines above keep their numbers.
+/**
+ * Key of these waits in the options of {@link createRetryingModelProvider}. Only Omega's own commands set it
+ * (`rateLimitBackoff` in the command line's chat/retry-policy.ts): it is no public option, and without it a call waits as
+ * long as `maxRetries` says.
+ *
+ * It is about an answer with 429 or 529, or one that says the provider is overloaded. Most limits are counted by the
+ * minute, and the usual tries are over in a few seconds. It makes nothing re-sendable: every veto applies first, and a
+ * call whose model output started is not sent again by it.
+ *
+ * When the answer names no time to wait, the waits grow from 0.5-1 s to 15-30 s, each with a random part, until they
+ * add up to between five sixths and all of `totalMs`. These tries come on top of `maxRetries`, which stays for every
+ * other failure. When it names one (`Retry-After`), that is waited out as without the key, and these waits go on after
+ * the last of the `maxRetries` tries while the call has waited less than `totalMs`. A named time above
+ * `maxRetryAfterMs` still ends the call at once. A named time gets a random part of up to a quarter of
+ * `maxRetryAfterMs` on top, so that calls refused together are not sent together; with `jitter: "none"` it does not.
+ *
+ * It does not hold for a spent quota, for a limit that is counted by the hour, the day or longer, or with
+ * `maxRetries: 0`. `totalRetryBudgetMs` and the request's abort signal end it too. Re-wrapping a retrying provider keeps
+ * the waits it was built with unless the new options set the key.
+ */
+const RATE_LIMIT_BACKOFF = Symbol.for("omega.model-retry.rate-limit-backoff");
+
+/** Key of `true` in what `onRetry` receives before a wait that comes on top of `maxRetries`. Omega's own commands read it. */
+const RATE_LIMIT_PAUSE = Symbol.for("omega.model-retry.rate-limit-pause");
+
+interface RateLimitBackoff {
+  /** The most one call waits in all, in ms, or how much for this refusal. 0 leaves the refusal to the usual tries. */
+  readonly totalMs: number | ((refusal: { readonly error: unknown; readonly request: ModelRequest }) => number);
+  /** Random source for these waits; must return a finite value in [0, 1). Default: {@link ModelRetryOptions.random}. */
+  readonly random?: () => number;
+}
+
+/** The longest wait for a named time, as a multiple of `maxRetryAfterMs`: the random part on top of it. */
+const LONGEST_ASKED_SPREAD = 1.25;
+
+function rateLimitBackoffOf(options: ModelRetryOptions, inherited: RateLimitBackoff | undefined): RateLimitBackoff | undefined {
+  const given: unknown = (options as { readonly [RATE_LIMIT_BACKOFF]?: unknown })[RATE_LIMIT_BACKOFF] ?? inherited;
+  if (given === undefined) return undefined;
+  if (given === null || typeof given !== "object") throw new TypeError("The waits for a rate limit must be an object.");
+  const { totalMs, random } = given as Partial<RateLimitBackoff>;
+  if (typeof totalMs !== "function" && (typeof totalMs !== "number" || !Number.isFinite(totalMs) || totalMs < 0)) {
+    throw new TypeError("totalMs of the waits for a rate limit must be a finite non-negative number or a function.");
+  }
+  return { totalMs, ...(random === undefined ? {} : { random }) };
+}
+
+/** The messages of an error and its causes, one per line. */
+function errorWords(error: unknown): string {
+  return errorChain(error).map((entry) => messageFrom(entry) ?? "").join("\n");
+}
+
+// How long one call waits for a rate limit to pass. Most limits are counted by the minute, and many answers do not say
+// when the minute is over. The short backoff for a dropped connection is over in a few seconds, so all of its tries fall
+// into the same minute and the call is lost. Here the waits grow until the call has waited longer than a minute.
+
+/** The first wait at its longest; each later one is twice as long, up to {@link LONGEST_WAIT_MS}. */
+const FIRST_WAIT_MS = 1_000;
+const LONGEST_WAIT_MS = 30_000;
+/** A rest shorter than this is waited out together with the wait before it. */
+const SHORTEST_REST_MS = 1_000;
+
+/** A limit that is counted over more than a minute, which no wait of this length outlasts. */
+const LONG_WINDOW =
+  /per[ _-]?(?:hour|day|week|month)|\b[RT]PD\b|\b(?:hourly|daily|weekly|monthly)\b/iu;
+const OVERLOADED = /overloaded/iu;
+
+/**
+ * True when a provider asks for a pause: 429, 529, or an answer that says (`said`) it is overloaded. Not for a limit that
+ * is counted by the hour or longer. A spent account does not come here: the replay rule does not send it again.
+ */
+function isRateLimit(error: unknown, said: string): boolean {
+  if (LONG_WINDOW.test(said)) return false;
+  const status = modelErrorHttpStatus(error);
+  if (status === 429 || status === 529) return true;
+  return (status === undefined || status >= 500) && OVERLOADED.test(said);
+}
+
+/** The rate limits of one call. */
+interface RateLimitWaits {
+  /** How often the call was sent again after such a wait, on top of its usual tries. */
+  readonly resends: number;
+  /**
+   * The wait before the next try after `error`; "over" when the call has waited long enough; undefined when the usual
+   * tries decide. A wait that the provider named, `askedMs`, is one of the usual tries while there are any (`triesLeft`).
+   */
+  next(
+    error: unknown,
+    request: ModelRequest,
+    askedMs: number | undefined,
+    triesLeft: boolean,
+  ): number | "over" | undefined;
+  /** Counts the wait after `error`, which has ended. `next`: what {@link RateLimitWaits.next} gave for it. */
+  waited(ms: number, next: number | undefined, error: unknown): void;
+}
+
+/**
+ * A new count for one call; without `backoff` the usual tries decide about every error. `words` reads the messages of an
+ * error and its causes.
+ */
+function rateLimitWaits(
+  backoff: RateLimitBackoff | undefined,
+  random: () => number,
+  words: (error: unknown) => string,
+): RateLimitWaits {
+  const sample = backoff?.random ?? random;
+  let resends = 0;
+  let spentMs = 0;
+  // Calls that were refused together must not all give up together either.
+  let share: number | undefined;
+  return {
+    get resends() {
+      return resends;
+    },
+    next(error, request, askedMs, triesLeft) {
+      if (backoff === undefined || (askedMs !== undefined && triesLeft)) return undefined;
+      if (!isRateLimit(error, words(error))) return undefined;
+      const { totalMs } = backoff;
+      const total = typeof totalMs === "function" ? totalMs({ error, request }) : totalMs;
+      if (!(total > 0)) return undefined;
+      share ??= 5 / 6 + sample() / 6;
+      const left = total * share - spentMs;
+      if (left <= 0 || (askedMs ?? 0) > left) return "over";
+      const longest = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** Math.min(resends, 30));
+      const wait = Math.max(askedMs ?? 0, longest / 2 + sample() * (longest / 2));
+      return left - wait < SHORTEST_REST_MS ? left : wait;
+    },
+    waited(ms, next, error) {
+      if (backoff === undefined || (next === undefined && !isRateLimit(error, words(error))))
+        return;
+      spentMs += ms;
+      if (next !== undefined) resends += 1;
+    },
+  };
+}

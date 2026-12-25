@@ -157,7 +157,7 @@ test("every shipped file is classified: code nobody checked fails the check", ()
     "chunks/r.mjs", "package.json", "README.md", "CHANGELOG.md", "LICENSE",
     "studio-ui-app/index.html", "studio-ui-app/assets/x.js",
     "python-bridge/omega_bridge/bootstrap.py", "python-bridge/omega_bridge/adapters/langgraph.py",
-    "node_runtime/runtime.mjs", "node_runtime/registry.mjs", "node_runtime/typescript-resolution.mjs",
+    "node_runtime/runtime.mjs", "node_runtime/registry.mjs", "node_runtime/project-environment.mjs", "node_runtime/typescript-resolution.mjs",
     "node_runtime/adapters/langgraph-js.js"
   ];
   assert.deepEqual(checkLoadSites(files, { shipped: ok }).problems, []);

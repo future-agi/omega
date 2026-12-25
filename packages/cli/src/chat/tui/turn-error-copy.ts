@@ -424,6 +424,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   // and configuration". Nothing was wrong with the connection; a rule did exactly what it exists to
   // do, and the two commands that can change that rule are the ones worth naming.
   if (SANDBOX_DENIED_RE.test(error)) {
+    if (refusesOwnFolder(error)) return [`Tool ${toolName} did not run: it names Omega's own folder, which is protected. [${TUI_TOOL_SANDBOX_CODE}]`, detail].join("\n");
     return [
       `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
       detail,
@@ -469,7 +470,7 @@ function providerReason(error: unknown): string {
 
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
-import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js";
+import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js"; import { refusesOwnFolder } from "../own-folder-refusal.js";
 
 /** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
 export function formatTuiBackgroundError(error: unknown): string {

@@ -51,9 +51,10 @@ function stateOf(id: unknown, status: unknown, updatedAt: unknown): RunState | u
   return { id, status, updatedAt };
 }
 
-const STUDIO_MARKER = "(workflow_json::jsonb) #>> '{metadata,studioAdapter}' = 'omega-agent'";
+// The database's JSON functions refuse a text with a NUL or half of an emoji. In such a one the field is found as text: in quotes it can stand only as itself.
+const STUDIO_MARKER = "CASE WHEN strpos(workflow_json, '\"studioAdapter\":\"omega-agent\"') = 0 THEN false WHEN workflow_json ~ '\\\\u(0000|d[89a-f])' THEN true ELSE (workflow_json::jsonb) #>> '{metadata,studioAdapter}' = 'omega-agent' END";
 const CORE_MARKER = "record #>> '{workflow,metadata,studioAdapter}' = 'omega-agent'";
-const EVENT_MARKER = "kind = 'workflow.started' AND CASE WHEN kind = 'workflow.started' THEN jsonb_typeof((event_json::jsonb) #> '{metadata,omegaAgentSessionId}') END = 'string'";
+const EVENT_MARKER = "kind = 'workflow.started' AND CASE WHEN kind <> 'workflow.started' OR strpos(event_json, '\"omegaAgentSessionId\":\"') = 0 THEN false WHEN event_json ~ '\\\\u(0000|d[89a-f])' THEN true ELSE jsonb_typeof((event_json::jsonb) #> '{metadata,omegaAgentSessionId}') = 'string' END";
 const CORE_UPDATED = "COALESCE(record->>'updatedAt', created_at)";
 
 const RUN_BYTES = `octet_length(workflow_json) + octet_length(input_json) + octet_length(steps_json) + octet_length(checkpoints_json)

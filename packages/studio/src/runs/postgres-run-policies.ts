@@ -123,7 +123,7 @@ export class PostgresStudioRunPolicyStore {
         (SELECT status FROM studio_runs WHERE id = $1) AS status,
         COALESCE((SELECT created_at FROM studio_runs WHERE id = $1), (SELECT MIN(created_at) FROM studio_run_notices WHERE run_id = $1)) AS created_at`, [runId])).rows[0];
     const named = facts?.named === true;
-    const runEvents = (await this.sql("read a run's notices", `SELECT notice_id, attempt, (body::jsonb)->>'event' AS event, state, last_code, webhook_status
+    const runEvents = (await this.sql("read a run's notices", `SELECT notice_id, attempt, substring(body from '"event":"([a-z.]+)"') AS event, state, last_code, webhook_status
       FROM studio_run_notices WHERE run_id = $1 ORDER BY attempt ASC, CASE kind WHEN 'wait' THEN 0 ELSE 1 END ASC`, [runId])).rows.map((row): StudioRunEventView => ({
       noticeId: String(row.notice_id), attempt: Number(row.attempt),
       event: row.event === "run.waiting" ? "run.waiting" : row.event === "run.completed" ? "run.completed" : "run.failed", state: String(row.state) as StudioRunNoticeState,

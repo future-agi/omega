@@ -36,9 +36,9 @@ function card() {
 describe("the card after a sign-in ended", () => {
   it("opens on not now, names who pays, and a number with Enter chooses", async () => {
     const { onChoose, frame, press } = card();
-    expect(frame()).toContain("Your message is sent then.");
-    expect(frame()).toContain(`2 ${PAID}`);
-    expect(frame()).toContain("❯ 3 Not now");
+    expect(frame()).toContain("1 Sign in to Claude again, and send your message");
+    expect(frame()).toContain(`2 ${PAID}, and send your message`);
+    expect(frame()).toContain("❯ 3 Not now (your message goes back to the input)");
     expect(frame()).toContain("↑/↓ or a number, then ⏎");
     await pause(CONSENT_SHORTCUT_ARM_MS + 50);
     await press("1");

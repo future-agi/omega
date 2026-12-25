@@ -16,6 +16,7 @@
 
 import { realpathSync, statSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
+import { studioLinkedPackages } from "../project/workspace-root.js";
 
 export const DEFAULT_WATCH_DEBOUNCE_MS = 200;
 /** How long after a change's last event the Linux watch is opened again (watchStudioProject). */
@@ -110,7 +111,20 @@ function variants(file: string): string[] {
   catch { return [absolute]; }
 }
 
+/** Watches the project, and with it the packages of its workspace that it uses. */
 export function watchStudioProject(options: StudioWatchOptions): StudioProjectWatcher {
+  return watchFolder(options, linkedPackages(options.root));
+}
+
+function linkedPackages(root: string): readonly string[] {
+  try { return studioLinkedPackages(canonical(root)); } catch { return []; }
+}
+
+function canonical(folder: string): string {
+  try { return realpathSync.native(folder); } catch { return folder; }
+}
+
+function watchFolder(options: StudioWatchOptions, packages: readonly string[]): StudioProjectWatcher {
   const debounceMs = options.debounceMs ?? DEFAULT_WATCH_DEBOUNCE_MS;
   const isOwn = studioOwnFiles(options.root, options.ignoredFiles ?? []);
   const pending = new Set<string>();
@@ -145,6 +159,19 @@ export function watchStudioProject(options: StudioWatchOptions): StudioProjectWa
     return opened;
   };
   let watcher = open();
+  const project = canonical(options.root); // The packages are real paths, so their files are named from the project's own.
+  const linked = packages.map((folder) => {
+    const fromProject = (file: string): string => path.relative(project, path.join(folder, file)).split(path.sep).join("/");
+    return watchFolder({
+      root: folder, debounceMs: 0, rearm, ignore: (file) => options.ignore?.(fromProject(file)) === true,
+      ...(options.since === undefined ? {} : { since: options.since }),
+      ...(options.ignoredFiles === undefined ? {} : { ignoredFiles: options.ignoredFiles }),
+      onChange: (files) => {
+        for (const file of files) pending.add(fromProject(file));
+        schedule();
+      }
+    }, []);
+  });
   /** Watches opened again over, each closed once the one after it has had REARM_OVERLAP_MS to find the files. */
   const retiring = new Map<FSWatcher, ReturnType<typeof setTimeout>>();
   // Opened again once the burst of events for this change is over (a rename reports several at once): the new watch
@@ -171,6 +198,7 @@ export function watchStudioProject(options: StudioWatchOptions): StudioProjectWa
       for (const [old, retire] of retiring) { clearTimeout(retire); old.close(); }
       retiring.clear();
       watcher.close();
+      for (const other of linked) other.close();
     }
   };
 }

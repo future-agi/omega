@@ -31,7 +31,7 @@ const PLATFORM_DIGEST = serveTokenDigest(PLATFORM);
 const USER_CREDENTIAL = "Bearer synthetic-gap16-user-credential-alice";
 const bearer = { authorization: `Bearer ${TOKEN}` };
 const platform = { "x-omega-platform-authorization": `Bearer ${PLATFORM}` };
-const NO_IDENTITY = { error: { code: "unauthorized", message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it." } };
+const NO_IDENTITY = { error: { code: "unauthorized", message: "No valid project identity. Keep the bearer token and send a valid user credential in x-omega-project-authorization; if you sent one, check that the project's authenticate hook accepts it.", details: { expects: "project_identity" } } };
 const OVERSIZE = `Bearer ${"a".repeat(8200)}`;
 
 const cleanups: Array<() => Promise<unknown>> = [];
@@ -463,7 +463,7 @@ describe("GAP16 r2: what the ruling keeps (these hold on the base and on r2)", (
     const server = await front();
     const none = await server.send("/studio/v1/runs");
     expect(none.status).toBe(401);
-    expect(JSON.parse(none.body)).toEqual({ error: { code: "unauthorized", message: "This request carries no valid bearer token for this agent server." } });
+    expect(JSON.parse(none.body)).toEqual({ error: { code: "unauthorized", message: "This request carries no valid bearer token for this agent server.", details: { expects: "serve_token" } } });
     expect((await server.send("/studio/v1/runs", platform)).body).toBe(none.body);
     expect((await server.send("/studio/v1/runs", { authorization: `Bearer ${ROTATED_OUT}` })).status).toBe(401);
     for (const headers of [bearer, { ...bearer, ...platform }, { ...bearer, "x-omega-platform-authorization": `Bearer ${OTHER_PLATFORM}` }, { ...bearer, "x-omega-platform-authorization": "" }]) {

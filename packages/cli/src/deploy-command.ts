@@ -4189,7 +4189,16 @@ async function withProjectEnv(
     parsed: { ...parsed, env: found.settings },
     secrets,
     leftOut,
-    notices: found.notices,
+    notices: [
+      ...found.notices,
+      ...settingsLeftInShell(
+        [
+          ...Object.keys({ ...found.settings, ...secrets }),
+          ...(parsed.resetSettings === true ? [] : settingsSetByHand(root, name)),
+        ],
+        io.env,
+      ),
+    ],
     kept: Object.keys(kept),
   };
 }
@@ -4202,7 +4211,8 @@ function showProjectEnv(
   for (const line of local.notices) io.printError(output.text(line));
   if (!local.parsed.json) announceKept(io, output, local.kept);
 }
-import { localSettingsValue, projectEnvironment } from "./deploy-project-env.js";
+import { localSettingsValue, projectEnvironment, settingsSetByHand } from "./deploy-project-env.js";
+import { settingsLeftInShell } from "./deploy-provider-settings.js";
 // Each local command's own --help page (deploy --local-docker, env set/unset, scale, rollback, teardown); imported last so the lines above keep their numbers.
 import { deployCommandHelp, localStatusHelpLines } from "./deploy-command-help.js";
 // A flag a local command does not read is refused with exit 2 (round 8, S15); imported last so the lines above keep their numbers.

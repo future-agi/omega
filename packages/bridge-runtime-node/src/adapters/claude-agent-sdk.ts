@@ -14,6 +14,9 @@ const configured = Object.freeze({
   ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
   ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
 });
+// What else belongs to the key when it is set: headers for its address, and the proxy it goes through. Not in the digest below: neither changes the session.
+const beside = Object.freeze(Object.fromEntries(['ANTHROPIC_CUSTOM_HEADERS', 'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy']
+  .flatMap(name => typeof process.env[name] === 'string' && process.env[name] !== '' ? [[name, process.env[name]]] : [])));
 const contexts = new WeakMap();
 const queues = new Map();
 const plain = value => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -180,7 +183,7 @@ export async function* run(agent, input, state) {
       ANTHROPIC_API_KEY: configured.ANTHROPIC_API_KEY,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1',
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1',
-      ...(configured.ANTHROPIC_BASE_URL === undefined ? {} : { ANTHROPIC_BASE_URL: configured.ANTHROPIC_BASE_URL }) };
+      ...(configured.ANTHROPIC_BASE_URL === undefined ? {} : { ANTHROPIC_BASE_URL: configured.ANTHROPIC_BASE_URL }), ...beside };
     // One bounded digest, not raw configuration or a second conversation store.
     // Authentication/endpoint changes intentionally require a fresh namespace.
     const digest = createHash('sha256').update(JSON.stringify({ sdk: SDK_VERSION, cli: CLI_VERSION, entry: state.entryId, file,

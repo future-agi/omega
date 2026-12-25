@@ -433,7 +433,7 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
       capturedAt: snapshot.capturedAt,
       processIds: snapshot.processes.map((record) => record.ref.id)
     };
-    params.push(snapshot.capturedAt, snapshot.processes.length, JSON.stringify(header));
+    params.push(snapshot.capturedAt, snapshot.processes.length, jsonbText(header));
     // Keep snapshot history bounded so omega_process_kernel_snapshots never grows without limit.
     parts.push(`
       DELETE FROM ${this.snapshotsRef}
@@ -548,7 +548,7 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
     }
 
     parts.push("COMMIT;");
-    this.client.query(parts.join("\n"), params);
+    this.client.query(parts.join("\n"), params.map(columnText));
 
     this.lastPersistedProcesses.clear();
     for (const [k, v] of nextCache) {
@@ -830,7 +830,7 @@ function postgresProcessParams(record: AgentProcessRecord): readonly unknown[] {
     nullableText(record.endReason),
     nullableText(record.endReasonCategory),
     record.events.length,
-    JSON.stringify(record)
+    jsonbText(record)
   ];
 }
 
@@ -844,7 +844,7 @@ function postgresEventParams(event: AgentProcessEvent): readonly unknown[] {
     nullableText(event.fromStatus),
     nullableText(event.toStatus),
     nullableText(event.category),
-    JSON.stringify(event)
+    jsonbText(event)
   ];
 }
 
@@ -920,3 +920,4 @@ function errorSummary(error: unknown): string {
 
 // Imported last (imports are hoisted): docs and pins name lines of this file by number.
 import { switchToWal } from "../../sqlite-wal.js";
+import { columnText, jsonbText } from "../../jsonb-text.js";

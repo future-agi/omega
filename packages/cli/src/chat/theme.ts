@@ -1,5 +1,6 @@
 import type { ChatCommandIo } from "./types.js";
 import { isChatOutputTty } from "./terminal-io.js";
+import { lineColours } from "./line-colours.js";
 
 /**
  * The single source of terminal styling for the chat UX. ANSI was previously scattered ad-hoc across
@@ -13,16 +14,8 @@ import { isChatOutputTty } from "./terminal-io.js";
 const ANSI = {
   reset: "\x1b[0m",
   bold: "\x1b[1m",
-  dim: "\x1b[2m",
-  italic: "\x1b[3m",
-  // Copper / brass — aligned with the Ink forge palette. Truecolor hex; 16-color terminals downsample.
-  accent: "\x1b[38;2;212;160;106m",
-  accentBright: "\x1b[38;2;232;201;160m",
-  success: "\x1b[38;2;196;165;116m",
-  warn: "\x1b[33m",
-  danger: "\x1b[31m",
-  muted: "\x1b[90m" // bright-black / gray — chrome, hints, secondary text
-} as const;
+  italic: "\x1b[3m"
+} as const; // the colours are in line-colours.ts: they depend on the terminal's background
 
 /**
  * Resolve whether to emit color. Precedence:
@@ -65,24 +58,25 @@ export interface ChatStyle {
 }
 
 /** Build a style object bound to a color decision. Use one per render so call sites stay terse. */
-export function chatStyle(color: boolean): ChatStyle {
+export function chatStyle(color: boolean, env: NodeJS.ProcessEnv = process.env): ChatStyle {
+  const colours = lineColours(env).line;
   return {
     enabled: color,
-    accent: (t) => wrap(ANSI.accent, t, color),
-    accentBright: (t) => wrap(ANSI.accentBright, t, color),
+    accent: (t) => wrap(colours.accent, t, color),
+    accentBright: (t) => wrap(colours.accentBright, t, color),
     bold: (t) => wrap(ANSI.bold, t, color),
-    dim: (t) => wrap(ANSI.dim, t, color),
-    muted: (t) => wrap(ANSI.muted, t, color),
-    success: (t) => wrap(ANSI.success, t, color),
-    warn: (t) => wrap(ANSI.warn, t, color),
-    danger: (t) => wrap(ANSI.danger, t, color),
+    dim: (t) => wrap(colours.dim, t, color),
+    muted: (t) => wrap(colours.muted, t, color),
+    success: (t) => wrap(colours.success, t, color),
+    warn: (t) => wrap(colours.warn, t, color),
+    danger: (t) => wrap(colours.danger, t, color),
     italic: (t) => wrap(ANSI.italic, t, color)
   };
 }
 
 /** Convenience: style bound to an io's color decision. */
 export function chatStyleFor(io: ChatCommandIo, isTty?: boolean): ChatStyle {
-  return chatStyle(resolveChatColor(io, isTty));
+  return chatStyle(resolveChatColor(io, isTty), io.env);
 }
 
 /**

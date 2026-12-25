@@ -225,8 +225,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat-command/update-notice.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/tui/fast-boot.tsx")]: {
     writes: [],
-    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json", "chat-model-choice.json", "models.json"]
+    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json", "chat-model-choice.json", "models.json", "chat-input-history.jsonl"]
   },
+  // Knows Omega's own folder by its name, to say in plain words that no tool may read it.
+  [cli("chat/own-folder-refusal.ts")]: { writes: [] },
   [cli("chat/tui/provider-rebind.ts")]: { writes: [] },
   // Signing out also removes the key from the connect.json copies in backups/, as in auth-command.ts.
   [cli("chat/tui/App.tsx")]: {

@@ -2,8 +2,19 @@
  * What an open chat says when a newer Omega is out: one line for each version, once in each window. It reads what the
  * last check found (update/start-notice.ts) and has that check run once a day, as a launch does. It installs nothing,
  * and the line does not say that the update is ready: this version replaces its files only while no window is open.
+ *
+ * When a newer version was installed under the open chat, by `omega update` in another window or by the package manager,
+ * it says that instead: `/restart` (restart-surface.ts) runs the file this chat was started with, and that is the new one.
  */
-import { accessSync, constants, mkdtempSync, rmdirSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmdirSync,
+} from "node:fs";
 import path from "node:path";
 import { cliVersion } from "../cli-version.js";
 import { isAutoUpdateDisabled, readAutoUpdateConfig } from "../update/auto-update.js";
@@ -49,6 +60,8 @@ export interface UpdateWatchInput {
   readonly now?: () => number;
   readonly startCheck?: () => void;
   readonly writable?: (dir: string) => boolean;
+  /** The version that `/restart` would run now. */
+  readonly installed?: () => string | undefined;
 }
 
 export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
@@ -61,8 +74,17 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
     (() => startUpdateCheck(cwd, env, { detectMethod: () => method, interactive: true }));
   const named = new Set(input.announced === undefined ? [] : [input.announced]);
   let askedAt = now();
+  const installed = input.installed ?? installedVersion;
+  const saidInstalled = new Set<string>();
   return {
     poll: () => {
+      const next = installed();
+      if (next !== undefined && isNewerVersion(running, next)) {
+        if (saidInstalled.has(next)) return undefined;
+        saidInstalled.add(next);
+        return () =>
+          `Omega ${visibleText(next)} is installed. /restart uses it, this chat goes on.`;
+      }
       // Read each time: the person can turn updates off while the chat is open.
       if (isAutoUpdateDisabled(env, readAutoUpdateConfig(env))) return undefined;
       const state = readUpdateCheckState(env);
@@ -100,6 +122,26 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
       return line;
     },
   };
+}
+
+/**
+ * The version in the package of the file this process was started with. An update in place changes it under the open chat;
+ * where the package manager keeps each version in a folder of its own (Homebrew, pnpm), it stays, and `/restart` too.
+ */
+export function installedVersion(entry: string | undefined = process.argv[1]): string | undefined {
+  if (entry === undefined) return undefined;
+  try {
+    let dir = path.dirname(realpathSync(entry));
+    for (let hop = 0; hop < 4; hop += 1, dir = path.dirname(dir)) {
+      const file = path.join(dir, "package.json");
+      if (!existsSync(file)) continue;
+      const { version } = JSON.parse(readFileSync(file, "utf8")) as { readonly version?: unknown };
+      return typeof version === "string" ? version : undefined;
+    }
+  } catch {
+    // an update is replacing it at this moment: the next look finds it
+  }
+  return undefined;
 }
 
 function canWrite(dir: string, platform: NodeJS.Platform): boolean {

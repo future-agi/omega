@@ -201,6 +201,28 @@ function rowIndex(rows: readonly string[], pattern: RegExp): number {
 }
 
 describe("--fullscreen settled transcript (F35)", () => {
+  it("gives the rows of the welcome card to a note, as at /login, but not to the start's own line", async () => {
+    const harness = await mountFullscreen(80, 24);
+    harness.handlers().onMessage({ id: "start-safety-1", role: "system", text: "Omega asks before it changes anything here." });
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toContain("Omega asks before it changes"));
+    expect(screen(harness.terminal).join("\n")).toContain("explain this repo");
+    harness.handlers().onMessage({ id: "s-9", role: "system", text: "Keys are saved in the home /work." });
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toContain("Keys are saved"));
+    expect(screen(harness.terminal).join("\n")).not.toContain("explain this repo");
+  });
+
+  it("does not count a note that is not drawn as an older message", async () => {
+    const harness = await mountFullscreen(80, 24);
+    const { onMessage } = harness.handlers();
+    onMessage({ id: "reduced-trust-1", role: "system", text: "this directory is running REDUCED" });
+    onMessage({ id: "evidence-1", role: "system", text: "Tool ran · result received" });
+    const rows = Array.from({ length: 40 }, (_, row) => `- line ${row}`).join("\n");
+    onMessage({ id: "a1", role: "assistant", text: rows });
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toContain("line 39"));
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toMatch(/\d+ earlier lines · PgUp/u));
+    expect(screen(harness.terminal).join("\n")).not.toMatch(/older message|REDUCED|result received/u);
+  });
+
   for (const [columns, rows] of [[80, 24], [80, 30], [80, 40], [110, 24], [110, 30], [110, 40]] as const) {
     it(`a code answer taller than a ${columns}x${rows} alternate screen settles intact and scrolls through every line`, async () => {
       const harness = await mountFullscreen(columns, rows);
@@ -215,9 +237,8 @@ describe("--fullscreen settled transcript (F35)", () => {
       expect(done, settled.join("\n")).toBeGreaterThan(0);
       expect(settled[done - 1], settled.join("\n")).toMatch(/^ {2}╰─+╯$/);
       expect(settled[done - 2], settled.join("\n")).toMatch(/const v29 = /);
-      // The header keeps both of its borders (it was squashed onto two rows).
-      expect(settled[0], settled.join("\n")).toMatch(/^╭─+╮$/);
-      expect(settled.join("\n")).toContain("Ω OMEGA");
+      // The welcome card went with the first message: the rows are the conversation's.
+      expect(settled.join("\n")).not.toContain("Ω OMEGA");
 
       // PageUp walks back through the whole answer; every intermediate frame is intact.
       const seen = new Set(shown);

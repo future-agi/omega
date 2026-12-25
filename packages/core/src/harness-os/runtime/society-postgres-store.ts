@@ -14,6 +14,7 @@ import {
   type SocietySchedulerSnapshot
 } from "../../harness-os-society-scheduler.js";
 import type { SocietyPersistenceStore, SocietyPersistenceSummary } from "./society-persistence.js";
+import { columnText, jsonbText } from "../../jsonb-text.js";
 import { runPsqlStatement } from "./psql-bridge.js";
 
 /** The snapshot arrays kept one row per entry in the parts table, so a change rewrites only what changed. */
@@ -252,7 +253,7 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
         event.scheduleAction ?? null,
         event.at,
         event.sender.id,
-        JSON.stringify(event)
+        jsonbText(event)
       );
     }
     const maxSeq = snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1);
@@ -268,7 +269,7 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
     const nextParts = {} as Record<SnapshotPart, string[]>;
     const counts = {} as Record<SnapshotPart, number>;
     for (const part of SNAPSHOT_PARTS) {
-      const entries = snapshot[part].map((entry) => JSON.stringify(entry));
+      const entries = snapshot[part].map((entry) => jsonbText(entry));
       nextParts[part] = entries;
       counts[part] = entries.length;
       const before = committed?.[part];
@@ -302,10 +303,10 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
         max_event_seq = excluded.max_event_seq,
         payload_json = excluded.payload_json;
     `);
-    params.push(id, snapshot.generatedAt, maxSeq, JSON.stringify(compactSnapshot));
+    params.push(id, snapshot.generatedAt, maxSeq, jsonbText(compactSnapshot));
     parts.push("COMMIT;");
     try {
-      this.client.query(parts.join("\n"), params);
+      this.client.query(parts.join("\n"), params.map(columnText));
     } catch (error) {
       // A failed save may or may not have committed (a timeout can come after the commit), so what this
       // handle committed before is no longer a safe base: the next persist writes every parts row again.

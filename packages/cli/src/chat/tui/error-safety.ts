@@ -172,6 +172,11 @@ function maskHeldSecretValues(value: string, heldValues: readonly string[]): str
   return out;
 }
 
+/** `value` without the keys that this program holds, such as one saved by `omega login`. */
+export function withoutHeldSecrets(value: string): string {
+  return maskHeldSecretValues(value, liveMaskedSecretValues());
+}
+
 /**
  * If `text` ends with a non-empty strict prefix of any held secret value, return the earliest index
  * where such a prefix starts so chunked streaming waits before emitting a split credential.

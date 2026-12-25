@@ -138,6 +138,11 @@ export interface CreateChatToolRuntimeOptions {
   readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "stderr" | "isTty" | "confirm" | "profile" | "oneShot">;
   readonly json: boolean;
   readonly isTty: boolean;
+  /**
+   * A person at a terminal reads this chat. The list of tools at the start is left to `/status` (`startSafetyLine`), and a
+   * listing of a folder leaves out Omega's own (`withoutOwnFolders`). A script gets both as before.
+   */
+  readonly plainStart?: boolean;
   /** Opt in to rejecting non-essential cookies when web_fetch falls back to the browser. */
   readonly browserDismissConsent?: boolean;
   /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */
@@ -1485,7 +1490,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const platformNotes = slackConfigured && benchmarkIsolation === undefined
     ? [...platform.notes, "slack: enabled (SLACK_BOT_TOKEN)"]
     : [...platform.notes];
-  if (options.isTty && !options.json && platformNotes.length > 0) {
+  if (options.isTty && !options.json && options.plainStart !== true && platformNotes.length > 0) {
     options.beforeStatusWrite?.();
     options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
   }
@@ -1499,7 +1504,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const builtFrom = new WeakMap<ToolDefinition, ToolDefinition>();
   const followRebuilds = (tools: readonly ToolDefinition[]): ToolDefinition[] => tools.map((tool) => {
     latestBaseTools.set(tool.name, tool);
-    return { ...tool, execute: (input, context) => (latestBaseTools.get(tool.name) ?? tool).execute(input, context) };
+    const execute: ToolDefinition["execute"] = (input, context) => (latestBaseTools.get(tool.name) ?? tool).execute(input, context);
+    return { ...tool, execute: options.plainStart !== true || tool.name !== "file_list" ? execute
+      : async (input, context) => withoutOwnFolders(await execute(input, context), ownField(input, "path"), options.workspaceRoot, options.io.env) };
   });
   const recordBuiltFrom = (provided: readonly ToolDefinition[], built: readonly ToolDefinition[]): void => {
     const byName = new Map(built.map((tool) => [tool.name, tool] as const));
@@ -1598,11 +1605,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // Omega keeps the whole page as a file of its own, for the model to read later: no card (fetched-page-save-consent.ts).
     const approveArtifactWrite = (info: { readonly path: string }): boolean =>
       options.mayKeepPage?.(info.path) === true && makeFetchedPageFolder(options.workspaceRoot, info.path);
-    baseTools.push(createWebFetchTool(resolvedFetch.port, { approveArtifactWrite }));
+    baseTools.push(keepsPagesWithCaller(createWebFetchTool(resolvedFetch.port, { approveArtifactWrite })));
     // The isolation policy names the capability (`web_fetch`); its bounded collection shape is the
     // same governed reader, not a separate egress authority.
     if (!baseTools.some((tool) => tool.name === "web_fetch_many")) {
-      baseTools.push(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite }));
+      baseTools.push(keepsPagesWithCaller(createWebFetchManyTool(resolvedFetch.port, { approveArtifactWrite })));
     }
   }
   // Transcript retrieval is deferred on the normal chat surface, but remains registered so a pasted
@@ -1840,7 +1847,7 @@ export interface ChatToolRuntime {
 import { browserConsequentialConfirmer } from "./browser-approval-posture.js";
 import { browserCdpEndpointFromConfig, browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
-import { makeFetchedPageFolder } from "./fetched-page-save-consent.js";
+import { keepsPagesWithCaller, makeFetchedPageFolder } from "./fetched-page-save-consent.js";
 
 export interface CreateChatToolRuntimeOptions {
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */
@@ -1850,3 +1857,6 @@ export interface CreateChatToolRuntimeOptions {
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */
   readonly sandboxPolicyOptions?: import("./sandbox-policy.js").ChatSandboxPolicyOptions;
 }
+
+import { ownField } from "../own-fields.js";
+import { withoutOwnFolders } from "./own-folder.js";

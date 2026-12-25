@@ -74,7 +74,7 @@ export function BackgroundTray({
           </Text>
           <Text color={theme.dim}>{row.tag.length > 0 ? ` ${row.tag}` : ""}</Text>
           <Text color={row.tone === "running" ? theme.muted : theme.dim}>{` ${row.text}`}</Text>
-          <Text color={theme.dim} dimColor>{` · ${row.time}`}</Text>
+          <Text color={theme.dim}>{` · ${row.time}`}</Text>
         </Text>
       ))}
       {view.hidden > 0 || view.footer !== undefined ? (

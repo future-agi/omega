@@ -31,6 +31,8 @@ export interface LineModeTrustCardInput {
   readonly env: NodeJS.ProcessEnv;
   readonly gitRoot?: string;
   readonly write: (text: string) => void;
+  /** The question of a start: the answer is not repeated, the start's safety line follows (`startSafetyLine`). A failure is said. */
+  readonly atStart?: boolean;
   /** One answer line; `undefined` for end of input or Ctrl-C. */
   readonly readAnswer: (question: string) => Promise<string | undefined>;
 }
@@ -73,7 +75,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     }
     const decision: DirectoryTrustDecision | undefined = answer === "trust" ? "trusted" : answer === "d" || answer === "don't trust" || answer === "dont trust" ? "reduced" : undefined;
     if (decision === undefined) {
-      input.write(`${LINE_MODE_TRUST_LATER_NOTE}\n`);
+      if (input.atStart !== true) input.write(`${LINE_MODE_TRUST_LATER_NOTE}\n`);
       return undefined;
     }
     const adopted = adoptDirectoryTrustDecision({
@@ -84,7 +86,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
       env: input.env
     });
     if (decision === "trusted") confirmProjectProviders({ workspaceRoot: input.workspaceRoot, entries: providers, save: adopted.recorded, env: input.env });
-    input.write(`${adopted.recorded ? (decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE) : directoryTrustUnsavedNote(decision, adopted.error)}\n`);
+    if (!adopted.recorded || input.atStart !== true) input.write(`${adopted.recorded ? (decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE) : directoryTrustUnsavedNote(decision, adopted.error)}\n`);
     return decision;
   }
 }

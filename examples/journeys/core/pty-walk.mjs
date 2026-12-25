@@ -27,10 +27,13 @@ const answerCard = choice === "accept" ? [["send", "\u001b[A"], ["quiet", 0.8, 3
 const steps = [
   ["wait", "Trust check: do you trust this folder?", 60], ["quiet", 1, 5],
   ...answerCard,
-  ["wait", choice === "accept" ? "Directory trusted for this session" : "Running reduced for this session", 20],
+  // The one line about safety; which one depends on the answer and on whether this computer can hold a command in the folder.
+  ["wait", "Omega asks before it", 20],
   ["quiet", 1, 5],
   ["send", "what is in notes.txt?"], ["sleep", 0.5], ["send", "\r"],
   ["wait", "notes.txt says: hello", 60], ["quiet", 1.5, 10],
+  ["send", "/status"], ["sleep", 0.5], ["send", "\r"],
+  ["wait", choice === "accept" ? "folder: trusted (for this chat" : "folder: not trusted (for this chat", 20], ["quiet", 1, 5],
   ["send", "/exit\r"], ["wait", "session saved", 20], ["quiet", 1, 5]
 ];
 const spec = { argv: ["omega", "chat", "--backend", "gateway"], cwd: project, env, cols: 100, rows: 34, steps };

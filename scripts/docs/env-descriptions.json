@@ -333,7 +333,7 @@
     },
     "OMEGA_MODEL_RETRY": {
       "group": "Model endpoints",
-      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7231-7239`, `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-provider-http-error.ts:18-19`). It also turns off the retry that the `--backend` commands and `omega society run` put over a provider that has none of its own. That retry sends a refused request again up to 6 times, or as many as `omega run --max-retries` or, in `omega society run`, the saved `maxRetries` says; 0 turns it off (`packages/cli/src/backend-provider.ts:89`)."
+      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7231-7239`, `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-provider-http-error.ts:18-19`). In `omega chat`, with its background agents, and in `omega code-worker` every request is then sent once, whatever `--max-retries` or `--model-retries` says; `/retry` asks again. It also turns off the retry that the `--backend` commands and `omega society run` put over a provider that has none of its own. That retry sends a refused request again up to 6 times, or as many as `omega run --max-retries` or, in `omega society run`, the saved `maxRetries` says; without a number it waits up to 90 seconds for a rate limit to pass; 0 turns it off (`packages/cli/src/backend-provider.ts:89`)."
     },
     "OMEGA_OPENROUTER_APP_ATTRIBUTION": {
       "group": "Model endpoints",
@@ -745,7 +745,7 @@
     },
     "OMEGA_PROFILE": {
       "group": "Chat and the terminal CLI",
-      "description": "Named profile. A valid name other than `default` moves everything under the Omega home (credentials, keys, config, memory, sessions, MCP secrets) into `<Omega home>/profiles/<name>`, so two profiles are isolated (`packages/cli/src/connect/store.ts:211-227`). With a name that is not valid, a command that stores or deletes keys, or signs in or out, exits with code 2; every other command goes on as if the variable were not set and says so in one line on stderr."
+      "description": "Named profile. A valid name other than `default` moves everything under the Omega home (credentials, keys, config, memory, sessions, MCP secrets) into `<Omega home>/profiles/<name>`, so two profiles are isolated (`packages/cli/src/connect/store.ts:219-235`). With a name that is not valid, a command that stores or deletes keys, or signs in or out, exits with code 2; every other command goes on as if the variable were not set and says so in one line on stderr."
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
@@ -761,7 +761,7 @@
     },
     "OMEGA_CHAT_COMPLETION_AUDIT": {
       "group": "Chat and the terminal CLI",
-      "description": "`always` runs the full completion audit (the completion guard, the fresh-context critic and the skeptic's repair budget) on every interactive coding turn. Unset, a turn whose test went from failing to passing skips the guard and the critic; the skeptic still reviews its diff."
+      "description": "`always` adds to every coding message of the full-screen chat two reminders to prove each wish, a second pass over the change in a fresh context, and the second model's repair round. Unset, a change gets one check: a second model looks at it."
     },
     "OMEGA_CHAT_ANSWER_CHECKS": {
       "group": "Chat and the terminal CLI",
@@ -769,7 +769,7 @@
     },
     "OMEGA_CHAT_ORGANISM_AUTO": {
       "group": "Chat and the terminal CLI",
-      "description": "`1`, `true`, `yes` or `on` lets complexity signals alone route a chat turn to the task-tree engine (`organism`). Unset, only an explicit request (\"use the task tree\", \"use the society\") or an operator `/workflow` route to the organism, society or elastic engine does."
+      "description": "`1`, `true`, `yes` or `on` lets complexity signals alone route a chat turn to the task-tree engine (`organism`). Unset, only an operator `/workflow` route to the organism, society or elastic engine does or, in a script, an explicit request (\"use the task tree\", \"use the society\"); at a terminal and in the chat gateway the model decides."
     },
     "OMEGA_CHAT_SKEPTIC_EFFORT": {
       "group": "Chat and the terminal CLI",
@@ -2081,7 +2081,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1134`, `packages/cli/src/cli-main.ts:1686`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1178`, `packages/cli/src/cli-main.ts:1686`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",

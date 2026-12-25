@@ -87,7 +87,7 @@ import {
   realpath,
   rmdir,
   rm,
-  stat,
+  stat, statfs,
   symlink,
   unlink,
   utimes,
@@ -507,7 +507,7 @@ interface AntiLeakProtectedPathSnapshot {
   readonly requested: string;
   readonly matched: string;
   readonly resolved: string;
-  readonly fingerprint: string;
+  readonly fingerprint: string; /** Not looked at before the command ({@link lookAtProtectedPath}): after it, only what changed since then counts. */ readonly since?: number; /** The kernel holds the path itself: `fingerprint` says which folder it is, and this what the links in it lead to ({@link heldByKernel}). */ readonly behind?: { readonly links: readonly string[]; readonly state: string };
   readonly metadataOnlyPaths: readonly string[];
   readonly exemptPaths?: readonly string[];
   /** A read-only path's contents before the command, kept to put them back when no kernel rule held. */
@@ -711,7 +711,7 @@ export class LocalSandbox implements Sandbox {
   private readonly shellConfinementByTempDirectory = new Map<string, SandboxShellConfinement>();
   /** The plan of the latest command when the plan is made again for every command. */
   private latestShellPlan: SandboxShellConfinement | undefined;
-  private currentTempDirectory: string | undefined;
+  private currentTempDirectory: string | undefined; /** The protected paths that are too much to look at before each command. */ private readonly tooMuchToLookAt = new Set<string>(); private readonly knownLinks: KnownLinks = { folders: new Map(), notWatched: new Set(), incomplete: new Map() };
   private readonly tempDirectory: SandboxTempDirectory;
   private readonly network: SandboxNetworkConfinement;
   private egressProxy: SandboxEgressProxy | undefined;
@@ -989,10 +989,10 @@ export class LocalSandbox implements Sandbox {
     const outputEncoding = effectiveSandboxOutputEncoding(command.outputEncoding, ownField(this.policy, "outputEncoding"));
     // Where no kernel rule holds the read-only paths, they are copied first and put back after the command, once
     // everything it started has ended (`commandToken`).
-    const protectedPathSnapshot = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")));
-    const commandToken = protectedPathSnapshot.some((entry) => entry.copy !== undefined) ? newSandboxCommandToken() : undefined;
+    const looked = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")), shell);
+    const commandToken = looked.some((entry) => entry.copy !== undefined) ? newSandboxCommandToken() : undefined;
     // Wrapped AFTER every policy check, so the denylist/allowlist/approval gates still grade the command the caller actually asked for.
-    const confined = withSandboxCommandReaper(this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env, cwd), commandToken);
+    const plan = this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env, cwd), confined = withSandboxCommandReaper(plan, commandToken), protectedPathSnapshot = await heldByKernel(looked, plan.unwritable, this.knownLinks); refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); // again, as that took time
     // `exposed-groups`: watched from before the spawn until the command has ended; a watch that cannot be set up refuses it.
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
@@ -1028,8 +1028,8 @@ export class LocalSandbox implements Sandbox {
       throw error;
     }
     watchdog?.close();
-    await this.assertAntiLeakProtectedPathsUnchanged(protectedPathSnapshot, commandLine, result, commandToken);
-    return confined.unixSocketsBlocked === true ? withUnixSocketsBlockedNote(result) : result;
+    const changed = await this.assertAntiLeakProtectedPathsUnchanged(protectedPathSnapshot, commandLine, result, commandToken);
+    const told = withLinkNotes(result, changed, this.knownLinks); return confined.unixSocketsBlocked === true ? withUnixSocketsBlockedNote(told) : told;
   }
 
   /**
@@ -1193,11 +1193,11 @@ export class LocalSandbox implements Sandbox {
     command: string,
     args: readonly string[],
     env: NodeJS.ProcessEnv, startsIn: string
-  ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean } {
+  ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean; /** The paths that the kernel lets this very command not write. */ readonly unwritable?: readonly string[] } {
     refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort);
     if (shell.active && shell.mechanism === "macos-seatbelt") {
-      if (networkRules.length === 0) return applySandboxShellConfinement(shell, command, args);
-      return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", `${shell.profile!}\n${networkRules.join("\n")}`, command, ...args] };
+      if (networkRules.length === 0) return { ...applySandboxShellConfinement(shell, command, args), unwritable: seatbeltUnwritable(shell) };
+      return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", `${shell.profile!}\n${networkRules.join("\n")}`, command, ...args], unwritable: seatbeltUnwritable(shell) };
     }
     if (networkRules.length > 0) {
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", seatbeltNetworkOnlyProfile(this.network, proxyPort), command, ...args] };
@@ -1251,7 +1251,7 @@ export class LocalSandbox implements Sandbox {
     command: string,
     args: readonly string[],
     env: NodeJS.ProcessEnv
-  ): { readonly command: string; readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv } {
+  ): { readonly command: string; readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv; readonly unwritable: readonly string[] } {
     const sandboxEgressBridgeCurrentNode = process.execPath;
     const inner = bridge !== undefined
       ? { command: sandboxEgressBridgeCurrentNode, args: ["-e", LINUX_EGRESS_BRIDGE_SOURCE, "--", String(bridge.port), bridge.setpriv, command, ...args] }
@@ -1260,7 +1260,7 @@ export class LocalSandbox implements Sandbox {
     const tools = mountPlan?.tools ?? { mount: "", setpriv: bridge!.setpriv, shell: "/bin/sh" };
     const wrapped = linuxMountCommand(namespace, plan, tools, inner.command, inner.args, bridge === undefined ? {} : { loopbackIp: bridge.ip });
     // The wrapper's whole environment is the fixed minimal one plus the carrier of the command's own (`linuxWrapperEnvironment`).
-    return { ...wrapped, env: linuxWrapperEnvironment(env) };
+    return { ...wrapped, env: linuxWrapperEnvironment(env), unwritable: [...plan.readOnly, ...plan.hidden] };
   }
 
   /**
@@ -1988,7 +1988,7 @@ export class LocalSandbox implements Sandbox {
     const listed = listedPaths(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? []);
     const unmentioned = withoutSearchText(command, verdict?.unmentioned);
     const read = unmentioned === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unmentioned[0]!, args: unmentioned.slice(1) }, false); const unread = withoutSearchText(command, verdict?.unread), notRead = unread === undefined ? undefined : commandPathTokenCandidates({ ...command, command: unread[0]!, args: unread.slice(1) }, false), asked = new Set((verdict?.unresolved ?? []).map((entry) => entry.path));
-    await checkReadingOnce(async (reads) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, reads); for (const [candidate, inWord] of commandPathTokenCandidates(command)) for (const spelling of new Set([candidate, openedSpelling(candidate)])) {
+    await checkReadingOnce(async (reads) => { const { protectedPathOf, mayRead } = commandPathRules(this.root, ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [], this.antiLeak, reads); for (const [candidate, inWord] of commandPathTokenCandidates(command)) for (const spelling of new Set([candidate, openedSpelling(candidate), nativeSpelling(candidate)])) {
       const resolved = await this.resolveCommandPathToken(spelling, cwd, reads);
       if (resolved === undefined) continue;
       const forbidden = await protectedPathOf(resolved);
@@ -2033,7 +2033,7 @@ export class LocalSandbox implements Sandbox {
    * read-only paths), each read-only path's contents are copied too, within
    * {@link SANDBOX_READ_ONLY_COPY_LIMIT_BYTES} for the command, so a change can be put back.
    */
-  private async snapshotAntiLeakProtectedPaths(copyReadOnly = false): Promise<AntiLeakProtectedPathSnapshot[]> {
+  private async snapshotAntiLeakProtectedPaths(copyReadOnly = false, shell?: SandboxShellConfinement): Promise<AntiLeakProtectedPathSnapshot[]> {
     if (!this.antiLeak) {
       return [];
     }
@@ -2051,14 +2051,14 @@ export class LocalSandbox implements Sandbox {
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "forbiddenPaths"), "forbidden-path"),
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "readOnlyPaths"), "read-only-write")
     ].filter((protectedPath) => !isAntiLeakPathExempt(protectedPath.resolved, exemptPaths));
-    const snapshots: AntiLeakProtectedPathSnapshot[] = [];
+    const snapshots: AntiLeakProtectedPathSnapshot[] = [], look = protectedLook(this.antiLeak, shell, this.tooMuchToLookAt);
     for (const protectedPath of protectedPaths) {
       const copy = copyReadOnly && protectedPath.rule === "read-only-write"
         ? await copyReadOnlyPath(protectedPath.resolved, budget)
         : undefined;
       snapshots.push({
         ...protectedPath,
-        fingerprint: await fingerprintAntiLeakProtectedPath(protectedPath.resolved, metadataOnlyPaths, exemptPaths),
+        ...(await lookAtProtectedPath(protectedPath.resolved, metadataOnlyPaths, exemptPaths, copy === undefined ? look : undefined)),
         metadataOnlyPaths,
         exemptPaths,
         ...(copy !== undefined ? { copy } : {})
@@ -2109,8 +2109,8 @@ export class LocalSandbox implements Sandbox {
     snapshots: readonly AntiLeakProtectedPathSnapshot[],
     commandLine: string,
     result: SandboxCommandResult | undefined, commandToken?: string
-  ): Promise<void> {
-    await assertCommandEndedAndSnapshotsUnchanged(this.root, snapshots, commandLine, result, this.antiLeak, commandToken);
+  ): Promise<readonly string[]> {
+    await assertCommandEndedAndSnapshotsUnchanged(this.root, snapshots, commandLine, result, this.antiLeak, commandToken); return changedBehindLinks(snapshots, this.knownLinks, result);
   }
 
   private raiseAntiLeakViolation(violation: SandboxAntiLeakViolation, notify = true): never {
@@ -7523,17 +7523,17 @@ function directoryHasExemptDescendant(dirResolved: string, exemptPaths: readonly
 async function fingerprintAntiLeakProtectedPath(
   resolved: string,
   metadataOnlyPaths: readonly string[] = [],
-  exemptPaths: readonly string[] = []
+  exemptPaths: readonly string[] = [], signal?: AbortSignal, followsLinks = true
 ): Promise<string> {
   try {
-    if (isAntiLeakPathExempt(resolved, exemptPaths)) {
+    signal?.throwIfAborted(); if (isAntiLeakPathExempt(resolved, exemptPaths)) {
       return "exempt";
     }
     const metadataOnly = metadataOnlyPaths.some((entry) =>
       resolved === entry || resolved.startsWith(`${entry}${path.sep}`)
     );
     if (metadataOnly) {
-      return await fingerprintAntiLeakMetadataTree(resolved, exemptPaths);
+      return await fingerprintAntiLeakMetadataTree(resolved, exemptPaths, signal);
     }
     const info = await stat(resolved);
     const hash = createHash("sha256");
@@ -7549,13 +7549,13 @@ async function fingerprintAntiLeakProtectedPath(
         if (isAntiLeakPathExempt(childResolved, exemptPaths)) {
           continue;
         }
-        hash.update(entry.name);
+        if (!followsLinks && entry.isSymbolicLink()) throw new Error("a link"); hash.update(entry.name);
         hash.update(":");
-        hash.update(await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths));
+        hash.update(await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths, signal, followsLinks));
         hash.update("|");
       }
     } else if (info.isFile()) {
-      hash.update(await readFile(resolved));
+      hash.update(await readFile(resolved, signal === undefined ? undefined : { signal }));
     } else {
       hash.update(String(info.size));
     }
@@ -7589,9 +7589,9 @@ interface AntiLeakMetadataFingerprintEntry {
  * type/mode/size/mtime/ctime (and a symlink's literal target), while a bounded batch keeps traversal
  * fast without creating an unbounded promise fan-out.
  */
-async function fingerprintAntiLeakMetadataTree(root: string, exemptPaths: readonly string[] = []): Promise<string> {
+async function fingerprintAntiLeakMetadataTree(root: string, exemptPaths: readonly string[] = [], signal?: AbortSignal, onLink?: OnLink): Promise<string> {
   const records: string[] = [];
-  await inspectAntiLeakMetadataTree({ absolute: root, relative: "." }, records, exemptPaths);
+  await inspectAntiLeakMetadataTree({ absolute: root, relative: "." }, records, exemptPaths, signal, onLink);
   // Code-unit order is locale-independent and substantially cheaper than Intl collation for the
   // tens of thousands of paths a mature workspace state tree can hold.
   records.sort(compareCodeUnits);
@@ -7607,7 +7607,7 @@ async function fingerprintAntiLeakMetadataTree(root: string, exemptPaths: readon
 async function inspectAntiLeakMetadataTree(
   root: AntiLeakMetadataFingerprintCandidate,
   records: string[],
-  exemptPaths: readonly string[] = []
+  exemptPaths: readonly string[] = [], signal?: AbortSignal, onLink?: OnLink
 ): Promise<void> {
   const pending: Array<AntiLeakMetadataFingerprintCandidate | undefined> = [root];
   let cursor = 0;
@@ -7623,7 +7623,7 @@ async function inspectAntiLeakMetadataTree(
         pending[index] = undefined;
         if (candidate === undefined || isAntiLeakPathExempt(candidate.absolute, exemptPaths)) continue;
         active += 1;
-        void inspectAntiLeakMetadataEntry(candidate, exemptPaths).then((entry) => {
+        void inspectAntiLeakMetadataEntry(candidate, exemptPaths, signal, onLink).then((entry) => {
           if (settled) return;
           records.push(entry.record);
           // Do not spread a directory's children into push(): a sufficiently wide directory can
@@ -7655,10 +7655,10 @@ function compareCodeUnits(left: string, right: string): number {
 
 async function inspectAntiLeakMetadataEntry(
   candidate: AntiLeakMetadataFingerprintCandidate,
-  exemptPaths: readonly string[] = []
+  exemptPaths: readonly string[] = [], signal?: AbortSignal, onLink?: OnLink
 ): Promise<AntiLeakMetadataFingerprintEntry> {
   try {
-    const info = await lstat(candidate.absolute);
+    signal?.throwIfAborted(); const info = await lstat(candidate.absolute);
     const kind = info.isDirectory()
       ? "dir"
       : info.isFile()
@@ -7677,7 +7677,7 @@ async function inspectAntiLeakMetadataEntry(
         }))
         .filter((child) => !isAntiLeakPathExempt(child.absolute, exemptPaths));
     } else if (kind === "symlink") {
-      linkTarget = await readlink(candidate.absolute);
+      linkTarget = await readlink(candidate.absolute); onLink?.(candidate.absolute, linkTarget);
     }
     const ignoreDirTimestamps = kind === "dir" && directoryHasExemptDescendant(candidate.absolute, exemptPaths);
     return {
@@ -8414,14 +8414,14 @@ function commandPathMatcher(root: string, protectedPaths: readonly string[], nam
   };
 }
 
-type CommandPathRules = Required<Pick<ShellLineGuardPolicy, "protectedPathOf">> & Pick<ShellLineGuardPolicy, "mayRead">;
+type CommandPathRules = Required<Pick<ShellLineGuardPolicy, "protectedPathOf">> & Pick<ShellLineReadingPolicy, "mayRead" | "mayStart">;
 
 /** {@link commandPathMatcher} for everything `antiLeak` protects, and which of those paths a command may read. */
 function commandPathRules(root: string, forbidden: readonly string[], antiLeak: SandboxAntiLeakPolicy | undefined, reads: PathReads): CommandPathRules {
   const protectedPathOf = commandPathMatcher(root, forbidden, protectedNamesOf(antiLeak), reads);
-  if (readOnlyNamesOf(antiLeak).length === 0) return { protectedPathOf };
+  if (readOnlyNamesOf(antiLeak).length === 0) return withReadableFolders({ protectedPathOf }, forbidden, antiLeak, reads);
   const unreadable = commandPathMatcher(root, forbidden, forbiddenNamesOf(antiLeak), reads);
-  return { protectedPathOf, mayRead: async (resolved) => (await unreadable(resolved)) === undefined };
+  return withReadableFolders({ protectedPathOf, mayRead: async (resolved) => (await unreadable(resolved)) === undefined }, forbidden, antiLeak, reads);
 }
 
 import { containerCliHome, insideRoot, pathsFollowed, refusePodmanHomeInside } from "./container-runtime-trust.js";
@@ -8574,6 +8574,8 @@ async function ignoredPathState(resolved: string): Promise<string> {
 }
 
 function fingerprintOfSnapshotPath(snapshot: AntiLeakProtectedPathSnapshot): Promise<string> {
+  if (snapshot.behind !== undefined) return whichFolders(snapshot.resolved);
+  if (snapshot.since !== undefined) return changedSince(snapshot.resolved, snapshot.since, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
   return snapshot.mountedReadOnly === true
     ? ignoredPathState(snapshot.resolved)
     : fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
@@ -8694,4 +8696,385 @@ function tooLargeWayOut({ riskFactors }: OmegaWorkerCommandApproval): string {
   return riskFactors.includes(TOO_LARGE_TO_GRADE)
     ? ". To write a long text, such as JSON or source code, to a file, use one here-document in place of quotes: `cat > FILE <<'EOF'`. Only a text of more than 20,000 characters needs parts: split it at line ends and add each further part with `cat >> FILE <<'EOF'`, as a command of its own."
     : "";
+}
+
+// The look at the protected paths before a command of the chat. At the end so that no line above it moves (the docs cite this file by line number).
+/**
+ * How long (ms) the chat looks at the protected paths before a command. A chat in the home folder has `~/.omega` and
+ * `~/.config/gcloud` among them, which can hold a million files. No option: a sandbox without it looks at everything, however long.
+ */
+const PROTECTED_LOOK_MS: unique symbol = Symbol.for("omega.sandbox.protected-look-ms");
+/** What each folder gets, also when a very large one before it has used up the time. A small one takes a millisecond or two, and many times that on a busy machine. */
+const LEAST_LOOK_MS = 100;
+interface ProtectedLook { left: number; readonly least: number; readonly unwritable: readonly string[]; readonly tooMuch: Set<string> }
+
+function protectedLook(antiLeak: SandboxAntiLeakPolicy, shell: SandboxShellConfinement | undefined, tooMuch: Set<string>): ProtectedLook | undefined {
+  const ms = Object.hasOwn(antiLeak, PROTECTED_LOOK_MS) ? (antiLeak as { readonly [PROTECTED_LOOK_MS]?: unknown })[PROTECTED_LOOK_MS] : undefined;
+  return typeof ms === "number" ? { left: ms, least: Math.min(ms / 2, LEAST_LOOK_MS), unwritable: seatbeltUnwritable(shell), tooMuch } : undefined;
+}
+
+/** The paths that an active seatbelt profile lets no command write. */
+function seatbeltUnwritable(shell: SandboxShellConfinement | undefined): readonly string[] {
+  const rules = shell?.active === true && shell.mechanism === "macos-seatbelt" ? shell.kernelRules : undefined;
+  return rules === undefined ? [] : [...rules.secretPaths, ...rules.statePaths, ...rules.toolchainConfigPaths, ...rules.readOnlyPaths];
+}
+
+function isUnwritable(resolved: string, unwritable: readonly string[]): boolean {
+  const real = realpathOrUndefined(resolved);
+  return real !== undefined && unwritable.some((entry) => isPathInsideRoot(entry, real));
+}
+
+/** What a chat knows of the links in the folders that the kernel holds. */
+interface KnownLinks {
+  /** By folder. One with the same `ctime` has the same names. */
+  readonly folders: Map<string, { readonly ctimeMs: number; readonly folders: readonly string[]; readonly links: readonly string[] }>;
+  /** Folders whose names, and links whose targets, could not be read in time. They are not tried again. */
+  readonly notWatched: Set<string>;
+  /** The folders for which not everything can be looked at, and whether a result has said so. */
+  readonly incomplete: Map<string, "new" | "said">;
+}
+
+/** How long the names below one folder may take. A million need half a second, and are read once in a chat. */
+const LINKS_LOOK_MS = 2_000;
+/** How long the target of one link may take before a command, and those of all links in one folder. */
+const TARGET_LOOK_MS = 300, TARGETS_LOOK_MS = 1_000;
+/** How long the look at the targets of all links in one folder may take after a command. Before it, they took a second at most. */
+const TARGETS_LOOK_AFTER_MS = 2_000;
+/** How long a look may take to come back once its time is up. One on a disk that answers needs some milliseconds. */
+const LATE_LOOK_MS = 100;
+/**
+ * How many looks of this process have not come back. Each keeps one of Node's four file threads until its disk answers, and with none
+ * left the whole program would stand still. So links are looked at one after the other, and no longer once this many are out. The
+ * first one ends nothing, so that one dead link does not take the others with it.
+ */
+const MOST_LOOKS_OUT = 2;
+let looksOut = 0;
+
+/**
+ * Where the kernel lets this command not write a path that was not looked at, the path itself needs no look after the command either.
+ * That rule does not cover what links in it lead to elsewhere, so the targets alone are compared.
+ */
+async function heldByKernel(snapshots: readonly AntiLeakProtectedPathSnapshot[], unwritable: readonly string[] = [], known: KnownLinks): Promise<AntiLeakProtectedPathSnapshot[]> {
+  const checked: AntiLeakProtectedPathSnapshot[] = [];
+  for (const snapshot of snapshots) {
+    const { since, ...held } = snapshot, root = snapshot.resolved;
+    if (since === undefined || !isUnwritable(root, unwritable)) {
+      checked.push(snapshot);
+      continue;
+    }
+    if (known.notWatched.has(root)) continue;
+    const links: string[] = [], states: string[] = [], which = await whichFolders(root), until = performance.now() + LINKS_LOOK_MS + TARGETS_LOOK_MS;
+    let left = TARGETS_LOOK_MS, isComplete = true;
+    const onGap = (): void => { isComplete = false; };
+    const found = await inTime(LINKS_LOOK_MS, async (signal) => isAntiLeakPathExempt(root, snapshot.metadataOnlyPaths) ? [] : linksBelow(root, known, signal, onGap));
+    if (found === undefined) {
+      known.notWatched.add(root);
+      known.incomplete.set(snapshot.matched, "new");
+      continue;
+    }
+    for (const link of found) {
+      if (known.notWatched.has(link)) continue;
+      const started = performance.now(), isInTime = looksOut < MOST_LOOKS_OUT && left > 0 && started < until;
+      const state = isInTime ? await inTime(TARGET_LOOK_MS, (signal) => linkTarget(root, link, signal, unwritable, onGap)) : undefined;
+      if (state === HELD_AS_WELL) continue;
+      left -= performance.now() - started;
+      if (state !== undefined) {
+        links.push(link);
+        states.push(state);
+        continue;
+      }
+      isComplete = false;
+      if (isInTime) known.notWatched.add(link);
+    }
+    if (!isComplete && !known.incomplete.has(snapshot.matched)) known.incomplete.set(snapshot.matched, "new");
+    checked.push({ ...held, behind: { links, state: states.join("\0") }, fingerprint: which });
+  }
+  return checked;
+}
+
+/** What `look` gives, and undefined where it fails or is not finished in time. */
+async function inTime<T>(ms: number, look: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
+  const signal = AbortSignal.timeout(ms), answer = look(signal).catch(() => undefined);
+  const late = new Promise<undefined>((resolve) => { signal.addEventListener("abort", () => resolve(undefined), { once: true }); });
+  const state = await Promise.race([answer, late]);
+  if (signal.aborted) await comesBack(answer);
+  return state;
+}
+
+/** Waits a moment for a look whose time is up. One that does not come back is among {@link looksOut} until it does. */
+async function comesBack(look: Promise<unknown>): Promise<void> {
+  let isBack = false;
+  const back = look.then(() => { isBack = true; }, () => { isBack = true; });
+  await Promise.race([back, new Promise((resolve) => { setTimeout(resolve, LATE_LOOK_MS); })]);
+  if (isBack) return;
+  looksOut += 1;
+  void back.then(() => { looksOut -= 1; });
+}
+
+/** The links below `root`. Only names are read, and again only in a folder that changed. A folder that can be entered but not listed is a gap. */
+async function linksBelow(root: string, known: KnownLinks, signal: AbortSignal, onGap: () => void): Promise<string[]> {
+  const links: string[] = [], pending = [root];
+  const list = async (folder: string): Promise<void> => {
+    const ctimeMs = (await lstat(folder).catch(() => undefined))?.ctimeMs ?? 0;
+    let listed = known.folders.get(folder);
+    if (listed?.ctimeMs !== ctimeMs) {
+      const isSettled = Date.now() - ctimeMs > FILE_CLOCK_LAG_MS && ctimeMs % 1_000 !== 0; // else the next change can have the same date
+      const entries = await readdir(folder, { withFileTypes: true }).catch(async () => {
+        if (await access(folder, fsConstants.X_OK).then(() => true, () => false)) onGap();
+        return [];
+      }), at = (entry: { readonly name: string }) => path.join(folder, entry.name);
+      listed = { ctimeMs, folders: entries.filter((entry) => entry.isDirectory()).map(at), links: entries.filter((entry) => entry.isSymbolicLink()).map(at) };
+      if (isSettled) known.folders.set(folder, listed);
+    }
+    for (const below of listed.folders) pending.push(below);
+    for (const link of listed.links) links.push(link);
+  };
+  while (pending.length > 0) {
+    signal.throwIfAborted();
+    await Promise.all(pending.splice(-ANTI_LEAK_METADATA_FINGERPRINT_CONCURRENCY).map(list));
+  }
+  return links;
+}
+
+/** The state of a link that leads to a place which a rule of the kernel holds too. */
+const HELD_AS_WELL = "";
+
+/** Called for each link in a folder, with what stands in it. */
+type OnLink = (link: string, text: string) => void;
+/** How many links that lead on out of one linked folder are followed, only to see whether they lead to a place where no command can write. */
+const MOST_OUTWARD_LINKS = 100;
+
+/**
+ * Which file or folder `link` leads to, and in which state it is. `onGap` is called where a command could change more behind it than
+ * this state shows.
+ */
+async function linkTarget(root: string, link: string, signal: AbortSignal, unwritable: readonly string[] = [], onGap?: () => void): Promise<string> {
+  signal.throwIfAborted();
+  const isHeld = (place: string): boolean => unwritable.some((entry) => isPathInsideRoot(entry, place));
+  const target = await realpath(link).catch(() => undefined);
+  if (target !== undefined && isHeld(target)) return HELD_AS_WELL;
+  const which = await whichFolders(link);
+  if (target === undefined) return which;
+  if (isPathInsideRoot(target, root)) { // a folder around `root`: all of it would be protected
+    onGap?.();
+    return which;
+  }
+  if ((await lstat(target)).isDirectory() && await isTheSystems(target)) return which;
+  const outwards: string[] = [];
+  const tree = await fingerprintAntiLeakMetadataTree(target, [], signal, (at, text) => {
+    const next = path.resolve(path.dirname(at), text);
+    if (!isPathInsideRoot(target, next)) outwards.push(next);
+  }).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    onGap?.();
+    return String((error as NodeJS.ErrnoException).code);
+  });
+  if (onGap === undefined) return `${which} ${tree}`;
+  const isHarmless = async (next: string): Promise<boolean> => {
+    signal.throwIfAborted();
+    const place = await realpath(next).catch(() => undefined);
+    return place !== undefined && (isHeld(place) || isPathInsideRoot(target, place) || await isTheSystems(place));
+  };
+  let checked = 0;
+  while (checked < Math.min(outwards.length, MOST_OUTWARD_LINKS) && await isHarmless(outwards[checked]!)) checked += 1;
+  if (checked < outwards.length) onGap();
+  return `${which} ${tree}`;
+}
+
+/** Whether `place` belongs to the system and this user cannot write it, such as `/usr/share`. */
+async function isTheSystems(place: string): Promise<boolean> {
+  return (await lstat(place)).uid === 0 && await access(place, fsConstants.W_OK).then(() => false, () => true);
+}
+
+async function linkTargets(root: string, links: readonly string[], signal: AbortSignal): Promise<string> {
+  const states: string[] = [];
+  for (const link of links) states.push(await linkTarget(root, link, signal));
+  return states.join("\0");
+}
+
+/**
+ * What to say after a command of the folders whose links lead to something that is not as it was before. Another program can have
+ * changed it meanwhile, such as one that keeps files the same on two computers, so the command is not refused and nobody is blamed.
+ */
+async function changedBehindLinks(snapshots: readonly AntiLeakProtectedPathSnapshot[], known: KnownLinks, result: SandboxCommandResult | undefined): Promise<readonly string[]> {
+  const changed: string[] = [];
+  for (const { behind, resolved, matched } of snapshots) {
+    if (behind === undefined || behind.links.length === 0) continue;
+    const now = looksOut < MOST_LOOKS_OUT ? await inTime(TARGETS_LOOK_AFTER_MS, (signal) => linkTargets(resolved, behind.links, signal)) : undefined;
+    if (now === undefined && !known.incomplete.has(matched)) known.incomplete.set(matched, "new");
+    if (now !== undefined && now !== behind.state) changed.push(matched);
+  }
+  const lines = changed.map((folder) => `Omega: something that a link in ${folder} leads to changed while the command ran. The command changed it, or another program did.`);
+  if (result === undefined && changed[0] !== undefined) throw new SandboxProtectedPathMutationError(lines.join(" "), changed[0], result, false);
+  return lines;
+}
+
+/** Adds what changed behind links, and says once in a chat for which protected folder not everything behind its links is looked at. */
+function withLinkNotes<T extends { readonly stderr: string }>(result: T, changed: readonly string[], known: KnownLinks): T {
+  const folders = [...known.incomplete.keys()].filter((folder) => known.incomplete.get(folder) === "new");
+  for (const folder of folders) known.incomplete.set(folder, "said");
+  const lines = [...changed, ...folders.map((folder) => `Omega: ${folder} is protected, but not everything that links in it lead to can be checked. If a command changes such a file elsewhere, Omega may not notice it in this chat.`)];
+  return lines.length === 0 ? result : { ...result, stderr: `${result.stderr}${result.stderr === "" || result.stderr.endsWith("\n") ? "" : "\n"}${lines.join("\n")}\n` };
+}
+
+/**
+ * The state of a protected path before a command. With `look`, a path that is not read to its end in the time left is not looked at
+ * before this command or a later one: the kernel refuses every write to it, or {@link changedSince} finds one after the command.
+ */
+async function lookAtProtectedPath(resolved: string, metadataOnlyPaths: readonly string[], exemptPaths: readonly string[], look: ProtectedLook | undefined): Promise<Pick<AntiLeakProtectedPathSnapshot, "fingerprint" | "since">> {
+  const held = look !== undefined && isUnwritable(resolved, look.unwritable);
+  // What a link in a held folder leads to is looked at in {@link heldByKernel}, one after the other: that disk may not answer.
+  const inFull = (signal?: AbortSignal): Promise<string> => fingerprintAntiLeakProtectedPath(resolved, metadataOnlyPaths, exemptPaths, signal, !held);
+  // Only a folder can be too much. Git makes and removes lock files in its own beside a command, which change the dates and nothing else.
+  if (look === undefined || (!held && path.basename(resolved) === ".git") || (await stat(resolved).catch(() => undefined))?.isDirectory() !== true) return { fingerprint: await inFull() };
+  const isShort = look.left < look.least, time = isShort ? look.least : look.left;
+  if (time > 0 && !look.tooMuch.has(resolved) && (!held || looksOut < MOST_LOOKS_OUT)) {
+    const started = performance.now(), signal = AbortSignal.timeout(Math.ceil(time)), answer = inFull(signal);
+    const late = new Promise<undefined>((resolve) => { signal.addEventListener("abort", () => resolve(undefined), { once: true }); });
+    // What nobody may read, or a link that leads in a circle, ends this look: then only dates are looked at too.
+    const fingerprint = await Promise.race([answer, late]).catch(() => undefined);
+    look.left -= performance.now() - started;
+    if (fingerprint !== undefined) return { fingerprint };
+    await comesBack(answer);
+    // After a short look it can still be a small one: the next command looks at it again.
+    if (!isShort) look.tooMuch.add(resolved);
+  }
+  const since = Date.now() - FILE_CLOCK_LAG_MS;
+  if (held) return { since, fingerprint: "" };
+  // On any other disk a change can leave the dates as they are, or another machine's clock sets them. An old ext4 or ext3 has the
+  // number of a new one and dates in whole seconds, too coarse to tell a change by this command from one just before it.
+  if (!DATED_FILE_SYSTEMS.has((await statfs(resolved)).type) || (await lstat(resolved)).ctimeMs % 1_000 === 0) return { fingerprint: await inFull() };
+  return { since, fingerprint: await changedSince(resolved, Infinity, metadataOnlyPaths, exemptPaths) };
+}
+
+/** ext4, XFS and Btrfs, by the number `statfs` gives on Linux. */
+const DATED_FILE_SYSTEMS: ReadonlySet<number> = new Set([0xef53, 0x58465342, 0x9123683e]);
+/** The clock of a file system can be some milliseconds behind. */
+const FILE_CLOCK_LAG_MS = 20;
+
+/**
+ * What changed at or below `root` since `since`; the same before and after a command that changed nothing. Every change of a file, a
+ * name or a folder sets its `ctime`, which no program can set back. Links are followed where {@link fingerprintAntiLeakProtectedPath}
+ * follows them. The dates of a folder that holds an exempt path say nothing, so its names and its number count. A folder that is
+ * renamed dates itself alone, so the numbers of `root` and of all folders above it count too. For `since` Infinity nothing else is
+ * looked at.
+ */
+async function changedSince(root: string, since: number, metadataOnlyPaths: readonly string[], exemptPaths: readonly string[] = []): Promise<string> {
+  const found = [await whichFolders(root)], pending = [root], done = new Set<string>();
+  const inspect = async (at: string): Promise<void> => {
+    if (isAntiLeakPathExempt(at, exemptPaths)) return;
+    const info = await lstat(at).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return undefined;
+    });
+    if (info === undefined && path.basename(at).includes("\ufffd")) {
+      const folder = path.dirname(at);
+      if (done.has(folder)) return;
+      done.add(folder);
+      if (await changedInBytes(Buffer.from(folder), since, true)) found.push(at);
+      return;
+    }
+    const named = info?.isDirectory() === true && directoryHasExemptDescendant(at, exemptPaths);
+    if (info === undefined || (!named && isDatedSince(info.ctimeMs, since))) found.push(at);
+    if (info?.isSymbolicLink() === true && since !== Infinity && !isAntiLeakPathExempt(at, metadataOnlyPaths)) {
+      if (done.has(`${info.dev}:${info.ino}`)) return;
+      done.add(`${info.dev}:${info.ino}`);
+      const target = await realpath(at).catch(() => undefined), text = await readlink(at).catch(() => undefined);
+      const next = path.resolve(await realpath(path.dirname(at)).catch(() => path.dirname(at)), text ?? "");
+      if (`${target}${next}`.includes("\ufffd")) {
+        const there = await stat(at).catch(() => undefined), real = await realpath(at, { encoding: "buffer" }).catch(() => undefined);
+        if (there !== undefined && real !== undefined && (isDatedSince(there.ctimeMs, since) || (there.isDirectory() && await changedInBytes(real, since, false)))) found.push(at);
+        return;
+      }
+      if (text === undefined || await targetChanged(next, since)) found.push(at);
+      if (target !== undefined) pending.push(target);
+      // A link can lead to another link, which can be set elsewhere.
+      if ((await lstat(next).catch(() => undefined))?.isSymbolicLink() === true) pending.push(next);
+    }
+    if (info?.isDirectory() !== true || (since === Infinity && !named) || done.has(`${info.dev}:${info.ino}`)) return;
+    done.add(`${info.dev}:${info.ino}`);
+    const names = (await readdir(at).catch(async (error: unknown): Promise<string[]> => {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      // A closed folder cannot be changed inside without a change of its mode, which is a change of the folder. One that can be
+      // entered and not listed can.
+      const canEnter = code === "EACCES" && await access(at, fsConstants.X_OK).then(() => true, () => false);
+      if (canEnter || !["ENOENT", "EACCES", "EPERM"].includes(code)) throw error;
+      return [];
+    })).filter((name) => !isAntiLeakPathExempt(path.join(at, name), exemptPaths));
+    if (named) found.push([at, info.mode, `${info.dev}:${info.ino}`, ...names.sort()].join("/"));
+    for (const name of names) if (since !== Infinity || directoryHasExemptDescendant(path.join(at, name), exemptPaths)) pending.push(path.join(at, name));
+  };
+  while (pending.length > 0) await Promise.all(pending.splice(-ANTI_LEAK_METADATA_FINGERPRINT_CONCURRENCY).map(inspect));
+  return found.sort().join("\0");
+}
+
+/** Whether a change with this date was made since `since`. A date after now is from a time when the clock was ahead: nothing made it just now. */
+function isDatedSince(ctimeMs: number, since: number): boolean {
+  return ctimeMs >= since && ctimeMs <= Date.now() + FILE_CLOCK_LAG_MS;
+}
+
+/**
+ * Linux takes any bytes as a name. One that is no UTF-8 reads as text with a replacement character in it, by which nothing is found.
+ * Whether something with such a name in `folder`, or anything below it, changed since `since`. Links are not followed.
+ */
+async function changedInBytes(folder: Buffer, since: number, onlySuchNames: boolean): Promise<boolean> {
+  for (const name of await readdir(folder, { encoding: "buffer" }).catch(() => [])) {
+    if (onlySuchNames && Buffer.from(name.toString()).equals(name)) continue;
+    const at = Buffer.concat([folder, Buffer.from(path.sep), name]), info = await lstat(at).catch(() => undefined);
+    if (info !== undefined && (isDatedSince(info.ctimeMs, since) || (info.isDirectory() && await changedInBytes(at, since, false)))) return true;
+  }
+  return false;
+}
+
+/** The numbers of `at` and of every folder above it, by its name and by its real path. */
+async function whichFolders(at: string): Promise<string> {
+  const real = await realpath(at).catch(() => ""), numbers = [real];
+  for (const start of real === at ? [at] : [at, real]) {
+    for (let folder = start; folder !== path.dirname(folder); folder = path.dirname(folder)) {
+      const info = await lstat(folder).catch(() => undefined);
+      numbers.push(`${info?.dev}:${info?.ino}`);
+    }
+  }
+  return numbers.join(" ");
+}
+
+/**
+ * Whether the target of a link was written, went or came since `since`, or a folder above it did. A file made in a folder sets its
+ * `mtime` and its `ctime`, a folder that is moved keeps its `mtime`.
+ */
+async function targetChanged(target: string, since: number): Promise<boolean> {
+  let isThere = false;
+  for (let at = target; at !== path.dirname(at); at = path.dirname(at)) {
+    const info = await lstat(at).catch(() => undefined);
+    if (info !== undefined && isDatedSince(info.ctimeMs, since) && (!isThere || info.isSymbolicLink() || info.mtimeMs < since)) return true;
+    isThere ||= info !== undefined;
+  }
+  return false;
+}
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { nativeSpelling } from "./windows-paths.js";
+// Folders inside a protected one that a command may read. At the end so that no line above it moves (the docs cite this file by line number).
+/**
+ * Folders inside a protected one that hold no secret, such as Omega's own folder of skills. A command may read what is there and
+ * start it, and not change it. No option: a policy that needs one leaves the folder out of its protected paths.
+ */
+const READABLE_FOLDERS: unique symbol = Symbol.for("omega.sandbox.readable-folders");
+
+/** `rules` with the {@link READABLE_FOLDERS} of the policy. A name that is protected in the workspace (`.env`) is so in them too. */
+function withReadableFolders(rules: CommandPathRules, forbidden: readonly string[], antiLeak: SandboxAntiLeakPolicy | undefined, reads: PathReads): CommandPathRules {
+  const given = antiLeak !== undefined && Object.hasOwn(antiLeak, READABLE_FOLDERS) ? (antiLeak as { readonly [READABLE_FOLDERS]?: unknown })[READABLE_FOLDERS] : undefined;
+  const folders = Array.isArray(given) ? given.filter((folder): folder is string => typeof folder === "string" && path.isAbsolute(folder)) : [];
+  if (folders.length === 0) return rules;
+  const isProtectedName = createForbiddenNameTest([...forbiddenNamesOf(antiLeak), ...forbidden.filter((entry) => entry !== "" && !/[\\/*]/u.test(entry) && !/^\.\.?$/u.test(entry))]);
+  const mayStart = async (resolved: string): Promise<boolean> => {
+    const places = (await Promise.all(folders.map(async (folder) => [folder, await reads.realPath(folder)]))).flat();
+    const isIn = (place: string): boolean => places.some((folder) => {
+      const names = folder === undefined ? undefined : path.relative(folder, place).split(path.sep);
+      return names !== undefined && names[0] !== ".." && !path.isAbsolute(names.join(path.sep)) && !names.some(isProtectedName);
+    });
+    if (!isIn(resolved)) return false;
+    const real = await reads.realPath(resolved); // a skill is often a link to a folder elsewhere, which counts as it does by itself
+    return real === undefined || isIn(real) || (await rules.protectedPathOf(real)) === undefined;
+  };
+  return { ...rules, mayRead: async (resolved) => (await rules.mayRead?.(resolved)) === true || (await mayStart(resolved)), mayStart };
 }

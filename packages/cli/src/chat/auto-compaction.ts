@@ -164,6 +164,11 @@ export function formatAutoCompactForecastIntro(pct: number): string {
   return `▲ context ${pct}% full — forecast: the /compact --dry-run plan below shows what a fold would keep (nothing folded yet).`;
 }
 
+/** The same crossing for a person in the line chat, whose screen has no row that says how full the chat is. */
+export function formatAutoCompactForecastLine(pct: number): string {
+  return `This chat is ${pct}% full. /compact makes room.`;
+}
+
 /**
  * 90% crossing with automatic folds off — the consent prompt. It names the only answers that act,
  * and says out loud that an ordinary reply is NOT one: the prompt lands right after an assistant

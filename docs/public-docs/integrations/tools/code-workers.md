@@ -26,7 +26,7 @@ Supervise an outside coding CLI: describe it in a manifest, run a sandboxed task
 
 <details><summary>Source</summary>
 
-The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`).
+The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1600-1609`).
 
 </details>
 
@@ -303,7 +303,7 @@ Add `--out profile.json` to save it, then pass the file to `omega code-worker ch
 
 <details><summary>Source</summary>
 
-The `terminal-profile` subcommand and the files it writes (`packages/code-worker-adapter/src/cli.ts:95-118`, `packages/code-worker-adapter/src/cli.ts:214-237`); `omega code-worker chat` reads `--profile` (`packages/cli/src/code-worker-chat-setup.ts:40-52`), applies its command-approval policy (`packages/cli/src/code-worker-chat-runtime.ts:1595-1604`) and records its summary with the run (`packages/cli/src/code-worker-chat-run-receipt.ts:153-159`).
+The `terminal-profile` subcommand and the files it writes (`packages/code-worker-adapter/src/cli.ts:95-118`, `packages/code-worker-adapter/src/cli.ts:214-237`); `omega code-worker chat` reads `--profile` (`packages/cli/src/code-worker-chat-setup.ts:40-52`), applies its command-approval policy (`packages/cli/src/code-worker-chat-runtime.ts:1600-1609`) and records its summary with the run (`packages/cli/src/code-worker-chat-run-receipt.ts:153-159`).
 
 </details>
 
@@ -329,7 +329,7 @@ The `terminal-profile` subcommand and the files it writes (`packages/code-worker
 
 <details><summary>Source</summary>
 
-The stop: `codeWorkerReducedApproveTool`, `packages/cli/src/code-worker-chat-runtime.ts:1769-1788`, and `ReducedDirectoryRunStopped`, `packages/cli/src/chat/reduced-run-stop.ts:39-60`. The release path is chosen once, from the process environment, at `packages/cli/src/code-worker-chat-runtime.ts:239-251`; the four values, `resolveTerminalBenchReleasePolicy`, `packages/cli/src/terminal-bench-release-policy.ts:28-66`; a sandbox handed in is refused at `packages/cli/src/code-worker-chat-runtime.ts:993`; the Docker sandbox is verified in `resolveAlphaReleaseDockerPolicies`, `packages/agent-harness/src/agent/alpha-parity-receipt.ts:813-856`. The official Harbor path refuses an injected sandbox at `packages/cli/src/code-worker-chat-runtime.ts:796-805` and a capability this process did not issue at `packages/bench/src/official-harbor-runtime-capability.ts:177-183`. Every case above is in `packages/cli/src/code-worker-terminal-bench-reduced.test.ts`. The refusals a run went on past: `codeWorkerApprovalRefusals`, `packages/cli/src/code-worker-chat-run-receipt.ts:371-379`, tested in `packages/cli/src/code-worker-reduced-refusals.test.ts`.
+The stop: `codeWorkerReducedApproveTool`, `packages/cli/src/code-worker-chat-runtime.ts:1774-1793`, and `ReducedDirectoryRunStopped`, `packages/cli/src/chat/reduced-run-stop.ts:39-60`. The release path is chosen once, from the process environment, at `packages/cli/src/code-worker-chat-runtime.ts:240-252`; the four values, `resolveTerminalBenchReleasePolicy`, `packages/cli/src/terminal-bench-release-policy.ts:28-66`; a sandbox handed in is refused at `packages/cli/src/code-worker-chat-runtime.ts:994`; the Docker sandbox is verified in `resolveAlphaReleaseDockerPolicies`, `packages/agent-harness/src/agent/alpha-parity-receipt.ts:813-856`. The official Harbor path refuses an injected sandbox at `packages/cli/src/code-worker-chat-runtime.ts:797-806` and a capability this process did not issue at `packages/bench/src/official-harbor-runtime-capability.ts:177-183`. Every case above is in `packages/cli/src/code-worker-terminal-bench-reduced.test.ts`. The refusals a run went on past: `codeWorkerApprovalRefusals`, `packages/cli/src/code-worker-chat-run-receipt.ts:371-379`, tested in `packages/cli/src/code-worker-reduced-refusals.test.ts`.
 
 </details>
 
@@ -434,7 +434,7 @@ Every builder takes one input object. [Code worker options](code-workers-options
 
 <details><summary>Source</summary>
 
-The two runs build their sandbox from those flags (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`); `new LocalSandbox(root)` leaves the environment out by default (`packages/core/src/sandbox.ts:1126-1129`); `omega code-worker chat` sets `inheritEnv` from `--inherit-env` and `confineShell` from `--confine-shell` (`packages/cli/src/code-worker-chat-runtime.ts:1598-1599`, `packages/cli/src/shell-confinement-flag.ts:20-29`), and delivers a refuted answer with its receipt (`packages/cli/src/code-worker-chat-runtime.ts:501`). The root confines the working directory and the file tools, not the command (`packages/core/src/sandbox.ts:690-693`).
+The two runs build their sandbox from those flags (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`); `new LocalSandbox(root)` leaves the environment out by default (`packages/core/src/sandbox.ts:1126-1129`); `omega code-worker chat` sets `inheritEnv` from `--inherit-env` and `confineShell` from `--confine-shell` (`packages/cli/src/code-worker-chat-runtime.ts:1603-1604`, `packages/cli/src/shell-confinement-flag.ts:20-29`), and delivers a refuted answer with its receipt (`packages/cli/src/code-worker-chat-runtime.ts:502`). The root confines the working directory and the file tools, not the command (`packages/core/src/sandbox.ts:690-693`).
 
 </details>
 

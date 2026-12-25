@@ -345,7 +345,7 @@ export function serveStartLines(handle: AgentServerHandle, token: ServeToken, te
       : "  Studio  off (started with --no-studio or OMEGA_SERVE_NO_STUDIO=1; start without them to serve the page)"]),
     ...(handle.allowedOrigins.length === 0 ? [] : [`  Origins ${handle.allowedOrigins.join(", ")}`]),
     ...a2aCardLines(handle, entries.filter((entry) => entry.loadError === undefined).map((entry) => entry.id)),
-    ...failing.map((entry) => `  ! ${entry.id}: ${entry.loadError!.message}`),
+    ...failing.map(({ id, loadError }) => `  ! ${id}: ${loadError!.message}${loadError!.hint === null ? "" : ` ${loadError!.hint}`}`),
     ...serveNextLines(handle, token)
   ];
 }

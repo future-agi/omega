@@ -7,6 +7,7 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "./chat/terminal-text-sanitizer.js";
+import { fleetAnswerText } from "./fleet-answer-text.js";
 import { pathSegment } from "./path-segment.js";
 
 type JsonRecord = Record<string, unknown>;
@@ -433,6 +434,10 @@ async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: 
   let dataLines: string[] = [];
   let hasData = false;
   let wrotePlainText = false;
+  const answer = fleetAnswerText((text) => {
+    writeOut(ioOf(ctx), sanitizeExternalTerminalText(text));
+    wrotePlainText = true;
+  });
 
   const emitFrame = (): boolean => {
     if (!hasData) {
@@ -445,7 +450,8 @@ async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: 
     const parsed = parseJsonSafe(rawData);
     const obj = isRecord(parsed) ? parsed : undefined;
     const type = firstString(obj ?? {}, ["type", "event"]) ?? ev;
-    const text = firstString(obj ?? {}, ["delta", "text", "content", "token", "message"]);
+    const finished = type === "message_complete";
+    const text = finished ? undefined : firstString(obj ?? {}, ["delta", "text", "content", "token", "message"]);
     const status = firstString(obj ?? {}, ["status"]);
     const terminal =
       TERMINAL_STREAM_EVENTS.has(ev.toLowerCase()) ||
@@ -454,10 +460,14 @@ async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: 
     if (ctx.json) {
       const record = { ...(eventId !== undefined ? { id: eventId } : {}), event: ev, type, runId, data: parsed ?? rawData };
       writeOut(ioOf(ctx), `${stringifyTerminalSafeJson(record)}\n`);
+    } else if (finished) {
+      const whole = finishedAnswer(obj ?? {});
+      if (whole !== undefined) answer.finished(whole);
     } else if (text !== undefined) {
-      writeOut(ioOf(ctx), sanitizeExternalTerminalText(text));
-      wrotePlainText = true;
+      if (type === "error") answer.other(text);
+      else answer.piece(text, firstString(obj ?? {}, ["messageId"]));
     } else if (terminal) {
+      answer.end();
       if (wrotePlainText) writeOut(ioOf(ctx), "\n");
       writeOut(ioOf(ctx), `${sanitizeLine(`[${type}] run=${runId} status=${status ?? "done"}`)}\n`);
       wrotePlainText = false;
@@ -505,6 +515,7 @@ async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: 
       if (ended) break;
     }
     if (!ended) emitFrame();
+    answer.end();
     if (!ctx.json && wrotePlainText) writeOut(ioOf(ctx), "\n");
   } finally {
     try {
@@ -514,6 +525,14 @@ async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: 
     }
   }
   return 0;
+}
+
+/** The text of a finished message of the agent; none for a message of the person or a notice of the server. */
+function finishedAnswer(event: JsonRecord): string | undefined {
+  const message = isRecord(event.message) ? event.message : event;
+  const role = firstString(message, ["role"]);
+  if (role !== undefined && role !== "agent" && role !== "assistant") return undefined;
+  return firstString(message, ["text", "content", "message"]);
 }
 
 async function runRuns(args: readonly string[], io: FleetCommandIo): Promise<number> {

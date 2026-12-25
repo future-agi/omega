@@ -440,7 +440,7 @@ export async function startStubControlPlane(options: StubOptions = {}): Promise<
     const item = listed().find((candidate) => candidate.liveRevision !== null && servedLabel(candidate.name, candidate.id) === label);
     if (item === undefined) return json(404, { error: { code: "not_found", message: "No deployment answers here." } });
     if (item.accessToken === null || request.authorization !== `Bearer ${item.accessToken}`) {
-      return json(401, { error: { code: "unauthorized", message: "This request carries no valid bearer token for this agent server." } });
+      return json(401, { error: { code: "unauthorized", message: "This request carries no valid bearer token for this agent server.", details: { expects: "serve_token" } } });
     }
     if (request.method === "GET" && rest.join("/") === "studio/v1/crons") return json(200, { crons: [], limit: CRON_LIMIT });
     return json(404, { error: { code: "not_found", message: "route not found" } });

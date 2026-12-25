@@ -12,7 +12,7 @@ import {
   resolveOmegaReplyLocale,
 } from "./locale.js";
 import { pickChatConfig } from "./config.js";
-import { localizedSlashCoreTier } from "./tui/slash-discovery.js";
+import { slashMenuText } from "./tui/slash-menu-words.js";
 
 describe("chat locale preference", () => {
   it("normalizes OS locale tags without confusing them with SDK language flags", () => {
@@ -99,14 +99,16 @@ describe("Omega locale resolution", () => {
 });
 
 describe("localized first-run slash copy", () => {
-  it("localizes curated summaries without changing command tokens", () => {
-    const shown = localizedSlashCoreTier("es").filter(
-      ({ token }) => token === "/help" || token === "/new",
-    );
-    expect(shown.map((entry) => entry.token)).toEqual(["/help", "/new"]);
-    expect(shown.map((entry) => entry.summary)).toEqual([
+  it("says the everyday commands in the person's language, and every other command in the menu's own words", () => {
+    const row = (name: string, menuText: string) => ({ name, summary: "long summary", menuText });
+    expect(slashMenuText(row("/help", "see what you can do here"), "es")).toBe(
       "ver qué puedes hacer aquí",
-      "empezar un chat nuevo",
-    ]);
+    );
+    expect(slashMenuText(row("/resume", "go back to an earlier chat"), "en")).toBe(
+      "go back to an earlier chat",
+    );
+    expect(slashMenuText(row("/tasks", "background tasks and their results"), "es")).toBe(
+      "background tasks and their results",
+    );
   });
 });

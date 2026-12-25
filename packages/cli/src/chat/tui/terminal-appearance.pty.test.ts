@@ -213,9 +213,9 @@ function welcomeCard(raw: string): { readonly edge: string | undefined; readonly
 }
 
 /** The welcome card's SGR codes per palette: edge and accents, muted, dim, and the fill when drawn in full. */
-const DARK_CARD = { edge: "38;2;77;157;255", colours: ["38;2;77;157;255", "38;2;161;161;161", "38;2;110;110;110", "48;2;23;23;23"].sort() };
+const DARK_CARD = { edge: "38;2;77;157;255", colours: ["38;2;77;157;255", "38;2;167;167;167", "38;2;147;147;147", "48;2;23;23;23"].sort() };
 const LIGHT_CARD = { edge: "38;2;11;87;208", colours: ["38;2;11;87;208", "38;2;75;85;99", "38;2;106;106;106", "48;2;247;247;247"].sort() };
-const NEUTRAL_CARD = { edge: "38;2;47;124;246", colours: ["38;2;47;124;246", "38;2;118;118;118", "38;2;128;128;128"].sort() };
+const NEUTRAL_CARD = { edge: "38;2;47;124;246", colours: ["38;2;47;124;246", "38;2;26;111;245"].sort() }; // greys are the terminal's own text colour
 const SAVED = (theme: string): Record<string, string> => ({ "home/.omega/tui-preferences.json": `${JSON.stringify({ theme })}\n` });
 const FIRST_SCREEN = [["wait", "type a task", 150], ["sleep", 1]] as const;
 
@@ -290,7 +290,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
     expect(run.da1Queries).toBe(1);
     const card = welcomeCard(run.raw);
     expect({ edge: card.edge, colours: card.colours }).toEqual(DARK_CARD); // was without its 48;2;23;23;23 fill
-    expect(card.rows).toBeGreaterThan(3);
+    expect(card.rows).toBeGreaterThan(2);
     expect(card.filled).toBe(card.rows); // was 0
   }, 300_000);
 

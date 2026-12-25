@@ -80,7 +80,7 @@ export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = 
   const segments = fitLiveActivity(view, columns);
   const glyph = view.tone === "stalled"
     ? "!"
-    : view.tone === "retry" && /^(?:retrying|reconnecting)/u.test(view.phase)
+    : view.tone === "retry" && /^(?:retrying|reconnecting|trying again)/u.test(view.phase)
       ? "↻"
       : motion === "off"
         ? STILL_ACTIVITY_GLYPH
@@ -91,7 +91,7 @@ export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = 
         <Text color={glyphColor(view.tone, theme)} bold={view.tone === "stalled"}>{glyph}</Text>
         <Text>{" "}</Text>
         {segments.map((segment, index) => (
-          <Text key={index} color={segmentColor(segment, view.tone, theme)} {...(segment.role === "meta" || segment.role === "hint" ? { dimColor: true } : {})}>
+          <Text key={index} color={segmentColor(segment, view.tone, theme)}>
             {segment.text}
           </Text>
         ))}

@@ -14,7 +14,7 @@
       "packages/agent-server/src/serve/front-server.ts:433": [{ "text": "if (principal === undefined || findOperation(verb.toLowerCase(), path) === undefined) return { refused: 403 };", "sha": "f3aafb2e4e7b" }],
       "packages/agent-server/src/serve/front-server.ts:439-443": [{ "text": "authorize: async (verb, path) => {", "sha": "b2905c63d62c" }],
       "packages/agent-server/src/serve/front-server.ts:440": [{ "text": "if (principal === undefined || findOperation(verb.toLowerCase(), path) === undefined) return 403;", "sha": "bad2e0395460" }],
-      "packages/agent-server/src/serve/front-server.ts:499-524": [{ "text": "const decision = options.origins.decide(req);", "sha": "ebed3a4f2d6c" }],
+      "packages/agent-server/src/serve/front-server.ts:499-524": [{ "text": "const decision = options.origins.decide(req);", "sha": "97724a665403" }],
       "packages/agent-server/src/serve/mounts/custom.ts:18-24": [{ "text": "const METHODS = [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\", \"HEAD\"];", "sha": "b34a5a60c8e6" }],
       "packages/agent-server/src/serve/mounts/custom.ts:205-225": [{ "text": "const prefixes: string[] = [], streaming = new Set<object>();", "sha": "11a9b1aea113" }],
       "packages/agent-server/src/serve/mounts/custom.ts:238-264": [{ "text": "// Layout H: a JS route, middleware or lifespan module is imported into this host process, which cannot take the child identity.", "sha": "6a06214445b7" }],

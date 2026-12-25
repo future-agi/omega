@@ -11,7 +11,7 @@ import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js"
 import type { ChatBackgroundScriptLaneRef, ScriptLaneRefusalReason } from "./background-script-lane.js";
 import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
 import { escapeOrchestrationScriptText } from "./orchestration-script-escape.js";
-import { laneAttention, type LaneAttention } from "./lane-attention.js";
+import { laneAttention, type LaneAttention } from "./lane-attention.js"; import { providerWaitText, type ProviderWait } from "./lane-waits.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
 import { workflowLaneApprovalCommand } from "./workflow-lane-approval-label.js";
 import { formatWorkflowLaneProgress } from "./workflow-lane-progress.js";
@@ -204,6 +204,8 @@ export interface ChatBackgroundTask {
   origin?: ChatBackgroundTaskOrigin;
   /** In-process approval/question provenance; never persisted into a durable task record. */
   approvalOrigin?: string;
+  /** What the lane waits for at its provider now (lane-waits.ts); in this process only. */
+  providerWait?: () => ProviderWait | undefined;
   /**
    * The isolated-worktree lane's own surface parity attestation, sealed against the controller it
    * built at launch (`background-surface-attestation.ts`). Absent on artifact-only lanes, which
@@ -230,6 +232,10 @@ export interface ChatBackgroundTask {
   /** Best-of-N group or hidden attempt metadata. */
   bestOf?: BackgroundBestOfMetadata;
 }
+
+/** What a running lane waits for at its provider now. */
+const providerWaitOf = (task: ChatBackgroundTask): ProviderWait | undefined =>
+  task.status === "running" ? task.providerWait?.() : undefined;
 
 /** Derive the shared attention state from the facts held by a background lane. */
 export function backgroundTaskAttention(task: ChatBackgroundTask): LaneAttention {
@@ -498,7 +504,8 @@ export function formatBackgroundTasks(
     return `${stringifyTerminalSafeJson({
       tasks: orderedTasks.map((task) => {
         const scriptLane = backgroundObjectField(task, "scriptLane");
-        return { ...taskSnapshot(task), attention: backgroundTaskAttention(task).state, ...(scriptLane !== undefined ? { scriptLane } : {}) };
+        const wait = providerWaitOf(task);
+        return { ...taskSnapshot(task), ...(wait !== undefined ? { providerWait: { reason: wait.reason, until: new Date(wait.until).toISOString() } } : {}), attention: backgroundTaskAttention(task).state, ...(scriptLane !== undefined ? { scriptLane } : {}) };
       }),
       counts,
       ...sourcePayload,
@@ -521,6 +528,7 @@ export function formatBackgroundTasks(
   const rows = orderedTasks.map((task) => {
     const attention = backgroundTaskAttention(task);
     const retry = taskTreeRetryInstruction(task);
+    const wait = providerWaitOf(task);
     const tail = task.status === "done"
       ? `\n      result  : ${truncateOneLine(task.result ?? "", 180)}` +
         (task.artifact?.worktree !== undefined ? `\n      branch  : ${task.artifact.worktree.branch}` : "") +
@@ -551,7 +559,7 @@ export function formatBackgroundTasks(
     const bestOf = task.bestOf?.role === "group"
       ? `\n      best-of : ${task.bestOf.tries} attempts · winner ${task.bestOf.winnerId ?? "pending"} · ${task.bestOf.attempts?.filter((attempt) => attempt.passed).length ?? 0} passed`
       : "";
-    return `    ${task.id.padEnd(6)} ${task.status.padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
+    return `    ${task.id.padEnd(6)} ${(wait === undefined ? task.status : "waiting").padEnd(7)} ${task.target.padEnd(10)} ${truncateOneLine(task.task, 76)}\n      attention: ${attention.state}${wait === undefined ? "" : `\n      waits   : ${providerWaitText(wait)}`}${tail}${task.status === "running" ? "" : checkoutLine(task, "      checkout: ")}${baseBehind}${bestOf}${source}${receipt}${workflowLaneRows(task)}`;
   }).join("\n");
   const externalRows = externalTasks.map((task) => {
     const id = sanitizeExternalTerminalText(taskSourceItemSnapshot(task).id as string);
@@ -877,11 +885,12 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
   const executionRows = executionReceiptDetail(executionReceipt, task.status === "running");
   const executionTail = executionRows.length > 0 ? `${executionRows.join("\n")}\n` : "";
   if (task.status === "running") {
+    const wait = providerWaitOf(task);
     return json
       ? `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: task.id, status: task.status, reason: "running", ...scriptFields, ...execution, ...(task.worktree !== undefined ? { worktree: task.worktree } : {}) } })}\n`
       : [
           "",
-          `  ${task.id} is still running. Try /tasks again shortly.`,
+          wait === undefined ? `  ${task.id} is still running. Try /tasks again shortly.` : `  ${task.id} waits. ${providerWaitText(wait)}.`,
           ...(source !== undefined ? [source] : []),
           ...(task.worktree !== undefined
             ? [`    branch    : ${task.worktree.branch}`, `    base      : ${task.worktree.baseRef}`, `    worktree  : ${task.worktree.path}`]

@@ -30,6 +30,16 @@ export interface CdRoute {
   readonly model: string;
 }
 
+const routeFromFile = (route: CdRoute, current: string, env: NodeJS.ProcessEnv): boolean =>
+  ownProvider(route.backend, env) !== undefined ||
+  loadModelRegistry({ env, projectRoot: current }).providers.some(({ id }) => id === route.backend);
+
+/** Whether `--backend` can name the provider of `route`: one of Omega's own list or of a models.json. */
+export const knownRoute = (route: CdRoute, current: string, env: NodeJS.ProcessEnv): boolean =>
+  route.backend !== "echo" &&
+  (chatProviderCatalogEntryForBackend(route.backend) !== undefined ||
+    routeFromFile(route, current, env));
+
 /** The route the relaunch has to name, because the launch arguments name another backend or none for a provider of a file. */
 export function routeToCarry(
   launchArgs: readonly string[],
@@ -37,14 +47,8 @@ export function routeToCarry(
   current: string,
   env: NodeJS.ProcessEnv,
 ): CdRoute | undefined {
-  if (route === undefined || route.backend === "echo") return undefined;
-  const fromFile =
-    ownProvider(route.backend, env) !== undefined ||
-    loadModelRegistry({ env, projectRoot: current }).providers.some(
-      ({ id }) => id === route.backend,
-    );
-  if (!fromFile && chatProviderCatalogEntryForBackend(route.backend) === undefined)
-    return undefined;
+  if (route === undefined || !knownRoute(route, current, env)) return undefined;
+  const fromFile = routeFromFile(route, current, env);
   const launched = requestedChatBackend(launchArgs);
   if (launched === undefined) return fromFile ? route : undefined;
   return chatProviderBackendId(launched) === route.backend ? undefined : route;

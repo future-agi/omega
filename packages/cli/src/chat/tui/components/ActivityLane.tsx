@@ -58,7 +58,7 @@ function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly col
     const id = setInterval(() => setSec((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [motion]);
-  return <Text color={color} dimColor>{` (${sec}s)`}</Text>;
+  return <Text color={color}>{` (${sec}s)`}</Text>;
 }
 
 /**
@@ -91,7 +91,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
         return (
           <Box key={tool.id}>
             {tool.state === "queued" ? (
-              <Text color={theme.muted} dimColor>
+              <Text color={theme.dim}>
                 {"· "}
                 {screenToolName(tool.name)}
                 {" · queued"}
@@ -103,12 +103,12 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
                 <Text color={theme.muted}>
                   {" "}
                   {screenToolName(tool.name)}
-                  <Text color={theme.dim} dimColor>
+                  <Text color={theme.dim}>
                     {detail}
                   </Text>
                 </Text>
                 {tool.elapsedMs !== undefined ? (
-                  <Text color={theme.dim} dimColor>{elapsed}</Text>
+                  <Text color={theme.dim}>{elapsed}</Text>
                 ) : (
                   <RunningElapsed color={theme.dim} motion={motion} />
                 )}
@@ -118,7 +118,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
                 <Text color={theme.success}>{"✓"}</Text>
                 {" "}
                 {screenToolName(tool.name)}
-                <Text color={theme.dim} dimColor>
+                <Text color={theme.dim}>
                   {detail}
                   {elapsed}
                 </Text>
@@ -128,7 +128,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
                 <Text color={theme.danger}>{"✗"}</Text>
                 {" "}
                 {screenToolName(tool.name)}
-                <Text color={theme.dim} dimColor>
+                <Text color={theme.dim}>
                   {detail}
                   {elapsed}
                 </Text>

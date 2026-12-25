@@ -315,6 +315,27 @@ describe("describeLiveActivity", () => {
     );
   });
 
+  it("counts a wait for the provider's own limit down, in plain words", () => {
+    const label = (error: unknown): string =>
+      formatTransportRetryStatus({ retry: 7, maxRetries: 3, delayMs: 11_400, reason: "", error });
+    const at = (ms: number, error: unknown) =>
+      describeLiveActivity(input({ statusLabel: label(error), labelSince: T0, now: T0 + ms }));
+    const limit = Object.assign(new Error("429 Too Many Requests"), { status: 429 });
+    expect(at(0, limit)).toMatchObject({
+      tone: "retry",
+      phase: "trying again in 12 s",
+      summary: "the provider asks for a pause",
+      hint: "esc to stop",
+    });
+    expect(at(9_000, limit).phase).toBe("trying again in 3 s");
+    expect(at(12_000, limit).phase).toBe("trying again now");
+    expect(at(0, Object.assign(new Error("Overloaded"), { status: 529 })).summary).toBe(
+      "the provider is overloaded",
+    );
+    const narrow = fitLiveActivity(at(0, limit), 40).map(({ text }) => text).join("");
+    expect(narrow.startsWith("trying again in 12 s")).toBe(true);
+  });
+
   it("names core's stalled-stream resend and a provider recovery", () => {
     expect(
       describeLiveActivity(input({ statusLabel: "Model stream stalled; retrying (1/1)…" })),

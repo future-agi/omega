@@ -12,7 +12,8 @@ let cases = 0;
 describe.skipIf(url === undefined || url === "")("postgres run notices (OMEGA_TEST_POSTGRES_URL)", () => {
   runStoreRunNoticeContract("postgres", async (schema, runEvents) => {
     const store = await createPostgresStudioRunStore(url!, { schema, max: 4, ...(runEvents === undefined ? {} : { runEvents }) } as never);
-    return { store, close: () => store.close(), setWebhook: (runId, webhook) => (store.notices as unknown as { setWebhook(id: string, w: unknown): Promise<void> }).setWebhook(runId, webhook) };
+    return { store, close: () => store.close(), setWebhook: (runId, webhook) => (store.notices as unknown as { setWebhook(id: string, w: unknown): Promise<void> }).setWebhook(runId, webhook),
+      askedRuns: store.askedRuns, setLineage: (runId, lineage) => store.lineage.record(runId, lineage) };
   }, {
     location: async () => {
       const schema = `omega_run_notices_${process.pid}_${String(cases += 1)}`;

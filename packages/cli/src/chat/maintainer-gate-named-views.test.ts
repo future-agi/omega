@@ -693,13 +693,18 @@ describe("(a) line mode: without OMEGA_MAINTAINER a view names no maintainer com
     expectPinned(PINNED_WITH_MAINTAINER, `line ${state} ${line}`, listed.text);
   }, 60_000);
 
-  it("the post-turn footer a person reads after a turn names no maintainer command; with the variable it is TUI-B09's", async () => {
+  it("a person reads no footer after a turn; under /verbose it names no maintainer command, and with the variable it is TUI-B09's", async () => {
     const footerOf = (text: string): string | undefined => text.split("\n").map((entry) => entry.trim()).find((entry) => entry.startsWith("Next: /copy"));
+    const verbose: LineModeOptions = { isTty: true, prelude: [...prelude("after-turn"), "/verbose on"] };
     setMaintainer(undefined);
-    const unset = await lineModeView("hello again", "after-turn", { isTty: true });
+    const quiet = await lineModeView("hello again", "after-turn", { isTty: true });
+    expect(quiet.calls, "the turn ran").toBeGreaterThan(0);
+    expect(footerOf(quiet.text)).toBeUndefined();
+    const unset = await lineModeView("hello again", "after-turn", verbose);
     expect(footerOf(unset.text)).toBe("Next: /copy | /last | /now | /diff | /test [command] | /handoff | /actions");
     setMaintainer("1");
-    const listed = await lineModeView("hello again", "after-turn", { isTty: true });
+    expect(footerOf((await lineModeView("hello again", "after-turn", { isTty: true })).text)).toBeUndefined();
+    const listed = await lineModeView("hello again", "after-turn", verbose);
     expect(footerOf(listed.text)).toBe("Next: /copy | /last | /now | /diff | /test [command] | /release checklist | /handoff | /actions");
   }, 60_000);
 });

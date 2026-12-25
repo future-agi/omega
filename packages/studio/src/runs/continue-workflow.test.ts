@@ -20,4 +20,11 @@ describe("bridge continuation capability-only upgrades", () => {
     expect(sameStudioContinuationWorkflow(current, { ...current, nodes: [...current.nodes, { id: "changed", kind: "agent" }] })).toBe(false);
     expect(sameStudioContinuationWorkflow(recorded, { ...current, metadata: { ...current.metadata, bridgeStateEdit: "future-v2" } })).toBe(false);
   });
+
+  it("knows a workflow again whose text Postgres could not hold", () => {
+    const project: AgentWorkflow = { id: "w", name: "a \u0000 b \ud83d", nodes: [], edges: [] };
+    expect(sameStudioContinuationWorkflow({ ...project, name: "a \ufffd b \ufffd" }, project)).toBe(true);
+    expect(sameStudioContinuationWorkflow({ ...project, name: "a \ufffd c \ufffd" }, project)).toBe(false);
+    expect(sameStudioContinuationWorkflow({ ...project, name: "\\u0000" }, { ...project, name: "\ufffd" })).toBe(false);
+  });
 });

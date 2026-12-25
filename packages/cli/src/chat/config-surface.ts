@@ -31,7 +31,7 @@ import {
   parseBooleanToggle, formatFullScreenOnlyRefusal,
   type ChatOperatorState
 } from "./operator-state.js";
-import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
+import { CHAT_CONFINED_DELETE_PROGRAMS, CHAT_HOME_SECRET_DIRS, CHAT_SHELL_KERNEL_READABLE_ENV_VAR, chatConfinedDeletePosture, chatSandboxReceipt, chatSkillFolders, ignoredChatKernelReadablePaths } from "./sandbox-policy.js";
 import { normalizeChatEffortMode } from "./operator-effort.js";
 import { applyExplicitEffortPosture, applyFastModePosture, readEffortPosture, writeEffortPosture } from "./operator-effort-posture.js";
 import { applyChatEffortSelection, applyChatFastSelection } from "./operator-effort-selection.js";
@@ -1148,7 +1148,7 @@ function kernelRuleLines(confinement: SandboxConfinementReport, workspaceRoot: s
   const rules = confinement.shell.kernelRules;
   if (rules === undefined) return [];
   const rel = (entries: readonly string[]): string => relativeToRoot(entries, workspaceRoot);
-  const readable = readableSecretEntries(rules);
+  const readable = readableSecretEntries(rules), skills = chatSkillFolders(workspaceRoot);
   const ignored = ignoredChatKernelReadablePaths(workspaceRoot);
   const writeOnly = [...rules.toolchainConfigPaths, ...rules.statePaths];
   const readsFor = [
@@ -1158,7 +1158,7 @@ function kernelRuleLines(confinement: SandboxConfinementReport, workspaceRoot: s
   const toolchain = rel(rules.toolchainConfigPaths);
   return [
     ...(rules.secretPaths.length > 0 ? [`    kernel: no read  : ${rel(rules.secretPaths)} (contents; also no write) — whatever program asks`] : []),
-    ...(readable.length > 0 ? [`    kernel: read ok  : ${readable.map((entry) => `${entry.entry} (${entry.reason}; writes still denied)`).join(", ")}`] : []),
+    ...(readable.length > 0 ? [`    kernel: read ok  : ${readable.map((entry) => `${entry.entry} (${skills.includes(entry.entry) ? "skills" : entry.reason}; writes still denied)`).join(", ")}`] : []),
     ...(ignored.length > 0 ? [`    kernel: ignored  : ${ignored.map((entry) => `${entry.entry} (${entry.reason})`).join(", ")} — named in ${CHAT_SHELL_KERNEL_READABLE_ENV_VAR}; only a secret entry is downgraded`] : []),
     ...((confinement.shell.unconfinedHomeStores ?? []).length > 0 ? [`    kernel: not denied: ${confinement.shell.unconfinedHomeStores!.map((entry) => `~/${entry.store} (${entry.reason === "holds-workspace" ? "holds the workspace" : "unsafe path"})`).join(", ")} — home credential store(s) the kernel could not safely deny`] : []),
     ...(writeOnly.length > 0 ? [`    kernel: no write : ${rel(writeOnly)} — whatever program asks (reads allowed: ${readsFor.join(" and ")} work)`] : []),

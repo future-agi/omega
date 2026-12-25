@@ -21,7 +21,7 @@ afterEach(() => {
 
 async function askCard(
   answers: readonly (string | undefined)[],
-  options: { readonly setup?: (workspace: string) => void } = {}
+  options: { readonly setup?: (workspace: string) => void; readonly atStart?: boolean } = {}
 ): Promise<{
   readonly decision: DirectoryTrustDecision | undefined;
   readonly output: string;
@@ -43,6 +43,7 @@ async function askCard(
   const decision = await runLineModeTrustCard({
     workspaceRoot: workspace,
     env,
+    ...(options.atStart === true ? { atStart: true } : {}),
     write: (text) => {
       chunks.push(text);
     },
@@ -90,6 +91,14 @@ describe("directory-trust-line-card", () => {
     expect(run.output).toContain(LINE_MODE_TRUST_LATER_NOTE);
     expect(savedDirectoryTrustDecision({ workspaceRoot: run.workspace, env: run.env })).toBeUndefined();
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: run.workspace, env: run.env })).toBe(false);
+  });
+
+  it("does not repeat the answer at a start, where the safety line follows", async () => {
+    const later = await askCard([""], { atStart: true });
+    expect(later.output).not.toContain(LINE_MODE_TRUST_LATER_NOTE);
+    const trusted = await askCard(["trust\n"], { atStart: true });
+    expect(trusted.output).not.toContain("Directory trusted");
+    expect(savedDirectoryTrustDecision({ workspaceRoot: trusted.workspace, env: trusted.env })).toBe("trusted");
   });
 
   it('"trust\\n" trusts and records the decision', async () => {

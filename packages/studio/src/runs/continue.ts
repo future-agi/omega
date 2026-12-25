@@ -38,7 +38,10 @@ export function sameStudioContinuationWorkflow(recorded: AgentWorkflow, current:
     if (metadata.bridgeStateEditContinue === "idle-root-sdk-v1") delete metadata.bridgeStateEditContinue;
     return { ...workflow, metadata };
   };
-  return canonicalJson(identity(recorded)) === canonicalJson(identity(current));
+  // A record in Postgres holds U+FFFD where the project has a NUL or half of an emoji (core's jsonb-text.ts): the same workflow.
+  const kept = (workflow: AgentWorkflow): string => canonicalJson(identity(workflow))
+    .replace(/\\(?:u0000|ud[89a-f][0-9a-f]{2}|[^])/g, (escape) => (escape.length > 2 ? "\ufffd" : escape));
+  return kept(recorded) === kept(current);
 }
 
 const SOURCE = "omega-studio-continue";

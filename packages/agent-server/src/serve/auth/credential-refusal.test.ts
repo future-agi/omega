@@ -78,8 +78,9 @@ describe("the 401 for a presented credential the server does not accept", () => 
     expect(reply.status).toBe(401);
     expect(reply.headers["www-authenticate"]).toBe(CHALLENGE_INVALID);
     if (STUDIO_ENVELOPE.has(mount.name)) {
-      const { code, message } = JSON.parse(reply.body).error;
+      const { code, message, details } = JSON.parse(reply.body).error;
       expect(code).toBe("invalid_token");
+      expect(details).toEqual({ expects: "serve_token" });
       // The message states the fix the SDK's local digest refusal states.
       expect(message.endsWith(SERVE_TOKEN_FIX), message).toBe(true);
     }
@@ -104,7 +105,8 @@ describe("the 401 for a presented credential the server does not accept", () => 
     const missing = await send(mount);
     expect(missing.status).toBe(401);
     expect(missing.headers["www-authenticate"]).toBe(CHALLENGE_MISSING);
-    if (STUDIO_ENVELOPE.has(mount.name)) expect(JSON.parse(missing.body).error.code).toBe("unauthorized");
+    if (STUDIO_ENVELOPE.has(mount.name)) expect(JSON.parse(missing.body).error).toMatchObject({ code: "unauthorized", details: { expects: "serve_token" } });
+    else expect(missing.body).not.toContain("expects");
     // An empty Authorization carries no credential: it is the missing answer.
     if (mount.name !== "langgraph x-api-key") expect(bytes(await send(mount, { authorization: "" }))).toEqual(bytes(missing));
   });
@@ -193,6 +195,8 @@ describe("a project-auth deployment", () => {
     const missing = bytes(await send(mount));
     expect(missing.status).toBe(401);
     expect(missing.headers["www-authenticate"]).toBe(CHALLENGE_MISSING);
+    if (STUDIO_ENVELOPE.has(mount.name)) expect(JSON.parse(missing.body).error.details).toEqual({ expects: "project_identity" });
+    else expect(missing.body).not.toContain("expects");
     const kinds: OutgoingHttpHeaders[] = [mount.credential(DIGEST), mount.credential(ROTATED_OUT), mount.credential(TOKEN), mount.credential("not a token"), mount.credential("x".repeat(9)),
       ...(mount.name === "langgraph x-api-key" ? [{ "x-api-key": [TOKEN, TOKEN] }, { "x-api-key": "" }]
         : [{ authorization: "Basic dGVzdDp0ZXN0" }, { authorization: `Token ${TOKEN}` }, { authorization: "Bearer" }, { authorization: "   " }])];

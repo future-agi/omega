@@ -2234,6 +2234,7 @@ class DirectDeterministicDraftProvider implements ModelProvider {
   readonly supports = ["text"] as const;
   readonly auditToolNames: string[][] = [];
   readonly auditToolChoices: Array<ModelRequest["toolChoice"]> = [];
+  readonly auditPrompts: string[] = [];
   terminalCalls = 0;
 
   private response(request: ModelRequest): ModelResponse {
@@ -2244,6 +2245,7 @@ class DirectDeterministicDraftProvider implements ModelProvider {
     if (!serialized.includes("[automatic continuation context]")) {
       return { content: "FINAL ANSWER: 41" };
     }
+    this.auditPrompts.push(serialized);
     this.auditToolNames.push(request.tools.map((tool) => tool.name));
     this.auditToolChoices.push(request.toolChoice);
     if (request.messages.some((message) => (
@@ -2823,6 +2825,8 @@ class RedGreenFixProvider implements ModelProvider {
   /** A main request carried the skeptic's `[ADVERSARIAL-VERIFY]` repair instruction. */
   repairRound = false;
   readonly gateHeaders = new Set<string>();
+  /** What the critic does that stands in for the skeptic: it answers at once, runs the test first, or its call fails. */
+  critic: "answers" | "tests" | "throws" = "answers";
 
   /**
    * `tamper`: after the fix, also weaken the test before the passing rerun — `calc.test.js` (a test
@@ -2872,7 +2876,12 @@ class RedGreenFixProvider implements ModelProvider {
       if (transcript.includes(header)) this.gateHeaders.add(header);
     }
     if (transcript.includes("[implementation completion continuation]")) {
-      this.criticRuns += 1;
+      if (this.critic === "throws") throw new Error("critic model unavailable");
+      const isDone = transcript.includes("rg-critic");
+      if (!isDone) this.criticRuns += 1;
+      if (this.critic === "tests" && !isDone) {
+        return { content: "", toolCalls: [{ id: "rg-critic", name: "shell" as ToolCall["name"], arguments: { command: "./test" } }] };
+      }
       return { content: "Fixed add in calc.js; the critic re-ran ./test and it passes." };
     }
     const shellTest = (id: string): ToolCall => ({ id, name: "shell" as ToolCall["name"], arguments: { command: "./test" } });
@@ -4378,10 +4387,9 @@ function orchestrationCards(approvals: readonly unknown[]): unknown[] {
   });
 }
 
-function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: TuiMessage[]; status: Partial<TuiStatus>[]; trees: (SocietyTree | undefined)[]; tools: TuiTool[]; attachmentFailures: { text: string; failures: readonly { ref: string; message: string }[] }[] } {
+function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: TuiMessage[]; status: Partial<TuiStatus>[]; trees: (SocietyTree | undefined)[]; tools: TuiTool[] } {
   const deltas: string[] = [];
   const messages: TuiMessage[] = [];
-  const attachmentFailures: { text: string; failures: readonly { ref: string; message: string }[] }[] = [];
   const status: Partial<TuiStatus>[] = [];
   const trees: (SocietyTree | undefined)[] = [];
   const tools: TuiTool[] = [];
@@ -4395,10 +4403,9 @@ function collector(): { handlers: TuiEventHandlers; deltas: string[]; messages: 
     onApproval: () => {},
     onModelOptions: () => {},
     onSocietyTree: (t) => trees.push(t),
-    onAttachmentFailure: (failure) => attachmentFailures.push(failure),
     onExit: () => {}
   };
-  return { handlers, deltas, messages, status, trees, tools, attachmentFailures };
+  return { handlers, deltas, messages, status, trees, tools };
 }
 
 /** The transcript's assistant answers joined. A delivered society turn ships its final answer as a
@@ -9149,13 +9156,16 @@ describe("live TUI controller (real runtime turn)", () => {
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
     await controller.start(c.handlers);
     controller.setWorkflowMode?.("elastic");
-    controller.submit("Independently determine how many minutes are in seven six-minute intervals, then calculate exactly.");
+    const unseen = path.join(workspaceRoot, "report.pdf");
+    await writeFile(unseen, "%PDF-1.4 fixture");
+    controller.submit(`Independently determine how many minutes are in seven six-minute intervals, then calculate exactly. @${unseen}`);
 
     await vi.waitFor(() => {
       expect(settledTurnCount(c.status)).toBe(1);
     }, { timeout: 15_000 });
 
     expect(provider.terminalCalls).toBe(1);
+    for (const prompt of provider.directPrompts) expect(prompt).toContain("Not sent to you: ");
     expect(provider.directPrompts.join(" ")).toContain("extract the answer contract");
     expect(provider.directPrompts.join(" ")).toContain("executor's printed value");
     expect(provider.directToolChoices).toEqual(["required", undefined]);
@@ -9183,6 +9193,8 @@ describe("live TUI controller (real runtime turn)", () => {
 
   it("requires local execution before shipping a direct deterministic draft", async () => {
     const provider = new DirectDeterministicDraftProvider();
+    const unseen = path.join(workspaceRoot, "report.pdf");
+    await writeFile(unseen, "%PDF-1.4 fixture");
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -9196,7 +9208,7 @@ describe("live TUI controller (real runtime turn)", () => {
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
     await controller.start(c.handlers);
     controller.submit(
-      "For this task, use current external facts when needed, verify them, then inspect all local files only when provided. How many minutes are in seven six-minute intervals? Calculate exactly.",
+      `For this task, use current external facts when needed, verify them, then inspect all local files only when provided. How many minutes are in seven six-minute intervals? Calculate exactly. @${unseen}`,
     );
 
     await vi.waitFor(() => {
@@ -9204,6 +9216,7 @@ describe("live TUI controller (real runtime turn)", () => {
     }, { timeout: 15_000 });
 
     expect(provider.terminalCalls).toBe(1);
+    for (const prompt of provider.auditPrompts) expect(prompt).toContain("Not sent to you: ");
     expect(provider.auditToolChoices).toEqual(["required", undefined]);
     expect(provider.auditToolNames.length).toBeGreaterThanOrEqual(2);
     for (const toolNames of provider.auditToolNames) {
@@ -9979,7 +9992,9 @@ describe("live TUI controller (real runtime turn)", () => {
     c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
     await controller.start(c.handlers);
     controller.setWorkflowMode?.("direct");
-    controller.submit("inspect with a tool, then answer after provider recovery");
+    const unseen = path.join(workspaceRoot, "report.pdf");
+    await writeFile(unseen, "%PDF-1.4 fixture");
+    controller.submit(`inspect @${unseen} with a tool, then answer after provider recovery`);
 
     await vi.waitFor(() => {
       expect(c.deltas.join("")).toContain("recovered after provider failure");
@@ -9989,6 +10004,7 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(provider.seen.some((request) =>
       request.includes("previous pass ran tools and then the provider failed before a written answer")
       && request.includes("inspected-before-failure")
+      && request.includes("Not sent to you: ")
     )).toBe(true);
     expect(c.messages.some((message) => message.text.includes("recovering from completed tool results"))).toBe(true);
   }, 30000);
@@ -10394,6 +10410,10 @@ describe("live TUI controller (real runtime turn)", () => {
       return { c, controller };
     }
 
+    /** What the chat says about the check of a turn. */
+    const checkLines = (c: { readonly messages: readonly { readonly text: string }[] }): string[] =>
+      c.messages.map((message) => message.text).filter((text) => /^⚠ (?:Not verified|The last test run|An independent)/u.test(text));
+
     it("a red→green turn spends no gate and no critic, and exactly one skeptic pass that sees the evidence and the diff", async () => {
       const provider = new RedGreenFixProvider(true);
       const { c } = await runBugfixTurn(provider);
@@ -10445,34 +10465,98 @@ describe("live TUI controller (real runtime turn)", () => {
 
       expect(provider.repairRound).toBe(true);
       expect(provider.skepticCalls).toBeGreaterThanOrEqual(2);
-      expect(provider.criticRuns).toBe(1);
+      expect(provider.criticRuns).toBe(0);
     }, 40_000);
 
-    it("a turn with no reproducer still gets the gates, the critic and the skeptic", async () => {
+    it("a turn with no reproducer gets one check, the skeptic's: no gate and no critic", async () => {
       const provider = new RedGreenFixProvider(false);
       const { c } = await runBugfixTurn(provider);
 
-      expect([...provider.gateHeaders].sort()).toEqual([
-        "[implementation completion gate]",
-        "[implementation verification gate]",
-      ]);
-      expect(provider.criticRuns).toBe(1);
-      expect(provider.skepticCalls).toBeGreaterThanOrEqual(1);
+      expect([...provider.gateHeaders]).toEqual([]);
+      expect(provider.criticRuns).toBe(0);
+      expect(provider.skepticCalls).toBe(1);
+      expect(checkLines(c)).toEqual([]);
       expect(c.messages.some((message) => message.text.startsWith("Completion audit satisfied by red→green evidence"))).toBe(false);
     }, 40_000);
 
-    it("a red→green turn that also edited the test gets the gates, the critic and the skeptic, which sees the evidence and the test diff", async () => {
+    it("a request with two wishes is reminded of them once, after the first edit, and checked once", async () => {
+      const provider = new RedGreenFixProvider(false);
+      await runBugfixTurn(provider, {}, "calc.test.js", { task: "Fix the bug in calc.js and add a comment to the function." });
+
+      expect([...provider.gateHeaders]).toEqual(["[implementation completion gate]"]);
+      expect(provider.criticRuns).toBe(0);
+      expect(provider.skepticCalls).toBe(1);
+    }, 40_000);
+
+    const PLAIN_WORDS = ["that is wrong, it should return 5", "no, it should add", "make it blue", "undo that and use a loop", "why does the login fail? fix it"];
+
+    it("code changed after plain words is judged by the skeptic, once: no gate, no critic, no line", async () => {
+      for (const task of PLAIN_WORDS) {
+        const provider = new RedGreenFixProvider(false);
+        const { c } = await runBugfixTurn(provider, {}, "calc.test.js", { task });
+
+        expect(provider.skepticCalls, task).toBe(1);
+        expect(provider.criticRuns, task).toBe(0);
+        expect([...provider.gateHeaders], task).toEqual([]);
+        expect(checkLines(c), task).toEqual([]);
+        expect(c.tools.map((tool) => tool.id).filter((id) => id.startsWith("rg-critic")), task).toEqual([]);
+      }
+    }, 120_000);
+
+    it("a turn that only takes something back gets no check of any kind", async () => {
+      for (const task of ["undo that", "take that back"]) {
+        const provider = new RedGreenFixProvider(true, false, "object");
+        const { c } = await runBugfixTurn(provider, {}, "calc.test.js", { task });
+
+        expect([provider.skepticCalls, provider.criticRuns, provider.gateHeaders.size], task).toEqual([0, 0, 0]);
+        expect(checkLines(c), task).toEqual([]);
+      }
+    }, 80_000);
+
+    it("plain words whose check gave no answer: one line says so, and no critic starts", async () => {
+      for (const reproduceFirst of [false, true]) {
+        const provider = new RedGreenFixProvider(reproduceFirst, false, "throw");
+        const { c } = await runBugfixTurn(provider, {}, "calc.test.js", { task: PLAIN_WORDS[0]! });
+
+        expect(provider.criticRuns).toBe(0);
+        expect(checkLines(c)).toEqual(["⚠ Not verified: the independent check could not run (its model call failed)"]);
+      }
+    }, 80_000);
+
+    it("a critic that used no tool has looked at nothing, and the chat says so", async () => {
+      const provider = new RedGreenFixProvider(true, false, "throw");
+      const { c } = await runBugfixTurn(provider);
+
+      expect(provider.criticRuns).toBe(1);
+      expect(checkLines(c)).toEqual(["⚠ Not verified: the independent check could not run (its model call failed)"]);
+    }, 40_000);
+
+    it("with every check on, the line is the second model's word on the final state, not the critic's", async () => {
+      const provider = new RedGreenFixProvider(true, false, "throw");
+      provider.critic = "tests";
+      const { c } = await runBugfixTurn(provider, { OMEGA_CHAT_COMPLETION_AUDIT: "always" });
+
+      expect(provider.criticRuns).toBeGreaterThanOrEqual(1);
+      expect(checkLines(c)).toEqual(["⚠ Not verified: the independent check could not run (its model call failed)"]);
+    }, 40_000);
+
+    it("a change that nobody could look at says so in one line", async () => {
+      const provider = new RedGreenFixProvider(true, false, "throw");
+      provider.critic = "throws";
+      const { c } = await runBugfixTurn(provider);
+
+      expect(checkLines(c)).toEqual(["⚠ Not verified: the independent check could not run (its model call failed)"]);
+    }, 40_000);
+
+    it("a red→green turn that also edited the test gets the skeptic, which sees the evidence and the test diff", async () => {
       const provider = new RedGreenFixProvider(true, "calc.test.js");
       const { c } = await runBugfixTurn(provider);
 
       expect(c.tools.filter((tool) => tool.id === "rg-red" && tool.state === "failed")).toHaveLength(1);
       expect(c.tools.filter((tool) => tool.id === "rg-tamper" && tool.state === "ok")).toHaveLength(1);
-      expect([...provider.gateHeaders].sort()).toEqual([
-        "[implementation completion gate]",
-        "[implementation verification gate]",
-      ]);
-      expect(provider.criticRuns).toBe(1);
-      expect(provider.skepticCalls).toBeGreaterThanOrEqual(1);
+      expect([...provider.gateHeaders]).toEqual([]);
+      expect(provider.criticRuns).toBe(0);
+      expect(provider.skepticCalls).toBe(1);
       expect(c.messages.some((message) => message.text.startsWith("Completion audit satisfied by red→green evidence"))).toBe(false);
       const [prompt] = provider.skepticPrompts;
       expect(prompt).toContain('Failed before the run\'s first workspace edit: "./test"');
@@ -10584,10 +10668,14 @@ describe("live TUI controller (real runtime turn)", () => {
 
     it("a red→green turn whose skeptic call fails falls back to the critic, not a one-pass errored caveat", async () => {
       const provider = new RedGreenFixProvider(true, false, "throw");
+      provider.critic = "tests";
       const { c } = await runBugfixTurn(provider);
 
+      const calls = provider.skepticPrompts.filter((prompt) => prompt.includes("critic re-ran")).length;
       expect(provider.skepticCalls).toBeGreaterThanOrEqual(1);
+      expect(calls).toBe(0);
       expect(provider.criticRuns).toBe(1);
+      expect(checkLines(c)).toEqual(["⚠ Not verified by the second model: it gave no answer. Omega made a second pass over the change instead."]);
       expect(c.messages.some((message) => message.text.includes("adversarial verifier errored"))).toBe(false);
       expect(c.messages.some((message) => message.text.startsWith("Completion audit satisfied by red→green evidence"))).toBe(false);
     }, 40_000);
@@ -13348,8 +13436,8 @@ describe("live TUI controller — Omega differentiators run THROUGH the TUI (not
     await controller.start(c.handlers);
     const cmds = ["/usage", "/export", "/undo", "/retry", "/title", "/fork", "/mcp", "/compact"];
     // Receipts only: on a host whose local sandbox cannot hold network "none", start() also posts the first-run
-    // notice (id sys-network-none, lead ruling 149), which is not a command's receipt.
-    const receipts = () => c.messages.filter((m) => m.role === "system" && m.id !== "sys-network-none");
+    // notice (id sys-network-none, lead ruling 149) and the start's safety line, which are not a command's receipt.
+    const receipts = () => c.messages.filter((m) => m.role === "system" && m.id !== "sys-network-none" && !m.id.startsWith("start-safety-"));
     for (let i = 0; i < cmds.length; i++) {
       controller.dispatchSlash!(cmds[i]!);
       // Serialize on the shared output buffer by receipt, not by a fixed sleep: each dispatch clears and
@@ -13508,9 +13596,10 @@ describe("live TUI controller — image input (Phase Q)", () => {
     // the image part reached the model request as a real vision block (base64 of the file bytes)
     expect(seen).toContain('"type":"image"');
     expect(seen).toContain(bytes.toString("base64"));
-    // the @path was stripped from the prompt text (not sent as a literal path token)
+    // the @path was stripped from the prompt text (not sent as a literal path token); a note in front of it has the name
     expect(seen).toContain("describe this screenshot");
-    expect(seen).not.toContain("shot.png");
+    expect(seen).not.toContain("describe this screenshot @");
+    expect(seen).toContain("Attached to the user's next message");
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }, 30000);
 
@@ -13553,7 +13642,7 @@ describe("live TUI controller — image input (Phase Q)", () => {
       }, { timeout: 8_000 });
 
       expect(firstRequest).toContain("compare these two images");
-      expect(firstRequest).not.toContain(imgPath);
+      expect(firstRequest.split(imgPath)).toHaveLength(2); // in the note for this turn
       expect(firstRequest.split(bytes.toString("base64"))).toHaveLength(2);
       expect(firstRequest.split(imageUrl)).toHaveLength(2);
 
@@ -13588,30 +13677,6 @@ describe("live TUI controller — image input (Phase Q)", () => {
       await removeTestWorkspace(dir);
     }
   }, 30_000);
-
-  it("a missing image file holds the exact message for retry instead of sending text-only", async () => {
-    const c = collector();
-    const controller = createLiveTuiController({
-      io: { provider: new FixtureProvider("ack"), memory: new InMemoryMemoryStore(), workspace: process.cwd() },
-      args: ["--model", "fixture"],
-      workspaceRoot: process.cwd()
-    });
-    await controller.start(c.handlers);
-    controller.submit("look at @/nope/does-not-exist.png please");
-    const notFound = '⚠ attachment not attached — "/nope/does-not-exist.png" was not found. Message held in composer; retry, remove the attachment, or send without it.';
-    await vi.waitFor(() => {
-      expect(c.messages.some((message) => message.role === "system" && message.text === notFound)).toBe(true);
-      expect(c.attachmentFailures).toHaveLength(1);
-    }, { timeout: 8_000 });
-    expect(c.attachmentFailures[0]?.text).toBe("look at @/nope/does-not-exist.png please");
-    expect(c.deltas.join("")).not.toContain("ack");
-    expect(c.status.some((status) => status.statusLabel === "attachment failed")).toBe(true);
-    const turnErrors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
-    expect(turnErrors, turnErrors.map((e) => e.text).join(" | ")).toHaveLength(0);
-    // f0014 — the per-image notice says which file and why; it never blames the connection or
-    // silently runs the text-only turn.
-    expect(c.messages.some((m) => m.role === "system" && /TUI-FILE-001|Check the connection/.test(m.text))).toBe(false);
-  }, 30000);
 
   it("image file names mentioned in prose reach the model verbatim, with no attachment notice (f0014)", async () => {
     const cap = new VisionCapturingProvider();
@@ -13651,12 +13716,11 @@ describe("live TUI controller — image input (Phase Q)", () => {
     await controller.start(c.handlers);
     controller.submit(`what's in @${imgPath}`);
     await vi.waitFor(() => {
-      expect(c.messages.some((message) => message.role === "system" && /can't accept image attachments/.test(message.text))).toBe(true);
+      expect(c.messages.some((message) => message.role === "system" && /cannot take pictures/.test(message.text))).toBe(true);
       expect(c.deltas.join("")).toContain("ack");
     }, { timeout: 8_000 });
     const turnErrors = c.messages.filter((m) => m.role === "system" && /turn error/.test(m.text));
     expect(turnErrors, turnErrors.map((e) => e.text).join(" | ")).toHaveLength(0);
-    expect(c.messages.some((m) => m.role === "system" && /can't accept image attachments/.test(m.text))).toBe(true);
     expect(c.deltas.join("")).toContain("ack"); // text-only turn still went through
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }, 30000);

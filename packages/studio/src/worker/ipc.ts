@@ -23,6 +23,8 @@ export interface StudioWorkerStartup {
 
 /** Additive load payload, kept here with the internal handshake rather than the public messages. */
 export interface StudioWorkerLoadStartup {
+  /** Set by the host for `omega serve`; a person's own omega dev leaves it out. */
+  readonly served?: true;
   readonly startup?: StudioWorkerStartup;
 }
 

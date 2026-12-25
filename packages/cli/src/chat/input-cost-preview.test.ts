@@ -42,6 +42,9 @@ describe("input cost preview", () => {
         tokens: expect.any(Number),
         costUsd: expect.any(Number),
       });
+      // The bytes of a file that is attached are not sent as text.
+      await writeFile(path.join(root, "report.pdf"), "%PDF-1.4 ".repeat(1_000), "utf8");
+      await expect(previewInputCost("read @report.pdf", sandbox, price)).resolves.toBeUndefined();
     } finally {
       await rm(root, { recursive: true, force: true });
     }

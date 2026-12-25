@@ -9,7 +9,7 @@
  *   X12  A late answer to the launch's OSC 11 query was typed into the composer and sent to the model
  *        (`]11;rgb:ffff/ffff/ffff\#shell list files`). The App's input guard now drops it.
  *   X13  NO_COLOR still wrote ESC[37m / ESC[90m / ESC[97m. The plain theme now writes no colour SGR at
- *        all: dim (2) and bold (1) carry the hierarchy.
+ *        all: bold (1) marks what matters and only frames are dim (2).
  *
  * The pty proof of the same three, against the CLI itself, is `terminal-appearance.pty.test.ts`.
  */
@@ -195,7 +195,7 @@ describe("X02 — `/access off` restores the shipped default theme, `auto`, not 
 });
 
 describe("X13 — NO_COLOR writes no colour SGR at all (ROB-02)", () => {
-  it("a whole exchange renders with zero 3x / 9x / 38 / 4x / 10x / 48 codes; dim and bold carry the hierarchy", async () => {
+  it("a whole exchange renders with zero 3x / 9x / 38 / 4x / 10x / 48 codes; bold marks what matters, frames are dim", async () => {
     const { lastFrame } = render(
       <ChatApp controller={conversation()} initialStatus={STATUS} columns={80}
         env={{ TERM: "xterm-256color", NO_COLOR: "1" } as NodeJS.ProcessEnv} />
@@ -206,7 +206,7 @@ describe("X13 — NO_COLOR writes no colour SGR at all (ROB-02)", () => {
     expect(frame).toContain("EACCES");
     expect(colourCodes(frame)).toEqual([]);
     const codes = sgrRuns(frame).flat();
-    expect(codes).toContain(2); // dim: hints, secondary text, borders
+    expect(codes).toContain(2); // dim: borders
     expect(codes).toContain(1); // bold: headers, accents, errors
   });
 });
@@ -494,9 +494,9 @@ describe("ruling 272 — an explicitly chosen theme always wins, whether or not 
 
   // A tool card's SGR codes, pinned per palette: the edge and the name in the accent, the detail in muted,
   // the elapsed time in dim, and, where the palette is drawn in full, the fill behind every inner row.
-  const DARK_CARD = ["38;2;77;157;255", "38;2;161;161;161", "38;2;110;110;110", "48;2;23;23;23"].sort(); // #4d9dff #a1a1a1 #6e6e6e on #171717
+  const DARK_CARD = ["38;2;77;157;255", "38;2;167;167;167", "38;2;147;147;147", "48;2;23;23;23"].sort(); // #4d9dff #a7a7a7 #939393 on #171717: greys that read on black and on #282c34
   const LIGHT_CARD = ["38;2;11;87;208", "38;2;75;85;99", "38;2;106;106;106", "48;2;247;247;247"].sort(); // #0b57d0 #4b5563 #6a6a6a on #f7f7f7
-  const NEUTRAL_CARD = ["38;2;47;124;246", "38;2;118;118;118", "38;2;128;128;128"].sort(); // #2f7cf6 #767676 #808080, no fill
+  const NEUTRAL_CARD = ["38;2;26;111;245", "38;2;47;124;246"].sort(); // #1a6ff5 and the edge #2f7cf6; the detail and the time in the terminal's own text colour; no fill
   const UP = `${ESC}[A`;
 
   /** Type a slash line, close its menu if one opened, wait out the Alt+Enter window, press Enter. */
@@ -611,13 +611,13 @@ describe("ruling 272 — an explicitly chosen theme always wins, whether or not 
     }
   });
 
-  it("pin: a saved dark theme on a terminal that reports LIGHT keeps its hues and leaves off only the fill, under which the terminal's own text would vanish", async () => {
+  it("pin: a saved dark theme on a terminal that reports LIGHT is drawn dark enough to read, without the fill, under which the terminal's own text would vanish", async () => {
     setAutoThemeBackground("light");
     const { lastFrame, root } = launch({ theme: "dark" });
     try {
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(ANSWER), WAIT_LONG);
       await settle();
-      expect(card(lastFrame() ?? "", "README.md")).toEqual({ colours: DARK_CARD.filter((c) => !c.startsWith("48;")), rows: 4, filled: 0 });
+      expect(card(lastFrame() ?? "", "README.md")).toEqual({ colours: ["38;2;0;106;236", "38;2;49;142;255", "38;2;96;96;96", "38;2;110;110;110"].sort(), rows: 4, filled: 0 });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -630,7 +630,7 @@ describe("ruling 272 — an explicitly chosen theme always wins, whether or not 
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(ANSWER), WAIT_LONG);
       await settle();
       expect(colourCodes(frames.join(""))).toEqual([]);
-      expect(sgrRuns(frames.join("")).flat()).toContain(2); // dim still carries the hierarchy
+      expect(sgrRuns(frames.join("")).flat()).toContain(2); // the frames are faint, no word is
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

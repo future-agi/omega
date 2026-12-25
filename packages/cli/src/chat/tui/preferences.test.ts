@@ -231,8 +231,9 @@ describe("seedTuiAppearance (W1-06 mount seeding)", () => {
       motionLevel: "full",
       hardwareCursor: true,
       progressGrouping: true,
-      tips: true,
+      tips: false,
     });
+    expect(seedTuiAppearance({ tips: true }, { noColor: false, fallbackTheme: defaultTuiTheme }).tips).toBe(true);
   });
 
   it("the hardware cursor option is kept only as a boolean, and a saved choice seeds the next launch", () => {

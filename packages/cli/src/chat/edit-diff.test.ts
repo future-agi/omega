@@ -4,6 +4,7 @@ import {
   renderEditDiffCard,
   renderReadOnlyEditDiffCard
 } from "./edit-diff.js";
+import { lineColours } from "./line-colours.js";
 
 describe("chat edit diff", () => {
   it("returns only the changed middle lines", () => {
@@ -26,7 +27,7 @@ describe("chat edit diff", () => {
     const after = Array.from({ length: 25 }, (_, index) => `after-${index}`).join("\n");
     const rendered = renderEditDiffCard("large.txt", computeLineDiff(before, after), false, true);
 
-    expect(rendered).toContain("\x1b[90m");
+    expect(rendered).toContain(lineColours().diff.header);
     expect(rendered).toContain("5 more removed");
     expect(rendered).toContain("5 more added");
   });

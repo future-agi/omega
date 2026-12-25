@@ -144,6 +144,9 @@ async function openCard(columns: number, rows: number, names: readonly string[])
   const folder = path.join(root, ...names);
   const env = { OMEGA_HOME: path.join(root, "home") } as NodeJS.ProcessEnv;
   mkdirSync(path.join(folder, ".omega"), { recursive: true });
+  // The detailed view: it draws the note about the answer at a start, which these tests read.
+  mkdirSync(env.OMEGA_HOME!, { recursive: true });
+  writeFileSync(path.join(env.OMEGA_HOME!, "tui-preferences.json"), JSON.stringify({ verbose: true }));
   const providers = {
     p1: { baseUrl: "https://one.example.test/v1", defaultModel: "m1", auth: { env: "P1_KEY" } },
     p2: { baseUrl: "https://two.example.test/v1", defaultModel: "m2", auth: { env: "P2_KEY" } },

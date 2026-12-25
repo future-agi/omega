@@ -49,6 +49,7 @@ async function buildFixture(options: {
   readonly heldWorktreePath?: string;
   readonly listCandidatesThrows?: boolean;
   readonly json?: boolean;
+  readonly isTty?: boolean;
 }): Promise<Fixture> {
   const provider = new FixtureProvider("provider-a");
   const memory = new InMemoryMemoryStore();
@@ -114,7 +115,7 @@ async function buildFixture(options: {
     memory,
     tools: [],
     io: { stdout: out.stdout },
-    isTty: false,
+    isTty: options.isTty === true,
     json: options.json === true,
     sessionStore,
     sessionRecord,
@@ -155,6 +156,17 @@ describe("background runtime — orphaned worktree sweep wiring (W2-00)", () => 
     // checkout are both untouched.
     expect(fixture.removed).toEqual([orphan]);
     expect(fixture.out.text()).toContain("swept 1 orphaned worktree (0.7 GB)");
+  });
+
+  it("a person at a terminal finds the same receipt under /tasks, not at the start", async () => {
+    const orphan = "/tmp/omega-chat-worktrees/bucket/dead-session/bg-1";
+    const fixture = await buildFixture({
+      isTty: true,
+      candidates: () => [{ path: orphan, mtimeMs: Date.now() - 60 * HOUR }]
+    });
+    expect(fixture.removed).toEqual([orphan]);
+    expect(fixture.out.text()).not.toContain("swept");
+    expect(fixture.runtime.housekeepingNotes().join("")).toContain("swept 1 orphaned worktree (0.7 GB)");
   });
 
   it("stays silent when the sweep finds nothing to reclaim", async () => {

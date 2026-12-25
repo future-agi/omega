@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
-import { BRANDING_TAGLINE, BRANDING_TAGLINE_CHAT_ONLY } from "./components/Branding.js";
+import { BRANDING_TAGLINE_CHAT_ONLY } from "./components/Branding.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
@@ -70,7 +70,6 @@ describe("claude-code chat-only onboarding copy", () => {
 
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(BRANDING_TAGLINE_CHAT_ONLY));
     const frame = flat(lastFrame());
-    expect(frame).not.toContain(BRANDING_TAGLINE);
     expect(frame).not.toContain("explain this repo");
     expect(frame).not.toContain(CLAUDE_CODE_CHAT_ONLY_NOTE);
   });
@@ -81,7 +80,7 @@ describe("claude-code chat-only onboarding copy", () => {
       <ChatApp controller={controller} initialStatus={STATUS} columns={140} />,
     );
 
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(BRANDING_TAGLINE));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Ω OMEGA"));
     push({ providerId: "claude-code:opus-5-5" });
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(CLAUDE_CODE_CHAT_ONLY_NOTE));
 
@@ -100,7 +99,7 @@ describe("claude-code chat-only onboarding copy", () => {
       />,
     );
 
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(BRANDING_TAGLINE));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Ω OMEGA"));
     expect(flat(lastFrame())).toContain("explain this repo");
     expect(flat(lastFrame())).not.toContain(CLAUDE_CODE_CHAT_ONLY_NOTE);
   });

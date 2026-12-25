@@ -22,8 +22,8 @@ describe("reviewed project-core coordinate", () => {
     const bridgeStart = projectCore.indexOf("export async function importProjectDependency(");
     expect(bridgeStart).toBeGreaterThanOrEqual(0);
     const bridge = projectCore.slice(bridgeStart);
-    expect(bridge).toContain("projectCoreSlot(root, file, PUBLISHED_CORE)");
-    expect(bridge).toContain("projectCoreSlot(root, file, WORKSPACE_CORE)");
+    expect(bridge).toContain("selectedCoreSlot(root, workspaceRoot, file, PUBLISHED_CORE)");
+    expect(bridge).toContain("selectedCoreSlot(root, workspaceRoot, file, WORKSPACE_CORE)");
     expect(bridge).toContain("projectCoreRootExport(");
   });
 });

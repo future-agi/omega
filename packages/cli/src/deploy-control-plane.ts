@@ -53,6 +53,11 @@ export async function deployControlPlaneCommand(
   });
   for (const value of Object.values(projectEnv.secrets)) output.remember(value);
   for (const line of projectEnv.notices) io.printError(output.text(line));
+  const givenNames = [
+    ...Object.keys({ ...projectEnv.settings, ...projectEnv.secrets }),
+    ...parsed.secrets,
+  ];
+  for (const line of settingsLeftInShell(givenNames, io.env)) io.printError(output.text(line));
   const sentKeys = Object.keys(projectEnv.secrets);
   let createSent = false;
   const platform = platformSession(parsed, io, output); // a platform deploy keeps no token, so it never opens (or creates) the token store
@@ -345,3 +350,4 @@ function sentControlPlaneSettings(root: string): boolean {
 }
 import { readJsonFileSync } from "./json-file.js";
 import path from "node:path";
+import { settingsLeftInShell } from "./deploy-provider-settings.js";

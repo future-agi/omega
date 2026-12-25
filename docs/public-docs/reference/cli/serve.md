@@ -47,6 +47,8 @@ omega serve refused this project: SERVE_PROJECT_CORE_MISMATCH (setup)
 | --- | --- | --- | --- |
 | An installed `omega serve` in a project that links a clone's `@omega/core` | `omega serve refused this project: SERVE_PROJECT_CORE_MISMATCH (setup)`, its `cause` and its `next` | Run the `next` command: the clone's own CLI with the same serve arguments. Where the project's core links no built clone, `next` adds this omega's core (`pnpm add`) or, for an installed omega, removes the project's copy (`pnpm remove @omega/core`) | `packages/cli/src/serve-project-core.ts` |
 
+Without `SERVE_PROJECT_CORE_MISMATCH`, the refusal is about the project's `@future-agi/omega-core`: Omega could not confirm how it is installed. For a package of a workspace, and for pnpm's global virtual store, see [A project in a monorepo](dev.md#a-project-in-a-monorepo).
+
 The refusal is the same object shape as other refusal envelopes: `kind` (`setup`), `code`, `cause`, `next`, `docs` and `retryable` (`false`). The check that refuses the project is Studio's own; `omega serve` only reads the project's copy afterwards to name it.
 
 ## Stream with the LangGraph SDK

@@ -74,6 +74,6 @@ describe("live chat controller refused-request retry grant", () => {
 
     expect(attempts).toBe(2);
     expect(messages.join(" ")).not.toMatch(/failover/i);
-    expect(statuses.some((label) => /reconnect|retry/i.test(label))).toBe(true);
+    expect(statuses.some((label) => label.includes("trying again in"))).toBe(true);
   }, 15_000);
 });

@@ -3,6 +3,9 @@
 // run's end. Opened with run events on (StudioRunEventsOptions), a store queues a notice in the write that ends an
 // attempt; opened without, it queues nothing. Two handles on one location, as two replicas on one database.
 import { describe, expect, it } from "vitest";
+import type { JsonObject } from "@omega/core";
+import type { StudioRunLineage } from "@omega/studio-protocol";
+import type { StudioAskedRunStore } from "../src/runs/asked-run-store.js";
 import type { StudioRunEventsOptions } from "../src/runs/run-index.js";
 import type { StudioRunRecordsStore } from "../src/runs/run-store-records.js";
 import { AT, TRACE, checkpoint, owner, started, type RunStoreContractHandle, type RunStoreContractOptions } from "./run-store-contract-support.js";
@@ -13,6 +16,10 @@ export interface ContractWebhook { readonly webhook: string | null; readonly web
 export interface RunNoticeContractHandle extends RunStoreContractHandle {
   /** Records the webhook a run's request named, as the server does when it admits the run. */
   setWebhook(runId: string, webhook: ContractWebhook): Promise<void>;
+  /** The logs of the agents a run asked. */
+  readonly askedRuns: StudioAskedRunStore;
+  /** Records that a run was made from another, as a copy of its thread does. */
+  setLineage(runId: string, lineage: StudioRunLineage): Promise<void>;
 }
 
 export type RunNoticeContractFactory = (location: string, runEvents: StudioRunEventsOptions | undefined) => Promise<RunNoticeContractHandle>;
@@ -22,6 +29,16 @@ const DIRECT: StudioRunEventsOptions = { environment: "production", revision: 3,
 const HOOK: ContractWebhook = { webhook: "https://hooks.example.test/run-ended", webhookContext: { customer: "c-1", tags: ["a", "b"] } };
 const PROGRESS = { steps: [], checkpoints: [checkpoint("c1"), checkpoint("c2")], at: "2026-11-18T00:00:05.000Z" };
 const END = "2026-11-18T00:00:09.000Z";
+
+const USED = "2026-11-18T00:00:02.000Z";
+/** A recorded model call that reported `usage`; `prompt` is what it was asked. */
+const modelCall = (usage: JsonObject | null, prompt = "hi", timestamp = USED): JsonObject => ({
+  kind: "studio.model.called", timestamp, workflowId: "flow", nodeId: "input", metadata: { modelCall: { callId: "c", model: "m", prompt: [{ role: "user", content: prompt }], usage } }
+});
+const tokens = (inputTokens: number, outputTokens: number): JsonObject => ({ inputTokens, outputTokens, totalTokens: inputTokens + outputTokens });
+/** What each notice of the run says it used, oldest first. */
+const usages = async (store: StudioRunRecordsStore, id: string): Promise<unknown[]> => (await store.notices.forRun(id)).map((row) => (JSON.parse(row.body) as { usage: unknown }).usage);
+const used = (input: number, output: number, calls: number) => ({ input_tokens: input, output_tokens: output, total_tokens: input + output, model_calls: calls });
 
 type Ending = (store: StudioRunRecordsStore, id: string) => Promise<void>;
 
@@ -154,6 +171,85 @@ export function runStoreRunNoticeContract(name: string, makeStore: RunNoticeCont
         await a!.store.notices.sent(fromA[0]!.noticeId, "2026-11-18T00:01:01.000Z", { eventId: "evt-2", webhookStatus: "queued" });
         expect(await a!.store.notices.due("2999-01-01T00:00:00.000Z", 10)).toEqual([]);
         expect(await b!.store.notices.get(fromA[0]!.noticeId)).toMatchObject({ state: "sent", tries: 1, eventId: "evt-1" });
+      });
+    });
+
+    describe("what the run used", () => {
+      it("is the run's total until each notice, every call once: interrupted, continued to a failure", async () => {
+        await withNoticeHandles(LEGACY, 1, async ([handle]) => {
+          const store = handle!.store;
+          await store.index.start(started("u1"), owner("a1"));
+          await store.events.append("u1", "a1", modelCall(tokens(10, 5)));
+          await store.events.append("u1", "a1", modelCall(null));
+          expect(await store.index.interrupt("u1", "a1", END)).toBe(true);
+          expect(await store.index.claim("u1", owner("a2"), { from: ["interrupted"], lastCheckpointId: "c1", at: AT })).toBe(true);
+          await store.events.append("u1", "a2", modelCall({ inputTokens: 100, outputTokens: 20, reasoningTokens: 30, totalTokens: 150 }));
+          await store.index.settle("u1", owner("a2"), "failed", PROGRESS);
+          expect(await usages(store, "u1")).toEqual([used(10, 5, 2), used(110, 55, 3)]);
+        });
+      });
+
+      it("is on a direct wait, a stop and a cancel too", async () => {
+        await withNoticeHandles(DIRECT, 1, async ([handle]) => {
+          const store = handle!.store;
+          await store.index.start(started("u2"), owner("a1"));
+          await handle!.setWebhook("u2", HOOK);
+          await store.events.append("u2", "a1", modelCall(tokens(10, 5)));
+          await store.index.settle("u2", owner("a1"), "waiting", PROGRESS);
+          expect(await store.index.cancelUnowned("u2", ["waiting"], END)).toBe(true);
+          expect(await usages(store, "u2")).toEqual([used(10, 5, 1), used(10, 5, 1)]);
+        });
+      });
+
+      it("counts the agents the run asked, which send no notice of their own", async () => {
+        await withNoticeHandles(LEGACY, 1, async ([handle]) => {
+          const store = handle!.store;
+          await store.index.start(started("u3"), owner("a1"));
+          await store.events.append("u3", "a1", modelCall(tokens(10, 5)));
+          for (const [id, asker] of [["asked", "u3"], ["asked-by-asked", "asked"]] as const) {
+            const run = { id, traceId: TRACE, agentId: id, askId: id, startedAt: AT, askedBy: { runId: asker, callId: "c", agentId: "a", agentName: "A" } };
+            expect(await handle!.askedRuns.record("u3", "a1", { kind: "start", run, ...(asker === "u3" ? {} : { nested: true as const }) })).toBe(true);
+            expect(await handle!.askedRuns.record("u3", "a1", { kind: "event", id, seq: 1, event: { kind: "workflow.started", timestamp: AT, metadata: { quoted: '"kind":"studio.model.called"' } } })).toBe(true);
+            expect(await handle!.askedRuns.record("u3", "a1", { kind: "event", id, seq: 2, event: modelCall(tokens(100, 50)) })).toBe(true);
+          }
+          await store.index.settle("u3", owner("a1"), "succeeded", PROGRESS);
+          expect(await usages(store, "u3")).toEqual([used(210, 105, 3)]);
+        });
+      });
+
+      it("counts a long run whole, whatever its prompts hold", async () => {
+        await withNoticeHandles(LEGACY, 1, async ([handle]) => {
+          const store = handle!.store;
+          await store.index.start(started("u4"), owner("a1"));
+          // A NUL and half an emoji: texts a database's own JSON functions refuse.
+          for (let index = 0; index < 101; index += 1) await store.events.append("u4", "a1", modelCall(tokens(2, 1), `cut \u0000 here \ud83d`));
+          await store.index.settle("u4", owner("a1"), "succeeded", PROGRESS);
+          expect(await usages(store, "u4")).toEqual([used(202, 101, 101)]);
+        });
+      });
+
+      it("leaves out what a copied run brought from the run it was copied from", async () => {
+        await withNoticeHandles(LEGACY, 1, async ([handle]) => {
+          const store = handle!.store;
+          await store.index.start(started("u5"), owner("a1"));
+          await store.events.append("u5", "a1", modelCall(tokens(1_000, 500)));
+          await handle!.setLineage("u5", { relation: "copy", parentRunId: "origin", parentCheckpointId: null, parentStep: null, rootRunId: "origin", editedNodeIds: [], inheritedNodeIds: [], reason: null,
+            createdAt: "2026-11-18T00:00:03.000Z" });
+          await store.events.append("u5", "a1", modelCall(tokens(10, 5), "after the copy", "2026-11-18T00:00:04.000Z"));
+          await store.index.settle("u5", owner("a1"), "succeeded", PROGRESS);
+          expect(await usages(store, "u5")).toEqual([used(10, 5, 1)]);
+        });
+      });
+
+      it("is null for a started run with no recorded call, and zero for one that never started", async () => {
+        await withNoticeHandles(LEGACY, 1, async ([handle]) => {
+          const store = handle!.store;
+          await store.index.start(started("u6"), owner("a1"));
+          await store.index.settle("u6", owner("a1"), "succeeded", PROGRESS);
+          await store.index.queue({ id: "u7", workflowId: "flow", createdAt: AT, workflow: started("u7").workflow, input: { input: {} } });
+          expect(await store.index.failQueued("u7", END)).toBe(true);
+          expect([...await usages(store, "u6"), ...await usages(store, "u7")]).toEqual([null, used(0, 0, 0)]);
+        });
       });
     });
 

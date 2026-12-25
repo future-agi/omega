@@ -4472,7 +4472,7 @@ export function userModuleUrl(reference: string, cwd: string): string;
 // @public
 export function userNodeCommand(script: string, args: readonly string[], cwd: string): ProcessCommand;
 
-// @public (undocumented)
+// @public
 export function watchStudioProject(options: StudioWatchOptions): StudioProjectWatcher;
 
 // @public

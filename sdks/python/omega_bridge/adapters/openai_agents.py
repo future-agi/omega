@@ -1,11 +1,47 @@
 """Native OpenAI Agents SDK exports; optional SDK imports stay behind discovery/run."""
+import os
+import sys
 from pathlib import Path
 from types import ModuleType
+from urllib.parse import urlsplit
 
 from omega_bridge.registry import Found
 
 ADAPTER_ID = "openai-agents"
 IMPORT_ROOTS = ("agents",)
+_TRACES = ("The OpenAI Agents SDK also sends its traces, with your key, to OpenAI. "
+           "To stop: OPENAI_AGENTS_DISABLE_TRACING=1")
+_traces_said = False
+
+
+def _say_where_traces_go() -> None:
+    """One line, once, for a project whose calls go to another host than OpenAI's: the SDK's traces do not follow them."""
+    global _traces_said
+    if _traces_said or not os.environ.get("OPENAI_API_KEY"):
+        return
+    try:
+        host = urlsplit(os.environ.get("OPENAI_BASE_URL", "").strip()).hostname
+        if host is None or host == "api.openai.com" or not _traces_go_to_openai():
+            return
+    except Exception:  # A changed SDK or an address that cannot be read: nothing certain to say.
+        return
+    _traces_said = True
+    print(_TRACES, file=sys.stderr, flush=True)
+
+
+def _traces_go_to_openai() -> bool:
+    """Whether the SDK's own exporter runs with the project's key. Reads its state only: asking the SDK for its provider would start it."""
+    from agents.tracing import processors, setup
+
+    provider = setup.GLOBAL_TRACE_PROVIDER
+    disabled = getattr(provider, "_manual_disabled", None)
+    if disabled is None:
+        disabled = os.environ.get("OPENAI_AGENTS_DISABLE_TRACING", "false").lower() in ("true", "1")
+    own_key = getattr(processors._global_exporter, "_api_key", None)
+    if disabled or own_key not in (None, os.environ["OPENAI_API_KEY"]):
+        return False
+    # None yet: the SDK makes its default one at the first run. Else the project may have put processors of its own in its place.
+    return provider is None or processors._global_processor in provider._multi_processor._processors
 
 
 def find(module: ModuleType) -> tuple[Found, ...]:
@@ -31,6 +67,8 @@ def find(module: ModuleType) -> tuple[Found, ...]:
             "requiredEnv": ["OPENAI_API_KEY"] if default_openai else [],
             "inputSchema": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "object"}}]},
         }))
+    if found:
+        _say_where_traces_go()
     return tuple(found)
 
 

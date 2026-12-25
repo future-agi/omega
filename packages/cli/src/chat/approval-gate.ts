@@ -1178,7 +1178,7 @@ async function approveTerminalCommand(
   // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
   // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
   // A protected file the line lists or loads is named on the card, so the person knows what they are asked about.
-  const named = (inspection?.unresolved ?? []).flatMap((entry) => (entry.path !== undefined ? [`protected path: ${entry.path} (${entry.detail})`] : []));
+  const named = (inspection?.unresolved ?? []).flatMap((entry) => (entry.path !== undefined ? [`protected path: ${entry.path} (${entry.detail})`] : entry.detail.startsWith("a path through a share of this computer") ? [entry.detail] : []));
   const spawn = sandboxSpawnForRequest(request, sandbox);
   const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
   const unresolved = inspection?.unresolved[0]

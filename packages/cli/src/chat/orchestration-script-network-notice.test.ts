@@ -135,9 +135,8 @@ describe("startup network boundary wording", () => {
     expect(sandboxLines[0]).toContain("this project's shell commands are refused");
     expect(sandboxLines[0]).toContain("Details: omega doctor sandbox");
     expect(transcript).not.toContain("note: code scripts");
-    expect(transcript).toContain("Setup is incomplete.");
     expect(transcript.indexOf(sandboxLines[0]!)).toBeLessThan(
-      transcript.indexOf("Setup is incomplete."),
+      transcript.indexOf("Omega asks before it"),
     );
   });
 

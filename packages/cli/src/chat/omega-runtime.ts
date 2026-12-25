@@ -63,7 +63,7 @@ import {
   resolveChatVerifyRetries,
   type ChatTurnCompletionEvidenceRun,
   type ChatTurnReview,
-  type ChatTurnReviewSource,
+  type ChatTurnReviewSource, hasWorkToCheck, needsNoCheck,
 } from "./interactive-verification.js";
 import { chatBenchmarkAssembly } from "./completion-audit-posture.js";
 import {
@@ -655,8 +655,8 @@ export function createChatModelSkepticVerifier(options: {
         // classifier reads a request that OPENS with a WH-word as a question even when it also orders
         // work ("why does the test fail? fix the bug"), and red→green then skipped the gates and the
         // critic too: the turn got no review at all. An effectful run whose surface reports red→green
-        // evidence did state a contract — a failing test it claims to have fixed — so it is judged.
-        // Without that evidence the abstention is exactly as before (its gates and critic still run).
+        // evidence did state a contract — a failing test it claims to have fixed — so it is judged, and so is
+        // one that changed code ("that is wrong, it should return 5"). Any other one is abstained from as before.
         // The review is read only for an effectful run, so a read-only question never computes a diff.
         const claimsEffects = chatRunClaimsEffects(input.toolCalls, input.approvalRejections);
         let review: ChatTurnReview | undefined;
@@ -675,8 +675,17 @@ export function createChatModelSkepticVerifier(options: {
         };
         if (
           isConversationalTurn(input.task) &&
-          !(claimsEffects && (await readReview())?.evidence?.kind === "red-green")
+          !(claimsEffects && hasWorkToCheck(await readReview()))
         ) {
+          return {
+            protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
+            verdict: "uncertain",
+            accept: true,
+            verificationUnavailable: "verifiable_contract"
+          };
+        }
+        // The critic stands in for this check where its call failed: one check, never two. And "undo that" gets none.
+        if (claimsEffects && needsNoCheck(await readReview())) {
           return {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",

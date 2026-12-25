@@ -22,6 +22,7 @@ import {
   createCanonicalAgentController,
   createId,
   isTransientModelError,
+  modelRetryEnabled,
   isRefusedModelRequest,
   knownSurfaceFact,
   resolveModelTransportRetryPolicy,
@@ -1282,13 +1283,17 @@ export function resolveCodeWorkerChatRuntimeLimits(
   };
 }
 
+/** Each request is sent once: the flag, or the switch that holds for every command. */
+const sendsOnce = (input: Pick<RunCodeWorkerChatRuntimeInput, "args" | "env">): boolean =>
+  input.args.includes("--no-model-retry") || !modelRetryEnabled((input.env ?? process.env).OMEGA_MODEL_RETRY, true);
+
 function codeWorkerModelProvider(
-  input: Pick<RunCodeWorkerChatRuntimeInput, "args" | "provider">,
+  input: Pick<RunCodeWorkerChatRuntimeInput, "args" | "env" | "provider">,
   trace: InMemoryTraceSink,
   transportPolicy: ModelTransportRetryPolicy,
   provider: ModelProvider = input.provider
 ): ModelProvider {
-  return input.args.includes("--no-model-retry")
+  return sendsOnce(input)
     ? provider
     : createRetryingModelProvider(provider, {
         ...transportPolicy,
@@ -1453,9 +1458,9 @@ function errorBooleanField(error: unknown, field: string): boolean | undefined {
 }
 
 function codeWorkerTransportRetryPolicy(
-  input: Pick<RunCodeWorkerChatRuntimeInput, "args">
+  input: Pick<RunCodeWorkerChatRuntimeInput, "args" | "env">
 ): ModelTransportRetryPolicy {
-  const maxRetries = input.args.includes("--no-model-retry") ? 0 : numberArg(input.args, "--model-retries");
+  const maxRetries = sendsOnce(input) ? 0 : numberArg(input.args, "--model-retries");
   return resolveModelTransportRetryPolicy({ totalRetryBudgetMs: 600_000, ...(maxRetries === undefined ? {} : { maxRetries }) });
 }
 

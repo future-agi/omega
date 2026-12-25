@@ -105,8 +105,9 @@ export function App(): ReactElement {
     }
     previousView.current = currentView;
   }, [seen, screen]);
-  // The words in place of a conversation take the boot shell away on their first paint; Home and an agent do so themselves.
-  useBootShellRelease(seen && (screen.kind === "loading" || screen.kind === "missing"));
+  // Home and an agent take the boot shell away with their own first paint. Every other screen (Runs, Projects, a project, the words
+  // in place of a conversation) does it here: a page opened or reloaded on one of them would stay under the shell for good.
+  useBootShellRelease(seen && screen.kind !== "home" && screen.kind !== "graph");
   // A card over the page is modal: the header and the view behind it are inert, so focus stays in the card. Under the
   // stopped banner they are not: their words stay readable (and read aloud), and the view has no controls to press.
   const look = reconnectLook(gate.kind, seen);

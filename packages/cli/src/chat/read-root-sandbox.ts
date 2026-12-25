@@ -9,7 +9,9 @@ import {
   type SandboxSearchProtection
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
+import { SPAWN_OBSERVER, type ObservedCommand } from "../second-signal.js";
 import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { startToolWait } from "./tool-wait.js";
 import { hasYesToLine, withYesToLine } from "./unfinished-line.js";
 
 export interface ReadRootSandboxOptions {
@@ -65,12 +67,20 @@ export class ReadRootSandbox extends LocalSandbox {
     const values = [...this.chatSecretEnv.values()];
     const stdout = command.onStdoutChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStdoutChunk);
     const stderr = command.onStderrChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStderrChunk);
-    const result = await withYesToLine(this, command, () => super.run({
+    const other = Object.hasOwn(command, SPAWN_OBSERVER) ? (command as ObservedCommand)[SPAWN_OBSERVER] : undefined;
+    let endWait = startToolWait("not started yet: looking at the protected files in this folder");
+    const observed: ObservedCommand = {
       ...command,
       env: this.withChatSecrets(command.env),
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
-      ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
-    })).catch(throwWithWayToRead);
+      ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {}),
+      [SPAWN_OBSERVER]: (spawn) => {
+        endWait();
+        if (spawn.exited === true) endWait = startToolWait("ended: checking that the protected files in this folder are unchanged");
+        other?.(spawn);
+      }
+    };
+    const result = await withYesToLine(this, command, () => super.run(observed)).catch(throwWithWayToRead).finally(() => endWait());
     await Promise.all([stdout?.flush(), stderr?.flush()]);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
   }

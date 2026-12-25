@@ -129,8 +129,8 @@ describe("full-screen terminal: browser file uploads are on by default", () => {
     const id = ATTACHMENT_ID.exec(seen)?.[0];
     expect(id, "the model is told the attachment id").toBeDefined();
     expect(seen).toContain("browser_upload_file");
-    // The prompt still names no local file: the id stands in for it.
-    expect(seen).not.toContain("private-shot.png");
+    // The question still names no local file, the id stands in for it; only the note for this turn has the name.
+    expect(seen).not.toContain("form @");
     const file = await resolve!(id!, undefined) as { name: string; mimeType: string; bytes: Uint8Array } | undefined;
     expect(file?.name).toBe("private-shot.png");
     expect(file?.mimeType).toBe("image/png");

@@ -7,7 +7,7 @@ import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { SERVE_IMPLICIT_ALLOW, SERVE_RUN_ANALYTICS_KEY, type ServeAuthDecision, type ServeAuthenticate, type ServeAuthHandler, type ServeAuthHandlers, type ServeUserPrincipal } from "./actions.js";
 import { bridgeAuthDataDir, bridgeEnvPassthrough, projectChildEnvironment, startHandOffProcess, type BridgeChildOwner, type BridgeProcessSeams } from "@omega/studio-adapter-bridge";
-import { studioHostEnvNameClass } from "@omega/studio-protocol";
+import { studioHostEnvNameClass } from "@omega/studio-protocol"; import { keysWithoutTheirSettings, type KeyWithoutSettings } from "./provider-settings.js";
 import { LayoutHRefusal, layoutHChildIdentity, layoutHRefusal } from "../layout-h.js";
 
 export const PYTHON_AUTH_HANDSHAKE_MS = 10_000;
@@ -79,10 +79,14 @@ export interface PythonAuthDeclared { readonly values?: Readonly<Record<string, 
  * server's environment `base`: the host's base names, each declared name with the server's value where the operator allows it
  * (OMEGA_BRIDGE_ENV_PASSTHROUGH; `passthrough` undefined, no limit), else the project's own value, minus every refused name.
  */
-export function authWorkerEnvironmentWithCount(base: NodeJS.ProcessEnv, declared: PythonAuthDeclared, passthrough: ReadonlySet<string> | undefined): { readonly env: NodeJS.ProcessEnv; readonly dropped: number } {
+export function authWorkerEnvironmentWithCount(base: NodeJS.ProcessEnv, declared: PythonAuthDeclared, passthrough: ReadonlySet<string> | undefined): { readonly env: NodeJS.ProcessEnv; readonly dropped: number; readonly withoutAddress: readonly KeyWithoutSettings[] } {
   const values = declared.values ?? {};
   const built = projectChildEnvironment({ base, declared: [...Object.keys(values), ...(declared.serverNames ?? [])], project: values, server: base, passthrough, refused: refusedWorkerName });
-  return { env: { ...built.env }, dropped: built.dropped };
+  // A provider's address is refused above, so a key of the server's goes to the provider's own one; the server's log says it when another is set.
+  const own = (from: NodeJS.ProcessEnv, name: string): string | undefined => Object.hasOwn(from, name) ? from[name] : undefined;
+  const keys = Object.keys(built.env).filter((name) => own(base, name) !== undefined && passthrough?.has(name) !== false);
+  const withoutAddress = keysWithoutTheirSettings(keys, (name) => own(built.env, name), (name) => own(base, name)).filter(({ address }) => address !== undefined);
+  return { env: { ...built.env }, dropped: built.dropped, withoutAddress };
 }
 /**
  * authWorkerEnvironmentWithCount's environment under the operator allowlist of `base` (OMEGA_BRIDGE_ENV_PASSTHROUGH); `layoutH` is the
@@ -166,6 +170,8 @@ export async function startPythonAuth(root: string, file: string, name: string,
   const base = (layoutH ? options.handOff?.environment : undefined) ?? options.environment ?? process.env;
   const built = authWorkerEnvironmentWithCount(base, { values: options.worker?.declared ?? options.declared ?? {}, serverNames: options.serverNames ?? [] }, bridgeEnvPassthrough(base, layoutH));
   process.stderr.write(`omega serve: the auth worker's environment left out ${built.dropped} declared environment name${built.dropped === 1 ? "" : "s"} (refused, or not on OMEGA_BRIDGE_ENV_PASSTHROUGH)\n`);
+  for (const { key, address } of built.withoutAddress)
+    process.stderr.write(`omega serve: in the auth worker ${key} goes to ${address!.home}: ${address!.name} is set here, and an auth worker is never given an address\n`);
   const timing = { ...(options.handshakeMs === undefined ? {} : { handshakeMs: options.handshakeMs }), ...(options.callMs === undefined ? {} : { callMs: options.callMs }),
     ...(options.closeMs === undefined ? {} : { closeMs: options.closeMs }) };
   if (!layoutH) {

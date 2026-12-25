@@ -55,10 +55,10 @@ async function front(extra: Partial<FrontServerOptions> = {}) {
 const unauthorized = { error: { code: 401, status: "UNAUTHENTICATED", message: "Authentication required" } };
 const forbidden = { error: { code: 403, status: "PERMISSION_DENIED", message: "Operation not permitted" } };
 const legacyUnauthorized = JSON.stringify({ error: { code: "unauthorized",
-  message: "This request carries no valid bearer token for this agent server." } });
+  message: "This request carries no valid bearer token for this agent server.", details: { expects: "serve_token" } } });
 
 const invalidToken = JSON.stringify({ error: { code: "invalid_token",
-  message: `This request's bearer token is not accepted by this agent server. ${SERVE_TOKEN_FIX}` } });
+  message: `This request's bearer token is not accepted by this agent server. ${SERVE_TOKEN_FIX}`, details: { expects: "serve_token" } } });
 
 function admissionHeaders(response: Response, status: number, challenge = STUDIO_AUTH_CHALLENGE) {
   expect(response.status).toBe(status);

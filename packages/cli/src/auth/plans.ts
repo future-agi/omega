@@ -89,7 +89,7 @@ export interface SubscribeViewData {
   readonly accountLabel?: string;
   readonly orgName?: string;
   readonly balanceUsd?: number;
-  readonly monthlySpendUsd?: number;
+  readonly monthlySpendUsd?: number | undefined;
   readonly subscribeUrl: string;
   readonly topUpUrl: string;
 }

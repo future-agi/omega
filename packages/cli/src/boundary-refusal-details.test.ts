@@ -1,5 +1,8 @@
 // A Studio boundary refusal reaches the bin as an error with a fixed message and its local paths in `details`. The
 // terminal shows the paths; crash telemetry, which reads name, message and stack only, carries none of them.
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { boundaryRefusalDetailLines } from "./boundary-refusal-details.js";
 import { buildScrubbedCrashReport } from "./telemetry/crash-scrub.js";
@@ -82,6 +85,24 @@ describe("Studio boundary refusal: paths on the terminal, none in crash telemetr
     const elsewhere = "  Next: copy the file, or install its package, into the project folder.";
     expect(next("D:\\libs\\far.mjs", "C:\\work\\shop")).toBe(elsewhere);
     expect(next("/libs/far.mjs", "/srv/shop")).toBe(elsewhere);
+  });
+
+  it("names the root folder of a repository as the place for the omega.studio.json", () => {
+    const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "omega-refusal-advice-")));
+    try {
+      const project = path.join(root, "packages", "agent");
+      mkdirSync(project, { recursive: true });
+      const next = (refusedFile: string) =>
+        boundaryRefusalDetailLines(remoteRefusal({ refusedFile, projectRoot: project, installedRuntimeDir: "/opt/omega" })).split("\n").at(-2);
+      const neighbour = path.join(root, "packages", "shared", "index.ts");
+      expect(next(neighbour)).toContain(`in the folder that holds both (${path.join(root, "packages")})`);
+      writeFileSync(path.join(root, "package.json"), JSON.stringify({ workspaces: ["apps/*"] }));
+      const advice = `Next: put the omega.studio.json in the repository's root folder (${root}), name your module there by its path from that folder, and run omega dev there; or`;
+      expect(next(neighbour)).toContain(advice);
+      expect(next(path.join(root, "node_modules", "ms", "index.js"))).toContain(advice);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("says no project root was admitted yet for a refusal before the project loaded", () => {

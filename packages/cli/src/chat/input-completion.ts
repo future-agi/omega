@@ -1,3 +1,4 @@
+import { slashMenuNameOrder } from "./tui/slash-menu-words.js";
 import {
   CHAT_COMMAND_CATEGORY_ORDER,
   CHAT_COMMAND_TURN_EFFECT_ORDER
@@ -178,7 +179,7 @@ export interface ChatCompletionSourceInput {
 }
 
 export function createChatCompletionSource(input: ChatCompletionSourceInput): ChatCompletionSource {
-  const commands = [...new Set(input.commandNames)].sort();
+  const commands = slashMenuNameOrder([...new Set(input.commandNames)]);
   const maxPathCandidates = normalizeCandidateLimit(input.maxPathCandidates);
   return async (line: string): Promise<ChatCompletionResult> => {
     if (line.startsWith("/")) {

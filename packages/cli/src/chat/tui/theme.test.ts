@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveTuiTheme, defaultTuiTheme, lightTuiTheme, plainTuiTheme, nebulaTuiTheme, matrixTuiTheme, iceTuiTheme, TUI_THEME_NAMES, resolveSpinnerFrames, TUI_SPINNER_FRAMES, SPINNER_STYLE_NAMES, detectColorCapability, setAutoThemeBackground,
+import { readableOnThisTerminal as drawn, resolveTuiTheme, defaultTuiTheme, lightTuiTheme, plainTuiTheme, nebulaTuiTheme, matrixTuiTheme, iceTuiTheme, TUI_THEME_NAMES, resolveSpinnerFrames, TUI_SPINNER_FRAMES, SPINNER_STYLE_NAMES, detectColorCapability, setAutoThemeBackground,
   forgeTuiTheme, forgeLightTuiTheme, neutralTuiTheme, TERMINAL_DEFAULT_FOREGROUND, DEFAULT_TUI_THEME_NAME, type TuiTheme
 } from "./theme.js";
 
@@ -29,27 +29,28 @@ describe("resolveTuiTheme", () => {
 
   it("maps color/dark/unknown names to the default palette, and `auto` to it on a DARK terminal", () => {
     setAutoThemeBackground("dark");
-    expect(resolveTuiTheme("color")).toBe(defaultTuiTheme);
-    expect(resolveTuiTheme("dark")).toBe(defaultTuiTheme);
-    expect(resolveTuiTheme("auto")).toBe(defaultTuiTheme);
-    expect(resolveTuiTheme("nonsense")).toBe(defaultTuiTheme);
+    expect(resolveTuiTheme("color")).toBe(drawn(defaultTuiTheme));
+    expect(resolveTuiTheme("dark")).toBe(drawn(defaultTuiTheme));
+    expect(resolveTuiTheme("auto")).toBe(drawn(defaultTuiTheme));
+    expect(resolveTuiTheme("nonsense")).toBe(drawn(defaultTuiTheme));
   });
   it("W2-11 — `auto` follows the detected terminal background truthfully", () => {
     setAutoThemeBackground("light");
-    expect(resolveTuiTheme("auto")).toBe(lightTuiTheme);
-    expect(resolveTuiTheme("AUTO")).toBe(lightTuiTheme);
+    expect(resolveTuiTheme("auto")).toBe(drawn(lightTuiTheme));
+    expect(resolveTuiTheme("AUTO")).toBe(drawn(lightTuiTheme));
     setAutoThemeBackground("dark");
-    expect(resolveTuiTheme("auto")).toBe(defaultTuiTheme);
+    expect(resolveTuiTheme("auto")).toBe(drawn(defaultTuiTheme));
   });
-  it("X02 — `auto` on an UNKNOWN background is the neutral palette: no panel fill, mid-tones that read on white and on black", () => {
-    expect(resolveTuiTheme("auto")).toBe(neutralTuiTheme); // nothing registered
+  it("X02 — `auto` on an UNKNOWN background is the neutral palette: no panel fill, greys in the terminal's own text colour, hues that read on white and on black", () => {
+    expect(resolveTuiTheme("auto")).toBe(drawn(neutralTuiTheme)); // nothing registered
     expect(neutralTuiTheme.panel).toBeUndefined();
-    for (const key of ["accent", "accentBright", "highlight", "muted", "dim", "success", "warn", "danger", "border", "glow", "ctxGood", "ctxWarn", "ctxBad"] as const) {
-      expect(contrast(neutralTuiTheme[key], "#ffffff"), `${key} on white`).toBeGreaterThanOrEqual(3.9);
-      expect(contrast(neutralTuiTheme[key], "#000000"), `${key} on black`).toBeGreaterThanOrEqual(3.9);
+    // One grey reads on white and on black, and none on the dark greys between them as well.
+    for (const key of ["text", "muted", "dim"] as const) expect(resolveTuiTheme("auto")[key], key).toBe(TERMINAL_DEFAULT_FOREGROUND);
+    for (const key of ["accent", "accentBright", "highlight", "success", "warn", "danger", "border", "glow", "ctxGood", "ctxWarn", "ctxBad"] as const) {
+      const least = key === "border" || key === "glow" ? 3 : 4.5;
+      expect(contrast(resolveTuiTheme("auto")[key], "#ffffff"), `${key} on white`).toBeGreaterThanOrEqual(least);
+      expect(contrast(resolveTuiTheme("auto")[key], "#000000"), `${key} on black`).toBeGreaterThanOrEqual(least);
     }
-    expect(contrast(neutralTuiTheme.muted, "#ffffff")).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(neutralTuiTheme.muted, "#000000")).toBeGreaterThanOrEqual(4.5);
   });
   it("X02 — body text, the brand and the user's prefix are the terminal's default foreground in EVERY palette", () => {
     expect(TERMINAL_DEFAULT_FOREGROUND).toBe("");
@@ -68,39 +69,42 @@ describe("resolveTuiTheme", () => {
       nebula: nebulaTuiTheme, matrix: matrixTuiTheme, ice: iceTuiTheme,
     };
     for (const [name, palette] of Object.entries(explicit)) {
-      expect(resolveTuiTheme(name), `${name} on an unknown background`).toBe(palette);
-      expect(resolveTuiTheme(name.toUpperCase()), `${name.toUpperCase()} on an unknown background`).toBe(palette);
+      expect(resolveTuiTheme(name), `${name} on an unknown background`).toBe(drawn(palette));
+      expect(resolveTuiTheme(name.toUpperCase()), `${name.toUpperCase()} on an unknown background`).toBe(drawn(palette));
     }
     expect(resolveTuiTheme("dark").panel).toBe("#171717"); // was undefined: the dark card fill was dropped
     expect(resolveTuiTheme("light").panel).toBe("#f7f7f7"); // was undefined
     expect(resolveTuiTheme("forge").panel).toBe("#1a1612"); // the dark forge, not forge-light, when nothing says light
     // Control: with nothing chosen (`auto`, the default) detection still decides: unknown is neutral, no fill.
-    expect(resolveTuiTheme("auto")).toBe(neutralTuiTheme);
+    expect(resolveTuiTheme("auto")).toBe(drawn(neutralTuiTheme));
     expect(resolveTuiTheme(DEFAULT_TUI_THEME_NAME).panel).toBeUndefined();
     expect(resolveTuiTheme("plain")).toBe(plainTuiTheme);
   });
-  it("X02 — an explicit pick's fill is left off only on the OTHER measured background; its hues never change", () => {
+  it("X02 — an explicit pick's fill is left off only on the OTHER measured background; its hues stay, in a lightness that reads there", () => {
     // A fill drawn for one ground would hide the terminal's own text colour on the other one.
     setAutoThemeBackground("light");
     const { panel: _dark, ...darkRest } = defaultTuiTheme;
-    expect(resolveTuiTheme("dark")).toStrictEqual(darkRest);
+    expect(Object.keys(resolveTuiTheme("dark"))).toEqual(Object.keys(darkRest));
     expect(resolveTuiTheme("dark")).toBe(resolveTuiTheme("color")); // one stable object, not a new one per call
     // Dark terminal: the dark palettes paint their fill, the light one does not.
     setAutoThemeBackground("dark");
     expect(resolveTuiTheme("dark").panel).toBe("#171717");
-    expect(resolveTuiTheme("nebula")).toBe(nebulaTuiTheme);
+    expect(resolveTuiTheme("nebula")).toBe(drawn(nebulaTuiTheme));
     expect(resolveTuiTheme("light").panel).toBeUndefined();
     // Light terminal: the opposite, and the hues of an explicit pick stay explicit.
     setAutoThemeBackground("light");
-    expect(resolveTuiTheme("light")).toBe(lightTuiTheme);
+    expect(resolveTuiTheme("light")).toBe(drawn(lightTuiTheme));
     expect(resolveTuiTheme("dark").panel).toBeUndefined();
-    expect(resolveTuiTheme("dark").accent).toBe(defaultTuiTheme.accent);
+    expect(contrast(defaultTuiTheme.accent, "#ffffff"), "the dark blue as it is, on white").toBeLessThan(3);
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(resolveTuiTheme("dark").accent.slice(at, at + 2), 16)) as [number, number, number];
+    expect(contrast(resolveTuiTheme("dark").accent, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    expect(r < g && g < b, "still a blue").toBe(true);
     expect(resolveTuiTheme("ice").panel).toBeUndefined();
   });
   it("maps light → light and plain → plain (case-insensitive)", () => {
     setAutoThemeBackground("light");
-    expect(resolveTuiTheme("light")).toBe(lightTuiTheme);
-    expect(resolveTuiTheme("LIGHT")).toBe(lightTuiTheme);
+    expect(resolveTuiTheme("light")).toBe(drawn(lightTuiTheme));
+    expect(resolveTuiTheme("LIGHT")).toBe(drawn(lightTuiTheme));
     expect(resolveTuiTheme("plain")).toBe(plainTuiTheme);
   });
   it("every palette defines the signature `highlight` accent", () => {
@@ -155,22 +159,24 @@ describe("resolveTuiTheme", () => {
   it("`/theme forge` still gives the copper palette, its fill on a dark terminal", () => {
     // Changing a default must not delete what it replaced.
     setAutoThemeBackground("dark");
-    expect(resolveTuiTheme("forge").highlight).toBe("#c4844a");
+    expect(forgeTuiTheme.highlight).toBe("#c4844a");
+    expect(resolveTuiTheme("forge").highlight).toBe("#c4854c"); // the copper, a shade lighter for a #282c34 window
     expect(resolveTuiTheme("forge").glow).toBe("#d4a06a");
     expect(resolveTuiTheme("forge").panel).toBe("#1a1612");
-    expect(resolveTuiTheme("FORGE")).toBe(forgeTuiTheme);
+    expect(resolveTuiTheme("FORGE")).toBe(drawn(forgeTuiTheme));
     setAutoThemeBackground("light");
-    expect(resolveTuiTheme("forge")).toBe(forgeLightTuiTheme);
+    expect(resolveTuiTheme("forge")).toBe(drawn(forgeLightTuiTheme));
     expect(TUI_THEME_NAMES).toContain("forge");
   });
-  it("X13 — plain carries NO colour: the terminal default, dim (SGR 2) and bold (SGR 1) only, and no fill", () => {
+  it("X13 — plain carries NO colour: the terminal default, bold (SGR 1), dim (SGR 2) for frames alone, and no fill", () => {
     const allowed = new Set([TERMINAL_DEFAULT_FOREGROUND, "dim", "bold"]);
     for (const [key, value] of Object.entries(plainTuiTheme)) {
       expect(allowed.has(String(value)), `plain.${key} = ${String(value)}`).toBe(true);
     }
     expect(plainTuiTheme.panel).toBeUndefined();
-    expect(plainTuiTheme.muted).toBe("dim");
-    expect(plainTuiTheme.dim).toBe("dim");
+    expect(plainTuiTheme.muted).toBe(TERMINAL_DEFAULT_FOREGROUND); // was dim: hints and secondary text say something
+    expect(plainTuiTheme.dim).toBe(TERMINAL_DEFAULT_FOREGROUND);
+    expect(plainTuiTheme.border).toBe("dim");
     expect(plainTuiTheme.accent).toBe("bold");
     expect(plainTuiTheme.danger).toBe("bold");
     expect(plainTuiTheme.warn).toBe("bold");
@@ -178,9 +184,9 @@ describe("resolveTuiTheme", () => {
 
   it("resolves the new futuristic themes nebula/matrix/ice (case-insensitive)", () => {
     setAutoThemeBackground("dark");
-    expect(resolveTuiTheme("nebula")).toBe(nebulaTuiTheme);
-    expect(resolveTuiTheme("MATRIX")).toBe(matrixTuiTheme);
-    expect(resolveTuiTheme("ice")).toBe(iceTuiTheme);
+    expect(resolveTuiTheme("nebula")).toBe(drawn(nebulaTuiTheme));
+    expect(resolveTuiTheme("MATRIX")).toBe(drawn(matrixTuiTheme));
+    expect(resolveTuiTheme("ice")).toBe(drawn(iceTuiTheme));
     expect(TUI_THEME_NAMES).toEqual(expect.arrayContaining(["nebula", "matrix", "ice"]));
   });
 

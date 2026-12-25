@@ -1,6 +1,6 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import {
-  formatChatResetOutcomeLines,
+  formatChatResetOutcomeLines, plainChatResetLine,
   chatResetOutcomeJson,
   type NewChatResetTarget
 } from "./new-chat-reset-copy.js";
@@ -19,6 +19,8 @@ const NEW_CHAT_PROTOCOL = "omega-chat-new/v0";
 
 export interface NewChatSlashCommandInput {
   readonly io: ChatCommandIo;
+  /** A person reads the answer and did not ask for details: one plain line, no ids and receipts. */
+  readonly person?: () => boolean;
   readonly json: boolean;
   /** Returns where the reset landed so the receipt can describe the real outcome. */
   readonly resetChat: (carryBrief?: string) => Promise<NewChatResetTarget | void>;
@@ -57,7 +59,7 @@ export function createNewChatSlashCommand<Ctx>(input: NewChatSlashCommandInput):
         ? await input.adoptPlan(parsed.planSessionId)
         : undefined;
       if (adopted?.ok === true) await input.refreshPlanContext?.();
-      writeOut(input.io, formatNewChatReceipt(parsed.json, workflow, reset, adopted));
+      writeOut(input.io, formatNewChatReceipt(parsed.json, workflow, reset, adopted, input.person?.() === true));
     }
   };
 }
@@ -66,7 +68,8 @@ function formatNewChatReceipt(
   json: boolean,
   workflow?: ChatWorkflowCockpitSummary,
   reset?: NewChatResetTarget,
-  adopted?: ChatPlanAdoptionResult
+  adopted?: ChatPlanAdoptionResult,
+  person = false
 ): string {
   if (json) {
     return `${JSON.stringify({
@@ -84,9 +87,9 @@ function formatNewChatReceipt(
   }
   return [
     "",
-    ...formatChatResetOutcomeLines("New chat context started.", reset),
+    ...(person ? [plainChatResetLine("New chat", reset)] : formatChatResetOutcomeLines("New chat context started.", reset)),
     ...(adopted !== undefined ? [adopted.ok ? `  Adopted saved plan from session ${adopted.sourceSessionId}.` : `  Could not adopt saved plan: ${adopted.reason ?? "unknown error"}.`] : []),
-    ...(workflow !== undefined
+    ...(workflow !== undefined && !person
       ? [
         `  Prior workflow: ${formatWorkflowCockpitSummary(workflow)}`,
         "  Workflow receipt cleared for new chat context."

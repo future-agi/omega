@@ -1,7 +1,6 @@
 /**
- * A command without a shell (a program and its arguments) names a protected path the same way a shell line does. A
- * `LocalSandbox` reads its words itself; for a container or another computer the line guard has to. Nothing is started here:
- * the Docker executable does not exist and the remote provider is a stand-in.
+ * A command without a shell (a program and its arguments) names a protected path the same way a shell line does, here as in a
+ * container or on another computer. Nothing is started: the Docker executable does not exist and the remote provider is a stand-in.
  */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -230,6 +229,16 @@ describe("a command without a shell", () => {
     const local = new LocalSandbox({ root, antiLeak: PROTECTS });
     await expect(local.run(plain(["cat", "keys/value.txt"]))).rejects.toThrow(REFUSED);
   });
+
+  it("may have any number of words in a LocalSandbox too, with and without a blank", async () => {
+    const local = new LocalSandbox({ root, antiLeak: PROTECTS });
+    const most = process.platform === "win32" ? 3_000 : 30_000; // a command has 32,767 characters there at most
+    const files = Array.from({ length: most }, (_, index) => path.join(root, "open", `a file ${index}.ts`));
+    expect(await local.inspectCommand(plain(["eslint", ...files]))).toEqual({ unresolved: [] });
+    for (const words of [["cat", path.join(root, "open/x.txt")], ["cp", path.join(above, "my notes.txt"), "open/"], ["some-tool", `--file=${path.join(root, "open/a b.txt")}`]]) {
+      expect(await local.inspectCommand(plain(words)), words.join(" ")).toEqual({ unresolved: [] });
+    }
+  }, 120_000);
 
   it("is what a model's terminal_exec sends, whether it gives a line or a list of arguments", async () => {
     const exec = createCorePersonalTools().find((tool) => tool.name === "terminal_exec")!;

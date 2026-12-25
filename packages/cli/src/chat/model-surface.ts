@@ -14,6 +14,7 @@ import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { loadCustomProviders } from "./custom-providers/load.js";
 import {
   chatProviderCatalog,
+  chatProviderCatalogEntryForBackend,
   type ChatProviderCatalogEntry,
   type ChatProviderCredentialMode
 } from "./provider-catalog.js";
@@ -234,12 +235,13 @@ export function createModelSlashCommands<Ctx>(
           // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
           input.requestedModel?.set(chatRequestedModel(otherRoute?.model ?? parsed.target, switched.model));
         }
-        writeOut(input.io, formatModelReceipt(buildModelReceipt(input, switched.ok ? "switched" : "failed", {
+        const receipt = buildModelReceipt(input, switched.ok ? "switched" : "failed", {
           requestedModel: parsed.target,
           ...(switched.ok
             ? { result: { model: switched.model, providerId: switched.providerId, ...(switched.savedForProject === true ? { savedForProject: true } : {}) } }
             : { reason: switched.reason })
-        }), input.json || parsed.json, "model"));
+        });
+        writeOut(input.io, parsed.quiet && switched.ok ? switchedInOneLine(receipt) : formatModelReceipt(receipt, input.json || parsed.json, "model"));
       }
     },
     models: {
@@ -518,6 +520,13 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
   ].join("\n");
 }
 
+/** The change of the model after a question that named it already: no receipt, one line. */
+function switchedInOneLine({ current, result }: ChatModelReceipt): string {
+  const name = chatProviderCatalogEntryForBackend(current.backend)?.label.replace(/ \(.*\)$/u, "") ?? current.backend;
+  const next = result?.savedForProject === true ? " The next chat in this project starts with it too." : "";
+  return `\n  Now with ${name} (${current.model}).${next}\n`;
+}
+
 function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpitSummary | undefined {
   const receipt = input.getLastWorkflowReceipt?.();
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
@@ -544,10 +553,10 @@ function canonicalManagedModelTarget(target: string, backend: string): { readonl
   return { model: canonicalizeModelAlias(vendor, target), provider: vendor };
 }
 
-function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true; readonly target: string | undefined; readonly json: boolean } | { readonly ok: false; readonly token: string; readonly args: string; readonly json: boolean } {
+function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true; readonly target: string | undefined; readonly json: boolean; /** One line instead of the receipt: Omega types it after a question. */ readonly quiet: boolean } | { readonly ok: false; readonly token: string; readonly args: string; readonly json: boolean } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
-  const targets = args.filter((arg) => arg !== "--json");
+  const targets = args.filter((arg) => arg !== "--json" && arg !== "--quiet");
   const joinedTarget = targets.join(" ");
   if (targets.length > 1 && parseAutoModelArgument(joinedTarget) === undefined) {
     return {
@@ -560,7 +569,7 @@ function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true;
   return {
     ok: true,
     target: targets.length > 1 ? joinedTarget : targets[0],
-    json
+    json, quiet: !json && args.includes("--quiet")
   };
 }
 

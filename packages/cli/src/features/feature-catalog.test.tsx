@@ -52,7 +52,7 @@ describe("Omega feature catalog & live /features editor", () => {
   it("lists, sets, resets global and project features cleanly across config and preferences", () => {
     const { workspace, env } = makeSandbox();
     const initial = listFeatures({ env, workspaceRoot: workspace });
-    expect(initial.some((f) => f.key === "tips" && f.value === true)).toBe(true);
+    expect(initial.some((f) => f.key === "tips" && f.value === false)).toBe(true);
     expect(initial.some((f) => f.key === "progress-grouping" && f.value === true)).toBe(true);
     expect(initial.some((f) => f.key === "telemetry" && f.value === true)).toBe(true);
     expect(
@@ -211,6 +211,8 @@ describe("Omega feature catalog & live /features editor", () => {
 
   it("hot-reloads /features set tips off inside a live ChatApp session without restart", async () => {
     const { workspace, env } = makeSandbox();
+    // Tips are off until somebody turns them on; a saved "on" is kept.
+    expect(setFeature("tips", "on", { env, workspaceRoot: workspace }).ok).toBe(true);
     const controller = createMockTuiController({
       schedule: (fn) => {
         fn();
@@ -227,7 +229,7 @@ describe("Omega feature catalog & live /features editor", () => {
       />,
     );
 
-    // Tips bar starts enabled and visible in footer.
+    // The saved choice shows the tip in the footer.
     expect(view.lastFrame() ?? "").toContain("tip ·");
 
     // Disable tips live via /features slash command.

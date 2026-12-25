@@ -1,5 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { lstatSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { ToolDefinition } from "@omega/core";
 import { containedWorkspaceDir } from "./contained-workspace-dir.js";
 import {
   checkManagedModePolicy,
@@ -43,6 +45,21 @@ export function mayKeepFetchedPage(input: {
   });
 }
 
+/** The folder of the agent whose web tool runs now. */
+const callerFolder = new AsyncLocalStorage<string | undefined>();
+
+/**
+ * The same web tool, with its pages in the folder of the agent that calls it. A helper can work in a checkout of its own:
+ * the page is written there, so the folder has to be made and kept out of git there too, or it counts as the helper's change.
+ */
+export function keepsPagesWithCaller(tool: ToolDefinition): ToolDefinition {
+  return {
+    ...tool,
+    execute: (input, context) =>
+      callerFolder.run(context?.sandbox?.root, () => tool.execute(input, context)),
+  };
+}
+
 /**
  * Make the folder for such a page, one real folder at a time, and keep it out of git. False, and then nothing is written,
  * when a link or a file stands in the place of a folder, or anything but a file at the page's own name: a cloned
@@ -51,13 +68,14 @@ export function mayKeepFetchedPage(input: {
 export function makeFetchedPageFolder(workspaceRoot: string, page: string): boolean {
   try {
     if (!PAGE_FILE.test(page)) return false;
-    const folder = containedWorkspaceDir(workspaceRoot, path.posix.dirname(page).split("/"));
+    const root = callerFolder.getStore() ?? workspaceRoot;
+    const folder = containedWorkspaceDir(root, path.posix.dirname(page).split("/"));
     if (folder === undefined) return false;
     const there = lstatSync(path.join(folder, path.posix.basename(page)), { throwIfNoEntry: false });
     if (there !== undefined && !there.isFile()) return false;
     try {
       const add = (name: string, text: string): void =>
-        writeFileSync(path.join(workspaceRoot, OWN_FILES, name), text, { flag: "wx", mode: 0o600 });
+        writeFileSync(path.join(root, OWN_FILES, name), text, { flag: "wx", mode: 0o600 });
       add(".gitignore", "# Files Omega keeps for itself, such as pages it read.\n*\n");
       // ripgrep, and with it the model's own search, leaves out what git ignores, unless this file says otherwise.
       add(".ignore", "!*\n");

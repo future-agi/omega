@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Terminal } from "@xterm/headless";
 import { afterAll, describe, expect, it } from "vitest";
 import { CHAT_HELP_MAX_LINES } from "../help-text.js";
+import { SLASH_MENU_FIRST } from "./slash-menu-words.js";
 
 /**
  * TUI-B09 (X19; audit PWR-06 and FR-10): what a first session finds when it looks for a command.
@@ -118,12 +119,12 @@ function paletteRows(box: readonly string[]): string[] {
 }
 
 describe("finding a command in the full-screen chat (real PTY, scripted offline model)", () => {
-  it("⌃P at 60x20 fits the screen, opens on the twelve Basics, reaches all twelve with ↓, and ranks a name match first", async () => {
-    // Eleven presses of ↓ walk from the first Basics row to the twelfth (it stopped at the tenth, /resume); read once it is drawn highlighted.
-    const down: Step[] = Array.from({ length: 11 }, (): Step[] => [["send", "\x1b[B"], ["quiet", 0.4, 5]]).flat();
+  it("⌃P at 60x20 fits the screen, opens on the everyday commands, reaches each of them with ↓, and ranks a name match first", async () => {
+    // One press of ↓ a row, from the first everyday command to the last; the screen is read after every press.
+    const down: Step[] = SLASH_MENU_FIRST.slice(1).flatMap((name): Step[] => [["send", "\x1b[B"], ["wait", `▸ ${name} `, 20], ["quiet", 0.4, 5], ["mark"]]);
     const capture = drive(60, 20, [
       ["send", "\x10"], ["wait", "esc close", 20], ["quiet", 1.5, 10], ["mark"],
-      ...down, ["wait", "▸ /stop", 20], ["quiet", 1.5, 10], ["mark"],
+      ...down,
       ["send", "perm"], ["wait", "⌘ perm", 20], ["quiet", 1.5, 10],
     ]);
     expect(capture.failedWait, (await screenAt(capture, 60, 20)).viewport.join("\n")).toBeNull();
@@ -134,25 +135,28 @@ describe("finding a command in the full-screen chat (real PTY, scripted offline 
     // The whole palette is on screen with the status line under it: at most rows - 2 lines (it was 21).
     expect(box.length, box.join("\n")).toBeLessThanOrEqual(18);
     expect(box[1]).toContain("⌘ search commands");
-    expect(box.join("\n")).toContain("[Basics 12]");
-    expect(paletteRows(box)[0]).toBe("/clear");
+    expect(box.join("\n")).toMatch(/\[All \d+\] {2}Chat {2}Code {2}Agents {2}Settings/u);
+    const first = paletteRows(box);
+    expect(first.length).toBeGreaterThanOrEqual(5);
+    expect(first).toEqual(SLASH_MENU_FIRST.slice(0, first.length));
     for (const gone of ["/actions", "/activity", "/blockers", "/claude-api", "/connectors", "/disable"]) {
       expect(box.join("\n")).not.toContain(gone);
     }
 
-    // After eleven ↓ the twelfth Basics row is selected, with the rows window scrolled to it; the palette still fits.
-    const walked = paletteBox((await screenAt(capture, 60, 20, capture.marks[1])).viewport);
-    expect(walked.length, walked.join("\n")).toBeLessThanOrEqual(18);
-    expect(walked.join("\n")).toContain("[Basics 12]");
-    expect(walked.find((line) => line.startsWith("│ ▸ ")), walked.join("\n")).toMatch(/^│ ▸ \/stop\b/u);
-    expect(paletteRows(walked)).toContain("/status");
+    // After each ↓ the next everyday command is the selected row, with the rows window scrolled to it; the palette still fits.
+    expect(capture.marks.length).toBe(SLASH_MENU_FIRST.length);
+    for (const [index, name] of SLASH_MENU_FIRST.entries()) {
+      const walked = paletteBox((await screenAt(capture, 60, 20, capture.marks[index])).viewport);
+      expect(walked.length, walked.join("\n")).toBeLessThanOrEqual(18);
+      const selected = walked.filter((line) => line.startsWith("│ ▸ "));
+      expect(selected.map((line) => /^│ ▸ (\/[\w-]+) /u.exec(line)?.[1]), walked.join("\n")).toEqual([name]);
+    }
 
     const searched = paletteBox((await screenAt(capture, 60, 20)).viewport);
     const names = paletteRows(searched);
-    expect(names.slice(0, 3), searched.join("\n")).toEqual(["/permissions", "/permission-profile", "/mode"]);
-    // /bug still matches, through its group's description ("Operator Controls: control permissions, …"), but only
-    // after every name match; /color is gone.
-    expect(names.indexOf("/bug") === -1 || names.indexOf("/bug") > 2).toBe(true);
+    // The two commands with the word in their name come first. /bug still matches, by its description ("… control permissions,
+    // …"), but only after them; /color is gone.
+    expect(names.slice(0, 2), searched.join("\n")).toEqual(["/permissions", "/permission-profile"]);
     expect(names).not.toContain("/color");
   }, 300_000);
 

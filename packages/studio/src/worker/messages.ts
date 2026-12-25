@@ -22,7 +22,7 @@ import type { StudioCarriedAgent } from "../team/carried.js";
 
 /** What the worker loads: a project (a directory or omega.studio.json), or one `--workflow` module. */
 export type StudioWorkerTarget =
-  | { readonly kind: "project"; readonly path: string }
+  | { readonly kind: "project"; readonly path: string; }
   | { readonly kind: "workflow"; readonly modulePath: string; readonly cwd: string };
 
 /** An entry body as the parent holds it: the declaration, and whether the worker can run it. */

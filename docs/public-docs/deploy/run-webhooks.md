@@ -104,7 +104,7 @@ The stored protocol prevents changing modes from reinterpreting an old central o
 
 When an attempt settles to `waiting` for human input or `paused` at a breakpoint, direct mode queues one wait callback in the same write, only if the run has a webhook URL. Central run events do not send this callback. Adopting a stored paused run or releasing a claim that did not run sends nothing.
 
-The body uses `omega-run-callback/v1`, its own UUIDv7 `notice_id`, `event: "run.waiting"` and the same run identity and webhook fields as terminal callbacks. `run.status` is `waiting` or `paused`; `run.ended_at` is the settlement time, and `run.error`, `run.output` and `usage` are null. `run.checkpoint` is null when no checkpoint was saved; otherwise it contains the last saved checkpoint's `id`, `superstep` and `state`. State is included when its compact JSON is at most **64 KiB (65,536 UTF-8 bytes)**. Above that cap, `state` is null and `run.checkpoint.state_omitted` is `"too_large"`.
+The body uses `omega-run-callback/v1`, its own UUIDv7 `notice_id`, `event: "run.waiting"` and the same run identity and webhook fields as terminal callbacks. `run.status` is `waiting` or `paused`; `run.ended_at` is the settlement time, and `run.error` and `run.output` are null. `usage` is [what the run used](#what-the-run-used) until then. `run.checkpoint` is null when no checkpoint was saved; otherwise it contains the last saved checkpoint's `id`, `superstep` and `state`. State is included when its compact JSON is at most **64 KiB (65,536 UTF-8 bytes)**. Above that cap, `state` is null and `run.checkpoint.state_omitted` is `"too_large"`.
 
 A wait callback does not replace the attempt's end callback: cancelling that same paused or waiting attempt still sends a separate `run.failed` callback with `run.status: "cancelled"`. Continue/resume starts a new attempt, which may have its own wait and end callbacks. Retries reuse each notice's original ID and body with the same signing and delivery rules above. Run views order by attempt, then wait before end; network arrival order is not guaranteed.
 
@@ -208,6 +208,27 @@ Notices are kept in the run store; a restart that reuses that store can read pen
 
 </details>
 
+### What the run used
+
+`usage` is the run's total from its start until the notice, over all its attempts:
+
+| Field | Meaning |
+| --- | --- |
+| `model_calls` | The model calls that Studio recorded: those of the run's agents, and of the agents they call as tools, hand off to or ask. |
+| `input_tokens` | The prompt tokens the providers reported. Omega's own providers include those read from or written to a prompt cache. |
+| `output_tokens` | The generated tokens they reported, reasoning included. |
+| `total_tokens` | All tokens they reported. |
+
+A run that is continued sends a new total with each notice. Keep the one with the highest `run.attempt`, and of one attempt the end, not the wait. Do not add them up. A run copied with its thread counts only what it used after the copy. The totals that Studio shows for a run leave out the agents it asked, so `usage` can be higher.
+
+A call whose provider reported no tokens, such as a failed one, counts in `model_calls` only. `usage` is null when no recorded call reported any: Studio does not record the calls of a Python agent, or those your own code makes to a model.
+
+<details><summary>Source</summary>
+
+- `packages/studio/src/runs/run-notice-usage.ts`: One count for both run stores, from the model calls in the run's own log and in those of the agents it asked.
+
+</details>
+
 ## What a run shows
 
 A run's `policy` says `webhook: true` when the run names a webhook or a context, without showing either value. On a server that sends run events, `policy.runEvents` lists the run's notices:
@@ -246,12 +267,11 @@ While central delivery lacks a usable credential, a run with a pending notice, o
 > **Limits.**
 > - Central delivery requires a control-plane run-events address. A standalone server can deliver direct callbacks only with the explicit origin allowlist and dedicated signing-file configuration above; without either delivery mode, it delivers none and refuses a run that names one.
 > - A failed attempt's notice says `internal`; it does not distinguish a model error, a tool error or a timeout.
-> - Every notice says the run was started through the API (`run.trigger.kind` is `api`), and has no usage (`usage` is null).
+> - Every notice says the run was started through the API (`run.trigger.kind` is `api`).
 
 <details><summary>Source</summary>
 
-- `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.queueFor`): Served terminal notices default to an API trigger with no cron ID and supply no usage facts; direct waits use the same defaults.
-- `packages/studio-protocol/src/run-notice.ts:129-159`: Notice usage defaults to null.
+- `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.queueFor`): Served terminal notices default to an API trigger with no cron ID; direct waits use the same defaults.
 - `packages/studio-protocol/src/run-notice.ts:191-198`: Failed attempts share the internal error code rather than exposing error messages.
 
 </details>

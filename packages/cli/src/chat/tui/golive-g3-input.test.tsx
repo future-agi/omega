@@ -165,7 +165,7 @@ describe("G3 real Ink input journeys", () => {
     burst(ui.stdin, "use the task tree: add a CONTRIBUTING file and review it"); ui.stdin.write("\r");
     await vi.waitFor(() => expect(ui.lastFrame()).toContain("Omega wants to split this into several tasks"), { timeout: 30_000 });
     expect(model.calls).toEqual(["tool_search", "run_task_tree"]);
-    expect(ui.frames.join("\n")).toContain("this directory is running REDUCED (directory trust)");
+    expect(ui.frames.join("\n")).toContain("Omega asks before it changes anything here.");
     expect(ui.frames.join("\n")).not.toMatch(/plan \d+\/\d+/);
   }, 45_000);
 });

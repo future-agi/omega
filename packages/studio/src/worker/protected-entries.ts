@@ -29,7 +29,7 @@ import { studioCarriedAgents } from "../team/carried.js";
 import type { StudioSecretValues } from "../http/redaction.js";
 
 export interface ProtectedWorkerEntries {
-  loadWorkerProject(ticket: BoundaryTicket, target: StudioWorkerTarget, loader: StudioTypeScriptLoader): Promise<LoadedWorkerProject>;
+  loadWorkerProject(ticket: BoundaryTicket, target: StudioWorkerTarget, loader: StudioTypeScriptLoader, served?: boolean): Promise<LoadedWorkerProject>;
 }
 
 /** worker-runtime loads in PROJECT_LOADING; POLICY_ACTIVE is accepted as the SEAM-EXPORTS r1 shape. */
@@ -50,7 +50,7 @@ export function createProtectedWorkerEntries(
   const imports: ProtectedImports = protectedImportsFor(capability);
   const projectLoader: ProtectedProjectLoader = createProtectedProjectLoader(capability);
 
-  async function loadWorkerProject(ticket: BoundaryTicket, target: StudioWorkerTarget, loader: StudioTypeScriptLoader): Promise<LoadedWorkerProject> {
+  async function loadWorkerProject(ticket: BoundaryTicket, target: StudioWorkerTarget, loader: StudioTypeScriptLoader, served = false): Promise<LoadedWorkerProject> {
     // The closure-issued ticket first: nothing about the target, loader or callback is read before it passes.
     lifecycle.assertLive(ticket, LOAD_STATES);
     function checked<T>(action: () => T): T {
@@ -68,6 +68,7 @@ export function createProtectedWorkerEntries(
       if (lifecycle.view().generationId === FIRST_GENERATION) checked((): void => { process.stderr.write(`${STUDIO_BOUNDARY_DISCLOSURE}\n`); });
       const loaded: ProtectedLoadedProject = await lifecycle.afterAwait(ticket, LOAD_STATES, projectLoader.load(ticket, source, {
         ...(secrets === undefined ? {} : { secrets }),
+        served,
         beforeImport: (values: readonly string[], exactValues?: readonly string[]): Promise<void> =>
           exactValues === undefined ? announceSecrets(values) : announceSecrets(values, exactValues)
       }));

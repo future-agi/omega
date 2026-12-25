@@ -11,6 +11,7 @@ import {
   checkNoticeAttempt, noticeFromRow, StudioRunOwnershipLost, type StudioRunEventsOptions, type StudioRunNoticeRow, type StudioRunOwner
 } from "./run-index.js";
 import { buildRunNoticeBody, planRunNotice, type StudioNoticeRunFacts } from "./run-notice-body.js";
+import { postgresNoticeUsage } from "./run-notice-usage.js";
 import type { StudioRunNoticeInsert, StudioRunNoticeStore } from "./run-store-records.js";
 
 /** Queues a caller's notice inside the caller's transaction, after its write locked the run's row (run-index.ts insertNotice). */
@@ -99,7 +100,8 @@ export class PostgresStudioRunNoticeStore implements StudioRunNoticeStore {
       saved = record?.run?.output ?? null;
     }
     const { noticeId, body } = buildRunNoticeBody({
-      options, interruptCode: this.interruptCode, runId, facts, plan, at, endedAt, ...(revision === undefined ? {} : { revision }), output: () => saved
+      options, interruptCode: this.interruptCode, runId, facts, plan, at, endedAt, ...(revision === undefined ? {} : { revision }),
+      usage: await postgresNoticeUsage(sql, runId, plan.started), output: () => saved
     });
     await sql(`INSERT INTO studio_run_notices (notice_id, run_id, attempt, kind, environment, body, state, tries, next_try_at, created_at)
       VALUES ($1, $2, $3, $4, $5, $6, 'pending', 0, $7, $7)`, [noticeId, runId, plan.attempt, plan.kind, options.environment, body, at]);

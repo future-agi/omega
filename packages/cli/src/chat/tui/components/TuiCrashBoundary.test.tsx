@@ -14,7 +14,7 @@ const savedForceColor = vi.hoisted(() => {
 });
 
 import { render } from "ink-testing-library";
-import { defaultTuiTheme, lightTuiTheme, neutralTuiTheme, plainTuiTheme, setAutoThemeBackground } from "../theme.js";
+import { defaultTuiTheme, lightTuiTheme, neutralTuiTheme, plainTuiTheme, readableOnThisTerminal, setAutoThemeBackground } from "../theme.js";
 import { TuiCrashBoundary } from "./TuiCrashBoundary.js";
 
 const SECRET = "sk-ant-crash-boundary-secret-424242";
@@ -186,7 +186,7 @@ describe("the crash card honours NO_COLOR and `/theme plain`", () => {
     // A fresh install opens on `auto`: with the background unknown, that is the neutral palette.
     setAutoThemeBackground(undefined);
     const fresh = crashFrame({ env: { OMEGA_HOME: omegaHome() } });
-    expect(fresh).toContain(fg(neutralTuiTheme.danger));
+    expect(fresh).toContain(fg(readableOnThisTerminal(neutralTuiTheme).danger));
     expect(colourCodes(fresh)).not.toContain(31);
   });
 
@@ -206,7 +206,7 @@ describe("the crash card honours NO_COLOR and `/theme plain`", () => {
       expect(light, kind).toContain(fg(lightTuiTheme.danger));
       setAutoThemeBackground(undefined);
       const unknown = crashFrame({ env: { OMEGA_HOME: brokenHome(kind) } });
-      expect(unknown, kind).toContain(fg(neutralTuiTheme.danger));
+      expect(unknown, kind).toContain(fg(readableOnThisTerminal(neutralTuiTheme).danger));
       expect(colourCodes(unknown), kind).not.toEqual([]); // not the plain palette
     }
   });

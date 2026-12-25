@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/models-and-providers.md": {
-      "packages/cli/src/chat/backend-resolution.ts:561-625": [{ "text": "return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };", "sha": "fdaf1ef5fb58" }],
+      "packages/cli/src/chat/backend-resolution.ts:561-625": [{ "text": "return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };", "sha": "9bd9fd7fe804" }],
       "packages/cli/src/chat/vertex-backend.ts:92-104": [{ "text": "const raw = resolveVertexCredentialsPath(env);", "sha": "33d84760dae6" }],
       "packages/cli/src/connect/store.ts:206-212": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "07f87c183675" }],
       "packages/cli/src/providers/provider-store.ts:34-37": [{ "text": "const STORE_FILE = \"providers.json\";", "sha": "2964d6a4149a" }],
@@ -45,10 +45,10 @@
       "packages/core/src/model-retry.ts:348-357": [{ "text": "for (const error of chain) {", "sha": "8d93bb6f4484" }],
       "packages/core/src/model-retry.ts:376-382": [{ "text": "", "sha": "b9db17d2befb" }],
       "packages/core/src/model-retry.ts:390-394": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "8d81428d96d2" }],
-      "packages/core/src/model-retry.ts:390-422": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "c8bc2b47f4a6" }],
-      "packages/core/src/model-retry.ts:390-534": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "30f5d6333ba8" }],
+      "packages/core/src/model-retry.ts:390-422": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "0ea6559a4b17" }],
+      "packages/core/src/model-retry.ts:390-534": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "a6598faec6ec" }],
       "packages/core/src/model-retry.ts:40-46": [{ "text": "/** Finite, bounded defaults shared by all model-provider transport wrappers. */", "sha": "cbf733ec90eb" }],
-      "packages/core/src/model-retry.ts:536-593": [{ "text": "if (inner.stream !== undefined) {", "sha": "5efbf9ebe22f" }],
+      "packages/core/src/model-retry.ts:536-593": [{ "text": "if (inner.stream !== undefined) {", "sha": "4ae40242ec9e" }],
       "packages/core/src/model-retry.ts:711-713": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-selection.ts:39-67": [{ "text": "export function configuredModels(providers: ProviderRegistry): ConfiguredModel[] {", "sha": "4697ede46366" }],
       "packages/core/src/models.ts:10154-10162": [{ "text": "if (!isObject(raw)) return raw;", "sha": "cece2310a2f4" }],

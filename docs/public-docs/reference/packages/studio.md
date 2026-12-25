@@ -149,7 +149,7 @@ npm install @future-agi/omega-studio@1.12.2
 | `threadScopeCovers` | function | A scope matches only equal, server-stamped own values; a missing thread cannot satisfy a scope. | `packages/studio/src/threads/thread-stamp.ts` |
 | `userModuleUrl` | function | The URL of a module the user named: a file URL as given; a path (absolute, `./`, `../`, or a file name with a script extension) against `cwd`; a bare package name resolved from `cwd`, never from where omega is installed. | `packages/studio/src/module-scope.ts` |
 | `userNodeCommand` | function | The command that runs a script the user named, with this Node. | `packages/studio/src/module-scope.ts` |
-| `watchStudioProject` | function | — | `packages/studio/src/watch/watcher.ts` |
+| `watchStudioProject` | function | Watches the project, and with it the packages of its workspace that it uses. | `packages/studio/src/watch/watcher.ts` |
 | `withoutStudioToolJournalEnv` | function | `env` without either variable: what a parent inherited is never trusted to name a journal. | `packages/studio/src/worker/tool-journal-env.ts` |
 | `workflowModuleSource` | function | `--workflow <module>`: one entry, its id taken from the workflow once it loads. | `packages/studio/src/project/manifest.ts` |
 

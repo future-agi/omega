@@ -1137,6 +1137,11 @@ function parseDescribedEntry(value: unknown, index: number): BridgeDescribedEntr
   if (optionalEnv !== undefined && (!Array.isArray(optionalEnv) || optionalEnv.some((item: unknown) => typeof item !== "string" || !isVariableName(item) || /^(FI_|OMEGA_|PYTHON)/i.test(item)))) {
     throw new BridgeProtocolError(`${where} (${id}) has optionalEnv that is not a list of permitted variable names`);
   }
+  // Read by Studio's loader (boundary/entry-environment.ts), beside the public type: keys and addresses that the project set itself, by name, and an address's host.
+  const ownEnv = field(entry, "ownEnv") === undefined ? undefined : Object.entries(record(field(entry, "ownEnv")) ?? { "": 0 });
+  if (ownEnv?.some(([name, host]) => !isVariableName(name) || (host !== null && typeof host !== "string")) === true) {
+    throw new BridgeProtocolError(`${where} (${id}) has ownEnv that is not a map of variable names`);
+  }
   const threadCopy = field(entry, "threadCopy");
   if (Object.hasOwn(entry, "threadCopy") && threadCopy !== "idle-full-history-v1") {
     throw new BridgeProtocolError(`${where} (${id}) has an unsupported threadCopy capability`);
@@ -1201,6 +1206,7 @@ function parseDescribedEntry(value: unknown, index: number): BridgeDescribedEntr
     interrupts,
     requiredEnv: [...(requiredEnv as string[])],
     ...(optionalEnv === undefined ? {} : { optionalEnv: [...optionalEnv as string[]] }),
+    ...(ownEnv === undefined ? {} : { ownEnv: Object.fromEntries(ownEnv) as Record<string, string | null> }),
     ...(threadCopy === undefined ? {} : { threadCopy: "idle-full-history-v1" as const }),
     ...(threadFork === undefined ? {} : { threadFork: "idle-root-checkpoint-v1" as const }),
     ...(checkpointReplay === undefined ? {} : { checkpointReplay: "idle-root-sdk-v1" as const }),

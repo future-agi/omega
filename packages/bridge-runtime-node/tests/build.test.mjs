@@ -122,6 +122,7 @@ test('typed metadata builds to JavaScript and loads through the real registry un
     'registry.mjs': await readFile(join(packageRoot, 'src/registry.mjs')),
     'runtime.mjs': await readFile(join(packageRoot, 'src/runtime.mjs')),
     'typescript-resolution.mjs': await readFile(join(packageRoot, 'src/typescript-resolution.mjs')),
+    'project-environment.mjs': await readFile(join(packageRoot, 'src/project-environment.mjs')),
     'support/label.ts': 'export const label: string = "typed fixture";\n',
     'support/suffix.mts': 'export const suffix: string = "compiled";\n',
     'support/legacy.cts': 'const value: { count: number } = { count: 7 };\nmodule.exports = value;\n',
@@ -142,12 +143,12 @@ export async function* run(_agent: unknown, input: unknown) { yield { kind: 'fin
   succeeded(build(installation));
   assert.equal(await readFile(counter, 'utf8'), '0', 'Compilation must not instantiate the metadata module');
   await assertJavaScriptTree(join(installation.root, 'dist'), [
-    'registry.mjs', 'runtime.mjs', 'typescript-resolution.mjs', 'adapters/metadata.js',
+    'registry.mjs', 'runtime.mjs', 'project-environment.mjs', 'typescript-resolution.mjs', 'adapters/metadata.js',
     'support/label.js', 'support/suffix.mjs', 'support/legacy.cjs',
   ]);
   const emitted = await readFile(join(installation.root, 'dist/adapters/metadata.js'), 'utf8');
   assert.doesNotMatch(emitted, /interface\s+FixtureMetadata|:\s*FixtureMetadata|:\s*unknown\b|:\s*string\b/);
-  for (const name of ['registry.mjs', 'runtime.mjs', 'typescript-resolution.mjs']) {
+  for (const name of ['registry.mjs', 'runtime.mjs', 'project-environment.mjs', 'typescript-resolution.mjs']) {
     assert.deepEqual(await readFile(join(installation.root, 'dist', name)), await readFile(join(packageRoot, 'src', name)));
   }
 

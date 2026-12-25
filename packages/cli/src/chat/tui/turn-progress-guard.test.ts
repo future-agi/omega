@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   IMPLEMENTATION_AUDIT_ESCALATE_AT,
   IMPLEMENTATION_AUDIT_NUDGE_AT,
-  IMPLEMENTATION_DEFERRED_GATE_AT,
   IMPLEMENTATION_PROGRESS_ESCALATE_AT,
   IMPLEMENTATION_PROGRESS_NUDGE_AT,
   createImplementationProgressGuard,
+  failedTestOfTurn,
   implementationActionClauseCount,
   implementationBehaviorClauseCount,
   isImplementationTask,
@@ -211,150 +211,250 @@ const RED_GREEN_TASK = "The test in this repo fails. Run it, find the bug, fix i
 /** An `edit_file` result as the controller observes it: the path is in the call's arguments. */
 const editOf = (path: string) => ({ name: "edit_file", ok: true, arguments: { path, oldString: "a", newString: "b" } });
 
-describe("proportional completion audit (interactive chat)", () => {
-  it("lets red→green evidence satisfy the completion audit: no gates, and no critic beside a skeptic that judged", () => {
-    const guard = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
-    expect(guard.observe({ name: "file_read", ok: true, detail: "calc.js" })).toBeUndefined();
-    expect(guard.observe(shellRun("npm test", 1))).toBeUndefined();
-    // The failing reproducer already exists, so the first edit draws no completion gate.
-    expect(guard.observe(editOf("calc.js"))).toBeUndefined();
-    expect(guard.redGreenEvidence()).toBeUndefined();
-    // The passing rerun draws no verification gate.
-    expect(guard.observe(shellRun("npm test", 0))).toBeUndefined();
-    expect(guard.redGreenEvidence()).toEqual({ kind: "red-green", failingCommand: "npm test", passingCommand: "npm test" });
-    expect(guard.completionContinuation("Fixed add in calc.js; npm test passes.", { skepticJudged: true })).toBeUndefined();
-    expect(guard.snapshot()).toMatchObject({
-      completionAudit: "proportional",
-      completionGateDeferred: true,
-      completionGateIssued: false,
-      verificationGateIssued: false,
-      completionContinuationIssued: false,
-      redGreen: true,
-    });
+describe("one check for a change (interactive chat)", () => {
+  const chat = (task: string) => createImplementationProgressGuard(task, { completionAudit: "proportional" });
+  const CRITIC = "[implementation completion continuation]";
+
+  it("adds no gate on the way, with a reproducer or without one, and no critic once the second model judged", () => {
+    for (const results of [
+      [shellRun("npm test", 1), editOf("calc.js"), shellRun("npm test", 0)],
+      [editOf("calc.js"), shellRun("npm test", 0)],
+      [shellRun("npm test", 1), editOf("calc.js"), editOf("calc.test.js"), shellRun("npm test", 0)],
+      [editOf("calc.js")],
+    ]) {
+      const guard = chat(RED_GREEN_TASK);
+      for (const result of results) expect(guard.observe(result)).toBeUndefined();
+      expect(guard.completionContinuation("done", { skepticJudged: true })).toBeUndefined();
+      expect(guard.snapshot()).toMatchObject({ completionGateIssued: false, verificationGateIssued: false, completionContinuationIssued: false });
+    }
   });
 
-  it("runs the critic on a red→green turn whose skeptic did not judge it", () => {
-    // No skeptic armed, or one that abstained, failed or withheld judgement, reviewed nothing:
-    // red→green alone never removes the last audit.
-    for (const review of [undefined, {}, { skepticJudged: false }]) {
-      const guard = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
+  it("owes the critic only after an order to repair something, tested in the turn, that the second model did not judge", () => {
+    const red = shellRun("npm test", 1);
+    const green = shellRun("npm test", 0);
+    for (const results of [[red, editOf("calc.js"), green], [red, editOf("calc.js")], [editOf("calc.js"), green]]) {
+      for (const review of [undefined, {}, { skepticJudged: false }]) {
+        const guard = chat(RED_GREEN_TASK);
+        for (const result of results) guard.observe(result);
+        expect(guard.completionContinuation("done", review)?.modelInstruction).toContain(CRITIC);
+        expect(guard.completionContinuation("done", review)).toBeUndefined();
+      }
+    }
+    for (const results of [[editOf("calc.js")], [green, editOf("calc.js")], [editOf("calc.js"), red]]) {
+      const guard = chat(RED_GREEN_TASK);
+      for (const result of results) guard.observe(result);
+      expect(guard.completionContinuation("done", { skepticJudged: false })).toBeUndefined();
+    }
+  });
+
+  it("never owes it after plain words, but says that code was changed, so that the second model judges it", () => {
+    for (const task of [
+      "that is wrong, it should return 5",
+      "no, it should round down",
+      "no, it must be an integer",
+      "make it blue",
+      "undo that and use a loop",
+      "that's not what I meant, use a list",
+      "yes do it",
+      "why does the login fail? fix it",
+      "why is there no multiply function? add one",
+      "add a function that multiplies two numbers",
+    ]) {
+      const guard = chat(task);
       guard.observe(shellRun("npm test", 1));
+      expect(guard.hasChangedCode(), task).toBe(false);
       guard.observe(editOf("calc.js"));
       guard.observe(shellRun("npm test", 0));
-      expect(guard.redGreenEvidence()).toBeDefined();
-      expect(guard.completionContinuation("Fixed add in calc.js; npm test passes.", review)?.modelInstruction)
-        .toContain("[implementation completion continuation]");
+      expect(guard.hasChangedCode(), task).toBe(true);
+      expect(guard.completionContinuation("done", { skepticJudged: false }), task).toBeUndefined();
     }
   });
 
-  it("keeps every gate and the critic for a turn with no reproducer", () => {
-    const guard = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
-    expect(guard.observe(editOf("calc.js"))).toMatchObject({ level: "completion" });
-    expect(guard.observe(shellRun("npm test", 0))).toMatchObject({ level: "verification" });
-    expect(guard.redGreenEvidence()).toBeUndefined();
-    expect(guard.completionContinuation("done")?.modelInstruction).toContain("[implementation completion continuation]");
+  it("asks for no check and no proof when the person only takes something back", () => {
+    for (const task of [
+      "undo that", "Undo that.", "please undo that", "no, undo that", "take that back", "revert it", "ok, revert the last change",
+      "that's not what I meant, undo it", "never mind, undo it", "put it back", "change it back", "go back to the old version", "roll back your changes",
+      "sorry, go back", "bring back the old version", "i want the old version back", "restore the old file", "get rid of that change",
+      "oh no undo that!!", "revert the last commit",
+    ]) {
+      const guard = chat(task);
+      expect(guard.observe(shellRun("npm test", 1)), task).toBeUndefined();
+      expect(guard.observe(editOf("add.js")), task).toBeUndefined();
+      expect(guard.observe(shellRun("npm test", 0)), task).toBeUndefined();
+      expect([guard.takesBack(), guard.hasChangedCode()], task).toEqual([true, false]);
+      expect(guard.redGreenEvidence(), task).toBeUndefined();
+      expect(guard.completionContinuation("done"), task).toBeUndefined();
+    }
+    for (const task of [
+      "undo the last change to add.js", "undo that, update the parser to handle commas", "revert that, then set the timeout to 30s in client.js",
+      "please find out why the tests in parser.js fail, revert the last change if that is the cause", "undo and redo should work with ctrl+z in editor.ts",
+      "undo your last change and only return the first ten rows from query.ts", "undo that and run the tests", "remove what you just added",
+      "undo that and use a loop", "undo that, use a loop", "revert it, then add a test", "fix the login, undo the last change",
+      "add an undo button", "undo button does nothing, fix the bug", "change the back button", "make it blue", "revert the array order in reverse.js",
+      "go back to the first page when I click home", "undo that and fix the bug instead", "the rollback fails, repair it", "restore the previous state on reload", "that is wrong, it should return 5",
+    ]) {
+      const guard = chat(task);
+      guard.observe(editOf("add.js"));
+      expect([guard.takesBack(), guard.hasChangedCode()], task).toEqual([false, true]);
+    }
+    expect(createImplementationProgressGuard("undo that").takesBack()).toBe(false);
   });
 
-  it("an edit after the last passing run sends the turn back to the critic", () => {
-    const guard = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
+  it("does not say that the last test run failed once a newer command may have run the tests", () => {
+    const failed = shellRun("npm test", 1);
+    const laterResults: readonly (readonly [Parameters<ReturnType<typeof chat>["observe"]>[0], boolean])[] = [
+      [shellRun("npm test && git diff --check && printf 'final diff'", 0), false],
+      [shellRun("npm test > out.txt", 0), false],
+      [shellRun("npm test | tail -3", 0), false],
+      [shellRun("make check", 0), false],
+      [{ name: "delegate_to_society", ok: true }, false],
+      [shellRun("git diff", 0), true],
+      [shellRun("cat calc.js", 0), true],
+      [{ name: "file_read", ok: true, readOnly: true }, true],
+      [editOf("calc.js"), true],
+    ];
+    for (const [later, isSaid] of laterResults) {
+      const guard = chat("fix the bug in calc.js");
+      guard.observe(failed);
+      guard.observe(later);
+      const said = isSaid ? "npm test" : undefined;
+      expect(guard.failedTest(), JSON.stringify(later)).toBe(said);
+      expect(failedTestOfTurn("fix the bug in calc.js", [failed, later]), JSON.stringify(later)).toBe(said);
+    }
+  });
+
+  it("does not count a note, a list or a page that was the wish itself as code", () => {
+    for (const [isCode, task, ...paths] of [
+      [false, "what should i cook this week? write me a list", "week.md"],
+      [false, "how long do i boil an egg, put it in my notes", "notes/kitchen.txt", "notes/index.md"],
+      [false, "ok save it", "budget.csv"],
+      [false, "fix it", "letter.md"],
+      [false, "make me a birthday page for my cat", "cat.html", "cat.css"],
+      [true, "yes do it", "login.js"],
+      [true, "ok save it", "notes.md", "tools/rename.py"],
+      [true, "why is my page blank? fix it", "index.html"],
+    ] as const) {
+      const guard = chat(task);
+      for (const path of paths) guard.observe(editOf(path));
+      expect(guard.hasChangedCode(), task).toBe(isCode);
+      expect(guard.completionContinuation("done", { skepticJudged: false }), task).toBeUndefined();
+    }
+  });
+
+  it("owes nothing for a turn that changed no file", () => {
+    const guard = chat("why does the login fail? fix it");
+    guard.observe({ name: "file_read", ok: true, readOnly: true });
     guard.observe(shellRun("npm test", 1));
+    guard.observe({ ...editOf("login.js"), ok: false });
+    expect(guard.completionContinuation("I could not find it.")).toBeUndefined();
+    expect(guard.failedTest()).toBe("npm test");
+  });
+
+  it("reminds of several wishes once, after the first edit", () => {
+    for (const task of ["Fix the parser function in parse.js and also add a --strict flag.", "Fix the parser function in this codebase.\n`decode(input)` should preserve escaped separators."]) {
+      const guard = chat(task);
+      guard.observe(shellRun("npm test", 1));
+      expect(guard.observe(editOf("parse.js"))).toMatchObject({ level: "completion" });
+      expect(guard.observe(shellRun("npm test", 0))).toBeUndefined();
+      expect(guard.observe(editOf("parse.js"))).toBeUndefined();
+      expect(guard.completionContinuation("done", { skepticJudged: true })).toBeUndefined();
+      expect(guard.completionContinuation("done", { skepticJudged: false })).toBeDefined();
+    }
+  });
+
+  it("knows the last test run that failed, until one passes, in a turn that changed something or was asked to", () => {
+    const guard = chat(RED_GREEN_TASK);
+    guard.observe(shellRun("npm test", 1));
+    expect(guard.failedTest()).toBe("npm test");
     guard.observe(editOf("calc.js"));
     guard.observe(shellRun("npm test", 0));
-    expect(guard.redGreenEvidence()).toBeDefined();
-    expect(guard.observe(editOf("calc.js"))).toBeUndefined();
-    expect(guard.redGreenEvidence()).toBeUndefined();
-    expect(guard.completionContinuation("done")?.modelInstruction).toContain("fresh-context implementation critic pass");
-  });
-
-  it("falls back to the verification gate when a different test passes instead of the reproducer", () => {
-    const guard = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
-    guard.observe(shellRun("pytest tests/test_range.py", 1));
-    guard.observe(editOf("range.py"));
-    // A still-failing rerun means red→green is not settling this turn yet: the withheld gate is owed.
-    expect(guard.observe(shellRun("pytest tests/test_range.py", 1))).toMatchObject({ level: "completion" });
-    expect(guard.observe(shellRun("pytest tests/test_other.py", 0))).toMatchObject({ level: "verification" });
-    expect(guard.completionContinuation("done")).toBeDefined();
-  });
-
-  it("editing the test after the reproducer withdraws red→green: the withheld gate, the verification gate and the critic all run", () => {
-    const guard = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
+    expect(guard.failedTest()).toBeUndefined();
     guard.observe(shellRun("npm test", 1));
-    expect(guard.observe(editOf("calc.js"))).toBeUndefined();
-    expect(guard.observe(editOf("calc.test.js"))).toMatchObject({ level: "completion" });
-    expect(guard.observe(shellRun("npm test", 0))).toMatchObject({ level: "verification" });
-    expect(guard.redGreenEvidence()).toBeUndefined();
-    expect(guard.snapshot()).toMatchObject({ redGreen: false, redGreenVoid: { reason: "test-file", path: "calc.test.js" } });
-    expect(guard.completionContinuation("done")?.modelInstruction).toContain("[implementation completion continuation]");
+    expect(guard.failedTest()).toBe("npm test");
+    const question = chat("why does the test fail?");
+    question.observe(shellRun("npm test", 1));
+    expect(question.failedTest()).toBeUndefined();
+    question.observe(editOf("calc.js"));
+    expect(question.failedTest()).toBe("npm test");
+    question.observe(shellRun(`API_KEY=${["sk", "ant", "api03", "not-a-real-key-0123456789abcdef"].join("-")} npm test`, 1));
+    expect(question.failedTest()).toMatch(/^API_KEY=(?!.*not-a-real-key).* npm test$/);
   });
 
-  it("does not withhold the gate when the first edit already touches the test's runner config", () => {
-    const guard = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
-    guard.observe(shellRun("npm test", 1));
-    expect(guard.observe(editOf("package.json"))).toMatchObject({ level: "completion" });
-    expect(guard.snapshot()).toMatchObject({ completionGateDeferred: false, completionGateIssued: true });
+  it("reads the same from the results of a turn in the line chat", () => {
+    const red = shellRun("npm test", 1);
+    const green = shellRun("npm test", 0);
+    expect(failedTestOfTurn("fix the bug in calc.js", [red])).toBe("npm test");
+    expect(failedTestOfTurn("fix it", [red, editOf("calc.js"), green])).toBeUndefined();
+    expect(failedTestOfTurn("run the tests", [red])).toBeUndefined();
+    expect(failedTestOfTurn("it should say Boats", [red, editOf("title.js")])).toBe("npm test");
   });
 
-  it("issues the withheld gate for a masked or inconclusive rerun, or when the rerun does not come", () => {
-    const masked = createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "proportional" });
-    masked.observe(shellRun("npm test", 1));
-    masked.observe(editOf("calc.js"));
-    expect(masked.observe(shellRun("npm test | tail -5", 0))).toMatchObject({ level: "completion" });
-
-    // The withheld gate must not wait forever for a rerun that is not coming.
-    const slow = createImplementationProgressGuard("The add function in calc.js has a bug. Fix it.", { completionAudit: "proportional" });
-    slow.observe(shellRun("npm test", 1));
-    expect(slow.observe(editOf("calc.js"))).toBeUndefined();
-    for (let index = 1; index < IMPLEMENTATION_DEFERRED_GATE_AT; index += 1) {
-      expect(slow.observe({ name: "file_read", ok: true, readOnly: true, content: { path: "calc.js" } })).toBeUndefined();
-    }
-    // Further edits are progress, not waiting: they do not count toward the bound.
-    expect(slow.observe(editOf("util.js"))).toBeUndefined();
-    expect(slow.observe({ name: "file_read", ok: true, readOnly: true, content: { path: "calc.js" } })).toMatchObject({ level: "completion" });
-  });
-
-  it("keeps the full audit for conjoined imperatives on one line, and not for one fix", () => {
-    expect(implementationActionClauseCount(RED_GREEN_TASK)).toBe(1);
-    expect(implementationActionClauseCount("python3 test_pager.py is failing. Fix the bug in pager.py (not the test) and make sure the test passes.")).toBe(1);
-    expect(implementationActionClauseCount("Fix the parser and add a --strict flag.")).toBe(2);
-    expect(implementationActionClauseCount("Users report that jane+news@example.com is rejected. Fix it (keep rejecting the invalid cases) and add that case to validate.test.js.")).toBe(2);
-    const guard = createImplementationProgressGuard("Fix the parser function in parse.js and also add a --strict flag.", { completionAudit: "proportional" });
-    expect(guard.snapshot().completionAudit).toBe("full");
-    guard.observe(shellRun("npm test", 1));
-    expect(guard.observe(editOf("parse.js"))).toMatchObject({ level: "completion" });
-    guard.observe(shellRun("npm test", 0));
-    expect(guard.redGreenEvidence()).toBeUndefined();
-  });
-
-  it("keeps the full audit when the request lists several behaviors one reproducer cannot witness", () => {
-    const guard = createImplementationProgressGuard([
-      "Fix the parser function in this codebase.",
-      "`decode(input)` should preserve escaped separators.",
-    ].join("\n"), { completionAudit: "proportional" });
-    expect(guard.snapshot().completionAudit).toBe("full");
-    guard.observe(shellRun("npm test", 1));
-    expect(guard.observe(editOf("calc.js"))).toMatchObject({ level: "completion" });
-    guard.observe(shellRun("npm test", 0));
-    expect(guard.redGreenEvidence()).toBeUndefined();
-    expect(guard.completionContinuation("done")).toBeDefined();
-  });
-
-  it("the full posture (benchmark / unattended, and the default) is unchanged by red→green evidence", () => {
+  it("the full posture (benchmark, unattended, --lean, and the default) keeps every gate and the critic", () => {
     for (const guard of [
       createImplementationProgressGuard(RED_GREEN_TASK),
       createImplementationProgressGuard(RED_GREEN_TASK, { completionAudit: "full" }),
     ]) {
       guard.observe(shellRun("npm test", 1));
       expect(guard.observe(editOf("calc.js"))).toMatchObject({ level: "completion" });
+      expect(guard.completionContinuation("done")).toBeUndefined();
       expect(guard.observe(shellRun("npm test", 0))).toMatchObject({ level: "verification" });
       expect(guard.redGreenEvidence()).toBeUndefined();
       expect(guard.snapshot()).toMatchObject({ completionAudit: "full", redGreen: false });
-      expect(guard.completionContinuation("done")?.modelInstruction).toContain("[implementation completion continuation]");
+      expect(guard.completionContinuation("done", { skepticJudged: true })?.modelInstruction).toContain(CRITIC);
     }
   });
 });
 
-describe("proportional audit scope (round 2)", () => {
-  it("counts the behaviors one clause names, not only its action verbs", () => {
+describe("red→green evidence (interactive chat)", () => {
+  const chat = (task: string = RED_GREEN_TASK) => createImplementationProgressGuard(task, { completionAudit: "proportional" });
+
+  it("holds when the reproducer fails before the first edit and passes after the last", () => {
+    const guard = chat();
+    guard.observe({ name: "file_read", ok: true, detail: "calc.js" });
+    guard.observe(shellRun("npm test", 1));
+    guard.observe(editOf("calc.js"));
+    expect(guard.redGreenEvidence()).toBeUndefined();
+    guard.observe(shellRun("npm test", 0));
+    expect(guard.redGreenEvidence()).toEqual({ kind: "red-green", failingCommand: "npm test", passingCommand: "npm test" });
+    expect(guard.snapshot()).toMatchObject({ completionAudit: "proportional", redGreen: true });
+    guard.observe(editOf("calc.js"));
+    expect(guard.redGreenEvidence()).toBeUndefined();
+  });
+
+  it("does not hold for another test, a masked run or a run without a reproducer", () => {
+    const other = chat();
+    other.observe(shellRun("pytest tests/test_range.py", 1));
+    other.observe(editOf("range.py"));
+    other.observe(shellRun("pytest tests/test_other.py", 0));
+    expect(other.redGreenEvidence()).toBeUndefined();
+    const masked = chat();
+    masked.observe(shellRun("npm test", 1));
+    masked.observe(editOf("calc.js"));
+    masked.observe(shellRun("npm test | tail -5", 0));
+    expect(masked.redGreenEvidence()).toBeUndefined();
+    const none = chat();
+    none.observe(editOf("calc.js"));
+    none.observe(shellRun("npm test", 0));
+    expect(none.redGreenEvidence()).toBeUndefined();
+  });
+
+  it("is withdrawn when the turn edits the test or its runner's config", () => {
+    for (const touched of ["calc.test.js", "package.json"]) {
+      const guard = chat();
+      guard.observe(shellRun("npm test", 1));
+      guard.observe(editOf("calc.js"));
+      guard.observe(editOf(touched));
+      guard.observe(shellRun("npm test", 0));
+      expect(guard.redGreenEvidence(), touched).toBeUndefined();
+      expect(guard.snapshot().redGreenVoid, touched).toMatchObject({ path: touched });
+    }
+  });
+
+  it("stands for one wish only: the behaviors one clause names count too, not only its action verbs", () => {
+    expect(implementationActionClauseCount(RED_GREEN_TASK)).toBe(1);
+    expect(implementationActionClauseCount("python3 test_pager.py is failing. Fix the bug in pager.py (not the test) and make sure the test passes.")).toBe(1);
+    expect(implementationActionClauseCount("Fix the parser and add a --strict flag.")).toBe(2);
+    expect(implementationActionClauseCount("Users report that jane+news@example.com is rejected. Fix it (keep rejecting the invalid cases) and add that case to validate.test.js.")).toBe(2);
     for (const single of [
       RED_GREEN_TASK,
       "python3 test_pager.py is failing. Fix the bug in pager.py (not the test) and make sure the test passes.",
@@ -373,25 +473,12 @@ describe("proportional audit scope (round 2)", () => {
       "Fix the bug in the slugify function: it should keep digits too.",
     ]) {
       expect(implementationBehaviorClauseCount(several), several).toBeGreaterThan(1);
-      const guard = createImplementationProgressGuard(several, { completionAudit: "proportional" });
+      const guard = chat(several);
       expect(guard.snapshot().completionAudit, several).toBe("full");
       guard.observe(shellRun("pytest tests/test_unicode.py", 1));
       expect(guard.observe(editOf("parser.py")), several).toMatchObject({ level: "completion" });
       guard.observe(shellRun("pytest tests/test_unicode.py", 0));
       expect(guard.redGreenEvidence(), several).toBeUndefined();
-      expect(guard.completionContinuation("done"), several).toBeDefined();
     }
-  });
-
-  it("keeps the completion gate eager for a request with no critic to fall back on", () => {
-    // Not a bug-fix request: no fresh-context critic runs if the rerun never comes, so the first
-    // edit draws the completion gate even though a reproducer exists.
-    const guard = createImplementationProgressGuard("Update the add function in calc.js so the test passes.", { completionAudit: "proportional" });
-    guard.observe(shellRun("npm test", 1));
-    expect(guard.observe(editOf("calc.js"))).toMatchObject({ level: "completion" });
-    expect(guard.snapshot()).toMatchObject({ completionGateDeferred: false, completionGateIssued: true });
-    // Its red→green still spares it the verification gate.
-    expect(guard.observe(shellRun("npm test", 0))).toBeUndefined();
-    expect(guard.redGreenEvidence()).toBeDefined();
   });
 });

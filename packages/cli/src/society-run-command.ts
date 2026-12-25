@@ -126,7 +126,7 @@ export async function resolveSocietyModel(
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config) ?? signInRuleRefusal(env, chat, choice?.vendor ?? config.backend); if (refusal !== undefined) return { ok: false, message: refusal };
     const { wrapCliModelRetry } = await import("./backend-provider.js"); (await import("./chat/saved-payer.js")).saySignInElsewhere(chat.provider, env);
-    return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
+    return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries, sayProviderPause()), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();
@@ -1124,3 +1124,4 @@ function withoutSavedRetryOff(config: ChatConfig): ChatConfig {
   return rest;
 }
 import { signInRuleRefusal } from "./sign-in-policy.js";
+import { sayProviderPause } from "./chat/inner-waits.js";

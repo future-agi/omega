@@ -243,7 +243,7 @@ export const OMEGA_FEATURES: readonly FeatureDefinition[] = [
     description: "Show rotating workflow tips in the bottom footer of omega chat",
     valueType: "boolean",
     values: ["on", "off"],
-    defaultValue: true,
+    defaultValue: false,
     storage: "tui-prefs",
     configPath: "tips",
   },

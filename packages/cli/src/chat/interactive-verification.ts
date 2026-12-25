@@ -24,12 +24,14 @@
  *     edit and passes after its last (red→green, read from command lines — a speed heuristic, not
  *     proof) gets exactly ONE skeptic pass and no repair round: an objection becomes the rule-3
  *     caveat on the delivered answer, and a skeptic call that FAILS is an abstention, never a
- *     judgement. The TUI waives its fresh-context critic only when the receipt says the skeptic
- *     judged the run ({@link chatSkepticJudgedRun}). A turn without that evidence keeps rule 2's
+ *     judgement. The TUI runs its fresh-context critic only for a change whose receipt does not say
+ *     that the skeptic judged it ({@link chatSkepticJudgedRun}), and that critic's run is not judged
+ *     again: one check, never two. A turn without that evidence keeps rule 2's
  *     budget. `OMEGA_CHAT_COMPLETION_AUDIT=always` withdraws the evidence (completion-audit-posture.ts).
  * Bench, managed and `--json` postures do not use this module and are unchanged.
  */
 import type { AdversarialVerifyToolCall, AdversarialVerifyTurnEvidence, RunInput, RunOutput } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export const CHAT_VERIFY_RETRIES_ENV = "OMEGA_CHAT_VERIFY_RETRIES";
@@ -73,6 +75,8 @@ export interface ChatTurnReview {
   readonly reproducer?: ChatTurnReproducer;
   /** The workspace diff, bounded and redacted (tui/workspace-diff.ts). */
   readonly workspaceDiff?: string;
+  /** The run is the critic that stands in for the second model: the turn's one check, which is not checked again. */
+  readonly isStandInCheck?: boolean;
   /** Every command of the turn only looked something up, and this many ran: nothing was changed that a skeptic could check. */
   readonly readCommands?: number;
 }
@@ -219,6 +223,32 @@ export function formatVerificationCaveat(output: Pick<RunOutput, "metadata"> | u
   return `⚠ ${safeTuiDetailText(claim)}`;
 }
 
+/** The critic that was owed because the second model did not judge a change to code (tui/turn-progress-guard.ts). */
+export interface StandInLook {
+  readonly hasLooked: boolean;
+  /** The second model was asked first and gave no answer; else it was not asked. */
+  readonly hadNoAnswer: boolean;
+}
+
+/** The one line about the check of a full-screen turn. `look`: undefined when no critic was owed. */
+export function turnCheckCaveat(output: Pick<RunOutput, "metadata"> | undefined, look: StandInLook | undefined): string | undefined {
+  if (look === undefined || chatSkepticJudgedRun(output)) return formatVerificationCaveat(output);
+  if (!look.hasLooked) return look.hadNoAnswer ? VERIFIER_CALL_FAILED_CAVEAT : "⚠ Not verified: nobody looked at this change a second time.";
+  return look.hadNoAnswer ? "⚠ Not verified by the second model: it gave no answer. Omega made a second pass over the change instead." : undefined;
+}
+
+/** Whether the second model was asked and gave no judgement: its call failed, or its answer held none. */
+export function chatSkepticGaveNoAnswer(output: Pick<RunOutput, "metadata"> | undefined): boolean {
+  const receipt = adversarialVerificationReceipt(output);
+  return receipt !== undefined && ownField(receipt, "status") === "abstained" && ownField(receipt, "capability") === "verifier_judgement";
+}
+
+/** A command of the turn as it may be shown and recorded: secrets masked, on one line, bounded. */
+export const shownCommand = (command: string): string => safeTuiDetailText(command, TURN_COMMAND_MAX_CHARS);
+
+/** What Omega says itself, without a model, when the last test run of a turn that was to do work failed. */
+export const failedTestLine = (command: string): string => `⚠ The last test run failed: ${shownCommand(command)}`;
+
 /**
  * The verdict lines a turn shows after its answer, reconciling the independent check's caveat with the fast
  * verify-tree receipt. A refuted or failed independent check is never hidden by a fast PASS: the caveat leads as
@@ -256,3 +286,18 @@ function adversarialVerificationReceipt(
   if (receipt === null || typeof receipt !== "object" || Array.isArray(receipt)) return undefined;
   return receipt as Readonly<Record<string, unknown>>;
 }
+
+/** Declared last, so that no line above moves (the docs cite them). */
+export interface ChatTurnReview {
+  /** The turn changed code (tui/turn-progress-guard.ts): it is judged, also when the person's words read as conversation. */
+  readonly hasChangedCode?: boolean;
+  /** The person only took something back: a check would send the agent off to repair what was meant to go. */
+  readonly takesBack?: boolean;
+}
+
+/** A run that is not checked: the critic that stands in for the check, and a turn that only takes something back. */
+export const needsNoCheck = (review: ChatTurnReview | undefined): boolean => review?.isStandInCheck === true || review?.takesBack === true;
+
+/** Whether a turn whose words read as conversation has something to check all the same: a failing test that passes now, or changed code. */
+export const hasWorkToCheck = (review: ChatTurnReview | undefined): boolean =>
+  review?.evidence?.kind === "red-green" || review?.hasChangedCode === true;

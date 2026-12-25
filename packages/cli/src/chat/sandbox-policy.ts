@@ -33,7 +33,7 @@ function chatHomeSecretPaths(): string[] {
  * path) so a shell command cannot exfiltrate `auth.json`, `connect.json`, or stored API keys from
  * Omega's own home directory.
  */
-function chatOmegaVaultPaths(
+export function chatOmegaVaultPaths(
   workspaceRoot?: string,
   env: Record<string, string | undefined> = process.env
 ): string[] {
@@ -203,7 +203,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     forbiddenPaths: containerFullAccess
       ? [".omega", ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(root)]
       : chatForbiddenPaths(root),
-    forbiddenNames: containerFullAccess ? [] : CHAT_FORBIDDEN_NAMES, readOnlyNames: containerFullAccess ? [] : CHAT_READ_ONLY_NAMES, forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
+    forbiddenNames: containerFullAccess ? [] : CHAT_FORBIDDEN_NAMES, readOnlyNames: containerFullAccess ? [] : CHAT_READ_ONLY_NAMES, forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS], [READABLE_FOLDERS]: chatSkillFolders(root),
     // Reading every Git object and runtime-state artifact before and after each terminal command
     // makes one shell turn proportional to repository history + local session history, and can
     // transiently buffer multi-gigabyte files. Keep both trees forbidden and mutation-checked, but
@@ -238,12 +238,12 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     // Asked instead of refused ONLY while shell confinement is active; LocalSandbox checks that itself.
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
     antiLeak: {
-      ...antiLeak,
+      ...antiLeak, [PROTECTED_LOOK_MS]: CHAT_PROTECTED_LOOK_MS,
       ...(options.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
     },
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
     ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
-    kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
+    kernelReadableProtectedPaths: [...new Set([...(options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)), ...chatSkillFolders(root).filter((folder) => existsSync(folder))])]
   };
 }
 
@@ -550,3 +550,18 @@ function resolveEffectiveChatNetworkFields(
 }
 
 import { ownField, regExpTest } from "../own-fields.js";
+
+/** Read by core's `LocalSandbox` alone (`sandbox.ts`, the look at the protected paths before a command). */
+const PROTECTED_LOOK_MS: symbol = Symbol.for("omega.sandbox.protected-look-ms");
+/** A command of the chat starts at once in any folder: in the home folder the protected paths can hold a million files. */
+const CHAT_PROTECTED_LOOK_MS = 200;
+/**
+ * The folders of skills in Omega's own home folder: a skill is text and programs for the agent, so a command may read and start
+ * what is there. The sandbox knows this by the name of the symbol; it is no option. The kernel hides all other parts of that
+ * folder from a confined command, so the rules above name these folders too.
+ */
+const READABLE_FOLDERS: symbol = Symbol.for("omega.sandbox.readable-folders");
+export function chatSkillFolders(root: string): string[] {
+  const home = os.homedir();
+  return [...new Set([...(home === "" ? [] : [path.join(home, ".omega")]), ...chatOmegaVaultPaths(root)])].map((folder) => path.join(folder, "skills"));
+}

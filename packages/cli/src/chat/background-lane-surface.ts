@@ -55,6 +55,8 @@ export interface BackgroundLaneSlashCommandsInput {
   readonly json: boolean;
   readonly getBackgroundTasks: () => readonly ChatBackgroundTask[];
   readonly waitForRunningBackgroundTasks: (maxMs: number) => Promise<void>;
+  /** What became of checkouts that earlier chats left behind (`ChatBackgroundRuntime.housekeepingNotes`). */
+  readonly housekeepingNotes?: () => readonly string[];
   readonly startBackgroundTask: (args: string, json: boolean) => Promise<void>;
   // GATE-CT-003 — both RETURN their receipt; this surface writes it to the io the command was
   // dispatched with, which is the only io that reaches the operator on every surface.
@@ -151,7 +153,7 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
               : {}),
             ...(sourced.tasks.length > 0 ? { externalTasks: sourced.tasks } : {}),
             ...(sourced.errors.length > 0 ? { taskSourceErrors: sourced.errors } : {}),
-          }),
+          }) + (parsed.json ? "" : (input.housekeepingNotes?.() ?? []).join("")),
         );
       },
     },

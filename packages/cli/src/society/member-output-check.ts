@@ -164,6 +164,9 @@ const REFUSAL_STOP =
 const REFUSAL_WORDS = /\brefusal\b|\bsafeguards?\s+flagged\b|\bcontent\s+policy\b/iu;
 const PROVIDER_ERROR = /\bprovider\b[^\n]{0,120}?\bfailed\b/iu;
 
+/** Whether a member's error is its model call's own, not one of Omega's. */
+export const isProviderFailure = (message: string): boolean => PROVIDER_ERROR.test(message);
+
 /**
  * Whether a member's error is its provider refusing the content (core's `OmegaModelRefusalError`, or a provider error
  * whose text names a refusal, a content filter or a safeguard, even under a 5xx status): the reason, one line, at most

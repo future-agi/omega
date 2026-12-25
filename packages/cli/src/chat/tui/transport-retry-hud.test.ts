@@ -24,22 +24,30 @@ function harness(initialLabel: string | undefined) {
 }
 
 const rateLimited = Object.assign(new Error("429 Too Many Requests"), { status: 429 });
+const lost = Object.assign(new Error("fetch failed"), { code: "ECONNREFUSED" });
 
 describe("transport retry HUD", () => {
   it("names a backoff as a RECONNECT, never as a whole-turn retry", () => {
     const h = harness("thinking");
-    h.hud.onRetry({ attempt: 1, delayMs: 500, error: rateLimited, request: request("omega-chat") });
-    expect(h.painted).toEqual(["↻ reconnecting 1/3 — rate limited, waiting 0.5s"]);
+    h.hud.onRetry({ attempt: 1, delayMs: 500, error: lost, request: request("omega-chat") });
+    expect(h.painted).toEqual(["↻ reconnecting 1/3 — network error, waiting 0.5s"]);
     expect(h.painted.some((label) => label.startsWith("↻ retrying"))).toBe(false);
+  });
+
+  it("says what a limit or an overload of the provider is, with the wait and without a count", () => {
+    const h = harness("thinking");
+    h.hud.onRetry({ attempt: 7, delayMs: 11_400, error: rateLimited, request: request("omega-chat") });
+    h.hud.onRetry({ attempt: 8, delayMs: 20_000, error: Object.assign(new Error("Overloaded"), { status: 529 }), request: request("omega-chat") });
+    expect(h.painted).toEqual(["↻ The provider asks for a pause; trying again in 11.4s", "↻ The provider is overloaded; trying again in 20s"]);
   });
 
   it("puts the previous label back once the backoff ends, so the answer never streams under a stale line", () => {
     const h = harness("reading the code");
     const req = request("omega-chat");
-    h.hud.onRetry({ attempt: 1, delayMs: 500, error: rateLimited, request: req });
+    h.hud.onRetry({ attempt: 1, delayMs: 500, error: lost, request: req });
     h.hud.onRetryResume({ attempt: 1, request: req });
     expect(h.label()).toBe("reading the code");
-    expect(h.painted).toEqual(["↻ reconnecting 1/3 — rate limited, waiting 0.5s", "reading the code"]);
+    expect(h.painted).toEqual(["↻ reconnecting 1/3 — network error, waiting 0.5s", "reading the code"]);
   });
 
   it("leaves a newer label alone: something that repainted during the backoff is the truth", () => {
@@ -68,7 +76,7 @@ describe("transport retry HUD", () => {
     h.hud.onRetry({ attempt: 2, delayMs: 1000, error: rateLimited, request: req });
     h.hud.onRetryResume({ attempt: 2, request: req });
     expect(h.label()).toBe("thinking");
-    expect(h.painted).toContain("↻ reconnecting 2/3 — rate limited, waiting 1s");
+    expect(h.painted).toContain("↻ The provider asks for a pause; trying again in 1s");
   });
 
   it("falls back to a plain working label when nothing was labelled before the backoff", () => {

@@ -105,7 +105,6 @@ import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event
 import { createTuiSpeechOutput, type TuiSpeechOutput } from "./speech-output.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { ProviderKeyOverlay } from "./components/ProviderKeyOverlay.js";
-import { heldAttachmentDraftAction } from "./held-attachment-draft.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { sameMcpToolSelection, selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
@@ -2229,14 +2228,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       onAccessQuestion: setAccessQuestion,
       onUnknownSlash: (line) => unknownSlashRef.current(line), onTextReturned: (text) => queueMicrotask(() => returnText(() => composerDraft.giveBack(text))),
-      onAttachmentFailure: ({ text, operator }) => {
-        const action = heldAttachmentDraftAction({ operator: operator !== false, composerHasText: composerDraft.hasNonWhitespace() });
-        if (action === "restore") returnText(() => composerDraft.restore({ text, pastes: composerDraft.pastes() })); // an Enter still held from the trust card must not send it again
-        else if (action === "remember") {
-          rememberInputLine(text);
-          dispatch({ type: "system", text: "The held message is one ↑ away; your current draft was kept." });
-        }
-      },
       onSessionId: syncDraftSession,
       onExit: () => { preserveDraftOnExit(); flushStream(); dispatch({ type: "exit" }); }
     })); };
@@ -2498,7 +2489,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (state.status.busy) { return; } // a newer turn already claimed this settle
     const store = firstTouchHintStoreRef.current;
     const baseline = firstTouchBaselineRef.current;
-    if (store === undefined || baseline === undefined) { return; }
+    if (store === undefined || baseline === undefined || !verboseRef.current) { return; } // nobody asked: /verbose only
     // GATE-CT-013 — only a diff from a tool that WRITES counts. Any tool output can parse as a
     // unified diff (`shell` running `git diff`, a review printing the diff it reviewed), and counting
     // those made `/review` end a read-only run by offering to undo an edit that never happened.
@@ -2522,7 +2513,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     if (welcomeTipShownRef.current) { return; }
     welcomeTipShownRef.current = true;
-    if (onboarding || remoteIdentity !== undefined) { return; }
+    if (onboarding || remoteIdentity !== undefined || !seeded.tips) { return; }
     const lines = inputHistoryStoreRef.current?.load() ?? [];
     if (lines.length === 0) { return; }
     const tip = rotatingWelcomeTip({ historyLines: lines, seed: lines.length });
@@ -2635,10 +2626,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // R3/F35 — full-screen has NO native scrollback, so the transcript scrolls itself, a ROW at a time (a
   // single answer taller than the screen reads top to bottom): PageUp/PageDown page it (handler below),
   // the wheel scrolls it, a new turn jumps back to the newest line. See use-fullscreen-transcript.ts.
-  const focusedMessages = useMemo(() => focusMessages(state.messages), [state.messages]);
+  const drawnMessages = useMemo(() => (fullscreen && !verbose ? state.messages.filter((message) => !drawsNothing(message)) : state.messages), [state.messages, fullscreen, verbose]); const focusedMessages = useMemo(() => focusMessages(drawnMessages), [drawnMessages]);
   const fsTranscript = useFullscreenTranscript({
     enabled: fullscreen,
-    messages: fullscreen && focusMode ? focusedMessages : state.messages,
+    messages: fullscreen && focusMode ? focusedMessages : drawnMessages, // a note that is not drawn is no "older message"
     columns: cols,
     layoutKey: verbose ? "verbose" : "compact",
     fallbackViewportRows: rows - (overlayActive ? 16 : 10),
@@ -2816,7 +2807,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const decideDirectoryTrust = (choice: TrustPromptChoice): void => {
     if (choice.kind === "decide") trustEnterHold.answered(composerDraft.editable());
-    const fromCommand = trustCommand !== undefined;
+    const fromCommand = trustCommand !== undefined; // the answer at a start is not repeated: the start's safety line follows
+    const sayTrust = (text: string): void => dispatch(fromCommand ? { type: "system", text } : { type: "message", message: { id: "start-detail-trust", role: "system", text } });
     setTrustCeremonyOpen(false);
     setTrustCommand(undefined);
     if (workspaceRoot === undefined || trustCeremony === undefined) {
@@ -2836,14 +2828,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // A dismissed launch card saves nothing: `reduced` is held for this session only, so the card is not asked again
       // here, and the next launch, which holds nothing, asks again.
       holdDirectoryTrustForSession({ workspaceRoot, decision: "reduced", ...(env !== undefined ? { env } : {}) });
-      dispatch({ type: "system", text: DIRECTORY_TRUST_LATER_NOTE });
+      sayTrust(DIRECTORY_TRUST_LATER_NOTE);
       controller.applyDirectoryTrust?.();
       return;
     }
     const { decision } = choice; const noteUnconfirmedProviders = (made: string): void => { const text = made === "trusted" ? unconfirmedProvidersNotice(workspaceRoot, env) : undefined; if (text !== undefined) dispatch({ type: "system", text }); }; const startAfterAnswer = (): void => { if (fromCommand) void startAfterTrustAnswer(controller, decision, (text) => dispatch({ type: "system", text })); };
     if (!choice.remember) {
       holdDirectoryTrustForSession({ workspaceRoot, decision, ...(env !== undefined ? { env } : {}) }); confirmProjectProviders({ workspaceRoot, entries: choice.providers ?? [], save: false, ...(env !== undefined ? { env } : {}) });
-      dispatch({ type: "system", text: directoryTrustSessionNote(decision, savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) + sessionProvidersNote(choice.providers ?? [], savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) }); noteUnconfirmedProviders(decision);
+      sayTrust(directoryTrustSessionNote(decision, savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) + sessionProvidersNote(choice.providers ?? [], savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) }))); noteUnconfirmedProviders(decision);
       controller.applyDirectoryTrust?.(); startAfterAnswer();
       return;
     }
@@ -2866,9 +2858,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     const base = decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE;
-    dispatch({ type: "system", text: adopted.receipt.quarantinedTo !== undefined
-      ? `${base} (a tampered trust log was moved aside to ${adopted.receipt.quarantinedTo})`
-      : base }); noteUnconfirmedProviders(decision);
+    if (adopted.receipt.quarantinedTo !== undefined) {
+      dispatch({ type: "system", text: `${base} (a tampered trust log was moved aside to ${adopted.receipt.quarantinedTo})` });
+    } else sayTrust(base); noteUnconfirmedProviders(decision);
     controller.applyDirectoryTrust?.(); startAfterAnswer();
   };
   // TUI-B08 (X15) — `/trust` opens the card for this directory, saying what applies now; `/trust reset` forgets a saved
@@ -5678,15 +5670,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   const chatOnly = isClaudeCodeRoute(state.status.providerId);
   useChatOnlyNote(chatOnly, dispatch);
-  const messagesEmpty = state.messages.length === 0;
-  const brandingHeader = useMemo(() => (
+  const [firstStart] = useState(() => remoteIdentity === undefined && history.length === 0); const nothingSaid = drawnMessages.every(({ id }) => id.startsWith("start-safety-")); // a note needs the card's rows
+  // <Static> prints each place of its list once, so the header keeps its place also when it draws nothing (NO_HEADER).
+  const welcomeCard = chatOnly || (firstStart && (!fullscreen || nothingSaid)) || (skinName !== DEFAULT_SKIN_NAME && resolveSkin(skinName)?.wordmark !== resolveSkin(DEFAULT_SKIN_NAME)!.wordmark);
+  const brandingHeader = useMemo(() => !welcomeCard && remoteOrigin === undefined && effectiveStatus.gateway === undefined ? undefined : (
     <Box marginBottom={1} flexDirection="column">
       {effectiveStatus.gateway !== undefined ? (
         <GatewayStatusHeader theme={theme} status={effectiveStatus} columns={cols} />
       ) : null}
-      {/* The "try" quick-start is an EMPTY-STATE affordance: always shown in the scrollback hero (it scrolls away),
-          but in fixed-height fullscreen only while idle, so an active conversation keeps a compact header. */}
-      <Branding
+      {/* The welcome card is for a person's very first start; in the fixed-height own screen it goes with the first
+          message. A renamed skin and a model that can only chat keep it, without the examples. */}
+      {welcomeCard ? <Branding
         theme={theme}
         model={state.status.model}
         chatOnly={chatOnly}
@@ -5694,11 +5688,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         sandbox={state.status.sandbox}
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
         columns={cols}
-        tips={remoteIdentity === undefined}
-        quickStart={remoteIdentity === undefined && (!fullscreen || messagesEmpty)}
+        quickStart={firstStart && (!fullscreen || nothingSaid)}
         mark={(resolveSkin(skinName) ?? resolveSkin(DEFAULT_SKIN_NAME)!).mark}
         wordmark={(resolveSkin(skinName) ?? resolveSkin(DEFAULT_SKIN_NAME)!).wordmark}
-      />
+      /> : null}
       {remoteOrigin !== undefined ? (
         <Text color={theme.muted}>{`remote origin: ${remoteOrigin} | managed inventory read-only`}</Text>
       ) : null}
@@ -5713,7 +5706,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     state.status.sandbox,
     workspaceRoot,
     fullscreen,
-    messagesEmpty,
+    firstStart, nothingSaid, welcomeCard,
     skinName,
     remoteOrigin,
     theme,
@@ -5770,7 +5763,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           progressGrouping={progressGrouping}
           {...(verbose ? { outputMax: 1000 } : {})}
           {...(plain ? { plain: true } : {})}
-          header={brandingHeader}
+          header={brandingHeader ?? NO_HEADER}
         />
       )}
 
@@ -5866,7 +5859,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         frames={spinnerFrames}
         motion={motionLevel}
         columns={cols}
-        buildActivity={(input) => liveActivity.handle.source({ ...input, waitingFor: localModelWait(state.status.model) })}
+        buildActivity={(input) => liveActivity.handle.source({ ...input, verbose, waitingFor: localModelWait(state.status.model), toolWait: oldestToolWait() })}
       />
 
       {approvalHeldBehind && activeApproval !== undefined ? (
@@ -7025,7 +7018,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       />
       <StatusBar
         theme={theme}
-        status={remoteIdentity === undefined ? effectiveStatus : withoutLocalWorkspace(effectiveStatus)}
+        status={remoteIdentity === undefined ? effectiveStatus : withoutLocalWorkspace(effectiveStatus)} details={verbose}
         columns={cols}
         frames={spinnerFrames}
         motion={motionLevel}
@@ -7074,8 +7067,11 @@ import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
 import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
-import { useChatOnlyNote } from "./use-chat-only-note.js";
+import { useChatOnlyNote } from "./use-chat-only-note.js"; import { drawsNothing } from "./plain-screen.js";
 import { createTrustEnterHold } from "./trust-enter-hold.js";
+
+/** A header that draws nothing: a later header would push every message one place on. */
+const NO_HEADER = <Box flexDirection="column" />;
 
 /** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */
 function isModelListRefreshQuery(query: string | undefined): boolean {
@@ -7140,7 +7136,7 @@ function chatSecretReceipt(name: string, shell: "given" | "waiting" | "refused")
     : `✓ stored ${name} for this chat's shell. Only this named secret is passed; the rest of your environment stays scrubbed.`;
 }
 import { useRefusedMessage, type HeldLine } from "./refused-message.js";
-import { localModelWait } from "../../connect/local-model-wait.js";
+import { localModelWait } from "../../connect/local-model-wait.js"; import { oldestToolWait } from "../tool-wait.js";
 import { AccessEndedCard } from "./components/AccessEndedCard.js";
 import { vendorToOAuthMethod } from "./auth-menu-offers.js";
 import type { AccessChoice } from "../ended-access.js";

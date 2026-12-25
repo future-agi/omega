@@ -414,4 +414,28 @@ else {
     expect(efforts.at(0)).toEqual(["grok-4", "high"]);
     expect(efforts.at(-1)).toEqual(["grok-4", undefined]);
   }, 60_000);
+
+  it.each<[string, string[]]>([["a question on one line", []], ["--json", ["--json"]]])("%s: --effort is left out for a model that takes none, with one line on stderr", async (_name, more) => {
+    const efforts: unknown[] = [];
+    vi.stubGlobal("fetch", async (_input: string | URL | Request, init?: RequestInit) => {
+      efforts.push(String(init?.body ?? "").match(/"(?:reasoning_effort|effort)":"\w+"/u)?.[0]);
+      return new Response(JSON.stringify({ error: { message: "scripted refusal" } }), { status: 400 });
+    });
+    const ask = (model: string, ...args: string[]) => chat(["--backend", "groq", "--model", model, ...more, ...args, "hello"], [], { env: { GROQ_API_KEY: "fixture" } });
+    const stable = (text: string) => text.replace(/chat-[\w-]+|\d+(?:\.\d+)? ?m?s\b/gu, "~");
+    const left = 'omega: llama-3.3-70b-versatile takes no reasoning effort, so the level "high" is left out.\n';
+
+    const asked = await ask("llama-3.3-70b-versatile", "--effort", "high");
+    expect(efforts.length).toBeGreaterThan(0);
+    expect(new Set(efforts)).toEqual(new Set([undefined]));
+    expect(asked.errors.split(left)).toHaveLength(2);
+
+    const plain = await ask("llama-3.3-70b-versatile");
+    expect(plain.errors).not.toContain("reasoning effort");
+    expect(stable(asked.text)).toBe(stable(plain.text));
+
+    efforts.length = 0;
+    expect((await ask("some-new-model", "--effort", "high")).errors).not.toContain("is left out");
+    expect(efforts.at(0)).toBe('"reasoning_effort":"high"');
+  }, 60_000);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatResetOutcomeJson, formatChatResetOutcomeLines } from "./new-chat-reset-copy.js";
+import { chatResetOutcomeJson, formatChatResetOutcomeLines, plainChatResetLine } from "./new-chat-reset-copy.js";
 
 describe("chat reset receipt copy (OMEGA-QA-044)", () => {
   it("says the transcript was reset only when a record was actually emptied", () => {
@@ -43,6 +43,20 @@ describe("chat reset receipt copy (OMEGA-QA-044)", () => {
     expect(text).not.toContain("this session transcript was reset");
     expect(text).toContain("cleared in memory");
     expect(text).toContain("no session record on disk was changed");
+  });
+
+  it("is one line without an id for a person", () => {
+    const preserved = { sessionId: "qa-parent", turns: 3 };
+    expect(plainChatResetLine("New chat", { kind: "fresh", sessionId: "n", recordId: "r", preserved })).toBe(
+      "  New chat. The earlier one is kept: /resume"
+    );
+    expect(plainChatResetLine("New chat", { kind: "carried", sessionId: "n", recordId: "r", preserved, brief: "b" })).toBe(
+      "  New chat with your brief. The earlier one is kept: /resume"
+    );
+    expect(plainChatResetLine("New chat", { kind: "reused", sessionId: "a", recordId: "r" })).toBe("  New chat.");
+    expect(plainChatResetLine("New chat", { kind: "in-memory-only", reason: "session_create_failed" })).toBe(
+      "  New chat. It cannot be saved, so it is gone when you close Omega."
+    );
   });
 
   it("keeps the legacy single line when no outcome is reported", () => {

@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { AgentWorkflowCheckpoint } from "@omega/core";
 import {
   buildStudioRunNotice, isStudioRunNoticeStatus, serializeStudioRunNotice, studioRunNoticeId,
-  type StudioRunInterruptCode, type StudioWebhookContext
+  type StudioRunInterruptCode, type StudioRunNoticeUsage, type StudioWebhookContext
 } from "@omega/studio-protocol";
 import type { StudioRunEventsOptions } from "./run-index.js";
 import { publicCheckpointState } from "../checkpoint-public-state.js";
@@ -70,6 +70,8 @@ export function buildRunNoticeBody(input: {
   readonly at: string;
   readonly endedAt: string;
   readonly revision?: number;
+  /** What the run used until now, over all its attempts (run-notice-usage.ts); null when it is not known. */
+  readonly usage: StudioRunNoticeUsage | null;
   readonly output: () => unknown;
 }): { readonly noticeId: string; readonly body: string } {
   const { options, interruptCode, runId, facts, plan, at, endedAt } = input;
@@ -95,7 +97,7 @@ export function buildRunNoticeBody(input: {
     ...(status === "interrupted" ? { interruptCode } : {}),
     traceId: typeof facts.traceId === "string" ? facts.traceId : null,
     webhook: typeof facts.webhook === "string" ? facts.webhook : null,
-    webhookContext: context
+    webhookContext: context, usage: input.usage
   })) : JSON.stringify({
     protocol: "omega-run-callback/v1", notice_id: noticeId, event: "run.waiting",
     run: {
@@ -111,7 +113,7 @@ export function buildRunNoticeBody(input: {
         ...(omitted ? { state_omitted: "too_large" } : {})
       }
     },
-    usage: null
+    usage: input.usage
   });
   if (options.directOrigins !== undefined && kind === "end") {
     // Core's run output, read once inside terminal settlement, never a last step or a later retry's record.

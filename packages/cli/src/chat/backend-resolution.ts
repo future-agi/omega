@@ -290,7 +290,7 @@ export async function resolveChatBackend(
       const modelId = spec.slice("futureagi:".length);
       const provider = createProviderFromModel(spec, {
         env: oneKeyEnv,
-        ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env),
+        ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args, env), env, tellChatOfWaits),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
       return { ok: true, provider, model: modelId, impliedBackend: "gateway", resolvedCredentialVendor: "gateway", route: ONE_KEY_ROUTE };
@@ -314,7 +314,7 @@ export async function resolveChatBackend(
         ...(named !== undefined ? { OMEGA_MODEL: named } : {})
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
-      const maxRetries = resolveExplicitMaxRetries(args);
+      const maxRetries = resolveExplicitMaxRetries(args, env);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
       const build = (id: string, window?: number) => withProviderCredential(createGatewayChatProvider(effectiveEnv, id, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), contextWindow: gatewayContextWindow ?? window }), gatewayCredential(storedGateway, env));
       return { ok: true, ...(named !== undefined ? { provider: build(model), model } : gatewayDefault(effectiveEnv, options?.onNotice, build)), resolvedCredentialVendor: "gateway", route: env.OMEGA_MODEL_BASE_URL?.trim() ? "gateway/sign-in" : "gateway" };
@@ -327,7 +327,7 @@ export async function resolveChatBackend(
   // against `--backend` exactly as it always has, which is the overwhelmingly common case.
   const canonical =
     requestedModel !== undefined
-      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions, resolveExplicitMaxRetries(args))
+      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions, resolveExplicitMaxRetries(args, io.env ?? process.env))
       : undefined;
   const noticeBillingChange = (vendor: ConnectVendor, provider: ModelProvider): void => {
     if (options?.chatTurns !== true) return;
@@ -409,7 +409,7 @@ export async function resolveChatBackend(
         vendor,
         requestedModel ?? (env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor))
       );
-      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, { ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args), env) });
+      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, { ...stallOptions, ...modelRetryOption(resolveExplicitMaxRetries(args, env), env, tellChatOfWaits) });
       if (oneKeyProvider !== undefined) {
         noticeDefaultModel(effectiveModel);
         return { ok: true, provider: oneKeyProvider, model: effectiveModel, resolvedCredentialVendor: vendor, credentialHome: keyHomes(env).own, route: ONE_KEY_ROUTE };
@@ -485,7 +485,7 @@ export async function resolveChatBackend(
           : gatewayEnv;
     // `--model` and OMEGA_MODEL go through the one resolver, so both send the same id, and the header shows it.
     const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
-    const maxRetries = resolveExplicitMaxRetries(args);
+    const maxRetries = resolveExplicitMaxRetries(args, io.env ?? process.env);
     const gatewayContextWindow = options?.config?.gateway?.contextWindow;
     const build = (id: string, window?: number) => withProviderCredential(createGatewayChatProvider(effectiveEnv, id, {
       maxRetries,
@@ -587,7 +587,7 @@ export async function resolveChatBackend(
   // No `model`: the provider registers as `bedrock:<id>`, so a caller that names the agent's model takes `provider.id`.
   const bedrock = builtInBedrock({
     backend: backendId, refusal: custom.reason, model: requestedModel, env: io.env ?? process.env,
-    maxRetries: resolveExplicitMaxRetries(args), chatTurns: options?.chatTurns === true,
+    maxRetries: resolveExplicitMaxRetries(args, io.env ?? process.env), chatTurns: options?.chatTurns === true,
     ...stallOptions, fetch: io.fetch,
     warn: (line) => (io.stderr ?? process.stderr).write(line),
   });
@@ -661,7 +661,7 @@ export async function resolveCanonicalModelSelection(
       `${parsed.ref.providerId}:${parsed.ref.modelId}`,
       env,
       io.fetch,
-      { ...stallOptions, ...modelRetryOption(maxRetries, env) }
+      { ...stallOptions, ...modelRetryOption(maxRetries, env, tellChatOfWaits) }
     );
     if (oneKeyProvider !== undefined) {
       return {
@@ -758,7 +758,7 @@ import { noAllowedProviderMessage } from "./allowed-providers.js";
 import { providerAtSetAddress } from "./managed-settings.js";
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
-import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js";
+import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js"; import { tellChatOfWaits } from "./inner-waits.js";
 import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
 import { dropRefusedEnvKeys, personAtTerminal, personAutoChoice, personChatChoice, readChatModelMemory, storedChatVendors, type PersonAutoChoice } from "./unnamed-model.js";
 import { keyHomeOf, keyHomes } from "./key-homes.js";

@@ -284,6 +284,8 @@ export function telemetryHttpStatus(error: unknown): number | undefined {
 }
 
 export function classifyTelemetryErrorClass(error: unknown): string {
+  // The chat refused the model's answer (chat/tui/turn-failure-disposition.ts). Its reason, in words, never decides or leaves.
+  if (error instanceof Error && ownField(error, "name") === "HostRejectedAnswerError") return "answer_rejected";
   const msg = (error instanceof Error ? error.message : String(error ?? "")).toLowerCase();
   const errObj =
     error !== null && typeof error === "object" ? (error as Record<string, unknown>) : undefined;
@@ -456,7 +458,7 @@ export function classifyEndpointKind(baseUrl: string | undefined): "default" | "
 }
 
 const DURATION_BUCKETS = ["unknown", "<100ms", "100ms-500ms", "500ms-2s", "2s-10s", "10s-60s", ">60s"];
-const ERROR_CLASSES = ["auth", "rate_limit", "timeout", "cancelled", "5xx", "network", "other"];
+const ERROR_CLASSES = ["auth", "rate_limit", "timeout", "cancelled", "5xx", "network", "answer_rejected", "other"];
 const PERMISSION_MODES = ["default", "auto-edit", "plan", "full-access"];
 const NOTHING_SENDS_IT: readonly string[] = [];
 

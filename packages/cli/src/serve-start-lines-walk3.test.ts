@@ -58,6 +58,13 @@ describe("omega serve's start lines (RC walk 3 R6)", () => {
     expect(lines.some((line) => line.startsWith("Next:") || line.startsWith("Check it:"))).toBe(false);
   });
 
+  it("says of an entry that did not load what is wrong and what to do", () => {
+    const refused = { ...ENTRIES[0]!, id: "tutor", loadError: { code: "env_unreadable", message: "A key is listed without its address.", hint: "Give the address too." } };
+    const lines = serveStartLines(handle("127.0.0.1", 8080, [ENTRIES[0]!, refused]), created);
+    expect(lines).toContain("  ! broken: Cannot find module './x'");
+    expect(lines).toContain("  ! tutor: A key is listed without its address. Give the address too.");
+  });
+
   it("R6 prints Check it but no runs create line when no entry can run", () => {
     const lines = serveStartLines(handle("127.0.0.1", 8080, ENTRIES.filter((entry) => entry.id === "broken" || entry.id === "plain")), created);
     expect(lines.some((line) => line.startsWith("Next:"))).toBe(false);

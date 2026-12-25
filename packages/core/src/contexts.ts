@@ -572,7 +572,7 @@ function withMemoryAnswerContract(pack: ContextPack, request: ContextAssemblyReq
   // The recommendation gate reads the same query; unfired or off is byte-identical to omitted.
   const preference = answerOptionOn(request, "preferenceAnswerContract") && memoryQuestionAsksRecommendation(pack.query).fires;
   const reasonedAbstention = reason && configured === undefined && !recallFailed && memoryQuestionShaped(subject);
-  const sameSourceNewestWins = factResolveExtractorFor(request) !== undefined && factResolveWordingOn(request), policyFor = (entries: ContextPack["entries"]) => answerPolicyFor(request, subject, gateFor(entries), (gate, abstention) => mandatoryMemoryAnswerPolicy(mode, gate, recallFailed, reason, preference, abstention, sameSourceNewestWins, reasoningLineFor(request)), reasonedAbstention, reason && configured === undefined && !recallFailed);
+  const sameSourceNewestWins = factResolveExtractorFor(request) !== undefined && factResolveWordingOn(request), policyFor = (entries: ContextPack["entries"]) => answerPolicyFor(request, subject, gateFor(entries), (gate, abstention) => mandatoryMemoryAnswerPolicy(mode, gate, recallFailed, reason, preference, abstention, sameSourceNewestWins, reasoningLineFor(request)), reasonedAbstention, reason && configured === undefined && !recallFailed) + (answersFromNotesByDefault(request, configured) ? `\n${ORDER_IS_FOR_NOTES_ONLY}` : "");
   let content = policyFor(pack.entries);
   let renderedChars = renderContextPackForBudget({ ...pack, answerPolicy: content }).length;
   if (budgetFirst && pack.entries.length > 0 && Math.ceil(renderedChars / 4) > pack.tokenBudget) {
@@ -3963,7 +3963,7 @@ function isMissingFileError(error: unknown): boolean {
 }
 
 // The own-property read (P-POLL B2, PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { asksForAdvice, ORDER_IS_FOR_NOTES_ONLY, whatItTells } from "./ordinary-question.js";
 
 /** The agent's own memory namespace: one only Object.prototype holds selects no namespace's blocks (P-POLL PP-48, verify repair H1). */
 function agentMemoryNamespace(request: ContextAssemblyRequest): string | undefined {
@@ -6922,6 +6922,14 @@ function isExplicitMemoryRecallQuestion(subject: string): boolean {
   return MEMORY_RECALL_CUE.test(trimmed);
 }
 
+/** A chat whose memory holds the conversation, and that did not switch the answer contract on by a setting of its own. */
+function answersFromNotesByDefault(request: ContextAssemblyRequest, configured: unknown): boolean {
+  const tags = ownDataValue(request.agent.memory, "tags");
+  if (configured !== undefined || !Array.isArray(tags) || !tags.includes("conversation")) return false;
+  return !((request.options !== undefined && ownDataBoolean(request.options, "answerFromRecalledEvidence") === true)
+    || ownDataBoolean(ownDataRetrieval(request.agent.memory), "answerFromRecalledEvidence") === true);
+}
+
 function shouldSkipOpenBookNoSupportContract(
   request: ContextAssemblyRequest,
   pack: ContextPack,
@@ -6929,14 +6937,17 @@ function shouldSkipOpenBookNoSupportContract(
   subject: string,
   gateFor: (entries: ContextPack["entries"]) => EvidenceGate | undefined
 ): boolean {
-  if (configured !== undefined || pack.entries.length === 0) return false;
-  const tags = ownDataValue(request.agent.memory, "tags");
-  const isConversationChat = Array.isArray(tags) && tags.includes("conversation");
-  if (!isConversationChat) return false;
-  const explicitAnswerArm = (request.options !== undefined && ownDataBoolean(request.options, "answerFromRecalledEvidence") === true)
-    || ownDataBoolean(ownDataRetrieval(request.agent.memory), "answerFromRecalledEvidence") === true;
-  if (explicitAnswerArm) return false;
-  return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
+  if (pack.entries.length === 0 || !answersFromNotesByDefault(request, configured)) return false;
+  if (asksForAdvice(subject)) return true;
+  if (isExplicitMemoryRecallQuestion(subject) || recalledEntries(pack.entries).length === 0) return false;
+  // An earlier question, a request and Omega's own answer share words with the question and prove nothing. A digest sums up what was told.
+  const digested = (sessionDigestAttachedLines.get(request)?.length ?? 0) > 0;
+  const told = digested ? pack.entries : pack.entries.flatMap((entry) => {
+    if (ownDataValue(ownDataValue(entry.record, "metadata"), "turnRole") === "assistant") return [];
+    const content = whatItTells(entry.record.content);
+    return content === "" ? [] : [{ ...entry, record: { ...entry.record, content } }];
+  });
+  return gateFor(told) !== "evidence";
 }
 
 export { listAlwaysKindRecords, listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";

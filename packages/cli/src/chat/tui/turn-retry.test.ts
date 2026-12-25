@@ -23,6 +23,7 @@ describe("turnRetryReason", () => {
     expect(turnRetryReason(new Error("429 too many requests"))).toBe("rate limited");
     expect(turnRetryReason(Object.assign(new Error("provider failure"), { status: 429 }))).toBe("rate limited");
     expect(turnRetryReason(new Error("model overloaded"))).toBe("provider overloaded");
+    expect(turnRetryReason(Object.assign(new Error("provider failure"), { status: 529 }))).toBe("provider overloaded");
     expect(turnRetryReason(new Error("request timed out"))).toBe("timed out");
     expect(turnRetryReason(new Error("fetch failed: ECONNRESET"))).toBe("network error");
     expect(turnRetryReason(new Error("503 Service Unavailable"))).toBe("server error");

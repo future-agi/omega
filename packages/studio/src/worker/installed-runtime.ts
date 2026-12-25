@@ -3,7 +3,7 @@
 // beside omega.mjs and studio-worker.mjs, bundle.mjs), never from the project, the current directory or a node_modules
 // lookup. A marked checkout-staged image admits only its validated dependency directory, not its enclosing CLI/app tree.
 // The project root comes from the target the host names. Both are canonical real paths, and they are the only
-// two roots the bootstrap packet admits; a project root with no real path is left out, never admitted as a raw path. A
+// two roots the bootstrap packet admits, beside what a workspace holds for its packages (project/workspace-root.ts); a project root with no real path is left out, never admitted as a raw path. A
 // missing worker entry, one whose real path leaves the package, or a location that vanishes while it is resolved, is
 // refused, typed.
 

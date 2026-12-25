@@ -8,7 +8,7 @@
       "packages/cli/src/chat/approval-gate.ts:1309-1415": [{ "text": "async function approveNonShellTool(", "sha": "f045727ea644" }],
       "packages/cli/src/chat/approval-gate.ts:1426-1472": [{ "text": "function assessNonShellToolApproval(request: ToolApprovalRequest, reducedNetworkCall = false): NonShellToolApprovalAssessment {", "sha": "2fa2a9a69bd0" }],
       "packages/cli/src/chat/approval-gate.ts:727-744": [{ "text": "if (mode === \"full-access\") {", "sha": "62301f54c182" }],
-      "packages/cli/src/chat/command-palette.ts:203": [{ "text": "[\"/mode\", \"what Omega can do without asking — /mode [default|auto-edit|plan|full-access]\"],", "sha": "60a526fa650a" }],
+      "packages/cli/src/chat/command-palette.ts:204": [{ "text": "[\"/mode\", \"what Omega can do without asking — /mode [default|auto-edit|plan|full-access]\"],", "sha": "60a526fa650a" }],
       "packages/cli/src/chat/connectors.ts:252-261": [{ "text": "export function withdrawnConnectorNote(connector: WithdrawnConnector): string {", "sha": "2d4e38308762" }],
       "packages/cli/src/chat/mcp-bridge.ts:688-692": [{ "text": "importMcpTools(client, {", "sha": "05505d628515" }],
       "packages/cli/src/durable-task-command.ts:67-72": [{ "text": "/**", "sha": "fa618fb67b51" }],

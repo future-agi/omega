@@ -10,7 +10,7 @@ import {
   completeSlashCommand,
   type ChatCompletionSource
 } from "./input-completion.js";
-import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js";
+import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js"; import { readSharedStore } from "../output-mask-stream.js";
 import type { ChatCommandIo } from "./types.js";
 
 export function lineSource(
@@ -284,6 +284,7 @@ function interactiveLineSource(
       else callback(error, result);
     });
   };
+  readSharedStore(); // the output mask holds the last word of every write until it knows the saved keys, and typed text is such a word
   const rl = createInterface({ input, output: process.stdout, terminal: true, historySize: 1000, completer }); endWithClosedTerminal(rl);
   const editor = rl as Pick<EditableReadline, "line" | "cursor">;
   const initialHistory = readlineHistoryFromInputs(options.history ?? [], 1000);

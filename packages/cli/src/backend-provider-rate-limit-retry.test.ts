@@ -132,6 +132,15 @@ function refuse(status: number, dispatched?: string): (res: ServerResponse) => v
   };
 }
 
+/**
+ * Refuses four requests for the rate and the fifth for good. Without a number from the user, a rate limit goes on after
+ * the usual tries (chat/rate-limit-waits.test.ts), so the call sends all five.
+ */
+function limitedFourTimes(): (res: ServerResponse) => void {
+  let sent = 0;
+  return (res) => refuse((sent += 1) <= 4 ? 429 : 400, "false")(res);
+}
+
 /** A stream answered with its headers, then cut before any output. */
 function cutStream(res: ServerResponse): void {
   res.writeHead(200, { "content-type": "text/event-stream" });
@@ -530,20 +539,20 @@ describe("a vendor the one-key gateway serves (only AGENTCC_API_KEY set)", {
   }
 
   it.each([
-    { retries: [], hits: 4 },
+    { retries: [], hits: 5 },
     { retries: ["--max-retries", "0"], hits: 1 },
     { retries: ["--max-retries", "1"], hits: 2 },
     { retries: ["--max-retries", "2"], hits: 3 },
     { retries: ["--max-retries", "5"], hits: 6 },
   ])("omega run --backend openai $retries sends $hits requests", async ({ retries, hits }) => {
-    const standIn = await failingStandIn(refuse(429, "false"));
+    const standIn = await failingStandIn(retries.length === 0 ? limitedFourTimes() : refuse(429, "false"));
     const { env } = await oneKeyEnv(standIn.baseUrl);
     const resolved = await resolveBackendProvider(
       ["--backend", "openai", "--model", "gpt-4o-mini", ...retries],
       env,
     );
     if (!resolved.ok) throw new Error(resolved.message);
-    await expect(ask(resolved.provider)).rejects.toThrow(/429|rate/i);
+    await expect(ask(resolved.provider)).rejects.toThrow(retries.length === 0 ? "400" : "429");
     expect(standIn.hits()).toBe(hits);
   });
 
@@ -554,16 +563,16 @@ describe("a vendor the one-key gateway serves (only AGENTCC_API_KEY set)", {
       ["--model", "futureagi:openai/gpt-4o-mini"],
     ]) {
       for (const [retries, hits] of [
-        [[], 4],
+        [[], 5],
         [["--max-retries", "0"], 1],
         [["--max-retries", "1"], 2],
       ] as const) {
-        const standIn = await failingStandIn(refuse(429, "false"));
+        const standIn = await failingStandIn(retries.length === 0 ? limitedFourTimes() : refuse(429, "false"));
         const { env } = await oneKeyEnv(standIn.baseUrl);
         const args = [...route, ...retries];
         const resolved = await resolveChatBackend({ env }, args);
         if (!resolved.ok) throw new Error(resolved.message);
-        await expect(ask(resolved.provider), args.join(" ")).rejects.toThrow(/429|rate/i);
+        await expect(ask(resolved.provider), args.join(" ")).rejects.toThrow(/429|400/u);
         expect(standIn.hits(), args.join(" ")).toBe(hits);
       }
     }
@@ -572,16 +581,16 @@ describe("a vendor the one-key gateway serves (only AGENTCC_API_KEY set)", {
   it("omega society run applies a saved maxRetries, and a saved 0 as if none was saved, with and without --model", async () => {
     for (const spec of ["openai:gpt-4o-mini", undefined]) {
       for (const [maxRetries, hits] of [
-        [undefined, 4],
-        [0, 4],
+        [undefined, 5],
+        [0, 5],
         [1, 2],
       ] as const) {
-        const standIn = await failingStandIn(refuse(429, "false"));
+        const standIn = await failingStandIn(maxRetries === 1 ? refuse(429, "false") : limitedFourTimes());
         const { env, workspace } = await oneKeyEnv(standIn.baseUrl);
         await saveChatConfig(workspace, { backend: "openai", model: "gpt-4o-mini", maxRetries });
         const resolved = await resolveSocietyModel(spec, env, workspace);
         if (!resolved.ok) throw new Error(resolved.message);
-        await expect(ask(resolved.provider)).rejects.toThrow(/429|rate/i);
+        await expect(ask(resolved.provider)).rejects.toThrow(/429|400/u);
         expect(standIn.hits()).toBe(hits);
       }
     }
@@ -650,7 +659,7 @@ describe("--backend gateway sends again only what was refused", { timeout: 60_00
 
   // A 500 or a cut stream can follow billed work, so neither is sent again.
   it.each([
-    { name: "429", answer: refuse(429), byDefault: 7, atTwo: 3 },
+    { name: "429", answer: refuse(429), byDefault: "a minute of requests", atTwo: 3 },
     { name: "503", answer: refuse(503), byDefault: 7, atTwo: 3 },
     { name: "500", answer: refuse(500), byDefault: 1, atTwo: 1 },
     { name: "a stream cut before output", answer: cutStream, byDefault: 1, atTwo: 1 },
@@ -661,6 +670,7 @@ describe("--backend gateway sends again only what was refused", { timeout: 60_00
         [[], byDefault],
         [["--max-retries", "2"], atTwo],
       ] as const) {
+        if (typeof hits === "string") continue; // see chat/rate-limit-waits.test.ts
         for (const command of ["run", "chat"] as const) {
           const standIn = await failingStandIn(answer);
           const provider = (await gatewayProviders(standIn.baseUrl, retries))[command];

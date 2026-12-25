@@ -411,10 +411,10 @@ describe("live TUI controller — Esc/Ctrl-C/stop reach backend slash commands",
     const labels = c.status.slice(0, framesAtFirstDelta)
       .map((s) => s.statusLabel)
       .filter((label): label is string => typeof label === "string");
-    const reconnectAt = labels.findIndex((label) => /^↻ reconnecting 1\/\d+ — rate limited, waiting /.test(label));
+    const reconnectAt = labels.findIndex((label) => /^↻ The provider asks for a pause; trying again in /.test(label));
     expect(reconnectAt).toBeGreaterThanOrEqual(0);
     // The label that was showing before the backoff comes back: the answer never streams under
-    // "waiting 0.5s", and the transport layer never borrows the whole-turn "↻ retrying" wording.
+    // "trying again in 0.5s", and the transport layer never borrows the whole-turn "↻ retrying" wording.
     expect(labels[reconnectAt + 1]).toBe(labels[reconnectAt - 1]);
     expect(labels.at(-1)).not.toMatch(/^↻/);
     expect(c.status.some((s) => s.statusLabel?.startsWith("↻ retrying"))).toBe(false);

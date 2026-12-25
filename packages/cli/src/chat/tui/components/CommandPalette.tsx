@@ -1,7 +1,9 @@
 import { Box, Text, useStdout } from "ink";
 import type { WithTheme } from "../types.js";
-import { tuiSlashCommandSummary, type TuiSlashCommandInfo } from "../slash.js";
+import type { TuiSlashCommandInfo } from "../slash.js";
 import { searchCommands } from "../command-search.js";
+import { slashDiscoveryHasCommandCenter } from "../slash-discovery.js";
+import { slashMenuOffers, slashMenuOrder, slashMenuText } from "../slash-menu-words.js";
 import { useLiveState } from "../live-state.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
 import {
@@ -10,12 +12,12 @@ import {
 } from "../slash-command-preview.js";
 import { SlashCommandPreviewPanel } from "./SlashCommandPreviewPanel.js";
 import {
+  SLASH_MENU_ALL,
+  SlashMenuTabStrip,
   slashMenuCategoryIds,
   slashMenuCategoryTabs,
-  slashMenuEntryTabId,
   slashMenuNextCategory,
-  slashMenuVisibleTabs,
-  type SlashMenuCategoryTab,
+  slashMenuTabRows,
 } from "./SlashMenu.js";
 
 /** The palette never stretches past this; a full-width band of empty panel reads as a bug (S7). */
@@ -84,16 +86,15 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
   const [activeCategory, setActiveCategory, liveActiveCategory] = useLiveState<string | undefined>(undefined);
   const { allResults, activePaletteCategory, results, clamped, selected } = paletteRows(commands, query, activeCategory, sel);
   const selectedOpensArguments = selected !== undefined && slashCommandOpensArgumentComposer(selected);
-  const tabs = slashMenuCategoryTabs(allResults, selected, activePaletteCategory);
-  const tabWindow = slashMenuVisibleTabs(tabs, columns !== undefined ? Math.min(columns, PALETTE_MAX_WIDTH) : undefined);
-  const layout = commandPaletteLayout(rows ?? stdout?.rows, tabWindow.tabs.length > 0);
+  const tabs = slashMenuCategoryTabs(allResults, activePaletteCategory);
+  const layout = commandPaletteLayout(rows ?? stdout?.rows, tabs.length > 0);
   // The visible rows follow the selection, so every result stays reachable with ↑/↓, however few rows fit.
   const windowStart = Math.max(0, Math.min(clamped - layout.resultRows + 1, results.length - layout.resultRows));
   const visibleResults = results.slice(windowStart, windowStart + layout.resultRows);
   const selectedPreview = selected !== undefined && layout.showPreview ? buildSlashCommandPreview(selected) : undefined;
 
   usePickerInput((input, key, pasted) => {
-    const { allResults, categoryIds, activePaletteCategory, results, clamped, selected } =
+    const { categoryIds, activePaletteCategory, results, clamped, selected } =
       paletteRows(commands, liveQuery(), liveActiveCategory(), liveSel());
     const search = (next: string): void => {
       setQuery(next);
@@ -107,9 +108,7 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
     // Ctrl-C closes like Esc (Ink reports it as `c` + ctrl; exitOnCtrlC is off app-wide).
     if (key.escape || (key.ctrl && input === "c")) { onCancel(); return "closed"; }
     if ((key.leftArrow || key.rightArrow) && categoryIds.length > 1) {
-      const currentCategory = activePaletteCategory
-        ?? (selected !== undefined ? slashMenuEntryTabId(selected, allResults) : undefined);
-      const nextCategory = slashMenuNextCategory(allResults, currentCategory, key.rightArrow ? 1 : -1);
+      const nextCategory = slashMenuNextCategory(categoryIds, activePaletteCategory, key.rightArrow ? 1 : -1);
       if (nextCategory !== undefined) {
         setActiveCategory(nextCategory);
         setSel(0);
@@ -145,14 +144,14 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
         <Text color={theme.text}>{query.length > 0 ? query : ""}</Text>
         <Text color={theme.muted}>{query.length > 0 ? "" : "search commands…"}</Text>
       </Box>
-      {tabWindow.tabs.length > 0 ? <CommandPaletteTabs theme={theme} window={tabWindow} /> : null}
+      {tabs.length > 0 ? <SlashMenuTabStrip theme={theme} tabs={tabs} columns={boxWidth} /> : null}
       {results.length === 0 ? (
         <Text color={theme.muted}>{"  no matching commands — try /help all"}</Text>
       ) : (
         visibleResults.map((r, offset) => {
           const i = windowStart + offset;
           const name = r.name.length > nameWidth ? `${r.name.slice(0, nameWidth - 1)}…` : r.name.padEnd(nameWidth);
-          const summary = truncatePaletteText(tuiSlashCommandSummary(r), summaryWidth);
+          const summary = truncatePaletteText(slashMenuText(r), summaryWidth);
           return (
             <Box key={r.name}>
               <Text wrap="truncate" color={i === clamped ? theme.accent : theme.muted}>{i === clamped ? "▸ " : "  "}</Text>
@@ -171,7 +170,7 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
       <Box marginTop={1}>
         <Text color={theme.muted}>
           {tabs.length > 0
-            ? `←/→ groups · ↑/↓ select · enter ${selectedOpensArguments ? "fill args" : "run"} · esc close`
+            ? `←/→ tabs · ↑/↓ select · enter ${selectedOpensArguments ? "fill args" : "run"} · esc close`
             : `↑/↓ select · enter ${selectedOpensArguments ? "fill args" : "run"} · esc close`}
         </Text>
       </Box>
@@ -179,38 +178,18 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
   );
 }
 
-/** The rows of the palette for one search, open group and selection. `results`: every one, not only those that fit. */
+/** The rows of the palette for one search, open tab and selection. `results`: every one, not only those that fit. */
 function paletteRows(commands: readonly TuiSlashCommandInfo[], query: string, activeCategory: string | undefined, sel: number) {
-  const allResults = searchCommands(query, commands, commands.length);
+  const found = searchCommands(query, commands, commands.length);
+  // Before anything is typed: the list a bare "/" shows, in its order.
+  const allResults = query.trim().length === 0 && slashDiscoveryHasCommandCenter(commands)
+    ? slashMenuOrder(found.filter(slashMenuOffers))
+    : found;
   const categoryIds = slashMenuCategoryIds(allResults);
-  const activePaletteCategory = activeCategory !== undefined && categoryIds.includes(activeCategory)
-    ? activeCategory
-    : query.trim().length === 0 && categoryIds.length > 1
-      ? categoryIds[0]
-      : undefined;
-  const results = activePaletteCategory !== undefined
-    ? allResults.filter((entry) => slashMenuEntryTabId(entry, allResults) === activePaletteCategory)
-    : allResults;
+  const activePaletteCategory = activeCategory !== undefined && categoryIds.includes(activeCategory) ? activeCategory : SLASH_MENU_ALL;
+  const results = slashMenuTabRows(allResults, activePaletteCategory);
   const clamped = Math.min(sel, Math.max(0, results.length - 1));
   return { allResults, categoryIds, activePaletteCategory, results, clamped, selected: results[clamped] };
-}
-
-interface CommandPaletteTabsProps extends WithTheme {
-  readonly window: { readonly tabs: readonly SlashMenuCategoryTab[]; readonly leftHidden: number; readonly rightHidden: number };
-}
-
-function CommandPaletteTabs({ theme, window }: CommandPaletteTabsProps) {
-  return (
-    <Box>
-      {window.leftHidden > 0 ? <Text color={theme.dim}>{`‹${window.leftHidden} `}</Text> : null}
-      {window.tabs.map((tab, index) => (
-        <Text key={tab.id} color={tab.active ? theme.accentBright : theme.muted} bold={tab.active}>
-          {`${index > 0 ? "  " : ""}${tab.active ? `[${tab.label} ${tab.count}]` : `${tab.label} ${tab.count}`}`}
-        </Text>
-      ))}
-      {window.rightHidden > 0 ? <Text color={theme.dim}>{` ${window.rightHidden}›`}</Text> : null}
-    </Box>
-  );
 }
 
 function stripCommandPaletteScore(

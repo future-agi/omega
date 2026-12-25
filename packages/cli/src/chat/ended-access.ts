@@ -287,6 +287,14 @@ interface ListedProvider {
   readonly ended?: string;
 }
 
+/** A way on, and what it does to the `messages` that wait for the choice. */
+export function choiceWords({ kind, label }: AccessChoice, messages: number): string {
+  if (messages === 0) return label;
+  const yours = messages === 1 ? "your message" : "your messages";
+  if (kind !== "not-now") return `${label}, and send ${yours}`;
+  return `${label} (${yours} ${messages === 1 ? "goes" : "go"} back to the input)`;
+}
+
 const MOST_OTHERS = 3;
 
 /** Sends the last message again in the place of the try that failed, without the receipt of `/retry`. */

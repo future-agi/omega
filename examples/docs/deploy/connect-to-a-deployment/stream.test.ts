@@ -77,7 +77,7 @@ test("runs.stream reads a run's parts to the end and joinStream resumes after an
       const answer = await fetch(`${url}/studio/v1/runs/${runId}`, { headers: { authorization: `Bearer sha256:${createHash("sha256").update(value).digest("hex")}` } });
       assert.equal(answer.status, 401);
       assert.equal(answer.headers.get("www-authenticate"), 'Bearer error="invalid_token"');
-      assert.equal(await answer.text(), '{"error":{"code":"invalid_token","message":"This request\'s bearer token is not accepted by this agent server. Pass the bearer token itself, not its sha256 digest: the contents of the token file that omega serve token wrote or omega deploy printed."}}');
+      assert.equal(await answer.text(), '{"error":{"code":"invalid_token","message":"This request\'s bearer token is not accepted by this agent server. Pass the bearer token itself, not its sha256 digest: the contents of the token file that omega serve token wrote or omega deploy printed.","details":{"expects":"serve_token"}}}');
     }
     assert.ok(!log.includes(TOKEN));
   } finally {

@@ -32,6 +32,7 @@ import {
   neutralTuiTheme,
   resolveTuiTheme,
   setAutoThemeBackground,
+  readableOnThisTerminal as drawn,
 } from "./theme.js";
 
 /** A scriptable tty: replies with `reply` after each write of the OSC-11 query (sync by default). */
@@ -248,20 +249,19 @@ describe("`auto` theme resolves truthfully from the registered background (W2-11
   afterEach(() => setAutoThemeBackground(undefined));
 
   it("light background → the light palette; dark → the default palette; undetected → the neutral palette (X02)", () => {
-    expect(resolveTuiTheme("auto")).toBe(neutralTuiTheme); // nothing registered yet
+    expect(resolveTuiTheme("auto")).toBe(drawn(neutralTuiTheme)); // nothing registered yet
     setAutoThemeBackground("light");
-    expect(resolveTuiTheme("auto")).toBe(lightTuiTheme);
+    expect(resolveTuiTheme("auto")).toBe(drawn(lightTuiTheme));
     expect(detectedAutoThemeBackground()).toBe("light");
     setAutoThemeBackground("dark");
-    expect(resolveTuiTheme("auto")).toBe(defaultTuiTheme);
+    expect(resolveTuiTheme("auto")).toBe(drawn(defaultTuiTheme));
   });
-  it("only `auto` changes palette with the detection — an explicit pick keeps its hues and loses only a fill drawn for the other ground", () => {
+  it("only `auto` changes palette with the detection — an explicit pick keeps its hues, in a lightness that reads, and loses a fill drawn for the other ground", () => {
     setAutoThemeBackground("light");
-    expect(resolveTuiTheme("dark").accent).toBe(defaultTuiTheme.accent);
-    expect(resolveTuiTheme("dark").muted).toBe(defaultTuiTheme.muted);
+    expect(resolveTuiTheme("dark")).toBe(drawn(defaultTuiTheme)); // the same blue and greys, dark enough for a light window
     expect(resolveTuiTheme("dark").panel).toBeUndefined();
     expect(resolveTuiTheme("color")).toBe(resolveTuiTheme("dark"));
-    expect(resolveTuiTheme("light")).toBe(lightTuiTheme);
+    expect(resolveTuiTheme("light")).toBe(drawn(lightTuiTheme));
   });
 });
 
@@ -448,22 +448,22 @@ describe("ruling 272 — an explicitly chosen theme wins whether or not detectio
       expect(writes.filter((w) => w.includes(OSC11_QUERY)), saved).toHaveLength(queries);
       expect(resolved.source, saved).toBe("default");
       expect(detectedAutoThemeBackground(), saved).toBeUndefined();
-      expect(resolveTuiTheme(saved), saved).toBe(palette); // was the panel-less copy
+      expect(resolveTuiTheme(saved), saved).toBe(drawn(palette)); // was the panel-less copy
       expect(resolveTuiTheme(saved).panel, saved).toBe(fill);
     }
   });
   it("control: with no theme chosen and no answer, `auto` keeps the neutral fallback, with no fill", async () => {
     for (const env of [{ TERM: "xterm-256color" }, { TERM: "dumb" }]) {
       await launchRegisters(env as NodeJS.ProcessEnv, undefined, undefined);
-      expect(resolveTuiTheme("auto"), env.TERM).toBe(neutralTuiTheme);
+      expect(resolveTuiTheme("auto"), env.TERM).toBe(drawn(neutralTuiTheme));
       expect(resolveTuiTheme("auto").panel, env.TERM).toBeUndefined();
     }
   });
   it("control: with no theme chosen, a light or dark answer chooses the palette, as before", async () => {
     await launchRegisters({ TERM: "xterm-256color" }, undefined, "\x1b]11;rgb:ffff/ffff/ffff\x1b\\");
-    expect(resolveTuiTheme("auto")).toBe(lightTuiTheme);
+    expect(resolveTuiTheme("auto")).toBe(drawn(lightTuiTheme));
     await launchRegisters({ TERM: "xterm-256color" }, undefined, "\x1b]11;rgb:0000/0000/0000\x1b\\");
-    expect(resolveTuiTheme("auto")).toBe(defaultTuiTheme);
+    expect(resolveTuiTheme("auto")).toBe(drawn(defaultTuiTheme));
   });
   // The docs say "drawn in full when nothing says which background the terminal has", not "when the terminal does not
   // answer": COLORFGBG, an earlier measurement for this terminal and OMEGA_TUI_BACKGROUND still name the background.
@@ -478,19 +478,19 @@ describe("ruling 272 — an explicitly chosen theme wins whether or not detectio
     expect(writes.filter((w) => w.includes(OSC11_QUERY))).toHaveLength(queries);
     expect(resolved).toEqual({ background: "light", source });
     expect(detectedAutoThemeBackground()).toBe("light");
-    const { panel: _fill, ...darkHues } = defaultTuiTheme;
-    expect(resolveTuiTheme("dark")).toStrictEqual(darkHues); // its hues, no fill: a dark fill would hide the dark text
+    expect(resolveTuiTheme("dark")).toBe(drawn(defaultTuiTheme)); // its hues, no fill: a dark fill would hide the dark text
+    expect(resolveTuiTheme("dark").panel).toBeUndefined();
     expect(resolveTuiTheme("nebula").panel).toBeUndefined();
-    expect(resolveTuiTheme("forge")).toBe(forgeLightTuiTheme); // detection still switches forge
-    expect(resolveTuiTheme("light")).toBe(lightTuiTheme); // a theme drawn for this ground is drawn in full
+    expect(resolveTuiTheme("forge")).toBe(drawn(forgeLightTuiTheme)); // detection still switches forge
+    expect(resolveTuiTheme("light")).toBe(drawn(lightTuiTheme)); // a theme drawn for this ground is drawn in full
   });
   it("the terminal answers nothing, but COLORFGBG says dark: a chosen light theme leaves out its fill, and forge is the dark forge in full", async () => {
     const { resolved } = await launchRegisters({ TERM: "xterm-256color", COLORFGBG: "15;0" }, "light", undefined);
     expect(resolved).toEqual({ background: "dark", source: "colorfgbg" });
-    const { panel: _fill, ...lightHues } = lightTuiTheme;
-    expect(resolveTuiTheme("light")).toStrictEqual(lightHues);
-    expect(resolveTuiTheme("forge")).toBe(forgeTuiTheme);
-    expect(resolveTuiTheme("dark")).toBe(defaultTuiTheme);
+    expect(resolveTuiTheme("light")).toBe(drawn(lightTuiTheme));
+    expect(resolveTuiTheme("light").panel).toBeUndefined();
+    expect(resolveTuiTheme("forge")).toBe(drawn(forgeTuiTheme));
+    expect(resolveTuiTheme("dark")).toBe(drawn(defaultTuiTheme));
   });
   it("NO_COLOR still never asks, whatever theme is saved (the App then opens plain)", async () => {
     const { writes } = await launchRegisters({ TERM: "xterm-256color", NO_COLOR: "1" }, "dark", "\x1b]11;rgb:ffff/ffff/ffff\x1b\\");

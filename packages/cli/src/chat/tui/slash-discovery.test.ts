@@ -8,7 +8,6 @@ import {
   slashDiscoveryGuidance,
   slashDiscoveryJourneyGuide,
   slashDiscoveryKeywords,
-  slashDiscoveryMenuGroup,
   slashDiscoveryRank,
   slashDiscoverySearchText,
   slashDiscoverySuggestions,
@@ -262,20 +261,6 @@ describe("slash discovery ranking", () => {
     for (const advanced of ["/release", "/dogfood", "/readiness", "/heapdump", "/stickers", "/yolo", "/setup-vertex"]) {
       expect(slashDiscoveryVisibility({ name: advanced, summary: "x" }), advanced).toBe("advanced");
     }
-  });
-
-  it("maps every command to exactly one of the 7 menu groups (+ More fallback)", () => {
-    expect(slashDiscoveryMenuGroup({ name: "/model", summary: "" })).toBe("basics");
-    expect(slashDiscoveryMenuGroup({ name: "/add", summary: "" })).toBe("files");
-    expect(slashDiscoveryMenuGroup({ name: "/review", summary: "" })).toBe("coding");
-    expect(slashDiscoveryMenuGroup({ name: "/agents", summary: "" })).toBe("agents");
-    expect(slashDiscoveryMenuGroup({ name: "/mcp", summary: "" })).toBe("apps");
-    expect(slashDiscoveryMenuGroup({ name: "/sessions", summary: "" })).toBe("session");
-    expect(slashDiscoveryMenuGroup({ name: "/theme", summary: "" })).toBe("settings");
-    // Unmapped commands fall into "more" instead of leaking internal category labels.
-    expect(slashDiscoveryMenuGroup({ name: "/zzz-unknown", summary: "" })).toBe("more");
-    // Category fallback still routes sensibly.
-    expect(slashDiscoveryMenuGroup({ name: "/custom", summary: "", category: "operator" })).toBe("settings");
   });
 
   it("uses flow tabs only when the menu looks like the full command center", () => {

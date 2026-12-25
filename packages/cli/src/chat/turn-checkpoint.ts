@@ -1,18 +1,21 @@
 import {
+  redactSecretsInText,
   screenToolResultSecrets,
   type DurableRunStore,
   type MemoryRecord,
   type MemoryStore,
   type Message,
+  type ToolCall,
   type ToolResult,
   type JsonObject,
   type JsonValue
 } from "@omega/core";
-import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
-import { toToolResultRecord } from "./stream-records.js";
+import { assertHeldSecretAdmission, heldSecretValuesNow, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { toToolCallRecord, toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { workDone, workSteps, type CommandOutput } from "./turn-work-done.js";
 import {
   CHAT_FAILED_TURN_METADATA_KEY,
   CHAT_FAILED_TURN_PROTOCOL,
@@ -31,6 +34,9 @@ export interface InterruptedTurnCheckpointInput {
   readonly sessionRecordId: string;
   readonly userContent: string;
   readonly assistantContent: string; readonly userId?: string;
+  /** What the turn had done: the next request tells the model, so that it does not do it again. */
+  readonly toolCalls?: readonly ChatToolCallRecord[];
+  readonly toolResults?: readonly ToolResult[];
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
   /** What wrote the user row when the user did not (`withTurnOrigin`). */
@@ -125,19 +131,52 @@ function hasReusableUserRow(history: readonly Message[], content: string): boole
   return last?.role === "user" && last.content === content;
 }
 
+/** The row of a turn's question, unless the chat has it already. */
+export function questionRow(
+  input: Pick<InterruptedTurnCheckpointInput, "history" | "userContent" | "userId" | "reuseExistingUser" | "rowTag">,
+): Message[] {
+  if (input.reuseExistingUser === true && hasReusableUserRow(input.history, input.userContent)) return [];
+  return [withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.userContent }, ownField(input, "rowTag")), ownField(input, "userId"))];
+}
+
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
-  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
-    input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.userContent }, ownField(input, "rowTag")), ownField(input, "userId")));
-  }
-  input.history.push({ role: "assistant", content: input.assistantContent });
+  await knownSecretValues().catch(() => undefined); // the saved keys too, for the list
+  input.history.push(...questionRow(input));
+  const done = stoppedTurnWork(input.toolCalls ?? [], input.toolResults ?? []);
+  input.history.push({ role: "assistant", content: done === undefined ? input.assistantContent : `${input.assistantContent}\n\n${done}`.trimStart() });
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+}
+
+/** What a turn that the user stopped had done, for the conversation; undefined when it had called no tool. */
+export const stoppedTurnWork = (...done: TurnWorkInput): string | undefined =>
+  turnWork("[the user stopped this turn before it was answered]", ...done);
+
+type TurnWorkInput = [toolCalls: readonly (ToolCall | ChatToolCallRecord)[], toolResults: readonly ToolResult[], notBegun?: ReadonlySet<string>];
+
+/** The same under a line of its own that says how the turn ended. */
+export function turnWork(end: string, ...[toolCalls, toolResults, notBegun]: TurnWorkInput): string | undefined {
+  const held = heldValues();
+  if (held === undefined) return undefined;
+  const done = workDone(workSteps(toolCalls, toolResults, (call, result) => ({
+    call: call === undefined || "argumentKeys" in call ? call : toToolCallRecord(call),
+    ...(result === undefined ? {} : { result: toToolResultRecord(result), output: shellOutput(result, held) }),
+    notBegun: call !== undefined && notBegun?.has(call.id) === true,
+  })), held);
+  return done === undefined ? undefined : `${end}\n${done}`;
+}
+
+/** The keys this process holds. Undefined when it holds more than it can keep apart: then nothing is listed. */
+function heldValues(): readonly string[] | undefined {
+  try {
+    return heldSecretValuesNow();
+  } catch {
+    return undefined;
+  }
 }
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
   const failedTurn = await createFailedTurnRecord(input);
-  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
-    input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.userContent }, ownField(input, "rowTag")), ownField(input, "userId")));
-  }
+  input.history.push(...questionRow(input));
   input.history.push(failedTurnMessage(failedTurn));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
@@ -158,9 +197,14 @@ export function failedTurnMessage(
   const partial = options.includePartialText === false || failedTurn.partialText.length === 0
     ? ""
     : `\n\nPartial answer:\n${failedTurn.partialText}`;
+  const done = workDone(workSteps(failedTurn.toolCalls, failedTurn.toolResults, (call, result) => ({
+    call,
+    result,
+    output: failedTurn.outputs.find((output) => output.id === result?.id),
+  })));
   return {
     role: "assistant",
-    content: `Turn failed: ${failedTurn.error}${partial}`,
+    content: `Turn failed: ${failedTurn.error}${done === undefined ? "" : `\n\n${done}`}${partial}`,
     metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue },
   };
 }
@@ -174,6 +218,30 @@ const FAILED_TURN_CALL_KEY_MAX_CHARS = 128;
 const FAILED_TURN_CALL_MAX_KEYS = 64;
 const FAILED_TURN_CALL_ARGUMENT_MAX_JSON_CHARS = 8_000;
 const FAILED_TURN_RECORD_MAX_JSON_CHARS = 120_000;
+
+/** What is kept of an output: more than the list shows. */
+const SHELL_OUTPUT_KEPT_CHARS = 1_000;
+/** A running turn is saved again and again, and its outputs can be long: each is screened once. */
+const shellOutputs = new WeakMap<ToolResult, CommandOutput>();
+/** The end of what a command printed, and its exit code. Nothing for any other tool. */
+function shellOutput(result: ToolResult, held: readonly string[]): CommandOutput | undefined {
+  const known = shellOutputs.get(result);
+  if (known !== undefined) return known;
+  if (result.name !== "shell" && result.name !== "terminal_exec") return undefined;
+  if (result.content === null || typeof result.content !== "object" || Array.isArray(result.content)) return undefined;
+  const { stdout, stderr, exitCode } = result.content as Record<string, unknown>;
+  // Screened whole before the cut: a secret without its start is not recognised any more.
+  const end = (text: string): string =>
+    redactSecretsInText(sanitizeExternalTerminalText(String(screenToolResultSecrets(text).value)), { values: held }).slice(-SHELL_OUTPUT_KEPT_CHARS);
+  const output: CommandOutput = {
+    id: result.id,
+    ...(typeof stdout === "string" ? { stdout: end(stdout) } : {}),
+    ...(typeof stderr === "string" ? { stderr: end(stderr) } : {}),
+    ...(typeof exitCode === "number" ? { exitCode } : {}),
+  };
+  shellOutputs.set(result, output);
+  return output;
+}
 
 async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">): Promise<ChatFailedTurnRecord> {
   const secrets = await knownSecretValues().catch(() => [] as string[]);

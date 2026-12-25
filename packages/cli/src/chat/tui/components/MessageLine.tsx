@@ -4,7 +4,7 @@ import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
 import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
-import { screenFailure, screenNotice, screenToolDetail, screenToolLine, screenToolName, screenToolOutcome, type ScreenToolLine } from "../plain-screen.js";
+import { drawsNothing, screenFailure, screenNotice, screenToolDetail, screenToolLine, screenToolName, screenToolOutcome, type ScreenToolLine } from "../plain-screen.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
 import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
@@ -238,7 +238,7 @@ function ToolLine({ theme, tool, line }: WithTheme & { readonly tool: NonNullabl
         <Text color={theme.accent} bold>{screenToolName(tool.name)}</Text>
         {line.detail !== undefined ? <Text color={theme.muted}>{` · ${line.detail}`}</Text> : null}
         {line.outcome !== undefined ? <Text color={failed ? theme.danger : theme.muted}>{` · ${line.outcome}`}</Text> : null}
-        {tool.elapsedMs !== undefined ? <Text color={theme.dim} dimColor>{`  ${fmtElapsed(tool.elapsedMs)}`}</Text> : null}
+        {tool.elapsedMs !== undefined ? <Text color={theme.dim}>{`  ${fmtElapsed(tool.elapsedMs)}`}</Text> : null}
         {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
       </Text>
     </Box>
@@ -308,7 +308,7 @@ function ThoughtRow({ theme, text, durationMs, expanded }: WithTheme & { readonl
   );
 }
 
-/** Whether a reply names a web address or a file, so the `/links` hint is worth a row. */
+/** Whether a reply names a web address or a file, so `/verbose` adds the `/links` hint. */
 export function messageHasReference(text: string): boolean {
   if (/https?:\/\/|\w-*\.(?:md|tsx?|jsx?|py|json)\b/iu.test(text)) return true;
   // A folder, a slash, and later in the same path a dot with an ending. The first slash decides.
@@ -350,7 +350,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
               expanded={fullscreen}
             />
           ) : null}
-          {messageHasReference(message.text)
+          {outputMax > TOOL_OUTPUT_MAX && messageHasReference(message.text)
             ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (
             <Text wrap="wrap">{bidiVisualText(message.text)}</Text>
@@ -399,8 +399,8 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           <Text color={theme.success} bold>{"✓ "}</Text>
           <Text color={theme.accent}>{grp.title}</Text>
           <Text color={theme.muted}>{` ${summary}`}</Text>
-          {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
-          {hasDetails ? <Text color={theme.dim} dimColor>{" · Ctrl+O details"}</Text> : null}
+          {elapsed !== undefined ? <Text color={theme.dim}>{` · ${elapsed}`}</Text> : null}
+          {hasDetails ? <Text color={theme.dim}>{" · Ctrl+O details"}</Text> : null}
           {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
         </Text>
         {group.map((tool, index) => {
@@ -412,7 +412,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
                 <Text color={theme.dim}>{"› "}</Text>
                 <Text color={theme.accent}>{screenToolName(tool.name)}</Text>
                 {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
-                {outcome !== undefined ? <Text color={theme.dim} dimColor>{` · ${outcome}`}</Text> : null}
+                {outcome !== undefined ? <Text color={theme.dim}>{` · ${outcome}`}</Text> : null}
                 {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
               </Text>
             </Box>
@@ -503,13 +503,13 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
               <Text color={theme.muted}>{` · ${message.tool.detail}`}</Text>
             ) : null}
             {message.tool.elapsedMs !== undefined ? (
-              <Text color={theme.dim} dimColor>{`  ${fmtElapsed(message.tool.elapsedMs)}`}</Text>
+              <Text color={theme.dim}>{`  ${fmtElapsed(message.tool.elapsedMs)}`}</Text>
             ) : null}
             {message.tool.executionTarget !== undefined ? (
               <Text color={theme.dim}>{` · on remote workspace ${message.tool.executionTarget}`}</Text>
             ) : null}
             {message.tool.outputPath !== undefined ? (
-              <Text color={theme.dim} dimColor>{` · full output ${message.tool.outputPath}`}</Text>
+              <Text color={theme.dim}>{` · full output ${message.tool.outputPath}`}</Text>
             ) : null}
           </Text>
           {/* A hairline gap between the header and the body so the card reads as header + content. */}
@@ -518,7 +518,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             <Box paddingLeft={OUTPUT_INDENT} flexDirection="column">
               <Text color={theme.muted} wrap="wrap">{refusal.cause}</Text>
               <Text color={theme.muted} wrap="wrap">{`Next: ${refusal.next}`}</Text>
-              {verboseCard ? <Text color={theme.dim} dimColor>{refusal.code}</Text> : null}
+              {verboseCard ? <Text color={theme.dim}>{refusal.code}</Text> : null}
             </Box>
           ) : diff !== undefined && diffSummary !== undefined ? (
             <>
@@ -561,7 +561,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
                   || (sandboxUnavailable && /\bdocker pull\b/u.test(l))));
                 return (
                   <Box key={j} paddingLeft={OUTPUT_INDENT}>
-                    <Text color={failed ? theme.danger : tinted ? diffKindColor(theme, tint) : theme.muted} wrap={bodyWrap === "wrap" || wrapRow ? "wrap" : "truncate-end"} dimColor={!failed && !tinted}>
+                    <Text color={failed ? theme.danger : tinted ? diffKindColor(theme, tint) : theme.muted} wrap={bodyWrap === "wrap" || wrapRow ? "wrap" : "truncate-end"}>
                       {l.length > 0 ? l : " "}
                     </Text>
                   </Box>
@@ -590,6 +590,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   // color washed out system notices/errors on dark themes). Layout belongs to ReceiptBlock: one
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
+  if (outputMax <= TOOL_OUTPUT_MAX && drawsNothing(message)) return null;
   return <ReceiptBlock theme={theme} text={screenNotice(message, outputMax > TOOL_OUTPUT_MAX)} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
 });
 

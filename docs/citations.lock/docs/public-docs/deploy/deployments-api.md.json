@@ -6,9 +6,9 @@
       "packages/agent-server/src/deploy/protocol.ts:193-207": [{ "text": "return {", "sha": "771b3317e98b" }],
       "packages/cli/src/deploy-connection-output.ts:45-50": [{ "text": "export interface DeployOutputRedactor {", "sha": "2092b5a9643c" }],
       "packages/cli/src/deploy-connection-output.ts:59-101": [{ "text": "export function createDeployOutputRedactor(): DeployOutputRedactor {", "sha": "2ace58f95ebb" }],
-      "packages/cli/src/deploy-control-plane.ts:131": [{ "text": "output.remember(accessToken);", "sha": "3b4a2b581980" }],
-      "packages/cli/src/deploy-control-plane.ts:157-251": [{ "text": "if (!parsed.json)", "sha": "7599765ddb29" }],
-      "packages/cli/src/deploy-control-plane.ts:61-67": [{ "text": "const credentials =", "sha": "69cfbe5e5ab7" }],
+      "packages/cli/src/deploy-control-plane.ts:136": [{ "text": "output.remember(accessToken);", "sha": "3b4a2b581980" }],
+      "packages/cli/src/deploy-control-plane.ts:162-256": [{ "text": "if (!parsed.json)", "sha": "7599765ddb29" }],
+      "packages/cli/src/deploy-control-plane.ts:66-72": [{ "text": "const credentials =", "sha": "69cfbe5e5ab7" }],
       "packages/cli/src/deploy-remote.test.ts:138-157": [{ "text": "it.each([\"deleting\", \"completed\"])(\"sends an authenticated idempotent DELETE and reports %s accurately\", async (status) => {", "sha": "8ca59f043748" }],
       "packages/cli/src/deploy-remote.ts:179-191": [{ "text": "const body = await managementJson(response, signal);", "sha": "f44ad2371738" }],
       "packages/cli/src/deploy-remote.ts:64-88": [{ "text": "interface DeleteReceipt {", "sha": "a705544e0fc2" }]

@@ -14,7 +14,7 @@ import {
   renderSentinelCard,
   toToolResultRecord
 } from "./stream-records.js";
-import { chatOutputColumns, indentSubsequentLines, isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "./terminal-io.js";
+import { chatOutputColumns, indentSubsequentLines, isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "./terminal-io.js"; import { fileCheckProblems } from "./tui/plain-screen.js";
 import type {
   ChatCommandIo,
   ChatLearnedRecord,
@@ -31,7 +31,7 @@ import {
   writeOut
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
-import { chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
+import { chatStyle, chatStyleFor } from "./theme.js"; import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
 import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { TURN_CREDENTIAL_REFUSED, TURN_SIGN_IN_AGAIN, oneShotFailureRecord, writeBesideRecord, writeOneShotFailureForScript, writeTurnFailureBesideOutput } from "./script-failure-text.js"; import { ownField } from "../own-fields.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
@@ -325,6 +325,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
+  const failedTest = failedTestOfTurn(input.line, input.run.toolResults);
   const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
   if (input.json) {
     const record: ChatTurnRecord = {
@@ -338,6 +339,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
+      ...(failedTest !== undefined ? { lastTestRunFailed: failedTest } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,
@@ -363,11 +365,13 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
 
   renderAssistantReply(input);
   if (input.completionFileCheck?.notice !== undefined) {
-    for (const line of input.completionFileCheck.notice.split("\n")) writeBesideAnswer(input.io, `  ${line}\n`);
+    const { notice } = input.completionFileCheck;
+    for (const line of speaksToPerson(input.io, input.verbose) ? fileCheckProblems(notice) : notice.split("\n")) writeBesideAnswer(input.io, `  ${line}\n`);
   }
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
   if (afterEdit !== undefined && input.io.oneShot === true) writeBesideAnswer(input.io, `  ${sanitizeExternalTerminalText(formatCommandsAfterEdit(afterEdit))}\n`);
+  if (failedTest !== undefined) writeBesideAnswer(input.io, `  ${failedTestLine(failedTest)}\n`);
   if (input.run.stopReason === "turn_limit") writeBesideAnswer(input.io, "  stopped: the turn used every round --max-turns allows; raise --max-turns to give it more\n");
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2, speaksToPerson(input.io, input.verbose))) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
@@ -392,9 +396,9 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   renderSentinel(input);
 }
 
-export function renderPostTurnActions(io: ChatCommandIo, options: { readonly json: boolean; readonly isTty: boolean }): void {
-  // A one-shot (io.oneShot) has exited by the time this would be read: no "Next: /copy | /last ..." footer.
-  if (options.json || !options.isTty || io.oneShot === true) {
+export function renderPostTurnActions(io: ChatCommandIo, options: { readonly json: boolean; readonly isTty: boolean; readonly verbose?: boolean }): void {
+  // Nobody asked for "Next: /copy | /last ...": `/verbose` only, and never for a one-shot (io.oneShot), which has exited.
+  if (options.json || !options.isTty || io.oneShot === true || options.verbose !== true) {
     return;
   }
   // OT-FIX-TUI-1-c: without OMEGA_MAINTAINER=1 the footer leaves out a maintainer command (`/release checklist`).
@@ -473,6 +477,7 @@ function renderMemoryMaskedNotice(input: RenderSuccessfulTurnOutputInput, memori
 }
 
 function renderRecallCards(input: RenderSuccessfulTurnOutputInput): void {
+  if (speaksToPerson(input.io, input.verbose)) return; // what was remembered is news only for /verbose; /memory shows it
   const durableRecalled = (input.run.memoriesRecalled ?? []).filter((record) => record.scope !== "session");
   const recalledCount = durableRecalled.length; const searched = sessionSearchRecall(input.run.toolResults); // chat S6: a turn that ran session_search names it once on this card
   const searchedClause = searched === undefined ? "" : formatSessionSearchClause(searched); const color = input.io.color ?? (input.isTty && process.env.NO_COLOR === undefined);
@@ -512,7 +517,7 @@ function renderContextRotCards(input: RenderSuccessfulTurnOutputInput): void {
     return;
   }
   const color = input.io.color ?? (input.isTty && process.env.NO_COLOR === undefined);
-  const mark = color ? "[33m⚠[0m" : "⚠";
+  const mark = chatStyle(color, input.io.env).warn("⚠");
   for (const signal of input.run.contextRot ?? []) {
     const verb = signal.disposition === "continue_logged" ? "flagged" : "paused on";
     writeOut(input.io, `  ${mark} context check: ${verb} ${signal.kind.replace(/_/g, " ")} from '${signal.toolName}' — never silently continued on bad output.\n`);
@@ -521,7 +526,7 @@ function renderContextRotCards(input: RenderSuccessfulTurnOutputInput): void {
 
 function renderLearned(input: RenderSuccessfulTurnOutputInput): void {
   if (input.learned !== undefined) {
-    writeOut(input.io, renderLearnedCard(input.learned));
+    writeOut(input.io, renderLearnedCard(input.learned, speaksToPerson(input.io, input.verbose)));
   }
 }
 
@@ -531,7 +536,8 @@ function renderCost(input: RenderSuccessfulTurnOutputInput): void {
     return;
   }
   const cardColor = input.io.color ?? (input.isTty && process.env.NO_COLOR === undefined);
-  if (!scriptWithoutUsage(input, usage)) writeOut(
+  // A person asks for the numbers with /cost; a script gets them after every answer.
+  if (!scriptWithoutUsage(input, usage) && !speaksToPerson(input.io, input.verbose)) writeOut(
     input.io,
     `  ${renderCostCard(usage, {
       color: cardColor,
@@ -605,3 +611,5 @@ import { knownChatTurnCause, knownTurnCause } from "./known-turn-cause.js"; impo
 import { waitInWords } from "./asked-wait.js";
 import { accountFailureLines } from "./auth-error-hint.js";
 import { copilotRefusalIn190 } from "../connect/copilot-token-exchange.js";
+import { failedTestLine } from "./interactive-verification.js";
+import { failedTestOfTurn } from "./tui/turn-progress-guard.js";

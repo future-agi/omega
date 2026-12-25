@@ -208,32 +208,32 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
     expect(new Set(tops).size, `card tops per keystroke: ${tops.join(",")}`).toBe(1);
   }, 300_000);
 
-  it("a bare / opens on Essentials, and → and ← switch the group tabs without running anything", async () => {
+  it("a bare / opens on All, and → and ← switch the tabs without running anything", async () => {
     const settle: Step = ["quiet", 0.8, 10];
     const capture = drive(80, 24, [
       ["send", "/"],
-      ["wait", "[Essentials", 40],
+      ["wait", "[All", 40],
       settle,
       ["mark"],
       ["send", "\x1b[C"],
-      ["wait", "[Basics", 20],
+      ["wait", "[Chat", 20],
       settle,
       ["mark"],
       ["send", "\x1b[C"],
-      ["wait", "[Files", 20],
+      ["wait", "[Code", 20],
       settle,
       ["mark"],
-      // ← twice: back through Basics to Essentials.
+      // ← twice: back through Chat to All.
       ["send", "\x1b[D"],
-      ["wait", "[Basics", 20],
+      ["wait", "[Chat", 20],
       settle,
       ["send", "\x1b[D"],
-      ["wait", "[Essentials", 20],
+      ["wait", "[All", 20],
       settle,
       ["mark"],
-      // → then Enter: the first Basics row is filled in, not run.
+      // → then Enter: the first row of Chat is filled in, not run.
       ["send", "\x1b[C"],
-      ["wait", "[Basics", 20],
+      ["wait", "[Chat", 20],
       settle,
       ["send", "\r"],
       settle,
@@ -248,19 +248,22 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
         .map((line, index) => (/^│ › /u.test(line) ? index : -1))
         .filter((index) => index >= 0)
         .pop() ?? -1;
-    const [essentials, basics, files, back, filled] = screens.map((screen) => screen.viewport);
-    expect(essentials!.join("\n")).toMatch(/\[Essentials \d+\]/u);
-    expect(essentials!.join("\n")).toContain("←/→ tabs");
-    expect(basics!.join("\n")).toMatch(/\[Basics \d+\]/u);
-    expect(files!.join("\n")).toMatch(/\[Files \d+\]/u);
-    expect(back!.join("\n")).toMatch(/\[Essentials \d+\]/u);
+    const [all, chat, code, back, filled] = screens.map((screen) => screen.viewport);
+    expect(all!.join("\n")).toMatch(
+      /\[All \d+\] {2}Chat {2}Code {2}Agents {2}Settings /u,
+    );
+    expect(all!.join("\n")).toContain("▸ /model ");
+    expect(all!.join("\n")).toContain("←/→ tabs");
+    expect(chat!.join("\n")).toMatch(/\[Chat \d+\]/u);
+    expect(code!.join("\n")).toMatch(/\[Code \d+\]/u);
+    expect(back!.join("\n")).toMatch(/\[All \d+\]/u);
     // A tab switch lands on the group's first row without choosing it: the hint line says ⏎ fills it.
-    const picked = /▸ (\/[a-z][a-z-]*)/u.exec(basics!.join("\n"))?.[1];
-    expect(picked, basics!.join("\n")).toBeDefined();
-    expect(basics!.join("\n")).toMatch(new RegExp(`⏎ (fill|add arguments to) ${picked}`, "u"));
+    const picked = /▸ (\/[a-z][a-z-]*)/u.exec(chat!.join("\n"))?.[1];
+    expect(picked, chat!.join("\n")).toBeDefined();
+    expect(chat!.join("\n")).toMatch(new RegExp(`⏎ (fill|add arguments to) ${picked}`, "u"));
     // The tabs never move the composer.
-    const rows = [essentials, basics, files, back].map((viewport) => promptRow(viewport!));
-    expect(rows[0], essentials!.join("\n")).toBeGreaterThan(0);
+    const rows = [all, chat, code, back].map((viewport) => promptRow(viewport!));
+    expect(rows[0], all!.join("\n")).toBeGreaterThan(0);
     expect(new Set(rows).size, `composer rows per tab: ${rows.join(",")}`).toBe(1);
     // Enter filled the row into the composer and ran nothing.
     const line = filled![promptRow(filled!)] ?? "";

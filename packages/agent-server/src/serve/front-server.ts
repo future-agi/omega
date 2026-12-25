@@ -391,7 +391,7 @@ async function handle(
   const fail = (status: number, code: string, message: string, headers: Record<string, string> = {}, reason?: string) => langgraph
     ? sendJson(res, status, langgraphDetail(status, { code, ...(langgraphRoute === undefined ? {} : langgraphSubject(langgraphRoute.params)), ...(reason === undefined ? {} : { reason }) }), false, headers)
     : sendError(res, status, code, message, headers);
-  const sendAdmissionError = (status: number, code: string, message: string, headers: Record<string, string> = {}, details?: { readonly decision: string }) => {
+  const sendAdmissionError = (status: number, code: string, message: string, headers: Record<string, string> = {}, details?: Readonly<Record<string, string>>) => {
     if (langgraph) return fail(status, code, message, headers);
     if (mount.name !== "a2a" || !isA2aRestPath(pathname) || (status !== 401 && status !== 403 && status !== 405)) {
       return sendError(res, status, code, message, headers, details);
@@ -519,7 +519,7 @@ async function handle(
   if (access === "token" && principal === undefined) {
     req.resume();
     const refusal = serveRefusal401(credentialPresented(req.headers, langgraph), options.authenticate !== undefined);
-    sendAdmissionError(401, refusal.code, refusal.message, { ...cors, "www-authenticate": refusal.challenge });
+    sendAdmissionError(401, refusal.code, refusal.message, { ...cors, "www-authenticate": refusal.challenge }, refusal.details);
     return;
   }
   /** The decision a command's update or goto needs: updateThreadState on `threadId`; a refusal is one fixed 403 (no policy text). */
@@ -1536,7 +1536,7 @@ function sendJson(res: ServerResponse, status: number, value: unknown, headOnly 
   res.end(headOnly ? undefined : body);
 }
 
-function sendError(res: ServerResponse, status: number, code: string, message: string, headers: Record<string, string> = {}, details?: { readonly decision: string }): void {
+function sendError(res: ServerResponse, status: number, code: string, message: string, headers: Record<string, string> = {}, details?: Readonly<Record<string, string>>): void {
   sendJson(res, status, { error: { code, message, ...(details === undefined ? {} : { details }) } }, false, headers);
 }
 

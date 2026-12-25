@@ -139,7 +139,9 @@ export function learnedConventionRecord(learned: ChatLearnedRecord): MemoryRecor
   return learnedRecords.get(learned);
 }
 
-export function renderLearnedCard(learned: ChatLearnedRecord): string {
+/** For a `person` only what was remembered; the gate and the record's id are for `/verbose` and scripts. */
+export function renderLearnedCard(learned: ChatLearnedRecord, person = false): string {
+  if (person) return `\n  \u2713 saved to project memory: ${learned.convention}\n`;
   return (
     `\n  \u2713 saved to project memory (project: ${learned.projectId}) \u2014 convention: ${learned.convention}` +
     `\n     governed: gate ${learned.decision} \u00b7 ${learned.gateFingerprint.slice(0, 12)} \u00b7 record ${learned.recordId}\n`

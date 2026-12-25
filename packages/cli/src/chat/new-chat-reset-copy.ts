@@ -39,6 +39,16 @@ export function formatChatResetOutcomeLines(
   ];
 }
 
+/**
+ * The same outcome in one line for a person at a terminal. The ids stay in the JSON form and with `/verbose`; `/resume` lists
+ * the earlier chats by what was said in them. `done` is what the command did ("New chat").
+ */
+export function plainChatResetLine(done: string, reset: NewChatResetTarget | undefined): string {
+  if (reset === undefined || reset.kind === "reused") return `  ${done}.`;
+  if (reset.kind === "in-memory-only") return `  ${done}. It cannot be saved, so it is gone when you close Omega.`;
+  return `  ${done}${reset.kind === "carried" ? " with your brief" : ""}. The earlier one is kept: /resume`;
+}
+
 /** The `reset` block added to `/new` and `/clear` JSON receipts. */
 export function chatResetOutcomeJson(
   reset: NewChatResetTarget | undefined

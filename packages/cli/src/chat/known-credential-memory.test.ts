@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasFlag } from "./utils.js";
 import { rememberVerifiedUserFact } from "./memory-operator.js";
 import { createChatMemoryTools } from "./memory-tools.js";
+import "./ranked-recall.js"; // it loads the whole chat runtime: here, not in the five seconds of the first test
 
 const credentials = vi.hoisted(() => ({ values: [] as string[] }));
 vi.mock("../connect/known-secret-values.js", async (importOriginal) => {
@@ -68,6 +69,7 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
         (!statement.moduleSpecifier.text.endsWith("/known-credential-memory.js") &&
           !statement.moduleSpecifier.text.endsWith("/chat-user-memory.js") &&
+          !statement.moduleSpecifier.text.endsWith("/ranked-recall.js") &&
           !statement.moduleSpecifier.text.endsWith("/chat-memory-policy.js"))) continue;
     const url = new URL(statement.moduleSpecifier.text.replace(/\.js$/, ".ts"), sourceUrl).href;
     const module = await import(/* @vite-ignore */ url) as Record<string, unknown>;

@@ -44,7 +44,7 @@ describe("chat input completion", () => {
     const complete = createChatCompletionSource({
       commandNames: ["/help", "/health", "/handoff"]
     });
-    await expect(complete("/he")).resolves.toEqual([["/health", "/help"], "/he"]);
+    await expect(complete("/he")).resolves.toEqual([["/help", "/health"], "/he"]); // the everyday commands first, as in the menu of /
   });
 
   it("completes bridge slash subcommands when their parent command is available", () => {

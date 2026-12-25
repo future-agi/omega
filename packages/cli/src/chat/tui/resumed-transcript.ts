@@ -16,6 +16,7 @@
  */
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { isChatPlanContextMessage } from "../plan-file.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { providerFailureWords } from "../auth-error-hint.js";
 import { chatFailedTurnOf } from "../session-controls.js";
 import type { TuiMessage } from "./types.js";
 
@@ -85,7 +86,9 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
     const failedTurn = chatFailedTurnOf(message);
-    out.push({ id, role: message.role, text: message.content, ...(failedTurn !== undefined ? { failedTurn } : {}) });
+    const words = failedTurn === undefined ? undefined : providerFailureWords(failedTurn.error);
+    const text = words === undefined ? message.content : message.content.replace(failedTurn!.error, () => words);
+    out.push({ id, role: message.role, text, ...(failedTurn !== undefined ? { failedTurn } : {}) });
   });
   return out;
 }

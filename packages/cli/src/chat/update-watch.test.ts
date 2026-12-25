@@ -1,16 +1,30 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import {
   persistUpdateCheckState,
   readUpdateCheckState,
   type UpdateCheckState,
 } from "../update/start-notice.js";
 import { type InstallMethod, startUpdateCheck } from "../update/update-command.js";
-import { availableLine, createUpdateWatch, type UpdateWatchInput } from "./update-watch.js";
+import {
+  availableLine,
+  createUpdateWatch,
+  installedVersion,
+  type UpdateWatchInput,
+} from "./update-watch.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -233,5 +247,52 @@ describe("an open chat", () => {
     open.after(48 * HOUR);
     open.poll();
     expect(open.checks()).toBe(0);
+  });
+});
+
+describe("a version that was installed under the open chat", () => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-installed-")));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const method = { kind: "npm-registry", packageName: "@future-agi/omega", prefix: root } as const;
+  const SAYS = "Omega 1.12.3 is installed. /restart uses it, this chat goes on.";
+
+  it("is said once for each version, also where automatic updates are off", () => {
+    let installed: string | undefined = "1.12.2";
+    const watch = createUpdateWatch({
+      cwd: root,
+      env: { OMEGA_HOME: path.join(root, "home"), OMEGA_NO_AUTO_UPDATE: "1" },
+      running: "1.12.2",
+      method,
+      startCheck: () => undefined,
+      installed: () => installed,
+    });
+    expect(watch.poll()).toBeUndefined();
+    installed = undefined; // in the moment of the swap there is no package
+    expect(watch.poll()).toBeUndefined();
+    installed = "1.12.3";
+    expect(watch.poll()?.("s1")).toBe(SAYS);
+    expect(watch.poll()).toBeUndefined();
+    installed = "1.12.1"; // a rollback is not news
+    expect(watch.poll()).toBeUndefined();
+    installed = "1.12.3";
+    expect(watch.poll()).toBeUndefined();
+    installed = "1.13.0";
+    expect(watch.poll()?.(undefined)).toContain("Omega 1.13.0 is installed.");
+  });
+
+  it("is read from the package of the file the chat was started with, through its link", () => {
+    const dir = path.join(root, "lib", "node_modules", "@future-agi", "omega");
+    const bin = path.join(root, "bin", "omega");
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(path.dirname(bin), { recursive: true });
+    writeFileSync(path.join(dir, "omega-launch.cjs"), "");
+    symlinkSync(path.join(dir, "omega-launch.cjs"), bin);
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: "1.12.2" }));
+    expect(installedVersion(bin)).toBe("1.12.2");
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: "1.12.3" }));
+    expect(installedVersion(bin)).toBe("1.12.3");
+    writeFileSync(path.join(dir, "package.json"), "{");
+    expect(installedVersion(bin)).toBeUndefined();
+    expect(installedVersion(path.join(root, "gone"))).toBeUndefined();
   });
 });

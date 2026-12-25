@@ -293,8 +293,8 @@ function insertParams(event: WorkQueueEvent): unknown[] {
     event.leaseId ?? null,
     event.reason ?? null,
     event.error ?? null,
-    JSON.stringify(event)
-  ];
+    jsonbText(event)
+  ].map(columnText);
 }
 
 function positiveTimeout(value: number): number {
@@ -396,3 +396,4 @@ function errorSummary(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 import { ownField } from "../../own-fields.js";
+import { columnText, jsonbText } from "../../jsonb-text.js";

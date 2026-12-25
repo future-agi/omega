@@ -25,6 +25,7 @@ export interface StudioBootstrapPacket {
   readonly permittedStartupTokens: readonly string[];
   readonly hookFreeze: true;
   readonly inspect: boolean;
+  readonly workspaceRoot?: string;
 }
 
 export interface StudioBootstrapPacketInput {
@@ -34,11 +35,13 @@ export interface StudioBootstrapPacketInput {
   readonly installedRuntimeDir: string;
   readonly permittedStartupTokens: readonly string[];
   readonly inspect: boolean;
+  /** The root of the workspace that names the project as one of its packages (project/workspace-root.ts). */
+  readonly workspaceRoot?: string | undefined;
 }
 
 /**
  * The packet, keys in the pinned order; admittedRoots holds the canonical project root (left out when there is none) and
- * the installed runtime root, nothing else.
+ * the installed runtime root, nothing else. A workspace's root comes last, and only when there is one.
  */
 export function studioBootstrapPacket(input: StudioBootstrapPacketInput): StudioBootstrapPacket {
   if (!Number.isSafeInteger(input.generation) || input.generation < 1) {
@@ -62,7 +65,8 @@ export function studioBootstrapPacket(input: StudioBootstrapPacketInput): Studio
     installedRuntimeDir: input.installedRuntimeDir,
     permittedStartupTokens: Object.freeze([...input.permittedStartupTokens]),
     hookFreeze: true,
-    inspect: input.inspect
+    inspect: input.inspect,
+    ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot })
   });
 }
 

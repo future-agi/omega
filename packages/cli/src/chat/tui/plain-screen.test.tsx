@@ -10,6 +10,7 @@ import { declinedWriteRefusalReason, declineReasonForModel } from "@omega/core";
 import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { renderToolResultCard } from "../stream-records.js";
 import { formatInterruptSalvageNote } from "../background-abort.js";
+import { formatDreamReadyNotice } from "../living-memory-bridge.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { approvalHeadline } from "./components/approval-card-text.js";
 import { MessageLine } from "./components/MessageLine.js";
@@ -362,7 +363,7 @@ describe("the default view holds no words for the model, the planner or support"
       "Declined: high-risk command not confirmed.",
       "you declined it, so it did not run",
       "you declined this change earlier, so it did not run",
-      "Sandbox anti-leak policy forbids command referencing protected path: .git",
+      "Protected path: .git",
     ]);
   });
 
@@ -493,6 +494,66 @@ describe("the default view holds no words for the model, the planner or support"
     }
     expect(notices).toBeGreaterThan(500);
     expect(found).toEqual([]);
+  });
+});
+
+describe("rows nobody asked for", () => {
+  const unasked: readonly TuiMessage[] = [
+    notice("Tool ran · result received", "evidence-3"),
+    notice("Displayed code is a suggestion. No applied edits recorded.", "evidence-4"),
+    notice("Files written and checked: /w/greet.js", "completion-file-check-1-a"),
+    notice("File check could not complete: /w/greet.test.js", "completion-file-check-1-b"),
+    notice(formatDreamReadyNotice(5), "dream-ready-1-a"),
+  ];
+  it("the lines of a start that the one safety line stands for", () => {
+    const details = [
+      notice("⚠ FULL-ACCESS mode: every tool call is auto-approved", "full-access-1"),
+      notice("omega chat: this directory is running REDUCED (directory trust)", "reduced-trust-1"),
+      notice("AGENTS.md not loaded (directory not trusted) · /trust", "trust-withheld-1"),
+      notice(
+        "Sandbox: restricted on this host (no user namespaces): the shell tool",
+        "sys-network-none",
+      ),
+    ];
+    for (const message of details) {
+      expect(screenOf(message)).toBe("");
+      expect(screenOf(message, true)).toContain(message.text.slice(0, 30));
+    }
+    const project =
+      "Sandbox: restricted on this host (no mechanism): this project's shell commands are refused.";
+    expect(screenOf(notice(project, "sys-network-none"))).toContain(
+      "this project's shell commands",
+    );
+  });
+
+  it("take no space in the default view; /verbose and the pager show them", () => {
+    for (const message of unasked) {
+      expect(screenOf(message)).toBe("");
+      expect(screenOf(message, true)).toContain(message.text.slice(0, 40));
+      const { entries } = buildTranscriptEntries([message], undefined);
+      const pager = pagerLines(entries, false).map((line) => line.text);
+      expect(pager.join("\n")).toContain(message.text);
+    }
+  });
+
+  it("a file that is missing is said in both views", () => {
+    const failed = notice(
+      "File check failed (missing or empty): /w/b.ts",
+      "completion-file-check-1-c",
+    );
+    expect(screenOf(failed)).toContain("File check failed (missing or empty): /w/b.ts");
+    expect(screenOf(failed, true)).toContain("File check failed (missing or empty): /w/b.ts");
+  });
+
+  it("the /links row", () => {
+    const answer: TuiMessage = { id: "a1", role: "assistant", text: "It is in app/greet.js." };
+    expect(screenOf(answer)).not.toContain("/links");
+    expect(screenOf(answer, true)).toContain("/links · open or copy references");
+  });
+
+  it("a name in brackets stays in the sentence about a refusal", () => {
+    const refusal = "Declined: the operator did not confirm the edit to report (old_copy).md.";
+    expect(screenOf(card("edit_file", null, { error: refusal }))).toContain("report (old_copy).md");
   });
 });
 

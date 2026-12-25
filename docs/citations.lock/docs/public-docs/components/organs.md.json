@@ -16,7 +16,7 @@
       "packages/agent-harness/src/agent/profiles.ts:495-497": [{ "text": "export function societyProfile(overrides: Partial<HarnessProfile> = {}): HarnessProfile {", "sha": "7bfa3d9d47b0" }],
       "packages/agent-harness/src/agent/runtime-composition.ts:22-24": [{ "text": "/** Package-owned composition used by local, managed, and benchmark runtimes. */", "sha": "0ae89db9e8a0" }],
       "packages/agent-harness/src/agent/society.ts:1-9": [{ "text": "// Society mode — one concern: run one task as a SOCIETY whose members all execute through the SAME", "sha": "9991f754e5b1" }],
-      "packages/cli/src/chat/omega-runtime.ts:1079-1092": [{ "text": "// no store unless --forged-tool-store names one, so nothing is written into the current directory.", "sha": "4f7b9579591e" }],
+      "packages/cli/src/chat/omega-runtime.ts:1088-1101": [{ "text": "// no store unless --forged-tool-store names one, so nothing is written into the current directory.", "sha": "4f7b9579591e" }],
       "packages/cli/src/chat/omega-runtime.ts:220": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/chat/omega-runtime.ts:294-313": [{ "text": "}", "sha": "57046bf8b13d" }],
       "packages/cli/src/chat/omega-runtime.ts:463-465": [{ "text": "}", "sha": "406e7d8784ef" }],

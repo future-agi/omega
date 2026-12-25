@@ -1,13 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VIEW_IMAGE_MAX_BYTES } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  buildMultimodalInput,
-  CHAT_IMAGE_INPUT_MAX_COUNT,
-  CHAT_IMAGE_INPUT_MAX_RAW_BYTES,
   detectAttachmentRefs,
   detectImageRefs,
   detectLocalImageAttachmentRefs,
@@ -311,132 +307,5 @@ describe("loadImagePart", () => {
     await expect(loadImagePart({ kind: "file", value: "data.bin" })).rejects.toThrow(
       /unsupported attachment extension/
     );
-  });
-});
-
-describe("buildMultimodalInput", () => {
-  it("returns each loaded local file's base name, MIME type and bytes, for the browser upload store", async () => {
-    const refs = [
-      { kind: "file", value: pngPath } as const,
-      { kind: "file", value: join(tmpDir, "missing.png") } as const,
-      { kind: "url", value: "https://h.test/remote.png" } as const
-    ];
-    const result = await buildMultimodalInput("upload this", refs);
-    expect(result.localFiles).toEqual([
-      { name: "shot.png", mimeType: "image/png", bytes: Buffer.from(PNG_B64, "base64") }
-    ]);
-    const none = await buildMultimodalInput("plain message", []);
-    expect(none.localFiles).toEqual([]);
-  });
-
-  it("rejects excessive local-or-URL image count before retaining any image parts", async () => {
-    const refs = Array.from({ length: CHAT_IMAGE_INPUT_MAX_COUNT + 1 }, (_, index) => ({
-      kind: "url" as const,
-      value: `https://h.test/image-${index}.png`
-    }));
-
-    const result = await buildMultimodalInput("inspect these", refs);
-
-    expect(result.loaded).toBe(0);
-    expect(result.parts.filter((part) => part.type === "image")).toEqual([]);
-    expect(result.errors).toEqual([
-      expect.objectContaining({ message: expect.stringContaining(`${CHAT_IMAGE_INPUT_MAX_COUNT}-image limit`) })
-    ]);
-  });
-
-  it("rejects repeated near-cap local payloads on aggregate size with no partial image retention", async () => {
-    const nearCapPath = join(tmpDir, "near-cap.png");
-    await writeFile(nearCapPath, Buffer.from(PNG_B64, "base64"));
-    await truncate(nearCapPath, VIEW_IMAGE_MAX_BYTES);
-    const refs = Array.from({ length: 3 }, () => ({ kind: "file" as const, value: nearCapPath }));
-    expect(refs.length * VIEW_IMAGE_MAX_BYTES).toBeGreaterThan(CHAT_IMAGE_INPUT_MAX_RAW_BYTES);
-
-    const result = await buildMultimodalInput("inspect repeated images", refs);
-
-    expect(result.loaded).toBe(0);
-    expect(result.parts.filter((part) => part.type === "image")).toEqual([]);
-    expect(result.errors).toEqual([
-      expect.objectContaining({ message: expect.stringContaining("aggregate raw attachment cap") })
-    ]);
-  });
-
-  it("with one good + one missing ref returns 1 image part + 1 error and does not throw", async () => {
-    const refs = [
-      { kind: "file", value: pngPath } as const,
-      { kind: "file", value: join(tmpDir, "missing.png") } as const
-    ];
-    const result = await buildMultimodalInput("describe this @shot.png", refs);
-
-    expect(result.loaded).toBe(1);
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]?.ref).toContain("missing.png");
-
-    const imageParts = result.parts.filter((p) => p.type === "image");
-    expect(imageParts).toHaveLength(1);
-    expect(imageParts[0]?.mimeType).toBe("image/png");
-  });
-
-  it.skipIf(process.platform === "win32")(
-    "rejects a FIFO after a valid image without hanging or losing the valid image",
-    async () => {
-      const fifoPath = join(tmpDir, "blocked.png");
-      execFileSync("mkfifo", [fifoPath]);
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const timedOut = new Promise<never>((_resolve, reject) => {
-          timeout = setTimeout(() => {
-            // If this regresses to a blocking FIFO open, pair it with a writer so the worker can
-            // unwind after the assertion fails instead of pinning the test process indefinitely.
-            void writeFile(fifoPath, Buffer.from(PNG_B64, "base64")).catch(() => undefined);
-            reject(new Error("image input hung while opening a FIFO"));
-          }, 1_000);
-        });
-        const result = await Promise.race([
-          buildMultimodalInput("inspect these", [
-            { kind: "file", value: pngPath },
-            { kind: "file", value: fifoPath }
-          ]),
-          timedOut
-        ]);
-
-        expect(result.loaded).toBe(1);
-        expect(result.parts.filter((part) => part.type === "image")).toHaveLength(1);
-        expect(result.errors).toEqual([
-          expect.objectContaining({ ref: fifoPath, message: expect.stringMatching(/not a regular file/i) })
-        ]);
-      } finally {
-        if (timeout !== undefined) clearTimeout(timeout);
-      }
-    }
-  );
-
-  it("honors a turn cancellation before local image admission", async () => {
-    const abort = new AbortController();
-    const reason = new Error("cancel image turn");
-    abort.abort(reason);
-
-    await expect(
-      buildMultimodalInput("inspect this", [{ kind: "file", value: pngPath }], { signal: abort.signal })
-    ).rejects.toBe(reason);
-  });
-
-  it("includes a text part for the cleaned prose alongside the image", async () => {
-    const { refs } = detectImageRefs("here is the @shot.png screenshot");
-    // Point the detected ref at the real tmp file.
-    const realRefs = refs.map((r) => ({ kind: r.kind, value: pngPath }) as const);
-    const result = await buildMultimodalInput("here is the @shot.png screenshot", realRefs);
-
-    const textParts = result.parts.filter((p) => p.type === "text");
-    expect(textParts).toHaveLength(1);
-    expect(textParts[0]?.type === "text" ? textParts[0].text : "").toContain("screenshot");
-    expect(result.loaded).toBe(1);
-  });
-
-  it("with no refs returns just the text part", async () => {
-    const result = await buildMultimodalInput("plain message", []);
-    expect(result.loaded).toBe(0);
-    expect(result.errors).toEqual([]);
-    expect(result.parts).toHaveLength(1);
-    expect(result.parts[0]?.type).toBe("text");
   });
 });
