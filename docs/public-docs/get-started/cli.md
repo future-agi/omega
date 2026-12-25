@@ -30,7 +30,7 @@ The CLI package is `@future-agi/omega`. In this checkout-based section, `omega` 
 
 <!-- output-of: node packages/cli/dist/index.js --version -->
 ```text
-1.12.1
+1.12.2
 ```
 
 The CLI dispatches <!-- n: cli-families -->83<!-- /n --> command families. `omega help --all` lists the public ones, `omega <command> --help` prints every option of one command, and the [CLI reference](../reference/cli.md) documents each family.
