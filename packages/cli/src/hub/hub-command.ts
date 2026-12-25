@@ -5,7 +5,7 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline/promises";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";
 import { buildCatalog } from "@omega/hub";
 import { capabilityPacksCommand } from "../capability-packs-command.js";
 import { regExpTest } from "../own-fields.js";
@@ -133,12 +133,7 @@ const noCheckoutRun = (id: string) => `running it needs an Omega checkout (git c
 const BARE_REF = /^[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[^\s/]+)?$/;
 
 async function promptYesNo(question: string): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return /^y(?:es)?$/i.test((await rl.question(question)).trim());
-  } finally {
-    rl.close();
-  }
+  return /^y(?:es)?$/i.test((await readTypedAnswer(question)).trim());
 }
 
 export async function hubCommand(args: readonly string[], io: HubCommandIo = {}): Promise<number> {

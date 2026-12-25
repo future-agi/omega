@@ -3,7 +3,7 @@
  * digests and bundle hashes, and every digest a maintainer blocked on its own.
  *
  * - **Cache.** `$XDG_CACHE_HOME/omega/hub/blocklist.json` keeps, per registry, the document exactly as
- *   the registry sent it, its SHA-256 and its `ETag`. Every read re-hashes the document and checks its
+ *   the registry sent it (your Hub token masked), its SHA-256 and its `ETag`. Every read re-hashes the document and checks its
  *   shape, so a cached copy that changed on disk is reported as damaged instead of trusted.
  * - **Refresh.** Only inside commands that already contact the registry, with `If-None-Match`:
  *   `add hub:`, `run hub:` on a cache miss, `outdated`, `new --from hub:` and the publish of a

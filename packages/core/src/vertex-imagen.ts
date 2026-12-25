@@ -55,7 +55,7 @@ export interface ImageProvider {
 
 /** Build the Vertex Imagen provider. Construction only — no network until `generateImages` is called. */
 export function createVertexImagenProvider(options: VertexImagenProviderOptions): ImageProvider {
-  const fetchImpl = sameHostFetch(options.fetch ?? fetch);
+  const fetchImpl = notingSentHeaders(sameHostFetch(options.fetch ?? fetch, { what: "Hosted image generation" }));
   const apiVersion = options.apiVersion ?? "v1";
   const token = guardVertexTokenSource(options.tokenSource ?? createServiceAccountTokenSource(options.serviceAccount, options.fetch !== undefined ? { fetch: options.fetch } : {}), options.tokenSource !== undefined ? "tokenSource" : "serviceAccount", "createVertexImagenProvider");
   // Imagen is served per region: a `location` of "global" gets a 404 from this endpoint.
@@ -65,6 +65,7 @@ export function createVertexImagenProvider(options: VertexImagenProviderOptions)
   return {
     id: `vertex-imagen:${options.model}`,
     async generateImages(prompt: string, opts?: ImageGenerateOptions): Promise<readonly GeneratedImage[]> {
+      assertLocalOnlyUrl(url, "Hosted image generation"); // before the token exchange
       const accessToken = await token();
       const parameters: Record<string, unknown> = { sampleCount: opts?.sampleCount ?? 1 };
       if (opts?.aspectRatio !== undefined) parameters.aspectRatio = opts.aspectRatio;
@@ -72,12 +73,12 @@ export function createVertexImagenProvider(options: VertexImagenProviderOptions)
       const res = await fetchImpl(url, {
         method: "POST",
         headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ instances: [{ prompt }], parameters })
+        body: wellFormedJson({ instances: [{ prompt }], parameters })
       });
       if (!res.ok) {
-        throw new Error(`vertex imagen predict failed: ${res.status} ${maskSentBearerTokens(await res.text())}`);
+        throw new Error(`vertex imagen predict failed: ${res.status} ${sentHeadersMasked(res, await res.text())}`);
       }
-      const json = (await res.json()) as { predictions?: readonly { bytesBase64Encoded?: string; mimeType?: string }[] };
+      const json = (await readModelJson(res)) as { predictions?: readonly { bytesBase64Encoded?: string; mimeType?: string }[] };
       const predictions = json.predictions ?? [];
       const images: GeneratedImage[] = [];
       for (const prediction of predictions) {
@@ -91,6 +92,9 @@ export function createVertexImagenProvider(options: VertexImagenProviderOptions)
     }
   };
 }
-import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
+import { guardVertexTokenSource } from "./vertex-token-guard.js";
 import { vertexPath } from "./path-segment.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+import { assertLocalOnlyUrl } from "./local-only.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { notingSentHeaders, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

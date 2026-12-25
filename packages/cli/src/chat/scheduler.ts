@@ -87,7 +87,7 @@ export interface ScheduledTask {
   /** Set when the last fire did not run, until one does. The schedule lists show it. */
   readonly notRun?: ScheduledTaskNotRun;
   /** Whose run of this task has not ended yet. */
-  readonly takenBy?: readonly ScheduledRunOwner[];
+  readonly takenBy?: readonly ScheduledRunOwner[]; /** The process whose open chat made this monitor and checks it. It says nothing about a confirmation. */ readonly watchedBy?: ScheduledRunOwner;
 }
 
 /** Why Omega's continuation prompt did not run (`scheduled-continuation.ts`). */
@@ -339,6 +339,8 @@ export interface ScheduledTaskStore {
   readonly skipped?: number;
   /** Whether this process alone knows the task, because it could not be saved yet. */
   onlyHere?(id: string): boolean;
+  /** Holds a new task that `update` could not save: only this process knows it, until the store takes it. False when it cannot. */
+  keep?(task: ScheduledTask): boolean;
 }
 
 export class InMemoryScheduledTaskStore implements ScheduledTaskStore {
@@ -456,7 +458,7 @@ export interface SchedulerServiceDeps {
   /** The scheduler of the same window whose place this one takes, with another store: it does not run tasks from then on. */
   readonly previous?: SchedulerService;
   /** Id generator (defaults to `sch_` plus a UUID, so two sessions scheduling in one millisecond never share an id). */
-  readonly idGen?: () => string;
+  readonly idGen?: () => string; /** Whether a process has ended. Without it every other process counts as ended. */ readonly isGone?: (owner: ScheduledRunOwner) => boolean;
 }
 
 /** How long a task that is ready to fire is left to its own window before another window fires it. */
@@ -488,7 +490,7 @@ export class SchedulerService {
   /** Tasks whose event or condition came while the store could not be saved. */
   private readonly owed: Map<string, ScheduledTask>;
   /** Tasks of killed windows that this window asks about again. */
-  private readonly again: Set<string>;
+  private readonly again: Set<string>; private readonly made: MonitorsMadeHere;
 
   constructor(private readonly deps: SchedulerServiceDeps) {
     this.store = deps.store ?? new InMemoryScheduledTaskStore();
@@ -499,7 +501,7 @@ export class SchedulerService {
     this.own = new Set([...(previous?.own ?? []), ...this.tasks.map((task) => task.id)]);
     this.ran = previous?.ran ?? new Map();
     this.owed = previous?.owed ?? new Map();
-    this.again = previous?.again ?? new Set();
+    this.again = previous?.again ?? new Set(); this.made = previous?.made ?? new MonitorsMadeHere();
     this.runs = new ScheduledRuns(deps.onPersistenceFailure, this.window, this.ran);
     this.unsaved = previous?.unsaved ?? { store: new InMemoryScheduledTaskStore(), runs: new ScheduledRuns(undefined, this.window, this.ran) };
     this.previous = previous;
@@ -525,9 +527,9 @@ export class SchedulerService {
       status,
       createdAt: this.deps.now(),
       fireCount: 0,
-      window: this.window
+      window: this.window, ...(spec.trigger.kind === "monitor" ? { watchedBy: THIS_PROCESS } : {})
     };
-    this.own.add(task.id);
+    this.own.add(task.id); this.made.add(task);
     const append = (tasks: readonly ScheduledTask[]) => [...tasks, task];
     if (!this.change(append)) {
       this.unsaved.store.update(append);
@@ -672,7 +674,7 @@ export class SchedulerService {
     // Re-entrancy guard: a slow probe (e.g. a command monitor running a build) must not pile up across ticks.
     if (this.monitorTickInFlight) return [];
     const isMonitoring = (t: ScheduledTask): boolean => this.own.has(t.id) && t.trigger.kind === "monitor" && t.status === "monitoring";
-    const monitors = this.list().filter((task) => isMonitoring(task) && !this.owed.has(task.id));
+    const monitors = this.made.forgetEnded(this.list()).filter((task) => isMonitoring(task) && !this.owed.has(task.id));
     if (monitors.length === 0) return [];
     this.monitorTickInFlight = true;
     try {
@@ -680,8 +682,8 @@ export class SchedulerService {
       const stopped: Array<readonly [ScheduledTask, string]> = [];
       for (const task of monitors) {
         try {
-          const verdict = await evaluate((task.trigger as Extract<ScheduleTrigger, { kind: "monitor" }>).check);
-          if (typeof verdict === "object") stopped.push([task, verdict.stop]);
+          const verdict = await evaluate(this.made.checkOf(task.id, (task.trigger as Extract<ScheduleTrigger, { kind: "monitor" }>).check));
+          if (typeof verdict === "object") { if (!isWatchedElsewhere(task, this.deps.isGone)) stopped.push([task, verdict.stop]); }
           else if (!verdict) this.readySince.delete(task.id);
           else if (this.firesHere(task, this.deps.now())) met.push(task);
         } catch {
@@ -703,7 +705,7 @@ export class SchedulerService {
       this.monitorTickInFlight = false;
     }
   }
-
+  leaveMonitors(): void { this.made.leave(this.store); } // this window closes
   /** Save a change together with the tasks that could not be saved before, by `save` when given. */
   private change(next: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[], save = (all: typeof next): boolean => this.store.update(all) !== undefined): boolean {
     const late = this.unsaved.store.load();
@@ -733,7 +735,7 @@ const THIS_PROCESS: ScheduledRunOwner = { pid: process.pid, startedAt: new Date(
 const isThisProcess = (owner: ScheduledRunOwner): boolean => owner.pid === THIS_PROCESS.pid && owner.startedAt === THIS_PROCESS.startedAt;
 /** The store file is loaded unchecked, so its marks are read as data. */
 const ownersOf = (task: ScheduledTask): readonly ScheduledRunOwner[] =>
-  Array.isArray(task.takenBy) ? task.takenBy.filter((owner) => typeof owner?.pid === "number" && typeof owner.startedAt === "string") : [];
+  Array.isArray(task.takenBy) ? task.takenBy.filter(isOwner) : [];
 /** The task with these owners; no mark at all once every run has ended. */
 const ownedBy = (task: ScheduledTask, owners: readonly ScheduledRunOwner[]): ScheduledTask => {
   const { takenBy: _ended, ...rest } = task;
@@ -953,5 +955,61 @@ export class ScheduledRuns {
     this.failedAt = saved ? undefined : now;
     if (!saved) this.problem = problemOf(store);
     return saved;
+  }
+}
+
+/** Whether a mark read from the store file names a process. */
+function isOwner(owner: ScheduledRunOwner | null | undefined): owner is ScheduledRunOwner {
+  return typeof owner?.pid === "number" && typeof owner.startedAt === "string";
+}
+
+/** Whether a chat that is still open in another process checks this monitor, so that it is not this window's to stop. */
+function isWatchedElsewhere(
+  { watchedBy }: ScheduledTask,
+  isGone: (owner: ScheduledRunOwner) => boolean = () => true,
+): boolean {
+  return isOwner(watchedBy) && !isThisProcess(watchedBy) && !isGone(watchedBy);
+}
+
+/**
+ * The monitors made in one window. A person's yes to a command belongs to the check object they were asked about
+ * (`schedule-monitor-admission.ts`), and the store is read again before each use, so this keeps that object, by task.
+ * Nothing in the store file can give a yes: another command, or a task with another id, is not the one kept here.
+ */
+class MonitorsMadeHere {
+  private readonly checks = new Map<string, MonitorCheck>();
+
+  add({ id, trigger }: ScheduledTask): void {
+    if (trigger.kind === "monitor") this.checks.set(id, trigger.check);
+  }
+
+  /** The object this window was asked about, while the stored command is exactly the same. */
+  checkOf(id: string, stored: MonitorCheck): MonitorCheck {
+    const made = this.checks.get(id);
+    const isSame =
+      made?.kind === "command" && stored.kind === "command" && made.command === stored.command;
+    return isSame ? made : stored;
+  }
+
+  /** A monitor that fired or was cancelled is over: an older copy of the file does not bring its yes back. */
+  forgetEnded(listed: readonly ScheduledTask[]): readonly ScheduledTask[] {
+    for (const task of listed) if (task.status !== "monitoring") this.checks.delete(task.id);
+    return listed;
+  }
+
+  /** Take the mark off the monitors made here, so that the next window may stop them. */
+  leave(store: ScheduledTaskStore): void {
+    if (this.checks.size === 0) return;
+    const isLeft = (task: ScheduledTask): boolean =>
+      this.checks.has(task.id) && task.watchedBy !== undefined;
+    store.update((tasks) =>
+      tasks.some(isLeft)
+        ? tasks.map((task) => {
+            if (!isLeft(task)) return task;
+            const { watchedBy: _closed, ...rest } = task;
+            return rest;
+          })
+        : tasks,
+    );
   }
 }

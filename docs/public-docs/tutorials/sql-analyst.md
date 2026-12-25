@@ -471,7 +471,7 @@ The step's tests check the turn cap, by replaying a model that asks for a query 
 
 <details><summary>Source</summary>
 
-The default of 8 turns: `packages/core/src/runtime.ts:2368`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5165-5176`, `packages/core/src/runtime.ts:5307-5311`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:6185-6193`.
+The default of 8 turns: `packages/core/src/runtime.ts:2368`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5165-5176`, `packages/core/src/runtime.ts:5307-5311`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:6591-6599`.
 
 </details>
 

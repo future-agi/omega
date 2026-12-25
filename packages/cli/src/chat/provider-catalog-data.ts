@@ -102,12 +102,40 @@ export function chatProviderBackendChoices(): readonly string[] {
 export function chatProviderCatalogEntryForBackend(
   backend: string | undefined,
 ): ChatProviderCatalogEntry | undefined {
+  return isOwnProviderInUse(backend) ? undefined : entryNamed(backend);
+}
+
+/** The same for a rule of the managed settings, which reads a provider by all its names whatever chat is open. */
+export function entryNamed(backend: string | undefined): ChatProviderCatalogEntry | undefined {
   if (backend === undefined) return undefined;
   const normalized = backend.trim().toLowerCase();
   if (normalized.length === 0) return undefined;
   return CHAT_PROVIDER_CATALOG.find(
     (entry) => entry.backend === normalized || entry.aliases.includes(normalized),
   );
+}
+
+/**
+ * Omega's own backend that `id` is another name of: `echo` for `local`, `anthropic` for `claude`. `--backend` and a saved
+ * backend mean that one, also when a provider the user added has this id. Undefined for a backend's main name and for
+ * every other id.
+ */
+export function chatProviderAliasOf(id: string | undefined): string | undefined {
+  const backend = entryNamed(id)?.backend;
+  return backend === id?.trim().toLowerCase() ? undefined : backend;
+}
+
+/** The chat runs on `vendor` now, an option of the model picker (see {@link isAddedProviderOption}). */
+export function chatProviderInUse(vendor: string): void {
+  setOwnProviderInUse(chatProviderAliasOf(vendor) === undefined ? undefined : vendor);
+}
+
+/**
+ * Whether `vendor`, an option of the model picker, is a provider the person added: Omega's own options have their main
+ * names there, so any other name, also another name of one of them, is the person's.
+ */
+export function isAddedProviderOption(vendor: string): boolean {
+  return chatProviderCatalogEntryForBackend(vendor)?.backend !== vendor.trim().toLowerCase();
 }
 
 export function chatProviderBackendId(backend: string | undefined, fallback = "echo"): string {
@@ -126,3 +154,4 @@ export function chatProviderDefaultModel(backend: string | undefined): string {
   if (entry !== undefined) return entry.defaultModel;
   return backend?.trim() ? CHAT_MODEL_PLACEHOLDER : "echo";
 }
+import { isOwnProviderInUse, setOwnProviderInUse } from "../connect/own-provider-in-use.js"; // last, so no line above moves

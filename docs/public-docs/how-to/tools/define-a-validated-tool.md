@@ -152,7 +152,7 @@ The call returns `ok: false` with `Invalid input for quote_order: input.quantity
 
 <details><summary>Source</summary>
 
-The keywords the validator checks (`packages/core/src/tool-contract.ts:61-68`, `packages/core/src/tool-contract.ts:104-438`); a map with a key named `type`, `properties`, `items`, `enum`, `const`, `anyOf`, `oneOf` or `allOf` is kept as a schema (`packages/core/src/framework.ts:5326-5346`, `packages/core/src/framework.ts:3340-3341`).
+The keywords the validator checks (`packages/core/src/tool-contract.ts:61-68`, `packages/core/src/tool-contract.ts:104-438`); a map with a key named `type`, `properties`, `items`, `enum`, `const`, `anyOf`, `oneOf` or `allOf` is kept as a schema (`packages/core/src/framework.ts:5326-5346`, `packages/core/src/framework.ts:3350-3351`).
 
 </details>
 

@@ -246,7 +246,7 @@ export function mapOpenRouterModels(body: unknown, options: ImportOptions): Impo
     models.push({
       id,
       provider,
-      ...(name !== undefined ? { name: name.slice(0, 120) } : {}),
+      ...(name !== undefined ? { name: textStart(name, 120) } : {}),
       ...(contextWindow !== undefined ? { contextWindow } : {}),
       ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
       // OpenRouter marks a routed price (openrouter/auto) with "-1": unknown, not free.
@@ -350,7 +350,7 @@ export function mapModelsDev(body: unknown, options: ImportOptions): ImportResul
     models.push({
       id,
       provider,
-      ...(name !== undefined ? { name: name.slice(0, 120) } : {}),
+      ...(name !== undefined ? { name: textStart(name, 120) } : {}),
       ...(contextWindow !== undefined ? { contextWindow } : {}),
       ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
       ...(input !== undefined && output !== undefined ? { pricing: { input, output } } : {}),
@@ -638,3 +638,4 @@ export async function readImportSource(
     return { ok: false, error: "the source is not JSON" };
   }
 }
+import { textStart } from "../society/text-start.js";

@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pendingChatRelaunch, takeChatRelaunch } from "./chat-relaunch.js";
 import {
   CHAT_RESTART_ENV,
@@ -90,6 +90,14 @@ function fixture(overrides: Partial<RestartSlashCommandInput> = {}): RestartFixt
 }
 
 describe("/restart", () => {
+  it.each(["free", "pinned", undefined] as const)(
+    "tells the new chat of /model auto: %s",
+    async (auto) => {
+      await fixture({ autoModel: () => auto }).run();
+      expect(pendingChatRelaunch()?.autoModel).toBe(auto);
+    },
+  );
+
   it("saves the chat, writes a private note and asks for the hand-off to the install's command", async () => {
     let saved = 0;
     const f = fixture({
@@ -337,6 +345,37 @@ describe("the arguments of the new chat", () => {
   it("reads them from the command line of omega chat and of bare omega", () => {
     expect(typedChatArgs(["chat", "--plain"])).toEqual(["--plain"]);
     expect(typedChatArgs(["--plain"])).toEqual(["--plain"]);
+  });
+});
+
+describe("the route a chat left", () => {
+  const m1 = { backend: "claude", model: "m1" };
+  const launched = async (automatic: boolean): Promise<typeof import("./restart-surface.js")> => {
+    vi.resetModules();
+    const surface = await import("./restart-surface.js");
+    surface.rememberLaunchRoute(m1, automatic);
+    return surface;
+  };
+
+  it("is measured from the launch, also when /model was quicker than the commands of the chat", async () => {
+    const surface = await launched(false);
+    const moved = { backend: "anthropic", model: "claude-haiku-4-5" };
+    surface.createRestartSlashCommand({ getRoute: () => moved, getMode: () => "default" } as never);
+    expect(surface.leftLaunchRoute(moved)).toBe(true);
+    expect(surface.leftLaunchRoute(m1)).toBe(false);
+  });
+
+  it("does not count the model that automatic choice took, but counts another provider", async () => {
+    const surface = await launched(false);
+    expect(surface.leftLaunchRoute({ ...m1, model: "m2" })).toBe(true);
+    expect(surface.leftLaunchRoute({ ...m1, model: "m2" }, true)).toBe(false);
+    expect(surface.leftLaunchRoute({ backend: "anthropic", model: "m2" }, true)).toBe(true);
+  });
+
+  it("is the model itself once automatic choice of the launch is off", async () => {
+    const surface = await launched(true);
+    expect(surface.leftLaunchRoute(m1, true)).toBe(false);
+    expect(surface.leftLaunchRoute(m1)).toBe(true);
   });
 });
 

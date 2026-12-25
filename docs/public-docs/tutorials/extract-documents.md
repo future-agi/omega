@@ -297,7 +297,7 @@ On `openai:`, the native format keeps a reply within the enum, the integer and t
 
 <details><summary>Source</summary>
 
-`runJson` and its repair loop, `runStructuredWithRepairs` (`packages/core/src/framework.ts:2216-2340`, `packages/core/src/framework.ts:7836-7867`). The repair turn's text and its input, the refused conversation plus the turn (`packages/core/src/structured-output-repair.ts:91-117`). `OmegaStructuredOutputError` (`packages/core/src/structured-output-repair.ts:19-75`). `structuredOutput` given a Standard Schema such as Zod, with the JSON Schema you pass (`packages/core/src/framework.ts:3525-3534`, `packages/core/src/framework.ts:7941-7951`). Zod runs after the JSON Schema check, `parse` makes the value (`packages/core/src/framework.ts:5272-5293`), and each Zod issue becomes a `$.path: message` error (`packages/core/src/standard-schema.ts:79-102`).
+`runJson` and its repair loop, `runStructuredWithRepairs` (`packages/core/src/framework.ts:2226-2350`, `packages/core/src/framework.ts:7836-7867`). The repair turn's text and its input, the refused conversation plus the turn (`packages/core/src/structured-output-repair.ts:91-117`). `OmegaStructuredOutputError` (`packages/core/src/structured-output-repair.ts:19-75`). `structuredOutput` given a Standard Schema such as Zod, with the JSON Schema you pass (`packages/core/src/framework.ts:3535-3544`, `packages/core/src/framework.ts:7970-7980`). Zod runs after the JSON Schema check, `parse` makes the value (`packages/core/src/framework.ts:5272-5293`), and each Zod issue becomes a `$.path: message` error (`packages/core/src/standard-schema.ts:79-102`).
 
 </details>
 

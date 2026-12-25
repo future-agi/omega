@@ -2,7 +2,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_COMMAND_PALETTE, chatCommandPaletteTokens } from "./command-palette.js";
 import { CHAT_RETIRED_COMMANDS, formatRetiredChatCommandLine } from "./command-retirement.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { listConnectors, type ConnectorStatus } from "./connectors.js";
+import { listConnectors, savedConnectorState, type ConnectorStatus } from "./connectors.js";
 import { loadSavedWorkflows } from "./saved-workflows.js";
 import { discoverSkillFiles } from "./skill-files.js";
 import {
@@ -20,7 +20,8 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatLocale } from "./locale.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { oneLine, truncateText, writeOut } from "./utils.js";
 
 const EXTERNAL_PLATFORM_PROTOCOL = "omega-chat-external-platform/v0";
 const EXTERNAL_PLATFORM_INVENTORY_PROTOCOL = "omega-chat-external-platform-inventory/v0";
@@ -33,6 +34,7 @@ const MESSAGING_APP_SETUP_PROTOCOL = "omega-chat-messaging-app-setup/v0";
 const SESSION_CONTINUATION_PROTOCOL = "omega-chat-session-continuation/v0";
 const ONBOARDING_FLOW_PROTOCOL = "omega-chat-onboarding-flow/v0";
 const TEAM_ONBOARDING_INVENTORY_PROTOCOL = "omega-chat-team-onboarding/v1";
+const TEAM_DESCRIPTION_MAX_CHARS = 160;
 
 export type ExternalPlatformCategory =
   | "continue-session"
@@ -265,9 +267,11 @@ interface TeamOnboardingItem {
 interface TeamOnboardingConnector {
   readonly id: string;
   readonly label: string;
+  /** The connector is in the config; `state` says what it still needs. */
   readonly connected: boolean;
+  readonly state?: string;
   readonly referencedBy: readonly string[];
-  readonly connectCommand?: "/connect --json";
+  readonly connectCommand?: string;
 }
 
 interface TeamOnboardingInventory {
@@ -1398,7 +1402,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/stickers", omegaCommand: "/stickers", coverage: "posture", note: "account extras stay external" },
   { externalCommand: "/stop", omegaCommand: "/stop", coverage: "native", note: "stop exits cleanly when idle and interrupts active turns" },
   { externalCommand: "/tasks", omegaCommand: "/tasks --json", coverage: "native", note: "background task inventory is native" },
-  { externalCommand: "/team-onboarding", omegaCommand: "/handoff", coverage: "posture", note: "retired: typed, it answers one line pointing at /handoff" },
+  { externalCommand: "/team-onboarding", omegaCommand: "/team-onboarding", coverage: "posture", note: "guidance-only local inventory lists folder skills, workflows and missing connector commands" },
   { externalCommand: "/teleport", omegaCommand: "/resume", coverage: "posture", note: "retired: there are no hosted sessions to pull in; typed, it answers one line pointing at /resume" },
   { externalCommand: "/terminal-setup", omegaCommand: "/terminal-setup --json", coverage: "native", note: "terminal setup posture is native" },
   { externalCommand: "/theme", omegaCommand: "/theme auto|plain|color", coverage: "native", note: "terminal theme mode is native operator state" },
@@ -2072,7 +2076,7 @@ async function buildTeamOnboardingInventory(
       label: connector.label,
       connected: connector.connected,
       referencedBy: referencedBy.get(connector.id) ?? [],
-      ...(!connector.connected ? { connectCommand: "/connect --json" as const } : {})
+      ...(connector.connected ? { state: savedConnectorState(connector, env) } : { connectCommand: `/connect ${connector.id}` })
     }));
   const firstWorkflow = savedWorkflows[0];
   const firstSkill = skills[0];
@@ -2874,15 +2878,20 @@ function formatExternalPlatformReceipt(receipt: ExternalPlatformReceipt, json: b
   ].join("\n");
 }
 
+/** A description somebody else wrote, as one short line: a line break in it could look like a row of this list. */
+function teamDescriptionLine(description: string): string {
+  return truncateText(oneLine(sanitizeExternalTerminalText(description)), TEAM_DESCRIPTION_MAX_CHARS);
+}
+
 function formatTeamOnboardingInventory(inventory: TeamOnboardingInventory): readonly string[] {
   const skillRows = inventory.skills.map((skill) =>
-    `    skill       : ${skill.name} — ${skill.description} (${skill.scope})${skill.connectors.length > 0 ? ` · ${skill.connectors.join(", ")}` : ""}`
+    `    skill       : ${skill.name} — ${teamDescriptionLine(skill.description)} (${skill.scope})${skill.connectors.length > 0 ? ` · ${skill.connectors.join(", ")}` : ""}`
   );
   const workflowRows = inventory.workflows.map((workflow) =>
-    `    workflow    : ${workflow.command ?? `/${workflow.name}`} — ${workflow.description} (${workflow.scope})${workflow.connectors.length > 0 ? ` · ${workflow.connectors.join(", ")}` : ""}`
+    `    workflow    : ${workflow.command ?? `/${workflow.name}`} — ${teamDescriptionLine(workflow.description)} (${workflow.scope})${workflow.connectors.length > 0 ? ` · ${workflow.connectors.join(", ")}` : ""}`
   );
   const connectorRows = inventory.connectors.map((connector) =>
-    `    connector   : ${connector.label} (${connector.id}) — ${connector.connected ? "connected" : `missing; ${connector.connectCommand}`}; referenced by ${connector.referencedBy.join(", ")}`
+    `    connector   : ${connector.label} (${connector.id}) — ${connector.state ?? `missing; ${connector.connectCommand}`}; referenced by ${connector.referencedBy.join(", ")}`
   );
   return [
     `    team setup  : ${inventory.skills.length} skill${inventory.skills.length === 1 ? "" : "s"} · ${inventory.workflows.length} workflow${inventory.workflows.length === 1 ? "" : "s"}`,

@@ -183,7 +183,10 @@ function errorResult(error: unknown): JsonObject {
 export function createVideoTranscriptTool(
   options: VideoTranscriptToolOptions = {},
 ): ToolDefinition {
-  const fetchImpl = (options.fetch ?? globalThis.fetch) as unknown as WebPageFetch;
+  const fetchImpl = localOnlyFetch(
+    (options.fetch ?? globalThis.fetch) as unknown as WebPageFetch,
+    "Reading web pages",
+  );
   return {
     name: "video_transcript",
     description:
@@ -284,3 +287,4 @@ export function createVideoTranscriptTool(
     },
   };
 }
+import { localOnlyFetch } from "@omega/core";

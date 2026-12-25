@@ -51,6 +51,14 @@ let workspace: string;
 let env: NodeJS.ProcessEnv;
 let controller: ChatTuiController | undefined;
 
+/** The rows as if the folder had been in another place when they were written. In JSON text a Windows path has its backslashes doubled. */
+function asOfFolderBefore(rows: string): string {
+  const inJson = (folder: string) => JSON.stringify(folder).slice(1, -1);
+  const moved = rows.replaceAll(inJson(workspace), inJson(path.join(root, "before")));
+  expect(moved).not.toBe(rows);
+  return moved;
+}
+
 beforeEach(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-delete-all-")));
   workspace = path.join(root, "ws");
@@ -167,12 +175,14 @@ async function lineChat(
   model = new RememberModel(),
   args: readonly string[] = [],
   folder = workspace,
+  beside: string[] = [],
 ): Promise<string> {
   let text = "";
   const code = await chatCommand(
     ["--no-tui", "--model", "fixture", ...args, "--project", PROJECT], // the first --project counts
     {
       stdout: { write: (chunk: string) => ((text += chunk), true) },
+      stderr: { write: (chunk: string) => beside.push(chunk) > 0 },
       stdin: (async function* () {
         for (const step of steps) {
           if (typeof step === "string") yield step;
@@ -189,6 +199,44 @@ async function lineChat(
   expect(code).toBe(0);
   return text;
 }
+/** A chat in the full-screen terminal, with what it shows. */
+async function fullScreen(model = new RememberModel()) {
+  const status: Partial<TuiStatus>[] = [];
+  const messages: string[] = [];
+  const nothing = () => {};
+  const handlers: TuiEventHandlers = {
+    onMessage: (message) => messages.push(message.text),
+    onStatus: (item) => status.push(item),
+    onStreamDelta: nothing,
+    onStreamEnd: nothing,
+    onTool: nothing,
+    onThinking: nothing,
+    onApproval: nothing,
+    onModelOptions: nothing,
+    onSocietyTree: nothing,
+    onExit: nothing,
+  };
+  const live = createLiveTuiController({
+    io: { env, provider: model, workspace },
+    args: ["--model", "fixture", "--project", PROJECT],
+    workspaceRoot: workspace,
+  });
+  controller = live;
+  await live.start(handlers);
+  const turn = async (line: string) => {
+    const settled = () => status.filter((item) => item.settledTurn === true).length;
+    const start = settled();
+    live.setWorkflowMode?.("direct");
+    live.submit(line);
+    await vi.waitFor(() => expect(settled()).toBeGreaterThan(start), { timeout: 30_000 });
+  };
+  const slash = async (line: string, answer: RegExp) => {
+    live.dispatchSlash?.(line);
+    await vi.waitFor(() => expect(messages.join("\n")).toMatch(answer), { timeout: 30_000 });
+  };
+  return { live, messages, turn, slash };
+}
+
 const receiptOf = (text: string) => text.slice(text.indexOf("Deleted project history"));
 
 /** Every stored chat session, as text. */
@@ -290,39 +338,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
   }, 120_000);
 
   it("in the full-screen terminal, also after /fork", async () => {
-    const status: Partial<TuiStatus>[] = [];
-    const messages: string[] = [];
-    const nothing = () => {};
-    const handlers: TuiEventHandlers = {
-      onMessage: (message) => messages.push(message.text),
-      onStatus: (item) => status.push(item),
-      onStreamDelta: nothing,
-      onStreamEnd: nothing,
-      onTool: nothing,
-      onThinking: nothing,
-      onApproval: nothing,
-      onModelOptions: nothing,
-      onSocietyTree: nothing,
-      onExit: nothing,
-    };
-    const live = createLiveTuiController({
-      io: { env, provider: new RememberModel(), workspace },
-      args: ["--model", "fixture", "--project", PROJECT],
-      workspaceRoot: workspace,
-    });
-    controller = live;
-    await live.start(handlers);
-    const turn = async (line: string) => {
-      const settled = () => status.filter((item) => item.settledTurn === true).length;
-      const start = settled();
-      live.setWorkflowMode?.("direct");
-      live.submit(line);
-      await vi.waitFor(() => expect(settled()).toBeGreaterThan(start), { timeout: 30_000 });
-    };
-    const slash = async (line: string, answer: RegExp) => {
-      live.dispatchSlash?.(line);
-      await vi.waitFor(() => expect(messages.join("\n")).toMatch(answer), { timeout: 30_000 });
-    };
+    const { live, messages, turn, slash } = await fullScreen();
     for (const line of TURNS) await turn(line);
     await slash("/fork", /fork/iu);
     await turn("And now?");
@@ -543,7 +559,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       expect(filesWith("the other pangolin")).toContain(RUNS);
       // A folder in another place with the same project id has rows of its own.
       const rows = readFileSync(path.join(root, RUNS), "utf8");
-      const moved = rows.replaceAll(workspace, path.join(root, "before"));
+      const moved = asOfFolderBefore(rows);
       writeFileSync(path.join(root, RUNS), moved);
       const other = [...named, "--project", "p-other"];
       expect(await lineChat([command], new RememberModel(), other)).toContain("in another folder");
@@ -578,7 +594,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
       const rows = readFileSync(path.join(root, RUNS), "utf8");
       expect(rows).toContain("the other pangolin");
       // Rows of the name in another folder are counted by themselves, as without the other project.
-      writeFileSync(path.join(root, RUNS), rows.replaceAll(workspace, path.join(root, "before")));
+      writeFileSync(path.join(root, RUNS), asOfFolderBefore(rows));
       expect(await answer([], named)).toMatchObject({ ok: false, turnRecordsElsewhere: 2 });
       writeFileSync(path.join(root, RUNS), rows);
       // With one session of the name left, they can only be its own.
@@ -731,7 +747,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     // The rows of a session from before its folder was moved: nothing of the session itself is left to find them by.
     await lineChat(["the moved pangolin"], new RememberModel(), ["--session", "kinkajou"]);
     const rows = readFileSync(path.join(root, RUNS), "utf8");
-    writeFileSync(path.join(root, RUNS), rows.replaceAll(workspace, path.join(root, "before")));
+    writeFileSync(path.join(root, RUNS), asOfFolderBefore(rows));
     expect(filesWith("pangolin")).toContain(RUNS);
     const left = { ok: false, turnRecordsErased: 0, turnRecordsElsewhere: 1 };
     expect(await deleteAllAgain()).toMatchObject(left);
@@ -755,7 +771,7 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
   it("a delete of everything keeps the recorded turns of a chat that is open under a name deleted before", async () => {
     await lineChat(["the moved pangolin"], new RememberModel(), ["--session", "kinkajou"]);
     const rows = readFileSync(path.join(root, RUNS), "utf8");
-    const moved = rows.replaceAll(workspace, path.join(root, "before"));
+    const moved = asOfFolderBefore(rows);
     writeFileSync(path.join(root, RUNS), moved);
     expect(await deleteAllAgain()).toMatchObject({ turnRecordsErased: 0, turnRecordsElsewhere: 1 });
     // A new chat takes the name. The parent process stands in for its window.
@@ -800,6 +816,24 @@ describe("after /delete --all confirm no file holds a remembered fact", () => {
     },
     120_000,
   );
+
+  it("names a damaged line in the file of the deleted turns by its number", async () => {
+    const file = path.join(root, RUNS);
+    const text = await lineChat([
+      "the ninth pangolin",
+      () => writeFileSync(file, '{"goal":"the end of this pangolin is lo\n', { flag: "a" }),
+      "/delete confirm",
+    ]);
+    expect(text).toMatch(
+      /Erased 1 record of its past turns\.\s+Past turns: line 1 of \S+ is damaged, and nobody can/u,
+    );
+    const all = await deleteAllAgain();
+    expect(all).not.toHaveProperty("turnRecordsKept");
+    expect(all).toMatchObject({
+      ok: true,
+      trajectoryFilesFailed: [{ code: "damaged line", lines: [1] }],
+    });
+  }, 120_000);
 
   it.runIf(process.getuid?.() !== 0)(
     "says that the recorded turns are still there when their file cannot be read",
@@ -1004,5 +1038,94 @@ describe("/forget on the text of an ingested document says that it erases facts 
     }
     expect(out).toMatch(/original file in \S+ erased/u);
     expect(saved()).toEqual([]);
+  }, 120_000);
+});
+
+/** Something to wait for until it is let go. */
+function gate(): { readonly passed: Promise<void>; open(): void } {
+  let open = () => {};
+  const passed = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { passed, open };
+}
+
+/** Holds the answer of the task about the garden back until it is let go; that answer holds the fact. */
+class LateModel extends RememberModel {
+  readonly started = gate();
+  readonly held = gate();
+  private async ofTask(request: ModelRequest): Promise<ModelResponse | undefined> {
+    const text = JSON.stringify(request.messages);
+    if (text.includes("inspect the shed")) return { content: "The shed is dry." };
+    if (!text.includes("inspect the garden")) return undefined;
+    this.started.open();
+    await this.held.passed;
+    return { content: `Checked: the spare key hangs behind the ${NEEDLE} cage.` };
+  }
+  override async generate(request: ModelRequest): Promise<ModelResponse> {
+    return (await this.ofTask(request)) ?? (await super.generate(request));
+  }
+  override async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = await this.ofTask(request);
+    if (response === undefined) yield* super.stream(request);
+    else yield { kind: "model.stream.completed", response };
+  }
+}
+const NOT_SAVED = "Not saved in memory: what a task found that began before /delete --all.";
+const memories = async () =>
+  (await new FileMemoryStore(memoryFile()).list(undefined, { allTenants: true })).map(
+    ({ content }) => content,
+  );
+
+describe("a background task that ends after /delete --all confirm", () => {
+  it.each(["researcher", "coder"])(
+    "in line mode, of %s: nothing of it is saved, and a later task is",
+    async (agent) => {
+      const model = new LateModel();
+      const beside: string[] = [];
+      const text = await lineChat(
+        [
+          TURNS[0],
+          `/background ${agent} inspect the garden`,
+          () => model.started.passed,
+          "/delete --all confirm",
+          () => model.held.open(),
+          `/background ${agent} inspect the shed`,
+        ],
+        model,
+        [],
+        workspace,
+        beside,
+      );
+      expect(receiptOf(text)).toMatch(/(\d+)\/\1 memory records erased/u);
+      const left = await memories();
+      expect(left.filter((content) => /garden|zebrafinch/u.test(content))).toEqual([]);
+      expect(left).toContain("The shed is dry.");
+      expect(beside.join("").split(NOT_SAVED)).toHaveLength(2);
+    },
+    120_000,
+  );
+
+  it("in the full-screen terminal", async () => {
+    const model = new LateModel();
+    const { live, messages, turn, slash } = await fullScreen(model);
+    await turn(TURNS[0]);
+    await slash("/background researcher inspect the garden", /bg-1/u);
+    await model.started.passed;
+    await slash("/delete --all confirm", /Deleted project history/u);
+    model.held.open();
+    const ofTheTask = async () =>
+      (await memories()).filter((content) => /garden|zebrafinch/u.test(content));
+    await vi.waitFor(
+      async () => expect(messages.includes(NOT_SAVED) || (await ofTheTask()).length > 0).toBe(true),
+      { timeout: 30_000 },
+    );
+    expect(await ofTheTask()).toEqual([]);
+    await turn(TURNS[1]);
+    await live.shutdown?.();
+    controller = undefined;
+    expect(await ofTheTask()).toEqual([]);
+    expect(await memories()).toContain(TURNS[1]);
+    expect(messages.filter((text) => text === NOT_SAVED)).toHaveLength(1);
   }, 120_000);
 });

@@ -12,6 +12,7 @@ import {
   SWARM_POOL_TOKEN_ENV,
   createSwarmPoolReconciler,
   createSwarmWorkerPool,
+  localOnlyFetch,
   parseSwarmPools,
   resolveSwarmPoolDriver,
   swarmWorkerCommand,
@@ -80,7 +81,7 @@ export async function swarmCommand(
       }
       return createSwarmWorkerPool({ pool, ...(driver === undefined ? {} : { driver }) });
     });
-    const fetchImpl = deps.fetch ?? fetch;
+    const fetchImpl = localOnlyFetch(deps.fetch ?? fetch, "A remote Omega server");
     const reconciler = createSwarmPoolReconciler({
       pools,
       demand: async (): Promise<SwarmPressure> => {

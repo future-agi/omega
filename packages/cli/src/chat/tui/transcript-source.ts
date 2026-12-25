@@ -277,7 +277,12 @@ function isDiffAddition(text: string): boolean {
 }
 
 function isDiffBoundary(text: string): boolean {
-  return text.length === 0 || text.startsWith("── ") || text.startsWith("@@");
+  return (
+    text.length === 0 ||
+    text.startsWith("── ") ||
+    text.startsWith("@@") ||
+    text.startsWith("diff --git ")
+  );
 }
 
 /**
@@ -889,6 +894,24 @@ export function clipboardWriteCommands(
 /** How the copy actually landed — the receipt states exactly this, never more. */
 export type CopyDelivery = "clipboard" | "osc52" | "none";
 
+/** An answer as a Markdown quote: `>` before every line, so that it stays one quote where it is pasted. */
+export function quoteAnswerText(text: string): string {
+  return text
+    .trimEnd()
+    .split("\n")
+    .map((line) => (line.length === 0 ? ">" : `> ${line}`))
+    .join("\n");
+}
+
+/** What the pager says after `c`. */
+export function quoteReceiptLine(entry: TranscriptEntry, delivery: CopyDelivery): string {
+  if (delivery === "clipboard") return `✓ copied answer ${entry.n} to the clipboard as a quote`;
+  if (delivery === "osc52") {
+    return `↗ sent answer ${entry.n} as a quote to your terminal, which may put it on the clipboard`;
+  }
+  return `✗ couldn't copy answer ${entry.n}: there is no clipboard here, and it is too long to send through the terminal`;
+}
+
 export function copyReceiptLine(entry: TranscriptEntry, delivery: CopyDelivery): string {
   const what = `entry ${entry.n} (${entry.title} · ${entry.rawText.length} chars${
     entry.source === "record" ? " · exact saved source" : ""
@@ -990,10 +1013,19 @@ export function pagerPositionLine(top: number, viewport: number, totalLines: num
   return `lines ${top + 1}–${Math.min(totalLines, top + viewport)} of ${totalLines}`;
 }
 
-/** Footer keys. Short, so the row under a wrapped or unwrapped view stays readable next to the position text. */
-export function pagerFooterHint(wrapMode = true, diffView?: "split" | "inline"): string {
+/**
+ * Footer keys. Short, so the row under a wrapped or unwrapped view stays readable next to the position text.
+ * `answer` is the entry that `c` quotes and Tab moves on from, 0 when no answer is on the screen, and undefined when there is none at all.
+ */
+export function pagerFooterHint(
+  wrapMode = true,
+  diffView?: "split" | "inline",
+  answer?: number,
+): string {
   const wrap = diffView === "split" ? "" : wrapMode ? "w no-wrap · " : "w wrap ←/→ · ";
   const diff =
     diffView === undefined ? "" : `s ${diffView === "split" ? "inline" : "split"} [/] hunk · `;
-  return `j/k g/G · / search n/N · e edit · r raw · ${wrap}${diff}/copy <n> · q close`;
+  const quote =
+    answer === undefined ? "" : answer === 0 ? "tab answer · " : `tab/c quote ${answer} · `;
+  return `j/k g/G · / search n/N · e edit · r raw · ${wrap}${diff}${quote}/copy <n> · q close`;
 }

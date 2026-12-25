@@ -66,7 +66,7 @@ export function MapHead({ back, where, open, preview, latest, headerViews, timin
       {mode !== undefined && <MapModeToggle mode={mode.mode} setMode={mode.setMode} />}
       {/* Timing's sheet has its own Close (1024 to 1279 px; the toggle is out of sight there, mounted for Shift+T);
           the run record's drawer, which lies on the sheet, has its own. */}
-      {closeSheet !== undefined && <button type="button" className="text-button" onClick={closeSheet} data-testid="sheet-close">Close</button>}
+      {closeSheet !== undefined && <button type="button" className="text-button sheet-close" onClick={closeSheet} data-testid="sheet-close">Close</button>}
       {/* Only while the tests this page started run or after they finished: how far they are (no link otherwise). */}
       <span className="map-side">{side}</span>
     </div>

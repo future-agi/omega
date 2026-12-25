@@ -97,7 +97,9 @@ describe("agent lifecycle hooks", () => {
     } as never);
     expect(contexts.length).toBe(8);
     const text = JSON.stringify(contexts);
-    expect(text).not.toContain("4111");
+    expect(text).not.toContain("4111-1111-1111-1111");
+    // Its first digits are looked for outside the random run ids, which can hold 4111 by chance.
+    expect(text.replace(/"runId":"run_[0-9a-f-]{36}"/g, "")).not.toContain("4111");
     expect(text).not.toContain("Billing answer");
     expect(text).not.toContain("Passing on");
     expect(text).toContain("triage");

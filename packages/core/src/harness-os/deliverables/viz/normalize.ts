@@ -8,6 +8,7 @@
  */
 
 import { capped, factsTitle, normalizeFacts } from "../facts.js";
+import { belowZeroNotDrawn } from "./below-zero.js";
 import { VizError } from "./errors.js";
 import { VIZ_MAX_SERIES } from "./palette.js";
 import {
@@ -88,8 +89,16 @@ function normalizeChart(raw: unknown, index: number, cut: string[]): VizChart | 
   const type: VizChartType = CHART_TYPES.has(String(raw.type)) ? (raw.type as VizChartType) : "bar";
   const title = cleanString(raw.title) ?? `Chart ${index + 1}`;
   const own: string[] = [];
+  const amounts = asArray(raw.series).flatMap((entry) => (isRecord(entry) ? asArray(entry.points) : [])).map((point) => (isRecord(point) ? point.y : undefined));
+  const mark = decimalMark(amounts);
+  const unclear = amounts.filter((amount) => readAmount(amount, mark)?.other !== undefined);
+  if (unclear.length > 0) {
+    const { value, other } = readAmount(unclear[0], mark)!;
+    const text = String(unclear[0]);
+    own.push(`the second meaning of ${unclear.length} of ${amounts.length} amounts of "${title}": ${JSON.stringify(shortened(text, 40))} is drawn as ${value} and can also mean ${other} (a plain number settles it)`);
+  }
   let series = asArray(raw.series)
-    .map((entry) => normalizeSeries(entry, title, own))
+    .map((entry) => normalizeSeries(entry, title, own, mark))
     .filter((s): s is VizSeries => s !== undefined);
   if (series.length === 0) return undefined; // the caller names the chart, so its own entries are not needed
   cut.push(...own);
@@ -98,7 +107,7 @@ function normalizeChart(raw: unknown, index: number, cut: string[]): VizChart | 
 
   const axes = normalizeAxes(raw.axes);
   const subtitle = cleanString(raw.subtitle);
-  return {
+  const chart: VizChart = {
     id: `c${index + 1}`,
     type,
     title,
@@ -108,13 +117,16 @@ function normalizeChart(raw: unknown, index: number, cut: string[]): VizChart | 
     ...(raw.stacked === true ? { stacked: true } : {}),
     ...(raw.span === 2 ? { span: 2 as const } : {})
   };
+  const notDrawn = belowZeroNotDrawn(chart);
+  if (notDrawn !== undefined) cut.push(notDrawn);
+  return chart;
 }
 
 /** Normalize one series: a clean name + up to {@link MAX_POINTS} coerced points. */
-function normalizeSeries(raw: unknown, title: string, cut: string[]): VizSeries | undefined {
+function normalizeSeries(raw: unknown, title: string, cut: string[], mark: DecimalMark | undefined): VizSeries | undefined {
   if (!isRecord(raw)) return undefined;
   const rawPoints = asArray(raw.points);
-  const given = rawPoints.map(normalizePoint).filter((p): p is VizPoint => p !== undefined);
+  const given = rawPoints.map((point) => normalizePoint(point, mark)).filter((p): p is VizPoint => p !== undefined);
   if (given.length < rawPoints.length) {
     cut.push(`${rawPoints.length - given.length} of ${rawPoints.length} points of "${title}" without a number that can be read`);
   }
@@ -124,9 +136,9 @@ function normalizeSeries(raw: unknown, title: string, cut: string[]): VizSeries 
 }
 
 /** Coerce a loose point into `{ x, y }` — x stays a label or number, y is parsed from strings like "$1.2M". */
-function normalizePoint(raw: unknown): VizPoint | undefined {
+function normalizePoint(raw: unknown, mark: DecimalMark | undefined): VizPoint | undefined {
   if (!isRecord(raw)) return undefined;
-  const y = toNumber(raw.y);
+  const y = readAmount(raw.y, mark)?.value;
   if (y === undefined) return undefined;
   const x = typeof raw.x === "number" && Number.isFinite(raw.x) ? raw.x : cleanString(raw.x) ?? "";
   return { x, y };
@@ -178,20 +190,87 @@ function normalizeKpi(raw: unknown): VizKpi | undefined {
   };
 }
 
-/** Parse a number from a JSON number OR a human string ("$1.2M", "3,400", "12%", "1.5k", "1.200,50 €"). */
+/** `text` in at most `max` units, cut between two characters as a reader sees them, so that no emoji or accent is split. */
+function shortened(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text.slice(0, max + 1)).containing(max - 1);
+  return `${text.slice(0, cut?.index)}…`;
+}
+
+type DecimalMark = "." | ",";
+
+/** An amount as it is drawn, and what its text can mean as well when nothing settles it. */
+interface Amount {
+  readonly value: number;
+  readonly other?: number;
+}
+
+const MONEY = String.raw`(?:(?:US|CA|AU|HK|NZ|[ACRS])?\p{Sc}|AUD|CAD|CHF|CNY|EUR|GBP|INR|JPY|USD|Rs\.?)`;
+/** An amount that stands in brackets as a whole is a minus in accounting: "(640)", "$(4,750)". */
+const IN_BRACKETS = new RegExp(String.raw`^${MONEY}?\((${MONEY}?\.?\d[\d.,'’]*[kmb]?%?${MONEY}?)\)(?:${MONEY}|%)?$`, "iu");
+/** The point of a word in front of an amount ("Rs. 4,750"). In "USD.50" it can be the decimal mark. */
+const POINT_OF_A_WORD = /(?<=\p{L})\.(?=.)|(?<=\bRs|\.\p{L})\./giu;
+/** Behind such a point an amount with a mark of its own begins: ".4,750" is none, so the point of "Fr.4,750" is the word's. */
+const HOLDS_A_MARK = /^\d+[.,'’]\d/;
+/** "1.200,50", "12,5" and "1.234.567"; "3,400" holds thousands. */
+const DECIMAL_COMMA = /^[+-]?(?:(?:\d{1,3}(?:\.\d{3})+|\d+),\d+|\d{1,3}(?:\.\d{3}){2,})$/;
+const THOUSANDS_COMMA = /^[+-]?[1-9]\d{0,2},\d{3}$/;
+/** "1.200" is 1.2 where the point is the decimal mark, and 1200 where it stands between thousands. */
+const POINT_AND_THREE = /^[+-]?[1-9]\d{0,2}\.\d{3}$/;
+
+/** Parse a number from a JSON number OR a human string ("$1.2M", "3,400", "12%", "1.5k", "1.200,50 €", "(640)"). */
 export function toNumber(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  return readAmount(value)?.value;
+}
+
+/** Read one amount. `mark` is the decimal mark of the amounts around it, when they show one. */
+function readAmount(value: unknown, mark?: DecimalMark): Amount | undefined {
+  // Adding 0 makes a zero below zero a plain one: a saved file has no "-0", so it would open with another text than now.
+  if (typeof value === "number") return Number.isFinite(value) ? { value: value + 0 } : undefined;
   if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  const suffix = /([kmb])\s*$/i.exec(trimmed);
-  const scale = suffix === null ? 1 : suffix[1]!.toLowerCase() === "k" ? 1e3 : suffix[1]!.toLowerCase() === "m" ? 1e6 : 1e9;
-  const digits = trimmed.replace(/[^0-9.,+-]/g, "");
-  // A comma is the decimal mark in "1.200,50" and "12,5", and stands between thousands in "3,400".
-  const decimalComma = /^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/.test(digits) && !/^[+-]?\d{1,3},\d{3}$/.test(digits);
-  const cleaned = decimalComma ? digits.replaceAll(".", "").replace(",", ".") : digits.replaceAll(",", "");
-  if (cleaned === "" || cleaned === "-" || cleaned === "+") return undefined;
-  const n = Number(cleaned) * scale;
-  return Number.isFinite(n) ? n : undefined;
+  const { digits, scale, sign } = takeApart(value);
+  const plain = digits.replaceAll(".", "").replace(",", ".");
+  const open = scale === 1 && POINT_AND_THREE.test(digits) && !value.includes("%");
+  const read = isDecimalComma(digits) || (open && mark === ",") ? plain : digits.replaceAll(",", "");
+  if (read === "" || read === "-" || read === "+") return undefined;
+  const n = Number(read) * scale + 0;
+  if (!Number.isFinite(n)) return undefined;
+  // Two readings, and nothing settles it: the point stays the decimal mark, "3,850" thousands, and brackets or a dash no minus.
+  const grouped = scale === 1 && mark === "," && THOUSANDS_COMMA.test(digits);
+  const other = open && mark === undefined ? Number(plain) : grouped ? Number(digits.replace(",", ".")) : sign === "unclear" && n > 0 ? -n : undefined;
+  return { value: n, ...(other !== undefined ? { other } : {}) };
+}
+
+/** The digits, marks and signs of a written amount, what its k, M or B stands for, and whether its sign is unclear. */
+function takeApart(value: string): { digits: string; scale: number; sign?: "unclear" } {
+  const inside = IN_BRACKETS.exec(value.replace(/\s+/g, ""))?.[1];
+  const text = inside === undefined ? value.trim() : `-${inside}`;
+  const suffix = /([kmb])\s*$/i.exec(text)?.[1]!.toLowerCase();
+  const front = /^\D*/.exec(text)![0];
+  const rest = text.slice(front.length);
+  const words = HOLDS_A_MARK.test(rest) ? front.replace(/(?<=\p{L})\.$/u, "") : front;
+  // The minus in front of the first word, or the first one behind the last word; the time grows with the length only.
+  const signed = words.replace(POINT_OF_A_WORD, "").replace(/^\P{L}*\u2212|\u2212(?<=\p{L}[^\p{L}\u2212]*\u2212)\P{L}*$/u, (part) => part.replace("\u2212", "-"));
+  return {
+    digits: (signed + rest).replace(/[^0-9.,+-]/g, ""),
+    scale: suffix === undefined ? 1 : suffix === "k" ? 1e3 : suffix === "m" ? 1e6 : 1e9,
+    ...(/[(–—]/.test(front) ? { sign: "unclear" } : {})
+  };
+}
+
+function isDecimalComma(digits: string): boolean {
+  return DECIMAL_COMMA.test(digits) && !THOUSANDS_COMMA.test(digits);
+}
+
+/** The decimal mark that the amounts of a chart show beyond doubt; undefined when they show none or both. */
+function decimalMark(amounts: readonly unknown[]): DecimalMark | undefined {
+  const marks = new Set<DecimalMark>();
+  for (const amount of amounts) {
+    const digits = typeof amount === "string" ? takeApart(amount).digits : "";
+    if (isDecimalComma(digits)) marks.add(",");
+    else if (/^[+-]?\d{1,3}(?:,\d{3}){2,}$|^[+-]?[\d,]*\.\d+$/.test(digits) && !POINT_AND_THREE.test(digits)) marks.add(".");
+  }
+  return marks.size === 1 ? [...marks][0] : undefined;
 }
 
 /** Derive a short title from a prompt when the model gives none. */
@@ -200,7 +279,7 @@ function deriveTitle(prompt: string | undefined): string | undefined {
   const cleaned = prompt.replace(/^(build|create|make|visuali[sz]e|show|a dashboard (for|of)?|chart)\b[:\s-]*/i, "").trim();
   const short = cleaned.split(/[.\n]/)[0]!.trim();
   if (short.length === 0) return undefined;
-  return short.length > 70 ? `${short.slice(0, 67)}…` : short.charAt(0).toUpperCase() + short.slice(1);
+  return short.length > 70 ? `${textStart(short, 67)}…` : short.charAt(0).toUpperCase() + short.slice(1);
 }
 
 function cleanString(value: unknown): string | undefined {
@@ -216,3 +295,4 @@ function asArray(value: unknown): unknown[] {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "../../../society-text-cut.js";

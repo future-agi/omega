@@ -80,7 +80,7 @@ export const SECTIONS = [
         says: "omega deploy needs a target",
         note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:867-868`)."
       },
-      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:270`). In the scratch HOME the one warning is `credentials: none connected`." }
+      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:271`). In the scratch HOME the one warning is `credentials: none connected`." }
     ]
   },
   {
@@ -351,7 +351,7 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:623-627`, `packages/cli/src/auth-command.ts:1384-1385`, `packages/cli/src/auth-command.ts:1769-1773`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:623-627`, `packages/cli/src/auth-command.ts:1385-1386`, `packages/cli/src/auth-command.ts:1771-1775`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -393,7 +393,7 @@ export const SECTIONS = [
         args: ["chat", "--backend", "opneai"],
         expect: 2,
         says: 'omega chat did not start: it has no backend "opneai" (--backend), so nothing was run. Closest: openai.',
-        note: "Piped here, with empty input; an interactive start refuses the same way, before any session or setup mode, and so does a backend saved in the chat config (`packages/cli/src/chat-command/unknown-backend-refusal.ts:27-59`)."
+        note: "Piped here, with empty input; an interactive start refuses the same way, before any session or setup mode, and so does a backend saved in the chat config (`packages/cli/src/chat-command/unknown-backend-refusal.ts:27-63`)."
       },
       {
         args: ["chat", "--backend", "opneai", "hello"],
@@ -410,7 +410,7 @@ export const SECTIONS = [
         args: ["chat", "--print", "hello"],
         expect: 1,
         says: "omega chat did not start: unknown flag --print",
-        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:218-226`)."
+        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:224-232`)."
       },
       {
         args: ["chat", "--json", "hello"],
@@ -465,13 +465,13 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--receipt-dir", "erase-receipts"],
         expect: 0,
         says: "2 erased, 2 verified · 2 receipts in erase-receipts/",
-        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:271`)."
+        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:270`)."
       },
       {
         args: ["memory", "erase", "--user", "nobody", "--store", "erase-dana.json"],
         expect: 1,
         says: "0 records erased: no record in erase-dana.json matches (owner nobody).",
-        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:212`)."
+        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:211`)."
       },
       {
         args: ["memory", "erase", "--verify-receipts", "--store", "erase-dana.json", "--receipt-dir", "no-such-receipts"],
@@ -483,13 +483,13 @@ export const SECTIONS = [
         args: ["memory", "erase", "--store", "erase-dana.json"],
         expect: 2,
         says: "omega memory erase needs a selector: --user, --workspace-id or --sessions. Nothing was erased.",
-        note: "Refusal `MEMORY_ERASE_NO_SELECTOR`: a usage error, nothing is read or erased (`packages/cli/src/memory-erase-command.ts:181`)."
+        note: "Refusal `MEMORY_ERASE_NO_SELECTOR`: a usage error, nothing is read or erased (`packages/cli/src/memory-erase-command.ts:180`)."
       },
       {
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--tenancy", "multi-tenant"],
         expect: 2,
         says: "omega memory erase: unknown flag --tenancy.",
-        note: "The shared `unknown-flag` refusal, as every `omega memory` command prints it: an unknown flag, such as `--tenancy`, `--all-tenants` or `--no-cascade`, is refused before the store is opened (`packages/cli/src/memory-erase-command.ts:144`)."
+        note: "The shared `unknown-flag` refusal, as every `omega memory` command prints it: an unknown flag, such as `--tenancy`, `--all-tenants` or `--no-cascade`, is refused before the store is opened (`packages/cli/src/memory-erase-command.ts:143`)."
       },
       {
         args: ["memory", "erase", "--user", "dana", "--store", "erase-copy.json", "--receipt-dir", "erase-receipts"],
@@ -501,25 +501,25 @@ export const SECTIONS = [
         args: ["memory", "delete", "{deleteVerifiedId}", "--erase", "--store", "delete-erase.json"],
         expect: 0,
         says: "verified ✓",
-        note: "`omega memory delete <id> --erase` (alias `--verify`) erases one record: the record was deleted and its receipt reads `verified: true` (`packages/cli/src/memory-command.ts:3907`)."
+        note: "`omega memory delete <id> --erase` (alias `--verify`) erases one record: the record was deleted and its receipt reads `verified: true` (`packages/cli/src/memory-command.ts:3909`)."
       },
       {
         args: ["memory", "delete", "no-such-id", "--erase", "--store", "delete-erase.json"],
         expect: 0,
         says: "memory no-such-id not found (already absent) — nothing found under this id; a copy of its text in another record may not show here",
-        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:3907`). With `--receipt-out`, a receipt of the id that reads `verified: false` stays in its file while another record holds the whole text in its content or a tag; a line on stderr names that record."
+        note: "An id that is already gone: the receipt reads `verified: true` (`found: false`, `deleted: false`), so the command exits 0. Re-running `omega memory delete <id> --erase` after an erase re-checks or rewrites the receipt and exits 0 (`packages/cli/src/memory-command.ts:3909`). With `--receipt-out`, a receipt of the id that reads `verified: false` stays in its file while another record holds the whole text in its content or a tag; a line on stderr names that record."
       },
       {
         args: ["memory", "delete", "{deleteSharedId}", "--erase", "--org-id", "acme", "--owner-id", "dana", "--store", "delete-erase.json"],
         expect: 1,
         says: "NOT erased · this tenant may delete no record with this id, so nothing was erased",
-        note: "Nothing erased and not verified (`deleted: false`, `verified: false`): the tenant view of `acme`/`dana` keeps a shared record. A hard-linked store file reads the same way. Exit 1, as for `omega memory erase` when nothing is erased (`packages/cli/src/memory-command.ts:3908`)."
+        note: "Nothing erased and not verified (`deleted: false`, `verified: false`): the tenant view of `acme`/`dana` keeps a shared record. A hard-linked store file reads the same way. Exit 1, as for `omega memory erase` when nothing is erased (`packages/cli/src/memory-command.ts:3910`)."
       },
       {
         args: ["memory", "delete", "{deleteCopyId}", "--erase", "--store", "delete-copy.json"],
         expect: 3,
         says: "VERIFY FAILED ✗",
-        note: "The record was deleted (`deleted: true`) and its receipt reads `verified: false`: here a record with no owner in the same session holds the same text. A link left by `--no-cascade` and an original file that is kept read the same way. Exit 3 is a result to act on, not a refusal (`packages/cli/src/memory-command.ts:3908`)."
+        note: "The record was deleted (`deleted: true`) and its receipt reads `verified: false`: here a record with no owner in the same session holds the same text. A link left by `--no-cascade` and an original file that is kept read the same way. Exit 3 is a result to act on, not a refusal (`packages/cli/src/memory-command.ts:3910`)."
       }
     ]
   },
@@ -532,7 +532,7 @@ export const SECTIONS = [
         args: ["memory", "block", "delete", "--label", "goal", "--workspace-id", "dana", "--store", "block-goal.json"],
         expect: 0,
         says: "erased (workspace/goal) · audit redacted=",
-        note: "Erased, and the receipt reads verified ✓ (`packages/cli/src/memory-command.ts:3833`). The receipt line holds the short block id, the scope and label, and the number of log entries redacted and not the block text."
+        note: "Erased, and the receipt reads verified ✓ (`packages/cli/src/memory-command.ts:3835`). The receipt line holds the short block id, the scope and label, and the number of log entries redacted and not the block text."
       },
       {
         args: ["memory", "block", "delete", "--label", "goal", "--workspace-id", "dana", "--store", "block-goal.json"],
@@ -551,7 +551,7 @@ export const SECTIONS = [
         args: ["memory", "delete", "no-such-id"],
         expect: 0,
         says: "memory no-such-id not found",
-        note: "Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:844-845`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same."
+        note: "Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:846-847`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same."
       }
     ]
   },

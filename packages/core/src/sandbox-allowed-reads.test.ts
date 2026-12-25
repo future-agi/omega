@@ -140,10 +140,8 @@ describe("antiLeak.allowedReads", () => {
       `echo new | tee ${file}`,
     ]) {
       const { refusal, unresolved } = await sandbox.inspectCommand(sh(line));
-      expect([refusal, unresolved.some((entry) => entry.path === file)], line).toEqual([
-        undefined,
-        true,
-      ]);
+      const named = unresolved.some((entry) => entry.path === path.normalize(file));
+      expect([refusal, named], line).toEqual([undefined, true]);
     }
     // `source` asks for a reason of its own: the shell runs the file.
     const sourced = await sandbox.inspectCommand(sh(`set -a; . ./${file}; set +a`));
@@ -192,19 +190,36 @@ describe("antiLeak.allowedReads", () => {
     await expect(sandbox.run(sh("cat links/.env.local"))).rejects.toThrow("protected path");
     expect(await found(sandbox, { path: "links" })).not.toContain(".env");
     expect(await sandbox.readFile("links/plain")).toBe("MARK=api/.env.local\n");
-    await expect(
-      sandboxOf(root, ["links/.env.local"]).readFile("links/.env.local"),
-    ).rejects.toThrow("protected path");
+    const ofLink = sandboxOf(root, ["links/.env.local"]);
+    for (const file of ["links/.env.local", ".env"]) {
+      await expect(ofLink.readFile(file), file).rejects.toThrow("protected path");
+      await expect(ofLink.run(sh(`cat ${file}`)), file).rejects.toThrow("protected path");
+    }
+  });
+
+  it("opens nothing through a listed path that goes through a linked folder", async () => {
+    const root = project();
+    symlinkSync(path.join(root, "keys"), path.join(root, "linked"), "junction");
+    const sandbox = sandboxOf(root, ["linked/.ssh/id"]);
+    for (const file of ["linked/.ssh/id", "keys/.ssh/id"]) {
+      await expect(sandbox.readFile(file), file).rejects.toThrow("protected path");
+      await expect(sandbox.run(sh(`cat ${file}`)), file).rejects.toThrow("protected path");
+    }
+    const ofFile = sandboxOf(root, ["keys/.ssh/id"]);
+    expect(await ofFile.readFile("keys/.ssh/id")).toBe("MARK=keys/.ssh/id\n");
+    await expect(ofFile.readFile("linked/.ssh/id")).rejects.toThrow("protected path");
   });
 
   it("adds readRefusalHint to a refused read, and to no refused write", async () => {
     const sandbox = sandboxOf(project(), undefined, "Allow");
     await expect(sandbox.readFile("api/.env")).rejects.toThrow(
-      /protected path: api\/\.env\. Allow api\/\.env$/u,
+      /protected path: api[\\/]\.env\. Allow api[\\/]\.env$/u,
     );
-    await expect(sandbox.run(sh("cat api/.env"))).rejects.toThrow(/protected path: api\/\.env$/u);
+    await expect(sandbox.run(sh("cat api/.env"))).rejects.toThrow(
+      /protected path: api[\\/]\.env$/u,
+    );
     await expect(sandbox.writeFile("api/.env", "x")).rejects.toThrow(
-      /protected path: api\/\.env$/u,
+      /protected path: api[\\/]\.env$/u,
     );
   });
 
@@ -232,7 +247,9 @@ describe("antiLeak.allowedReads", () => {
         (await asked.inspectCommand(sh(`cat ${file}`), [entry])).refusal,
         file,
       ).toBeUndefined();
-      expect((await asked.inspectCommand(sh(`cat ${file}`))).refusal, file).toContain(file);
+      expect((await asked.inspectCommand(sh(`cat ${file}`))).refusal, file).toContain(
+        path.normalize(file),
+      );
       await expect(asked.run(sh(`cat ${file}`)), file).rejects.toThrow("protected path");
       await expect(asked.readFile(file), file).rejects.toThrow("protected path");
     }

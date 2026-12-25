@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryMultimodalCommand } from "./memory-multimodal.js";
 
 const PNG_BYTES = Uint8Array.from([
@@ -27,6 +27,23 @@ function captureIo() {
 }
 
 describe("memory-multimodal standalone CLI command", () => {
+  it("refuses a hosted vision send before uploading the image in local-only mode", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-mm-guard-"));
+    tempDirs.push(dir);
+    const pngPath = path.join(dir, "card.png");
+    writeFileSync(pngPath, PNG_BYTES);
+    const fetchImpl = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchImpl);
+    const result = memoryMultimodalCommand(
+      ["ingest", pngPath, "--scope", "workspace", "--org", "org-cli", "--workspace", "ws-cli", "--store", path.join(dir, "memory.json"), "--vault", path.join(dir, "vault")],
+      captureIo().io,
+      { env: { GEMINI_API_KEY: "fake", OMEGA_LOCAL_ONLY: "1" } }
+    );
+    await expect(result).rejects.toThrow(/OMEGA_LOCAL_ONLY/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("inspects, ingests, recalls with visual hydration, and erases a PNG end-to-end", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-cli-mm-"));
     tempDirs.push(dir);

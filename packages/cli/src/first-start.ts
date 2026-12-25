@@ -150,7 +150,10 @@ export function unchangedSinceEarlierRelease(
     return false;
   }
 }
-/** Whether this person worked, before this release first ran, in the project whose `.omega/` really holds `file`. */
+/**
+ * Whether this person worked, before this release first ran, in the project whose `.omega/` really holds `file`, or in the one it is named in, whose
+ * `.omega` can be a link of theirs.
+ */
 export function workedInItsProjectBefore(
   file: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -158,8 +161,11 @@ export function workedInItsProjectBefore(
   const end = earlierReleaseEnd(env);
   if (end === undefined) return false;
   try {
-    const project = projectOf(path.join(realpathSync.native(path.dirname(file)), "file"));
-    return project !== undefined && workedInBefore(project, end, env);
+    const real = path.join(realpathSync.native(path.dirname(file)), "file");
+    return [real, path.resolve(file)].some((at) => {
+      const project = projectOf(at);
+      return project !== undefined && workedInBefore(project, end, env);
+    });
   } catch {
     return false;
   }

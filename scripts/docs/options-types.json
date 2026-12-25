@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1738,
-    "fields": 14077
+    "types": 1739,
+    "fields": 14083
   },
   "types": [
     {
@@ -11379,6 +11379,17 @@
         "ontology",
         "known",
         "maxEntities"
+      ]
+    },
+    {
+      "id": "FactsInInput",
+      "name": "FactsInInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/runtime.ts",
+      "reachedFrom": "OmegaRuntimeRunOptions.factsInInput",
+      "fields": [
+        "heading",
+        "facts"
       ]
     },
     {
@@ -29611,6 +29622,26 @@
         },
         {
           "name": "turnContext",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "typedInput",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "goalInput",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "factsInInput",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "saveTurnNotes",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
         }

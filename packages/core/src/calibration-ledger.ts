@@ -43,9 +43,10 @@ export interface CalibrationRecord extends CalibrationInput {
 export function buildCalibrationRecord(input: CalibrationInput): CalibrationRecord {
   return {
     ...input,
-    task: input.task.slice(0, 120),
-    ...(input.lastReason !== undefined ? { lastReason: input.lastReason.slice(0, 200) } : {}),
+    task: textStart(input.task, 120),
+    ...(input.lastReason !== undefined ? { lastReason: textStart(input.lastReason, 200) } : {}),
     decisive: input.strongVerified,
     miscalibrated: input.selfVerified && !input.strongVerified,
   };
 }
+import { textStart } from "./society-text-cut.js";

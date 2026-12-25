@@ -5,8 +5,8 @@
     "docs/public-docs/integrations/observability/futureagi.md": {
       "packages/core/src/futureagi-content.ts:123-139": [{ "text": "export function flattenMessages(prefix: string, messages: readonly Message[], content: ContentEncoder): JsonObject {", "sha": "4369612bc4f8" }],
       "packages/core/src/futureagi-content.ts:166-170": [{ "text": "export function environmentSecretValues(env: Readonly<Record<string, string | undefined>>): string[] {", "sha": "d299cbc040d6" }],
-      "packages/core/src/futureagi-content.ts:40-115": [{ "text": "export class ContentEncoder {", "sha": "313f1b26dbca" }],
-      "packages/core/src/futureagi-exporter.ts:49-114": [{ "text": "export class FutureAgiTraceExporter {", "sha": "45f866943778" }],
+      "packages/core/src/futureagi-content.ts:40-115": [{ "text": "export class ContentEncoder {", "sha": "73cfbef9975e" }],
+      "packages/core/src/futureagi-exporter.ts:49-114": [{ "text": "export class FutureAgiTraceExporter {", "sha": "edc4f32024cf" }],
       "packages/core/src/futureagi-spans.ts:114-147": [{ "text": "export function toFutureAgiTraceRequest(", "sha": "07acc6eee5d1" }],
       "packages/core/src/futureagi-spans.ts:210": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/futureagi-spans.ts:229-344": [{ "text": "): OtlpSpan {", "sha": "3d92c1329428" }],

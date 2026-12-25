@@ -353,7 +353,7 @@ export function text(content: string | readonly ContentPart[] | undefined): stri
 }
 
 function cut(value: string): string {
-  return value.length > MAX_CALL_TEXT ? value.slice(0, MAX_CALL_TEXT) : value;
+  return value.length > MAX_CALL_TEXT ? textStart(value, MAX_CALL_TEXT) : value;
 }
 
 /**
@@ -378,3 +378,4 @@ export function usageOf(usage: ModelUsage | undefined): StudioModelUsage | null 
 function count(value: number | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
+import { textStart } from "../whole-text.js";

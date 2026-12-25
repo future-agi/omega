@@ -50,7 +50,7 @@ Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`; 
 
 - **Project checks:** `packages/agent-server/src/deploy/project-check.ts:78-157`.
 - **Qualified container image and reuse:** `packages/studio-protocol/src/manifest.ts:454-462`; `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`; `packages/agent-server/src/deploy/local-docker.ts:1414-1421`; `packages/agent-server/src/deploy/local-docker.ts:1430-1444`.
-- **Remote management:** `packages/cli/src/deploy-command.ts:1116-1121`; `packages/cli/src/deploy-command.ts:1360-1374`; `packages/cli/src/deploy-remote.ts:176-230`; `packages/agent-server/src/deploy/client.ts:1231-1296`.
+- **Remote management:** `packages/cli/src/deploy-command.ts:1116-1121`; `packages/cli/src/deploy-command.ts:1351-1365`; `packages/cli/src/deploy-remote.ts:176-230`; `packages/agent-server/src/deploy/client.ts:1231-1296`.
 
 The bounded recorded Go execution is at `d573cf30f0c949c1f0b0c40011b4a84b6e628f3f`, separate from source availability. That historical record is not a runtime verification of the implementation revision cited here.
 
@@ -81,7 +81,7 @@ The bounded recorded Go execution is at `d573cf30f0c949c1f0b0c40011b4a84b6e628f3
 The webhook, JavaScript runtime SDK, authentication and custom-route references below were reviewed at commit `9593e18091bf97a0082d857dbf7bbb3595d4e6d7`; the A2A references (`packages/agent-server/src/serve/mounts/a2a.ts`) were reviewed at commit `d1b840d11f8ff80ec1748a97febda5ff074d831f`; the other implementation references retain their earlier review at `67c4aea59f202a81865335045e7fdec73ef44620`. These are not runtime-test results.
 
 - **Bridge process:** `packages/studio-protocol/src/manifest.ts:430-461`; `packages/studio-adapter-bridge/src/process.ts:226-238`; `packages/studio-adapter-bridge/src/process.ts:847-860`; `packages/studio-adapter-bridge/src/kind.ts:131-171`.
-- **Explicit Python callable:** `packages/studio-adapter-bridge/src/runtimes.ts:9-15`; `sdks/python/omega_bridge/bootstrap.py:125-137`; `sdks/python/omega_bridge/bootstrap.py:382-386`.
+- **Explicit Python callable:** `packages/studio-adapter-bridge/src/runtimes.ts:9-15`; `sdks/python/omega_bridge/bootstrap.py:125-137`; `sdks/python/omega_bridge/bootstrap.py:421-425`.
 - **Threads and runs:** `packages/studio/src/routes/threads.ts:746-757`; `packages/studio/src/routes/runs.ts:470-492`; `packages/studio-protocol/src/client/client.ts:99-106`; `packages/studio-protocol/src/client/client.ts:220-273`. The serving setup is cited in the first Source block.
 - **State, history and continuation:** `packages/studio/src/routes/state.ts:24-83`; `packages/studio/src/routes/state.ts:133-146`; the state of a subgraph by namespace: `packages/studio/src/routes/state.ts:76-131`; `packages/studio/src/routes/history.ts:26-171`; `packages/studio/src/routes/history.ts:217-227`; `packages/studio/src/routes/run-actions.ts:123-158`.
 - **Concurrency:** `packages/studio/src/runs/multitask.ts:55-91`. The `enqueue` default is in the serving setup cited in the first Source block. The interrupt cancellation reason and the Run again refusal were reviewed at commit `073ab85f24a7462a9434286a5bcdb5a4f6de74cc`: `packages/studio/src/runs/multitask.ts:77-81`; `packages/studio/src/runs/durability.ts:84-93`; `packages/studio-protocol/src/stream-modes.ts:180-186`; `packages/studio/src/threads/run-start.ts:182-184`.

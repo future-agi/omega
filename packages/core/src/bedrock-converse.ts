@@ -355,7 +355,7 @@ function documentName(part: BinaryPart, index: number): string {
   const base = typeof named === "string"
     ? named.replace(/\.[A-Za-z0-9]+$/, "").replace(/[^A-Za-z0-9\s()[\]-]/g, "-").replace(/\s+/g, " ").trim()
     : "";
-  return composeProviderText(part, [`${base.length > 0 ? base.slice(0, 180) : "document"} (${index})`]);
+  return composeProviderText(part, [`${base.length > 0 ? textStart(base, 180) : "document"} (${index})`]);
 }
 
 function sniffImageFormat(data: string | undefined): string | undefined {
@@ -429,3 +429,4 @@ function placeKeptTurnHint(message: Message, out: ConverseMessage[], text: Retur
   last.content.push(reminder);
   return true;
 }
+import { textStart } from "./society-text-cut.js";

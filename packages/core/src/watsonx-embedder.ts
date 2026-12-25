@@ -103,7 +103,7 @@ export function createWatsonxEmbedder(options: WatsonxEmbedderOptions): BatchMem
     timeoutMs
   });
   const body = (texts: readonly string[]): string =>
-    JSON.stringify({
+    wellFormedJson({
       model_id: model,
       inputs: texts,
       ...scope,
@@ -125,7 +125,7 @@ export function createWatsonxEmbedder(options: WatsonxEmbedderOptions): BatchMem
         return post(texts, call); // A separate attempt; no await here that would record its failure twice.
       }
       if (!ownField(response, "ok")) throw await embeddingHttpError(label, response);
-      const results = embeddingField(await response.json(), "results");
+      const results = embeddingField(await readModelJson(response), "results");
       const vectors = (Array.isArray(results) ? results : []).map((entry) => embeddingField(entry, "embedding"));
       if (vectors.length !== texts.length || vectors.some((vector) => !Array.isArray(vector) || vector.length !== dimensions || !vector.every((value) => typeof value === "number" && Number.isFinite(value)))) {
         throw new Error(`${label}: the response has invalid embeddings`);
@@ -152,3 +152,5 @@ export function createWatsonxEmbedder(options: WatsonxEmbedderOptions): BatchMem
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson } from "./sent-key-mask.js";

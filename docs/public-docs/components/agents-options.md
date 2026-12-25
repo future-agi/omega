@@ -178,7 +178,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:2888-2901`, `packages/core/src/framework.ts:2986-3006`, `packages/core/src/framework.ts:1722`, `packages/core/src/framework.ts:1762`, `packages/core/src/framework.ts:1880-1902`.
+`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:2888-2901`, `packages/core/src/framework.ts:2986-3006`, `packages/core/src/framework.ts:1722`, `packages/core/src/framework.ts:1762`, `packages/core/src/framework.ts:1890-1912`.
 
 </details>
 
@@ -1612,7 +1612,7 @@ The last seven share one example, [Adaptive helpers](runtime-and-context-options
 
 <details><summary>Source</summary>
 
-The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1654-2163`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2368`, `packages/core/src/runtime.ts:4963-4977` and `packages/core/src/runtime.ts:5701-5712`, and both notices are added to one request only (`packages/core/src/runtime.ts:5165-5243`). The check order is at `packages/core/src/runtime.ts:7323-7342`, `packages/core/src/runtime.ts:7785-7789`, `packages/core/src/runtime.ts:7893-7902` and `packages/core/src/runtime.ts:7955-7957`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11866-11899`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7955-8003`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4167-4175`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4202-4210`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2867-2877`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10642-10644`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8820-8841`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
+The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1654-2163`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2368`, `packages/core/src/runtime.ts:4963-4977` and `packages/core/src/runtime.ts:5701-5712`, and both notices are added to one request only (`packages/core/src/runtime.ts:5165-5243`). The check order is at `packages/core/src/runtime.ts:7323-7342`, `packages/core/src/runtime.ts:7785-7789`, `packages/core/src/runtime.ts:7893-7902` and `packages/core/src/runtime.ts:7955-7957`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11866-11899`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7955-8003`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4167-4175`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4202-4210`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2869-2879`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10642-10644`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8820-8841`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
 
 </details>
 
@@ -1846,7 +1846,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:2015-2017`, `packages/core/src/framework.ts:2030-2051`, `packages/core/src/framework.ts:5173-5200`.
+`packages/core/src/framework.ts:664-670`, `packages/core/src/framework.ts:2015-2017`, `packages/core/src/framework.ts:2030-2051`, `packages/core/src/framework.ts:5173-5200`.
 
 </details>
 
@@ -1984,7 +1984,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework-handoff-pending.ts:26-42`.
+`packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2789-2804`, `packages/core/src/framework.ts:2844-2862`, `packages/core/src/framework-handoff-pending.ts:26-42`.
 
 </details>
 
@@ -2008,7 +2008,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:2294-2297`, `packages/core/src/framework.ts:2280-2291`, `packages/core/src/framework.ts:2012-2029`, `packages/core/src/framework.ts:5173-5200`, `packages/core/src/framework.ts:2748-2761`.
+`packages/core/src/framework.ts:690-691`, `packages/core/src/framework.ts:2294-2297`, `packages/core/src/framework.ts:2280-2291`, `packages/core/src/framework.ts:2012-2029`, `packages/core/src/framework.ts:5173-5200`, `packages/core/src/framework.ts:2748-2761`.
 
 </details>
 
@@ -2032,7 +2032,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:637-655`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2844-2862`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -2071,7 +2071,7 @@ Three more inherited fields are absent by default and apply only to an individua
 
 <details><summary>Source</summary>
 
-Inherited options: `packages/core/src/framework.ts:612-629`. The constructor stores identity only, and per-call options reach the app: `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2780-2824`. Option behavior and failures are cited under `OmegaAppRunOptions` above.
+Inherited options: `packages/core/src/framework.ts:618-635`. The constructor stores identity only, and per-call options reach the app: `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2790-2834`. Option behavior and failures are cited under `OmegaAppRunOptions` above.
 
 </details>
 

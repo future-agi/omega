@@ -12,7 +12,7 @@ const header = (turn: string | undefined, run?: string) => renderToStaticMarkup(
 describe("the header's conversation crumb names the turn shown", () => {
   it("names the second turn by its number and input", () => {
     const html = header("Turn 2 beta");
-    expect(html).toMatch(/<span class="crumb-thread" aria-current="page" title="alpha · Turn 2 beta">alpha<span class="crumb-turn" data-testid="header-turn"> · Turn 2 beta<\/span><\/span>/);
+    expect(html).toMatch(/<span class="crumb-thread" aria-current="page" title="alpha · Turn 2 beta" dir="auto">alpha<span class="crumb-turn" data-testid="header-turn"> · Turn 2 beta<\/span><\/span>/);
   });
 
   it("keeps the branch after the turn", () => {

@@ -1,4 +1,4 @@
-import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement, type Key } from "ink";
+import { Box, Text, cellsAtMost, renderToString, useInput, useStdin, useStdout, type DOMElement, type Key } from "ink";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
@@ -68,7 +68,7 @@ import {
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
 import { MENTION_LIST_PAGE } from "../../mention-folder.js";
-import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
+import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js"; import { regExpTest } from "../../../own-fields.js";
 import {
   collapsePaste,
   collapsePasteAtCursor,
@@ -489,6 +489,8 @@ export interface ComposerProps extends WithTheme {
   readonly unlistedCommandTokens?: readonly string[];
   /** Does the session run this name? For the skills, plugin commands and workflows that none of the lists holds. */
   readonly answersCommand?: (token: string) => boolean;
+  /** Does this name go to a connected server? The card says that no command here has it, and Enter sends it as typed. */
+  readonly sentToServer?: (token: string) => boolean;
   /**
    * Lists a directory's entries (governed by the mention sandbox) for `@`-path completion (I4). When
    * absent, the `@`-mention dropdown is simply never shown — typed `@paths` still attach on submit.
@@ -696,6 +698,18 @@ function graphemeBefore(v: string, c: number): number {
   return prev;
 }
 
+/** End index of the grapheme at `c` (the length at the end). */
+function graphemeAfter(v: string, c: number): number {
+  for (const seg of GRAPHEMES.segment(v)) {
+    const end = seg.index + seg.segment.length;
+    if (end > c) return end;
+  }
+  return v.length;
+}
+
+/** What the Delete key sends, with or without modifiers (Alt can also be one more ESC in front). Ink reports it like Backspace, so the raw event tells. */
+const DELETE_KEY = /^\u001b{1,2}\[3(?:;[\d:]+)?[~$^]$/u;
+
 /**
  * I5 — the insertable text when `input` is a PASTE chunk. Ink coalesces a paste into ONE `useInput`
  * call carrying the whole text, so without this a multi-line paste hits the control-char filter in
@@ -726,6 +740,8 @@ export interface ComposerKey {
   readonly shift: boolean;
   readonly backspace: boolean;
   readonly delete: boolean;
+  /** The Delete key itself. `delete` is set for it too, as for Backspace. */
+  readonly forwardDelete?: boolean;
   readonly upArrow: boolean;
   readonly downArrow: boolean;
   readonly leftArrow: boolean;
@@ -949,6 +965,15 @@ function applyComposerKeyStep(
   // move ONE character (or nothing, for ⌥B/⌥F), unlike every shell and editor the operator knows.
   if (isWordLeftChord(input, key)) { return { value, historyIndex, cursor: wordLeft(value, cursor) }; }
   if (isWordRightChord(input, key)) { return { value, historyIndex, cursor: wordRight(value, cursor) }; }
+  // Delete erases what stands after the cursor: one character, one paste token, or with Ctrl or Alt one word.
+  // Before the ⌃U branch below, which Ctrl+Delete would match.
+  if (key.forwardDelete === true) {
+    const byWord = key.ctrl || key.meta;
+    const end = byWord ? wordRight(value, cursor) : placeholderSpanAfter(value, cursor)?.end ?? graphemeAfter(value, cursor);
+    if (end <= cursor) { return keep; }
+    const next: ComposerKeyResult = { value: value.slice(0, cursor) + value.slice(end), historyIndex: 0, cursor };
+    return byWord ? { ...next, killed: value.slice(cursor, end) } : next;
+  }
   // ⌃W and ⌥⌫ delete the word before the cursor. A paste token counts as ONE word: cutting it in
   // half left a fragment the submit-time expansion could not match, so the payload was dropped.
   if ((key.ctrl && input === "w") || isWordDeleteChord(key)) {
@@ -1014,10 +1039,7 @@ function applyComposerKeyStep(
 
   // Erase the char BEFORE the cursor. Both `backspace` AND `delete` map here on purpose: Ink 6 reports the
   // physical Backspace key (which sends DEL / `\x7f` on macOS + most terminals) as `key.delete`, and only
-  // ctrl-h (`\x08`) as `key.backspace` — and it gives a TRUE forward-delete key (`\x1b[3~`) the identical
-  // `key.delete` with no distinguishing `input`, so the two cannot be told apart. The erase key working is
-  // non-negotiable; forward-delete-at-cursor is the rare loss. (Still cursor-aware: deletes wherever the
-  // cursor sits, not just the last char.)
+  // ctrl-h (`\x08`) as `key.backspace`. The Delete key was handled above, by `key.forwardDelete`.
   if (key.backspace || key.delete) {
     if (cursor === 0) { return keep; }
     // W1-13 — a paste token deletes as ONE unit (its payload text was never in the draft).
@@ -1129,6 +1151,7 @@ export const Composer = memo(function Composer({
   argumentChoices,
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
   answersCommand,
+  sentToServer,
   listPathEntries,
   skillMentionNames = [],
   columns,
@@ -1489,10 +1512,7 @@ export const Composer = memo(function Composer({
     return tokens;
   }, [commandEntries, commands, unlistedCommandTokens]);
   // A name typed in full is never half of another one, also when only the session knows it.
-  const knownCommands = useMemo(
-    () => ({ has: (token: string) => knownCommandTokens.has(token) || answersCommand?.(token) === true }),
-    [knownCommandTokens, answersCommand]
-  );
+  const knownCommands = useMemo(() => ({ has: (token: string) => knownCommandTokens.has(token) || answersCommand?.(token) === true }), [knownCommandTokens, answersCommand]);
 
   // Recent use of each command, read from the composer's own history: ties in the menu go to what the
   // user actually runs, and bare "/" lists those first. Empty history ⇒ the catalog's order.
@@ -1506,7 +1526,7 @@ export const Composer = memo(function Composer({
   const slashInputs = (draft: string, dismissed: boolean, category: string | undefined, argDismissed: boolean) => ({
     value: draft,
     commandEntries,
-    knownCommandTokens: knownCommands,
+    knownCommandTokens: sentToServer === undefined ? knownCommands : { has: (token: string) => !sentToServer(token) && knownCommands.has(token) },
     recency,
     ...(argSources !== undefined ? { argumentChoices: argSources } : {}),
     menuDismissed: dismissed,
@@ -2645,7 +2665,15 @@ export const Composer = memo(function Composer({
       }, PASTE_FLUSH_MS);
     }
   };
-  useInput((input, key) => {
+  const { internal_eventEmitter } = useStdin();
+  const forwardDelete = useRef(false);
+  useEffect(() => {
+    const seeKey = (event: string): void => { forwardDelete.current = regExpTest(DELETE_KEY, event); };
+    internal_eventEmitter?.prependListener("input", seeKey);
+    return () => { internal_eventEmitter?.off("input", seeKey); };
+  }, [internal_eventEmitter]);
+  useInput((input, typedKey) => {
+    const key = forwardDelete.current ? { ...typedKey, forwardDelete: true } : typedKey;
     // Typing, Backspace and Ctrl keys such as Ctrl-W read as one chunk (`fixx`, Backspace, Enter on a slow
     // link) are the keys they were typed as.
     const steps = decoder.current.isPasting() || pasteRecoveryActive()

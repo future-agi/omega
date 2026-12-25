@@ -129,7 +129,7 @@ export function collectProjectInstructions(input: ProjectInstructionInput): Chat
   const maxTotalChars = caps?.maxTotalChars ?? MAX_TOTAL_CHARS;
   const setupNote = setupInstructions(input, homeDir, trusted);
   const setup = normalizeInstructionText(setupNote.text);
-  const cappedSetup = setup.slice(0, Math.min(maxFileChars, maxTotalChars)).trimEnd();
+  const cappedSetup = textStart(setup, Math.min(maxFileChars, maxTotalChars)).trimEnd();
   // In reduced mode the user's file is budgeted before the setup note.
   const reservedSetupChars = trusted ? cappedSetup.length : 0;
 
@@ -149,7 +149,7 @@ export function collectProjectInstructions(input: ProjectInstructionInput): Chat
 
   const setupSources: ChatProjectInstructionSource[] = [];
   if (setup.length > 0) {
-    const content = cappedSetup.slice(0, maxTotalChars - appliedChars).trimEnd();
+    const content = textStart(cappedSetup, maxTotalChars - appliedChars).trimEnd();
     appliedChars += content.length;
     setupSources.push({
       kind: "setup-config",
@@ -453,3 +453,4 @@ function projectInstructionWorkflowCockpit(
   const receipt = input.getLastWorkflowReceipt?.();
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
+import { textStart } from "../society/text-start.js";

@@ -315,7 +315,7 @@ The command lines: `packages/cli/src/family-command-lines.ts:82`. The controller
 
 <details><summary>Source</summary>
 
-Coverage compares the grant's arguments with the call's: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`. A pending request is reused only when its grant would cover the new call: `PermissionController.requestFromToolApproval`, `packages/core/src/permissions.ts:649`. `revokeGrant`: `packages/core/src/permissions.ts:719`. The store's atomic replace and in-process write queue: `packages/core/src/permissions.ts:604-628`.
+Coverage compares the grant's arguments with the call's: `grantCoversApproval`, `packages/core/src/permissions.ts:1166`. A pending request is reused only when its grant would cover the new call: `PermissionController.requestFromToolApproval`, `packages/core/src/permissions.ts:649`. `revokeGrant`: `packages/core/src/permissions.ts:737`. The store's atomic replace and in-process write queue: `packages/core/src/permissions.ts:604-628`.
 
 </details>
 

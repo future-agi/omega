@@ -710,6 +710,9 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
         if (ownsModalFocus(back) && drawers.restoreFocus?.() !== true) back.focus();
         mapDrawerOpener.current = null;
       }
+    } else if (mapWasOpen.current && !mapOpen) {
+      // Back on a step view: its title has the focus, unless the drawer that closed was opened from it (the step's ⋯).
+      drawers.restoreFocus?.();
     }
     mapWasOpen.current = mapOpen;
   }, [wide, segmented, mapOpen, drawerOpen, selection?.kind, drawers.restoreFocus]);

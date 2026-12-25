@@ -1447,7 +1447,7 @@ describe("chat tool runtime", () => {
     expect(runtime.mcpDiagnostics).toEqual([
       expect.objectContaining({ name: "docs", status: "imported", toolNames: ["docs_search"] })
     ]);
-    expect(runtime.platformNotes).toEqual(["web_search: enabled (Brave)"]);
+    expect(runtime.platformNotes).toEqual(["web_search: enabled (Brave)", "web_fetch: using Native HTTP."]);
   });
 
   it("forwards an explicitly injected fetch adapter to the default web_fetch tool", async () => {
@@ -1856,7 +1856,7 @@ describe("chat tool runtime", () => {
       })
     });
 
-    expect(writes).toEqual(["tools: browser: unavailable (missing binary)\n"]);
+    expect(writes).toEqual(["tools: browser: unavailable (missing binary); web_fetch: using Native HTTP.\n"]);
   });
 
   it("creates chat sandboxes rooted to the workspace", async () => {

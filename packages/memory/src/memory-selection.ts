@@ -511,7 +511,7 @@ export function buildMemorySelectionPrompt(request: MemorySelectionRequest): str
 }
 
 function boundedSelectionRequest(request: MemorySelectionRequest): MemorySelectionRequest {
-  const query = request.query.slice(0, MAX_QUERY_CONTENT);
+  const query = textStart(request.query, MAX_QUERY_CONTENT);
   const candidates = request.candidates.slice(0, MAX_MEMORY_SELECTION_POOL);
   const window = request.queryCenteredWindow === true
     ? createMemorySelectionWindow(query, candidates.map((candidate) => candidate.content)) : undefined;
@@ -523,10 +523,10 @@ function boundedSelectionRequest(request: MemorySelectionRequest): MemorySelecti
     candidates: candidates.map((candidate) => ({
       ...candidate,
       id: candidate.id.slice(0, MAX_LABEL_CONTENT),
-      content: window === undefined ? candidate.content.slice(0, MAX_CANDIDATE_CONTENT) : window(candidate.content),
+      content: window === undefined ? textStart(candidate.content, MAX_CANDIDATE_CONTENT) : window(candidate.content),
       ...(candidate.timestamp === undefined ? {} : { timestamp: candidate.timestamp.slice(0, MAX_DATE_CONTENT) }),
       ...(candidate.timestampKind === undefined ? {} : { timestampKind: candidate.timestampKind === "said-at" ? "said-at" as const : "valid-from" as const }),
-      ...(candidate.speaker === undefined ? {} : { speaker: candidate.speaker.slice(0, MAX_LABEL_CONTENT) }),
+      ...(candidate.speaker === undefined ? {} : { speaker: textStart(candidate.speaker, MAX_LABEL_CONTENT) }),
       ...(candidate.eventTime === undefined ? {} : { eventTime: candidate.eventTime.slice(0, MAX_DATE_CONTENT) }),
       ...(candidate.eventGranularity === undefined ? {} : { eventGranularity: candidate.eventGranularity.slice(0, 32) }),
       ...(candidate.supportIds === undefined ? {} : { supportIds: candidate.supportIds.slice(0, 3).map((id) => id.slice(0, MAX_LABEL_CONTENT)) })
@@ -713,3 +713,4 @@ export async function selectMemoryCandidates<T>(
     ];
   });
 }
+import { textStart } from "./internal/whole-text.js";

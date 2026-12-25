@@ -229,11 +229,11 @@ export function distillProceduralPlaybook(
   });
 
   const slug = toSkillSlug(options?.slug ?? primary.goal);
-  const title = primary.goal.replace(/\s+/gu, " ").trim().slice(0, 120);
+  const title = textStart(primary.goal.replace(/\s+/gu, " ").trim(), 120);
   const descriptionRaw = primary.resolution
     ? `${title} — ${primary.resolution}`
     : `Verified procedure for ${title} (${finalSteps.length} steps, ${finalPitfalls.length} pitfalls)`;
-  const description = descriptionRaw.replace(/\s+/gu, " ").trim().slice(0, 480);
+  const description = textStart(descriptionRaw.replace(/\s+/gu, " ").trim(), 480);
 
   const avgScore = ranked.reduce((sum, ep) => sum + ep.outcomeScore, 0) / ranked.length;
   const status: PlaybookLifecycleStatus =
@@ -289,11 +289,10 @@ export function renderPlaybookRecordContent(playbook: ProceduralPlaybook): strin
  */
 export function renderPlaybookAsSkillMarkdown(playbook: ProceduralPlaybook): string {
   const name = VALID_SKILL_SLUG.test(playbook.slug) ? playbook.slug : toSkillSlug(playbook.slug);
-  const safeDesc = redactLivingText(playbook.description)
+  const safeDesc = textStart(redactLivingText(playbook.description)
     .text.replace(/[\r\n]+/gu, " ")
     .replace(/"/gu, "'")
-    .trim()
-    .slice(0, 480);
+    .trim(), 480);
 
   const frontmatterLines = [
     "---",
@@ -350,7 +349,7 @@ export function renderPlaybookAsSkillMarkdown(playbook: ProceduralPlaybook): str
 
   let body = bodySections.join("\n").trim();
   if (body.length > PLAYBOOK_SKILL_MAX_BODY_CHARS) {
-    body = `${body.slice(0, PLAYBOOK_SKILL_MAX_BODY_CHARS - 24).trimEnd()}\n\n[truncated for cap]`;
+    body = `${textStart(body, PLAYBOOK_SKILL_MAX_BODY_CHARS - 24).trimEnd()}\n\n[truncated for cap]`;
   }
 
   return `${frontmatterLines.join("\n")}\n\n${body}\n`;
@@ -590,3 +589,4 @@ export async function listProceduralPlaybooks(
   }
   return out;
 }
+import { textStart } from "../internal/whole-text.js";

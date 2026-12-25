@@ -56,7 +56,7 @@ The result of `tool()`, and every tool the runtime accepts, is a `ToolDefinition
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:264-275`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2089-2124`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:549-550`, `packages/core/src/tools.ts:640-648`, `packages/core/src/tools.ts:1011-1023`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/framework.ts:270-281`, `packages/core/src/framework.ts:3383-3413`, `packages/core/src/types.ts:2089-2124`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/tools.ts:549-550`, `packages/core/src/tools.ts:640-648`, `packages/core/src/tools.ts:1011-1023`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -260,7 +260,7 @@ Agents can bring different tools under existing names. The app registry retains 
 
 <details><summary>Source</summary>
 
-The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:535-538`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3144`, `packages/core/src/models.ts:3250-3264`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1673-1685`, `packages/core/src/models.ts:5330-5338`, `packages/core/src/models.ts:10470-10475`).
+The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:535-538`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3144`, `packages/core/src/models.ts:3250-3264`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1673-1685`, `packages/core/src/models.ts:5330-5338`, `packages/core/src/models.ts:10463-10468`).
 
 </details>
 
@@ -743,7 +743,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9209-9226`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9231-9234`, `packages/core/src/runtime.ts:9286`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:3003-3023` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14550-14576`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9314-9319`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:914-921` and `file_read`'s at `packages/core/src/personal-tools.ts:2100-2107`.
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9209-9226`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9231-9234`, `packages/core/src/runtime.ts:9286`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:3003-3023` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14551-14577`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9314-9319`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:914-921` and `file_read`'s at `packages/core/src/personal-tools.ts:2100-2107`.
 
 </details>
 
@@ -796,7 +796,7 @@ The tool loop does not act on these six. The run option `contractPolicy` reads t
 
 <details><summary>Source</summary>
 
-The contract takes `risk`, `approval`, `auth`, `evidence.required` and `dataClasses` from each tool's annotations (`packages/core/src/agent-contract.ts:1085-1096`), and the policy checks them (`packages/core/src/agent-contract.ts:571-610`). The runtime evaluates the policy before the first model call (`packages/core/src/runtime.ts:3119-3129`). The importers set `title`, `openWorld` and `provenance` (`packages/core/src/openapi.ts:386-400`, `packages/core/src/mcp.ts:4622-4647`).
+The contract takes `risk`, `approval`, `auth`, `evidence.required` and `dataClasses` from each tool's annotations (`packages/core/src/agent-contract.ts:1085-1096`), and the policy checks them (`packages/core/src/agent-contract.ts:571-610`). The runtime evaluates the policy before the first model call (`packages/core/src/runtime.ts:3150-3160`). The importers set `title`, `openWorld` and `provenance` (`packages/core/src/openapi.ts:386-400`, `packages/core/src/mcp.ts:4622-4647`).
 
 </details>
 

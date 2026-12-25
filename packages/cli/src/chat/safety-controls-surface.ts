@@ -4,7 +4,8 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { looksUnclassifiedDestructive } from "./approval-gate.js";
 import {
   APPROVAL_RULES_STORE_RELATIVE_PATH,
-  loadApprovalRules, otherFoldersRules,
+  earlierRulesNotCounted,
+  loadApprovalRules, otherFoldersRules, rulesNotSavedThere,
   revokeApprovalRule,
   type ApprovalRule
 } from "./approval-rules.js";
@@ -142,6 +143,7 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
     return;
   }
   const snapshot = loadApprovalRules(input.workspaceRoot);
+  const askedAgain = snapshot.askedAgain?.rules ?? [];
   if (parsed.json) {
     writeOut(input.io, `${JSON.stringify({
       permissionsRules: {
@@ -152,20 +154,27 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
         applied: snapshot.chainOk,
         note: APPROVAL_RULES_SCOPE_NOTE,
         rules: snapshot.rules,
-        ...(snapshot.quarantined !== undefined ? { quarantined: snapshot.quarantined } : {})
+        ...(snapshot.quarantined !== undefined ? { quarantined: snapshot.quarantined } : {}),
+        ...(askedAgain.length > 0 ? { askedAgain } : {})
       }
     })}\n`);
     return;
   }
+  const askedAgainNote = askedAgain.length === 0 ? [] : [
+    `  ${earlierRulesNotCounted(snapshot)}`,
+    ...askedAgain.map((rule) => `    #${rule.id}  ${JSON.stringify(rule.pattern)}`),
+    ...(snapshot.askedAgain?.shared === true ? [] : ["  remove one for good: /permissions revoke <id>"])
+  ];
   const quarantineWarnings = (snapshot.quarantined ?? []).map((notice) =>
     `  ⚠ quarantined: ${notice.file} — a store that failed verification was moved aside; review it, then delete the file to clear this warning`);
   if (snapshot.rules.length === 0) {
+    const notHere = snapshot.chainOk ? rulesNotSavedThere(input.workspaceRoot, snapshot) : undefined;
     const corruptNote = snapshot.chainOk ? "" : "  (the store file failed verification and was ignored)\n";
     const quarantineNote = quarantineWarnings.length > 0 ? `${quarantineWarnings.join("\n")}\n` : "";
-    writeOut(input.io, `\n  approval rules: none saved — pick "always" on an approval to add one.\n${corruptNote}${quarantineNote}`);
+    writeOut(input.io, `\n  approval rules: ${askedAgain.length > 0 ? "none count now." : notHere !== undefined ? `none saved for this folder · ${notHere}; to save answers for this folder, replace the link with a folder of its own.` : 'none saved — pick "always" on an approval to add one.'}\n${corruptNote}${askedAgainNote.map((text) => `${text}\n`).join("")}${quarantineNote}`);
     return;
   }
-  const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗", elsewhere = snapshot.chainOk ? undefined : otherFoldersRules(input.workspaceRoot, false);
+  const chainMark = snapshot.chainOk ? "chain ✓" : "chain ✗", elsewhere = snapshot.chainOk && snapshot.askedAgain?.shared !== true ? undefined : otherFoldersRules(input.workspaceRoot, false);
   const header = snapshot.chainOk
     ? `  approval rules: ${snapshot.rules.length} saved · ${chainMark} · store ${APPROVAL_RULES_STORE_RELATIVE_PATH}`
     : elsewhere !== undefined ? `  approval rules: ${snapshot.rules.length} listed · not used in this folder: ${elsewhere}. They are left as they are; "always" here covers this session only`
@@ -175,9 +184,10 @@ function runPermissionsRulesCommand(input: SafetyControlSlashCommandInput, line:
     "",
     header,
     ...rows,
+    ...askedAgainNote,
     ...quarantineWarnings,
     `  note: ${APPROVAL_RULES_SCOPE_NOTE}`,
-    "  revoke: /permissions revoke <id>",
+    elsewhere === undefined ? "  revoke: /permissions revoke <id>" : `  revoke: in the folder they belong to; ${elsewhere}`,
     ""
   ].join("\n"));
 }
@@ -219,7 +229,7 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
         ...(result.removed !== undefined ? { pattern: result.removed.pattern } : {}),
         remaining: result.remaining,
         chainOk: result.chainOk,
-        ...(result.chainOk ? {} : { blocked: "chain-verification-failed" })
+        ...(!result.chainOk ? { blocked: "chain-verification-failed" } : result.elsewhere !== undefined ? { blocked: "rules-of-another-folder" } : {})
       }
     })}\n`);
     return;
@@ -235,6 +245,10 @@ function runPermissionsRevokeCommand(input: SafetyControlSlashCommandInput, line
       `  answering "always" on a future approval quarantines the broken store and starts a fresh one.`,
       ""
     ].join("\n"));
+    return;
+  }
+  if (result.elsewhere !== undefined) {
+    writeOut(input.io, `\n  ✗ nothing was revoked: ${result.elsewhere}; revoke them in the folder they belong to.\n`);
     return;
   }
   if (result.removed === undefined) {

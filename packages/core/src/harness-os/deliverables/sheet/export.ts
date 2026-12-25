@@ -6,12 +6,12 @@
  * the content-addressed spec, not an opaque side artifact. Supported: `csv`, `xlsx`, `json`, `html`.
  */
 
-import { deliverableNotes } from "../facts.js";
 import { renderSheetHtml, canonicalizeSheetSpec } from "./render.js";
 import { sheetToCsv } from "./csv.js";
 import { sheetToXlsx } from "./xlsx.js";
 import { SheetError } from "./errors.js";
 import type { SheetSpec } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** A produced export payload — bytes plus how a client should save/serve them. */
 export interface SheetExport {
@@ -26,14 +26,14 @@ export type SheetExportFormat = (typeof SHEET_EXPORT_FORMATS)[number];
 
 /** Export a workbook to `csv` | `xlsx` | `json` | `html`. Throws {@link SheetError} `unsupported_format` otherwise. */
 export async function exportSheet(spec: SheetSpec, format: string): Promise<SheetExport> {
-  const slug = slugify(spec.title);
+  const slug = fileSlug(spec.title, "sheet");
   const fmt = format.toLowerCase();
   switch (fmt) {
     case "csv":
       return { bytes: encode(sheetToCsv(spec)), mime: "text/csv;charset=utf-8", filename: `${slug}.csv` };
     case "xlsx":
       return {
-        bytes: sheetToXlsx(withNotesTab(spec)),
+        bytes: sheetToXlsx(spec),
         mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename: `${slug}.xlsx`
       };
@@ -48,26 +48,6 @@ export async function exportSheet(spec: SheetSpec, format: string): Promise<Shee
   }
 }
 
-/** An Excel file shows neither title nor subtitle, so what the workbook says about its data gets a tab of its own. */
-function withNotesTab(spec: SheetSpec): SheetSpec {
-  const notes = deliverableNotes(spec);
-  if (notes.length === 0) {
-    return spec;
-  }
-  const taken = new Set(spec.sheets.map((sheet) => sheet.name.trim().toLowerCase()));
-  let name = "Notes";
-  for (let n = 2; taken.has(name.toLowerCase()); n += 1) {
-    name = `Notes ${n}`;
-  }
-  return { ...spec, sheets: [...spec.sheets, { name, columns: [{ header: "Notes", type: "text" }], rows: notes.map((note) => [note]) }] };
-}
-
 function encode(text: string): Uint8Array {
   return new TextEncoder().encode(text);
-}
-
-/** A filesystem-safe slug from a title (lowercased, non-alnum → single dash). */
-function slugify(title: string): string {
-  const slug = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug.slice(0, 60) : "sheet";
 }

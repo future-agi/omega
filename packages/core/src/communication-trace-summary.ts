@@ -932,13 +932,13 @@ function stringArrayField(value: JsonObject, key: string): readonly string[] {
 
 function previewJsonValue(value: JsonValue | undefined): string | undefined {
   if (typeof value === "string") {
-    return value.length > 180 ? `${value.slice(0, 177)}...` : value;
+    return value.length > 180 ? `${textStart(value, 177)}...` : value;
   }
   if (value === undefined || value === null) {
     return undefined;
   }
   const serialized = JSON.stringify(value);
-  return serialized.length > 180 ? `${serialized.slice(0, 177)}...` : serialized;
+  return serialized.length > 180 ? `${textStart(serialized, 177)}...` : serialized;
 }
 
 function reviewCheck(input: {
@@ -1064,3 +1064,4 @@ function boundedRatio(value: number, target: number): number {
   }
   return Math.min(1, value / target);
 }
+import { textStart } from "./society-text-cut.js";

@@ -34,7 +34,7 @@ import {
 } from "./session-search.js";
 import { deletedPromptSession, transcriptPrompts } from "./deleted-prompt-session.js"; import { deletionLeftovers, stillThereLines } from "./deletion-leftovers.js"; import { sessionsOpenElsewhere } from "./live-sessions.js"; import { eraseForgottenFiles, type ChatFilesPlace } from "./forget-original-files.js";
 import { CHAT_SESSION_TITLE_METADATA_KEY } from "./session-retention.js";
-import { deleteChatSessionRecord } from "./session-store-v2.js"; import { storableSessionName } from "./session-name.js"; import { sessionIsOfProject, sessionMayBeOfProject, sessionProjectIsUnclear } from "./session-project.js";
+import { ChatSessionStoreV2, deleteChatSessionRecord } from "./session-store-v2.js"; import { foldersWithChat } from "./state-copies.js"; import { storableSessionName } from "./session-name.js"; import { sessionIsOfProject, sessionMayBeOfProject, sessionProjectIsUnclear } from "./session-project.js";
 import {
   bindLiveChatSession,
   liveChatSessionRef,
@@ -62,7 +62,7 @@ import {
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import type { TurnRecordErasure } from "./trajectory-erasure.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import { DAMAGED_LINE, type TurnRecordErasure } from "./trajectory-erasure.js"; import { damagedLineWords } from "./damaged-lines.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 import {
@@ -92,7 +92,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly getRoute?: () => ChatSessionRoute; /** Line mode: `/model` cannot change the provider (session-route.ts `SessionRouteRelaunch`). */ readonly routeNeedsRelaunch?: boolean;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
-  readonly memory?: MemoryStore;
+  readonly memory?: MemoryStore; /** Runs the delete of `/delete --all confirm`: what Omega saves by itself meanwhile waits until it is over. */ readonly whileDeletingAll?: (erase: () => Promise<boolean>) => Promise<void>;
   readonly agent: AgentSpec;
   readonly sessionId: string;
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
@@ -257,7 +257,8 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
           writeOut(input.io, formatLifecycleArgumentError("/delete", parsed, "/delete --all [confirm] --json"));
           return;
         }
-        await runDeleteAll(wholeStore(input), parsed, confirmAll);
+        const erase = () => runDeleteAll(wholeStore(input), parsed, confirmAll);
+        await (confirmAll && input.whileDeletingAll !== undefined ? input.whileDeletingAll(erase) : erase());
         return;
       }
       if (parsed.values.length === 0) {
@@ -294,7 +295,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         promptsKept: deleted.promptsKept,
         promptsUnattributed: deleted.promptsUnattributed ?? 0,
         promptsIncomplete: deleted.incomplete === true,
-        leftovers: leftoversOf(input, deleted.turnRecords, [doomed.id]),
+        leftovers: leftoversOf(input, deleted.turnRecords, [doomed]),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
@@ -319,9 +320,11 @@ function deletionOutcome(outcome: SessionDeletionOutcome | boolean | void): Sess
 }
 
 /** What no form of `/delete` removes and is there now. */
-function leftoversOf(input: SessionLifecycleSlashCommandInput, turnRecords: TurnRecordErasure | undefined, sessionNames: readonly string[]): readonly string[] {
+function leftoversOf(input: SessionLifecycleSlashCommandInput, turnRecords: TurnRecordErasure | undefined, sessions: readonly DeletedPromptSession[]): readonly string[] {
   const userId = ownField(input, "userId"), runs = input.recordedRuns?.();
-  return deletionLeftovers({ sessionNames, runsErased: turnRecords !== undefined, workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env, ...(userId !== undefined ? { userId } : {}), ...(runs !== undefined ? { runs } : {}) });
+  const env = input.io.env ?? process.env, { sessionStore: store, workspaceRoot } = input;
+  const recordsDir = store instanceof ChatSessionStoreV2 ? store.recordsDir : undefined, chatCopies = foldersWithChat(sessions.flatMap(({ recordId }) => recordId ?? []), recordsDir, workspaceRoot, env);
+  return deletionLeftovers({ sessionNames: sessions.map(({ id }) => id), chatCopies, recordsDir, runsErased: turnRecords !== undefined, workspaceRoot, env, ...(userId !== undefined ? { userId } : {}), ...(runs !== undefined ? { runs } : {}) });
 }
 
 const PROMPTS_KEPT_LINE = "  Its prompts are still in the prompt history: the file could not be changed. /history prompts --clear empties it.";
@@ -343,11 +346,12 @@ function wholeStore(input: SessionLifecycleSlashCommandInput): SessionLifecycleS
   return input.memory === undefined ? input : { ...input, memory: unfilteredChatMemory(input.memory) };
 }
 
+/** True once something may have been deleted. */
 async function runDeleteAll(
   input: SessionLifecycleSlashCommandInput,
   parsed: ParsedLifecycleArgs,
   confirmed: boolean
-): Promise<void> {
+): Promise<boolean> {
   // A session store or memory store can be shared by several users (`--user`): purge only this chat
   // user's sessions and user memory, never another user's.
   const userId = ownField(input, "userId");
@@ -358,7 +362,7 @@ async function runDeleteAll(
     unclear = all.filter((record) => sessionProjectIsUnclear(record, input.projectId) && record.id !== liveSessionRecordId(input));
   } catch {
     writeDeleteAllRefusal(input, parsed, "sessions");
-    return;
+    return false;
   }
   let stored: MemoryRecord[];
   const byFile: { readonly file: string | undefined; readonly records: readonly MemoryRecord[] }[] = [];
@@ -368,7 +372,7 @@ async function runDeleteAll(
     stored = input.memory === undefined ? [] : await input.memory.list();
   } catch (error) {
     writeDeleteAllRefusal(input, parsed, "memory", memoryFileProblem(error));
-    return;
+    return false;
   }
   const currentSessionId = liveSessionId(input);
   // Another running chat would only save its session again: those are kept, and the receipt says so.
@@ -393,7 +397,7 @@ async function runDeleteAll(
   const refusal = input.memory === undefined ? undefined : chatMemoryFiles(input.memory).flatMap(({ store }, at) => (byFile[at]!.records.some(({ id }) => doomedIds.has(id)) ? memoryFileRefusal(store, "write") ?? [] : []))[0];
   if (refusal !== undefined) {
     writeDeleteAllRefusal(input, parsed, "memory", memoryFileProblem(refusal));
-    return;
+    return false;
   }
   const memoryFile = storeArgument(resolveMemoryStorePath(input.args ?? [], input.workspaceRoot, input.io.env ?? process.env), input.workspaceRoot);
   const sharedFiles = byFile.filter(({ records: held }) => projectMemoriesOf(held, person).shared.size > 0).map(({ file }) => (file === undefined ? memoryFile : storeArgument(file, input.workspaceRoot))).join(" or ");
@@ -425,7 +429,7 @@ async function runDeleteAll(
     } else {
       writeOut(input.io, `\n  Delete-all preview for project ${input.projectId}: ${records.length} session${records.length === 1 ? "" : "s"} and ${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"}.\n  Export first if needed: /export --json\n${wouldErase.map((line) => `${line}\n`).join("")}${sharedLines.replaceAll(/ (?:is|are) kept(?=[.:])/gu, " would be kept")}  Nothing was deleted. To continue: /delete --all confirm\n${openLine.replace("Kept", "Would keep")}${unclearLine.replace("Kept", "Would keep")}\n`);
     }
-    return;
+    return false;
   }
   // The memories first: whose turns they are is read from the saved sessions, so a second /delete --all can finish a stopped one.
   const memory = await deleteAllMemories(input.memory, memoryRecords, place);
@@ -433,7 +437,7 @@ async function runDeleteAll(
     writeOut(input.io, parsed.json
       ? `${JSON.stringify({ delete: { ok: false, all: true, reason: "memory_not_deleted", projectId: input.projectId, sessionsMatched: records.length, sessionsCleared: 0, memoryMatched: memoryRecords.length, memoryDeleted: memoryRecords.length - memory.left, ...sharedFields, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), currentSessionId } })}\n`
       : `\n  Stopped: ${memory.left} of ${memoryRecords.length} memory records are still there or could not be checked, so every session and prompt is kept. Run /delete --all confirm again.\n${memory.lines.map((line) => `${line}\n`).join("")}\n`);
-    return;
+    return memory.left < memoryRecords.length;
   }
   const currentRecordId = liveSessionRecordId(input);
   const sessions = [await currentPromptSession(input), ...doomed.map((record) => deletedPromptSession(record, stringOrUndefined(record.metadata?.[CHAT_SESSION_METADATA_KEY]) ?? record.id))];
@@ -455,13 +459,14 @@ async function runDeleteAll(
   }
   const sessionsCleared = await countCleared(input.sessionStore, doomed);
   const memoryDeleted = memoryRecords.length - memory.left;
-  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input, turnRecords, sessions.map(({ id }) => id)), ...(await blocksLeft(input, memoryFile))];
+  const notes = await brainNotesLeft(doomed, place), leftovers = [...leftoversOf(input, turnRecords, sessions), ...(await blocksLeft(input, memoryFile))];
   const noteLines = notes.map(({ file, count }) => `  Still there: ${count} note${count === 1 ? "" : "s"} from these sessions in the shared brain (${file}; delete them there).\n`).join("");
   const memoryLines = memory.lines.map((line) => `${line}\n`).join("");
   const ok = !promptsKept && incomplete !== true && sessionsUnclear === 0 && sessionsCleared === records.length && memory.left === 0 && memory.kept === 0 && notes.length === 0 && leftovers.length === 0 && !turnRecordsLeft(turnRecords);
   writeOut(input.io, parsed.json
-    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...unclearFields, ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...sharedFields, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), ...(leftovers.length > 0 ? { stillThere: leftovers } : {}), ...turnRecordFields(turnRecords), removedMessages, currentSessionId } })}\n`
+    ? `${JSON.stringify({ delete: { ok, all: true, ...(sessionsOpen > 0 ? { sessionsOpen } : {}), ...unclearFields, ...(promptsKept ? { promptsKept } : {}), ...(promptsUnattributed > 0 ? { promptsUnattributed, promptsUnclear: promptsUnattributed } : {}), projectId: input.projectId, sessionsMatched: records.length, sessionsCleared, memoryMatched: memoryRecords.length, memoryDeleted, ...sharedFields, ...(memory.lines.length > 0 ? { memoryNotes: memory.lines.map((line) => line.trim()) } : {}), ...(notes.length > 0 ? { brainNotes: notes } : {}), ...(leftovers.length > 0 ? { stillThere: leftovers } : {}), ...turnRecordFields(turnRecords), removedMessages, currentSessionId } })}\n`
     : `\n  Deleted project history for ${input.projectId}: ${sessionsCleared}/${records.length} session${records.length === 1 ? "" : "s"} cleared and ${memoryDeleted}/${memoryRecords.length} memory record${memoryRecords.length === 1 ? "" : "s"} erased.\n  Current transcript: ${removedMessages} message${removedMessages === 1 ? "" : "s"} removed.\n${turnRecordLines(turnRecords, "their").map((line) => `${line}\n`).join("")}${memoryLines}${sharedLines}${stillThereLines(leftovers).map((line) => `${line}\n`).join("")}${noteLines}${promptsKept ? `${PROMPTS_KEPT_LINE}\n` : ""}${promptsUnattributed > 0 ? `  ${unattributedPromptsLine(promptsUnattributed)}\n` : ""}${openLine}${unclearLine}\n`);
+  return true;
 }
 
 /** A shorter text is looked for in the memory store's log only as a whole value: it can be a part of any other. */
@@ -1546,7 +1551,7 @@ function formatDeleteReceipt(input: {
     removedMessages: input.removedMessages, ...(left === "unread" ? { sessionsUnread: true } : left > 0 ? { sessionsLeft: left } : {}), ...turnRecordFields(input.turnRecords),
     sessionId: input.sessionId,
     ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}), ...(input.notRemoved !== undefined ? { sessionNotRemoved: input.notRemoved } : {}),
-    ...(input.promptsKept === true ? { promptsKept: true } : {}), ...((input.promptsUnattributed ?? 0) > 0 ? { promptsUnattributed: input.promptsUnattributed } : {}),
+    ...(input.promptsKept === true ? { promptsKept: true } : {}), ...((input.promptsUnattributed ?? 0) > 0 ? { promptsUnattributed: input.promptsUnattributed, promptsUnclear: input.promptsUnattributed } : {}),
     ...(input.leftovers.length > 0 ? { stillThere: input.leftovers } : {}),
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
@@ -1560,7 +1565,7 @@ function formatDeleteReceipt(input: {
     input.notRemoved !== undefined
       ? `  Session ${input.sessionId} could not be removed: ${input.notRemoved}.`
       : input.removedMessages === 0
-      ? `  Session ${input.sessionId} had no saved messages, so none were deleted.${input.sessionDeleted ? " Its empty record was removed." : ""}`
+      ? left === "unread" ? `  No saved messages of session ${input.sessionId} could be read, so none were deleted.` : `  Session ${input.sessionId} had no saved messages, so none were deleted.${input.sessionDeleted ? " Its empty record was removed." : ""}`
       : `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
     ...(left === "unread" ? ["  The saved sessions could not be read again, so whether another one has this name was not checked."] : left > 0 ? [`  Still there: ${left} saved session${left === 1 ? "" : "s"} named ${input.sessionId} with messages. To erase ${left === 1 ? "it" : "them"}: omega sessions rm ${input.sessionId} --confirm${ownField(input, "userId") === undefined ? "" : ` --user ${ownField(input, "userId")}`}`] : []),
     ...turnRecordLines(input.turnRecords),
@@ -2312,11 +2317,12 @@ function formatLifecycleMissingArgumentError(
 /** The receipt's line about the records of the session's past turns; none when there were none. */
 /** `whose`: "its" for one deleted session, "their" for several. */
 function turnRecordLines(records: TurnRecordErasure | undefined, whose: "its" | "their" = "its"): string[] {
-  const { turnRecordsErased = 0, turnRecordsUnclear = 0, turnRecordsElsewhere = 0, turnRecordsOpen = 0, turnRecordsKept } = records ?? {};
-  if (turnRecordsKept !== undefined) return [`  The records of ${whose} past turns could not be erased (${turnRecordsKept}). They are still in trajectories.jsonl (/trajectdb shows where): delete their lines there.`];
-  const one = whose === "its";
+  const { turnRecordsErased = 0, turnRecordsUnclear = 0, turnRecordsElsewhere = 0, turnRecordsOpen = 0, turnRecordsKept, turnRecordsKeptIn = [], turnRecordsDamaged = [] } = records ?? {};
+  const one = whose === "its", keptIn = turnRecordsKeptIn.map(sanitizeExternalTerminalText).join(" and ");
   return [
     ...(turnRecordsErased > 0 ? [`  Erased ${turnRecordsErased} record${turnRecordsErased === 1 ? "" : "s"} of ${whose} past turns.`] : []),
+    ...(turnRecordsKept === undefined || turnRecordsKept === DAMAGED_LINE ? [] : [`  ${turnRecordsErased > 0 ? "Other" : "The"} records of ${whose} past turns could not be erased (${turnRecordsKept}). What is left of them is in ${keptIn}: delete their lines there.`]),
+    ...turnRecordsDamaged.flatMap((file) => damagedLineWords(file, sanitizeExternalTerminalText)).map((words) => `  Past turns: ${words}.`),
     ...(turnRecordsUnclear > 0 ? [`  ${turnRecordsUnclear} record${turnRecordsUnclear === 1 ? "" : "s"} of past turns may be ${one ? "this session's" : "from these sessions"}, but the folder, session or user name in ${turnRecordsUnclear === 1 ? "it" : "them"} is masked or cut (a folder in another home, a name like a key, a very long name), and other sessions can share that name, or another session of the same name is saved for another project of this folder or open in another running chat, or the saved sessions could not be read. Not erased: still in trajectories.jsonl (/trajectdb shows where); delete the lines that are yours there.`] : []),
     ...(turnRecordsElsewhere > 0 ? [`  ${turnRecordsElsewhere} record${turnRecordsElsewhere === 1 ? "" : "s"} of past turns name${turnRecordsElsewhere === 1 ? "s" : ""} ${one ? "this session" : "these sessions"} in another folder: another project's, or this one's from before it was moved. Not erased: still in trajectories.jsonl (/trajectdb shows where); delete the lines that are yours there.`] : []),
     ...(turnRecordsOpen > 0 ? [`  Kept ${turnRecordsOpen} record${turnRecordsOpen === 1 ? "" : "s"} of past turns in trajectories.jsonl: a session of the same name is open in another running chat. Close that chat, then run /delete --all confirm again.`] : [])
@@ -2328,6 +2334,10 @@ function turnRecordsLeft(records: TurnRecordErasure | undefined): boolean {
   return records !== undefined && [records.turnRecordsKept, records.turnRecordsUnclear, records.turnRecordsElsewhere, records.turnRecordsOpen].some((left) => left !== undefined);
 }
 
+/** The fields of the past turns, and what stays of them also by the names of `omega memory erase --json`. */
 function turnRecordFields(records: TurnRecordErasure | undefined): TurnRecordErasure | Record<string, never> {
-  return records !== undefined && (records.turnRecordsErased > 0 || turnRecordsLeft(records)) ? records : {};
+  if (records === undefined || !(records.turnRecordsErased > 0 || records.turnRecordsDamaged !== undefined || turnRecordsLeft(records))) return {};
+  const { turnRecordsUnclear = 0, turnRecordsElsewhere = 0, turnRecordsOpen = 0, turnRecordsKept: code, turnRecordsKeptIn = [] } = records, { turnRecordsDamaged = [], ...fields } = records, left = turnRecordsUnclear + turnRecordsElsewhere + turnRecordsOpen;
+  const failed = [...(code === undefined || code === DAMAGED_LINE ? [] : turnRecordsKeptIn.map((file) => ({ file, code }))), ...turnRecordsDamaged];
+  return { ...fields, ...(left > 0 ? { trajectoriesLeft: left } : {}), ...(failed.length > 0 ? { trajectoryFilesFailed: failed } : {}) };
 }

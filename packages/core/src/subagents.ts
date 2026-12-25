@@ -3131,7 +3131,7 @@ function maskSubagentTraceValues(text: string, masked: readonly string[]): strin
 }
 
 function preview(value: string, maxChars: number): string {
-  return value.length > maxChars ? `${value.slice(0, maxChars)}...` : value;
+  return value.length > maxChars ? `${textStart(value, maxChars)}...` : value;
 }
 
 function unknownObject(value: unknown): Record<string, unknown> | undefined {
@@ -3214,3 +3214,4 @@ function isJsonObject(value: JsonValue | undefined): value is JsonObject {
 function isStringRecord(value: JsonValue | undefined): value is Record<string, string> {
   return isJsonObject(value) && Object.values(value).every((entry) => typeof entry === "string");
 }
+import { textStart } from "./society-text-cut.js";

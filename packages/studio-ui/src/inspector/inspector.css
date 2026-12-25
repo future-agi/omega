@@ -16,7 +16,8 @@
 .step-view-title:focus-visible { box-shadow: 0 0 0 2px var(--focus); border-radius: 6px; }
 .step-view-title .node-kind { font-size: 12px; font-weight: 500; color: var(--text-2); }
 .step-view-meta { margin: -8px 0 0; font-size: 13px; }
-.step-view-part { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+/* A part scrolled to keeps 8 px from the column's edges, so its last line is not against the message box. */
+.step-view-part { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); scroll-margin-block: 8px; }
 .step-view-part-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .step-view-part p { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .step-view-said { display: flex; flex-direction: column; gap: 4px; }

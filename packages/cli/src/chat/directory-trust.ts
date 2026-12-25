@@ -426,6 +426,26 @@ export function directoryTrustAllowsRelaxations(input: {
   return trustResolutionAllowsRelaxations(resolveDirectoryTrust(input));
 }
 
+/** When this directory was first recorded as trusted, from a verified log; undefined when it never was. It allows nothing: ask {@link directoryTrustAllowsRelaxations}. */
+export function directoryFirstTrustedAt(input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }): string | undefined {
+  const log = loadDirectoryTrustLog(input.env ?? process.env);
+  const directories = directoryTrustLookupKeys(input.workspaceRoot);
+  return log.chainOk ? log.entries.find((entry) => entry.decision === "trusted" && directories.includes(entry.dir))?.at : undefined;
+}
+
+/**
+ * Whether the trust that holds for this directory now is a recorded one, given before `end` (milliseconds). One more yes to a
+ * directory that is trusted already does not make its trust younger. It allows nothing by itself either.
+ */
+export function directoryTrustRecordedBefore(input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv; readonly end: number }): boolean {
+  const trust = resolveDirectoryTrust(input);
+  if (trust.decision !== "trusted" || trust.inHand === true) return false;
+  const directories = directoryTrustLookupKeys(input.workspaceRoot);
+  const given = loadDirectoryTrustLog(input.env ?? process.env).entries.filter((entry) => directories.includes(entry.dir));
+  const since = given.reduce<string | undefined>((at, entry) => (entry.decision === "trusted" ? at ?? entry.at : undefined), undefined);
+  return Date.parse(since ?? "") < input.end;
+}
+
 /**
  * The predicate itself, over a resolution already in hand (a card deciding where it opens reads it once): `true`
  * ONLY for a verified `trusted` decision. {@link directoryTrustAllowsRelaxations} is this over a fresh read.
@@ -1098,3 +1118,8 @@ import { regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
 import { NO_GIT_PROGRAMS } from "./git-programs.js";
+
+/** The directories that a trust decision was ever recorded for, whatever it was. It allows nothing: ask {@link directoryTrustAllowsRelaxations}. */
+export function directoriesInTrustLog(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  return [...new Set(loadDirectoryTrustLog(env).entries.map((entry) => entry.dir))];
+}

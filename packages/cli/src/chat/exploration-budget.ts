@@ -93,7 +93,7 @@ function operationLabel(toolName: string, input: JsonObject): string {
   const path = typeof input.path === "string" && input.path.trim().length > 0 ? input.path : ".";
   const query =
     typeof input.query === "string" && input.query.trim().length > 0 ? ` query=${input.query}` : "";
-  return `${toolName} ${path}${query}`.slice(0, 240);
+  return textStart(`${toolName} ${path}${query}`, 240);
 }
 
 function explorationHint(budget: ChatExplorationBudget): string {
@@ -256,3 +256,4 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
     };
   });
 }
+import { textStart } from "../society/text-start.js";

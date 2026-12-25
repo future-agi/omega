@@ -1,5 +1,5 @@
 let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
-import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
+import { SANDBOX_COMMAND_USAGE } from "./sandbox-command-usage.js";
 import { readStdinBounded } from "./stdin-input.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
@@ -13,7 +13,6 @@ import { homedir, tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { registerExtendedHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
 let {
   TerminalBenchDockerWorkspace,
   createSelfImprovementBenchmarkGateResult,
@@ -804,8 +803,6 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(Object.assign(args.slice(1), { [Symbol.for("omega.agents-cli.explain")]: (await import("./agents-cli-text.js")).explainAgentsMessage }));
     return;
   }
-  // `sandbox.mode: "remote"` in any spec this process runs: all hosted providers (keys from the environment).
-  registerExtendedHostedSandboxProviders();
   // The semantic recall leg, installed ONCE at the process's composition root — the only layer that
   // legitimately knows about credentials. Lazy (a factory core invokes at most once, and only if a
   // memory store is built) and total (no credential ⇒ every store keeps its lexical behaviour), so a
@@ -848,6 +845,9 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     }
     return;
   }
+  // `sandbox.mode: "remote"` in any spec this process runs: all hosted providers (keys from the environment). Neither the
+  // welcome, the version nor the help needs them.
+  (await import("./hosted-sandboxes.js")).registerExtendedHostedSandboxProviders();
 
   if (command === "telemetry") {
     const { telemetryCommand } = await import("./telemetry/index.js");
@@ -1604,11 +1604,11 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const providers = new ProviderRegistry().register(new EchoModelProvider());
   const promotedAgent = promoteRegisteredRecommendedCapabilities(agent, capabilities.tools, capabilities.skills);
   let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
-  if (args.includes("--backend")) {
+  const modelArgs = args.includes("--model") ? [...(await import("./chat/added-provider-model.js")).addedProviderModelArgs(args, process.env)] : args; if (modelArgs.includes("--backend")) { // `--model my-proxy/m` alone names a provider the person added
     const { resolveBackendProvider } = await import("./backend-provider.js");
-    const resolved = await resolveBackendProvider(args, process.env);
+    const resolved = await resolveBackendProvider(modelArgs, process.env);
     if (!resolved.ok) {
-      const noKey = (await import("./run-key-lines.js")).noKeySentence(valueAfter(args, "--backend"), resolved.message);
+      const noKey = (await import("./run-key-lines.js")).noKeySentence(valueAfter(modelArgs, "--backend"), resolved.message);
       if (noKey === undefined) process.stderr.write(`Provider unavailable: ${maskEchoedSpan(resolved.message)}\n`);
       else if (args.includes("--debug")) process.stderr.write(`${noKey}\nNo request was sent.\nCause: ${maskEchoedSpan(resolved.message)}\n`);
       else process.stderr.write(`${noKey} Run with --debug for the full error.\n`);
@@ -6280,9 +6280,9 @@ async function runSwarmFakeMember(
   };
 }
 
-/** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against the managed model policy. */
+/** The model `omega worker --swarm --code-worker` starts Claude Code on, checked against local-only mode and the managed model policy. */
 async function swarmCodeWorkerModel(args: string[], notice?: (line: string) => void): Promise<string | undefined> {
-  const { permittedClaudeCodeModel } = await import("./code-worker-claude-code-route.js");
+  const { permittedClaudeCodeModel, refuseInLocalOnlyMode } = await import("./code-worker-claude-code-route.js"); refuseInLocalOnlyMode(process.env);
   return permittedClaudeCodeModel(valueAfter(args, "--model"), process.env, notice);
 }
 
@@ -8043,7 +8043,7 @@ function createUncappedProvider(
     }
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for chat-completions provider.");
-    } requirePermittedModel(env, model, "gateway");
+    } for (const address of baseUrls) requirePermittedModel(env, model, "gateway", { address });
 
     const providers = baseUrls.map((baseUrl, index) => withChatCompletionsRetry(new ChatCompletionsCompatibleProvider({
       id: baseUrls.length === 1 ? id : `${id}#endpoint-${index + 1}`,
@@ -8075,7 +8075,7 @@ function createUncappedProvider(
 
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for anthropic provider.");
-    } requirePermittedModel(env, model, "anthropic");
+    } requirePermittedModel(env, model, "anthropic", withOwnKey(baseUrl));
     if (!apiKey) {
       throw new Error(`Missing ${environmentVariableNameForMessage(apiKeyEnv)} for anthropic provider.`);
     }
@@ -12371,7 +12371,7 @@ async function printFoundLoginWelcome(): Promise<boolean> {
 }
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
-import { requirePermittedModel } from "./model-policy.js";
+import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";
 import { lastingEntry } from "./update/ready-copy.js"; // last, so no line above moves
 import { parseJsonText, readTextFile } from "./json-file.js";
 import { failureField, plainModelFailure } from "./model-provider-failure.js";

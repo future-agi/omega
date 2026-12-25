@@ -50,6 +50,32 @@
 .bp-bar > details[data-testid="pause-points"] > fieldset { margin: 6px 0 2px; }
 /* Where the ring is, said once in words while no pause point is shown. */
 .bp-hint { margin: 0; flex-basis: 100%; }
+/* A desktop, while no run is shown: the map's head holds only its words, so the bar stands at the head's right, not in a strip of its own,
+   and a tall map keeps that room for the names of its last steps. "Stop at a step" opens under it. A status line (its words need a line of
+   their own) puts the bar back in its strip. */
+@media (min-width: 1280px) {
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) {
+    position: absolute; right: 0; bottom: 100%; max-width: calc(100% - 112px); height: 39px; box-sizing: border-box; flex-wrap: nowrap; align-items: center;
+    margin-bottom: 1px; padding-block: 0; border-bottom: 0; line-height: 16px;
+  }
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) > .bp-hint { flex: 0 1 auto; order: -1; text-wrap: balance; }
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) summary { white-space: nowrap; }
+  .map-head:not(:has(> :not(.map-where, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) fieldset {
+    position: absolute; right: 16px; top: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+}
+/* Once the agent has run, the head says "Last run 2 min ago · Open": beside it the hint keeps its two lines from here. */
+@media (min-width: 1440px) {
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) {
+    position: absolute; right: 0; bottom: 100%; max-width: calc(100% - 240px); height: 39px; box-sizing: border-box; flex-wrap: nowrap; align-items: center;
+    margin-bottom: 1px; padding-block: 0; border-bottom: 0; line-height: 16px;
+  }
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) > .bp-hint { flex: 0 1 auto; order: -1; text-wrap: balance; }
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) summary { white-space: nowrap; }
+  .map-head:not(:has(> :not(.map-where, .muted, .map-open, .map-side:empty))) + .map-view > .bp-bar:has(> .bp-hint):not(:has(> [role="status"]:not(:empty))) fieldset {
+    position: absolute; right: 16px; top: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+}
 
 /* Closed, the whole-workflow pause actions have no box, so they count as no controls at rest; the summary is the one control. */
 details[data-testid="pause-points"]:not([open]) > fieldset { display: none; }

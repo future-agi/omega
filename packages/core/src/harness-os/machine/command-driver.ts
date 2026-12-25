@@ -391,7 +391,7 @@ function runProvisioner(options: RunProvisionerOptions): Promise<ProvisionerResu
 
 function truncate(value: string): string {
   const trimmed = value.trim();
-  return trimmed.length > 2_000 ? `${trimmed.slice(0, 2_000)}...` : trimmed;
+  return trimmed.length > 2_000 ? `${textStart(trimmed, 2_000)}...` : trimmed;
 }
 
 function requireNonEmpty(value: string, field: string): string {
@@ -411,3 +411,4 @@ function positive(value: number, field: string): number {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { StringDecoder } from "node:string_decoder";
+import { textStart } from "../../society-text-cut.js";

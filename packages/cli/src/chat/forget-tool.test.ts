@@ -3,6 +3,7 @@ import { InMemoryMemoryStore } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
 import { FORGET_MAX_MATCHES } from "./memory-operator.js";
 import { createChatMemoryTools } from "./memory-tools.js";
+import { forgetCardLines } from "./status-tool-card-summary.js";
 
 const WS = "proj-x";
 const AGENT = "omega-chat";
@@ -21,6 +22,7 @@ interface Answer {
   readonly erased?: readonly string[];
   readonly closest?: readonly Row[];
   readonly stillStored?: readonly Row[];
+  readonly moreStored?: number;
   readonly proof: readonly { readonly verified: boolean }[];
   readonly failed?: readonly { readonly id: string; readonly reason: string }[];
 }
@@ -465,6 +467,31 @@ describe("what forget leaves is named", () => {
       erased: [note],
     });
     expect(await texts(memory)).toEqual([LUNCH]);
+  });
+
+  it("says how many more notes repeat it than it names, and names those after the first are gone", async () => {
+    const memory = new InMemoryMemoryStore(),
+      dana = chat(memory);
+    await dana.remember(BOAT);
+    for (let at = 1; at <= 12; at += 1)
+      await memory.put({
+        ...{ scope: "workspace", workspaceId: WS, agentId: AGENT, tags: ["episode"] },
+        content: `Task ${at}: Remember that the user's boat is called Swift.`,
+        importance: 0.4,
+      });
+    const out = await dana.forget({ query: BOAT });
+    expect(out.stillStored).toHaveLength(10);
+    expect(out.moreStored).toBe(2);
+    expect(out.note).toContain(" 2 more are stored and not listed");
+    expect(forgetCardLines(out as never).at(-1)).toBe(
+      "still stored: 10 and 2 more memories say the same",
+    );
+    const ids = (row: Answer): string[] => row.stillStored!.map(({ id }) => id);
+    const named = await dana.forget({ ids: ids(out) });
+    expect(named.stillStored).toHaveLength(2);
+    expect(named.moreStored).toBeUndefined();
+    await dana.forget({ ids: ids(named) });
+    expect(await texts(memory)).toEqual([]);
   });
 
   it("names a note that says an erased Hindi memory in another order, and not one about something else", async () => {

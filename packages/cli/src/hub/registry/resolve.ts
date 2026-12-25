@@ -47,7 +47,7 @@ export function refusal(error: unknown, ref: HubRef, client: Pick<RegistryClient
     }
     if (error.status === 410) {
       const stone = (error.body.tombstone ?? {}) as { category?: string; at?: string };
-      return { code: 1, message: maskCaughtErrorText(error, `${formatRef({ publisher: ref.publisher, name: ref.name })} was removed from the Omega Hub (${stone.category ?? "removed"}${stone.at ? `, ${cutShaped(stone.at, 10, DATE_SHAPE)}` : ""}). Nothing was installed or run.`) };
+      return { code: 1, message: maskCaughtErrorText(error, `${formatRef({ publisher: ref.publisher, name: ref.name })} was removed from the Omega Hub (${stone.category ?? "removed"}${typeof stone.at === "string" ? `, ${cutShaped(stone.at, 10, DATE_SHAPE)}` : ""}). Nothing was installed or run.`) };
     }
     return { code: 1, message: maskCaughtErrorText(error, `${error.message}${error.fix ? ` ${error.fix}` : ""}`) };
   }
@@ -55,9 +55,9 @@ export function refusal(error: unknown, ref: HubRef, client: Pick<RegistryClient
 }
 
 async function fetchOnce(client: RegistryClient, ref: HubRef): Promise<{ entry: RegistryEntry; meta: RegistryVersion | null }> {
-  const entry = await client.json<RegistryEntry>(entryPath(ref.publisher, ref.name));
+  const entry = await client.json<RegistryEntry>(entryPath(ref.publisher, ref.name), isEntry);
   if (ref.version === undefined) return { entry, meta: entry.latest };
-  return { entry, meta: await client.json<RegistryVersion>(versionPath(ref.publisher, ref.name, ref.version)) };
+  return { entry, meta: await client.json<RegistryVersion>(versionPath(ref.publisher, ref.name, ref.version), isVersion) };
 }
 
 /** Resolve `ref` to an approved (or, by exact version, yanked) version. `out` hears about moves and yanks. */
@@ -94,3 +94,6 @@ import { maskCaughtErrorText } from "../../environment-variable-name.js";
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
 import { consentText } from "../../consent-text.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isEntry, isVersion } from "./answers.js";

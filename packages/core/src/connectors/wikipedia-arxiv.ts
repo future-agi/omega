@@ -992,7 +992,7 @@ function wikipediaSummaryTool(options: ResolvedOptions): ToolDefinition {
       if (type !== undefined) output.type = type;
       const description = stringField(body, "description");
       if (description !== undefined) output.description = description;
-      output.extract = (stringField(body, "extract") ?? "").slice(0, options.extractMaxChars);
+      output.extract = textStart(stringField(body, "extract") ?? "", options.extractMaxChars);
       const pageUrl = httpsUrl(stringField(field(field(body, "content_urls"), "desktop"), "page"));
       setOwn(output, "url", pageUrl ?? wikipediaPageUrl(language, stringField(body, "title") ?? title));
       const timestamp = stringField(body, "timestamp");
@@ -1042,7 +1042,7 @@ function wikipediaExtractTool(options: ResolvedOptions): ToolDefinition {
       if (field(page, "invalid") === true) throw new WikipediaArxivError("Wikipedia", 400, "invalidtitle");
       const resolvedTitle = stringField(page, "title") ?? title;
       const full = stringField(page, "extract") ?? "";
-      const text = full.slice(0, maxChars);
+      const text = textStart(full, maxChars);
       const output: JsonObject = { language, title: resolvedTitle };
       const pageId = numberField(page, "pageid");
       if (pageId !== undefined) output.pageId = pageId;
@@ -1090,7 +1090,7 @@ function arxivResult(entry: ArxivEntry): JsonObject {
   const limits = WIKIPEDIA_ARXIV_LIMITS;
   const result: JsonObject = { id: entry.id, title: entry.title, authors: entry.authors.slice(0, limits.arxivMaxAuthors) };
   if (entry.authors.length > limits.arxivMaxAuthors) result.authorCount = entry.authors.length;
-  result.summary = entry.summary.slice(0, limits.arxivAbstractMaxChars);
+  result.summary = textStart(entry.summary, limits.arxivAbstractMaxChars);
   if (entry.summary.length > limits.arxivAbstractMaxChars) result.summaryTruncated = true;
   const optional: Array<[string, string | undefined]> = [
     ["published", entry.published], ["updated", entry.updated], ["primaryCategory", entry.primaryCategory]
@@ -1206,3 +1206,4 @@ export function createArxivTools(options?: WikipediaArxivToolsOptions): ToolDefi
 export function createWikipediaArxivTools(options?: WikipediaArxivToolsOptions): ToolDefinition[] {
   return [...createWikipediaTools(options), ...createArxivTools(options)];
 }
+import { textStart } from "../society-text-cut.js";

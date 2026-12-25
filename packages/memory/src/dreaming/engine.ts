@@ -1931,7 +1931,7 @@ export class DreamingEngine {
             recordId: savedId,
             kind: "semantic",
             scope: lead.scope,
-            summary: `Abstracted ${proposal.sourceIds.length} episodic memories into semantic fact: ${summaryContent.slice(0, 120)}`,
+            summary: `Abstracted ${proposal.sourceIds.length} episodic memories into semantic fact: ${textStart(summaryContent, 120)}`,
             afterImportance: newRecordInput.importance,
             consolidatedFrom: [...proposal.sourceIds]
           });
@@ -2094,7 +2094,7 @@ export class DreamingEngine {
             if (!detectedPairMeta.has(pairKey)) {
               detectedPairMeta.set(pairKey, {
                 subject: claimKey,
-                reason: `Conflicting values for "${claimKey}": "${a.value.slice(0, 60)}" vs "${b.value.slice(0, 60)}"`
+                reason: `Conflicting values for "${claimKey}": "${textStart(a.value, 60)}" vs "${textStart(b.value, 60)}"`
               });
               if (!combinedSignals.has(a.record.id)) {
                 combinedSignals.set(a.record.id, { recordId: a.record.id, contradictsPeerId: b.record.id });
@@ -2817,7 +2817,7 @@ export class DreamingEngine {
                   recordId: id,
                   ...(rec.kind !== undefined ? { kind: rec.kind } : {}),
                   scope: rec.scope,
-                  summary: `Decay-evicted unused operational memory: ${rec.content.slice(0, 100)}`,
+                  summary: `Decay-evicted unused operational memory: ${textStart(rec.content, 100)}`,
                   beforeImportance: rec.importance
                 });
               }
@@ -2843,7 +2843,7 @@ export class DreamingEngine {
                     recordId: id,
                     ...(rec.kind !== undefined ? { kind: rec.kind } : {}),
                     scope: rec.scope,
-                    summary: `Decay-evicted unused operational memory: ${rec.content.slice(0, 100)}`,
+                    summary: `Decay-evicted unused operational memory: ${textStart(rec.content, 100)}`,
                     beforeImportance: rec.importance
                   });
                 }
@@ -2863,7 +2863,7 @@ export class DreamingEngine {
                 recordId: id,
                 ...(rec.kind !== undefined ? { kind: rec.kind } : {}),
                 scope: rec.scope,
-                summary: `[Dry-run] Would decay-evict unused operational memory: ${rec.content.slice(0, 100)}`,
+                summary: `[Dry-run] Would decay-evict unused operational memory: ${textStart(rec.content, 100)}`,
                 beforeImportance: rec.importance
               });
             }
@@ -2981,7 +2981,7 @@ export class DreamingEngine {
             recordId: dup.id,
             ...(dup.kind !== undefined ? { kind: dup.kind } : {}),
             scope: dup.scope,
-            summary: `${dryRun ? "[Dry-run] Would prune" : "Pruned"} duplicate of ${keeper.id}: ${dup.content.slice(0, 100)}`,
+            summary: `${dryRun ? "[Dry-run] Would prune" : "Pruned"} duplicate of ${keeper.id}: ${textStart(dup.content, 100)}`,
             beforeImportance: dup.importance
           });
         }
@@ -3969,3 +3969,4 @@ async function withInterruptedDreams(engine: DreamingEngine, items: readonly Dre
   }
   return [...stopped, ...items].sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0)).slice(0, Math.max(0, limit));
 }
+import { textStart } from "../internal/whole-text.js";

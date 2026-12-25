@@ -404,6 +404,19 @@ describe("omega providers add --openai-compatible / discover / remove", () => {
     });
   });
 
+  it("takes the whole request address a server's docs show", async () => {
+    const result = await providers([
+      "add",
+      "--openai-compatible",
+      "http://localhost:8000/v1/chat/completions/",
+      "--id",
+      "pasted",
+      "--keyless",
+    ]);
+    expect(result.code).toBe(0);
+    expect(globalFile().providers.pasted.baseUrl).toBe("http://localhost:8000/v1");
+  });
+
   it("stores a piped key in the secret store and writes only the account id", async () => {
     const store = new OmegaProviderStore({ env });
     const result = await providers(
@@ -455,6 +468,30 @@ describe("omega providers add --openai-compatible / discover / remove", () => {
     ).toContain("--auth-env NAME");
   });
 
+  it.each([
+    ["local", "echo"],
+    ["claude", "anthropic"],
+    ["claude-sub", "claude-code"],
+    ["vertex-ai", "vertex"],
+  ])("an id that is also a name of an Omega backend (%s) is not shown after --backend as the way to use it", async (id, own) => {
+    const fetchImpl = (async () =>
+      new Response(readFileSync(path.join(FIXTURES, "vllm-v1-models.json"), "utf8"), { status: 200 })) as typeof fetch;
+    const added = await providers(
+      ["add", "--openai-compatible", "http://127.0.0.1:9/v1", "--id", id, "--discover"],
+      { fetch: fetchImpl },
+    );
+    const discovered = await providers(["discover", id], { fetch: fetchImpl });
+    for (const { code, out } of [added, discovered, await models(["add", "small", "--provider", id])]) {
+      expect(code).toBe(0);
+      // /model reads another name of Claude Code or Vertex AI as Omega's own too.
+      if (own === "claude-code" || own === "vertex") expect(out).not.toContain("Use it:");
+      else expect(out).toContain(`Use it: /model ${id} `);
+      expect(out).not.toContain("Use it: omega chat");
+      expect(out).toContain(`"${id}" is also a name of Omega's own backend ${own}`);
+      expect(out).toContain("add it with another --id");
+    }
+  });
+
   it("discovers models with the provider's own key, sent only to its base URL", async () => {
     const calls: { url: string; auth: string | undefined }[] = [];
     const fetchImpl = (async (url: string, init?: RequestInit) => {
@@ -484,6 +521,10 @@ describe("omega providers add --openai-compatible / discover / remove", () => {
     expect(result.out).toContain(
       "Discovered 1 model(s) at https://vllm.example.com/v1/models: 1 added",
     );
+    const useIt = "Use it: omega chat --backend my-vllm --model meta-llama/Llama-3.3-70B-Instruct";
+    expect(result.out).toContain(useIt);
+    expect((await providers(["discover", "my-vllm"], { fetch: fetchImpl })).out).toContain(useIt);
+    expect((await providers(["discover", "my-vllm", "--json"], { fetch: fetchImpl })).out).not.toContain("Use it");
     expect(result.out).not.toContain("vllm-secret-value");
     const file = globalFile();
     expect(file.providers["my-vllm"].defaultModel).toBe("meta-llama/Llama-3.3-70B-Instruct");

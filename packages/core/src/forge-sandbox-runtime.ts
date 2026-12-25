@@ -250,7 +250,7 @@ async function runScriptInSandbox(
       });
       if (installResult.exitCode !== 0) {
         throw new Error(
-          `forge-sandbox: dependency install failed (exit ${installResult.exitCode}): ${maskedErrorText(installResult.stderr).slice(0, 500)}`
+          `forge-sandbox: dependency install failed (exit ${installResult.exitCode}): ${textStart(maskedErrorText(installResult.stderr), 500)}`
         );
       }
     }
@@ -352,7 +352,7 @@ export async function executeForgedToolInSandbox(
   const result = await runScriptInSandbox(sandbox, spec, body, input, timeoutMs);
   if (result.exitCode !== 0) {
     throw new Error(
-      `forge-sandbox: tool exited ${result.exitCode}${result.timedOut ? " (timed out)" : ""}: ${maskedErrorText(result.stderr).slice(0, 500)}`
+      `forge-sandbox: tool exited ${result.exitCode}${result.timedOut ? " (timed out)" : ""}: ${textStart(maskedErrorText(result.stderr), 500)}`
     );
   }
   return parseResultFromStdout(result.stdout);
@@ -474,3 +474,4 @@ async function runNodeWithoutWasm(
 // Route B (fi-security cad0b365, B3 census): failure text from forged or capability code is masked where it re-enters Core.
 import { maskedErrorText } from "./known-value-error-text.js";
 import { sandboxBehind } from "./sandbox-behind.js";
+import { textStart } from "./society-text-cut.js";

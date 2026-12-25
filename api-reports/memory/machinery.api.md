@@ -4130,6 +4130,12 @@ export class MemoryFileLockError extends Error {
 // @public
 export type MemoryFileLockErrorCode = "MEMORY_LOCK_TIMEOUT" | "MEMORY_LOCK_WAIT_ABORTED" | "MEMORY_LOCK_LOST" | "MEMORY_WRITE_ABORTED" | "MEMORY_LOCK_UNAVAILABLE";
 
+// @internal
+export type MemoryFileUse = "replaced" | "saving";
+
+// @internal
+export function memoryFileUseDuringErase(receipt: object): MemoryFileUse | undefined;
+
 // @public
 export interface MemoryGistCandidate {
     // (undocumented)

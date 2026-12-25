@@ -500,6 +500,8 @@ const permittedWorkerAnswerReaderRoutes = [
   `${workerAnswerReader} | arm | createInterface | createInterface({ input: keys, output: stdout, terminal: true, historySize: 0 })`,
   // REPL task input uses the raw iterator only when the governed terminal reader is not active.
   `${cli}code-worker-repl-command.ts | codeWorkerReplStreamLines | stdin.iterate | stdin as unknown as AsyncIterable<string | Buffer>`,
+  // REPL tasks typed at a terminal without the governed reader: no approval card or other reader shares it.
+  `${cli}code-worker-repl-command.ts | codeWorkerReplTypedLines | createInterface | createInterface({ input: terminal.stdin, output: echoAtOnce(terminal.stdout), terminal: true, historySize: 0, prompt: quiet ? "" : "omega> " })`,
 ];
 
 // The carried tree's task iterator is a known baseline site, distinct from its per-card reader.
@@ -519,10 +521,6 @@ const permittedTerminalReaders = [
   `${chat}slash-command-composition.ts | confirmStep | allowLineSourceFallback | allowLineSourceFallback: input.promptIo.stdin !== undefined || input.promptIo.readControlLine !== undefined || process.stdin.isTTY === true`,
   // Standalone setup questions opt in for an injected stream or a real operator terminal.
   `${chat}setup-surface.ts | run | allowLineSourceFallback | allowLineSourceFallback: input.io.stdin !== undefined || process.stdin.isTTY === true`,
-  // This one-shot standalone CLI question owns stdin outside the chat input loop.
-  `${chat}directory-trust-command.ts | ask | createInterface | createInterface({ input: process.stdin, output: process.stdout })`,
-  // The standalone trust command reads one response and closes its interface in finally.
-  `${chat}directory-trust-command.ts | ask | question | readline.question(question)`,
   // Ruling 3: launch-time trust boundary. One question, only when lineModeTrustCardAsks (not --json, not one-shot, not CI,
   // no injected stdin, stdin and stdout TTY); the interface closes on settle and Ctrl-C/EOF decide nothing.
   // It runs before the chat loop creates its lineSource or Ink reader (asserted below), never alongside.

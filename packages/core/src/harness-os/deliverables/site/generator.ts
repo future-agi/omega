@@ -24,6 +24,7 @@ import { siteSystemPrompt, siteUserPrompt } from "./prompt.js";
 import { renderSiteHtml, type RenderSiteOptions } from "./render.js";
 import { isSitePalettePreset } from "./themes.js";
 import type { SiteGenerationInput, SitePalettePreset, SiteSpec, SiteThemeMode } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 // --- spec generation --------------------------------------------------------
 
@@ -119,7 +120,7 @@ export const siteGenerator: DeliverableGenerator<SiteSpec> = {
     return {
       bytes: new TextEncoder().encode(html),
       mime: "text/html; charset=utf-8",
-      filename: `${slugify(spec.name)}.html`
+      filename: `${fileSlug(spec.name, "site", 200)}.html`
     };
   }
 };
@@ -191,10 +192,6 @@ function tryParseObject(text: string): Record<string, unknown> | undefined {
   }
 }
 
-function slugify(name: string): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "site";
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

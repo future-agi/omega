@@ -28,6 +28,7 @@ import {
   type ModelCallRecord,
   type ModelCallTerms,
 } from "./model-call-account.js";
+import { holdPausedTurn } from "./turn-pause.js";
 
 /** What prices one physical call. */
 export interface ModelCallPricing extends Pick<ModelCallRecord, "providerId" | "model" | "route"> {
@@ -95,6 +96,9 @@ export interface ModelCallMeterOptions {
   readonly onLeaf?: (leaf: ModelProvider) => void;
 }
 
+/** Gives a call's place in the budgets back. */
+type Leave = (() => void) | undefined;
+
 export interface ModelCallMeter {
   /** `provider` with every physical call it makes counted once, each leaf of a router or fallback on its own. */
   readonly wrapProvider: (provider: ModelProvider) => ModelProvider;
@@ -112,6 +116,28 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
 
   const admit = (leaf: ModelProvider, request: ModelRequest, again = false) =>
     options.admitCall?.(request, modelCallPricing(leaf, options.getContext(), request), again);
+
+  /**
+   * The call's place in the budgets, once no pause holds it: at once when nothing holds the call, which is then sent in
+   * the step that asked for it. A place that came while the turn was paused is given back.
+   */
+  const admitUnpaused = (
+    leaf: ModelProvider,
+    request: ModelRequest,
+    again = false,
+  ): Leave | Promise<Leave> => {
+    const next = () => admitUnpaused(leaf, request, again);
+    const paused = holdPausedTurn(request.signal);
+    if (paused !== undefined) return paused.then(next);
+    const admission = admit(leaf, request, again);
+    if (!(admission instanceof Promise)) return admission;
+    return admission.then((leave) => {
+      const held = holdPausedTurn(request.signal);
+      if (held === undefined) return leave;
+      leave();
+      return held.then(next);
+    });
+  };
 
   const openCall = (leaf: ModelProvider, request: ModelRequest) => {
     const context = options.getContext();
@@ -185,7 +211,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       ...(leaf.countTokens !== undefined ? { countTokens: leaf.countTokens.bind(leaf) } : {}),
       [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => wrapLeaf(map(leaf)),
       async generate(request: ModelRequest): Promise<ModelResponse> {
-        const admission = admit(leaf, request);
+        const admission = admitUnpaused(leaf, request);
         const leave = admission instanceof Promise ? await admission : admission;
         try {
           const call = openCall(leaf, request);
@@ -208,7 +234,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
       (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (
         request: ModelRequest,
       ): AsyncIterable<ModelStreamEvent> {
-        let admission = admit(leaf, request, wentSilent.delete(request.messages));
+        let admission = admitUnpaused(leaf, request, wentSilent.delete(request.messages));
         let leave = admission instanceof Promise ? await admission : admission;
         try {
           let call = openCall(leaf, request);
@@ -225,7 +251,7 @@ export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallM
                 call.finish(reading.usage(), false, undefined, { characters });
                 leave?.();
                 leave = undefined;
-                admission = admit(leaf, request, charged);
+                admission = admitUnpaused(leaf, request, charged);
                 leave = admission instanceof Promise ? await admission : admission;
                 call = openCall(leaf, request);
                 reading = createStreamUsageReading();

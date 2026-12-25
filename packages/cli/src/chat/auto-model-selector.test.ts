@@ -13,6 +13,27 @@ import {
 } from "./auto-model-selector.js";
 import type { PersonAutoChoice } from "./unnamed-model.js";
 
+describe("the providers line mode chooses from in local-only mode", () => {
+  const configured = (settings: NodeJS.ProcessEnv): readonly string[] =>
+    buildLineModeAutoModelCandidates({
+      storeCreds: {},
+      env: { OPENAI_API_KEY: "fake-env", ANTHROPIC_API_KEY: "fake-env", ...settings },
+      activeVendor: "ollama",
+      isUnusedClaudeToken: () => false,
+      catalogModelsForVendor: () => [],
+    })
+      .filter((candidate) => candidate.configured)
+      .map((candidate) => candidate.vendor);
+
+  it("are those on this machine and its private network", () => {
+    const local = { OPENAI_BASE_URL: "http://127.0.0.1:8000/v1" };
+    expect(configured(local)).toEqual(expect.arrayContaining(["anthropic", "ollama", "openai"]));
+    const kept = configured({ ...local, OMEGA_LOCAL_ONLY: "1" });
+    expect([...kept].sort()).toEqual(["ollama", "openai"]);
+    expect(configured({ OMEGA_LOCAL_ONLY: "1" })).toEqual(["ollama"]);
+  });
+});
+
 describe("the providers line mode chooses from", () => {
   const configured = (own?: PersonAutoChoice, storeCreds = {}): readonly string[] =>
     buildLineModeAutoModelCandidates({

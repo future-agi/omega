@@ -4,12 +4,15 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   directoryTrustAllowsRelaxations,
+  recordDirectoryTrustDecision,
   savedDirectoryTrustDecision,
   type DirectoryTrustDecision
 } from "./directory-trust.js";
 import {
   LINE_MODE_TRUST_KEPT_NOTE,
   LINE_MODE_TRUST_LATER_NOTE,
+  LINE_MODE_TRUST_STAYS_REDUCED_NOTE,
+  LINE_MODE_TRUST_STAYS_TRUSTED_NOTE,
   LINE_MODE_TRUST_QUESTION,
   LINE_MODE_TRUST_UNKNOWN_NOTE,
   runLineModeTrustCard
@@ -23,7 +26,7 @@ afterEach(() => {
 
 async function askCard(
   answers: readonly (string | undefined)[],
-  options: { readonly setup?: (workspace: string) => void } = {}
+  options: { readonly setup?: (workspace: string, env: NodeJS.ProcessEnv) => void } = {}
 ): Promise<{
   readonly decision: DirectoryTrustDecision | undefined;
   readonly output: string;
@@ -38,8 +41,8 @@ async function askCard(
     rmSync(home, { recursive: true, force: true });
     rmSync(workspace, { recursive: true, force: true });
   });
-  options.setup?.(workspace);
   const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: home };
+  options.setup?.(workspace, env);
   const chunks: string[] = [];
   const questions: string[] = [];
   const kept: string[] = [];
@@ -160,6 +163,24 @@ describe("directory-trust-line-card", () => {
     expect(run.output).toContain("AGENTS.md");
     expect(run.output).not.toContain(marker);
     expect(savedDirectoryTrustDecision({ workspaceRoot: run.workspace, env: run.env })).toBe("trusted");
+  });
+
+  it.each([
+    ["trusted", LINE_MODE_TRUST_STAYS_TRUSTED_NOTE],
+    ["reduced", LINE_MODE_TRUST_STAYS_REDUCED_NOTE]
+  ] as const)("Enter in a folder that is %s keeps it so, and every line of the card says that", async (was, note) => {
+    const setup = (workspaceRoot: string, env: NodeJS.ProcessEnv): void => {
+      recordDirectoryTrustDecision({ workspaceRoot, decision: was, sessionId: "s", env });
+    };
+    for (const answers of [[""], [undefined], ["yes", ""]]) {
+      const run = await askCard(answers, { setup });
+      expect(run.decision).toBeUndefined();
+      expect(run.output).toContain(`Enter: keep it as it is — this folder is ${was} now.`);
+      expect(run.output).toContain(note);
+      expect(`${run.output}${run.questions.join("")}`).not.toMatch(/decide later|undecided|session runs reduced|asks (again|next)/u);
+      expect(run.questions[0]!.length).toBeLessThanOrEqual(80);
+      expect(directoryTrustAllowsRelaxations({ workspaceRoot: run.workspace, env: run.env })).toBe(was === "trusted");
+    }
   });
 
   it("Enter, end of input, and 't\\n' then Enter keep the undecided reduced default", async () => {

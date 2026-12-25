@@ -352,8 +352,8 @@ const FINAL_REFINE_TEMPLATE =
 function stepsText(previous: readonly { readonly question: string; readonly answer: string }[]): string {
   if (previous.length === 0) return "(none yet)";
   const blocks = previous.map((item) => {
-    const question = item.question.slice(0, MULTI_STEP_QUERY_ENGINE_LIMITS.stepQuestion);
-    const answer = withoutCitations(item.answer.slice(0, MULTI_STEP_QUERY_ENGINE_LIMITS.stepAnswerInPrompt));
+    const question = textStart(item.question, MULTI_STEP_QUERY_ENGINE_LIMITS.stepQuestion);
+    const answer = withoutCitations(textStart(item.answer, MULTI_STEP_QUERY_ENGINE_LIMITS.stepAnswerInPrompt));
     return `Question: ${question}\nAnswer: ${answer}`;
   });
   let start = blocks.length - 1;
@@ -657,7 +657,7 @@ export function createMultiStepQueryEngine(options: MultiStepQueryEngineOptions)
       // 3. Answer the question from the numbered steps.
       const docs: Doc[] = steps.map((item, index) => {
         const answer = item.answer.trim() !== ""
-          ? withoutCitations(item.answer.slice(0, MULTI_STEP_QUERY_ENGINE_LIMITS.answerInFinal))
+          ? withoutCitations(textStart(item.answer, MULTI_STEP_QUERY_ENGINE_LIMITS.answerInFinal))
           : retrievedCounts[index] === 0 ? "No documents were found." : "The documents gave no answer.";
         return { id: String(index + 1), pageContent: `Question: ${item.question}\nAnswer: ${answer}`, metadata: {} };
       });
@@ -684,3 +684,4 @@ export function createMultiStepQueryEngine(options: MultiStepQueryEngineOptions)
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

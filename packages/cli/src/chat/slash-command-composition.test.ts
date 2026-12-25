@@ -6761,7 +6761,7 @@ function fixtureInput(input: {
     },
     getModel: () => model,
     setModel: (next: string) => { model = next; },
-    getActiveProviderId: () => providerId,
+    getActiveProviderId: () => providerId, overlayVendor: () => undefined,
     setActiveProviderId: (next: string) => { providerId = next; },
     getAgent: () => agent,
     setAgent: (next: typeof agent) => { agent = next; },

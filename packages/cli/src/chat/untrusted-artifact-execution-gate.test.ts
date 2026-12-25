@@ -42,8 +42,8 @@ async function makeGate(opts: {
     sandbox,
     false,
     () => opts.approvedPrefixes ?? [],
-    (prefix) => addedPrefixes.push(prefix),
     undefined,
+    (prefix) => addedPrefixes.push(prefix),
     () => "default",
     () => opts.durableRules ?? [],
     () => true

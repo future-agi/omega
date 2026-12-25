@@ -851,7 +851,7 @@ async function supabaseRequest(settings: Settings, tool: string, request: Reques
     ...(request.body === undefined ? {} : { "Content-Type": request.contentType ?? "application/json" }),
     ...request.headers
   };
-  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as SupabaseFetch | undefined), { download: { allowed: staysPublic } });
+  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as SupabaseFetch | undefined), { download: { allowed: staysPublic }, unchecked: "a tool the person connected" });
   if (typeof fetchImpl !== "function") throw fail("no fetch is available.", "http_error");
   for (let attempt = 0; ; attempt += 1) {
     let status: number;
@@ -963,12 +963,12 @@ function fitWhole<T extends JsonValue>(items: T[]): T[] {
 
 /** One cell: short strings and scalars as they are, a nested value as itself when short and as cut JSON text when not. */
 function cell(value: unknown): JsonValue {
-  if (typeof value === "string") return value.length > MAX_CELL_CHARS ? value.slice(0, MAX_CELL_CHARS) : value;
+  if (typeof value === "string") return value.length > MAX_CELL_CHARS ? textStart(value, MAX_CELL_CHARS) : value;
   if (typeof value === "boolean" || value === null) return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "object") {
     const text = JSON.stringify(value);
-    return text.length <= MAX_CELL_CHARS ? (JSON.parse(text) as JsonValue) : text.slice(0, MAX_CELL_CHARS);
+    return text.length <= MAX_CELL_CHARS ? (JSON.parse(text) as JsonValue) : textStart(text, MAX_CELL_CHARS);
   }
   return null;
 }
@@ -987,7 +987,7 @@ function projectFile(value: unknown): JsonObject {
   const size = field(metadata, "size");
   const mimetype = field(metadata, "mimetype");
   return {
-    name: name.length > 1024 ? name.slice(0, 1024) : name,
+    name: name.length > 1024 ? textStart(name, 1024) : name,
     ...(typeof id === "string" && id.length <= 100 ? { id } : {}),
     ...(typeof updated === "string" && updated.length <= 40 ? { updatedAt: updated } : {}),
     ...(typeof size === "number" && Number.isSafeInteger(size) ? { size } : {}),
@@ -1013,3 +1013,4 @@ function rpcResult(answer: Answer, max: number): JsonObject {
 }
 import { sameHostFetch, withRedirectReason } from "../same-host-fetch.js";
 import { staysPublic } from "../public-url-guard.js";
+import { textStart } from "../society-text-cut.js";

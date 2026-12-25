@@ -11,7 +11,7 @@ import {
   isUnknownModelResolutionMessage,
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
-import { DECLINED_WRITE_REFUSAL_PREFIX, ModelRequestTooLargeError } from "@omega/core";
+import { DECLINED_WRITE_REFUSAL_PREFIX, LocalOnlyError, ModelRequestTooLargeError } from "@omega/core";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, HOOK_REFUSAL_PREFIX, MANAGED_HOOK_REFUSAL_PREFIX, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
   CLASSIFIED_TURN_FAILURE_HEADLINES,
@@ -105,6 +105,9 @@ function spendCapCopy(cap: ChatHardBudgetExceededError): string {
  * quota, rate-limit, network) plus the TUI code.
  */
 export function formatTuiTurnError(error: unknown): string {
+  if (error instanceof LocalOnlyError) {
+    return ["Message blocked before it was sent.", `Why: ${safeTuiDetailText(error.message)}`, `[${TUI_TURN_CODE}]`].join("\n");
+  }
   const cap = findChatHardBudgetExceededError(error);
   if (cap !== undefined) return spendCapCopy(cap);
   if (isGatewayInsufficientCreditsError(error)) {
@@ -594,6 +597,16 @@ export function formatChatClosedByCrash(detail: unknown, saved: boolean): string
       ? "To go on, run the resume command below. If the chat closes again, add --no-tui to that command and type /bug to report it."
       : "Fix: start omega again. If it closes again, start it with --no-tui and type /bug to report it.",
     `details: ${causeText(detail)}`,
+    `[${TUI_CRASH_CODE}]`
+  ].join("\n");
+}
+
+/** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
+export function formatTuiBackgroundError(error: unknown): string {
+  return [
+    "An internal error happened in the background. The chat goes on.",
+    "If something no longer works, type /exit and open the chat again with: omega chat --continue. If it repeats, type /bug to report it.",
+    `details: ${causeText(error)}`,
     `[${TUI_CRASH_CODE}]`
   ].join("\n");
 }

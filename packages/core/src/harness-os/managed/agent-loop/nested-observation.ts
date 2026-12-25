@@ -101,7 +101,7 @@ function nestedRunIdentity(input: ManagedNestedAgentRunInput): JsonObject {
     protocol: OMEGA_MANAGED_NESTED_RUN_OBSERVATION_PROTOCOL,
     nestedAgentId: input.agentId,
     nestedSessionId: input.sessionId,
-    nestedName: input.name.slice(0, MAX_NAME_CHARS),
+    nestedName: textStart(input.name, MAX_NAME_CHARS),
     nestedToolCount: input.toolNames.length,
     ...(input.model !== undefined
       ? { nestedModelProviderId: input.model.providerId, nestedModelId: input.model.modelId }
@@ -115,7 +115,8 @@ function memberMetadata(metadata: JsonObject | undefined): JsonObject {
   const selected: Record<string, JsonValue> = {};
   for (const key of MEMBER_METADATA_KEYS) {
     const value = metadata[key];
-    if (typeof value === "string" && value.length > 0) selected[key] = value.slice(0, MAX_NAME_CHARS);
+    if (typeof value === "string" && value.length > 0) selected[key] = textStart(value, MAX_NAME_CHARS);
   }
   return selected;
 }
+import { textStart } from "../../../society-text-cut.js";

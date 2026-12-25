@@ -1,4 +1,5 @@
 /** A saved approval of `omega run --review` counts in the folder it was given in, on the computer it was given on. */
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +8,7 @@ import { FilePermissionStore, PermissionController } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import { firstStartPath, noteFirstStart } from "./first-start.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { permissionsCommand } from "./permissions-command.js";
 import { createRunMcpApprovalHandler, runMcpApprovalOptions } from "./run-mcp.js";
 
@@ -101,6 +103,27 @@ describe("a saved approval", () => {
     expect((await run(other)).approved).toBe(true);
     await approvedIn(other);
     expect((await run(mine)).approved).toBe(true);
+  });
+
+  it("counts in both folders that share it by a link git does not track, in whichever it is given", async () => {
+    symlinkSync(path.join(mine, ".omega"), path.join(other, ".omega"), LINK);
+    execFileSync("git", ["init", "-q"], { cwd: other });
+    recordDirectoryTrustDecision({ workspaceRoot: other, decision: "trusted", sessionId: "test" });
+    await approvedIn(mine);
+    expect((await run(other)).approved).toBe(true);
+    await approvedIn(other);
+    expect((await run(mine)).approved).toBe(true);
+  });
+
+  it("counts in a worktree of a trusted checkout that shares it by a link", async () => {
+    const inMine = (...args: string[]): unknown => execFileSync("git", args, { cwd: mine });
+    inMine("init", "-q");
+    inMine("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "a", "--allow-empty");
+    inMine("worktree", "add", "-q", "--detach", other);
+    symlinkSync(path.join(mine, ".omega"), path.join(other, ".omega"), LINK);
+    recordDirectoryTrustDecision({ workspaceRoot: mine, decision: "trusted", sessionId: "t" });
+    await approvedIn(mine);
+    expect((await run(other)).approved).toBe(true);
   });
 });
 

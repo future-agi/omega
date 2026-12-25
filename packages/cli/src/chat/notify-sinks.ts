@@ -373,7 +373,7 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
       }
       if (telegramChatId !== undefined) {
         const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
-        const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+        const fetchImpl = localOnlyFetch(deps.fetchImpl ?? globalThis.fetch, "Telegram notification");
         if (token.length === 0) {
           reportDeliveryFailure(event.kind, "TELEGRAM_BOT_TOKEN is not set");
         } else if (fetchImpl === undefined) {
@@ -424,3 +424,4 @@ import { maskExternalText } from "../environment-variable-name.js";
 import { redactApprovalVisibleText } from "./sensitive-text-redaction.js";
 import { regExpReplace, regExpTest } from "../own-fields.js";
 import { maskNotifyEvent } from "./tui/notify-policy.js";
+import { localOnlyFetch } from "@omega/core";

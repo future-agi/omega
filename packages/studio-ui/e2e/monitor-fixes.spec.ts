@@ -345,7 +345,9 @@ describe.each(SIZES)("Monitor fixes at $width × $height ($scheme)", ({ width, h
 
   it("reaches Monitor from Home, holds and releases buckets in keyboard order, and keeps the custom filters", async () => {
     const ask = page.getByTestId("ask-box").first(), opener = page.locator(OPEN);
-    await expect.poll(() => focused(ask), { message: "Home autofocus remains on the first ask box" }).toBe(true);
+    // On a phone no box takes the focus by itself: that would open the on-screen keyboard over the page (input/touch-first.ts).
+    await ask.waitFor();
+    await expect.poll(() => focused(ask), { message: phone ? "Home leaves the focus alone on a phone" : "Home autofocus remains on the first ask box" }).toBe(!phone);
     await page.keyboard.press("Alt+Shift+M");
     expect(await focused(opener)).toBe(true);
     await checkRing(opener);

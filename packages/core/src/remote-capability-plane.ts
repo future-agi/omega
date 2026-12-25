@@ -125,7 +125,7 @@ export class OmegaRemoteCapabilityPlane implements MultiGoalCapabilityPlane {
 
   constructor(options: RemoteCapabilityPlaneOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
-    this.fetchImpl = sameHostFetch(options.fetch ?? (globalThis.fetch as unknown as FetchLike));
+    this.fetchImpl = sameHostFetch(options.fetch ?? (globalThis.fetch as unknown as FetchLike), { what: "A shared remote store" });
     this.headers = { "content-type": "application/json" };
     if (options.token) this.headers["authorization"] = `Bearer ${options.token}`;
     this.onError = options.onError;

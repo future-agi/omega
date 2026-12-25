@@ -1,5 +1,6 @@
 // A component whose code is a separate chunk: the import starts when the caller's module loads, after the page's initial
-// load (build/budgets.mjs), so the chunk stays out of the initial graph. Open instances share that attempt and render the
+// load (build/budgets.mjs), so the chunk stays out of the initial graph; with `whenShown` it starts when the view is first
+// shown. Open instances share that attempt and render the
 // same view type once it succeeds. A failed attempt keeps the shell and is retried from there, by a later mount, or by itself
 // while the shell is shown, up to the third attempt; the shell says why each attempt failed and which it was.
 // Without a shell it shows nothing while the chunk is held, and nothing when it does not load unless a failure component
@@ -18,6 +19,8 @@ export interface ChunkShellState {
 export interface ChunkShell<P extends object> {
   readonly label: string;
   readonly Shell: ComponentType<P & ChunkShellState>;
+  /** Its import starts when it is first shown, not when the caller's module loads: a sheet registered in Home's own modules, so the first load does not ask for it. */
+  readonly whenShown?: true;
 }
 
 let retryId = 0;
@@ -45,7 +48,7 @@ export function importChunk<M>(retry: boolean, name: string, load: () => Promise
   ) as Promise<M>;
 }
 
-export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<ComponentType<P>>, options?: ChunkShell<P> | ComponentType<P>, focus?: Pick<ChunkShellState, "takeFocus">): ((props: P) => ReactElement | null) & { readonly shell?: ChunkShell<P> } {
+export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<ComponentType<P>>, options?: ChunkShell<P> | ComponentType<P>, focus?: Pick<ChunkShellState, "takeFocus">): ((props: P) => ReactElement | null) & { readonly shell?: ChunkShell<P>; readonly load: () => void } {
   // A shell (its label and loading view), or the view shown in its place when the chunk does not load.
   const shell = typeof options === "object" && "Shell" in options ? options : undefined;
   const failure = shell === undefined ? options as ComponentType<P> | undefined : undefined;
@@ -75,7 +78,7 @@ export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<Co
     pending = true;
     void Promise.resolve().then(() => { notify(); return load(retry); }).then(finish, fail);
   };
-  start();
+  if (shell?.whenShown !== true) start();
   return Object.assign(function ChunkComponent(props: P): ReactElement | null {
     useState(start);
     // The shell and the loaded view are one sheet in the open modal stack (app/useModalFocus.ts).
@@ -85,7 +88,7 @@ export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<Co
     const shown = View && !failed ? createElement(View, props as P & Attributes) : shell === undefined ? (failed && failure !== undefined ? createElement(failure, props as P & Attributes) : null) : createElement(ChunkNote.Provider, { value: View },
       createElement(shell.Shell, { ...props, ...focus, failed, retry: failed && !again ? start : undefined } as P & ChunkShellState & Attributes));
     return shown === null ? null : createElement(ModalSlot.Provider, { value: slot }, shown);
-  }, shell === undefined ? {} : { shell });
+  }, { /** Asks for the chunk before the view is shown. */ load: () => start(), ...(shell === undefined ? {} : { shell }) });
 }
 
 /**

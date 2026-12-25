@@ -121,7 +121,7 @@ function filterOf(filter: VectorStoreFilter | undefined): {
     if (!(v === null || typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)))) return { impossible: true };
     fields[k] = v;
   }
-  return { json: JSON.stringify(fields) };
+  return { json: wellFormedJson(fields) };
 }
 
 /**
@@ -230,7 +230,7 @@ export class PgVectorStore implements VectorStore {
       const content = own(doc, "pageContent");
       if (typeof content !== "string") throw new TypeError("Expected document text");
       const key = ids ? ids[i]! : own(doc, "id");
-      return { key: key === undefined ? createId("doc") : id(key), content, json: JSON.stringify(ownJsonCopy(metadata(own(doc, "metadata")))) };
+      return { key: key === undefined ? createId("doc") : id(key), content, json: wellFormedJson(ownJsonCopy(metadata(own(doc, "metadata")))) };
     });
     if (!snapshots.length) return [];
     const vectors = await this.vectors(snapshots.map(d => d.content), "document");
@@ -367,3 +367,4 @@ export class PgVectorStore implements VectorStore {
     } catch { throw new PgVectorStoreError("search", "corrupt_row"); }
   }
 }
+import { wellFormedJson } from "./well-formed-json.js";

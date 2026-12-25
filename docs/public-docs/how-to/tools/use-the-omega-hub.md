@@ -216,6 +216,7 @@ CI runs `omega hub check` on every entry:
 | `"1.0.03" is not a version` | Versions are plain MAJOR.MINOR.PATCH with no leading zeros | Write `1.0.3` |
 | `The Omega Hub at ... is not open to everyone yet` | The Hub is in its staged rollout and the request carried no Hub token | Create a token in the app's Hub settings, run `omega hub login --registry <url> --token-stdin` (or set `OMEGA_HUB_TOKEN`), then run the command again |
 | `... has not admitted your organisation yet` | Your token's organisation is not in the Hub's current rollout stage | Ask your Future AGI contact for early access |
+| `the registry at ... gave an unexpected answer (HTTP ...)` | Something else answered in the registry's place, such as a proxy or a sign-in page, or the address is wrong. `omega hub login` stored nothing | Check `--registry` and `OMEGA_HUB_REGISTRY`, or try again later |
 | `... is paused by its operators for now` | An operator paused the Hub or its installs | Try again after the time it prints |
 | `a Hub registry entry is written with hub: in front` | You wrote `<publisher>/<name>@<version>` without `hub:` | Write `hub:<publisher>/<name>@<version>` |
 | `R10 ... is not publisher/name@version` | A remix of a Hub registry version names it as `publisher/name@version` | Use the `remix_of` that `omega hub new <id> --from hub:<publisher>/<name>@<version>` wrote, replace the placeholder after "Derived from" in `disclosure.summary`, then `omega hub publish <id>` |

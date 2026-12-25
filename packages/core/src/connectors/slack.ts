@@ -162,7 +162,7 @@ function list(response: Fields, key: string, method: string): unknown[] {
 }
 function messageText(value: unknown): JsonObject {
   const body = text(value) ?? "";
-  return body.length > SLACK_RESULT_TEXT_MAX ? { text: body.slice(0, SLACK_RESULT_TEXT_MAX), truncated: true } : { text: body };
+  return body.length > SLACK_RESULT_TEXT_MAX ? { text: textStart(body, SLACK_RESULT_TEXT_MAX), truncated: true } : { text: body };
 }
 function message(value: unknown): JsonObject {
   const botId = text(read(value, "bot_id"));
@@ -388,3 +388,4 @@ export function createSlackTools(options: SlackToolsOptions): ToolDefinition[] {
     }
   ];
 }
+import { textStart } from "../society-text-cut.js";

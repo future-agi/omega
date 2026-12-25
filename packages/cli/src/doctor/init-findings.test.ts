@@ -108,6 +108,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
         "",
         "  core",
         `    ✓ Node.js · Node ${process.version}`,
+        "    ✓ web fetch provider · active: Native HTTP",
         "    ✓ update cache · none yet",
         "    ✓ browser tools · not checked",
         "  model",

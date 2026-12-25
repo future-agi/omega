@@ -22,6 +22,7 @@ import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.
 import { canonicalizeModelAlias, namesTheDefault, shortNameModels } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { modelIdTypedForBackend } from "../providers/typed-model-id.js";
+import { contextWindowSourceLabel } from "./model-registry-config.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -136,6 +137,8 @@ export interface ModelSlashCommandInput {
   readonly getBackend: () => string;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
+  /** The other provider the typed name belongs to, on a surface that can switch providers (line mode); absent keeps the session's. */
+  readonly otherRoute?: (target: string) => { readonly vendor: string; readonly model: string } | undefined;
   readonly getContextWindow?: () => { readonly tokens: number; readonly source: string };
   readonly autoModel?: {
     readonly get: () => boolean;
@@ -208,7 +211,8 @@ export function createModelSlashCommands<Ctx>(
           }), input.json || parsed.json, "model"));
           return;
         }
-        if (!input.isSwitchable()) {
+        const otherRoute = input.otherRoute?.(parsed.target);
+        if (!input.isSwitchable() && otherRoute === undefined) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
             requestedModel: parsed.target,
             reason: "This chat process was not started with a Connect backend."
@@ -216,7 +220,7 @@ export function createModelSlashCommands<Ctx>(
           return;
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
-        const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
+        const canonicalTarget = canonicalManagedModelTarget(otherRoute?.model ?? parsed.target, otherRoute?.vendor ?? input.getBackend());
         const managedModelCheck = checkNamedModel(managed, canonicalTarget, parsed.target);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
@@ -225,11 +229,11 @@ export function createModelSlashCommands<Ctx>(
           }), input.json || parsed.json, "model"));
           return;
         }
-        const switched = await input.switchModel(modelIdTypedForBackend(input.getBackend(), parsed.target) ?? parsed.target);
+        const switched = await input.switchModel(otherRoute !== undefined ? parsed.target : modelIdTypedForBackend(input.getBackend(), parsed.target) ?? parsed.target);
         if (switched.ok) {
           input.autoModel?.set(false);
           // `/model fable` switches to claude-fable-5-2: the name typed stays beside that id, as at launch.
-          input.requestedModel?.set(chatRequestedModel(parsed.target, switched.model));
+          input.requestedModel?.set(chatRequestedModel(otherRoute?.model ?? parsed.target, switched.model));
         }
         writeOut(input.io, formatModelReceipt(buildModelReceipt(input, switched.ok ? "switched" : "failed", {
           requestedModel: parsed.target,
@@ -500,7 +504,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
-    ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${receipt.current.contextWindowSource})`] : []),
+    ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${contextWindowSourceLabel(receipt.current.contextWindowSource ?? "default")})`] : []),
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}${receipt.result.savedForProject === true ? " (saved for this project)" : ""}`] : []),

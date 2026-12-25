@@ -662,7 +662,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function clip(value: string, max: number): string {
-  return value.length > max ? value.slice(0, max) : value;
+  return value.length > max ? textStart(value, max) : value;
 }
 
 function put(out: Record<string, JsonValue>, key: string, value: unknown, max?: number): void {
@@ -763,3 +763,4 @@ function projectWrite(value: unknown): JsonObject {
   }
   return out;
 }
+import { textStart } from "../society-text-cut.js";

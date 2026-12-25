@@ -161,7 +161,7 @@ p{margin:0}
 }
 `;
 
-/** The runtime: hash-router between pages + a live light/dark toggle. No dependencies. */
+/** The runtime: hash-router between pages (a link to a part of another page opens that page first) + a live light/dark toggle. No dependencies. */
 export function siteScript(): string {
   return `(function(){
   var pages=[].slice.call(document.querySelectorAll('.page'));
@@ -174,7 +174,9 @@ export function siteScript(): string {
   }
   function route(){
     var raw=decodeURIComponent((location.hash||'').replace(/^#/,''));
+    var part=raw.charAt(0)==='/'?null:document.getElementById(raw),page=part&&part.closest('.page');
     if(raw.charAt(0)==='/')showPage(raw);
+    else if(page&&!page.classList.contains('is-active')){showPage(page.getAttribute('data-path'));part.scrollIntoView();}
     else if(!document.querySelector('.page.is-active')&&pages[0])pages[0].classList.add('is-active');
   }
   window.addEventListener('hashchange',route);route();

@@ -272,6 +272,7 @@ const COLD_CLI_CORE_FILES = [
   "file-store-lock.ts",
   "id.ts",
   "own-fields.ts",
+  "society-text-cut.ts",
   "types.ts",
   "windows-open-file.ts",
   "harness-os/runtime/jsonl-append-async.ts",

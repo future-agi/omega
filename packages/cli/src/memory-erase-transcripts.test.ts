@@ -176,21 +176,24 @@ describe("omega memory erase --transcripts", () => {
     expect((await readdir(seeded.receipts)).length).toBe(3);
   });
 
-  it.runIf(process.getuid?.() !== 0)("erases nothing, and names the file, when a saved session cannot be read", async () => {
+  it.runIf(process.getuid?.() !== 0)("erases the rest, and names the file, when a saved session cannot be read", async () => {
     const seeded = await seed();
     const name = chatSessionRecordFileName(seeded.ids["dana-1"]!);
     const file = path.join(chatSessionStoreV2Root(seeded.sessions), "records", name);
     await chmod(file, 0o000);
     try {
       const result = await erase(seeded, "--user", "dana", "--transcripts");
-      expect(result.code).toBe(1);
-      expect(result.stderr).toContain(`could not all be read (${name})`);
-      expect(result.stderr).toContain("Nothing was erased.");
-      expect(await new FileMemoryStore(seeded.memory).list(undefined, { allTenants: true })).toHaveLength(1);
+      expect(result.code).toBe(3);
+      expect(result.stdout).toContain(`${name}, which cannot be read`);
+      expect(await new FileMemoryStore(seeded.memory).list(undefined, { allTenants: true })).toHaveLength(0);
+      const again = await erase(seeded, "--user", "dana", "--transcripts"); // only the one that cannot be read is left
+      expect(again.code).toBe(1);
+      expect(again.stderr).toContain(`${name}), so it is not known which of them match. Nothing was erased.`);
     } finally {
       await chmod(file, 0o600);
     }
-    expect(await listed(seeded.sessions, PROJECT, "dana")).toEqual(["dana-1", "dana-2"]);
+    expect(await listed(seeded.sessions, PROJECT, "dana")).toEqual(["dana-1"]);
+    expect((await erase(seeded, "--user", "dana", "--transcripts")).code).toBe(0);
   });
 
   it("--json carries the session counts and receipts", async () => {

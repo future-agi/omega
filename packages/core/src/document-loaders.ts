@@ -8,6 +8,7 @@ import {
 import { DOCUMENT_TEXT_MAX_CHARS, normalizeDocumentText, OFFICE_DOCUMENT_MAX_SOURCE_BYTES } from "./document-text.js";
 import { extractDocxText, WORD_MAIN_CONTENT_TYPES } from "./docx-text.js";
 import { htmlTagScanner } from "./html-tags.js";
+import { LocalOnlyError, localOnlyFetch } from "./local-only.js";
 import { openOfficePackage } from "./ooxml-package.js";
 import { namespacedAttribute, scanNamespacedXml } from "./ooxml-xml.js";
 import { extractPptxText, PRESENTATION_MAIN_CONTENT_TYPES } from "./pptx-text.js";
@@ -602,7 +603,7 @@ function boundedFetch(options: object): (url: string) => Promise<{ url: string; 
   const injected = field(options, "fetch");
   if (injected !== undefined && typeof injected !== "function") throw new TypeError("fetch must be a function");
   const isDefaultTransport = injected === undefined;
-  const transport = (injected ?? globalThis.fetch) as WebPageFetch;
+  const transport = localOnlyFetch((injected ?? globalThis.fetch) as WebPageFetch, "Reading web pages");
   const timeoutMs = limitOption(options, "timeoutMs", DEFAULT_WEB_TIMEOUT_MS);
   const maxBytes = limitOption(options, "maxBytes", DEFAULT_WEB_MAX_BYTES);
   const userAgent = stringOption(options, "userAgent") ?? DEFAULT_USER_AGENT;
@@ -664,7 +665,7 @@ function boundedFetch(options: object): (url: string) => Promise<{ url: string; 
       if (error instanceof PublicUrlRefusedError) {
         throw new DocumentLoaderError(error.reason === "dns" ? "fetch_failed" : "unsupported_url", "web");
       }
-      if (error instanceof DocumentLoaderError) throw error;
+      if (error instanceof DocumentLoaderError || error instanceof LocalOnlyError) throw error;
       throw new DocumentLoaderError(controller.signal.aborted ? "timeout" : "fetch_failed", "web");
     } finally { clearTimeout(timer); }
   };

@@ -127,7 +127,7 @@ export function createModalBackend(options: ModalOptions = {}): HostedBackend {
   }
   const apiUrl = assertSafeBaseUrl("modal", (options.apiUrl ?? hostVariable("MODAL_API_URL") ?? DEFAULT_MODAL_API_URL).trim());
   assertSafeHostedEgressAllowlist("modal", options.cidrAllowlist);
-  const fetchImpl: FetchLike = sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)));
+  const fetchImpl: FetchLike = sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)), { what: "A hosted sandbox" });
   const http: HostedHttpConfig = {
     service: "modal",
     keyVariable: MODAL_TOKEN_ID_VARIABLE,

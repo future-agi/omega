@@ -107,6 +107,7 @@ a.wait-row:hover { border-color: var(--warning); }
 
 /* The existing conversation rail, opened from an agent's Home card. */
 .home-history { scroll-margin-top: 8px; }
+.home-history > [data-testid="chunk-retry"] { margin-bottom: 16px; }
 .home-history .rail { width: 100%; border: 1px solid var(--border); border-radius: var(--radius); }
 /* The open filter sits inline above the list, in columns where the column is wide, and the list keeps its own height
    below it: the filter never covers the results. */

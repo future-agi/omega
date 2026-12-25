@@ -8,6 +8,7 @@ import {
   checkChatBackend,
   checkChatConfigFile,
   checkCredentials,
+  checkWebFetchProvider,
   checkMcpCommands,
   checkMcpConfig,
   checkMcpPlaceholders,
@@ -247,6 +248,33 @@ describe("project config parse checks", () => {
     expect(bad.status).toBe("fail");
     expect(bad.measured).toContain("defaultModel");
     expect(bad.measured).toContain("mcpServers");
+  });
+});
+
+describe("checkWebFetchProvider", () => {
+  it("reports the native reader as the active default", () => {
+    const result = checkWebFetchProvider({});
+    expect(result.status).toBe("ok");
+    expect(result.measured).toBe("active: Native HTTP");
+  });
+
+  it("reports Firecrawl when its selected provider has a key", () => {
+    const result = checkWebFetchProvider({ OMEGA_FETCH_PROVIDER: "firecrawl", FIRECRAWL_API_KEY: "fixture-key" });
+    expect(result.status).toBe("ok");
+    expect(result.measured).toBe("active: Firecrawl");
+    expect(result.measured).not.toContain("fixture-key");
+  });
+
+  it("names the active native fallback when a selected provider is unavailable", () => {
+    const result = checkWebFetchProvider({ OMEGA_FETCH_PROVIDER: "firecrawl" });
+    expect(result.status).toBe("warn");
+    expect(result.measured).toBe("active: Native HTTP — set FIRECRAWL_API_KEY for Firecrawl.");
+  });
+
+  it("names an unknown requested provider", () => {
+    const result = checkWebFetchProvider({ OMEGA_FETCH_PROVIDER: "made-up" });
+    expect(result.status).toBe("warn");
+    expect(result.measured).toBe('active: Native HTTP (unknown provider "made-up").');
   });
 });
 

@@ -9,6 +9,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   createSwarmHubDispatchClient,
   type JsonObject,
+  LocalOnlyError,
+  localOnlyFetch,
   type SwarmDispatchHubClient,
   type SwarmHubResult,
 } from "@omega/core";
@@ -34,6 +36,7 @@ const CANCEL_MS = 10_000;
 
 /** Whether the same call may succeed later: the hub was not reached, is starting, or does not hold its shards yet. */
 function transient(error: unknown): boolean {
+  if (error instanceof LocalOnlyError) return false;
   if (!(error instanceof OmegaServerHttpError)) return true;
   return (
     error.status >= 500 || error.status === 429 || error.responseText.includes("shard_not_owned")
@@ -43,8 +46,9 @@ function transient(error: unknown): boolean {
 /** Open the swarm on the hub and return the client the society's members go through. Fails at once if it cannot. */
 export async function connectSwarmHub(
   target: SwarmPlannerTarget,
-  { fetchImpl = fetch, retryMs = 1_000 }: { fetchImpl?: typeof fetch; retryMs?: number } = {},
+  { fetchImpl, retryMs = 1_000 }: { fetchImpl?: typeof fetch; retryMs?: number } = {},
 ): Promise<SwarmDispatchHubClient> {
+  const send = localOnlyFetch(fetchImpl ?? fetch, "A remote Omega server");
   const swarms = "/swarm/v1/swarms";
   const swarm = `${swarms}/${pathSegment(target.swarmId)}`;
   const lanes: Promise<unknown>[] = Array.from({ length: CALLS_AT_ONCE }, () => Promise.resolve());
@@ -54,7 +58,7 @@ export async function connectSwarmHub(
   const call = (pathname: string, token: string, body?: JsonObject): Promise<string> => {
     const lane = calls++ % CALLS_AT_ONCE;
     const answer = lanes[lane]!.then(async () => {
-      const response = await fetchImpl(`${target.serverUrl}${pathname}`, {
+      const response = await send(`${target.serverUrl}${pathname}`, {
         method: body === undefined ? "GET" : "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -89,6 +93,7 @@ export async function connectSwarmHub(
   try {
     await call(swarms, target.operatorToken, { swarmId: target.swarmId, token: target.swarmToken });
   } catch (error) {
+    if (error instanceof LocalOnlyError) throw error;
     if (error instanceof OmegaServerHttpError)
       throw new Error(
         error.status === 401

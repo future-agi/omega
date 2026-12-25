@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -152,6 +152,20 @@ describe("which shell sh is", () => {
     const searched = ["/opt", "/usr/bin", "/bin"].join(path.delimiter);
     expect(await shIsBash("sh", searched, platform, links(files))).toBe(expected);
   });
+  it.skipIf(process.platform === "win32")(
+    "passes over a folder and a file that cannot be executed, as the shell does",
+    async () => {
+      const here = await shIsBash("sh", "/usr/bin:/bin");
+      await writeFile(path.join(root, "bash"), "", { mode: 0o644 });
+      await mkdir(path.join(root, "sub", "bash"));
+      for (const target of [path.join(root, "bash"), path.join(root, "sub", "bash")]) {
+        const folder = await mkdtemp(path.join(root, "bin-"));
+        await symlink(target, path.join(folder, "sh"));
+        expect(await shIsBash("sh", `${folder}:/usr/bin:/bin`)).toBe(here);
+        expect(await shIsBash(path.join(folder, "sh"), "/usr/bin:/bin")).toBe(false);
+      }
+    },
+  );
   it("trusts no folder of the PATH that depends on where the command stands", async () => {
     const real = links({ "/bin/sh": "/bin/bash" });
     expect(await shIsBash("sh", ["bin", "/bin"].join(path.delimiter), "linux", real)).toBe(false);

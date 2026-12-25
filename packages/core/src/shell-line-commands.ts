@@ -13,7 +13,7 @@
  * lists, a `case` subject, `[[ … ]]` operands — are reported as `data` (still expanded and
  * path-checked); `case` patterns are reported as `pattern` (expanded for substitutions only).
  */
-import { lexShellLine, plainText, type ShellRedirect, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { lexShellLine, plainText, type ShellRedirect, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 
 export type ShellEvent =
   | {
@@ -86,9 +86,9 @@ const LIST_CONTINUES = new Set(["&&", "||", "|", "|&"]);
 type CommandEvent = { -readonly [K in keyof Extract<ShellEvent, { kind: "command" }>]: Extract<ShellEvent, { kind: "command" }>[K] };
 type Mode = "command" | "for-name" | "for-in" | "for-list" | "case-subject" | "case-in" | "case-pattern" | "cond" | "function-name";
 
-/** Parse lexed tokens into ordered command / data / pattern / arithmetic events. Pure; never throws. `open` is called when the words of a `[[`, `case` or `for` have no end. */
-export function parseShellEvents(tokens: readonly ShellToken[], open?: () => void): ShellEvent[] {
-  return parse(tokens, false, false, open) as ShellEvent[];
+/** Parse lexed tokens into ordered command / data / pattern / arithmetic events. Pure; never throws. `open` is called when the words of a `[[`, `case` or `for` have no end, or a `[[ … ]]` is no test, and with the words `behind` each operator of one that is. */
+export function parseShellEvents(tokens: readonly ShellToken[], plainSh = false, open?: (behind?: readonly (readonly ShellWord[])[]) => void): ShellEvent[] {
+  return parse(tokens, false, plainSh, open) as ShellEvent[];
 }
 
 /** The same events with the {@link ShellStep}s between them. `plainSh`: as an `sh` that is not Bash runs `tokens`, split for it. */
@@ -109,11 +109,11 @@ function isNoProgram(words: readonly ShellWord[]): boolean {
 }
 
 /** Whether a plain `sh` runs, or writes to, something that Bash does not find in the same text, or more often. */
-export function onlyInPlainSh(text: string): boolean {
+export function onlyInPlainSh(text: string, search?: ShellSearch): boolean {
   const exact = !/\$['"[]/.test(text); // such a word has another text in each, which the walk looks at
   const inBash = new Map<string, number>();
-  for (const started of startedIn(lexShellLine(text).tokens, false, exact)) inBash.set(started, (inBash.get(started) ?? 0) + 1);
-  return startedIn(lexShellLine(text, true).tokens, true, exact).some((started) => {
+  for (const started of startedIn(lexShellLine(text, false, false, undefined, search).tokens, false, exact)) inBash.set(started, (inBash.get(started) ?? 0) + 1);
+  return startedIn(lexShellLine(text, true, false, undefined, search).tokens, true, exact).some((started) => {
     const left = inBash.get(started) ?? 0;
     inBash.set(started, left - 1);
     return left <= 0;
@@ -137,7 +137,58 @@ function startedIn(tokens: readonly ShellToken[], plainSh: boolean, exact: boole
   });
 }
 
-function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false, open?: () => void): ShellStep[] {
+/** What Bash takes for a test between two words. A `<` and a `>` are redirects to the lexer. */
+const TESTS_TWO = /^(?:==?|!=|=~|-(?:eq|ne|lt|le|gt|ge|nt|ot|ef|pcre-match|regex-match))$/;
+
+/**
+ * What stands in the `[[ … ]]` between `from` and `to`. `isTest`: Bash takes it for a test: a word, `-f word` or `word == word`
+ * between each two `&&` and `||`, some of them in brackets, with a line end only beside one of these. `behind`: the words of all
+ * but the first, which a plain `sh` may run.
+ */
+function readTest(tokens: readonly ShellToken[], from: number, to: number): { readonly isTest: boolean; readonly behind: readonly (readonly ShellWord[])[] } {
+  const operator = (token: ShellToken | undefined): string => (token?.kind === "op" ? token.op : "");
+  // `plain`: it holds words only. `closed`: it stands behind a `)`, where no word can follow.
+  const terms: { readonly words: ShellWord[]; plain: boolean; readonly closed: boolean }[] = [];
+  const start = (closed = false): void => { terms.push({ words: [], plain: true, closed }); };
+  start();
+  let brackets = 0;
+  let pattern = 0; // how many brackets are open in a pattern, such as `@(a|b)` or what follows `=~`
+  let isTest = true;
+  for (let at = from; at < to; at += 1) {
+    const token = tokens[at]!;
+    const term = terms.at(-1)!;
+    const op = operator(token);
+    if (pattern > 0) { pattern += op === "(" ? 1 : op === ")" ? -1 : 0; continue; }
+    if (token.kind === "word") { term.words.push(token); isTest &&= !term.closed; continue; }
+    const negated = term.words.every((word) => plainText(word) === "!");
+    if (op === "(" && negated && !term.closed) { brackets += 1; start(); continue; }
+    if (op === ")") { brackets -= 1; isTest &&= brackets >= 0; start(true); continue; }
+    if (op === "(" || op === "" || (op === "|" && term.words.some((word) => plainText(word) === "=~"))) {
+      term.plain = false;
+      pattern = op === "(" ? 1 : 0;
+      continue;
+    }
+    if (op === "\n") {
+      const before = at === from ? "&&" : operator(tokens[at - 1]);
+      if (before === "\n") continue; // several line ends count as one
+      let next = at + 1;
+      while (next < to && operator(tokens[next]) === "\n") next += 1;
+      const goesOn = before === "&&" || before === "||" || before === "(" || (term.words.length > 0 && negated);
+      if (goesOn || next === to || ["&&", "||", ")"].includes(operator(tokens[next]))) continue;
+      isTest = false;
+    } else if (op !== "&&" && op !== "||") isTest = false;
+    start();
+  }
+  const isTerm = (words: readonly ShellWord[]): boolean => {
+    const first = words.findIndex((word) => plainText(word) !== "!");
+    const [one, two, three, ...more] = first < 0 ? [] : words.slice(first).map((word) => plainText(word) ?? "");
+    if (two === undefined) return true;
+    return three === undefined ? /^-[A-Za-z]$/.test(one!) : more.length === 0 && TESTS_TWO.test(two);
+  };
+  const behind = terms.map(({ words }) => words).filter((words) => words.length > 0);
+  return { isTest: isTest && brackets === 0 && terms.every(({ words, plain }) => !plain || isTerm(words)), behind: terms[0]!.words.length > 0 ? behind.slice(1) : behind };
+}
+function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false, open?: (behind?: readonly (readonly ShellWord[])[]) => void): ShellStep[] {
   const events: ShellStep[] = [];
   let assignments: ShellWord[] = [];
   let words: ShellWord[] = [];
@@ -235,13 +286,24 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false, o
   };
 
   let previous: ShellToken | undefined;
+  let test = 0; // where the words of a `[[ … ]]` start
+  let noTest = false; // a `[[ … ]]` of the line is none to Bash, though a plain `sh` may run what it holds
   for (const [i, token] of tokens.entries()) {
     const before = previous;
     previous = token;
     if (steps && failing === undefined && mayEndTheLine(token)) failing = events.length;
     if (mode === "cond") {
       // Inside `[[ … ]]` operators and `<`/`>` are comparisons, not control flow or redirects.
-      if (token.kind === "word" && plainText(token) === "]]") { flushData("data", true); mode = "command"; continue; }
+      if (token.kind === "word" && plainText(token) === "]]") {
+        if (open !== undefined) {
+          const { isTest, behind } = readTest(tokens, test, i);
+          noTest ||= !isTest;
+          if (isTest && behind.length > 0) open(behind);
+        }
+        flushData("data", true);
+        mode = "command";
+        continue;
+      }
       if (token.kind === "word") data.push(token);
       else if (token.kind === "redirect" && token.target !== undefined) data.push(token.target);
       else if (token.kind === "arith-command") events.push({ kind: "arith", body: token.body, nested: token.nested });
@@ -361,12 +423,12 @@ function parse(tokens: readonly ShellToken[], steps: boolean, plainSh = false, o
       if (text === "for" || text === "select") { openLoop(); loopSelects = text === "select"; mode = "for-name"; continue; }
       if (text === "case") { openBlock("other"); mode = "case-subject"; continue; }
       if (text === "function" && !plainSh) { mode = "function-name"; continue; }
-      if (text === "[[" && !plainSh) { mode = "cond"; continue; }
+      if (text === "[[" && !plainSh) { mode = "cond"; test = i + 1; continue; }
       if (text === "esac" && caseDepth > 0) { caseDepth -= 1; closeBlock(); continue; }
     }
     words.push(token);
   }
-  if (data.length > 0) open?.();
+  if (data.length > 0 || noTest) open?.();
   if (mode === "for-list") flushLoop();
   if (mode === "case-subject" || mode === "case-in" || mode === "cond") flushData("data", mode === "cond");
   if (mode === "case-pattern") flushData("pattern");

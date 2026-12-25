@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "../memory-deletion.js";
+import { withoutGeneratedTokens } from "../testing/strip-generated-tokens.js";
 import type { MemoryRecord } from "../types.js";
 import { MemoryFileCipher } from "./memory-file-encryption.js";
 import { FileMemoryStore } from "./memory.js";
@@ -216,7 +217,7 @@ describe("automaticRecordLimit", { timeout: 60_000 }, () => {
       "answer 0005",
     ]);
     const { text, document } = await onDisk(file);
-    expect(text).not.toMatch(/000[123]/);
+    expect(withoutGeneratedTokens(text)).not.toMatch(/000[123]/);
     expect(document.operations.map((entry) => entry.memoryId).sort()).toEqual(
       document.records.map((record) => record.id).sort(),
     );

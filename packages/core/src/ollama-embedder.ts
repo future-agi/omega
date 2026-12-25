@@ -203,7 +203,7 @@ export function createOllamaEmbedder(options: OllamaEmbedderOptions = {}): Batch
       response = await sendEmbeddingRequest(fetchImpl, call, url, {
         method: "POST",
         headers: { "content-type": "application/json", ...(apiKey !== undefined && apiKey.length > 0 ? { authorization: `Bearer ${apiKey}` } : {}) },
-        body: JSON.stringify({
+        body: wellFormedJson({
           model,
           input: texts.map((text) => `${prefix}${text}`),
           ...(truncate === false ? { truncate: false } : {}),
@@ -255,3 +255,4 @@ export function createOllamaEmbedder(options: OllamaEmbedderOptions = {}): Batch
 
 // Imported last (imports are hoisted), as in nomic-embedder.ts.
 import { isEmbeddingSendRefusal, sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";

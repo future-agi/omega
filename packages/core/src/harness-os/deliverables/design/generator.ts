@@ -21,6 +21,7 @@ import {
 import type { DeliverableGenerator, GeminiPort, ImagePort } from "../types.js";
 import { DeliverableError } from "../errors.js";
 import { DESIGN_SPEC_VERSION, type DesignImage, type DesignSpec, type DesignSwatch } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** The bounded concept the model returns: enough to drive Imagen + a gallery, never unbounded. */
 interface DesignConcept {
@@ -99,10 +100,10 @@ export const designGenerator: DeliverableGenerator<DesignSpec> = {
         throw new DeliverableError("unsupported_format", "No image to export (this design has no rendered images).");
       }
       const base64 = primary.dataUri.slice(primary.dataUri.indexOf(",") + 1);
-      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: primary.mime, filename: `${slug(spec.title)}.png` };
+      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: primary.mime, filename: `${fileSlug(spec.title, "design")}.png` };
     }
     if (format === "html") {
-      return { bytes: new TextEncoder().encode(renderDesignHtml(spec)), mime: "text/html", filename: `${slug(spec.title)}.html` };
+      return { bytes: new TextEncoder().encode(renderDesignHtml(spec)), mime: "text/html", filename: `${fileSlug(spec.title, "design")}.html` };
     }
     throw new DeliverableError("unsupported_format", `Design export supports "png" and "html", not "${format}".`);
   }
@@ -224,12 +225,9 @@ function contentToText(content: string | ContentPart[]): string {
 
 function deriveTitle(brief: string): string {
   const trimmed = brief.trim().replace(/\s+/g, " ");
-  return trimmed.length > 60 ? `${trimmed.slice(0, 57)}…` : trimmed || "Design";
+  return trimmed.length > 60 ? `${textStart(trimmed, 57)}…` : trimmed || "Design";
 }
 
-function slug(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "design";
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -242,3 +240,4 @@ function escapeHtml(s: string): string {
 function escapeAttr(s: string): string {
   return escapeHtml(s).replace(/"/g, "&quot;");
 }
+import { textStart } from "../../../society-text-cut.js";

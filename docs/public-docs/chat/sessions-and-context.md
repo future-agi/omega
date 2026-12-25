@@ -66,7 +66,7 @@ The dry-run compaction had nothing old enough to fold. The third process found t
 | `/resume <n\|id>`, `/sessions` | command | none | Switch to another saved session; list this project's sessions, newest first. In the full-screen interface `/sessions` and ⌃X open the resume picker, and `/resume <n>` picks its row `n` |
 | `/history [query]`, `/history --all <query>` | command | the last 12 messages | Show or search this transcript, or every saved session |
 | `/rewind [turns]` | command | 1 | Remove the last turns from the context and the saved transcript. Alias `/checkpoint` |
-| `/rewind [turns] --files`, `/rewind [turns] --both` | command | 1 | Restore the files the agent's tools named to how they were before those turns; `--both` also rewinds the conversation. It asks first, and `/redo` re-applies the change. After a shell or MCP call with unknown paths, other changed files are listed and left alone unless you add `--include-unscoped`, which also reverts your own edits since then |
+| `/rewind [turns] --files`, `/rewind [turns] --both` | command | 1 | Restore the files the agent's tools named to how they were before those turns; `--both` also rewinds the conversation. It asks first. `/redo` right after it, in the same chat, puts the files back as they were, but not the conversation. A file that the agent moved or copied to a new name, with `file_move` or a command such as `mv`, stays there and is listed: move it back, or delete the copy, yourself. Of these, only what a command moved or copied, and no file tool used since, goes back with `--include-unscoped`, and it stays even then if no other file would have its text. When a file was moved over one that `/rewind` changes back, and no other file would have its text, `/rewind` first copies it to `.omega/undo-copies` and names the copy. A file that `file_move` overwrote does not get its earlier text back. After a shell or MCP call with unknown paths, other changed files are listed and left alone unless you add `--include-unscoped`, which also reverts your own edits since then |
 | `/fork [id]`, `/export [file]`, `/title <title>` | command | none | Copy the session into a new one and switch to it; write the transcript as Markdown; name the session |
 | `/new`, `/clear [chat\|context\|screen]` | command | none | Start a fresh session (memory stays); clear the context or the screen |
 | `/compact [--dry-run] [--keep-recent <turns>] [instructions]` | command | keeps the 4 most recent messages; `--keep-recent <n>` keeps the last n turns | Fold older turns into a summary written by the model |
@@ -104,7 +104,7 @@ Ask the agent to forget something and it reads the closest memories, erases the 
 
 <details><summary>Source</summary>
 
-The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:676-702`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
+The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:679-705`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
 
 </details>
 
@@ -141,8 +141,9 @@ Saved sessions stay until you remove them: by default, a launch removes none. Th
 | Case | What happens |
 | --- | --- |
 | Something is still on disk, such as saved plans, uploaded files, recorded runs, or turn records that can be another session's | The receipt names it. `/delete --all confirm --json` then answers `ok: false`, and so does `/delete confirm --json` when turn records are left |
-| Turn records of a session are left | The session is noted in `.omega/deleted-turn-records.json`, and a later `/delete --all confirm` looks for them again |
+| Turn records of a session are left | The session is noted in `.omega/deleted-turn-records.json`, and a later `/delete --all confirm`, or an `omega memory erase --transcripts` that would take the session, looks for them again |
 | `/delete --all confirm` stops in between | It erases the memories first: run it again |
+| A background task still runs during `/delete --all confirm` | What it finds is not saved in memory, and the chat says so. The chat itself still shows its result |
 | `/delete --all confirm` cannot read the sessions or the memory | It deletes nothing |
 | Entries that an earlier Omega saved in the input history, which name no session | The receipt counts those that may be from what was deleted, and lines with the same words that another session typed |
 | The input history cannot be changed | The receipt says so, and `omega sessions rm` exits 1 |
@@ -158,7 +159,7 @@ With `--session-store <path>`, the records are beside that file, with `.v2/recor
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:857-858`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:41-73`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
+The store layout, atomic 0600 writes, quarantine, lock, deletion and retention deletion: `packages/cli/src/chat/session-store-v2.ts`. The policy and protected-record rules are in `packages/cli/src/chat/session-retention.ts`; `/sessions prune` is in `packages/cli/src/chat/sessions-surface.ts`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:877-878`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and from every key saved on this machine (the connect store, saved providers, the sign-in file and key files), at `packages/cli/src/chat/session-store-v2.ts` and `packages/cli/src/connect/known-secret-values.ts:41-73`. `/delete` wires session deletion at `packages/cli/src/chat/slash-command-composition.ts`.
 
 </details>
 
@@ -183,7 +184,7 @@ An entry over 64 KiB is not stored, nor is an immediate repeat of a line. Only y
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:12-31`, `packages/cli/src/chat/tui/input-history-store.ts:70-73` and `packages/cli/src/chat/tui/input-history-store.ts:333-370`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:986-1002`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1003-1008` (called at `packages/cli/src/chat/tui/App.tsx:3401-3409`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2719-2730`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:12-31`, `packages/cli/src/chat/tui/input-history-store.ts:70-73` and `packages/cli/src/chat/tui/input-history-store.ts:333-370`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:197-202` and `packages/cli/src/connect/store.ts:223-227`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:991-1007`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1008-1013` (called at `packages/cli/src/chat/tui/App.tsx:3413-3421`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2731-2742`.
 
 </details>
 
@@ -207,13 +208,13 @@ For project instructions, adding files to context, several chats in one project 
 - **A folder Omega cannot write to**: the chat still runs, but nothing is saved. It says so before the first turn, with the path and the system error, and again at exit. Restart with `--session-store <file>` in a folder you can write to. With `--json --events` the same text is a `run.warning` record (`code` `session_not_saved`). When the saved sessions cannot be opened, `--continue` says that instead of reporting that there are none, and `--continue=<title>` exits with code 1.
 - **A corrupt session file** is moved aside to `*.corrupt-<time>` and kept, and a corrupt index is rebuilt from the record files.
 - **Another provider or model**: a reopened session runs on this launch's provider and model, not on the ones it last used. When they differ, the chat says so, and how to go back, before your first message sends the history there. In the full-screen chat that is `/model <provider>/<model>`. In line mode `/model` does not change the provider, so leave and run the command it prints: `omega chat --session <id> --backend <provider> --model <model>`.
-- **A killed process**: your message is saved when you send it, and the answer at the end of its turn. The full-screen chat also saves the reply so far when its terminal is closed or it gets SIGTERM or SIGHUP. If the process is killed mid-turn, the resumed chat shows your message and says it has no saved answer; send it again to get one. A message sent right after an answer Omega verified against a fixed answer format is saved at the end of its own turn. A stopped or failed turn also keeps its [finished steps](../components/context-engineering.md#finished-steps) for the model.
+- **A killed process**: your message is saved when you send it, and the answer at the end of its turn. The full-screen chat also saves the reply so far when its terminal is closed or it gets SIGTERM or SIGHUP. If the process is killed mid-turn, the resumed chat shows your message and says it has no saved answer; send it again to get one. A turn held by `/pause` keeps no more either; files its tools changed stay changed. A message sent right after an answer Omega verified against a fixed answer format is saved at the end of its own turn. A stopped or failed turn also keeps its [finished steps](../components/context-engineering.md#finished-steps) for the model.
 - **`/compact` without `--dry-run`** makes one model call if selected turns can usefully be folded. A refusal or a failed summary call preserves the transcript.
 - **`/rewind` more turns than exist** removes what there is and says how many messages remain.
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:676-702`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1995-2266`.
+Title matching: `packages/cli/src/chat-command.ts:679-705`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:2040-2311`.
 
 </details>
 
@@ -221,13 +222,21 @@ Title matching: `packages/cli/src/chat-command.ts:676-702`. Quarantine and index
 
 > [!WARNING]
 > **Limits.**
-> - Plain `/rewind` removes turns from the conversation, not their effects: add `--files` or `--both` to restore files, or use `/undo` to revert the agent's last file edit.
-> - `/undo` and `/redo` change nothing when the file is not as Omega left it, for example after your own edit. `/undo --force` and `/redo --force` try it anyway, and first keep a copy of the current file in `.omega/undo-copies`.
+> - Plain `/rewind` removes turns from the conversation, not their effects: add `--files` or `--both` to restore files, or use `/undo` to take back the last file changes.
 > - A file restore puts back the whole file. When that also removes a change this chat did not make, such as your own edit or another chat's, the preview, the approval card and the receipt name the file, unless a shell command in that turn may have made the change; `/redo` brings it back. The confirmation shows the diff first.
 > - Turn numbers restart at 1 in a resumed process; the session id and the restored turn count identify the session.
 > - With `--no-auto-compact` or a saved `/compact --auto off`, line mode prints no forecast, no 90% prompt and no `autoCompaction` JSON line; run `/compact` yourself.
 > - Project instruction files over the caps (8,000 characters each, or 24,000 together, by default) are cut.
 > - `omega chat --help` gives the session store's base name, `.omega/chat-sessions.json`; the records are in `.omega/chat-sessions.v2/` beside it.
+
+What each command puts back:
+
+| Command | What it does | What it leaves |
+| --- | --- | --- |
+| `/undo` | Takes back what Omega's file tools wrote, edited, deleted or moved, byte for byte and in every permission mode: all changes of the last reply in the full-screen chat, one change at a time in line mode | What a shell command or a background lane changed, a folder, a link, a file outside the workspace or in `.git`, or a file larger than 64 MB. It keeps up to 64 MB of old content while the chat is open |
+| `/redo` | Brings back what `/undo` took | The same |
+| `/undo` and `/redo` on a file that is not as Omega left it, for example after your own edit | Nothing. With `--force` they try it anyway, and first keep a copy of the current file in `.omega/undo-copies` | A change that something else makes while a hook on Omega's edit runs counts as Omega's |
+| `/rewind` outside git | Restores up to 5,000 files, of 8 MB each and 64 MB together | Every other file stays as it is, and is named |
 
 ## Project memory blocks
 

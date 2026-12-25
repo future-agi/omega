@@ -55,7 +55,7 @@ function extractMatchingClauses(
     if (cat === undefined) continue;
     // Skip pure rhetorical questions from the user unless they carry a first-person assertion/constraint.
     if (part.endsWith("?") && !FIRST_PERSON_PREF_SIGNAL.test(part)) continue;
-    out.push({ category: cat, text: part.slice(0, maxClauseLen) });
+    out.push({ category: cat, text: textStart(part, maxClauseLen) });
     if (out.length >= maxClauses) break;
   }
   return out;
@@ -152,7 +152,7 @@ export function buildParticipantProfileSchema(
     const isDirective = tags.includes("standing-directive");
     const isPrefKind = rec.kind === "preference";
     if (!isDirective && !isPrefKind) continue;
-    const text = rec.content.replace(/\s+/gu, " ").trim().slice(0, 240);
+    const text = textStart(rec.content.replace(/\s+/gu, " ").trim(), 240);
     if (text.length === 0) continue;
     const category = isDirective ? "directive" : "preference";
     pushCandidate(
@@ -191,7 +191,7 @@ export function buildParticipantProfileSchema(
     if (ASSISTANT_SPEAKER_LEAD.test(obs.text)) continue;
     const category = classifyProfileCategory(obs.text, false);
     if (category === undefined) continue;
-    const text = obs.text.replace(/\s+/gu, " ").trim().slice(0, 240);
+    const text = textStart(obs.text.replace(/\s+/gu, " ").trim(), 240);
     const catPriority = category === "directive" ? 5
       : category === "constraint" ? 4
       : category === "preference" ? 3
@@ -246,3 +246,4 @@ export function buildParticipantProfileSchema(
     text: lines.join("\n")
   };
 }
+import { textStart } from "../internal/whole-text.js";

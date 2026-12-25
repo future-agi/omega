@@ -882,7 +882,7 @@ async function handleMemory(memory: MemoryStore, res: import("node:http").Server
         return {
           id: record.id,
           scope: record.scope,
-          content: record.content.length > 280 ? `${record.content.slice(0, 279)}…` : record.content,
+          content: record.content.length > 280 ? `${textStart(record.content, 279)}…` : record.content,
           tags: record.tags,
           createdAt: record.createdAt,
           // Where this memory came from — the "see what it knows AND who told it that" surface.
@@ -917,7 +917,7 @@ async function handleLearning(memory: MemoryStore, res: import("node:http").Serv
       .filter((record) => record.tags.includes("convention") || record.tags.includes("learned") || record.kind === "procedural")
       .map((record) => ({
         id: record.id,
-        content: record.content.length > 280 ? `${record.content.slice(0, 279)}…` : record.content,
+        content: record.content.length > 280 ? `${textStart(record.content, 279)}…` : record.content,
         tags: record.tags,
         createdAt: record.createdAt
       }))
@@ -943,7 +943,7 @@ function handleTools(tools: readonly ToolDefinition[], res: import("node:http").
       risk: annotations?.risk ?? "unspecified",
       readOnly: annotations?.readOnly === true,
       destructive: annotations?.destructive === true,
-      description: tool.description.length > 160 ? `${tool.description.slice(0, 159)}…` : tool.description
+      description: tool.description.length > 160 ? `${textStart(tool.description, 159)}…` : tool.description
     };
   });
   res.writeHead(200, { "content-type": "application/json" });
@@ -1783,7 +1783,7 @@ function webArgumentProblem(args: readonly string[]): string | undefined { const
  * CLI entry: `omega web [--backend echo|gateway|vertex|<vendor>] [--spec FILE] [--tools SET] [--port N] [--host H] [--workspace DIR] [--confine-shell MODE] [--mind-dir DIR] [--max-output-tokens N] [--token-file FILE]`.
  * Starts the server and keeps it alive until SIGINT or SIGTERM, then closes it and returns 0.
  */
-export async function webCommand(args: readonly string[]): Promise<number> {
+export async function webCommand(given: readonly string[]): Promise<number> { const args = addedProviderModelArgs(given, process.env); // `--model my-proxy/m` alone names its backend
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(
       [
@@ -2195,13 +2195,15 @@ function webEchoBannerHtml(): string {
 }
 /** The resolved model, once the managed policy permits what it sends (its `model` here can be a display name). */
 function permittedWebModel(env: NodeJS.ProcessEnv, resolved: { provider: ModelProvider; model: string }, backend: string): { provider: ModelProvider; model: string } {
-  requirePermittedModel(env, resolved.provider.requestModel ?? resolved.model, backend);
+  requirePermittedModel(env, resolved.provider.requestModel ?? resolved.model, backend, { address: backend === "gateway" ? env.OMEGA_MODEL_BASE_URL : undefined });
   return resolved;
 }
 import { requirePermittedModel } from "./model-policy.js";
+import { addedProviderModelArgs } from "./chat/added-provider-model.js";
 
 /**
  * How many characters the JSON body of a request may have; the server drops the connection of a longer one. The page
  * checks the length first, because a browser reports a dropped connection as it reports a server that does not run.
  */
 export const WEB_BODY_LIMITS = Object.freeze({ chat: 200_000, speech: 12_000_000 });
+import { textStart } from "./society/text-start.js";

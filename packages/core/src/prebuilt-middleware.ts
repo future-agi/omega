@@ -178,7 +178,7 @@ function cappedTranscriptText(messages: readonly Message[]): string {
   const text = transcriptText(messages);
   if (text.length <= SUMMARIZE_HISTORY_INPUT_CHARS) return text;
   const first = messages.find((message) => message.role === "user");
-  const head = first === undefined ? "" : `user: ${escapeRoleLabels(contentText(first.content))}`.slice(0, FIRST_USER_MESSAGE_CHARS);
+  const head = first === undefined ? "" : textStart(`user: ${escapeRoleLabels(contentText(first.content))}`, FIRST_USER_MESSAGE_CHARS);
   const tail = text.slice(text.length - (SUMMARIZE_HISTORY_INPUT_CHARS - head.length));
   return `${head === "" ? "" : `${head}\n\n`}[earlier text omitted]\n${tail}`;
 }
@@ -796,3 +796,4 @@ function piiTracedArguments(
     throw error;
   }
 }
+import { textStart } from "./society-text-cut.js";

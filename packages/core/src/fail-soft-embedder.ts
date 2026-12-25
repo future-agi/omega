@@ -57,7 +57,7 @@ export function embeddingTimeout(timeoutMs: number): { signal?: AbortSignal } {
 
 /** Reads an error answer into `<label> failed: <status> <first 200 characters>`. */
 export async function embeddingHttpError(label: string, response: Response): Promise<Error> {
-  const body = await response.text().catch(() => "");
+  const body = sentHeadersMasked(response, await response.text().catch(() => ""));
   return new Error(`${label} failed: ${response.status} ${body.slice(0, 200)}`);
 }
 
@@ -164,3 +164,4 @@ export function createFailSoftEmbedder(spec: FailSoftEmbedderSpec): BatchMemoryE
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isEmbeddingSendRefusal, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { sentHeadersMasked } from "./sent-key-mask.js";

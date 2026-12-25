@@ -5,7 +5,7 @@ import type { ModelRequest } from "@omega/core";
 import { markTestFetch } from "@omega/core/testing";
 import { vertexCredentialPresent } from "./vertex-backend.js";
 import { resolveBackendProvider } from "../backend-provider.js";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as modelsDev from "../connect/models-dev.js";
 import {
   KEYLESS_FALLBACK_NOTICE,
@@ -50,6 +50,37 @@ async function reply(args: readonly string[]): Promise<{ content: string; keyles
   const content = typeof response.content === "string" ? response.content : "";
   return { content, keylessFallback: resolved.keylessFallback === true };
 }
+
+describe("--model auto in local-only mode", () => {
+  const started = async (env: NodeJS.ProcessEnv, signedIn = false): Promise<string | undefined> => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-local-"));
+    try {
+      if (signedIn) {
+        await new OmegaConnectStore({ dir: home, env: { OMEGA_HOME: home } }).setCredential({
+          vendor: "anthropic",
+          authMode: "apiKey",
+          secret: new RedactedSecret("fake", "anthropic-apiKey"),
+        });
+      }
+      const found = await resolveChatBackend({ env: { OMEGA_HOME: home, ...env } }, ["--model", "auto"]);
+      return found.ok ? found.resolvedCredentialVendor : undefined;
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+  const keys = { ANTHROPIC_API_KEY: "fake", OPENAI_API_KEY: "fake", OPENAI_BASE_URL: "http://127.0.0.1:9/v1" };
+
+  it("starts on the provider whose address is on this machine", async () => {
+    expect(await started(keys)).toBe("anthropic");
+    expect(await started({ ...keys, OMEGA_LOCAL_ONLY: "1" })).toBe("openai");
+    expect(await started({ ...keys, ANTHROPIC_API_KEY: undefined, OMEGA_LOCAL_ONLY: "1" }, true)).toBe("openai");
+  });
+
+  it("keeps the usual choice when none is, so that its refusal names the setting", async () => {
+    const elsewhere = { ANTHROPIC_API_KEY: "fake", OPENAI_API_KEY: "fake", OMEGA_LOCAL_ONLY: "1" };
+    expect(await started(elsewhere)).toBe("anthropic");
+  });
+});
 
 describe("resolveChatBackend echo contract (implicit fallback vs explicit echo)", () => {
   it("IMPLICIT keyless fallback: the reply identifies the offline echo and the login path", async () => {
@@ -406,6 +437,81 @@ describe("--model validation against the provider catalog", () => {
       "--backend", "groq", "--model", "anything-goes-xyz"
     ]);
     expect(resolved.ok).toBe(true);
+  });
+});
+
+describe("a server with model names of its own and a cached list of the vendor's models", () => {
+  const OWN = "http://127.0.0.1:9/v1";
+  const KEYS = { OPENAI_API_KEY: "sk-test-not-real", ANTHROPIC_API_KEY: "sk-ant-test-not-real" };
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-own-server-home-"));
+    const listed = (id: string, model: string) => ({ id, models: { [model]: { id: model } } });
+    writeFileSync(
+      path.join(home, "models-dev.json"),
+      JSON.stringify({
+        fetchedAt: Date.now(),
+        api: {
+          openai: listed("openai", "gpt-4o"),
+          anthropic: listed("anthropic", "claude-sonnet-5"),
+          lmstudio: listed("lmstudio", "openai/gpt-oss-20b"),
+        },
+      }),
+    );
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+  /** No request may leave: the resolution reads the cached list and nothing else. */
+  const start = (args: string[], env: Record<string, string>) =>
+    resolveChatBackend(
+      {
+        env: { OMEGA_HOME: home, ...KEYS, ...env } as NodeJS.ProcessEnv,
+        fetch: markTestFetch(async () => {
+          throw new Error("no request was expected");
+        }),
+      },
+      args,
+    );
+
+  it.each([
+    ["openai", { OPENAI_BASE_URL: OWN }],
+    ["anthropic", { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" }],
+    ["lmstudio", {}],
+    ["openai", { OPENAI_BASE_URL: "https://gateway.futureagi.com/v1" }],
+  ])("%s takes a model name that the list does not have", async (backend, env) => {
+    const resolved = await start(["--backend", backend, "--model", "my-own-model"], env);
+    expect(resolved).toMatchObject({ ok: true, model: "my-own-model" });
+  });
+  it.each([
+    ["no address is set", {}],
+    ["the address is empty", { OPENAI_BASE_URL: "  " }],
+    ["the address is the vendor's own", { OPENAI_BASE_URL: "https://api.openai.com/v1" }],
+    ["the address is the vendor's own in a region", { OPENAI_BASE_URL: "https://eu.api.openai.com/v1" }],
+    ["only another vendor has one", { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" }],
+  ])("a wrong name is still refused when %s", async (_when, env) => {
+    const resolved = await start(["--backend", "openai", "--model", "gpt-4o-typo"], env);
+    expect(resolved).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('Unknown model "gpt-4o-typo" for provider "openai"'),
+    });
+  });
+  it("a name that only starts like the vendor's host is an address of one's own", async () => {
+    const env = { OPENAI_BASE_URL: "http://api.openai.com.example.invalid/v1" };
+    expect(await start(["--backend", "openai", "--model", "my-own-model"], env)).toMatchObject({
+      ok: true,
+    });
+  });
+  it("a ChatGPT sign-in does not go to that address, so its list still decides", async () => {
+    await new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv }).setCredential({
+      vendor: "openai",
+      authMode: "oauth",
+      secret: new RedactedSecret("made-up-token", "openai-oauth"),
+      source: "login",
+    });
+    const env = { OPENAI_BASE_URL: OWN, OPENAI_API_KEY: "", CODEX_HOME: home };
+    const resolved = await start(["--backend", "openai", "--model", "my-own-model"], env);
+    expect(resolved).toMatchObject({ ok: false });
   });
 });
 

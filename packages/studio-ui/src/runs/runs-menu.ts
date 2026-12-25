@@ -6,9 +6,9 @@ import type { DrawerRegistration, MenuItemRegistration } from "../app/registry.j
 import { importChunk, lazyChunk } from "../app/lazy-chunk.js";
 import { RunsShell } from "./runs-frame.js";
 
-/** The Runs sheet (RunsSheet.tsx), loaded after the page's initial load. */
+/** The Runs sheet (RunsSheet.tsx), loaded when it is first opened. */
 export const RunsSheet = lazyChunk<Parameters<typeof import("./RunsSheet.js").RunsSheet>[0]>(
-  (retry) => importChunk(retry, "runssheet", () => import("./RunsSheet.js")).then((module) => module.RunsSheet), { label: "Runs", Shell: RunsShell });
+  (retry) => importChunk(retry, "runssheet", () => import("./RunsSheet.js")).then((module) => module.RunsSheet), { label: "Runs", whenShown: true, Shell: RunsShell });
 
 export const runsDrawer: DrawerRegistration = { id: "runs", label: "Runs", Drawer: RunsSheet };
 export const runsMenuItem: MenuItemRegistration = { id: "runs", label: "Runs…", viewOnly: true, available: () => true, select: (context) => context.openDrawer("runs") };

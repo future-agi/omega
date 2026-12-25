@@ -6,6 +6,7 @@ import type { ConnectVendor } from "../connect/store.js";
 import { VERTEX_CREDENTIALS_ENV, VERTEX_DEFAULT_MODEL, VERTEX_MODEL_ENV } from "./vertex-backend.js";
 export {
   CHAT_PROVIDER_CATALOG,
+  chatProviderAliasOf,
   chatProviderBackendChoices,
   chatProviderBackendId,
   chatProviderCatalog,

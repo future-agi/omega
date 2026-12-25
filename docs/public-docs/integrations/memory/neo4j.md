@@ -164,7 +164,7 @@ Filters such as `tags` and `kinds` run in your process, as on every store ([How 
 
 <details><summary>Source</summary>
 
-`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-neo4j.ts:326-344`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:916-920`.
+`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-neo4j.ts:326-344`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:1098-1101`.
 
 </details>
 
@@ -216,7 +216,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1057-1060` and `packages/memory/src/types.ts:1098-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:330-339`).
 
 </details>
 

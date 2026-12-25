@@ -28,7 +28,6 @@ import {
   type OmegaPluginDependencyDigest,
   type OmegaPluginFileDigest,
   type OmegaPluginIntegrity,
-  type OmegaPluginIntegrityCheck,
   type OmegaPluginManifest,
   type OmegaPluginManifestParse,
   type OmegaPluginRegistry,
@@ -37,6 +36,7 @@ import {
 
 import { connectHomeDir } from "./connect/store.js";
 import { adaptExternalPlugin, readExternalPluginSource } from "./plugin-import.js";
+import { isAccessRefused, refusalWords, sortedUnread, unreadEntry, unreadServerPrograms, whatWasUnread, type PluginIntegrityCheck, type PluginUnread, type PluginUnreadEntry } from "./plugin-unread.js";
 
 /**
  * Directories the file walk never enters. `dist/` and `build/` ARE walked: a server built there is the
@@ -85,8 +85,8 @@ export class OmegaPluginDependencyLimitError extends Error {
 }
 
 export type PluginLoadResult =
-  | { readonly ok: true; readonly manifest: OmegaPluginManifest; readonly integrity: OmegaPluginIntegrity }
-  | { readonly ok: false; readonly errors: readonly string[]; readonly error?: OmegaPluginDependencyLimitError };
+  | { readonly ok: true; readonly manifest: OmegaPluginManifest; readonly integrity: OmegaPluginIntegrity } & /** Not in the fingerprint. */ Required<PluginUnread>
+  | { readonly ok: false; readonly errors: readonly string[]; readonly error?: OmegaPluginDependencyLimitError; /** A server's own program cannot be read. */ readonly unreadable?: true };
 
 /** Options for reading a plugin: the dependency walk's caps (defaults OMEGA_PLUGIN_DEPENDENCY_LIMITS). */
 export interface PluginLoadOptions {
@@ -115,8 +115,8 @@ export function omegaCliVersion(): string {
 function walkPluginFiles(
   root: string,
   skipped: ReadonlySet<string> = SKIPPED_DIRS
-): { readonly files: OmegaPluginFileDigest[]; readonly moduleDirs: string[]; readonly error?: string } {
-  const files: OmegaPluginFileDigest[] = [];
+): { readonly files: OmegaPluginFileDigest[]; readonly moduleDirs: string[]; readonly unread: PluginUnreadEntry[]; readonly error?: string } {
+  const files: OmegaPluginFileDigest[] = [], unread: PluginUnreadEntry[] = [];
   // Every `node_modules` the walk skips, at any depth (`dist/node_modules` too): the dependency walk takes them.
   const moduleDirs: string[] = [];
   let totalBytes = 0;
@@ -126,16 +126,16 @@ function walkPluginFiles(
     let entries: readonly string[];
     try {
       entries = readdirSync(dir);
-    } catch {
-      continue;
+    } catch (error) {
+      unread.push(unreadEntry(root, dir, error, "folder")); continue;
     }
     for (const entry of entries) {
       const abs = path.join(dir, entry);
       let info;
       try {
         info = statSync(abs);
-      } catch {
-        continue;
+      } catch (error) {
+        if (isAccessRefused(error)) unread.push(unreadEntry(root, abs, error)); continue; // a link to nothing is no file of the plugin
       }
       if (info.isDirectory()) {
         if (!skipped.has(entry)) stack.push(abs);
@@ -144,25 +144,25 @@ function walkPluginFiles(
       }
       if (!info.isFile()) continue;
       if (files.length >= OMEGA_PLUGIN_MAX_FILES) {
-        return { files, moduleDirs, error: `plugin contains more than ${OMEGA_PLUGIN_MAX_FILES} files; refusing to install` };
+        return { files, moduleDirs, unread, error: `plugin contains more than ${OMEGA_PLUGIN_MAX_FILES} files; refusing to install` };
       }
       totalBytes += info.size;
       if (totalBytes > OMEGA_PLUGIN_MAX_BYTES) {
-        return { files, moduleDirs, error: `plugin exceeds ${OMEGA_PLUGIN_MAX_BYTES} bytes; refusing to install` };
+        return { files, moduleDirs, unread, error: `plugin exceeds ${OMEGA_PLUGIN_MAX_BYTES} bytes; refusing to install` };
       }
-      const digest = digestFile(root, abs, info.size);
+      const digest = digestFile(root, abs, info.size, unread);
       if (digest !== undefined) files.push(digest);
     }
   }
-  return { files, moduleDirs };
+  return { files, moduleDirs, unread };
 }
 
-function digestFile(root: string, abs: string, size: number): OmegaPluginFileDigest | undefined {
+function digestFile(root: string, abs: string, size: number, unread: PluginUnreadEntry[]): OmegaPluginFileDigest | undefined {
   let bytes: Buffer;
   try {
     bytes = readFileSync(abs);
-  } catch {
-    return undefined;
+  } catch (error) {
+    unread.push(unreadEntry(root, abs, error)); return undefined;
   }
   return {
     path: path.relative(root, abs).split(path.sep).join("/"),
@@ -196,12 +196,12 @@ const DEPENDENCY_STATE_ENTRIES = new Set([
 export function walkPluginDependencies(
   root: string,
   limits: OmegaPluginDependencyLimits = OMEGA_PLUGIN_DEPENDENCY_LIMITS,
-  moduleDirs?: readonly string[]
+  moduleDirs?: readonly string[], unread: PluginUnreadEntry[] = []
 ): OmegaPluginDependencyDigest {
   const lines: string[] = [];
   const count = { packages: 0, files: 0, bytes: 0 };
   const rootAbs = path.resolve(root);
-  const rel = (abs: string) => path.relative(rootAbs, abs).split(path.sep).join("/");
+  const rel = (abs: string) => path.relative(rootAbs, abs).split(path.sep).join("/"), listed = (dir: string) => sortedEntries(dir, (error) => unread.push(unreadEntry(rootAbs, dir, error, "folder")));
   const entry = () => {
     count.files += 1;
     if (count.files > limits.files) throw new OmegaPluginDependencyLimitError("files", limits.files);
@@ -213,11 +213,11 @@ export function walkPluginDependencies(
   };
   const packageDirs = (modules: string): string[] => {
     const found: string[] = [];
-    for (const name of sortedEntries(modules)) {
+    for (const name of listed(modules)) {
       if (DEPENDENCY_STATE_ENTRIES.has(name)) continue;
       const abs = path.join(modules, name);
       if (name.startsWith("@") && isPlainDirectory(abs)) {
-        for (const scoped of sortedEntries(abs)) found.push(path.join(abs, scoped));
+        for (const scoped of listed(abs)) found.push(path.join(abs, scoped));
       } else found.push(abs);
     }
     return found;
@@ -232,7 +232,7 @@ export function walkPluginDependencies(
       count.packages += 1;
       if (count.packages > limits.packages) throw new OmegaPluginDependencyLimitError("packages", limits.packages);
       let dirInfo;
-      try { dirInfo = lstatSync(dir); } catch { continue; }
+      try { dirInfo = lstatSync(dir); } catch (error) { if (isAccessRefused(error)) unread.push(unreadEntry(rootAbs, dir, error)); continue; }
       if (dirInfo.isSymbolicLink()) { lines.push(linkLine(dir)); continue; }
       if (!dirInfo.isDirectory()) {
         entry();
@@ -244,10 +244,10 @@ export function walkPluginDependencies(
       const stack: string[] = [dir];
       while (stack.length > 0) {
         const current = stack.pop() as string;
-        for (const name of sortedEntries(current)) {
+        for (const name of listed(current)) {
           const abs = path.join(current, name);
           let entryInfo;
-          try { entryInfo = lstatSync(abs); } catch { continue; }
+          try { entryInfo = lstatSync(abs); } catch (error) { if (isAccessRefused(error)) unread.push(unreadEntry(rootAbs, abs, error)); continue; }
           entry();
           if (entryInfo.isSymbolicLink()) { files.push(linkLine(abs)); continue; }
           if (entryInfo.isDirectory()) {
@@ -269,7 +269,7 @@ export function walkPluginDependencies(
   // grows after it was listed is refused, not read whole).
   const hashFile = (abs: string, listed: number): string => {
     let fd: number;
-    try { fd = openSync(abs, "r"); } catch { return "unreadable"; }
+    try { fd = openSync(abs, "r"); } catch (error) { unread.push(unreadEntry(rootAbs, abs, error)); return "unreadable"; }
     try {
       const size = fstatSync(fd).size;
       count.bytes += Math.max(size, listed);
@@ -295,12 +295,12 @@ export function walkPluginDependencies(
   return { packages: count.packages, files: count.files, sha256: createHash("sha256").update(lines.join("\n")).digest("hex") };
 }
 
-/** A directory's entries in a stable order (code-unit order, as the lines are sorted); none when it cannot be read. */
-function sortedEntries(dir: string): string[] {
+/** A directory's entries in a stable order (code-unit order, as the lines are sorted); none, and a word to `onUnread`, when it cannot be read. */
+function sortedEntries(dir: string, onUnread: (error: unknown) => void): string[] {
   try {
     return readdirSync(dir).sort();
-  } catch {
-    return [];
+  } catch (error) {
+    onUnread(error); return [];
   }
 }
 
@@ -330,7 +330,7 @@ function packageIdentity(dir: string): { readonly name: string; readonly version
  * Files inside the plugin that a contributed server's `command` or `args` names, such as
  * `node_modules/acme-server/index.js`: digested even where the walk does not go.
  */
-function serverEntryFiles(root: string, manifest: OmegaPluginManifest, seen: ReadonlySet<string>): OmegaPluginFileDigest[] {
+function serverEntryFiles(root: string, manifest: OmegaPluginManifest, seen: ReadonlySet<string>, unread: PluginUnreadEntry[]): OmegaPluginFileDigest[] {
   const entries: OmegaPluginFileDigest[] = [];
   const rootAbs = path.resolve(root);
   for (const server of manifest.contributes.mcpServers) {
@@ -344,11 +344,11 @@ function serverEntryFiles(root: string, manifest: OmegaPluginManifest, seen: Rea
       let info;
       try {
         info = statSync(abs);
-      } catch {
-        continue;
+      } catch (error) {
+        if (isAccessRefused(error)) unread.push(unreadEntry(rootAbs, abs, error)); continue;
       }
       if (!info.isFile()) continue;
-      const digest = digestFile(rootAbs, abs, info.size);
+      const digest = digestFile(rootAbs, abs, info.size, unread);
       if (digest !== undefined) entries.push(digest);
     }
   }
@@ -360,7 +360,7 @@ function serverEntryFiles(root: string, manifest: OmegaPluginManifest, seen: Rea
  * exceeds the walk caps, yields errors and NOTHING is installed.
  */
 export function loadPluginFromDirectory(root: string, options: PluginLoadOptions = {}): PluginLoadResult {
-  return loadPlugin(root, false, false, true, options);
+  const loaded = loadPlugin(root, false, false, true, options); return loaded.ok && loaded.unreadServers.length > 0 ? { ok: false, errors: loaded.unreadServers.map(refusalWords), unreadable: true } : loaded;
 }
 
 /**
@@ -416,25 +416,25 @@ function loadPlugin(root: string, legacyWalk: boolean, legacyDigest = false, wit
       missing.push(command);
     }
   }
-  if (missing.length > 0) {
-    return { ok: false, errors: missing.map((c) => `contributes.mcpServers command "${c}" does not exist in the plugin`)};
-  }
+  if (missing.length > 0) return { ok: false, errors: missing.map((c) => `contributes.mcpServers command "${c}" does not exist in the plugin`) };
+  // Only an installation is refused for these (loadPluginFromDirectory): of an installed plugin the rest still starts.
+  const unreadServers = unreadServerPrograms(root, parsed.manifest), { unread } = walked;
 
-  if (legacyWalk) return { ok: true, manifest: parsed.manifest, integrity: omegaPluginIntegrity(parsed.manifest, walked.files, { legacyDigest }) };
-  const files = [...walked.files, ...serverEntryFiles(root, parsed.manifest, new Set(walked.files.map((f) => f.path)))];
+  if (legacyWalk) return { ok: true, manifest: parsed.manifest, integrity: omegaPluginIntegrity(parsed.manifest, walked.files, { legacyDigest }), unread: sortedUnread(unread), unreadServers };
+  const files = [...walked.files, ...serverEntryFiles(root, parsed.manifest, new Set(walked.files.map((f) => f.path)), unread)];
   if (!withDependencies) {
-    return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest }), walk: 2 } };
+    return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest }), walk: 2 }, unread: sortedUnread(unread), unreadServers };
   }
   const given = Object.hasOwn(options, "dependencyLimits") ? options.dependencyLimits ?? {} : {};
   const limits: OmegaPluginDependencyLimits = { ...OMEGA_PLUGIN_DEPENDENCY_LIMITS, ...given };
   let dependencies: OmegaPluginDependencyDigest;
   try {
-    dependencies = walkPluginDependencies(root, limits, walked.moduleDirs);
+    dependencies = walkPluginDependencies(root, limits, walked.moduleDirs, unread);
   } catch (error) {
     if (error instanceof OmegaPluginDependencyLimitError) return { ok: false, errors: [error.message], error };
     throw error;
   }
-  return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest, dependencies }), walk: 2 } };
+  return { ok: true, manifest: parsed.manifest, integrity: { ...omegaPluginIntegrity(parsed.manifest, files, { legacyDigest, dependencies }), walk: 2 }, unread: sortedUnread(unread), unreadServers };
 }
 
 /** A record made by the first walk, which left `dist/` and `build/` out of the fingerprint. */
@@ -459,7 +459,7 @@ export function isLegacyManifestDigest(plugin: InstalledOmegaPlugin): boolean {
  *
  * Reads the filesystem, so it lives here; the decision about what a result implies lives in core.
  */
-export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {
+export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): PluginIntegrityCheck {
   let recomputed: PluginLoadResult;
   try {
     const recordedWith = {
@@ -468,13 +468,13 @@ export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginI
     const matches = (current: PluginLoadResult): boolean =>
       current.ok && (current.integrity.fingerprint === plugin.integrity.fingerprint || matchesEarlierManifestForm(plugin, current));
     recomputed = recomputePluginIntegrity(plugin.root, recordedWith);
-    if (matches(recomputed)) return { status: "ok" };
+    const ok = (read: PluginLoadResult): PluginIntegrityCheck => ({ status: "ok", ...(read.ok ? whatWasUnread(read) : {}) }); if (matches(recomputed)) return ok(recomputed);
     // An earlier version did not know the sandbox's manifest fields, so its fingerprint has none of them.
-    if (plugin.sandboxRules === undefined && matches(recomputePluginIntegrity(plugin.root, { ...recordedWith, beforeSandbox: true }))) return { status: "ok" };
+    if (plugin.sandboxRules === undefined) { const before = recomputePluginIntegrity(plugin.root, { ...recordedWith, beforeSandbox: true }); if (matches(before)) return ok(before); }
   } catch (err) {
     return { status: "unreadable", detail: maskCaughtErrorText(err, err instanceof Error ? err.message : String(err)) };
   }
-  if (!recomputed.ok) return { status: "unreadable", detail: recomputed.errors.join("; ") };
+  if (!recomputed.ok || recomputed.unreadServers.length > 0) return { status: "unreadable", detail: (recomputed.ok ? recomputed.unreadServers.map(refusalWords) : recomputed.errors).join("; ") };
   return { status: "drifted", recorded: plugin.integrity.fingerprint, actual: recomputed.integrity.fingerprint };
 }
 
@@ -615,7 +615,7 @@ export function sessionPluginRecords(roots: readonly string[]): {
   const plugins: InstalledOmegaPlugin[] = [];
   const failed: { root: string; errors: readonly string[] }[] = [];
   for (const root of roots) {
-    const loaded = loadPluginFromDirectory(root);
+    const loaded = loadPlugin(root, false); // as an installed one: without the servers whose program cannot be read
     const first = loaded.ok ? plugins.find((plugin) => plugin.id === loaded.manifest.id) : undefined;
     if (first !== undefined) {
       failed.push({ root, errors: [`${first.root} has the same plugin id, ${first.id}, and is used`] });

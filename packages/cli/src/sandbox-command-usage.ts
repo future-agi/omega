@@ -1,0 +1,23 @@
+/** The usage lines of `omega sandbox`: `omega help --all` prints them, and they load nothing of the command itself. */
+export const SANDBOX_COMMAND_USAGE = [
+  "omega sandbox list [--provider omega|modal|e2b|daytona] [--metadata <key=value>]... [--json]",
+  "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]",
+  "omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]",
+  "omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>",
+  "omega sandbox shell <sandboxId> [--cmd <command>] [--cwd <dir>] [--tty|-t|--no-tty] [--provider omega] [--json]",
+  "omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]",
+  "omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]",
+  "omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]",
+  "omega sandbox pause|hibernate|resume <sandboxId> [--provider omega] [--json]",
+  "omega sandbox resize <sandboxId> [--cpu <vcpus>] [--memory <mb>] [--gpu T4|L4|A10G|L40S|A100|H100|none] [--provider omega] [--json]",
+  "omega sandbox fork <sandboxId> [--provider omega] [--snapshot <snapId>] [--count <1..10>] [--name <name>] [--json]",
+  "omega sandbox snapshot create|list|restore|delete <sandboxId> [snapshotId] [--provider omega|modal] [--name <name>] [--json]",
+  "omega sandbox files ls|read|write|upload|download|rm <sandboxId> [path] [destPath] [--provider omega] [--content <text>] [--recursive] [--json]",
+  "omega sandbox image build|list|push|tag|warm|delete [imageId] [--name <name>] [--dockerfile <path>] [--base <ref>] [--tag <tag>] [--warm <n>] [--gpu] [--provider omega] [--json]",
+  "omega sandbox warm-pool [--provider omega] [--json]",
+  "omega sandbox metrics|logs <sandboxId> [--provider omega] [--cursor <cursor>] [--json]",
+  "omega sandbox templates [--provider omega] [--json]",
+  "omega sandbox ports <sandboxId> [--port <1..65535>] [--provider omega|modal|e2b|daytona] [--json]",
+  "omega sandbox tunnel <sandboxId> --port <1..65535> [--provider omega|modal|e2b|daytona] [--json]",
+  "omega sandbox stop <sandboxId> [--provider omega|modal|e2b|daytona] --yes [--json]",
+];

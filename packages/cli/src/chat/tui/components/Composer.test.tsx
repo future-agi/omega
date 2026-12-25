@@ -129,6 +129,23 @@ describe("applyComposerKey (pure reducer)", () => {
     expect(mid.cursor).toBe(1);
   });
 
+  it("Delete erases after the cursor: a character, a whole paste token, or with Ctrl or Alt a word", () => {
+    const press = (value: string, cursor: number, over: Partial<ComposerKey> = {}) =>
+      applyComposerKey({ value, historyIndex: 0, cursor }, "", k({ delete: true, forwardDelete: true, ...over }), []);
+    expect(press("abc", 1)).toMatchObject({ value: "ac", cursor: 1 });
+    expect(press("a👩‍💻b", 1)).toMatchObject({ value: "ab", cursor: 1 });
+    expect(press("a\nb", 1)).toMatchObject({ value: "ab", cursor: 1 });
+    expect(press("abc", 3)).toMatchObject({ value: "abc", cursor: 3 });
+    expect(press("", 0)).toMatchObject({ value: "", cursor: 0 });
+    const token = "[pasted 300 lines — sent in full]";
+    expect(press(`see ${token} now`, 4)).toMatchObject({ value: "see  now", cursor: 4 });
+    // Ctrl+Delete used to erase everything BEFORE the cursor.
+    for (const over of [{ ctrl: true }, { meta: true }]) {
+      expect(press("one two three", 4, over)).toMatchObject({ value: "one  three", cursor: 4, killed: "two" });
+      expect(press("one two", 7, over)).toMatchObject({ value: "one two", cursor: 7 });
+    }
+  });
+
   it("backspace on empty value is a no-op", () => {
     const r = applyComposerKey({ value: "", historyIndex: 0 }, "", k({ backspace: true }), []);
     expect(r.value).toBe("");
@@ -1518,6 +1535,30 @@ describe("Composer — keys that arrive in one read, before the list for them is
     await vi.waitFor(() => expect(view.draft()).toBe("one two three"));
     view.stdin.write("\x17\x17");
     await vi.waitFor(() => expect(view.draft()).toBe("one "));
+  });
+
+  it.each([
+    ["Delete", "\x1b[3~", "one two", "one wo"],
+    ["Ctrl+Delete", "\x1b[3;5~", "one two", "one "],
+    ["Alt+Delete", "\x1b[3;3~", "one two", "one "],
+    ["Alt+Delete as Esc and Delete", "\x1b\x1b[3~", "one two", "one "],
+    ["Backspace", "\x7f", "one two", "onetwo"],
+    ["Alt+Backspace", "\x1b\x7f", "one two", "two"],
+  ])("%s in the middle of the text, sent as a terminal sends it", async (_name, sequence, typed, left) => {
+    const view = mount();
+    view.stdin.write(typed);
+    await vi.waitFor(() => expect(view.draft()).toBe(typed));
+    for (let step = 0; step < 3; step += 1) view.stdin.write("\x1b[D");
+    view.stdin.write(sequence);
+    await vi.waitFor(() => expect(view.draft()).toBe(left));
+  });
+
+  it("Delete at the end of the text does nothing, and Backspace after it still erases", async () => {
+    const view = mount();
+    view.stdin.write("abc");
+    view.stdin.write("\x1b[3~");
+    view.stdin.write("\x7f");
+    await vi.waitFor(() => expect(view.draft()).toBe("ab"));
   });
 
   it("a multi-line paste without paste markers keeps its text and is not sent", async () => {

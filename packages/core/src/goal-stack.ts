@@ -132,7 +132,7 @@ function normalizeNote(note: string | undefined): string | undefined {
   if (note === undefined) return undefined;
   const trimmed = note.trim();
   if (trimmed.length === 0) return undefined;
-  return trimmed.slice(0, NOTE_MAX_CHARS);
+  return textStart(trimmed, NOTE_MAX_CHARS);
 }
 
 // ---------------------------------------------------------------------------
@@ -182,7 +182,7 @@ export class GoalStack {
     this.counter += 1;
     const frame: MutableFrame = {
       id: `g${this.counter}`,
-      goal: input.goal.trim().slice(0, this.maxGoalChars),
+      goal: textStart(input.goal.trim(), this.maxGoalChars),
       openedTurn: input.turn,
       status: "open",
       lastProgressTurn: input.turn
@@ -363,3 +363,4 @@ export class GoalStack {
 // Snapshot validation is its own module (one concern). Import declarations are hoisted, so placing
 // this one last keeps the line positions of the class above stable for documentation citations.
 import { GoalStackSnapshotError, OMEGA_GOAL_STACK_SNAPSHOT_PROTOCOL, validateGoalStackSnapshot, type GoalStackSnapshot } from "./goal-stack-snapshot.js";
+import { textStart } from "./society-text-cut.js";

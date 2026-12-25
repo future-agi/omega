@@ -328,6 +328,24 @@ describe("droppedSchedulesNotice", () => {
   });
 });
 
+it("keeps every task of a file that has one id twice when another one is saved", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-sched-twice-"));
+  try {
+    const env = { OMEGA_HOME: path.join(dir, "home") } as NodeJS.ProcessEnv;
+    const root = path.join(dir, "project");
+    const file = resolveScheduledTaskStorePath(root);
+    recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "s", env });
+    const [first, second, third] = [{ ...sample, id: "sch_twice" }, { ...sample, id: "sch_twice", prompt: "second" }, { ...sample, id: "sch_3" }] as const;
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify([first, second]));
+    const store = workspaceScheduledTaskStore(root, env);
+    store.save([...store.load(), third]);
+    expect(new FileScheduledTaskStore(file).load()).toEqual([first, second, third]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 describe("a scheduled-task file that cannot be read", () => {
   it("keeps the schedules made before the folder was trusted until they can be added to it", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-sched-unreadable-"));

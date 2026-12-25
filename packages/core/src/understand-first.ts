@@ -152,14 +152,14 @@ export function buildUnderstandingPrompt(instruction: string, opts: BuildPromptO
 
   const priorBlock = prior
     ? "\n\n=== YOUR PRIOR UNDERSTANDING (it has produced FAILURES — treat it as SUSPECT, not as ground truth) ===\n" +
-      prior.slice(0, 5000) +
+      textStart(prior, 5000) +
       "\n=== END PRIOR ===\n"
     : "";
 
   const observedBlock = observed
     ? "OBSERVED ENVIRONMENT (a REAL read-only probe — ground your understanding in THIS evidence, not in " +
       "assumptions about what the files 'probably' contain):\n" +
-      observed.slice(0, 4500) +
+      textStart(observed, 4500) +
       "\n\n"
     : "";
 
@@ -369,3 +369,4 @@ export async function runUnderstanding(opts: RunUnderstandingOptions): Promise<T
   }
   return parseUnderstanding(text);
 }
+import { textStart } from "./society-text-cut.js";

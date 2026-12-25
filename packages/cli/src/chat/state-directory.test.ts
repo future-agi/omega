@@ -38,6 +38,16 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+/** Whether the disk of the temporary folder takes names in other capitals for one. */
+function foldsNames(): boolean {
+  const folder = mkdtempSync(path.join(tmpdir(), "omega-state-folds-"));
+  try {
+    return existsSync(folder.replace("omega-state-folds-", "OMEGA-state-folds-"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 describe("chat state directory", () => {
   it("copies private .omega state to the keyed user location without deleting the source", async () => {
     const workspace = mkdtempSync(path.join(tmpdir(), "omega-state-workspace-"));
@@ -290,7 +300,7 @@ describe("chat state directory", () => {
         expect(readdirSync(target)).toEqual([]);
       });
 
-      it.skipIf(process.platform !== "linux")(
+      it.skipIf(foldsNames())(
         "is not copied under a name that is Omega's on a disk without capitals",
         async () => {
           const { source, target, move } = place();
@@ -314,6 +324,42 @@ describe("chat state directory", () => {
                 `${path.sep}${name} is not spelled as Omega spells that name`,
               ),
             );
+        },
+      );
+
+      it.skipIf(!foldsNames())(
+        "is judged as the chat's memory where the disk takes any capitals for it",
+        async () => {
+          const { source, target, move } = place();
+          mkdirSync(source, { recursive: true });
+          for (const name of ["CHAT-MEMORY.JSON", "notes.json"])
+            writeFileSync(path.join(source, name), JSON.stringify({ records: [] }));
+          const said = await move();
+          expect(said).toMatch(/Not copied: .*chat-memory\.json is not encrypted\./u);
+          expect(readdirSync(target)).toEqual(["notes.json"]);
+        },
+      );
+
+      it.skipIf(process.platform === "win32")(
+        "whose key other users can read is not copied, and the way on is named",
+        async () => {
+          const { workspace, source, target, env, move } = place();
+          recordDirectoryTrustDecision({
+            workspaceRoot: workspace,
+            decision: "trusted",
+            sessionId: "t",
+            env,
+          });
+          await remember(source, "about boats");
+          chmodSync(path.join(source, `${MEMORY}.key`), 0o644);
+          const said = await move();
+          expect(said).toMatch(
+            /Not copied: .*other users of this computer can read its key file\. Run `chmod 600 /u,
+          );
+          expect(readdirSync(target)).toEqual([]);
+          chmodSync(path.join(source, `${MEMORY}.key`), 0o600);
+          await move();
+          expect(readdirSync(target)).toContain(MEMORY);
         },
       );
 
@@ -360,6 +406,20 @@ describe("chat state directory", () => {
           expect(readdirSync(target).sort()).toEqual(["chat-sessions.v2", "notes.json"]);
         },
       );
+    });
+
+    it("leaves what Omega reads in the project's folder only, and names it", async () => {
+      const { source, target, move } = place();
+      for (const name of ["media-vault", "shares"]) {
+        mkdirSync(path.join(source, name), { recursive: true });
+        writeFileSync(path.join(source, name, "page.html"), "about boats");
+      }
+      for (const name of ["handoff-runs.json", "notes.json"])
+        writeFileSync(path.join(source, name), "{}");
+      const said = await move();
+      expect(readdirSync(target)).toEqual(["notes.json"]);
+      for (const name of ["media-vault", "shares", "handoff-runs.json"])
+        expect(said).toContain(`Not copied: Omega uses ${path.join(source, name)} only there`);
     });
 
     it("copies nothing that a link brings from another project, and names it", async () => {

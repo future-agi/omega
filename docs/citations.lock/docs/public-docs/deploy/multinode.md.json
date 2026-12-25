@@ -25,7 +25,7 @@
       "examples/multinode/router.mjs:40-84": [{ "text": "const nodesRaw = (process.env[\"OMEGA_ROUTER_NODES\"] ?? \"\").trim();", "sha": "2689d85dc105" }],
       "packages/core/src/deployments.ts:1866-1868": [{ "text": "function deploymentHealthCheckId(target: AgentDeploymentTarget, checkedAt: string): string {", "sha": "ddd41a54a376" }],
       "packages/core/src/deployments.ts:1877-1897": [{ "text": "function expectedStatusPasses(actual: number, expected: number | readonly number[] | undefined): boolean {", "sha": "2a44ddfa6736" }],
-      "packages/core/src/deployments.ts:341-449": [{ "text": "export async function checkAgentDeploymentTarget(", "sha": "532aef688884" }],
+      "packages/core/src/deployments.ts:341-449": [{ "text": "export async function checkAgentDeploymentTarget(", "sha": "304dac37ee80" }],
       "packages/core/src/deployments.ts:51-66": [{ "text": "/** Options for `checkAgentDeploymentTarget`, which sends one GET to the target's `healthUrl` (or its `endpoint`). */", "sha": "16de845f7c9d" }],
       "packages/core/src/harness-os/tenant-lease/admission.ts:97-126": [{ "text": "function wrap(lease: HeldTenantLease): AdmittedTenant {", "sha": "1c369795ff5b" }],
       "packages/core/src/harness-os/tenant-lease/manager.ts:102-112": [{ "text": "const renewIntervalMs = tenantLeaseDuration(", "sha": "7b83705b8ff6" }],

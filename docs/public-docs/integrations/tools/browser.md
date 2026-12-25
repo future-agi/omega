@@ -90,7 +90,7 @@ Otherwise Omega tries Chrome/Edge (`launchOptions.executablePath`/`channel`). On
 
 <details><summary>Source</summary>
 
-The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5936-5967`, `packages/browser-tools-provider/src/index.ts:6446-6464`).
+The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5936-5967`, `packages/browser-tools-provider/src/index.ts:6473-6491`).
 
 </details>
 
@@ -505,7 +505,7 @@ browser_open: refused (navigation blocked: 'tracking.example.net' is not on the 
 
 <details><summary>Source</summary>
 
-The tools and their builders (`packages/browser-tools-provider/src/index.ts:6588-6598`, `packages/browser-tools-provider/src/index.ts:6617-6626`); the annotations (`packages/browser-tools-provider/src/index.ts:7578-7614`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6799-6900`, `packages/browser-tools-provider/src/index.ts:6902-7534`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
+The tools and their builders (`packages/browser-tools-provider/src/index.ts:6588-6598`, `packages/browser-tools-provider/src/index.ts:6644-6653`); the annotations (`packages/browser-tools-provider/src/index.ts:7605-7641`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6799-6900`, `packages/browser-tools-provider/src/index.ts:6902-7534`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
 
 </details>
 
@@ -565,7 +565,7 @@ The provider adopts the remote browser's first context, with its cookies and sig
 
 <details><summary>Source</summary>
 
-Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5768-5784`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4610-4618`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
+Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5793-5809`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4635-4643`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
 
 </details>
 
@@ -1146,7 +1146,7 @@ For `acceptDownloadAttachment`, `browser_wait_for_download`, download outcomes a
 
 The governed agent builds the provider's tools (`packages/browser-tools-provider/src/governed-agent.ts:286-291`). The default screen, flagged results and approval check (`packages/browser-tools-provider/src/index.ts:10316-10321`, `packages/browser-tools-provider/src/index.ts:10692-10709`, `packages/browser-tools-provider/src/index.ts:10853-10870`).
 
-`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6588-6598`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6617-6626`, `packages/browser-tools-provider/src/index.ts:7556-7566`).
+`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6931-6945`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6615-6625`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6644-6653`, `packages/browser-tools-provider/src/index.ts:7556-7566`).
 
 </details>
 

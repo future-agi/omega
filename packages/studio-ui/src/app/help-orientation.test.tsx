@@ -34,6 +34,7 @@ const makeMockContext = (projectName: string) => {
 };
 
 let homeMockContext = makeMockContext("alpha");
+let homeLive = true;
 let mockScreen:
   | { readonly kind: "home" }
   | { readonly kind: "graph"; readonly entryId: string; readonly route: { readonly kind: "entry"; readonly entryId: string }; readonly thread: undefined } = {
@@ -43,7 +44,7 @@ let mockScreen:
 vi.mock("../connection/ConnectionProvider.js", () => ({
   useConnection: () => homeMockContext,
   useOptionalConnection: () => homeMockContext,
-  useLive: () => true
+  useLive: () => homeLive
 }));
 vi.mock("../changes/ProjectProvider.js", () => ({
   useProject: () => ({
@@ -128,6 +129,7 @@ const cleanups: Array<() => void> = [];
 afterEach(() => {
   mockScreen = { kind: "home" };
   homeMockContext = makeMockContext("alpha");
+  homeLive = true;
   while (cleanups.length > 0) cleanups.pop()!();
 });
 
@@ -269,6 +271,14 @@ describe("Studio in-product Help & orientation", () => {
     const betaHost = mount(<HomeScreen navigate={() => undefined} onHelp={onHelp} />);
     expect(betaHost.querySelector('[data-testid="home-orientation"]')).not.toBeNull();
     expect(window.localStorage.getItem(HOME_ORIENTATION_KEY("beta"))).toBeNull();
+  });
+
+  it("keeps Home's Getting started words and offers no action beside them while the server is stopped", () => {
+    homeLive = false;
+    const host = mount(<HomeScreen navigate={() => undefined} onHelp={() => undefined} />);
+    const strip = host.querySelector('[data-testid="home-orientation"]')!;
+    expect(strip.textContent).toContain("New to Omega Studio?");
+    expect(strip.querySelectorAll("a, button")).toHaveLength(0);
   });
 
   it("renders real App + HomeScreen (real useHomeKeys): '?' opens Help on Home, Home Help button works, and '?' is ignored in input, textarea, and contenteditable", async () => {

@@ -17,10 +17,10 @@
       "packages/gateway/src/webhook-registry.ts:118-120": [{ "text": "", "sha": "a7227bb8d879" }],
       "packages/gateway/src/webhook-registry.ts:14-16": [{ "text": "* becomes the runner's error reply. It does NOT catch everything: errors thrown by the platform's `verify` or", "sha": "2eb2dca44d98" }],
       "packages/gateway/src/webhook-registry.ts:231-251": [{ "text": "if (result.delivered === false) {", "sha": "9f7f08095eb6" }],
-      "packages/gateway/src/webhook-registry.ts:266-272": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "782159b70a54" }],
+      "packages/gateway/src/webhook-registry.ts:266-274": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "c4cb787d453f" }],
       "packages/gateway/src/webhook-registry.ts:286-375": [{ "text": "if (result.delivered === false) {", "sha": "9e0382998c0e" }],
-      "packages/gateway/src/webhook-registry.ts:34-96": [{ "text": "", "sha": "7fb4a8d7efcc" }],
-      "packages/gateway/src/webhook-registry.ts:377-391": [{ "text": "}", "sha": "585cfdd37e1d" }]
+      "packages/gateway/src/webhook-registry.ts:36-98": [{ "text": "export interface PlatformWebhookEntry {", "sha": "694cf32ed600" }],
+      "packages/gateway/src/webhook-registry.ts:403-417": [{ "text": "handleChallenge(request: { platform: string; query: HeaderAccessor }): GatewayWebhookResult {", "sha": "a87b243d5553" }]
     }
   }
 }

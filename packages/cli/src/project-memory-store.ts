@@ -36,6 +36,7 @@ import {
   openMemoryKeyNotice,
   memoryHasNoKeyYet,
   type ProjectDataHold,
+  withPath,
 } from "./project-data-gate.js";
 import { needsPlaintextMemoryMigration } from "./user-data-migration.js";
 
@@ -231,13 +232,15 @@ export function memoryFileHold(
 }
 
 const saidUsed = new Set<string>();
-/** The store of a memory that came with the project, for a person who asked for it: opened as in 1.9.0, with one line on stderr. */
+/** The store of a memory that came with the project, for a person who asked for it: opened as in 1.9.0, with one line on stderr. A clear-text one is only read. */
 function openForeignMemory(filePath: string, options?: FileMemoryStoreOptions): FileMemoryStore {
   const file = path.resolve(filePath);
   if (!saidUsed.has(file))
     process.stderr.write(`${foreignMemoryNotice(filePath, "used-as-asked")}\n`);
   saidUsed.add(file);
-  return new FileMemoryStore(filePath, options);
+  return needsPlaintextMemoryMigration(filePath)
+    ? new ReadOnlyMemoryFile(filePath, options)
+    : new FileMemoryStore(filePath, options);
 }
 const sayOnStderr = (line: string): void => void process.stderr.write(`${line}\n`);
 /** Says once that a memory is not used because of its key file, for a command that would go on without a word. Its key may be copied into the home when it is opened; that is said then. */
@@ -269,6 +272,30 @@ export function openMemoryFile(
   return hold === undefined
     ? new ProjectMemoryFile(filePath, process.env, options, asked, sayOnStderr)
     : new ReadOnlyMemoryFile(filePath, options);
+}
+
+/**
+ * Ends `omega memory <command>` when it would take the project's memory at `filePath` by itself and a link that came with a project nobody has trusted
+ * leads there: neither read nor changed. Not when the person named what it works on: `--root` for `team`, a file for `event-log`, else `--store`.
+ */
+export function refuseMemoryBehindProjectLink(
+  command: string,
+  args: readonly string[],
+  filePath: string,
+): void {
+  const isTeam = command === "team";
+  const flag = isTeam ? "--root" : "--store";
+  if (command === "event-log" || args.some((arg) => arg === flag || arg.startsWith(`${flag}=`)))
+    return;
+  if (isTeam && (args.length === 0 || args[0] === "help")) return;
+  const root = path.dirname(path.resolve(filePath));
+  const target = isTeam ? path.join(root, "memory-service", "events.jsonl") : filePath;
+  if (!memoryLeadsOutside(target)) return;
+  const way = isTeam ? withPath(flag, root) : undefined;
+  throw new MemoryFileHeldError(
+    "trusted-came-with-project",
+    foreignMemoryRefusal(target, process.env, way),
+  );
 }
 
 /** {@link openMemoryFile} for a command that takes `--memory-store`: one line on stderr when the file is only read, or cannot be opened and is not used. */

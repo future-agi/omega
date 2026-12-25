@@ -521,7 +521,7 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
     );
   }
   const apiUrl = assertSafeBaseUrl("omega", rawUrl.trim());
-  const fetchImpl: FetchLike = sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)));
+  const fetchImpl: FetchLike = sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)), { what: "A hosted sandbox" });
   const keyVar = hasBearer ? OMEGA_SANDBOX_API_KEY_VARIABLE : OMEGA_FI_API_KEY_VARIABLE;
   const http: HostedHttpConfig = { service: "omega", keyVariable: keyVar, fetchImpl };
   const workspaceId = options.workspaceId ?? hostVariable("OMEGA_WORKSPACE_ID") ?? hostVariable("FI_WORKSPACE_ID");

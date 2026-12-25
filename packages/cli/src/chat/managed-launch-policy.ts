@@ -15,22 +15,23 @@ import {
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { loadChatConfig, projectChatConfigPath } from "./config.js";
 import {
-  checkManagedLoginPolicy,
   checkManagedModePolicy,
   checkManagedModelPolicy,
   inferActiveManagedLoginMethod,
   loadManagedSettings,
+  matchesPolicyPattern,
   normalizeSandboxNetworkPolicy,
   stricterNetwork,
   type LoadedManagedSettings,
   type ManagedSettings,
+  type ManagedCheckResult,
   type ManagedLoginMethod,
 } from "./managed-settings.js";
 import { shortNameModels } from "../connect/model-aliases.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { ownField, regExpReplace } from "../own-fields.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
-import { chatProviderBackendId } from "./provider-catalog.js";
+import { chatProviderBackendId, chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import {
   asksForOpenNetwork,
@@ -52,6 +53,11 @@ import {
   resolveEffectiveChatNetworkFields,
   type ChatSandboxPolicyOptions,
 } from "./sandbox-policy.js";
+import { profileHome } from "./profiles.js";
+import { agreedEnvKey, storedChatVendors } from "./unnamed-model.js";
+import { readProviderKeyFile } from "../connect/key-file.js";
+import { VENDOR_PROFILES, anthropicBaseUrlFromEnv, vendorEnvApiKey } from "../connect/vendor-metadata.js";
+import { checkSignIn, checkSignInOf, namedLoginMethods, oneKeyNames, signInNames } from "../sign-in-policy.js";
 
 export interface ManagedLaunchEvaluationInput {
   readonly args: readonly string[];
@@ -64,6 +70,8 @@ export interface ManagedLaunchEvaluationInput {
   readonly loginMethod?: ManagedLoginMethod;
   /** True when evaluating before full startup runtime resolves model/provider (e.g. before TUI entry). */
   readonly preflightOnly?: boolean;
+  /** Set to look at the rest of the launch after a refusal with `guessedLoginMethod`. */
+  readonly skipGuessedLoginMethod?: true;
 }
 
 interface StartedChatRoute {
@@ -93,6 +101,46 @@ function allowlistedProviders(allowlist: readonly string[] = []): readonly strin
     .filter((provider) => provider !== undefined);
 }
 
+/** The words before a slash in `--model` that an allowlist rule can repeat, and the provider each one stands for. */
+const TYPED_PROVIDER_WORDS: Readonly<Record<string, string>> = {
+  gemini: "google",
+  claude: "anthropic",
+};
+
+/**
+ * Whether an allowlist rule permits a model as it was typed, as in 1.9.0: a rule that starts with `gemini/` or `claude/`
+ * for a `--model` that starts with the same word. Only when that provider's own service answers, and no denylist rule is
+ * about the model.
+ */
+function permittedAsTyped(
+  { models }: LoadedManagedSettings["settings"],
+  typed: string | undefined,
+  input: ManagedLaunchEvaluationInput,
+): boolean {
+  const word = /^([a-z]+)\//u.exec(typed?.toLowerCase() ?? "")?.[1] ?? "";
+  const route = input.started?.provider.route;
+  if (typed === undefined || route === undefined || !Object.hasOwn(TYPED_PROVIDER_WORDS, word))
+    return false;
+  const address = word === "claude" ? anthropicBaseUrlFromEnv(input.env) : undefined;
+  if (
+    route.providerId !== TYPED_PROVIDER_WORDS[word] ||
+    route.endpointId !== "api" ||
+    (address !== undefined && address !== "https://api.anthropic.com")
+  ) {
+    return false;
+  }
+  const denies = { models: { denylist: models?.denylist ?? [] } };
+  return (
+    models?.allowlist?.some(
+      (rule) =>
+        rule.trim().toLowerCase().startsWith(`${word}/`) && matchesPolicyPattern(rule, typed),
+    ) === true &&
+    [typed, route.modelId].every(
+      (id) => checkManagedModelPolicy(denies, id, route.providerId).allowed,
+    )
+  );
+}
+
 export type ManagedLaunchEvaluationResult =
   | {
       readonly ok: true;
@@ -111,6 +159,8 @@ export type ManagedLaunchEvaluationResult =
       readonly ok: false;
       readonly blockedByManagedSettings: boolean;
       readonly reason: string;
+      /** Refused only for the login method, which was guessed. The started session is asked again with its credential. */
+      readonly guessedLoginMethod?: true;
     };
 
 export function launchArgValue(args: readonly string[], flagName: string): string | undefined {
@@ -256,6 +306,63 @@ function hostListSource(managed: ManagedSettings["sandbox"], hosts: readonly str
   return resolveChatSandboxEgressAllowlist(env) !== undefined ? CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR : undefined;
 }
 
+/**
+ * Whether a credential may answer for this launch, so that the started session, and not a guess, decides whether the
+ * company allows how it signs in. Reads only what is saved and set; sends nothing.
+ */
+export async function credentialMayAnswer(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+  if (loadGatewayAuth(env) !== undefined || env["AGENTCC_API_KEY"]?.trim()) return true;
+  const asked = requestedChatBackend(args) ?? loadChatConfig(workspaceRoot, env).backend;
+  if (asked === undefined) {
+    return (
+      launchArgValue(args, "--model")?.includes("/") === true ||
+      agreedEnvKey(env) !== undefined ||
+      (await storedChatVendors(env)).size > 0
+    );
+  }
+  if (chatProviderBackendId(asked) === "echo") return false;
+  const vendor = chatProviderCatalogEntryForBackend(asked)?.vendor;
+  return (
+    vendor === undefined ||
+    vendorEnvApiKey(vendor, env) !== undefined ||
+    (await storedChatVendors(env)).has(vendor) ||
+    (await readProviderKeyFile(profileHome(env), vendor, VENDOR_PROFILES[vendor].aliases)) !==
+      undefined
+  );
+}
+
+/** What the arguments alone say. How a vendor's credential signs in is a guess here: only the started session knows. */
+function checkLaunchArguments(
+  settings: ManagedSettings,
+  input: ManagedLaunchEvaluationInput,
+  provider: string | undefined,
+  asked: string | undefined,
+  org: string | undefined,
+): ManagedCheckResult & { readonly guessed?: boolean } {
+  // By the environment alone. The started session is checked again by the key that is really sent, which may be a saved one.
+  const byAccount = namedLoginMethods(input.env, provider) !== undefined;
+  const oneKey = byAccount ? [] : oneKeyNames(input.env, provider);
+  const names = [...signInNames(input.env, provider), ...oneKey];
+  const known =
+    input.loginMethod !== undefined ? [input.loginMethod] : namedLoginMethods(input.env, asked);
+  if (known !== undefined) return checkSignInOf(settings, input.env, names, known, org);
+  const guess = inferActiveManagedLoginMethod({
+    ...(asked !== undefined ? { backend: asked } : {}),
+    env: input.env,
+  });
+  const result = checkSignInOf(settings, input.env, names, [guess], org);
+  if (result.allowed) return result;
+  const { forceLoginMethod: _force, allowedLoginMethods: _allowed, ...auth } = settings.auth ?? {};
+  return {
+    ...result,
+    guessed: checkSignInOf({ ...settings, auth }, input.env, names, [guess], org).allowed,
+  };
+}
+
 export function evaluateChatManagedLaunchPolicy(
   input: ManagedLaunchEvaluationInput,
 ): ManagedLaunchEvaluationResult {
@@ -323,7 +430,12 @@ export function evaluateChatManagedLaunchPolicy(
     const sendsAllowed =
       input.preflightOnly === true &&
       shortNameIsAllowed(managed.settings, effectiveModel, namedProvider);
-    if (!modelCheck.allowed && !decidedAfterStartup && !sendsAllowed) {
+    if (
+      !modelCheck.allowed &&
+      !decidedAfterStartup &&
+      !sendsAllowed &&
+      !permittedAsTyped(managed.settings, explicitModel, input)
+    ) {
       return { ok: false, blockedByManagedSettings: true, reason: modelCheck.reason };
     }
   }
@@ -343,13 +455,6 @@ export function evaluateChatManagedLaunchPolicy(
       ? typed
       : undefined);
   const methodOf = authVendor ?? typed;
-  const inferredMethod =
-    input.loginMethod ??
-    typedRoute?.loginMethod ??
-    inferActiveManagedLoginMethod({
-      ...(methodOf !== undefined ? { backend: methodOf } : {}),
-      env: input.env,
-    });
   const shouldCheckAuth =
     hasAuthPolicy &&
     (!input.preflightOnly ||
@@ -359,13 +464,30 @@ export function evaluateChatManagedLaunchPolicy(
       managed.settings.auth?.forceLoginMethod !== undefined ||
       (managed.settings.auth?.allowedLoginMethods?.length ?? 0) > 0);
   if (shouldCheckAuth) {
-    const loginCheck = checkManagedLoginPolicy(managed.settings, {
-      ...(inferredMethod !== undefined ? { method: inferredMethod } : {}),
-      ...(authVendor !== undefined && authVendor.length > 0 ? { provider: authVendor } : {}),
-      ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
-    });
-    if (!loginCheck.allowed) {
-      return { ok: false, blockedByManagedSettings: true, reason: loginCheck.reason };
+    const loginCheck: ManagedCheckResult & { readonly guessed?: boolean } =
+      input.started !== undefined && input.loginMethod === undefined
+        ? checkSignIn(managed.settings, input.env, {
+            provider: input.started.provider,
+            asked: methodOf ?? input.started.requestedBackend ?? input.started.impliedBackend,
+            named: authVendor !== undefined,
+            method: typedRoute?.loginMethod,
+            org: orgId,
+          })
+        : checkLaunchArguments(managed.settings, input, authVendor, methodOf, orgId);
+    // Where a saved backend may answer for `--model ollama/x`, that name does not say how the chat signs in. The started
+    // session is checked again.
+    const savedMayAnswer =
+      input.preflightOnly === true && authVendor === undefined && typed !== undefined;
+    const unnamed = (): boolean =>
+      checkLaunchArguments(managed.settings, input, undefined, undefined, orgId).allowed;
+    const skipped = input.skipGuessedLoginMethod === true && loginCheck.guessed === true;
+    if (!loginCheck.allowed && !skipped && !(savedMayAnswer && unnamed())) {
+      return {
+        ok: false,
+        blockedByManagedSettings: true,
+        reason: loginCheck.reason,
+        ...(loginCheck.guessed === true ? { guessedLoginMethod: true } : {}),
+      };
     }
   }
 

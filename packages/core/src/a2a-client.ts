@@ -992,7 +992,7 @@ export class A2AHttpClient {
 
   constructor(private readonly options: A2AHttpClientOptions = {}) {
     assertA2AAgentCardConfiguredKeys(options.signaturePolicy);
-    this.fetchImpl = options.fetch ?? fetch;
+    this.fetchImpl = localOnlyFetch(options.fetch ?? fetch, "A remote A2A agent");
     this.agentCardValue = options.agentCard;
   }
 
@@ -3911,10 +3911,10 @@ function summarizeA2aClientMessage(message: JsonObject | undefined): string | un
   for (const part of arrayValue(message.parts).map(objectValue).filter((value): value is JsonObject => value !== undefined)) {
     const text = optionalString(part.text);
     if (text !== undefined) {
-      return text.slice(0, 240);
+      return textStart(text, 240);
     }
   }
-  return optionalString(message.content)?.slice(0, 240);
+  const content = optionalString(message.content); return content === undefined ? undefined : textStart(content, 240);
 }
 
 function normalizeA2AAuthPolicy(policy: A2AAuthPolicyInput | undefined): Required<A2AAuthPolicyOptions> {
@@ -5324,3 +5324,5 @@ function a2aLegacyInterfaceUrl(card: JsonObject): string | undefined {
       "ask the agent to serve a 0.3 JSONRPC interface (in @a2a-js/sdk 1.x, legacyCompat), or set endpointUrl."
   );
 }
+import { localOnlyFetch } from "./local-only.js";
+import { textStart } from "./society-text-cut.js";

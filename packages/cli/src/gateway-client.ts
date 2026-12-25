@@ -5,6 +5,7 @@ import {
   type GatewayMonthlyQuota
 } from "./gateway-auth-store.js";
 import { FUTURE_AGI_TOPUP_URL } from "./auth/plans.js";
+import { localOnlyFetch } from "./same-host-fetch.js";
 
 export interface GatewayDeviceStartResponse {
   readonly deviceCode: string;
@@ -651,7 +652,7 @@ export async function fetchGatewayCredits(
 export async function fetchGatewayModels(
   options: GatewayClientOptions & { readonly query?: string }
 ): Promise<readonly GatewayCatalogModel[]> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const send = options.fetchImpl ?? fetch, fetchFn = options.query ? localOnlyFetch(send, "The Gateway model search") : send;
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const qs = options.query ? `?q=${encodeURIComponent(options.query)}` : "";
   const res = await fetchFn(`${base}/v1/models${qs}`, {
@@ -668,7 +669,7 @@ export async function fetchGatewayModels(
 export async function searchGatewayTools(
   options: GatewayClientOptions & { readonly query?: string; readonly limit?: number }
 ): Promise<{ readonly total: number; readonly matched: number; readonly tools: readonly GatewayCatalogTool[] }> {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchFn = localOnlyFetch(options.fetchImpl ?? fetch, "The Gateway tool search");
   const base = normalizeGatewayUrl(options.gatewayUrl);
   const query = options.query?.trim() ?? "";
   const limit = options.limit ?? 30;

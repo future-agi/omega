@@ -282,6 +282,23 @@ describe("/undo after a turn that wrote files through the shell", () => {
     }, 90_000);
   }
 
+  it("puts back with /redo what /rewind removed, once", async () => {
+    const { controller, workspace, messages } = await twoTurns(false);
+    const a = path.join(workspace, "a.txt");
+    controller.dispatchSlash!("/rewind 2 --files --yes");
+    await vi.waitFor(() => expect(existsSync(a)).toBe(false), { timeout: 30_000 });
+    await vi.waitFor(() => expect(messages.join("\n")).toContain("Restored workspace files"), {
+      timeout: 30_000,
+    });
+    controller.redoEdits!();
+    await vi.waitFor(() => expect(messages.at(-1)).toBe("↪ put back a.txt as before /rewind"), {
+      timeout: 30_000,
+    });
+    expect(readFileSync(a, "utf8")).toBe("one\n");
+    controller.redoEdits!();
+    await vi.waitFor(() => expect(messages.at(-1)).toContain("nothing to redo"));
+  }, 90_000);
+
   it("keeps a good edit when a later call with the same id fails", async () => {
     const { controller, workspace, messages } = await twoTurns(false, undefined, new SameIdProvider());
     expect(readFileSync(path.join(workspace, "a.txt"), "utf8")).toBe("one\n");
@@ -344,7 +361,7 @@ describe("/undo after a turn that wrote files through the shell", () => {
     writeFileSync(file, "one\nmine\n");
     controller.undoEdits!(); // steps past the shell turn
     controller.undoEdits!();
-    expect(messages.at(-1)).toContain("couldn't undo a.txt: the file is not as Omega left it, so nothing was changed");
+    expect(messages.at(-1)).toContain("couldn't undo a.txt: the file is not as Omega left it. Nothing was changed. /undo --force");
     expect(readFileSync(file, "utf8")).toBe("one\nmine\n");
     controller.undoEdits!(true);
     const copy = /\.omega\/undo-copies\/\S+-a\.txt/u.exec(messages.at(-1) ?? "")?.[0];
@@ -358,7 +375,7 @@ describe("/undo after a turn that wrote files through the shell", () => {
     expect(readFileSync(file, "utf8")).toBe("one\n");
   }, 90_000);
 
-  it("leaves an empty file empty when only a diff holds the change", async () => {
+  it("leaves an empty file empty with full access too", async () => {
     const { controller, workspace } = await twoTurns(true, Buffer.from(""), undefined, "a.txt", ["--dangerously-allow-all-tools"]);
     const file = path.join(workspace, "a.txt");
     expect(readFileSync(file, "utf8")).toBe("one\n");
@@ -369,14 +386,14 @@ describe("/undo after a turn that wrote files through the shell", () => {
     expect(readFileSync(file, "utf8")).toBe("one\n");
   }, 90_000);
 
-  it("changes nothing when only a diff holds the old text and that was not UTF-8", async () => {
+  it("gives back the bytes of a Latin-1 file with full access too", async () => {
     const { controller, workspace, messages } = await twoTurns(true, latin1, undefined, "a.txt", ["--dangerously-allow-all-tools"]);
     const file = path.join(workspace, "a.txt");
     expect(readFileSync(file, "utf8")).toBe("one\n");
     controller.undoEdits!();
     controller.undoEdits!();
-    expect(messages.at(-1)).toContain("couldn't undo a.txt: its old content cannot be rebuilt exactly");
-    expect(readFileSync(file, "utf8")).toBe("one\n");
+    expect(messages.at(-1)).toContain("restored a.txt");
+    expect(readFileSync(file).equals(latin1)).toBe(true);
   }, 90_000);
 });
 

@@ -298,6 +298,89 @@ test("citation: missing files, bare names, out-of-range lines and absolute paths
   assert.match(bare.message, /did you mean src\/greet\.mjs\?/);
 });
 
+const STORE = [
+  "/** Keeps runs in this process. */", // 1
+  "export class RunStore {",
+  "  readonly size = 0;",
+  "",
+  "  putRun(", // 5
+  "    run: string",
+  "  ): string {",
+  "    if (run) {",
+  "      return run;",
+  "    } else {", // 10
+  '      return "none";',
+  "    }",
+  "  }",
+  "}",
+  "", // 15
+  "export function openStore(): RunStore {",
+  "  return new RunStore();",
+  "}",
+  "",
+  "export const DEFAULT_LIMIT = 20;", // 20
+  ""
+].join("\n");
+
+/** The citation violations of one sentence about `src/store.ts` and `src/limits.ts`. */
+function citing(t, sentence) {
+  const files = withPage("docs/public-docs/guides/intro.md", (page) => `${page}\n${sentence}\n`);
+  files["src/store.ts"] = STORE;
+  files["src/limits.ts"] = "export const other = 1;\n\nexport interface RunLimits {\n  turns: number;\n}\n\nexport function start() {\n  bootWorker(\n    other\n  );\n}\n";
+  return run(writeTree(t, files), ["--only", "citation"]).json.violations;
+}
+
+test("citation: lines beside the symbol the page names fail, and the report says where it is declared", (t) => {
+  const [violation, ...rest] = citing(t, "- `openStore()` in `src/store.ts:20` opens it.");
+  assert.equal(rest.length, 0);
+  assert.equal(violation.code, "citation-symbol-elsewhere");
+  assert.equal(violation.line, 7);
+  assert.deepEqual(violation.detail, { citation: "src/store.ts:20", name: "openStore", declared: ["src/store.ts:16"] });
+  assert.match(violation.message, /names `openStore` before `src\/store\.ts:20`, but the cited lines do not show it\. It is declared at `src\/store\.ts:16`/);
+  for (const sentence of [
+    "`RunStore`: `src/store.ts:20`.",
+    "| `DEFAULT_LIMIT` | `src/store.ts:2-4` |",
+    "`store.openStore` (`src/store.ts:3`, `src/store.ts:20`)",
+    "The store (`RunStore` at src/store.ts:20).",
+    "`putRun` at `src/store.ts:20`.", // a method with its signature over several lines
+    "`RunStore` keeps the runs. `openStore` at `src/store.ts:20`." // the sentence before names another symbol
+  ]) {
+    assert.deepEqual(citing(t, sentence).map(({ code }) => code), ["citation-symbol-elsewhere"], sentence);
+  }
+});
+
+test("citation: a symbol that moved to another file of the package fails", (t) => {
+  const [violation] = citing(t, "`RunLimits` (`src/store.ts:20`) bounds a run.");
+  assert.equal(violation.code, "citation-symbol-elsewhere");
+  assert.deepEqual(violation.detail.declared, ["src/limits.ts:3"]);
+});
+
+test("citation: lines that show the symbol, document it, or lie inside it pass", (t) => {
+  for (const sentence of [
+    "`openStore` at `src/store.ts:16`.",
+    "`RunStore` at `src/store.ts:1`.", // its doc comment
+    "`RunStore` at `src/store.ts:3`.", // a member
+    "`putRun` at `src/store.ts:9`.", // its body, under a signature of several lines
+    "`putRun` at `src/store.ts:11`.", // its body, after an else
+    "`openStore` at `src/store.ts:20`, `src/store.ts:16`." // one of the citations shows it
+  ]) {
+    assert.deepEqual(citing(t, sentence), [], sentence);
+  }
+});
+
+test("citation: text that does not name exactly one symbol before the citation is not compared", (t) => {
+  for (const sentence of [
+    "`openStore` and `RunStore`: `src/store.ts:20`.",
+    "`openStore` reads the limit first (`src/store.ts:20`).",
+    "| `openStore` | `RunStore` | `src/store.ts:20` |",
+    "`stream` at `src/store.ts:20`.",
+    "`gone.someName` at `src/store.ts:20`.", // declared nowhere in the package
+    "`bootWorker` at `src/store.ts:20`." // only called there, over several lines
+  ]) {
+    assert.deepEqual(citing(t, sentence), [], sentence);
+  }
+});
+
 test("citation: a directory cited with a line fails", (t) => {
   const files = goodFiles();
   files["docs/public-docs/guides/intro.md"] += "\nSee `src/lib.ts:1`.\n";

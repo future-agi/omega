@@ -18,6 +18,7 @@
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
+import { goOnAfterStop } from "@omega/agent-harness/pasted-input";
 import { capabilityPacksCommand } from "../capability-packs-command.js";
 import { mcpCommand } from "../mcp-command.js";
 import { pluginCommand } from "../plugin-command.js";
@@ -64,6 +65,8 @@ async function promptHidden(question: string): Promise<string> {
   process.stdout.write(question);
   const muted = new Writable({ write: (_chunk, _encoding, done) => done() });
   const rl = createInterface({ input: process.stdin, output: muted, terminal: true });
+  // What was typed before Ctrl-Z stays part of the answer, and stays unseen: only the question is shown again.
+  goOnAfterStop(rl, process.stdin, { onContinue: () => void process.stdout.write(`\r${question}`) });
   try {
     return await rl.question("");
   } finally {

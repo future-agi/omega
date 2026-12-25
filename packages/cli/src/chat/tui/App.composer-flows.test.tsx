@@ -6,6 +6,7 @@ import { bindLiveChatSession } from "../session-switch.js";
 import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./composer-draft-store.js";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
+import { applyKeymapCommand } from "./keymap.js";
 import { createMockTuiController } from "./mock-controller.js";
 import {
   COMPOSER_ALT_ENTER_MS,
@@ -522,7 +523,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
   }
 
-  it("after `/keymap set palette ctrl+o`, /keys names ⌃O for the palette and lists ⌃T", async () => {
+  it("after `/keymap set palette ctrl+n`, /keys names ⌃N for the palette and lists ⌃T", async () => {
     const { controller } = recordingController();
     let saved: Readonly<Record<string, string>> = {};
     const keymapStore = { load: () => saved, save: (next: Readonly<Record<string, string>>) => { saved = next; } };
@@ -530,12 +531,44 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={keymapStore} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+o");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+o/u));
+    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+n");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+n/u));
     await runSlash(stdin, lastFrame, "/keys");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/⌃O\s+command palette/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/⌃N\s+command palette/u));
     expect(lastFrame() ?? "").not.toMatch(/⌃P\s+command palette/u);
     expect(lastFrame() ?? "").toMatch(/⌃T\s+transcript pager/u);
+  });
+
+  const letters = [..."abcdefghijklmnopqrstuvwxyz"].flatMap((letter) => [`ctrl+${letter}`, `meta+${letter}`]);
+  const accepted = letters.filter((chord) => applyKeymapCommand({}, "set", "palette", chord).ok);
+  it.each(accepted)("every key it accepts for the palette opens it and nothing else: %s", async (chord) => {
+    const { controller } = recordingController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({ palette: chord }), save: () => {} }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await pause(150);
+    const letter = chord.at(-1)!;
+    stdin.write(chord.startsWith("ctrl+") ? String.fromCharCode(letter.charCodeAt(0) & 31) : `\u001b${letter}`);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("←/→ groups"));
+    expect(lastFrame() ?? "").not.toContain("details:");
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("←/→ groups"));
+    expect(composerDraft(lastFrame() ?? "")).toBe("");
+  });
+
+  it("refuses ⌃O, which goes on switching the details view", async () => {
+    const { controller } = recordingController();
+    const save = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={60} keymapStore={{ load: () => ({}), save }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await runSlash(stdin, lastFrame, "/keymap set palette ctrl+o");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap: ctrl+o is reserved (switches the details view). Free: ctrl+n, ctrl+f"));
+    expect(save).not.toHaveBeenCalled();
+    stdin.write("\u000f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("details: expanded"));
   });
 });
 
@@ -594,6 +627,31 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
 });
 
 describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to-end", () => {
+  it("switches paste and keyboard reporting on only when the terminal has the whole first frame", async () => {
+    const written: string[] = [];
+    const own = { isTTY: true, fd: undefined, writableLength: 900 };
+    const before = Object.keys(own).map((key) => [key, Object.getOwnPropertyDescriptor(process.stdout, key)] as const);
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => { written.push(String(chunk)); return true; });
+    for (const [key, value] of Object.entries(own)) Object.defineProperty(process.stdout, key, { value, configurable: true });
+    vi.stubEnv("TERM", "dumb"); // the chat asks any other terminal for its colors and pictures too, before this
+    try {
+      const { controller } = recordingController();
+      const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      expect(written.join("")).not.toContain("\x1b[?2004h");
+      Object.defineProperty(process.stdout, "writableLength", { value: 0, configurable: true });
+      await vi.waitFor(() => expect(written.join("")).toContain(`\x1b[?2004h${KEYBOARD_ENHANCE_ENABLE}`));
+      view.unmount();
+    } finally {
+      vi.unstubAllEnvs();
+      writeSpy.mockRestore();
+      for (const [key, descriptor] of before) {
+        Reflect.deleteProperty(process.stdout, key);
+        if (descriptor !== undefined) Object.defineProperty(process.stdout, key, descriptor);
+      }
+    }
+  });
+
   it("enables enhanced keyboard modes on TTY mount and disables them on unmount (balanced 1:1 push/pop)", async () => {
     const originalIsTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
     const originalFd = Object.getOwnPropertyDescriptor(process.stdout, "fd");

@@ -168,7 +168,7 @@ Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writ
 (`packages/core/src/runtime.ts:9856-9869`, `packages/core/src/runtime.ts:9890-9905`) and the
 `enabled` gate on them (`packages/core/src/runtime.ts:9831`); the session match on recall
 (`packages/memory/src/stores/memory.ts:12248-12258`); the fresh session id
-(`packages/core/src/runtime.ts:2763`).
+(`packages/core/src/runtime.ts:2794`).
 
 </details>
 
@@ -200,7 +200,7 @@ Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writ
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
 (`packages/core/src/runtime.ts:9828`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12010-12012`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:713`) and the block binding rules
-(`packages/core/src/contexts.ts:715-722`); the `topK` default (`packages/core/src/contexts.ts:206`).
+(`packages/core/src/contexts.ts:715-722`); the `topK` default (`packages/core/src/contexts.ts:216-217`).
 
 </details>
 
@@ -246,7 +246,7 @@ recalls `user` scope for alice sees it. Give it an `agentId` and only that agent
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:12229-12230`
+- `packages/memory/src/stores/memory.ts:12260-12261`
 - `packages/memory/src/stores/memory.ts:12202-12210`
 
 </details>
@@ -290,7 +290,7 @@ agents' memories apart, give them different ids.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:12202-12210`
+- `packages/memory/src/stores/memory.ts:12247-12299`
 - `packages/core/src/contexts.ts:713`
 
 </details>
@@ -307,7 +307,7 @@ store for several tenants.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:12216-12268`
+- `packages/memory/src/stores/memory.ts:12247-12299`
 
 </details>
 
@@ -320,7 +320,7 @@ only rejected on object *literals*, not on a variable you pass in.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:325-328`
+`packages/memory/src/stores/memory.ts:322-329`
 
 </details>
 
@@ -384,7 +384,7 @@ builds a full erasure flow.
 
 <details><summary>Source</summary>
 
-The receipt comes from `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:125`).
+The receipt comes from `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:238`).
 
 </details>
 
@@ -584,7 +584,7 @@ conformance kit.
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:243-253`, `packages/memory/src/stores/memory.ts:320-346`
+`packages/core/src/sqlite.ts:243-253`, `packages/memory/src/stores/memory.ts:321-346`
 
 </details>
 

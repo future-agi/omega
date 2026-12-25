@@ -41,11 +41,19 @@ function realMemoryFile(filePath: string): string {
     }
   }
 }
-/** The key file beside the memory at `filePath`: beside the file a link leads to, else beside the name it was given. */
+/**
+ * The key file beside the memory at `filePath`: beside the file a link leads to, else beside the name it was given. One whose name is too long for the
+ * system counts as there: it can be neither read nor made, so the memory cannot be opened.
+ */
 export function keyFileBesideMemory(filePath: string): string | undefined {
-  return [`${realMemoryFile(filePath)}.key`, `${path.resolve(filePath)}.key`].find(
-    (candidate) => lstatSync(candidate, { throwIfNoEntry: false }) !== undefined,
-  );
+  return [`${realMemoryFile(filePath)}.key`, `${path.resolve(filePath)}.key`].find((candidate) => {
+    try {
+      return lstatSync(candidate, { throwIfNoEntry: false }) !== undefined;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG") return true;
+      throw error;
+    }
+  });
 }
 /** Where the store keeps the key of a memory whose disk gives every file the same rights (packages/memory/src/memory-home-keys.ts). */
 const homeKeys = (env: NodeJS.ProcessEnv): string =>

@@ -14,7 +14,7 @@ The build installs production dependencies from the lockfile. The Node bridge, t
 <details><summary>Source</summary>
 
 - Graph selection and TypeScript: `packages/studio/src/project/foreign-sources.ts:351-401`; `packages/bridge-runtime-node/src/typescript-resolution.mjs`.
-- Dependency install and output: `packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41`; `packages/cli/src/deploy-command.ts:2194-2221`; `packages/cli/src/deploy-command.ts:2618-2624`.
+- Dependency install and output: `packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41`; `packages/cli/src/deploy-command.ts:2185-2212`; `packages/cli/src/deploy-command.ts:2609-2615`.
 - Health failure: `packages/agent-server/src/deploy/local-docker.ts:2144-2151`.
 
 </details>

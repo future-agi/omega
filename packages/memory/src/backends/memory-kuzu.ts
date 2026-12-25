@@ -120,7 +120,7 @@ export interface KuzuFetchClientOptions {
 /** The default transport: plain `fetch`, no SDK — one fewer dependency to audit and version. */
 export function createKuzuFetchClient(options: KuzuFetchClientOptions = {}): KuzuHttpClient {
   const base = (ownField(options, "url") ?? "http://127.0.0.1:8000").replace(/\/$/, "");
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async cypher(query: string, params?: Record<string, unknown>): Promise<KuzuCypherResult> {
       const response = await doFetch(`${base}/cypher`, {

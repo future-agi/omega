@@ -776,7 +776,7 @@ export function createEvidenceLedger(): EvidenceLedger {
     inputEchoes: readonly string[] = [],
     browserPageTainted = false,
   ): void => {
-    const text = normalizeResearchText(stringifyArgs(value)).slice(0, MAX_SOURCE_TEXT_CHARS);
+    const text = textStart(normalizeResearchText(stringifyArgs(value)), MAX_SOURCE_TEXT_CHARS);
     const echoes = [...inputEchoes].sort();
     const key = `${text}\u0000${browserPageTainted ? "tainted" : "clean"}\u0000${echoes.join("\u0000")}`;
     if (text.length === 0 || successfulSourceTexts.has(key)) return;
@@ -1446,3 +1446,4 @@ export function sourceDiversityUnresolvedReceipt(gate: SourceDiversityGateResult
     "with no second independent source; ordinary computation does not provide independent confirmation."
   );
 }
+import { textStart } from "./society-text-cut.js";

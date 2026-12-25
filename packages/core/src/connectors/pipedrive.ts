@@ -622,7 +622,7 @@ async function exchange(settings: Settings, tool: string, request: Request, oute
   else headers["x-api-token"] = token;
   const body = request.body === undefined ? undefined : JSON.stringify(request.body);
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as PipedriveFetch | undefined), { download: { allowed: staysPublic } });
+  const fetchImpl = sameHostFetch(settings.fetch ?? (globalThis.fetch as unknown as PipedriveFetch | undefined), { download: { allowed: staysPublic }, unchecked: "a tool the person connected" });
   if (typeof fetchImpl !== "function") throw fail("no fetch is available.", "http_error");
   try {
     const response = await settle(Promise.resolve().then(() => fetchImpl(url, { method: request.method, headers, ...(body === undefined ? {} : { body }), signal })));

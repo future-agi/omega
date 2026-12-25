@@ -181,7 +181,7 @@ A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2763`)
 
 <details><summary>Source</summary>
 
-A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:12201-12212`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:12248-12258`).
+A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:12020-12023`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:12248-12258`).
 
 </details>
 

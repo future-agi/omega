@@ -271,6 +271,19 @@ describe("parseClaudeCodeStreamLine & buildClaudeCodeTurnPrompt", () => {
 });
 
 describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
+  it("refuses local-only turns before spawning Claude Code", async () => {
+    const provider = createClaudeCodeChatProvider({
+      claudePath: "/usr/local/bin/claude",
+      model: CLAUDE_CODE_DEFAULT_MODEL,
+      cwd: "/tmp/ws",
+      env: { PATH: "/usr/bin", OMEGA_LOCAL_ONLY: "1" } as NodeJS.ProcessEnv,
+      spawnImpl: () => { throw new Error("spawn must not run"); }
+    });
+    await expect((async () => {
+      for await (const _event of provider.stream!(makeRequest([{ role: "user", content: "keep this local" }]))) {}
+    })()).rejects.toThrow(/OMEGA_LOCAL_ONLY/);
+  });
+
   it("explains that tools are unavailable and hides tool-call markup split across chunks", async () => {
     const records: FakeChildRecord[] = [];
     const provider = createClaudeCodeChatProvider({

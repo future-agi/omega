@@ -1,4 +1,4 @@
-import { OmegaFinalResponseRequiredError } from "@omega/core";
+import { LocalOnlyError, OmegaFinalResponseRequiredError } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { decorateTurnError } from "./auth-error-hint.js";
 import { formatCompactReceipt } from "./compact-surface.js";
@@ -61,7 +61,8 @@ describe("a chat longer than the model can read", () => {
 
   it.each(OTHER)("is not claimed for another failure: %s", (message) => {
     expect(isContextWindowFullError(message)).toBe(false);
-    expect(screen(message)).toContain("Details withheld.");
+    expect(screen(message)).toContain("Turn failed.");
+    expect(screen(message)).not.toContain("longer than the model can read");
   });
 
   it("says so in the plain chat, with what to do and without the provider's text", () => {
@@ -119,6 +120,12 @@ describe("a /compact whose summary call fails", () => {
     expect(compactSummaryFailure(new Error("weird sk-XYZ"), undefined).failed).toBe(
       "the model call for the summary failed — try /compact again or switch model with /model",
     );
+  });
+
+  it("names local-only mode, where trying again does not help", () => {
+    const { failed } = compactSummaryFailure(new LocalOnlyError(), undefined);
+    expect(failed).toContain("OMEGA_LOCAL_ONLY=1");
+    expect(failed).not.toContain("try /compact again");
   });
 
   it("says when the summary was cut off", () => {

@@ -30,7 +30,7 @@
  */
 import { createHmac, randomBytes } from "node:crypto"; import { AsyncLocalStorage } from "node:async_hooks";
 import { VERTEX_CREDENTIAL_ENV_KEYS } from "./vertex-credentials.js";
-import { maskKnownCredentialValues, maskKnownSecretSpellings, registerKnownSecretValuesSource, secretValueSpellings } from "./provider-secret-mask.js";
+import { maskKnownCredentialValues, registerKnownSecretValuesSource, secretValueSpellings } from "./provider-secret-mask.js";
 import { ModelProviderHttpError, modelRequestDispatchState, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { parseGatewayAdmissionRefusal, type GatewayAdmissionRefusal } from "./gateway-admission-refusal.js";
 import { DEFAULT_MODEL_MAX_RETRY_AFTER_MS } from "./model-retry.js";
@@ -1009,7 +1009,7 @@ function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): t
     // Keep both the sent and raw env spellings across rotation while this response is processed.
     // Known sources are still read when a diagnostic is masked; never register the snapshot globally.
     const diagnosticSpellings = secretValueSpellings([...new Set([key, ...oneKeyValuesOf(context.env)])]);
-    const maskDiagnostic = (text: string): string => maskKnownCredentialValues(maskKnownSecretSpellings(text, diagnosticSpellings));
+    const maskDiagnostic = (text: string): string => maskKnownCredentialValues(maskSpelledOut(text, diagnosticSpellings));
     // Ignore the provider's earlier token read: catalogue, chat, masker and resend share this snapshot.
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     headers.set("authorization", `Bearer ${key}`);
@@ -1059,7 +1059,7 @@ async function settleGatewayAnswer(
     return completeGatewaySuccess(response, signal, attempt);
   }
   const body = await readGatewayErrorBody(response);
-  const masked = maskKnownSecretSpellings(body.text, secretValueSpellings([...new Set([key, ...oneKeyValuesOf(context.env)])]));
+  const masked = maskSpelledOut(body.text, secretValueSpellings([...new Set([key, ...oneKeyValuesOf(context.env)])]));
   let malformed = false;
   if (body.complete) {
     try { JSON.parse(masked); } catch { malformed = true; }
@@ -1255,7 +1255,7 @@ export function gatewayDispatchFetch(base: typeof fetch, key: () => string | und
     if (evidenceAsked.getStore() === undefined) return await base(input, init);
     const sentKey = key()?.trim() ?? "";
     const spellings = secretValueSpellings(sentKey === "" ? [] : [sentKey]);
-    const maskDiagnostic = (text: string): string => maskKnownCredentialValues(maskKnownSecretSpellings(text, spellings));
+    const maskDiagnostic = (text: string): string => maskKnownCredentialValues(maskSpelledOut(text, spellings));
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     signal?.throwIfAborted();
     return await sendWithGatewayEvidence(
@@ -1288,3 +1288,4 @@ export async function withGatewayDispatchEvidence<T>(work: () => Promise<T>): Pr
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { isModelConnectRefusedNow } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope } from "./one-key-gateway-evidence.js";
+import { maskSpelledOut } from "./sent-key-mask.js";

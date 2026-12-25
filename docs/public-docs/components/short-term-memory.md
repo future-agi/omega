@@ -174,7 +174,7 @@ The first run sends only the first question. The second run sends the first ques
 
 <details><summary>Source</summary>
 
-The inherited field and session forwarding are in `packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:2779-2815` and `packages/core/src/framework.ts:2834-2852`; routing, filtering and the single-agent structured path are in `packages/core/src/framework.ts:2015-2034`, `packages/core/src/framework.ts:5173-5200` and `packages/core/src/framework.ts:2294-2298`.
+The inherited field and session forwarding are in `packages/core/src/framework.ts:690-691`, `packages/core/src/framework.ts:2779-2815` and `packages/core/src/framework.ts:2844-2862`; routing, filtering and the single-agent structured path are in `packages/core/src/framework.ts:2015-2034`, `packages/core/src/framework.ts:5173-5200` and `packages/core/src/framework.ts:2294-2298`.
 
 </details>
 

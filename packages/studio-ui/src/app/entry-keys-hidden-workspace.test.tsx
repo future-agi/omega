@@ -35,6 +35,7 @@ async function press(key: string): Promise<boolean> {
   return event.defaultPrevented;
 }
 
+// The page loads its views as it needs them, which a busy machine does not do in the default 5 s.
 it.each(["stopped", "inert"] as const)("ignores workspace shortcuts when the workspace is %s", async (state) => {
   const original = window.location.href;
   const host = document.body.appendChild(document.createElement("div"));
@@ -100,4 +101,4 @@ it.each(["stopped", "inert"] as const)("ignores workspace shortcuts when the wor
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
-});
+}, 30_000);

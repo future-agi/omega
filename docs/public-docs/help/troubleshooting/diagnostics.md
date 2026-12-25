@@ -22,6 +22,7 @@ omega doctor — checking your setup
 
   core
     ✓ Node.js · Node v<version>
+    ✓ web fetch provider · active: Native HTTP
     ✓ update cache · none yet
     ✓ browser tools · <readiness>
   model
@@ -47,13 +48,14 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | --- | --- | --- |
 | Node.js | ✗ the major version is below 22; ▲ the version cannot be read | `nvm install 22` |
 | Windows shell prerequisites | ▲ on Windows, `git` is not on `PATH`, or chat finds no `bash`: it runs command lines with the `bash` on `PATH` or the one of Git for Windows, or with the shell in `OMEGA_SHELL`; only Windows has this row | [the installation guide](../../get-started/installation.md#before-you-start) |
+| web fetch provider | ▲ the page reader you chose for `web_fetch` cannot be used, because its key is missing or its name is unknown; Omega's own reader is used instead | set the key the row names, or correct `OMEGA_FETCH_PROVIDER` |
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more. A `✓` row says when a check last got an answer; when the last recorded try got none, it adds why and what helps | `omega update --check` |
 | shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | update server | ▲ a release address or channel that `omega update` cannot use, or a `~/.omega/config.json` that is not valid JSON, stops the updates of an install that uses a release server; the row appears only then | correct it, then `omega update --check` |
 | start cache | ▲ a chat start does not use `~/.omega/compile-cache`, because it is a link, belongs to someone else or other users can open or change it; the chat works and opens slower. The row appears only then. With a home folder that is reached through a link it reads ✓ | delete the folder the row names; the next chat makes it again |
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
-| chat default model | ▲ project chat is pinned to the offline `echo` model | `omega doctor --fix` or `omega login` |
-| backend vendor | ▲ the project chat backend is not a vendor the CLI knows | `omega login` |
+| chat default model | ▲ project chat is pinned to the offline `echo` model, or `omega chat` does not start on the saved backend: no backend has that name, or your provider of that name is not in use or has no key | `omega doctor --fix` or `omega login`; the row names the command for a backend that does not start |
+| backend vendor | ▲ the project chat backend is neither a vendor the CLI knows nor a provider you added, or it is one you added whose id is also a name of a built-in backend, such as `local` or `claude` | `omega login`, or add your provider with another `--id` |
 | MCP config | ✗ a server in `~/.omega/config.json` has no name, or no command or URL; ▲ servers are declared in the project file, which does not load them | |
 | MCP commands | ✗ a stdio server's command is not on `PATH` | |
 | MCP placeholders | ✗ an entry still holds a `<placeholder>` | |
@@ -64,7 +66,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:54-66`, `packages/cli/src/doctor/checks.ts:76-364`, `packages/cli/src/doctor/checks.ts:415-438`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:98-101`, `packages/cli/src/doctor/checks.ts:180-205`). The exit status: `packages/cli/src/doctor/doctor-command.ts:203-215`, `packages/cli/src/doctor/doctor-command.ts:241-247`, `packages/cli/src/doctor/doctor-command.ts:266-270`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:55-68`, `packages/cli/src/doctor/checks.ts:78-399`, `packages/cli/src/doctor/checks.ts:451-475`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:98-101`, `packages/cli/src/doctor/checks.ts:204-229`). The exit status: `packages/cli/src/doctor/doctor-command.ts:204-216`, `packages/cli/src/doctor/doctor-command.ts:242-248`, `packages/cli/src/doctor/doctor-command.ts:267-271`.
 
 </details>
 
@@ -100,7 +102,7 @@ $ omega doctor
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/checks.ts:296-333`.
+`packages/cli/src/doctor/checks.ts:331-368`.
 
 </details>
 
@@ -140,7 +142,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:594-602`). The check and the repair: `packages/cli/src/doctor/checks.ts:217-241`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:222-238`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:594-602`). The check and the repair: `packages/cli/src/doctor/checks.ts:241-268`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:223-239`.
 
 </details>
 
@@ -155,8 +157,8 @@ $ cat .omega/chat.config.json
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/diagnostics/transcripts.ts doctor-json -->
 ```text
 protocol: omega-doctor-report/v1
-ok: true  summary: {"ok":10,"warn":1,"fail":0}
-checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok, browser=ok
+ok: true  summary: {"ok":11,"warn":1,"fail":0}
+checks: node=ok, web-fetch=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok, browser=ok
 exit status 0
 ```
 
@@ -166,7 +168,7 @@ Each check also carries `label`, `measured`, `expected` and, where one exists, `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/doctor-command.ts:166-174`, `packages/cli/src/doctor/doctor-command.ts:241-247`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:98-100`, `packages/cli/src/doctor/checks.ts:180-205`).
+`packages/cli/src/doctor/doctor-command.ts:167-175`, `packages/cli/src/doctor/doctor-command.ts:242-248`, `packages/cli/src/doctor/checks.ts:38-52`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:98-100`, `packages/cli/src/doctor/checks.ts:204-229`).
 
 </details>
 
@@ -188,7 +190,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:572-622`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1067-1103`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7238-7239`).
+The listing is `packages/cli/src/startup-fast-path.ts:579-629`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1074-1110`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7238-7239`).
 
 </details>
 
@@ -202,16 +204,16 @@ omega provider check my-vllm/qwen3 --live
 
 `--live` sends a small request with the fields and headers of a chat turn, for at most 256 output tokens. As in chat, it can be sent again, for example to an endpoint without `/responses`, or one that refuses `prompt_cache_key`. It stops after 60 seconds or 1 MB and follows no redirect. Your provider may charge.
 
-- `active` (exit 0): the endpoint answered with text or a tool call, reached the output limit, or declined the question, which the line then says.
-- `refused`, `unreachable` or `failed` (exit 1): the `Diagnosis:` line has status, cause and next step, and for a refused parameter the setting or option that leaves it out.
+- `active` (exit 0): the endpoint answered with text or a tool call, reached the output limit, or declined the question, as the line says.
+- `refused`, `unreachable` or `failed` (exit 1): the `Diagnosis:` line has status, cause, next step, and for a refused parameter the setting or option that leaves it out.
 
-For any provider, `--live` sends nothing for a model or provider that a managed policy refuses (exit 2), nor to another computer with `OMEGA_LOCAL_ONLY=1`.
+For any provider, `--live` sends nothing when a managed policy refuses it or the model (exit 2). With `OMEGA_LOCAL_ONLY=1` it names the address and refuses one outside your private network.
 
 **Related:** [Model registry](../../reference/configuration.md#model-registry-modelsjson)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/custom-provider-check.ts`, `packages/cli/src/providers/provider-check-setting.ts`, `packages/cli/src/providers/local-only-check.ts`.
+`packages/cli/src/providers/custom-provider-check.ts`, `packages/cli/src/providers/provider-check-setting.ts`, `packages/memory/src/local-only-rule.ts`.
 
 </details>
 
@@ -253,7 +255,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:747-852`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:584-593`.
+`packages/cli/src/providers/providers-command.ts:747-849`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:601-610`.
 
 </details>
 
@@ -341,7 +343,7 @@ $ omega audit logs list
 
 <details><summary>Source</summary>
 
-`packages/cli/src/permissions-command.ts:63`, `packages/cli/src/permissions-command.ts:250-260`, `packages/cli/src/audit-command.ts:9-19`, `packages/cli/src/audit-command.ts:86-88`.
+`packages/cli/src/permissions-command.ts:63`, `packages/cli/src/permissions-command.ts:252-262`, `packages/cli/src/audit-command.ts:9-19`, `packages/cli/src/audit-command.ts:86-88`.
 
 </details>
 

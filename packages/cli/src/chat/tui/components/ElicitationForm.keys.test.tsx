@@ -260,6 +260,16 @@ describe("ElicitationForm keys", () => {
     },
   );
 
+  it("Ctrl-W takes the last word out of a field and Ctrl-U all of it", async () => {
+    const { press, frame, on } = await open();
+    await press("Ada King Lovelace ", "\u0017");
+    expect(frame()).toContain("Ada King ▍");
+    await press("\u0015");
+    expect(frame()).toContain("(empty)");
+    await press("Grace", "\r");
+    expect(on.submit).toHaveBeenCalledWith(expect.objectContaining({ name: "Grace" }));
+  });
+
   it("Tab, text and Enter in one write give it the keys and submit", async () => {
     const { on, press } = await open(false);
     await press("\tAnn\r");

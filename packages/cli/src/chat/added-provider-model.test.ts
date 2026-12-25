@@ -18,7 +18,12 @@ import {
   confirmProjectProviders,
   projectProviderEntries,
 } from "../connect/project-provider-boundary.js";
-import { addedProviderChoices, addedProviderModelArgs } from "./added-provider-model.js";
+import {
+  addedProviderChoices,
+  addedProviderModel,
+  addedProviderModelArgs,
+  addedProviderNotStarted,
+} from "./added-provider-model.js";
 import { augmentArgsWithConfig, loadChatConfig } from "./config.js";
 import { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { profileConnectStore } from "./profiles.js";
@@ -151,13 +156,28 @@ describe("--model names a provider the user added", () => {
     }
   });
 
-  it("the prefix comes off when --backend or the saved backend is that provider", async () => {
-    const small = { sent: "alpha.test small", header: "small" };
-    expect(await launch(["--backend", "alpha", "--model", "alpha/small"])).toEqual(small);
-    save({ backend: "alpha" });
-    expect(await launch(["--model", "alpha/small"])).toEqual(small);
-    save({ backend: "alpha", model: "alpha/small" });
-    expect(await launch([])).toEqual(small);
+  it("a backend beside the model, typed or saved, gets the name as it is written", async () => {
+    for (const model of ["alpha/small", "alpha:small", "alpha/not-listed"]) {
+      const whole = { sent: `alpha.test ${model}`, header: model };
+      rmSync(path.join(project, ".omega", "chat.config.json"), { force: true });
+      expect(await launch(["--backend", "alpha", "--model", model]), model).toEqual(whole);
+      save({ backend: "alpha", model });
+      expect(await launch([]), model).toEqual(whole);
+      save({ backend: "groq", model });
+      env = { ...env, GROQ_API_KEY: "placeholder" };
+      expect((await launch([])).sent, model).toBe(`api.groq.com ${model}`);
+    }
+  });
+
+  it("a saved backend that is gone or misspelt is refused, whatever provider the saved model names", async () => {
+    for (const backend of ["removed-provider", "alhpa"]) {
+      for (const model of ["alpha/small", "alpha:small", "small"]) {
+        save({ backend, model });
+        const started = await launch([]);
+        expect(started.sent, `${backend} ${model}`).toBeUndefined();
+        expect(started.refused, `${backend} ${model}`).toMatch(/^no backend/u);
+      }
+    }
   });
 
   it("a --backend that names another provider wins, and gets the text as typed", async () => {
@@ -181,33 +201,62 @@ describe("--model names a provider the user added", () => {
     expect((await launch(args("beta"))).sent).toBe("beta.test alpha/small");
   });
 
-  it("a saved provider that lists the whole text as its own model keeps it", async () => {
+  it("over a saved provider that has a model of that name", async () => {
     save({ backend: "proxy" });
-    expect((await launch(["--model", "alpha/small"])).sent).toBe("proxy.test alpha/small");
+    expect((await launch(["--model", "alpha/small"])).sent).toBe("alpha.test small");
   });
 
   it.each([
     ["groq", "GROQ_API_KEY", "one in its catalog", "meta-llama/llama-prompt-guard-2-86m"],
     ["together", "TOGETHER_API_KEY", "one models.json files under it", "meta-llama/house-build"],
     ["deepinfra", "DEEPINFRA_API_KEY", "its default, with no catalog", undefined],
-  ] as const)("a saved %s (%s) keeps a model it lists: %s", async (vendor, key, _which, listed) => {
-    env = { ...env, [key]: "placeholder" };
-    save({ backend: vendor });
-    const profile = VENDOR_PROFILES[vendor];
-    const model = listed ?? profile.defaultModel;
-    expect(model).toMatch(/^meta-llama\//u);
-    expect((await launch(["--model", model])).sent).toBe(
-      `${new URL(profile.baseUrl!).host} ${model}`,
-    );
-    // A model that vendor does not list is still the added provider's.
-    expect((await launch(["--model", "meta-llama/own"])).sent).toBe("llama.test own");
+    [
+      "openrouter",
+      "OPENROUTER_API_KEY",
+      "a vendor and a model",
+      "meta-llama/llama-3.3-70b-instruct",
+    ],
+  ] as const)(
+    "over a saved %s (%s) that has a model of that name: %s",
+    async (vendor, key, _which, listed) => {
+      env = { ...env, [key]: "placeholder" };
+      save({ backend: vendor });
+      const profile = VENDOR_PROFILES[vendor];
+      const model = listed ?? profile.defaultModel;
+      expect((await launch(["--model", model])).sent).toBe(
+        `llama.test ${model.slice("meta-llama/".length)}`,
+      );
+      // With the vendor beside it, or saved with it, the name is the vendor's.
+      const there = `${new URL(profile.baseUrl!).host} ${model}`;
+      expect((await launch(["--backend", vendor, "--model", model])).sent).toBe(there);
+      save({ backend: vendor, model });
+      expect((await launch([])).sent).toBe(there);
+    },
+  );
+
+  it("over a saved gateway", () => {
+    for (const backend of ["gateway", "omega"])
+      expect(addedProviderModelArgs(["--model", "alpha/small"], env, { backend }), backend).toEqual(
+        ["--model", "small", "--backend", "alpha"],
+      );
   });
 
-  it("a saved openrouter or gateway keeps <vendor>/<model>, which is how it names models", () => {
-    for (const saved of ["openrouter", "gateway", "omega"]) {
-      const args = ["--model", "alpha/small"];
-      expect(addedProviderModelArgs(args, env, { backend: saved }), saved).toBe(args);
-    }
+  it("--model=<name> is changed in its own place", () => {
+    expect(addedProviderModelArgs(["--port", "80", "--model=alpha/other"], env)).toEqual([
+      "--port",
+      "80",
+      "--model=other",
+      "--backend",
+      "alpha",
+    ]);
+  });
+
+  it("reads the same name where a place takes it on its own", () => {
+    expect(addedProviderModel("alpha:vendor/large:free", env)).toEqual({
+      backend: "alpha",
+      model: "vendor/large:free",
+    });
+    expect(addedProviderModel("openai:gpt-5-mini", env)).toBeUndefined();
   });
 
   it("leaves a vendor of Omega's, an unknown prefix and an incomplete name alone", () => {
@@ -327,29 +376,29 @@ describe("a model whose own id starts with the provider's id", () => {
     expect(await launchBoth(resume!.split(" ").slice(2))).toEqual(kept);
   });
 
+  it("is kept when the provider lists it, with no backend beside it too", async () => {
+    addMoonshot();
+    const listed = "moonshotai/Kimi-K2";
+    const whole = { sent: `moonshotai.test ${listed}`, header: listed };
+    expect(await launchBoth(["--model", listed])).toEqual(whole);
+    for (const backend of ["moonshotai", "beta"]) {
+      save({ backend });
+      expect(await launchBoth(["--model", listed]), backend).toEqual(whole);
+    }
+  });
+
   it.each([
     ["alpha/alpha/unlisted", "alpha/unlisted"],
     ["alpha:alpha/unlisted", "alpha/unlisted"],
     ["alpha/alpha/alpha/small", "alpha/alpha/small"],
-    ["alpha/alpha/small", "small"],
-  ])(
-    "--model %s takes one prefix off, and a second only before a listed model",
-    async (typed, model) => {
-      const expected = { sent: `alpha.test ${model}`, header: model };
-      expect(await launchBoth(["--model", typed])).toEqual(expected);
-      for (const backend of ["alpha", "beta"]) {
-        save({ backend, model: "small" });
-        expect(await launchBoth(["--model", typed]), backend).toEqual(expected);
-      }
-    },
-  );
-
-  it("loses the prefix before the provider's default model, also when `models` leaves that out", async () => {
-    addMoonshot({ defaultModel: "Kimi-K2", models: ["Kimi-K1"] });
-    expect(await launchBoth(["--backend", "moonshotai", "--model", "moonshotai/Kimi-K2"])).toEqual({
-      sent: "moonshotai.test Kimi-K2",
-      header: "Kimi-K2",
-    });
+    ["alpha/alpha/small", "alpha/small"],
+  ])("--model %s takes one prefix off", async (typed, model) => {
+    const expected = { sent: `alpha.test ${model}`, header: model };
+    expect(await launchBoth(["--model", typed])).toEqual(expected);
+    for (const backend of ["alpha", "beta"]) {
+      save({ backend, model: "small" });
+      expect(await launchBoth(["--model", typed]), backend).toEqual(expected);
+    }
   });
 });
 
@@ -366,11 +415,93 @@ describe("a --model with no backend, when providers were added", () => {
     );
   });
 
+  it("goes to the only one that lists the model, and the start says so", async () => {
+    expect(await launch(["--model", "own"])).toEqual({ sent: "llama.test own", header: "own" });
+    const started = await resolveChatStartupRuntime(["--model", "own"], {
+      env,
+      workspace: project,
+      isTty: false,
+    });
+    expect(started.ok && started.runtime.payerLine).toBe(
+      "meta-llama answers: no other provider set up here lists own. To use another one, start with --backend <provider>.",
+    );
+    save({ backend: "alpha" });
+    expect((await launch(["--model", "own"])).sent).toBe("alpha.test own");
+  });
+
+  it("does so for every model in providers.json, not only for the default one", async () => {
+    const older = (id: string) => ({
+      id,
+      label: id,
+      kind: "openai-compatible",
+      baseUrl: `https://${id}.test/v1`,
+      apiKeyEnv: "OLDER_KEY",
+      defaultModel: "first",
+      models: ["first", "listed"],
+    });
+    const write = (...ids: string[]) =>
+      writeFileSync(
+        path.join(home, "providers.json"),
+        JSON.stringify({ providers: ids.map(older) }),
+      );
+    env.OLDER_KEY = "fixture";
+    write("older");
+    for (const model of ["first", "listed"])
+      expect((await launch(["--model", model])).sent).toBe(`older.test ${model}`);
+    write("older", "oldest");
+    for (const model of ["first", "listed"])
+      expect((await launch(["--model", model])).card?.at(-1)).toBe("listed by: older, oldest");
+  });
+
   it("names every added provider when none lists it, and never a prefix on a prefix", async () => {
     const { refused, card } = await launch(["--model", "alpah/small"]);
     expect(refused).toBe("--model alpah/small names no backend, and none is selected");
     expect(card?.at(-1)).toBe("you added: alpha, beta, proxy, meta-llama");
     expect(JSON.stringify(card)).not.toMatch(/<vendor>|none is configured/u);
+  });
+});
+
+describe.each([
+  ["local", "echo"],
+  ["claude", "anthropic"],
+])("a provider added as %s, which is also a name of %s", (id, own) => {
+  const save = (...ids: string[]) => {
+    writeFileSync(
+      path.join(home, "models.json"),
+      JSON.stringify({
+        version: 1,
+        providers: Object.fromEntries(
+          ids.map((name) => [name, { baseUrl: `https://${name}.test/v1`, auth: { none: true } }]),
+        ),
+        models: ids.map((provider) => ({ id: "small", provider })),
+      }),
+    );
+    resetModelRegistryCache();
+  };
+
+  it("is not in a hint that ends in a --backend command", async () => {
+    save(id);
+    expect(addedProviderChoices("small", env)).toBeUndefined();
+    const alone = await launch(["--model", "small"]);
+    expect(alone.refused).toContain("--model small names no backend");
+    expect(JSON.stringify(alone)).not.toContain(id);
+    save(id, "zed");
+    expect((await launch(["--model", "small"])).sent).toBe("zed.test small");
+    save(id, "zed", "last");
+    expect((await launch(["--model", "small"])).card).toEqual([
+      "next: start again with --backend zed --model small",
+      "listed by: zed, last",
+    ]);
+  });
+
+  it("is told apart from the backend a chat starts on", () => {
+    save(id, "zed");
+    expect(addedProviderNotStarted(id.toUpperCase(), env)).toContain(
+      `provider ${id} is not in use: "${id}" is also a name of Omega's own backend ${own}`,
+    );
+    expect(addedProviderNotStarted("zed", env)).toBeUndefined();
+    save("zed");
+    expect(addedProviderNotStarted(id, env)).toBeUndefined();
   });
 });
 

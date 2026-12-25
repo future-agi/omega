@@ -876,7 +876,7 @@ function nameOf(value: unknown, key: string): string | null {
 
 function capText(client: Client, value: string | null): string | null {
   if (value === null || value.length <= client.maxTextChars) return value;
-  return `${value.slice(0, client.maxTextChars)}…`;
+  return `${textStart(value, client.maxTextChars)}…`;
 }
 
 /** Plain text as an Atlassian document: one paragraph per line. */
@@ -942,3 +942,4 @@ function readAnnotations(title: string, auth: ToolAuthRequirement): ToolAnnotati
 function writeAnnotations(title: string, auth: ToolAuthRequirement): ToolAnnotations {
   return { title, destructive: true, openWorld: true, risk: "high", auth: [auth], dataClasses: [...DATA_CLASSES] };
 }
+import { textStart } from "../society-text-cut.js";

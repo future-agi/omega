@@ -18,6 +18,7 @@ import {
 } from "../facts.js";
 import type { DeliverableGenerator, GeminiPort } from "../types.js";
 import { DeliverableError } from "../errors.js";
+import { fileSlug } from "../file-name.js";
 
 export const AUDIO_SPEC_VERSION = "omega-audio-spec/v1" as const;
 
@@ -78,9 +79,9 @@ export const audioGenerator: DeliverableGenerator<AudioSpec> = {
     if (format === "mp3" || format === "audio") {
       if (spec.clip === undefined) throw new DeliverableError("unsupported_format", "No rendered audio to export (this deliverable has no generated media).");
       const base64 = spec.clip.dataUri.slice(spec.clip.dataUri.indexOf(",") + 1);
-      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: spec.clip.mime, filename: `${slug(spec.title)}.mp3` };
+      return { bytes: new Uint8Array(Buffer.from(base64, "base64")), mime: spec.clip.mime, filename: `${fileSlug(spec.title, "audio")}.mp3` };
     }
-    if (format === "html") return { bytes: new TextEncoder().encode(renderAudioHtml(spec)), mime: "text/html", filename: `${slug(spec.title)}.html` };
+    if (format === "html") return { bytes: new TextEncoder().encode(renderAudioHtml(spec)), mime: "text/html", filename: `${fileSlug(spec.title, "audio")}.html` };
     throw new DeliverableError("unsupported_format", `Audio export supports "mp3" and "html", not "${format}".`);
   }
 };
@@ -137,8 +138,8 @@ ${spec.script ? `<div class="script">${escapeHtml(spec.script)}</div>` : ""}</di
 
 function extractJson(text: string): unknown { const s = text.indexOf("{"), e = text.lastIndexOf("}"); if (s === -1 || e < s) return {}; try { return JSON.parse(text.slice(s, e + 1)); } catch { return {}; } }
 function contentToText(content: string | ContentPart[]): string { return typeof content === "string" ? content : content.map((p) => (p.type === "text" ? p.text : "")).join(""); }
-function deriveTitle(brief: string): string { const t = brief.trim().replace(/\s+/g, " "); return t.length > 60 ? `${t.slice(0, 57)}…` : t || "Audio"; }
-function slug(title: string): string { return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "audio"; }
+function deriveTitle(brief: string): string { const t = brief.trim().replace(/\s+/g, " "); return t.length > 60 ? `${textStart(t, 57)}…` : t || "Audio"; }
 function isRecord(v: unknown): v is Record<string, unknown> { return v !== null && typeof v === "object" && !Array.isArray(v); }
 function escapeHtml(s: string): string { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function escapeAttr(s: string): string { return escapeHtml(s).replace(/"/g, "&quot;"); }
+import { textStart } from "../../../society-text-cut.js";

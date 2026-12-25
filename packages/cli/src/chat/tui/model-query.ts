@@ -17,8 +17,8 @@ import { modelIdTypedForBackend, wholeModelId } from "../../providers/typed-mode
  *   /model <vendor>          → switch to that vendor's default model
  *   /model <vendor> <id>     → switch to that vendor with this exact id (the custom-id path; ids are
  *                              passed through, so a model the catalog does not list yet still works)
- *   /model <known-model-id>  → switch to the vendor that lists it (the active one, then a configured one, wins a tie);
- *                              `maker/model` stays on OpenRouter and the gateway. When only a
+ *   /model <known-model-id>  → switch to the vendor that lists it (the active one, then the one this chat used last, then a
+ *                              configured one, wins a tie); `maker/model` stays on OpenRouter and the gateway. When only a
  *                              vendor that is not connected lists it, and another provider is, the picker, with a
  *                              note that names both: a bare name never opens another vendor's key field
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
@@ -29,6 +29,46 @@ export type TypedModelTarget =
   | { readonly kind: "switch"; readonly vendor: string; readonly modelId?: string }
   | { readonly kind: "picker"; readonly note?: string } | { readonly kind: "not-in-use"; readonly note: string };
 
+/**
+ * Providers whose ids are known to be their own. Every other route (OpenRouter, LM Studio, Azure, a provider of your own, ...)
+ * may serve `openai/<id>` or any bare id itself, listed here or not.
+ */
+export const OWN_MODELS_ONLY: ReadonlySet<string> = new Set([
+  "anthropic",
+  "openai",
+  "openai-chatgpt",
+  "google",
+  "groq",
+  "xai",
+  "deepseek",
+  "mistral",
+  "moonshot",
+  "zai",
+  "cerebras",
+  "perplexity",
+]);
+
+/**
+ * Omega's list for GitHub Copilot names its default model only, but it serves these makers' models. The provider in use
+ * keeps the ids of its own maker.
+ */
+const COPILOT_SERVES: readonly (readonly [ids: RegExp, makers: readonly string[]])[] = [
+  [/^(?:gpt-(?!oss)|o\d)/u, ["openai", "openai-chatgpt"]],
+  [/^claude-/u, ["anthropic", "claude-code"]],
+  [/^gemini-/u, ["google"]],
+  [/^grok-/u, ["xai"]],
+];
+
+/** True when a chat that uses GitHub Copilot, or was on it, asks Copilot for this id, listed there or not. */
+export const copilotTakes = (vendor: string, id: string, activeVendor: string | undefined): boolean =>
+  vendor === "github-copilot" &&
+  COPILOT_SERVES.some(([ids, makers]) => ids.test(id.toLowerCase()) && !makers.includes(activeVendor?.toLowerCase() ?? ""));
+
+/** The two ways to OpenAI's models, a key and a ChatGPT sign-in, are one maker. */
+const OPENAI_WAYS: readonly (string | undefined)[] = ["openai", "openai-chatgpt"];
+const sameMaker = (named: string, vendor: string | undefined): boolean =>
+  named === vendor || (OPENAI_WAYS.includes(named) && OPENAI_WAYS.includes(vendor));
+
 /** The catalog lookup, injectable so the resolver is tested without the models.dev snapshot. */
 export type VendorModels = (option: TuiModelOption) => readonly string[];
 
@@ -36,14 +76,16 @@ const defaultVendorModels: VendorModels = (option) =>
   nameableModelsForVendor(option.vendor, option.defaultModel, option.authMode);
 
 /**
- * `activeVendor` is the vendor the live route is bound to (`TuiStatus.vendor`). A one-token name that is neither
- * a vendor nor a listed id is read as that vendor's model shorthand; without it, such a name opens the picker.
+ * `used` is where this chat was before, the last one at the end: an id alone goes back there before it goes to another
+ * provider that serves it. `activeVendor` is the vendor the live route is bound to (`TuiStatus.vendor`). A one-token name
+ * that is neither a vendor nor a listed id is read as that vendor's model shorthand; without it, such a name opens the picker.
  */
 export function resolveTypedModelTarget(
   query: string | undefined,
   allOptions: readonly TuiModelOption[],
   vendorModels: VendorModels = defaultVendorModels,
   activeVendor?: string, notInUse: (vendor: string) => string | undefined = () => undefined, // why a models.json provider is not in use
+  used: readonly { readonly vendor: string; readonly model: string }[] = [],
 ): TypedModelTarget { const options = allOptions.filter((option) => option.waiting !== true || notInUse(option.vendor) === undefined); // the list may be older than the answer
   const tokens = (query ?? "").trim().split(/\s+/).filter((token) => token.length > 0);
   if (tokens.length === 0) {
@@ -54,7 +96,7 @@ export function resolveTypedModelTarget(
   const headLower = head.toLowerCase();
   const normalizedHead =
     headLower === "claude-sub" || headLower === "claude-subscription" ? "claude-code" : headLower;
-  const vendor = options.find((option) => option.vendor.toLowerCase() === normalizedHead);
+  const vendor = options.find((option) => option.vendor.toLowerCase() === headLower) ?? options.find((option) => option.vendor.toLowerCase() === normalizedHead);
   if (vendor !== undefined) {
     return tokens.length > 1
       ? { kind: "switch", vendor: vendor.vendor, modelId: tokens[1]! }
@@ -77,15 +119,20 @@ export function resolveTypedModelTarget(
           prefixLower === "claude-sub" || prefixLower === "claude-subscription"
             ? "claude-code"
             : (vendorForBackend(prefix) ?? prefixLower);
-        const slashVendor = options.find(
-          (option) =>
-            option.vendor.toLowerCase() === prefixLower ||
-            option.vendor.toLowerCase() === canonicalPrefix.toLowerCase()
-        );
+        const slashVendor =
+          options.find((option) => option.vendor.toLowerCase() === prefixLower) ??
+          options.find((option) => option.vendor.toLowerCase() === canonicalPrefix.toLowerCase());
+        // Back to where this chat asked for exactly this id: `openai/gpt-4o` on OpenRouter is not OpenAI's paid key. On the named
+        // provider itself, and for a chat that was there, the name means that provider.
+        const named = slashVendor?.vendor;
+        const before = [...used].reverse().find(({ vendor, model }) =>
+          named !== undefined && vendor !== activeVendor && !sameMaker(named, vendor) && !sameMaker(named, activeVendor) &&
+          [headLower, `${vendor}/${headLower}`, `${vendor}:${headLower}`].includes(model.toLowerCase()));
+        if (before !== undefined) return { kind: "switch", vendor: before.vendor, modelId: head };
         const kept = activeProviderModel(head, slashVendor?.vendor, options.find((option) => option.vendor.toLowerCase() === activeVendor?.toLowerCase()), vendorModels); if (kept !== undefined) return kept; if (slashVendor !== undefined) {
           // `openrouter/free` is an id of its own: the vendor's name in front of it is part of the model.
           const whole = head[sepIndex] === "/" ? wholeModelId(slashVendor.vendor, modelId) : modelIdTypedForBackend(slashVendor.vendor, modelId);
-          slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId: whole ?? modelId };
+          slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId: whole ?? modelId }; if (isAddedProviderOption(slashVendor.vendor)) return hasModel(slashVendor, head, vendorModels) ? { kind: "switch", vendor: slashVendor.vendor, modelId: head } : slashMatch;
           if (slashVendor.configured) {
             return slashMatch;
           }
@@ -103,17 +150,26 @@ export function resolveTypedModelTarget(
       return { kind: "switch", vendor: gatewayOption.vendor, modelId: head };
     }
     const activeLower = activeVendor?.toLowerCase(); if (activeLower === "bedrock" && slashMatch === undefined && isBedrockModelId(head)) return { kind: "switch", vendor: "bedrock", modelId: head }; // no list has Bedrock's ids
+    const lastUsed = (option: TuiModelOption): number => used.map(({ vendor }) => vendor).lastIndexOf(option.vendor);
     const ranked = [...options].sort(
       (a, b) =>
         Number(b.vendor.toLowerCase() === activeLower) - Number(a.vendor.toLowerCase() === activeLower) ||
+        lastUsed(b) - lastUsed(a) ||
         Number(b.configured) - Number(a.configured)
     );
+    const listedFor = (option: TuiModelOption, more: readonly string[] = []): string | undefined =>
+      [option.defaultModel, ...vendorModels(option), ...more].find((id) => id.toLowerCase() === needle);
+    // An id nobody lists may be a model of the provider in use: Copilot gets it only from a provider with its own ids alone.
+    const copilotMayTake = activeLower === undefined || activeLower === "github-copilot" || OWN_MODELS_ONLY.has(activeLower)
+      || options.some((option) => listedFor(option) !== undefined);
     // The first vendor that lists the id but cannot be used yet: it needs a key or a login first.
     let unconnected: { readonly option: TuiModelOption; readonly modelId: string } | undefined;
     for (const option of ranked) {
-      const listed = [option.defaultModel, ...vendorModels(option)].find((id) => id.toLowerCase() === needle);
+      const asked = used.filter(({ vendor }) => vendor === option.vendor).map(({ model }) => model);
+      if (copilotMayTake && (asked.length > 0 || option.vendor === activeLower) && copilotTakes(option.vendor, head, activeVendor)) asked.push(head);
+      const listed = listedFor(option, asked);
       if (listed === undefined) continue;
-      if (option.configured || option.via === "local" || option.vendor.toLowerCase() === activeLower) {
+      if (option.configured || option.via === "local" || option.vendor.toLowerCase() === activeLower || asked.length > 0) {
         return { kind: "switch", vendor: option.vendor, modelId: listed };
       }
       unconnected ??= { option, modelId: listed };
@@ -164,6 +220,11 @@ function activeVendorShorthand(
 }
 import { isBedrockModelId } from "../bedrock-backend.js"; // appended so no line above moves
 import { chatProviderCredentialRequired } from "../provider-catalog.js";
+import { isAddedProviderOption } from "../provider-catalog-data.js";
+
+function hasModel(option: TuiModelOption, id: string, vendorModels: VendorModels): boolean {
+  return [option.defaultModel, ...vendorModels(option)].includes(id);
+}
 
 /** Providers that serve the models of many makers and write them `maker/model`, so that form names no other provider there. */
 export function namesModelsByMaker(vendor: string | undefined): boolean {
@@ -184,6 +245,8 @@ function activeProviderModel(
 ): TypedModelTarget | undefined {
   if (active === undefined) return undefined;
   const { vendor } = active;
+  // `<its id>/<model>` is always the added provider's own, also when the provider in use lists that name.
+  if (named !== undefined && named !== vendor && isAddedProviderOption(named)) return undefined;
   const listed = [active.defaultModel, ...vendorModels(active)];
   const exact = listed.find((id) => id.toLowerCase() === name.toLowerCase());
   if (exact !== undefined) return { kind: "switch", vendor, modelId: exact };

@@ -78,10 +78,10 @@ const TRACE_MAX_EVENTS = 10_000;
 const CONTEXT_VERSION_MAX_RECORDS = 1_000;
 
 /** Runs `omega mcp serve` until it is stopped. Returns the exit code: 0, 1 (cannot start) or 2 (bad arguments). */
-export async function mcpServeCommand(args: readonly string[], io: McpServeIo = {}): Promise<number> {
+export async function mcpServeCommand(given: readonly string[], io: McpServeIo = {}): Promise<number> {
   const out = io.stdout ?? ((text: string) => process.stdout.write(text));
   const err = io.stderr ?? ((text: string) => process.stderr.write(text));
-  const env = io.env ?? process.env;
+  const env = io.env ?? process.env, args = (await import("./chat/added-provider-model.js")).addedProviderModelArgs(given, env); // `--model my-proxy/m` alone names its backend
   if (args.includes("--help") || args.includes("-h")) {
     out(MCP_SERVE_USAGE);
     return 0;

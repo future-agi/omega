@@ -515,7 +515,7 @@ function scheduleDowntimeTool(call: Call): ToolDefinition {
       return {
         id,
         ...pick(returned, ["status", "scope"]),
-        ...(typeof message === "string" ? { message: message.slice(0, 500) } : {}),
+        ...(typeof message === "string" ? { message: textStart(message, 500) } : {}),
         ...(typeof finish === "string" ? { end: finish } : {})
       };
     }
@@ -814,7 +814,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
 }
 
 function capped(value: unknown, max: number): string | undefined {
-  return typeof value === "string" ? value.slice(0, max) : undefined;
+  return typeof value === "string" ? textStart(value, max) : undefined;
 }
 
 function projectLog(entry: unknown, includeAttributes: boolean): JsonObject | undefined {
@@ -858,7 +858,7 @@ function projectSeries(entry: unknown): JsonObject {
 
 function stringTags(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  return value.filter((tag): tag is string => typeof tag === "string").slice(0, 50).map((tag) => tag.slice(0, 200));
+  return value.filter((tag): tag is string => typeof tag === "string").slice(0, 50).map((tag) => textStart(tag, 200));
 }
 
 function projectMonitor(entry: unknown): JsonObject {
@@ -890,3 +890,4 @@ function projectIncident(entry: unknown): JsonObject | undefined {
     ...(severity !== undefined ? { severity } : {})
   };
 }
+import { textStart } from "../society-text-cut.js";

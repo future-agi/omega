@@ -169,6 +169,35 @@ describe("a chat with a profile saved by `omega profiles use`", () => {
     expect(controller.keyHomeInUse?.("openai")).toBe(homes.work);
   }, 60_000);
 
+  it.each([
+    [["base"], 1],
+    [["base", "work"], 0],
+    [["work"], 0],
+  ] as const)(
+    "says once that the key is the one of the other home: %j has one",
+    async (has, times) => {
+      const homes = twoHomes();
+      for (const home of has) await save(homes[home], home);
+      const { ask, said, controller } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+      expect(await ask()).toEqual([KEY(has.includes("work" as never) ? "work" : "base")]);
+      await vi.waitFor(async () => {
+        expect(await controller.switchModel?.("openai", "gpt-4o")).toMatchObject({ ok: true });
+      });
+      const line = `This chat uses the openai key or sign-in in the home ${homes.base}, because the profile "work" has none. /login openai saves one for the profile.`;
+      expect(said.filter((text) => text === line)).toHaveLength(times);
+    },
+    60_000,
+  );
+
+  it("does not name another home for a key of the environment", async () => {
+    const homes = twoHomes();
+    homes.env.OPENAI_API_KEY = KEY("env");
+    await save(homes.base, "base");
+    const { ask, said } = await chat(homes, ["--model", "openai/gpt-4o-mini"]);
+    expect(await ask()).toEqual([KEY("env")]);
+    expect(said.join("\n")).not.toContain("This chat uses the openai key");
+  }, 60_000);
+
   it("answers after /model with a key that only the other home has", async () => {
     const homes = twoHomes();
     await save(homes.work, "work", "groq");

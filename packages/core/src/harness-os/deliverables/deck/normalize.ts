@@ -100,8 +100,16 @@ function normalizeSlide(raw: unknown, index: number, cut: string[]): DeckSlide |
     return undefined;
   }
   const sections = normalizeSections(raw.sections ?? raw.columns ?? raw.body, raw.bullets, layout);
-  const metrics = capped(normalizeMetrics(raw.metrics ?? raw.stats ?? raw.kpis), 4, `figures on the slide "${title}"`, cut);
-  const roadmap = capped(normalizeRoadmap(raw.roadmap ?? raw.phases ?? raw.timeline), 6, `phases on the slide "${title}"`, cut);
+  const rawMetrics = raw.metrics ?? raw.stats ?? raw.kpis;
+  const rawRoadmap = raw.roadmap ?? raw.phases ?? raw.timeline;
+  // Only their own layout draws figures and phases. What another one gets is named as a whole, not up to the limit.
+  const hidden = (what: string, count: number): void => {
+    if (count > 0) cut.push(`${count} of ${count} ${what} on the slide "${title}" (its layout "${layout}" does not show them)`);
+  };
+  const metrics = capped(normalizeMetrics(rawMetrics), 4, `figures on the slide "${title}"`, layout === "metrics" ? cut : []);
+  if (layout !== "metrics") hidden("figures", filledEntries(rawMetrics));
+  const roadmap = capped(normalizeRoadmap(rawRoadmap), 6, `phases on the slide "${title}"`, layout === "roadmap" ? cut : []);
+  if (layout !== "roadmap") hidden("phases", filledEntries(rawRoadmap));
   // The spec keeps every text column, but a slide draws two side by side, one as a list, and none beside figures.
   const listed = layout === "bullets" || layout === "closing" || (layout === "metrics" && metrics.length === 0) || (layout === "roadmap" && roadmap.length === 0);
   const drawn = layout === "two-column" ? 2 : listed ? 1 : 0;
@@ -206,6 +214,12 @@ function parseInlineEmphasis(text: string): DeckBullet {
     return { emphasis: match[1]!.trim(), text: match[2]!.trim() };
   }
   return { text };
+}
+
+/** How many entries of a loose list hold a text or a number. */
+function filledEntries(raw: unknown): number {
+  const filled = (value: unknown): boolean => typeof value === "number" || str(value) !== undefined;
+  return Array.isArray(raw) ? raw.filter((entry) => filled(entry) || (isRecord(entry) && Object.values(entry).some(filled))).length : 0;
 }
 
 function normalizeMetrics(raw: unknown): DeckMetric[] {
@@ -381,7 +395,7 @@ function resolveMode(obj: Record<string, unknown>, input: DeckGenerationInput | 
 function titleFromPrompt(prompt: string): string {
   const cleaned = prompt.trim().replace(/^create (a|an) (presentation|deck|slides?)(:|\s|about|for)?\s*/i, "");
   const firstLine = cleaned.split("\n")[0]!.trim();
-  const capped = firstLine.length > 90 ? `${firstLine.slice(0, 87)}…` : firstLine;
+  const capped = firstLine.length > 90 ? `${textStart(firstLine, 87)}…` : firstLine;
   return capped.length > 0 ? capped.charAt(0).toUpperCase() + capped.slice(1) : "Untitled deck";
 }
 
@@ -405,3 +419,4 @@ function firstNonEmpty(...values: (string | undefined)[]): string | undefined {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "../../../society-text-cut.js";

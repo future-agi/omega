@@ -83,6 +83,7 @@ function isChromeLine(line: string): boolean {
     t.startsWith("▌ omega") ||
     t.startsWith("Your terminal agent for") ||
     t === "What do you want to build?" ||
+    t === "What do you want done?" ||
     t.startsWith("▸ ") ||
     t.startsWith("⏎ send") ||
     t.startsWith("first time here?") ||

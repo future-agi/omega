@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  chatProviderAliasOf,
   chatProviderBackendChoices,
   chatProviderBackendId,
   chatProviderCatalog,
@@ -34,6 +35,11 @@ describe("chat provider catalog", () => {
     ]));
     expect(catalog.every((entry) => !("apiKey" in entry) && !("secret" in entry))).toBe(true);
     expect(chatProviderBackendChoices()).toEqual(catalog.map((entry) => entry.backend));
+  });
+
+  it("says whose other name an id is, and nothing for a main name or an unknown one", () => {
+    expect(["local", " Claude ", "gemini", "omega"].map(chatProviderAliasOf)).toEqual(["echo", "anthropic", "google", "gateway"]);
+    expect(["echo", "Anthropic", "my-box", "", undefined].map(chatProviderAliasOf)).toEqual(Array(5).fill(undefined));
   });
 
   it("canonicalizes aliases and derives defaults from the same table", () => {

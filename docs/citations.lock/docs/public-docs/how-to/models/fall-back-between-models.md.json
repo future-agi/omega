@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:4513-4540": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "b38306c3c4ec" }],
       "packages/core/src/framework.ts:4533-4535": [{ "text": "...options,", "sha": "8cb636943675" }],
       "packages/core/src/framework.ts:4541-4544": [{ "text": "},", "sha": "034ece872422" }],
-      "packages/core/src/framework.ts:4553-4593": [{ "text": ");", "sha": "26b1aeebbf1b" }],
+      "packages/core/src/framework.ts:4582-4622": [{ "text": "if (isStreamingModelProvider(route.provider) && options.streamLive === true) {", "sha": "34fa06c6f1c1" }],
       "packages/core/src/framework.ts:4594-4615": [{ "text": "for (const held of heldFailures.splice(0)) {", "sha": "2bfa9229a030" }],
       "packages/core/src/framework.ts:4745-4747": [{ "text": "quality: finiteNumber(item.quality),", "sha": "627db42de080" }],
       "packages/core/src/framework.ts:4864-4885": [{ "text": "const selectedIndex = selectedId === undefined ? 0 : ranked.findIndex((route) => route.provider.id === selectedId);", "sha": "f4b65ce96d99" }],

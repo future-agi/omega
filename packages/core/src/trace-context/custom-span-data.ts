@@ -93,7 +93,7 @@ export function customSpanData(name: unknown, attributes: unknown): { name: stri
         const normalized = normalize(value);
         // Malformed/masked JSON or an oversized document is withheld, never cut into free-text fragments.
         if (!safeJson(normalized) || (jsonLooking && normalized.length > limit)) return mask(REDACTED_PLACEHOLDER);
-        const bounded = normalize(normalized.slice(0, limit));
+        const bounded = normalize(textStart(normalized, limit));
         // Bounding can create token boundaries, and masking can grow text. Never truncate after validation.
         return bounded.length <= limit && safeJson(bounded) && normalize(bounded) === bounded ? bounded : mask(REDACTED_PLACEHOLDER);
       } catch {
@@ -141,3 +141,4 @@ export function customSpanData(name: unknown, attributes: unknown): { name: stri
     return { name: "custom", attributes: {} };
   }
 }
+import { textStart } from "../society-text-cut.js";

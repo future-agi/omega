@@ -689,7 +689,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function cut(value: string): string {
-  return value.length > MAX_FIELD_CHARS ? value.slice(0, MAX_FIELD_CHARS) : value;
+  return value.length > MAX_FIELD_CHARS ? textStart(value, MAX_FIELD_CHARS) : value;
 }
 
 function pick(value: unknown, keys: readonly string[]): JsonObject {
@@ -728,3 +728,4 @@ function capped(key: string, records: JsonObject[], truncated: boolean): JsonObj
   }
   return result;
 }
+import { textStart } from "../society-text-cut.js";

@@ -645,7 +645,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
   const out: Record<string, JsonValue> = {};
   for (const key of keys) {
     const v = field(value, key);
-    if (typeof v === "string") out[camel(key)] = key === "body" ? v.slice(0, TWILIO_MAX_BODY_CHARS) : v;
+    if (typeof v === "string") out[camel(key)] = key === "body" ? textStart(v, TWILIO_MAX_BODY_CHARS) : v;
     else if (v === null || typeof v === "number" || typeof v === "boolean") out[camel(key)] = v;
   }
   return out;
@@ -658,3 +658,4 @@ function projectMessage(value: unknown): JsonObject {
 function projectCall(value: unknown): JsonObject {
   return pick(value, ["sid", "from", "to", "status", "duration", "start_time"]);
 }
+import { textStart } from "../society-text-cut.js";

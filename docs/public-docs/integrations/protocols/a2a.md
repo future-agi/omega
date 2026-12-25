@@ -306,7 +306,7 @@ A delivery is accepted when the payload holds exactly one of `task`, `message`, 
 
 <details><summary>Source</summary>
 
-Streaming reads the whole event stream before returning (`packages/core/src/a2a-client.ts:1638-1694`); JSON-RPC errors become `A2AClientError` (`packages/core/src/a2a-client.ts:3580-3584`); push verification (`packages/core/src/a2a-client.ts:2819-2904`, `packages/core/src/a2a-client.ts:3308-3412`).
+Streaming reads the whole event stream before returning (`packages/core/src/a2a-client.ts:1638-1694`); JSON-RPC errors become `A2AClientError` (`packages/core/src/a2a-client.ts:692`); push verification (`packages/core/src/a2a-client.ts:2819-2904`, `packages/core/src/a2a-client.ts:3308-3412`).
 
 </details>
 

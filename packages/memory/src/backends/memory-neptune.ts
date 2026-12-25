@@ -108,7 +108,7 @@ export interface NeptuneFetchClientOptions {
 /** The default transport: `fetch` plus this package's own SigV4 signer, no AWS SDK. */
 export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport {
   const endpoint = options.endpoint.replace(/\/$/, "");
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async openCypher(query: string, parameters?: Record<string, unknown>): Promise<{ results?: unknown[] }> {
       const url = `${endpoint}/openCypher`;

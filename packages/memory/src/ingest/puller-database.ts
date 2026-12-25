@@ -77,7 +77,7 @@ export function databasePuller(options: MemoryDatabasePullOptions): MemorySource
             rowCount: rows.rows.length,
             // The SQL travels with the record. A citation that says "row 12 of erp.vendors" is only
             // resolvable if the reader can see which query produced that row set.
-            sql: spec.sql.replace(/\s+/g, " ").trim().slice(0, 500)
+            sql: textStart(spec.sql.replace(/\s+/g, " ").trim(), 500)
           },
           connectors: [databaseConnector(rows, spec, client.dialect)]
         };
@@ -116,3 +116,4 @@ export function nodeSqliteClient(db: NodeSqliteLike, database = "sqlite"): Memor
     }
   };
 }
+import { textStart } from "../internal/whole-text.js";

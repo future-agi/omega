@@ -190,7 +190,7 @@ export function modelRowsForVendor(
   const now = Date.now();
   const managed = loadManagedSettings(env ?? process.env);
   const managedPolicyReason = (id: string): string | undefined => {
-    const check = checkLoadedModelPolicy(managed, id, vendor);
+    const check = checkLoadedModelPolicy(managed, id, vendor, undefined, undefined, isAddedProviderOption(vendor));
     return check.allowed ? undefined : check.reason;
   };
   return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
@@ -225,3 +225,4 @@ export function nameableModelsForVendor(
   const registry = loadModelRegistry();
   return [...rows, ...codexSupportedModels().filter((id) => !isModelHidden(vendor, id, registry))];
 }
+import { isAddedProviderOption } from "../provider-catalog-data.js";

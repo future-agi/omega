@@ -6,7 +6,7 @@
       "packages/memory/src/backends/memory-milvus.docker.test.ts:19-24": [{ "text": "*   docker run -d --name omega-mk-milvus --security-opt seccomp:unconfined \\", "sha": "5c9cf83afd52" }],
       "packages/memory/src/backends/memory-milvus.ts:101-114": [{ "text": "export interface MilvusFetchClientOptions {", "sha": "b68e8172c02a" }],
       "packages/memory/src/backends/memory-milvus.ts:110-111": [{ "text": "/** Ignored: the client sends no database name, so every request goes to the server's default database. */", "sha": "2767ee338165" }],
-      "packages/memory/src/backends/memory-milvus.ts:117-150": [{ "text": "export function createMilvusFetchClient(options: MilvusFetchClientOptions = {}): MilvusHttpClient {", "sha": "181239db997a" }],
+      "packages/memory/src/backends/memory-milvus.ts:117-150": [{ "text": "export function createMilvusFetchClient(options: MilvusFetchClientOptions = {}): MilvusHttpClient {", "sha": "36063ae3a09c" }],
       "packages/memory/src/backends/memory-milvus.ts:153-176": [{ "text": "export interface MilvusStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "a5b586b2e8ba" }],
       "packages/memory/src/backends/memory-milvus.ts:180-183": [{ "text": "/** The 2-dim field that exists only because Milvus refuses a collection without a vector. Never", "sha": "faf611707381" }],
       "packages/memory/src/backends/memory-milvus.ts:227-253": [{ "text": "private constructor(client: MilvusHttpClient, private readonly options: MilvusStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "b1737412e777" }],
@@ -24,7 +24,7 @@
       "packages/memory/src/backends/memory-milvus.ts:503-506": [{ "text": "const exact = JSON.stringify(result.vector);", "sha": "21318feacf2f" }],
       "packages/memory/src/backends/memory-milvus.ts:538-577": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "37edf54d01c9" }],
       "packages/memory/src/backends/memory-milvus.ts:77-91": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "891dd4e68072" }],
-      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/embedding.ts:317-328": [{ "text": "export function memoryEmbeddingComponent(", "sha": "165eeed7ded4" }],
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
       "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }]
     }

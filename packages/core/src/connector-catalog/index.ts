@@ -656,7 +656,7 @@ export class EnterpriseConnectorRegistry {
       };
     }
 
-    const fetchFn = sameHostFetch(options.fetchImpl ?? globalThis.fetch, { download: { allowed: mayCall, keys: keysInQuery(this.connectorBySlug.get(tool.connectorSlug), compiled.url) } });
+    const fetchFn = sameHostFetch(options.fetchImpl ?? globalThis.fetch, { download: { allowed: mayCall, keys: keysInQuery(this.connectorBySlug.get(tool.connectorSlug), compiled.url) }, unchecked: "a tool the person connected" });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000);
     try {

@@ -9,18 +9,25 @@ import { createMockTuiController } from "./mock-controller.js";
 
 const seen = vi.hoisted(() => ({
   screen: undefined as unknown,
+  stdout: undefined as unknown,
   app: undefined as unknown,
   ended: () => {},
   open: () => {},
   questions: 0,
+  hooks: undefined as { readonly leftAltScreen?: () => boolean } | undefined,
 }));
 
 vi.mock("ink", async (original) => ({
   ...(await original<typeof import("ink")>()),
-  render: (screen: unknown) => {
+  render: (screen: unknown, options: { readonly stdout: unknown }) => {
     seen.screen = screen;
+    seen.stdout = options.stdout;
     return { waitUntilExit: async () => {}, unmount: () => seen.ended() };
   },
+}));
+vi.mock("./changed-rows-stdout.js", async (original) => ({
+  ...(await original<object>()),
+  changedRowsStdout: (stdout: unknown) => ({ changedRowsOf: stdout }),
 }));
 vi.mock("../../chat-command/update-notice.js", () => ({
   maybeShowChatUpdateNotice: async () => {},
@@ -30,7 +37,8 @@ vi.mock("./load-app.js", async (original) => ({
   loadChatApp: () => import("./entry.js"),
 }));
 vi.mock("./entry.js", () => ({
-  prepareChatTuiLaunch: async () => {
+  prepareChatTuiLaunch: async (_args: unknown, _io: unknown, hooks: typeof seen.hooks) => {
+    seen.hooks = hooks;
     await new Promise<void>((resolve) => {
       seen.open = resolve;
     });
@@ -125,6 +133,12 @@ async function firstScreen(app: { readonly ChatAppComponent?: () => null } = {})
 }
 
 describe("Ctrl-C at the first chat screen, and again when the app has replaced it", () => {
+  it("draws through the stream that sends only the rows that changed", async () => {
+    const { unmount } = await firstScreen();
+    expect(seen.stdout).toEqual({ changedRowsOf: process.stdout });
+    unmount();
+  });
+
   it("ends the chat when the second press is inside the window", async () => {
     const { press, openApp, ended, unmount } = await firstScreen();
     await press(CTRL_C);
@@ -246,6 +260,36 @@ describe("Ctrl-C at the first chat screen, and again when the app has replaced i
     expect(seen.questions).toBe(0);
     await openApp();
     expect(seen.questions).toBe(1);
+    unmount();
+  });
+});
+
+describe("leaving at the first chat screen", () => {
+  it("says how many sent lines were not sent on, without their text", async () => {
+    const { press, ended, unmount } = await firstScreen();
+    const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    for (const line of ["hello there", "!deploy --token value-in-shell"]) {
+      await press(line);
+      now += 350; // an Enter right after the text is a line break
+      await press("\r");
+    }
+    // The start goes on behind it. Leaving the screen again at its end would put the next output over the line.
+    expect(seen.hooks?.leftAltScreen?.()).toBe(false);
+    await press(CTRL_C + CTRL_C);
+    await press("\u0004");
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(seen.hooks?.leftAltScreen?.()).toBe(true);
+    const text = write.mock.calls.map(([chunk]) => String(chunk)).join("");
+    expect(text.split("2 waiting messages and commands were not sent.")).toHaveLength(2);
+    expect(text).not.toContain("value-in-shell");
+    unmount();
+  });
+
+  it("says nothing when nothing waited", async () => {
+    const { press, unmount } = await firstScreen();
+    const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    await press("\u0004");
+    expect(write.mock.calls.map(([chunk]) => String(chunk)).join("")).not.toContain("waiting");
     unmount();
   });
 });

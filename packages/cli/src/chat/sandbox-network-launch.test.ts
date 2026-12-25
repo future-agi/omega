@@ -254,6 +254,15 @@ describe("the sandbox network and its host list, before anything starts", () => 
       expect(await chatCommand(["--tui"], io)).toBe(0);
       expect(runChatTui).toHaveBeenCalledTimes(1);
       expect(lines.join("")).not.toContain("OMEGA_SANDBOX_NETWORK");
+      // A chat at a server or a daemon is not checked there.
+      for (const [args, more] of [
+        [["--tui", "--workspace-server", "http://127.0.0.1:9"], {}],
+        [["--tui"], { OMEGA_DAEMON_URL: "http://127.0.0.1:9" }],
+      ] as const) {
+        lines.length = 0;
+        expect(await chatCommand(args, { ...io, env: { ...io.env, ...more } })).toBe(0);
+        expect(lines.join("").split("OMEGA_SANDBOX_NETWORK is not")).toHaveLength(2);
+      }
     } finally {
       if (before === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
       else Object.defineProperty(process.stdin, "isTTY", before);
@@ -292,6 +301,38 @@ describe("the sandbox network and its host list, before anything starts", () => 
     } finally {
       stopStartupProgress();
       spy.mockRestore();
+    }
+  });
+
+  it("refuses once on a terminal, and on both outputs when one is a file", async () => {
+    const isTTY = [process.stdout, process.stderr].map((stream) => {
+      const before = Object.getOwnPropertyDescriptor(stream, "isTTY");
+      return () =>
+        before === undefined
+          ? Reflect.deleteProperty(stream, "isTTY")
+          : Object.defineProperty(stream, "isTTY", before);
+    });
+    const told: string[] = [];
+    const spies = [process.stdout, process.stderr].map((stream) =>
+      vi.spyOn(stream, "write").mockImplementation((chunk) => (told.push(String(chunk)), true)),
+    );
+    try {
+      for (const [out, err, times] of [
+        [true, true, 1],
+        [false, true, 2],
+        [true, false, 2],
+      ] as const) {
+        Object.defineProperty(process.stdout, "isTTY", { value: out, configurable: true });
+        Object.defineProperty(process.stderr, "isTTY", { value: err, configurable: true });
+        told.length = 0;
+        const io = { env: { ...env, OMEGA_SANDBOX_NETWORK: "offf" }, workspace: dir };
+        expect(await chatCommand(["say hi"], io)).toBe(2);
+        const lines = told.filter((text) => text.includes('but "offf"'));
+        expect(lines, `${out} ${err}`).toHaveLength(times);
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      for (const restore of isTTY) restore();
     }
   });
 

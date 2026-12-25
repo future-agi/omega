@@ -244,7 +244,7 @@ export async function pinContextPaths(
       }
       added.push({ path: rel, mode: effectiveMode, ...(downgraded ? { readOnlyFallback: true } : {}) });
     } catch (error) {
-      failed.push({ path: rel, error: (error instanceof Error ? error.message : String(error)).slice(0, 120) });
+      failed.push({ path: rel, error: textStart(error instanceof Error ? error.message : String(error), 120) });
     }
   }
   return { added, failed, total: pins.length };
@@ -302,7 +302,7 @@ export async function applyPinnedContext(
     try {
       blocks.push(await renderPinnedContextBlock(pin, sandbox));
     } catch (error) {
-      blocks.push(`<pinned-error path="${pin.path}" mode="${pin.mode}">${(error instanceof Error ? error.message : String(error)).slice(0, 160)}</pinned-error>`);
+      blocks.push(`<pinned-error path="${pin.path}" mode="${pin.mode}">${textStart(error instanceof Error ? error.message : String(error), 160)}</pinned-error>`);
     }
   }
   notices.push(`  ↳ pinned context: ${pins.length} item${pins.length === 1 ? "" : "s"}`);
@@ -326,7 +326,7 @@ export async function handleListCommand(
     const more = entries.length > shown.length ? `\n    … ${entries.length - shown.length} more` : "";
     writeOut(io, `\n  ${rel} (${entries.length} ${entries.length === 1 ? "entry" : "entries"}):\n    ${shown.join("\n    ")}${more}\n`);
   } catch (error) {
-    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 120);
+    const detail = textStart(error instanceof Error ? error.message : String(error), 120);
     writeOut(io, json
       ? `${JSON.stringify({ ls: { path: rel, error: detail } })}\n`
       : `\n  ⚠ could not list ${rel}: ${detail}\n`);
@@ -1248,7 +1248,7 @@ export async function loadPromptFromFile(rel: string, sandbox: LocalSandbox): Pr
     }
     return { ok: true, prompt: raw, chars: raw.length, lines };
   } catch (error) {
-    return { ok: false, error: `could not load ${rel}: ${(error instanceof Error ? error.message : String(error)).slice(0, 160)}` };
+    return { ok: false, error: `could not load ${rel}: ${textStart(error instanceof Error ? error.message : String(error), 160)}` };
   }
 }
 
@@ -1301,7 +1301,7 @@ export async function handleSaveLatestAssistant(
       ? `${JSON.stringify({ save: { ok: true, path: rel, chars: latestAssistantMessage.length, ...(previousContent !== undefined ? { replaced: true, undoAvailable: options.recordUndo !== undefined } : {}), ...metadata } })}\n`
       : `\n  Saved latest assistant reply to ${rel} (${latestAssistantMessage.length} chars).${previousContent !== undefined && options.recordUndo !== undefined ? " Run /undo to restore the previous file." : ""}${workflow}\n`);
   } catch (error) {
-    const detail = (error instanceof Error ? error.message : String(error)).slice(0, 160);
+    const detail = textStart(error instanceof Error ? error.message : String(error), 160);
     writeOut(io, json
       ? `${JSON.stringify({ save: { ok: false, path: rel, error: detail, ...metadata } })}\n`
       : `\n  ⚠ could not save ${rel}: ${detail}${workflow}\n`);
@@ -1693,7 +1693,7 @@ function workspaceSymbol(
 
 function truncateOneLine(text: string, max: number): string {
   const one = text.replace(/\s+/g, " ").trim();
-  return one.length > max ? `${one.slice(0, Math.max(0, max - 1))}…` : one;
+  return one.length > max ? `${textStart(one, Math.max(0, max - 1))}…` : one;
 }
 
 function isDirectoryError(error: unknown): boolean {
@@ -1712,3 +1712,4 @@ function writeOut(io: ChatContextIo, value: string): void {
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFile } from "../replace-file.js";
+import { textStart } from "../society/text-start.js";

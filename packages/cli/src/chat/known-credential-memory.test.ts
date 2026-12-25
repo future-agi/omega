@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as ts from "typescript";
 import {
+  createProvenanceStampingMemoryStore,
   FileMemoryStore,
   InMemoryMemoryStore,
   InMemoryTraceSink,
@@ -11,6 +12,8 @@ import {
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasFlag } from "./utils.js";
+import { CHAT_AGENT_ID } from "./agent-runtime.js";
+import { createForgottenText } from "./forgotten-text.js";
 import { rememberVerifiedUserFact } from "./memory-operator.js";
 import { createChatMemoryTools, withIncognitoMemoryWrites } from "./memory-tools.js";
 import { createRoutedChatMemoryStore } from "./routed-memory-store.js";
@@ -41,21 +44,27 @@ afterEach(async () => { await rm(directory, { recursive: true, force: true }); }
  * has no missing-module failure. This is a source-bound composition witness, not an end-to-end chat
  * launch.
  */
-async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, namedMemory: boolean): Promise<FileMemoryStore> {
+async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, namedMemory: boolean, ofPerson: boolean): Promise<FileMemoryStore> {
   const sourceUrl = new URL(surface === "line" ? "../chat-command.ts" : "./tui/live-controller.ts", import.meta.url);
   const source = ts.createSourceFile(sourceUrl.pathname, await readFile(sourceUrl, "utf8"), ts.ScriptTarget.Latest, true);
-  const name = surface === "line" ? "memory" : "rawMemory";
-  const matches: ts.Expression[] = [];
-  function visit(node: ts.Node): void {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name &&
-        node.initializer !== undefined &&
-        /createChatMemoryStore\(|createRoutedChatMemoryStore\(|new FileMemoryStore\(/u.test(node.initializer.getText(source))) {
-      matches.push(node.initializer);
+  // The file's store, the layers over it, and the chat's memory or the one for what the person saves by a command.
+  const parts = {
+    rawMemory: /createChatMemoryStore\(|createRoutedChatMemoryStore\(|new FileMemoryStore\(/u,
+    memoryView: /withIncognitoMemoryWrites\(/u,
+    [ofPerson ? "memoryOfPerson" : "memory"]: /^memoryView\(/u
+  };
+  const matches = Object.entries(parts).map(([name, holds]) => {
+    const found: string[] = [];
+    const add = (value: ts.Expression): void => { if (holds.test(value.getText(source))) found.push(value.getText(source)); };
+    function visit(node: ts.Node): void {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name && node.initializer !== undefined) add(node.initializer);
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText(source) === name) add(node.right);
+      ts.forEachChild(node, visit);
     }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  expect(matches).toHaveLength(1);
+    visit(source);
+    expect(found, name).toHaveLength(1);
+    return found[0]!;
+  });
   const io = { env: {} };
   const args = namedMemory ? ["--memory-store", path.join(directory, "chat-memory.json")] : [];
   const bindings: Record<string, unknown> = {
@@ -65,7 +74,7 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
     options: { io, args, workspaceRoot: directory },
     resolveMemoryStorePath: () => path.join(directory, "chat-memory.json"),
     resolvedChatMemoryPath: path.join(directory, "chat-memory.json"),
-    resolveChatUserId: () => undefined
+    resolveChatUserId: () => undefined, forgotten: createForgottenText(), createProvenanceStampingMemoryStore, CHAT_AGENT_ID
   };
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
@@ -79,7 +88,8 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
       for (const binding of names.elements) bindings[binding.name.text] = module[binding.propertyName?.text ?? binding.name.text];
     }
   }
-  return new Function(...Object.keys(bindings), `return (${matches[0]!.getText(source)});`)(...Object.values(bindings)) as FileMemoryStore;
+  const code = `const rawMemory = ${matches[0]}; const memoryView = ${matches[1]}; return ${matches[2]};`;
+  return new Function(...Object.keys(bindings), ts.transpile(code, { target: ts.ScriptTarget.ES2022 }))(...Object.values(bindings)) as FileMemoryStore;
 }
 
 const plainRecord = (): Parameters<MemoryStore["put"]>[0] => ({
@@ -89,10 +99,10 @@ const plainRecord = (): Parameters<MemoryStore["put"]>[0] => ({
 async function bytes(): Promise<string> { return readFile(path.join(directory, "chat-memory.json"), "utf8"); }
 
 // `namedMemory`: the chat was started with `--memory-store`; `readNamedMemory` is line mode's own setting (a one-shot chat with that flag). Every refusal holds in each.
-for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], ["line", true, false], ["line", true, true], ["tui", false, false], ["tui", true, false]] as const) {
-  describe(`${surface} memory composition${namedMemory ? ", a named file" : ""}${readNamedMemory ? " read in one shot" : ""}`, () => {
+for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], ["line", true, false], ["line", true, true], ["tui", false, false], ["tui", true, false]] as const) for (const ofPerson of [false, true]) {
+  describe(`${surface} memory composition${ofPerson ? " for what the person saves" : ""}${namedMemory ? ", a named file" : ""}${readNamedMemory ? " read in one shot" : ""}`, () => {
     it("refuses a known opaque credential in /remember before record and audit persistence", async () => {
-      const memory = await composedStore(surface, readNamedMemory, namedMemory);
+      const memory = await composedStore(surface, readNamedMemory, namedMemory, ofPerson);
       await memory.put(plainRecord());
       const before = await bytes();
       credentials.values = [MARKER];
@@ -103,7 +113,7 @@ for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], [
     });
 
     it("rejects instruction-shaped content at the composed chat store", async () => {
-      const memory = await composedStore(surface, readNamedMemory, namedMemory);
+      const memory = await composedStore(surface, readNamedMemory, namedMemory, ofPerson);
       await memory.put(plainRecord());
       const before = await bytes();
       await expect(memory.put({ ...plainRecord(), content: POISONED_TOOL_OUTPUT })).rejects.toMatchObject({
@@ -114,7 +124,7 @@ for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], [
     });
 
     it("refreshes credential admission after a benign write and blocks the model remember tool", async () => {
-      const memory = await composedStore(surface, readNamedMemory, namedMemory);
+      const memory = await composedStore(surface, readNamedMemory, namedMemory, ofPerson);
       await memory.put(plainRecord());
       credentials.values = [MARKER];
       const remember = createChatMemoryTools({ memory, workspaceId: SCOPE.projectId, agentId: SCOPE.agentId })
@@ -125,7 +135,7 @@ for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], [
     });
 
     it("refuses automatic conversation memory before it reaches the shared record store", async () => {
-      const memory = await composedStore(surface, readNamedMemory, namedMemory);
+      const memory = await composedStore(surface, readNamedMemory, namedMemory, ofPerson);
       await memory.put(plainRecord());
       const before = await bytes();
       credentials.values = [MARKER];
@@ -143,7 +153,7 @@ for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], [
       ["metadata member name", { metadata: { [MARKER]: "not a credential" } }]
     ] satisfies Array<[string, Partial<Parameters<MemoryStore["put"]>[0]>]>)
     ("refuses a credential collision in %s rather than silently rewriting structure", async (_name, patch) => {
-      const memory = await composedStore(surface, readNamedMemory, namedMemory);
+      const memory = await composedStore(surface, readNamedMemory, namedMemory, ofPerson);
       await memory.put(plainRecord());
       const before = await bytes();
       credentials.values = [MARKER];
@@ -152,7 +162,7 @@ for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], [
     });
 
     it("refuses a known credential in the audit actor before any write", async () => {
-      const memory = await composedStore(surface, readNamedMemory, namedMemory);
+      const memory = await composedStore(surface, readNamedMemory, namedMemory, ofPerson);
       await memory.put(plainRecord());
       const before = await bytes();
       credentials.values = [MARKER];
@@ -162,7 +172,7 @@ for (const [surface, namedMemory, readNamedMemory] of [["line", false, false], [
 
     it("keeps benign content, default PII masking, durability and connector methods intact", async () => {
       credentials.values = [MARKER];
-      const memory = await composedStore(surface, readNamedMemory, namedMemory);
+      const memory = await composedStore(surface, readNamedMemory, namedMemory, ofPerson);
       const result = await rememberVerifiedUserFact(memory, "My contact email is person@example.org", SCOPE, "fixture");
       expect(result.ok).toBe(true);
       const stored = (await memory.list())[0]!;

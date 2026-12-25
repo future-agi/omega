@@ -150,7 +150,7 @@ export function createCohereReranker(options: CohereRerankerOptions): DocumentCo
   const url = base.replace(/\/+$/, "") + "/v2/rerank";
   const timeout = field(options, "timeoutMs") ?? 30_000;
   if (!Number.isInteger(timeout) || timeout < 0 || timeout > 2 ** 31 - 1) throw new RangeError("timeoutMs is outside the supported timer range");
-  const customFetch = ownField(options, "fetch"), send = customFetch ?? globalThis.fetch, onHost = sameHostFetch(((to, init) => Reflect.apply(send, customFetch ? options : globalThis, [to, init])) as typeof fetch);
+  const customFetch = ownField(options, "fetch"), send = customFetch ?? globalThis.fetch, onHost = sameHostFetch(((to, init) => Reflect.apply(send, customFetch ? options : globalThis, [to, init])) as typeof fetch, { what: "Hosted reranking" });
   return { async compress(input, query) {
     checkCancellation(signal);
     let docs: RetrieverDocument[];
@@ -164,7 +164,7 @@ export function createCohereReranker(options: CohereRerankerOptions): DocumentCo
     const request = async () => {
       const response = await onHost(url, {
         method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ model, query, documents: docs.map(doc => doc.pageContent), top_n: count }),
+        body: wellFormedJson({ model, query, documents: docs.map(doc => doc.pageContent), top_n: count }),
         ...(requestSignal === undefined ? {} : { signal: requestSignal })
       });
       requestSignal?.throwIfAborted();
@@ -195,6 +195,7 @@ export function createCohereReranker(options: CohereRerankerOptions): DocumentCo
       return await cancellable(request, requestSignal);
     } catch (error) {
       checkCancellation(signal);
+      if (error instanceof LocalOnlyError) throw error;
       if (requestSignal?.aborted) throw new DOMException("Rerank timed out", "TimeoutError");
       throw withRedirectReason(new CohereRerankError(failureStatus), error);
     }
@@ -251,3 +252,5 @@ export function createLlmListwiseReranker(options: LlmListwiseRerankerOptions): 
   } };
 }
 import { sameHostFetch, withRedirectReason } from "./same-host-fetch.js";
+import { LocalOnlyError } from "./local-only.js";
+import { wellFormedJson } from "./well-formed-json.js";

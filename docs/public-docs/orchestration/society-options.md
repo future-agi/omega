@@ -3387,7 +3387,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`verifyNode` (`packages/core/src/society-tree.ts:992-1009`), a verifier that throws (`packages/core/src/society-tree.ts:1685-1693`), and the depth cap (`packages/core/src/society-tree.ts:1822-1867`).
+`verifyNode` (`packages/core/src/society-tree.ts:992-1009`), a verifier that throws (`packages/core/src/society-tree.ts:1685-1693`), and the depth cap (`packages/core/src/society-tree.ts:1831-1867`).
 
 </details>
 
@@ -4544,7 +4544,7 @@ A refused split falls back to the normal solve, and its reason is in a `fanout_s
 
 <details><summary>Source</summary>
 
-`TaskTreeFanOutOptions` and the policy defaults (`packages/core/src/task-tree-lifecycle.ts:602-647`, `:757-762`), the split decision (`packages/core/src/task-tree-lifecycle.ts:674-733`), and where the tree asks for it (`packages/core/src/verified-task-tree.ts:588-643`).
+`TaskTreeFanOutOptions` and the policy defaults (`packages/core/src/task-tree-lifecycle.ts:776-781`, `packages/core/src/task-tree-lifecycle.ts:615-624`), the split decision (`packages/core/src/task-tree-lifecycle.ts:674-733`), and where the tree asks for it (`packages/core/src/verified-task-tree.ts:588-643`).
 
 </details>
 

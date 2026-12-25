@@ -28,6 +28,11 @@
  *                an existing repo-relative file with at least that many lines. URLs and link
  *                destinations are not citations. A bare `models.ts:12` is a violation (it is not
  *                repo-relative); the report suggests the matching repo paths.
+ *                `citation-symbol-elsewhere`: where the text before a citation names exactly one code
+ *                symbol and the citation follows it (`Name` at `x.ts:12`, `Name`: `x.ts:12`, `Name`
+ *                (`x.ts:12`), or in the next table cell), the cited lines must show that name or lie
+ *                inside its declaration. The report says where the symbol is declared. See
+ *                namedCitations for what is compared.
  *   citation-lock Every citation the citation check accepts must still show the text recorded for it
  *                in `docs/citations.lock.json`. The lock holds, per page, per citation string, one
  *                entry per occurrence on that page (in page order): the trimmed first cited line and
@@ -88,9 +93,11 @@
  * KNOWN GAPS, so a pass is not read as more than it is:
  *   - An include proves the page shows what the file says. It does not prove the file runs; that is
  *     the cookbook and snippet runners' job.
- *   - A citation proves the line exists, not that it still holds the symbol the prose names. The
- *     citation-lock check proves the cited text is what it was when the lock was last written, which
- *     is only as good as the review done before `--update-lock`.
+ *   - A citation is compared with a name only when that name stands directly before it. For any other
+ *     citation ("the check runs in `x.ts:5-9`", two names, a plain word like `stream`) the citation
+ *     check proves the line exists, and the citation-lock check proves the cited text is what it was
+ *     when the lock was last written, which is only as good as the review done before `--update-lock`.
+ *   - A bare `:12` after a citation (the same file, another line) is not read. Write it in full.
  *   - The lock keys an entry by the citation string and its occurrence on the page, so a second
  *     identical citation added above the first shifts which entry each one is compared with; both
  *     cite the same lines, so they compare equal anyway.
@@ -269,6 +276,46 @@ export function extractCitations(line) {
   return found;
 }
 
+/** The name of a code span that is one symbol as code writes it (`runAgent()`, `store.putMany`, `MAX_TURNS`), else null. */
+function symbolName(span) {
+  const name = /^(?:[A-Za-z_$][\w$]*\.)*([A-Za-z_$][\w$]*)(?:\(\))?$/.exec(span)?.[1];
+  return name && (/[a-z0-9][A-Z]/.test(name) || /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(name)) ? name : null;
+}
+
+/**
+ * The citations of one prose line that a symbol's name stands directly before, as `{ name, citations }`.
+ * The text read is what stands between the previous citation or sentence and this one. It must name
+ * one symbol, and only a link word, punctuation or a table cell's edge may follow the name. Further
+ * citations after a comma or "and" belong to the same name.
+ */
+export function namedCitations(line) {
+  const citations = extractCitations(line);
+  let text = line;
+  for (const { raw, column } of citations) {
+    const from = text[column - 1] === "`" ? column - 1 : column;
+    const to = column + raw.length + (text[column + raw.length] === "`" ? 1 : 0);
+    text = text.slice(0, from) + " ".repeat(to - from) + text.slice(to);
+  }
+  const groups = [];
+  let open = null;
+  let at = 0;
+  for (const citation of citations) {
+    const between = text.slice(at, citation.column);
+    at = citation.column + citation.raw.length;
+    if (open && /^[\s,;/]*(?:and\s+)?$/.test(between)) {
+      open.citations.push(citation);
+      continue;
+    }
+    const before = between.split(/[.;!?]\s+/).at(-1);
+    const names = new Set(inlineCodeSpans(before).map(symbolName).filter(Boolean));
+    const nearest = /`([^`]+)`\s*(?:[(:,]|(?:is\s+)?(?:at|in)|is|\|)?\s*$/.exec(before);
+    const name = nearest ? symbolName(nearest[1]) : null;
+    open = name && names.size === 1 ? { name, citations: [citation] } : null;
+    if (open) groups.push(open);
+  }
+  return groups;
+}
+
 /** Link destinations on one prose line: inline links/images, reference definitions, href/src. */
 export function extractLinks(line) {
   const prose = stripInlineCode(stripComments(line));
@@ -340,7 +387,7 @@ export function createTree(root) {
     if (existsSync(path.join(root, relative))) return "the path's case does not match the file on disk (case-sensitive filesystems, e.g. CI, will not find it)";
     return null;
   }
-  return { root, exists, isFile, lines, suggest, describeMissing };
+  return { root, exists, isFile, lines, files: fileIndex, suggest, describeMissing };
 }
 
 /** Repo-relative files under `relative`, skipping dependency and hidden directories. */
@@ -514,9 +561,66 @@ export function proseLines(scan) {
   return scan.lines.map((line, index) => (scan.inFence[index] || scan.inComment[index] ? null : line));
 }
 
+/** 1-based lines of `lines` that declare `name`: at the top level, or as a method with its body. */
+function declarationLines(lines, name) {
+  const topLevel = new RegExp(
+    String.raw`^(?:\/\*\*.*\*\/ )?(?:(?:export|default|declare|abstract|async)\s+)*(?:function\*?|class|interface|type|enum|const|let|var)\s+${escapeName(name)}(?![\w$])`
+  );
+  const method = new RegExp(String.raw`^\s+(?:(?:public|private|protected|static|override|async)\s+)*${escapeName(name)}\(.*\)(?:\s*:[^=]*)?\s*\{$`);
+  // A signature over several lines: `name(` alone, closed by `): Result {` at the same indent. A call closes with `);`.
+  const wrapped = new RegExp(String.raw`^(\s+)(?:(?:public|private|protected|static|override|async)\s+)*${escapeName(name)}\($`);
+  const opensBody = (indent, index) => /^\)(?:\s*:.*)?\s*\{$/.test(lines.slice(index + 1).find((line) => line.startsWith(indent) && /^\S/.test(line.slice(indent.length)))?.slice(indent.length) ?? "");
+  return lines.flatMap((line, index) => {
+    const indent = wrapped.exec(line)?.[1];
+    return topLevel.test(line) || method.test(line) || (indent !== undefined && opensBody(indent, index)) ? [index + 1] : [];
+  });
+}
+
+const escapeName = (name) => name.replaceAll("$", String.raw`\$`);
+
+/** Whether the cited lines show `name`: on one of them, or on the declaration they document or lie inside. */
+function showsName(lines, { start, end }, word) {
+  const isComment = (line) => /^\s*(?:\/\/|\/?\*|$)/.test(line);
+  const cited = lines.slice(start - 1, end);
+  if (cited.some((line) => word.test(line))) return true;
+  if (cited.every(isComment)) return word.test(lines.slice(end).find((line) => !isComment(line)) ?? "");
+  let indent = Math.min(...cited.filter((line) => line.trim() !== "").map((line) => line.search(/\S/)));
+  for (let index = start - 2; index >= 0 && indent > 0; index -= 1) {
+    const own = lines[index].search(/\S/);
+    if (own === -1 || own >= indent) continue;
+    if (word.test(lines[index])) return true;
+    // `): Result {`, `} {` and `} else {` close what an earlier line at the same indent opened.
+    indent = /^\s*[)}]/.test(lines[index]) ? own + 1 : own;
+  }
+  return false;
+}
+
+/** Where `name` is declared when no line of `citations` shows it: the cited file first, else the cited package. */
+function symbolElsewhere(tree, name, citations) {
+  const word = new RegExp(String.raw`(?<![\w$])${escapeName(name)}(?![\w$])`);
+  const targets = citations.map((citation) => ({ ...citation, file: repoRelative(citation.path).path }));
+  if (targets.some(({ file, start, end }) => !file || !tree.exists(file) || !tree.isFile(file) || start < 1 || end < start || end > tree.lines(file).length)) return [];
+  if (targets.some((target) => showsName(tree.lines(target.file), target, word))) return [];
+  const declaredIn = (files) => files.flatMap((file) => declarationLines(tree.lines(file), name).map((line) => `${file}:${line}`));
+  const cited = [...new Set(targets.map(({ file }) => file))];
+  if (cited.some((file) => tree.lines(file).some((line) => word.test(line)))) return declaredIn(cited);
+  const source = /^(?:[\w@.-]+\/)*?src\//.exec(cited[0])?.[0];
+  return source ? declaredIn(tree.files().filter((file) => file.startsWith(source) && /(?<!\.test)\.tsx?$/.test(file) && tree.exists(file))) : [];
+}
+
 function checkCitations(tree, file, scan, report) {
   proseLines(scan).forEach((line, index) => {
     if (line === null) return;
+    for (const { name, citations } of namedCitations(line)) {
+      const declared = symbolElsewhere(tree, name, citations);
+      if (declared.length === 0) continue;
+      const cited = citations.map(({ raw }) => `\`${raw}\``).join(", ");
+      report(index, "citation", "citation-symbol-elsewhere", `the page names \`${name}\` before ${cited}, but the cited lines do not show it. It is declared at ${declared.slice(0, 3).map((where) => `\`${where}\``).join(", ")}; cite the lines the page means, or name what they show`, {
+        citation: citations[0].raw,
+        name,
+        declared
+      });
+    }
     for (const citation of extractCitations(line)) {
       const where = repoRelative(citation.path);
       if (where.error) {

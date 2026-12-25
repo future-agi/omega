@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/models/switch-providers.md": {
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:4366-4383": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "8fae385ca6f7" }],
-      "packages/core/src/models.ts:10195-10199": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
+      "packages/core/src/models.ts:10187-10191": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
       "packages/core/src/models.ts:1245-1247": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "5a5032cddcbb" }],
       "packages/core/src/models.ts:1417-1418": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "d44fbd50a4b6" }],
       "packages/core/src/models.ts:2683-2704": [{ "text": "const status = ownField(raw, \"status\");", "sha": "528ca7123d72" }],

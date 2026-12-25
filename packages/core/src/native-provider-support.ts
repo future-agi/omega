@@ -190,7 +190,7 @@ export async function* readJsonLines(body: ReadableStream<Uint8Array>, signal?: 
 }
 
 function parseJsonLine(line: string): JsonObject {
-  const parsed = JSON.parse(line) as unknown;
+  const parsed = parseModelJson(line);
   if (!isJsonObject(parsed)) throw new Error("Expected each streamed line to be a JSON object.");
   return parsed;
 }
@@ -216,3 +216,6 @@ function abortError(signal: AbortSignal): Error {
   if (reason instanceof Error) return reason;
   return new Error(typeof reason === "string" ? reason : "Model provider stream aborted.");
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { parseModelJson } from "./sent-key-mask.js";

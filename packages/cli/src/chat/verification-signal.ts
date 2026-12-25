@@ -402,7 +402,7 @@ function readCheckRun(result: ToolResult): CheckRun | undefined {
   const isShell = SHELL_TOOL.test(tool);
   if (!isShell && !RED_GREEN_TEST_TOOL.test(toolLeaf(tool))) return undefined;
   const line = ranCommand(result);
-  const command = (line.length > 0 ? line : tool).slice(0, MAX_COMMAND_CHARS);
+  const command = textStart(line.length > 0 ? line : tool, MAX_COMMAND_CHARS);
   const pieces = isShell ? flattenPieces(line) : [];
   const checks = pieces.flatMap((piece, index) => {
     const check = checkPiece(piece.text);
@@ -480,7 +480,7 @@ export function lastUnknownCommand(results: readonly ToolResult[]): string | und
     const unknown = SHELL_TOOL.test(tool)
       ? flattenPieces(line).some((piece) => isUnknownPiece(piece.text))
       : DEDICATED_TEST_TOOL.test(toolLeaf(tool));
-    if (unknown) return (line.length > 0 ? line : tool).slice(0, MAX_COMMAND_CHARS);
+    if (unknown) return textStart(line.length > 0 ? line : tool, MAX_COMMAND_CHARS);
   }
   return undefined;
 }
@@ -510,3 +510,4 @@ export function readVerificationSignal(results: readonly ToolResult[]): TurnVeri
     ...(last.lineFailed ? { lineFailed: true as const } : {}),
   };
 }
+import { textStart } from "../society/text-start.js";

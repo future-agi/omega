@@ -12,18 +12,18 @@
       "packages/memory/src/memory-graph-recall.ts:187-209": [{ "text": "export async function resolveMemoryGraphSearchOptions(", "sha": "88100afcff65" }],
       "packages/memory/src/memory-lexical-recall.ts:239-261": [{ "text": "export function resolveMemoryLexicalSearchOptions(", "sha": "6ea6802f64d0" }],
       "packages/memory/src/memory-vector-capability.ts:231-264": [{ "text": "if (source === undefined) {", "sha": "63153a06e69c" }],
-      "packages/memory/src/stores/memory-consolidation-types.ts:940": [{ "text": "/**", "sha": "8d64a30d9de1" }],
       "packages/memory/src/stores/memory-file-document.ts:56-87": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "d1b96154e131" }],
       "packages/memory/src/stores/memory-file-document.ts:92-100": [{ "text": "const entries = lists[list];", "sha": "03267744946e" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-44": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "3c6ab286e6ff" }],
-      "packages/memory/src/stores/memory.ts:10805-10811": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
-      "packages/memory/src/stores/memory.ts:11325": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
-      "packages/memory/src/stores/memory.ts:2006-2014": [{ "text": "*", "sha": "7df1d04d5cdf" }],
-      "packages/memory/src/stores/memory.ts:2503": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/memory/src/stores/memory.ts:2683-2692": [{ "text": "*/", "sha": "6723b14a4bcd" }],
+      "packages/memory/src/stores/memory.ts:11175-11178": [{ "text": "for (const record of records) {", "sha": "5ec7735b1b8a" }],
+      "packages/memory/src/stores/memory.ts:11354": [{ "text": "const scored = results.sort((a, b) => b.score - a.score || newestMemoryFirst(a.record, b.record) || compareMemoryRecordTie(a.record, b.record, tieOptions));", "sha": "0d67c7a92dd4" }],
+      "packages/memory/src/stores/memory.ts:2359": [{ "text": "private readonly embeddingIndex = new Map<string, number[]>();", "sha": "973c45b95e95" }],
+      "packages/memory/src/stores/memory.ts:2581-2586": [{ "text": "const everyAdmitted = admittedMemoryRecords(everyRecord, query);", "sha": "16fecc7a3d64" }],
+      "packages/memory/src/stores/memory.ts:3134": [{ "text": "private readonly embeddingIndex = new Map<string, number[]>();", "sha": "973c45b95e95" }],
+      "packages/memory/src/stores/memory.ts:3453": [{ "text": "const everyAdmitted = admittedMemoryRecords(everyRecord, query);", "sha": "2f0cdd5a5e7e" }],
       "packages/memory/src/stores/memory.ts:3889-3912": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "3ecaeb177f10" }],
       "packages/memory/src/stores/memory.ts:487-531": [{ "text": "*", "sha": "68097f4b3f54" }],
-      "packages/memory/src/stores/memory.ts:524-540": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }]
+      "packages/memory/src/stores/memory.ts:603-619": [{ "text": "async function resolveMemoryGistSearchOptions(", "sha": "300e5dfd9383" }]
     }
   }
 }

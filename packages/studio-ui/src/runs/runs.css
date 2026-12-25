@@ -2,8 +2,6 @@
    24 px (44 px at phone width), one line of details per run, its ⋯ menu at the row's end. */
 .runs-sheet { width: min(760px, calc(100% - 32px)); }
 .runs-sheet .preset-sheet-head { justify-content: space-between; }
-/* Close keeps its own width beside a long about line: its word stays inside its border on a phone. */
-.runs-sheet .preset-sheet-head > .button { flex: none; }
 .runs-sheet .preset-sheet-head > div { min-width: 0; }
 .runs-content { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
 .runs-page .runs-content { overflow: visible; margin-top: 16px; }

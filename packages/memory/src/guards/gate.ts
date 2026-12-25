@@ -23,9 +23,9 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { JsonObject, JsonValue } from "../types.js";
 import type { MemoryEventContent } from "../event-log/types.js";
-import { detectContradictions } from "./contradiction.js";
+import { detectContradictions } from "./contradiction.js"; import { storedContradictions } from "./stored-contradictions.js"; import { isProgramId } from "./program-ids.js";
 import { POISON_DETECTOR, maskPoisonPreviews } from "./poison-heuristics.js";
-import { SECRET_AND_PII_DETECTORS, redactFindings } from "./secret-scan.js";
+import { SECRET_AND_PII_DETECTORS, creditCardDetector, redactFindings } from "./secret-scan.js";
 import {
   MEMORY_GUARD_METADATA_KEY,
   OMEGA_MEMORY_GUARD_PROTOCOL,
@@ -195,7 +195,7 @@ function redactKeys(
   }
   const output: JsonObject = {};
   Object.keys(value).forEach((key, index) => {
-    const keyFindings = maskPoisonPreviews(key, detectors.flatMap((detector) => scanSafe(detector, key, "data", `${path}.{key#${index}}`)));
+    const keyFindings = maskPoisonPreviews(key, detectorsFor(key, detectors).flatMap((detector) => scanSafe(detector, key, "data", `${path}.{key#${index}}`)));
     findings.push(...keyFindings);
     let safeKey = key;
     const redactable = keyFindings.filter((finding) => redactedClasses.has(finding.class));
@@ -287,7 +287,7 @@ export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): Mem
         visitStrings(keyScanned, "data", (path, leaf) => {
           const leafFindings: GuardFinding[] = maskPoisonPreviews(
             leaf,
-            detectors.flatMap((detector) => scanSafe(detector, leaf, "data", path))
+            detectorsFor(leaf, detectors).flatMap((detector) => scanSafe(detector, leaf, "data", path))
           );
           if (leafFindings.length > 0) {
             dataFindingsByPath.set(path, leafFindings);
@@ -336,7 +336,7 @@ export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): Mem
           blocked,
           redacted: redactedText !== text || (candidate.content.data !== undefined && JSON.stringify(redactedData) !== JSON.stringify(candidate.content.data)),
           findings: findings.map((finding) => findingToJson(finding, storedStart(finding, findings, dataFindingsByPath, redactable))),
-          contradictions: contradictions.map(contradictionToJson),
+          ...storedContradictions(contradictions.map(contradictionToJson)),
           ...(candidate.contentKey !== undefined ? { contentKey: candidate.contentKey } : {})
         }
       };
@@ -477,4 +477,9 @@ function maskedOffset(offset: number, regions: readonly MaskedRegion[]): number 
   }
   const region = regions[at]!;
   return offset < region.end ? region.start - region.shiftBefore : offset - (region.shiftBefore + region.end - region.start - region.label);
+}
+
+/** The detectors for one data string or key: all of them, or all but the card check for an id or a digest a program made. */
+function detectorsFor(value: string, detectors: readonly GuardDetector[]): readonly GuardDetector[] {
+  return isProgramId(value) ? detectors.filter((detector) => detector !== creditCardDetector) : detectors;
 }

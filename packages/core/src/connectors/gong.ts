@@ -610,7 +610,7 @@ function renderTranscript(value: unknown, budget: number): { text: string; trunc
   for (const monologue of Array.isArray(value) ? value : []) {
     const speaker = field(monologue, "speakerId");
     const topic = field(monologue, "topic");
-    const label = `Speaker ${typeof speaker === "string" ? speaker.slice(0, 40) : "unknown"}${typeof topic === "string" && topic !== "" ? ` (${topic.slice(0, 100)})` : ""}: `;
+    const label = `Speaker ${typeof speaker === "string" ? textStart(speaker, 40) : "unknown"}${typeof topic === "string" && topic !== "" ? ` (${textStart(topic, 100)})` : ""}: `;
     const sentences = (Array.isArray(field(monologue, "sentences")) ? field(monologue, "sentences") as unknown[] : [])
       .map((sentence) => field(sentence, "text")).filter((s): s is string => typeof s === "string" && s !== "");
     if (sentences.length === 0) continue;
@@ -626,3 +626,4 @@ function renderTranscript(value: unknown, budget: number): { text: string; trunc
   }
   return { text, truncated };
 }
+import { textStart } from "../society-text-cut.js";

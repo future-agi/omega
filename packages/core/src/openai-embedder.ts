@@ -175,11 +175,11 @@ export function buildOpenAICompatibleEmbedder(options: OpenAIEmbedderOptions, na
     const response = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", ...(apiKey.length > 0 ? { authorization: `Bearer ${apiKey}` } : {}) },
-      body: JSON.stringify({ model, input: texts, ...(sendDimensions ? { dimensions } : {}) }),
+      body: wellFormedJson({ model, input: texts, ...(sendDimensions ? { dimensions } : {}) }),
       ...embeddingTimeout(timeoutMs)
     });
     if (!response.ok) throw await embeddingHttpError(label, response);
-    const json = (await response.json()) as EmbeddingsResponse;
+    const json = (await readModelJson(response)) as EmbeddingsResponse;
     const data = Array.isArray(json.data) ? json.data : [];
     if (data.length !== texts.length) {
       throw new Error(`${label}: expected ${texts.length} embeddings, got ${data.length}`);
@@ -219,3 +219,5 @@ export function buildOpenAICompatibleEmbedder(options: OpenAIEmbedderOptions, na
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson } from "./sent-key-mask.js";

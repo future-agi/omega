@@ -155,7 +155,7 @@ export async function captureTerminalFilesystemEvidence(input: {
         }
         const normalizedRelative = toPosix(relative);
         if (Buffer.byteLength(normalizedRelative) > limits.maxPathBytes) {
-          refuse(`max_path_bytes_exceeded:${normalizedRelative.slice(0, 120)}`);
+          refuse(`max_path_bytes_exceeded:${textStart(normalizedRelative, 120)}`);
           continue;
         }
         if (stat.size > limits.maxFileBytes) {
@@ -378,3 +378,4 @@ function canonicalize(value: unknown): unknown {
 function sha256(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
 }
+import { textStart } from "../../society-text-cut.js";

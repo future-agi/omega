@@ -70,7 +70,7 @@ export function societyRunResultTopicId(societyId: string): string {
 
 function clip(text: string, max: number): string {
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length <= max ? line : `${line.slice(0, max - 1)}…`;
+  return line.length <= max ? line : `${textStart(line, max - 1)}…`;
 }
 
 /** Orchestration progress events: done lanes merge, failed lanes fail, anything else stays open. */
@@ -225,3 +225,4 @@ export function societyPlanRejectionTrace(input: SocietyPlanRejectionTraceInput)
     metadata: { societyId, goal: input.goal, protocol: input.protocol } as JsonObject,
   };
 }
+import { textStart } from "./society-text-cut.js";

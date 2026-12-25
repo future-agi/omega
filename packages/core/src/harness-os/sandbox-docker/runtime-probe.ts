@@ -130,9 +130,10 @@ export async function isContainerRuntimeAvailable(config: {
 
 function truncateDetail(text: string): string {
   const trimmed = text.trim();
-  return trimmed.length > MAX_DETAIL_CHARS ? `${trimmed.slice(0, MAX_DETAIL_CHARS)}...[truncated]` : trimmed;
+  return trimmed.length > MAX_DETAIL_CHARS ? `${textStart(trimmed, MAX_DETAIL_CHARS)}...[truncated]` : trimmed;
 }
 
 function positiveOr(value: number | undefined, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
 }
+import { textStart } from "../../society-text-cut.js";

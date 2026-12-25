@@ -755,7 +755,7 @@ function projectAnswer(value: unknown, includeContact: boolean): JsonObject | un
   switch (type) {
     case "text": {
       const text = field(value, "text");
-      return typeof text === "string" ? { ...head, text: text.slice(0, MAX_ANSWER_TEXT_CHARS) } : undefined;
+      return typeof text === "string" ? { ...head, text: textStart(text, MAX_ANSWER_TEXT_CHARS) } : undefined;
     }
     case "number": {
       const number = field(value, "number");
@@ -768,12 +768,12 @@ function projectAnswer(value: unknown, includeContact: boolean): JsonObject | un
     case "date":
     case "url": {
       const text = field(value, type);
-      return typeof text === "string" ? { ...head, [type]: text.slice(0, MAX_ANSWER_TEXT_CHARS) } : undefined;
+      return typeof text === "string" ? { ...head, [type]: textStart(text, MAX_ANSWER_TEXT_CHARS) } : undefined;
     }
     case "choice": {
       const choice = field(value, "choice");
       const label = field(choice, "label") ?? field(choice, "other");
-      return typeof label === "string" ? { ...head, choice: label.slice(0, MAX_ANSWER_TEXT_CHARS) } : undefined;
+      return typeof label === "string" ? { ...head, choice: textStart(label, MAX_ANSWER_TEXT_CHARS) } : undefined;
     }
     case "choices": {
       const labels = field(field(value, "choices"), "labels");
@@ -781,16 +781,17 @@ function projectAnswer(value: unknown, includeContact: boolean): JsonObject | un
       const list = Array.isArray(labels) ? labels.filter((label): label is string => typeof label === "string") : [];
       if (typeof other === "string") list.push(other);
       return Array.isArray(labels) || typeof other === "string"
-        ? { ...head, choices: list.slice(0, MAX_CHOICES).map((label) => label.slice(0, MAX_ANSWER_TEXT_CHARS)) }
+        ? { ...head, choices: list.slice(0, MAX_CHOICES).map((label) => textStart(label, MAX_ANSWER_TEXT_CHARS)) }
         : undefined;
     }
     case "email":
     case "phone_number": {
       if (!includeContact) return undefined;
       const text = field(value, type);
-      return typeof text === "string" ? { ...head, [camel(type)]: text.slice(0, MAX_ANSWER_TEXT_CHARS) } : undefined;
+      return typeof text === "string" ? { ...head, [camel(type)]: textStart(text, MAX_ANSWER_TEXT_CHARS) } : undefined;
     }
     default:
       return undefined;
   }
 }
+import { textStart } from "../society-text-cut.js";

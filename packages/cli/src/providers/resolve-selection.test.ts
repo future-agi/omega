@@ -119,6 +119,36 @@ describe("selection → registry → credential → wire", () => {
     expect(identified.toolResultMedia).toEqual(media);
   });
 
+  it("sends images to the families known to take them without a model list, and to no other unproven model", () => {
+    const seesImages = (providerId: string, modelId: string, visionInput?: "no"): boolean => {
+      const resolved = builtinModelRegistry().resolveRoute({ ref: { providerId, modelId } });
+      if (!resolved.ok) throw new Error(resolved.message);
+      const { route } = resolved;
+      const provider: ModelProvider = { id: "broad", supports: ["text", "image"], generate: async () => ({ content: "ok" }) };
+      return withRouteIdentity(provider, visionInput === undefined ? route : {
+        ...route,
+        capabilities: { ...route.capabilities, visionInput: { ...route.capabilities.visionInput, value: visionInput } }
+      }).supports.includes("image");
+    };
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-opus-5-5"],
+      ["anthropic", "claude-haiku-4-5"],
+      ["google", "gemini-3.8-pro"],
+      ["openai", "gpt-4o"],
+      ["openai", "gpt-4.1-mini"],
+      ["openai", "gpt-5.5"]
+    ] as const) expect(seesImages(providerId, modelId), modelId).toBe(true);
+    for (const [providerId, modelId] of [
+      ["anthropic", "claude-2.1"],
+      ["openai", "gpt-3.5-turbo"],
+      ["openai", "gpt-4o-audio-preview"],
+      ["openai", "gpt-5.3-codex-spark"],
+      ["deepseek", "deepseek-v4-pro"]
+    ] as const) expect(seesImages(providerId, modelId), modelId).toBe(false);
+    // A list that says no is believed.
+    expect(seesImages("anthropic", "claude-opus-5-5", "no")).toBe(false);
+  });
+
   it.each(["no", "unknown"] as const)("fails closed when route vision support is %s", async (visionInput) => {
     const resolved = builtinModelRegistry().resolveRoute({
       ref: { providerId: "openai", endpointId: "codex", modelId: "gpt-5.6-terra" }

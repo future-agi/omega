@@ -129,7 +129,7 @@ export interface NeptuneAnalyticsFetchClientOptions {
 /** The default transport: `fetch` plus this package's own SigV4 signer, no AWS SDK. */
 export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {
   const endpoint = (ownField(options, "endpoint") ?? `https://${ownField(options, "graphIdentifier")}.${ownField(options, "region")}.neptune-graph.amazonaws.com`).replace(/\/$/, "");
-  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch);
+  const doFetch = sameHostFetch(ownField(options, "fetch") ?? fetch, { what: "A remote memory store" });
   return {
     async executeQuery(query: string, parameters?: Record<string, unknown>): Promise<{ results?: unknown[] }> {
       const url = `${endpoint}/queries`;

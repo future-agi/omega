@@ -657,6 +657,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     expect(written).toContain("\x1b[>4;0m");
     expect(written.indexOf("\x1b[<u")).toBeLessThan(written.indexOf("\x1b[>4;0m"));
     expect(written).toContain("\x1b[?2004l");
+    expect(written).toContain("\x1b[?7h"); // a frame cut in two leaves the wrapping of long lines off
     expect(written).toContain("\x1b[?1049l");
     expect(TUI_INPUT_MODES_RESTORE).toContain("\x1b[<u\x1b[>4;0m");
   });
@@ -904,6 +905,8 @@ describe("installTuiUnhandledRejectionHandler (audit: no Node default crash on a
     expect(written).toHaveLength(1);
     expect(written[0]).toContain("internal error");
     expect(written[0]).toContain("palette import failed");
+    expect(written[0]).toContain("The chat goes on."); // it stays open
+    expect(written[0]).not.toMatch(/had to exit|start omega again/u);
     expect(written[0]).toContain("[TUI-CRASH-001]");
     expect(written[0]).not.toContain("sk-ant-rejection-secret");
 

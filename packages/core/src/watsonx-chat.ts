@@ -219,7 +219,7 @@ function watsonxTransport(base: typeof fetch, apiVersion: string, scope: JsonObj
     const streaming = parsed.stream === true;
     const target = (input instanceof Request ? input.url : String(input)).replace(/\/chat\/completions$/, streaming ? "/chat_stream" : "/chat");
     const url = `${target}${target.includes("?") ? "&" : "?"}version=${encodeURIComponent(apiVersion)}`;
-    const body = serialized !== undefined ? JSON.stringify(watsonxBody(parsed, scope)) : init?.body;
+    const body = serialized !== undefined ? wellFormedJson(watsonxBody(parsed, scope)) : init?.body;
     const headers = new Headers(init?.headers);
     const send = () => base(url, { ...init, headers, ...(body !== undefined && body !== null ? { body } : {}) });
     const response = await send();
@@ -246,3 +246,4 @@ function watsonxBody(chat: Record<string, unknown>, scope: JsonObject): Record<s
 // Provider masking imports are kept with the other value imports above.
 import { keepModelFetchOnHost } from "./model-no-send.js";
 import { markKeepsToHost } from "./same-host-fetch.js";
+import { wellFormedJson } from "./well-formed-json.js";

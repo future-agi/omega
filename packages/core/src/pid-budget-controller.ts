@@ -226,7 +226,7 @@ function normalizeFailureSignature(raw: string | undefined): string | undefined 
     .replace(/\b\d+\b/gu, "<n>")
     .replace(/\s+/gu, " ")
     .trim();
-  return cleaned.length > 0 ? cleaned.slice(0, 140) : undefined;
+  return cleaned.length > 0 ? textStart(cleaned, 140) : undefined;
 }
 
 export class PidBudgetController {
@@ -674,3 +674,4 @@ export class PidBudgetController {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { noteCallerOutputLimit } from "./default-output-allowance.js";
+import { textStart } from "./society-text-cut.js";

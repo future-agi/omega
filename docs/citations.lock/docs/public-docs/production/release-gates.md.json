@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/release-gates.md": {
-      "packages/cli/src/cli-main.ts:1779-1977": [{ "text": "process.exitCode = interruptCode = code;", "sha": "910d0683994f" }],
+      "packages/cli/src/cli-main.ts:2030-2154": [{ "text": "async function contractSpec(args: string[]): Promise<number> {", "sha": "dcaca31595f7" }],
       "packages/cli/src/framework-command.ts:557-587": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "5beddf5b771f" }],
       "packages/cli/src/proof-command.ts:202": [{ "text": "const ok = summary.integrity !== \"mismatch\" && (!requirePassed || summary.passed) && proofIntegrityRequirementMet(args, summary);", "sha": "07b9c87c33cf" }],
       "packages/cli/src/proof-command.ts:376-392": [{ "text": "function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: readonly string[]): string {", "sha": "1f8fb8934a05" }],
@@ -34,7 +34,7 @@
       "packages/core/src/evidence-integrity.ts:88-109": [{ "text": "export function verifyOmegaEvidenceIntegrity(value: unknown): OmegaEvidenceIntegrityCheck {", "sha": "47fe6369202c" }],
       "packages/core/src/framework.ts:2534-2608": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "ad189adfa7a1" }],
       "packages/core/src/framework.ts:2534-2609": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "7ba296829b94" }],
-      "packages/core/src/framework.ts:3703-3739": [{ "text": "suite,", "sha": "1c16525c16af" }],
+      "packages/core/src/framework.ts:3713-3749": [{ "text": "export function createOmegaAppProofReleaseEvidence(", "sha": "58ac899fafd6" }],
       "packages/core/src/framework.ts:818-830": [{ "text": "/** The most supersteps (rounds of ready nodes) each workflow run may take. */", "sha": "a470c54697f0" }],
       "packages/core/src/harness-os/contracts/reality.ts:11-15": [{ "text": "export interface RealityHarnessVerifyInput {", "sha": "e9bc85c67b64" }],
       "packages/core/src/harness-os/promotion/engine.ts:155-174": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "663f46b204bd" }],
@@ -59,7 +59,7 @@
       "packages/core/src/harness-os/reality/oracle.ts:13-51": [{ "text": "/**", "sha": "359b36a2c72b" }],
       "packages/core/src/harness-os/reality/types.ts:55-72": [{ "text": "/** Un-normalized oracle definition passed to {@link createRealityOracle} / {@link RealityHarnessHandle.register}. */", "sha": "4013627d3980" }],
       "packages/core/src/harness-os/reality/types.ts:91-99": [{ "text": "/** Options for {@link createRealityHarness}. Injecting `now`/`newId` makes receipts deterministic. */", "sha": "91e6978a32aa" }],
-      "packages/core/src/harness-os/runtime/promotion-ledger.ts:133-238": [{ "text": "* is rehydrated from the last chained entry on disk, and each new decision is", "sha": "6989ec758f9a" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:133-238": [{ "text": "* is rehydrated from the last chained entry on disk, and each new decision is", "sha": "4c76bac9d12f" }],
       "packages/core/src/harness-os/runtime/promotion-ledger.ts:69-74": [{ "text": "readonly prevHash: string;", "sha": "068f0e8cc6e6" }],
       "packages/core/src/harness-os/runtime/promotion-ledger.ts:90-131": [{ "text": "readonly brokenAtSeq?: number;", "sha": "1995176d4358" }],
       "packages/core/src/proof-receipt-store.ts:417-435": [{ "text": "function storedProofReceiptJson(receipt: OmegaProofReceiptRecord[\"receipt\"]): JsonObject {", "sha": "a269d2c57b67" }],

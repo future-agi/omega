@@ -26,7 +26,7 @@ function boundedMetadata(metadata: Record<string, unknown>): JsonObject {
   const kept: JsonObject = {};
   for (const key of TEXT_FIELDS) {
     const value = Object.hasOwn(metadata, key) ? metadata[key] : undefined;
-    if (typeof value === "string") kept[key] = value.slice(0, FIELD_CHARS);
+    if (typeof value === "string") kept[key] = textStart(value, FIELD_CHARS);
     else if (value === null) kept[key] = null;
   }
   for (const key of NUMBER_FIELDS) {
@@ -53,3 +53,4 @@ export function keepLateSubagentEnd(sink: LateSubagentSink, event: AgentWorkflow
   sink.addLateSubagent(runId, kept);
   return true;
 }
+import { textStart } from "../whole-text.js";

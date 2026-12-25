@@ -426,7 +426,7 @@ From the command line, `omega memory lessons plan` shows the plan and `omega mem
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-operational-lesson-sweep.ts:81-214`, `packages/memory/src/memory-operational-provenance.ts:26-55`, `packages/memory/src/memory-record-authorship.ts:3-10`. The commands: `packages/cli/src/memory-command.ts:1163-1225`.
+`packages/memory/src/memory-operational-lesson-sweep.ts:81-214`, `packages/memory/src/memory-operational-provenance.ts:26-55`, `packages/memory/src/memory-record-authorship.ts:3-10`. The commands: `packages/cli/src/memory-command.ts:1165-1227`.
 
 </details>
 
@@ -1314,7 +1314,7 @@ still stored: 3, of which expired: 1
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11952-11954`, `packages/memory/src/stores/memory.ts:12270-12288`.
+`packages/memory/src/stores/memory.ts:11981-11983`, `packages/memory/src/stores/memory.ts:12270-12288`.
 
 </details>
 
@@ -1499,7 +1499,7 @@ search after it: threw MTEMP_INVALID_ENVELOPE
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11952-11954`, `packages/memory/src/stores/memory-store-guards.ts:82-95`, `packages/memory/src/memory-expired-purge.ts:23-27`, `packages/memory/src/memory-expired-purge.ts:183-198`, `packages/memory/src/temporal/usage-decay.ts:43-44`, `packages/memory/src/temporal/types.ts:175-205`.
+`packages/memory/src/stores/memory.ts:11981-11983`, `packages/memory/src/stores/memory-store-guards.ts:82-95`, `packages/memory/src/memory-expired-purge.ts:23-27`, `packages/memory/src/memory-expired-purge.ts:183-198`, `packages/memory/src/temporal/usage-decay.ts:43-44`, `packages/memory/src/temporal/types.ts:175-205`.
 
 </details>
 

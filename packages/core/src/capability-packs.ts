@@ -1748,7 +1748,7 @@ function normalizeSkillMarkdown(input: {
   const mutating = booleanValue(frontmatter.mutating) || booleanValue(frontmatter.writes_pages) || booleanValue(frontmatter["writes-pages"]);
   const writesPages = booleanValue(frontmatter.writes_pages) || booleanValue(frontmatter["writes-pages"]);
   const writesTo = uniqueStrings([...stringArray(frontmatter.writes_to), ...stringArray(frontmatter["writes-to"])]);
-  const instructions = body.slice(0, input.maxInstructionBytes);
+  const instructions = textStart(body, input.maxInstructionBytes);
   const truncated = body.length > input.maxInstructionBytes;
 
   return {
@@ -2294,3 +2294,4 @@ async function readInsidePackRoot(rootReal: string, filePath: string): Promise<s
     await handle.close();
   }
 }
+import { textStart } from "./society-text-cut.js";

@@ -586,7 +586,7 @@ async function verifyHarvestedArtifact(
     receipt = await verifyAndPromoteWorkspaceArtifact({ ctx, stepIndex, producer: WORKSPACE_ARTIFACT_STEP, relativePath, ref });
     failureReason = receipt.failureReason;
   } catch (error) {
-    failureReason = `verification could not run: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500);
+    failureReason = textStart(`verification could not run: ${error instanceof Error ? error.message : String(error)}`, 500);
   }
   return { ...(receipt !== undefined ? { receipt } : {}), ...(failureReason !== undefined ? { failureReason } : {}) };
 }
@@ -595,3 +595,4 @@ async function verifyHarvestedArtifact(
 // base object), never one only Object.prototype holds, as in sandbox-adapter.ts. Imports are hoisted; this one sits here
 // so the change leaves every earlier line where it was.
 import { ownField } from "../../../../own-fields.js";
+import { textStart } from "../../../../society-text-cut.js";

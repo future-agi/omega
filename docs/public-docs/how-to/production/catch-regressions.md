@@ -191,7 +191,7 @@ export async function checkRegressions(file = "regressions.eval.json", instructi
 
 <details><summary>Source</summary>
 
-A suite runs its cases one after another, unless `concurrency` is set, and passes when none failed: `packages/core/src/evals.ts:345-405`. A case's session, and its pass rule: `packages/core/src/evals.ts:407-444`. Judges default to required: `packages/core/src/evals.ts:850`. `trace.max_turns` counts `model.requested` events: `packages/core/src/evals.ts:1206-1213`. `createRegressionSuiteFromEvalResult` and its empty-selection error: `packages/core/src/regression.ts:164-212`.
+A suite runs its cases one after another, unless `concurrency` is set, and passes when none failed: `packages/core/src/evals.ts:345-405`. A case's session, and its pass rule: `packages/core/src/evals.ts:407-444`. Judges default to required: `packages/core/src/evals.ts:850`. `trace.max_turns` counts `model.requested` events: `packages/core/src/evals.ts:1215-1222`. `createRegressionSuiteFromEvalResult` and its empty-selection error: `packages/core/src/regression.ts:164-212`.
 
 </details>
 
