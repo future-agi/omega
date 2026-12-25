@@ -273,6 +273,14 @@ describe("Studio in-product Help & orientation", () => {
     expect(window.localStorage.getItem(HOME_ORIENTATION_KEY("beta"))).toBeNull();
   });
 
+  it("tells who opened a shared link to look, not to start a chat", () => {
+    homeMockContext = makeMockContext("shared");
+    Object.assign(homeMockContext.connection.info, { sharedLink: true });
+    const host = mount(<HomeScreen navigate={() => undefined} onHelp={() => undefined} />);
+    const copy = host.querySelector(".home-orientation-copy")!.textContent;
+    expect(copy).toBe("Look at the agents and runs of this project.");
+  });
+
   it("keeps Home's Getting started words and offers no action beside them while the server is stopped", () => {
     homeLive = false;
     const host = mount(<HomeScreen navigate={() => undefined} onHelp={() => undefined} />);
