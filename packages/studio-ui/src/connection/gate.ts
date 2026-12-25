@@ -33,12 +33,40 @@ export type ServerKind = "dev" | "serve";
  */
 export type StudioServerKind = ServerKind;
 
+/** What a server says a refused request is without (`error.details.expects`): its own token, the project's sign-in, or omega dev's key. */
+const EXPECTS = ["serve_token", "project_identity", "studio_key"] as const;
+type Expects = (typeof EXPECTS)[number];
+/** The server's words, and what it expects when it says so. */
+export interface Refusal { readonly message: string; readonly expects: Expects | undefined }
+
+const field = (value: unknown, name: string): unknown =>
+  typeof value === "object" && value !== null && Object.hasOwn(value, name) ? (value as Record<string, unknown>)[name] : undefined;
+const expected = (details: unknown): Expects | undefined => EXPECTS.find((item) => item === field(details, "expects"));
+
+/** The refusal of a failed request. A refused stream carries the whole answer as text. */
+function refusalOf(error: Error): Refusal {
+  const plain: Refusal = { message: error.message, expects: error instanceof StudioClientError ? expected(error.details) : undefined };
+  if (!(error instanceof StudioStreamRefused)) return plain;
+  try { return refusalIn(JSON.parse(error.body)) ?? plain; }
+  catch { return plain; }
+}
+
+/** The refusal in an answer's body, when it holds one. */
+export function refusalIn(body: unknown): Refusal | undefined {
+  const error = field(body, "error"), message = field(error, "message");
+  return typeof message === "string" ? { message, expects: expected(field(error, "details")) } : undefined;
+}
+
 /**
- * The server a 401 names. Each says who it is in the refusal itself: omega dev's names the "Studio key" the request is without
- * (studio request-gate.ts; an older one asks to open "the link omega dev printed"), omega serve's names "this agent server" and its bearer token (agent-server front-server.ts). A
- * refusal in any other words (or a server with a project sign-in, which `served` covers) names no server.
+ * The server a 401 names, by what it says it expects. One that does not say so (up to 1.12.2) is known by its words: omega
+ * dev's names the "Studio key" the request is without (studio request-gate.ts; an older one asks to open "the link omega dev
+ * printed"), omega serve's names "this agent server" and its bearer token (agent-server front-server.ts). A refusal in any
+ * other words (or a server with a project sign-in, which `served` covers) names no server.
  */
-export function serverOfRefusal(message: string): ServerKind | undefined {
+export function serverOfRefusal(message: string, expects?: Expects): ServerKind | undefined {
+  if (expects === "studio_key") return "dev";
+  if (expects === "serve_token") return "serve";
+  if (expects === "project_identity") return undefined;
   if (/carries no valid Studio key|link omega dev printed/i.test(message)) return "dev";
   // No token ("no valid bearer token for this agent server") or one it does not take ("bearer token is not accepted by this agent server").
   if (/bearer token (?:for|is not accepted by) this agent server/i.test(message)) return "serve";
@@ -54,10 +82,13 @@ export function gateForInfo(info: StudioInfo): GateState {
 /** The gate a failed request calls for, or undefined when the failure is about that request alone. */
 export function gateForFailure(error: unknown, hadToken: boolean, opening = false): GateState | undefined {
   const status = error instanceof StudioClientError || error instanceof StudioStreamRefused ? error.status : undefined;
-  // omega serve with a project sign-in says the request carries no valid identity (not "bearer token"): the page then asks for a
-  // sign-in in those words, not for omega dev's key.
-  const served = error instanceof Error && /no valid identity/i.test(error.message);
-  const via = error instanceof Error ? serverOfRefusal(error.message) : undefined;
+  // omega serve with a project sign-in expects a project identity: the page then asks for a sign-in, not for a server's key.
+  // One that does not say what it expects says "No valid project identity" (agent-server serve/auth/credential-refusal.ts), or, older,
+  // that the request carries "no valid identity".
+  const refusal = error instanceof Error ? refusalOf(error) : undefined;
+  const served = refusal !== undefined && (refusal.expects === "project_identity"
+    || (refusal.expects === undefined && /no valid (?:project )?identity/i.test(refusal.message)));
+  const via = refusal === undefined || served ? undefined : serverOfRefusal(refusal.message, refusal.expects);
   const named = { ...(served ? { served } : {}), ...(via === undefined ? {} : { via }) };
   if (status === 401) return hadToken ? { kind: "rejected", ...named } : { kind: "no-token", ...named };
   // A 403 on opening Studio (the first request) is a signed-in caller the server gives no access; any other 403 belongs to its request.

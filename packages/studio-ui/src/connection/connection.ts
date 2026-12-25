@@ -230,7 +230,7 @@ export class StudioConnection {
     const read = await facts?.readServer(this.baseUrl);
     if (client !== this.client) return this.current;
     // A server that names itself in its refusal gets its own card, as after a refused request (gateForFailure).
-    const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal);
+    const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal.message, read.refusal.expects);
     return this.set({ kind: "no-token", ...(via === undefined ? { server: read?.server ?? "dev" } : { via }) });
   }
 
