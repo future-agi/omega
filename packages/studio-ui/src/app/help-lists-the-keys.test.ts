@@ -39,6 +39,7 @@ it("lists in Chat and on a task tree's or a society's screen only what works the
   const keys = (view: Parameters<typeof shortcutsIn>[0]) => shortcutsIn(view).map(([key]) => key);
   expect(keys("graph")).toEqual(ENTRY_SHORTCUTS.map(([key]) => key));
   expect(keys("chat")).toEqual(["Mod+.", "g", "a and r", "\\", "Alt+S", "Esc", "?"]);
+  expect(keys("messages")).toEqual(["Mod+.", "g", "?"]);
   expect(keys("tree")).toEqual([
     "Mod+Enter",
     "Mod+.",

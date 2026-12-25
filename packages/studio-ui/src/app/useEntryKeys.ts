@@ -24,8 +24,8 @@ export interface EntryKeyActions {
   readonly subagents?: () => void;
 }
 
-/** The views of an agent that Help tells apart: its Graph, its Chat, and the screen of a task tree or a society. */
-export type Workspace = "graph" | "chat" | "tree";
+/** The views of an agent that Help tells apart: its Graph, its Chat, the messages of a LangGraph run, and the screen of a task tree or a society. */
+export type Workspace = "graph" | "chat" | "messages" | "tree";
 
 /** The keys of Graph. Chat and the screen of a task tree or a society have some of them (ALSO_IN). */
 export const ENTRY_SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
@@ -55,6 +55,7 @@ export const ENTRY_SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
 
 const ALSO_IN: Readonly<Record<Exclude<Workspace, "graph">, readonly string[]>> = {
   chat: ["Mod+.", "g", "a and r", "\\", SUBAGENTS_SHORTCUT, "Esc", "?"],
+  messages: ["Mod+.", "g", "?"],
   tree: ["Mod+Enter", "Mod+.", "[ and ]", "Home and End", "j and k", "\\", "Esc", "?"]
 };
 /** The keys that do something in this view. */

@@ -12,10 +12,11 @@ import { TelemetryToggle } from "../telemetry/TelemetryToggle.js";
 function viewShown(): Workspace {
   if (typeof document === "undefined" || typeof document.querySelector !== "function") return "graph";
   if (document.querySelector('[data-testid="chat-view"]') !== null) return "chat";
+  if (document.querySelector('[data-testid="bridge-chat"]') !== null) return "messages";
   return document.querySelector('[data-testid="entry-view"][data-entry-kind]') !== null ? "tree" : "graph";
 }
 const VIEW_NOTE: Readonly<Record<Workspace, string | undefined>> = {
-  graph: undefined, chat: "These work in Chat. An agent's Graph has more.", tree: "These work on this page. An agent's Graph has more."
+  graph: undefined, chat: "These work in Chat. An agent's Graph has more.", messages: "These work in Chat. An agent's Graph has more.", tree: "These work on this page. An agent's Graph has more."
 };
 
 export function HelpSheet({ close }: { readonly close: () => void }): ReactElement {

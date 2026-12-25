@@ -319,6 +319,33 @@ describe.each(e2eEngines())(
       await finish(watched);
     }, 60_000);
 
+    it("Esc and Mod+Enter behind Help do nothing to a call that is tried", async () => {
+      const { watched, page } = await open(1440, `${place}&node=route`);
+      const calls: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "POST" && /\/calls\//.test(request.url()))
+          calls.push(request.url());
+      });
+      await page.getByTestId("step-view-try-call").click();
+      const title = page.getByTestId("try-call-title");
+      await title.waitFor();
+      const help = page.getByTestId("help-sheet");
+      await page.getByTestId("header-help").click();
+      await help.waitFor();
+      await page.keyboard.press("Escape");
+      await help.waitFor({ state: "detached" });
+      await page.waitForTimeout(300);
+      expect(await title.count()).toBe(1);
+      // Firefox presses the focused Close button on Control+Enter, so this comes last.
+      await page.getByTestId("header-help").click();
+      await help.waitFor();
+      await page.keyboard.press("Control+Enter");
+      await page.waitForTimeout(300);
+      expect(await title.count()).toBe(1);
+      expect(calls).toEqual([]);
+      await finish(watched);
+    }, 60_000);
+
     it.each([
       [
         "support",
