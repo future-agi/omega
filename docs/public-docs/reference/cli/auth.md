@@ -70,7 +70,7 @@ Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual cod
 
 Reports the credential store path, whether subscription/OAuth terms have been acknowledged, active Future AGI AI Gateway configuration, every supported Connect vendor's state (`oauth`, `apiKey`, environment fallback, or `not configured`), expiry timestamps, enterprise host metadata (for GHE Copilot), and whether `claude` is on `PATH`.
 
-- **Never prints secrets:** stored credentials show only a redacted preview (at most the final four characters; values shorter than eight characters show no tail).
+- **Never prints secrets:** stored credentials show only a redacted preview (at most the final four characters; values shorter than 20 characters show no tail).
 - Pass `--json` for machine-readable output.
 
 ### `omega auth logout`
