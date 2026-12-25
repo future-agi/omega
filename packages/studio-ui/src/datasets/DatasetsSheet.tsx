@@ -6,10 +6,12 @@
 // compares only: the tests, the earlier test runs, their results and Compare (P10: Compare works at 390, stacked).
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import type { StudioGraphDocument } from "@omega/studio-protocol/client";
+import { STUDIO_DATASET_NAME_PATTERN, type StudioGraphDocument } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
+import { AddDatasetExample } from "./AddDatasetExample.js";
 import { DatasetView } from "./DatasetView.js";
-import { agentDatasets } from "./test-words.js";
+import { ImportRows } from "./ImportRows.js";
+import { agentDatasets, NAME_PROBLEM, newSetName } from "./test-words.js";
 import { useDatasetList } from "./useDatasets.js";
 import "./datasets.css";
 
@@ -75,7 +77,7 @@ export function DatasetsSheet({ entryId, agent, graph, experiment, close, readOn
         {list.state === "loading" && <p className="muted">Loading…</p>}
         {list.state === "failed" && <p className="problem" role="alert">{list.message}</p>}
         {list.state === "ready" && (datasets.length === 0
-          ? <p className="muted" data-testid="tests-empty">No tests yet. Open a step of a turn and choose Keep as a test.</p>
+          ? readOnly === undefined ? <FirstTests entryId={entryId} /> : <p className="muted" data-testid="tests-empty">No tests yet.</p>
           : (
             <div className="preset-sheet-body">
               <ul className="preset-list" aria-label="Tests">
@@ -100,5 +102,24 @@ export function DatasetsSheet({ entryId, agent, graph, experiment, close, readOn
           ))}
       </div>
     </div>
+  );
+}
+
+/** An agent without tests: its first ones are kept from a turn, or written or imported here. The set is made with its first test. */
+function FirstTests({ entryId }: { readonly entryId: string }): ReactElement {
+  const [name, setName] = useState(() => newSetName(entryId));
+  const valid = STUDIO_DATASET_NAME_PATTERN.test(name);
+  return (
+    <section className="dataset-view" data-testid="tests-first">
+      <p className="muted" data-testid="tests-empty">No tests yet. Open a step of a turn and choose Keep as a test, or add the first ones here.</p>
+      <div className="preset-field">
+        <label className="field-label" htmlFor="tests-first-name">Name of the test set</label>
+        <input id="tests-first-name" className="filter" spellCheck={false} data-testid="tests-first-name" value={name} aria-invalid={!valid}
+          onChange={(event) => setName(event.target.value.trim())} />
+      </div>
+      {valid
+        ? <><ImportRows name={name} /><AddDatasetExample name={name} /></>
+        : <p className="form-problem">{NAME_PROBLEM}</p>}
+    </section>
   );
 }

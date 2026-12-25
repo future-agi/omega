@@ -4,7 +4,7 @@
 // step's name on the map, never a node id or a run id, calm rule 9). An agent's tests are the ones kept from it, plus
 // the ones written by hand; a test kept from another agent is never offered to this one.
 
-import type { StudioDatasetRowSource, StudioDatasetSummary, StudioGraphDocument } from "@omega/studio-protocol/client";
+import { STUDIO_DATASET_NAME_PATTERN, type StudioDatasetRowSource, type StudioDatasetSummary, type StudioGraphDocument } from "@omega/studio-protocol/client";
 import { nodeName } from "../graph/node-words.js";
 import { answerShape, answerText } from "../render/answer-shape.js";
 import { isRecord } from "../util/shared-guards.js";
@@ -45,6 +45,12 @@ export function keptFromWords(source: StudioDatasetRowSource | null, graph: Stud
 export function agentDatasets(datasets: readonly StudioDatasetSummary[], entryId: string): StudioDatasetSummary[] {
   return datasets.filter((item) => (item.entries ?? []).length === 0 || (item.entries ?? []).includes(entryId));
 }
+
+/** What a new test set of this agent is called until somebody names it. */
+export const newSetName = (entryId: string): string => (STUDIO_DATASET_NAME_PATTERN.test(entryId) ? entryId : "dataset");
+
+/** Said wherever a set's name is typed that cannot be one. */
+export const NAME_PROBLEM = "Letters, digits, _ and - only (it is the file name).";
 
 /** Said wherever a split is typed. */
 export const SPLIT_PROBLEM = "A split is 1 to 64 letters, digits or . _ : -, starting with a letter or digit.";

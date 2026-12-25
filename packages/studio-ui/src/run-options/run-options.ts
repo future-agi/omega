@@ -49,14 +49,20 @@ export const REASONING_EFFORT_CHOICES: ReadonlyArray<{ readonly value: StudioRea
 ];
 
 /**
- * Whether a run on these models sends a reasoning effort: OpenAI's Responses API on api.openai.com, an `openai:` model.
+ * The models a run's reasoning effort reaches: every `openai:` one, and those of Anthropic and Google that think by an
+ * effort (Claude 4.6 and newer, Gemini 2.5 and newer). An older one answers such a request with an error.
+ */
+const TAKES_EFFORT = /^(?:openai:|anthropic:claude-(?:(?:opus|sonnet)-4[-.][6-9]|[a-z]+-[5-9])(?!\d)|(?:google|gemini):gemini-(?:2\.5|[3-9])(?!\d))/;
+
+/**
+ * Whether a run on these models sends a reasoning effort that they take.
  * The chosen model decides for the agents Studio can change when there is one; else each of them must be on such a model.
  * The agents a model choice leaves as they are (`fixedModels`, the inline ones) must be on such a model too, since the
  * run's effort reaches every agent run of the attempt.
  */
 export function sendsReasoningEffort(chosen: string | undefined, agentModels: readonly string[], fixedModels: readonly string[] = []): boolean {
-  const openai = (model: string) => model.startsWith("openai:");
-  return (chosen !== undefined ? openai(chosen) : agentModels.length > 0 && agentModels.every(openai)) && fixedModels.every(openai);
+  const takes = (model: string) => TAKES_EFFORT.test(model);
+  return (chosen !== undefined ? takes(chosen) : agentModels.length > 0 && agentModels.every(takes)) && fixedModels.every(takes);
 }
 
 /** What a run sends for its effort: the one chosen in Run settings, only where the control is shown; else nothing. */

@@ -150,7 +150,7 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
         </label>
       </div>
       {"problem" in overrideCheck && <p className="form-problem" role="alert" data-testid="playground-override-problem">{overrideCheck.problem}</p>}
-      {maxTokens !== undefined && <p className="quiet try-call-line" data-testid="playground-max-tokens-note">maxTokens target: {maxTokens}</p>}
+      {maxTokens !== undefined && <p className="quiet try-call-line" data-testid="playground-max-tokens-note">The model is not told: the answer's length is only compared with {maxTokens} afterwards.</p>}
 
       <div className={ab ? "pg-ab" : "pg-col"}>
         <VariantEditor id="a" title={ab ? variantA.label : "Prompt"} variant={variantA} onChange={setVariantA}

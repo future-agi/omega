@@ -88,7 +88,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   const open = useCallback((thread: string, runId: string) => navigate({ kind: "thread", threadId: thread, runId, xray: 0 }), [navigate]);
   const presets = usePresets(entryId);
   const model = useModelChoice(entryId);
-  // The reasoning effort, as Graph's Run settings offer it: only where the run's model sends one (an `openai:` model).
+  // The reasoning effort, as Graph's Run settings offer it: only where the run's model takes one.
   const reasoning = sendsReasoningEffort(model.chosen,
     presets.catalog?.options.agents.filter((option) => !option.inline).map((option) => option.model) ?? [],
     presets.catalog?.options.agents.filter((option) => option.inline).map((option) => option.model) ?? []);

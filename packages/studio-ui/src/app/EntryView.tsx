@@ -96,7 +96,7 @@ import {
   canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withProject, type RunOptions
 } from "../run-options/run-options.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
-import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
+import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
 import { onHistoryAsk, takeHistoryAsk } from "./history-ask.js";
 import { memoryMenuItem } from "../memory/memory-menu.js";
 import { SubagentsRunningReader } from "../subagents/subagent-chip-loader.js";
@@ -906,6 +906,12 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
               bridge: entry.state === "ready" && entry.value.kind === "bridge", threadId: model?.view?.threadId ?? undefined,
               openShown: () => drawers.openDrawer("edit-state"), openOn: openDrawer
             })].filter((action) => action !== undefined) : []),
+            // The code runs this turn's input again, so it is offered where a turn can be run.
+            ...(runsHere && copyAsCodeMenuItem.available(model) ? [{
+              id: copyAsCodeMenuItem.id, label: copyAsCodeMenuItem.label, group: "turn" as const,
+              available: (id: string) => id === model?.runId,
+              select: () => drawers.openDrawer(copyAsCodeMenuItem.id)
+            }] : []),
             ...[compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, threadHistoryMenuItem].filter((item) => item.available(model)).map((item) => ({
               id: item.id, label: item.label, group: "turn" as const, whileRunning: true as const,
               available: (id: string) => id === model?.runId,

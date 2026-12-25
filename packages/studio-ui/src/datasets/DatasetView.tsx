@@ -7,13 +7,14 @@
 
 import { useState, type ReactElement } from "react";
 import {
-  STUDIO_DATASET_SPLIT_PATTERN, studioExperimentProgress, type StudioDataset, type StudioDatasetRow, type StudioDatasetRowUpdate,
+  STUDIO_DATASET_SPLIT_PATTERN, type StudioDataset, type StudioDatasetRow, type StudioDatasetRowUpdate,
   type StudioDatasetVersion, type StudioDatasetVersionList, type StudioExperimentSummary, type StudioGraphDocument
 } from "@omega/studio-protocol/client";
 import { useLoad } from "../app/hooks.js";
 import { ExperimentForm } from "../experiments/ExperimentForm.js";
 import { importChunk, lazyChunk } from "../app/lazy-chunk.js";
 import type { ExperimentShownProps } from "../experiments/ExperimentShown.js";
+import { testRunProgress } from "../experiments/stopped.js";
 import { TestRunShell } from "./test-run-shell.js";
 import { keptFromWords, SPLIT_PROBLEM, testAnswerWords, testInputWords } from "./test-words.js";
 import { AddDatasetExample } from "./AddDatasetExample.js";
@@ -249,8 +250,8 @@ function ExperimentList({ experiments, choose }: {
               <span className="preset-row-name">{experiment.name}</span>
               <span className="quiet preset-row-detail">
                 {experiment.datasetVersion === undefined ? "" : `v${experiment.datasetVersion} · `}
-                {studioExperimentProgress(experiment)}{experiment.score === null ? "" : ` · mean ${experiment.score.toFixed(2)}`}
-                {experiment.status === "interrupted" ? " · interrupted" : ""}
+                {testRunProgress(experiment)}{experiment.score === null ? "" : ` · mean ${experiment.score.toFixed(2)}`}
+                {experiment.status === "interrupted" ? " · interrupted" : experiment.status === "cancelled" ? " · stopped" : ""}
               </span>
             </button>
           </li>

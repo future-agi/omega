@@ -81,7 +81,7 @@ export interface WorkspaceActionsInput {
   readonly setStateless: (next: boolean) => void;
   /** A turn can start from the conversation's saved state here (Run settings offers the choice only then). */
   readonly canSeedFromThreadState?: boolean | undefined;
-  /** The run's model takes a reasoning effort (an `openai:` model): Run settings offers the choice only then. */
+  /** The run's model takes a reasoning effort: Run settings offers the choice only then. */
   readonly reasoning?: boolean | undefined;
   /** The agent's input schema (undefined while it is read, null when it declares none): Run several inputs reads its shape. */
   readonly inputSchema?: InputSchema | null | undefined;
@@ -126,8 +126,11 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
   // configurable values, or a kept one.
   const settable = options !== undefined && (options.agents.some((agent) => !agent.inline) || options.contextSchema !== null
     || options.nodes.length > 0 || takesConfigurable(options) || (presets.catalog?.presets.length ?? 0) > 0);
-  // Tests… shows once this agent has a test (kept from it, or written by hand): another agent's never count.
-  const tests = datasets.state === "ready" && agentDatasets(datasets.value.datasets, entryId).length > 0;
+  // Tests… shows once this agent has a test (kept from it, or written by hand: another agent's never count), and before
+  // that to somebody who may write or import the first ones here.
+  const refusedTests = useCallerRefusal("datasets:update");
+  const kept = datasets.state === "ready" && agentDatasets(datasets.value.datasets, entryId).length > 0;
+  const tests = kept || (datasets.state === "ready" && !readOnly && refusedTests === null);
   const refusedRun = useCallerRefusal("run");
   const refusedCreate = useCallerRefusal("threads:create");
   const refusedShare = useCallerRefusal("shares:create");
@@ -149,14 +152,14 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
     if (!readOnly) items.push({ id: "run-again", label: "Run this turn again", group: "turn", select: runAgain, ...offWith(refusedRun) });
     if (!readOnly && settable) items.push({ id: "settings", label: "Agents…", group: "agent", select: () => setSheet("settings") });
     // Tests… at every width (P10: Compare works at 390): where nothing can be started here, the sheet reads and compares only.
-    if (tests) items.push({ id: "tests", label: "Tests…", group: "agent", select: () => setSheet("tests") });
+    if (tests) items.push({ id: "tests", label: "Tests…", group: "agent", select: () => setSheet("tests"), ...(kept ? {} : { menuOnly: true as const }) });
     items.push({ id: "evaluators", label: "Evaluators…", group: "agent", select: () => setSheet("evaluators") });
     if (input.schemas !== undefined) items.push({ id: "schemas", label: "Schemas…", group: "agent", select: () => setSheet("schemas") });
     items.push({ id: "keyed-store", label: "Keyed store…", group: "agent", select: () => setSheet("keyed-store") });
     if (!readOnly && newConversation !== undefined) items.push({ id: "new-conversation", label: "New chat", group: "agent", select: () => newConversation(), ...offWith(refusedCreate) });
     if (canListConversations) items.push({ id: "conversations", label: "Show chats", key: "\\", group: "agent", select: () => requestRailOpen() });
     return items;
-  }, [canOpenRecord, openDrawer, runAgain, readOnly, settable, tests, canListConversations, newConversation, input.schemas !== undefined, refusedRun, refusedCreate, refusedShare]);
+  }, [canOpenRecord, openDrawer, runAgain, readOnly, settable, tests, kept, canListConversations, newConversation, input.schemas !== undefined, refusedRun, refusedCreate, refusedShare]);
   const close = () => setSheet(undefined);
   const share = sharing === undefined ? null : (
     <Suspense fallback={null}><ShareSheet runId={sharing} close={() => setSharing(undefined)} /></Suspense>
