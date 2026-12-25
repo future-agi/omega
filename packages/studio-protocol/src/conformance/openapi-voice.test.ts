@@ -81,13 +81,13 @@ describe("the serve-mode OpenAPI document", () => {
     expect(marked(dev)).toEqual([]);
   });
 
-  it("in serve, the twenty operator-only operations are marked x-omega-serve-operator-only, keep their body and 200, and say who may call them", () => {
+  it("in serve, the twenty-one operator-only operations are marked x-omega-serve-operator-only, keep their body and 200, and say who may call them", () => {
     const sentence = "Under omega serve only the deployment's operator can call this; app users get 403.";
     const operations = Object.values(serve.paths as Record<string, Record<string, Record<string, unknown>>>).flatMap((methods) => Object.values(methods));
     const marked = operations.filter((operation) => operation["x-omega-serve-operator-only"] === true);
     expect(marked.map((operation) => String(operation.operationId)).sort()).toEqual([
       "addTeamMember", "createSample", "eraseDeploymentData", "eraseProjectMemory", "forgetModelKey", "getChatSessionTranscript", "getDeploy", "getDeployToken", "getNodeSource", "getRunCallTry", "getSamples",
-      "listProjectMemoryBlocks", "listProjectMemoryRecords", "resumeDeployment", "saveNodeSource", "setModelKey", "startDeploy", "stopDeployment", "tryRunCall", "undoNodeSource"
+      "listProjectMemoryBlocks", "listProjectMemoryRecords", "resumeDeployment", "saveNodeSource", "setModelKey", "startDeploy", "stopDeployment", "streamDevOutput", "tryRunCall", "undoNodeSource"
     ]);
     for (const operation of marked) {
       const id = String(operation.operationId);
@@ -179,7 +179,7 @@ describe("the serve-mode OpenAPI document", () => {
     expect(sha(sentence)).toBe("ce7e63698d36deca20e9b0e749837be100ceeb604ac5f025a4c02db3598a575b");
     const marked = Object.values(serve.paths as Record<string, Record<string, Record<string, unknown>>>)
       .flatMap((methods) => Object.values(methods)).filter((operation) => operation["x-omega-serve-operator-only"] === true);
-    expect(marked).toHaveLength(20);
+    expect(marked).toHaveLength(21);
     const devPaths = dev.paths as Record<string, Record<string, { operationId: string; summary: string }>>;
     for (const operation of marked) {
       const summary = String(operation.summary);

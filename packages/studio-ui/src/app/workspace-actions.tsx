@@ -18,6 +18,7 @@ import { usePresets } from "../presets/usePresets.js";
 import { runPolicyOf, runProjectOf, type RunOptions } from "../run-options/run-options.js";
 import { ModelPicker } from "../presets/ModelPicker.js";
 import { RunOptionsSheet } from "../run-options/RunOptionsSheet.js";
+import { OUTPUT_LABEL } from "../output/output-menu.js";
 import type { TurnAction } from "../story/turn-actions.js";
 import { requestRailOpen } from "../threads/ThreadsRail.js";
 import { SHARE_RUNNING_WORDS } from "../share/share-running.js";
@@ -66,8 +67,10 @@ export interface WorkspaceActionsInput {
   readonly loadProblem?: EntryLoadProblem | undefined;
   /** The run record can open (its drawer goes with the map, so the map is on screen). */
   readonly canOpenRecord: boolean;
-  /** Opens a turn's run record ("audit") or its timing ("trace"), over the map. */
-  readonly openDrawer: (runId: string, drawer: "audit" | "trace") => void;
+  /** Opens a turn's run record ("audit"), its timing ("trace") or what the program printed ("output"), over the map. */
+  readonly openDrawer: (runId: string, drawer: "audit" | "trace" | "output") => void;
+  /** The server keeps what the program prints (capability `dev-output`). */
+  readonly keepsOutput?: boolean;
   /** Runs a turn again as a version of that turn, from its own stored input (`POST /runs/{id}/rerun`, a replay). */
   readonly runAgain: (runId: string) => void;
   /** The conversations rail can show (two columns). */
@@ -116,7 +119,7 @@ const offWith = (reason: string | null): Pick<TurnAction, "blocked" | "reason"> 
 
 export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActions {
   const { entryId, agent, graph, readOnly, canOpenRecord, openDrawer, runAgain, canListConversations, newConversation, runOptions, setRunOptions,
-    stateless, setStateless } = input;
+    stateless, setStateless, keepsOutput = false } = input;
   const [sheet, setSheet] = useState<Sheet | undefined>();
   const [sharing, setSharing] = useState<string>();
   const presets = usePresets(entryId);
@@ -136,6 +139,7 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
     if (canOpenRecord) {
       items.push({ id: "record", label: "Run record", group: "turn", select: (runId) => openDrawer(runId, "audit") });
       items.push({ id: "timing", label: "Timing", group: "turn", select: (runId) => openDrawer(runId, "trace") });
+      if (keepsOutput) items.push({ id: "output", label: OUTPUT_LABEL, group: "turn", whileRunning: true, select: (runId) => openDrawer(runId, "output") });
     }
     // Share is offered on a finished turn; a turn still executing shows it disabled, with the reason; one that is paused,
     // waiting or interrupted has nothing to share yet, so it is absent (calm rule 5).
@@ -156,7 +160,7 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
     if (!readOnly && newConversation !== undefined) items.push({ id: "new-conversation", label: "New chat", group: "agent", select: () => newConversation(), ...offWith(refusedCreate) });
     if (canListConversations) items.push({ id: "conversations", label: "Show chats", key: "\\", group: "agent", select: () => requestRailOpen() });
     return items;
-  }, [canOpenRecord, openDrawer, runAgain, readOnly, settable, tests, canListConversations, newConversation, input.schemas !== undefined, refusedRun, refusedCreate, refusedShare]);
+  }, [canOpenRecord, openDrawer, keepsOutput, runAgain, readOnly, settable, tests, canListConversations, newConversation, input.schemas !== undefined, refusedRun, refusedCreate, refusedShare]);
   const close = () => setSheet(undefined);
   const share = sharing === undefined ? null : (
     <Suspense fallback={null}><ShareSheet runId={sharing} close={() => setSharing(undefined)} /></Suspense>

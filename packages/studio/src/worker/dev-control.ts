@@ -9,6 +9,7 @@ import type { RunSteerOutcome } from "@omega/core";
 import type { StudioProject } from "../project/types.js";
 import type { StudioSocietyControlCall, StudioSocietyControlOutcome } from "../society/watch.js";
 import type { StudioRemoteRunStarted } from "./attempts.js";
+import type { StudioOutputReader } from "./output-log.js";
 
 /** A dev event with the id the dev stream sends it under. */
 export interface StudioDevEventRecord {
@@ -28,6 +29,8 @@ export interface StudioDevControl {
   recentEvents(): readonly StudioDevEventRecord[];
   /** Every dev event from now on. Returns the unsubscribe. */
   subscribe(listener: (record: StudioDevEventRecord) => void): () => void;
+  /** What the project's code printed (output-log.ts). Absent: nothing is kept (content capture off, or an observed session). */
+  readonly output?: StudioOutputReader | undefined;
   /** Called with the new project once a new worker loaded it. Returns the unsubscribe. */
   onProject(listener: (project: StudioProject) => void): () => void;
   /** Called at a new run's first event (after the server recorded it). Returns the unsubscribe. */

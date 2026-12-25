@@ -70,6 +70,8 @@ import { StudioManifest } from '@omega/studio-protocol';
 import { StudioManifestEnv } from '@omega/studio-protocol';
 import type { StudioModelProvider } from '@omega/studio-protocol';
 import { StudioMultitaskStrategy } from '@omega/studio-protocol';
+import { StudioOutputDroppedEvent } from '@omega/studio-protocol';
+import { StudioOutputEvent } from '@omega/studio-protocol';
 import { studioPlatformLink } from '@omega/studio-protocol';
 import { StudioPreset } from '@omega/studio-protocol';
 import { StudioPresetConfig } from '@omega/studio-protocol';
@@ -2368,6 +2370,7 @@ export interface StudioDevControl {
     onProject(listener: (project: StudioProject) => void): () => void;
     onRunStarted(listener: (start: StudioRemoteRunStarted) => void): () => void;
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
+    readonly output?: StudioOutputReader | undefined;
     readonly project: StudioProject;
     recentEvents(): readonly StudioDevEventRecord[];
     societyControl?(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome>;
@@ -2842,6 +2845,22 @@ export class StudioOriginPolicy {
     get origins(): readonly string[];
     pageLoadPreflight(res: ServerResponse, origin: string): void;
     preflight(req: IncomingMessage, res: ServerResponse, origin: string): void;
+}
+
+// @public
+interface StudioOutputReader {
+    follow(after: number, listener: (records: readonly StudioOutputRecord[]) => void): {
+        readonly records: readonly StudioOutputRecord[];
+        readonly stop: () => void;
+    };
+}
+
+// @public (undocumented)
+interface StudioOutputRecord {
+    // (undocumented)
+    readonly event: StudioOutputEvent | StudioOutputDroppedEvent;
+    // (undocumented)
+    readonly id: number;
 }
 
 export { studioPlatformLink }
@@ -4300,6 +4319,7 @@ export class StudioWorkerHost implements StudioDevControl {
     onRunStarted(listener: (start: StudioRemoteRunStarted) => void): () => void;
     // (undocumented)
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
+    readonly output: StudioOutputReader | undefined;
     // (undocumented)
     get project(): StudioProject;
     // (undocumented)

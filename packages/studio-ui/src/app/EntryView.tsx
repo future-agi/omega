@@ -754,7 +754,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   ), [connection, entryId, navigate]);
   const workspace = useWorkspaceActions({
     appendOnly: entry.state === "ready" && entry.value.kind === "omega-agent",
-    entryId, agent, graph: doc, readOnly: !runsHere, loadProblem, canOpenRecord: true, openDrawer, runAgain: runTurnAgain,
+    entryId, agent, graph: doc, readOnly: !runsHere, loadProblem, canOpenRecord: true, openDrawer, runAgain: runTurnAgain, keepsOutput: capabilities.includes("dev-output"),
     canListConversations: cannotRun === undefined,
     newConversation: cannotRun === undefined ? newConversation : undefined, runOptions, setRunOptions, stateless, setStateless, threadId,
     canSeedFromThreadState: seedable,

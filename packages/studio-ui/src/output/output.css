@@ -1,0 +1,21 @@
+/* The program's output beside the run: small type, one line of the program on one line of the list, long ones wrapped. */
+.output-drawer { display: flex; flex-direction: column; min-width: 0; }
+.output-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; font-size: 13px; }
+.output-note p { margin: 0; }
+.output-line-note { margin: 0; padding: 8px 16px; font-size: 13px; }
+.output-tools { display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; }
+.output-choice { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.output-choice button { height: 28px; padding: 0 10px; border: 0; background: var(--surface); color: var(--text-2); font-size: 13px; cursor: pointer; }
+.output-choice button + button { border-left: 1px solid var(--border); }
+.output-choice button[aria-pressed="true"] { background: var(--primary-soft); color: var(--text); }
+.output-choice button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.output-find { flex: 1 1 120px; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.output-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 4px 0; list-style: none; overflow: auto; border-top: 1px solid var(--border); font: 12px/1.6 var(--ds-font-mono); }
+.output-list:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.output-row { display: flex; align-items: baseline; gap: 8px; padding: 0 16px; }
+.output-time { flex: none; color: var(--muted); }
+.output-err { flex: none; color: var(--error); font-weight: 600; }
+.output-several { flex: none; color: var(--muted); }
+.output-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; color: var(--text); }
+.output-row[data-problem="true"] { background: var(--error-soft); }
+.output-gap { padding: 4px 16px; color: var(--text-2); background: var(--surface-2); font-family: var(--ds-font-sans); }

@@ -34,6 +34,8 @@ export function studioCapabilities(state: StudioServerState): string[] {
     ["datasets", true],
     ["experiments", runs],
     ["dev-stream", true],
+    // What the project's code prints (worker/output-log.ts): omega dev with its worker, content capture on.
+    ["dev-output", state.identity.mode === "dev" && state.calls.contentLane === "local" && state.dev?.output !== undefined],
     ["worker", state.dev !== undefined],
     ["stream-modes", runs],
     ["run-policies", runs],

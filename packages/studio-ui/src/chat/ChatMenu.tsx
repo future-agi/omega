@@ -2,12 +2,13 @@
 // Subagents first (the reply's run's sessions, in the Subagents drawer; "Subagents · 1 running" while some run, on one
 // line with its key: chat.css), then "Show tool calls", a checkbox item that
 // shows each reply's tool calls inline as collapsed rows, then History (the chat's checkpoints, opened beside its map in
-// the Graph view, as the map's History choice opens them). Below 600 px the chat bar is two rows: "Show more
+// the Graph view, as the map's History choice opens them), then Program output (what the project printed). Below 600 px the chat bar is two rows: "Show more
 // choices" (a checkbox item) shows the reasoning effort on a row under them. It is a WAI-ARIA menu button (app/menu-keys.ts): opening it
 // focuses an item, the arrows, Home and End move, Esc and choosing an item give focus back to ⋯.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { focusMenuItem, moveInMenu } from "../app/menu-keys.js";
+import { OUTPUT_LABEL } from "../output/output-menu.js";
 import { SUBAGENTS_SHORTCUT } from "../subagents/subagent-keys.js";
 import { subagentsMenuLabel } from "../subagents/subagents-menu.js";
 import { useMenuPlace } from "../threads/menu-place.js";
@@ -21,11 +22,13 @@ export interface ChatMenuProps {
   readonly subagentsRunning?: number | undefined;
   /** Opens the chat's checkpoint History (in its Graph view, beside the map); absent while the chat has no turn. */
   readonly onHistory?: (() => void) | undefined;
+  /** Opens what the program printed; absent where the server keeps none. */
+  readonly onOutput?: (() => void) | undefined;
   /** Below 600 px: whether the more choices row shows, and its switch; absent where they sit in the bar. */
   readonly runSettings?: { readonly shown: boolean; readonly toggle: () => void } | undefined;
 }
 
-export function ChatMenu({ showTools, toggleTools, onSubagents, subagentsRunning = 0, onHistory, runSettings }: ChatMenuProps): ReactElement {
+export function ChatMenu({ showTools, toggleTools, onSubagents, subagentsRunning = 0, onHistory, onOutput, runSettings }: ChatMenuProps): ReactElement {
   const [open, setOpen] = useState(false);
   const [landing, setLanding] = useState<"first" | "last">("first");
   const wrap = useRef<HTMLDivElement>(null);
@@ -78,6 +81,9 @@ export function ChatMenu({ showTools, toggleTools, onSubagents, subagentsRunning
           </button>
           {onHistory !== undefined && (
             <button type="button" role="menuitem" className="menu-item" data-testid="chat-history" onClick={() => choose(onHistory)}>History</button>
+          )}
+          {onOutput !== undefined && (
+            <button type="button" role="menuitem" className="menu-item" data-testid="chat-output" onClick={() => choose(onOutput)}>{OUTPUT_LABEL}</button>
           )}
           {runSettings !== undefined && (
             <button type="button" role="menuitemcheckbox" aria-checked={runSettings.shown} className="menu-item" data-testid="chat-run-settings"

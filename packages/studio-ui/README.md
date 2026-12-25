@@ -367,6 +367,12 @@ own.
   said; a screen with no map shows the same rows in a drawer (`TraceDrawer.tsx`). Its Whole turn row says what the
   run's header says; a step or call left open by an attempt that stopped (a crash, a reload) says Interrupted with "no
   end recorded", a wait the run went past says "Waited for you", and nothing says Running unless the run is running.
+- Program output (`src/output/`): the answer's ⋯ > Program output, or Chat's ⋯, opens what the project printed in a
+  drawer (`OutputDrawer.tsx`), where the server has the capability `dev-output`. `useProgramOutput.ts` follows
+  `GET /studio/v1/dev/output` only while the drawer is open and draws the lines that came together once a frame;
+  `output-lines.ts` keeps the newest 2,000 and says where some are missing. "While this turn ran" is a time: a line of
+  a moment with several runs says "2 runs", and no line is said to belong to a run. The list follows the newest line
+  until a person scrolls up. Save writes the lines on the screen to a text file.
 - Chat shows one live ask headline. It names the sending call and, for an open ask after a timeout, says
   **stopped waiting, answer can be collected later**. The collapsed sending row can preview a matching answer
   collected in the same reply. For a later reply, read the collect row. **Open Travel Desk's run** appears when

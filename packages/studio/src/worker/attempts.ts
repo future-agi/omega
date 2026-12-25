@@ -67,6 +67,11 @@ export class StudioRemoteAttempts {
 
   get size(): number { return this.inflight.size; }
 
+  /** The runs executing now, in the order they started; an attempt whose run has not said its id yet is not in it. */
+  runIds(): readonly string[] {
+    return [...this.inflight.values()].flatMap(({ runId }) => (runId === undefined ? [] : [runId]));
+  }
+
   /** Resolves once no attempt is in flight. */
   whenIdle(): Promise<void> {
     if (this.inflight.size === 0) return Promise.resolve();

@@ -15,6 +15,7 @@ import type { PanelTab } from "../router/routes.js";
 import { applyRunEvent, type RunModel } from "../run/run-model.js";
 import { auditDrawer, auditMenuItem } from "../receipts/audit-menu.js";
 import { traceDrawer, traceMenuItem } from "../calls/trace-menu.js";
+import { outputDrawer } from "../output/output-menu.js";
 import { subagentsDrawer, subagentsMenuItem } from "../subagents/subagents-menu.js";
 import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateMenuItem, runAgainMenuItem, runOptionsMenuItem, threadHistoryMenuItem } from "../run-options/menu-items.js";
 import { threadHistoryDrawer } from "../threads/thread-history-menu.js";
@@ -126,6 +127,7 @@ export const STUDIO_DRAWERS: readonly DrawerRegistration[] = [
   runsDrawer,
   auditDrawer,
   traceDrawer,
+  outputDrawer,
   subagentsDrawer,
   snippetDrawer,
   compareDrawer,
