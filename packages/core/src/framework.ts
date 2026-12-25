@@ -9422,3 +9422,31 @@ function textAfterTurnRecallBlock(text: string): string | undefined {
   const after = text.slice(end + TURN_RECALL_BLOCK_CLOSE.length);
   return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
 }
+
+export {
+  CapabilityAcquisitionEngine,
+  CapabilityAcquisitionLedger,
+  createAcquireCapabilityTool,
+  createCapabilityAcquisitionEngine,
+  getCapabilityAcquisitionEngine,
+  withCapabilityAcquisition,
+  type CapabilityAcquisitionEngineOptions,
+  type CapabilityAcquisitionResult,
+  type CapabilityAcquisitionTier,
+  type CapabilityAcquisitionTierName,
+  type CapabilityApprovalOrCredentialRequirement,
+  type CapabilityBootstrapAction,
+  type CapabilityCascadeStep,
+  type CapabilityEvolutionHook,
+  type CapabilityEvolutionMaintenanceResult,
+  type CapabilityForgeHealthPassResult,
+  type CapabilityForgePort,
+  type CapabilityLedgerEntry,
+  type CapabilityProbePlan,
+  type CapabilityRequest,
+  type DeferredToolSearchFn,
+  type DormantProviderDescriptor,
+  type DormantProviderMountResult,
+  type EcosystemCapabilityResolver,
+  type EcosystemDiscoveryResult,
+} from "./capability-acquisition.js";

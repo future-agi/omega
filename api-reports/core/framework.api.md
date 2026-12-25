@@ -1710,6 +1710,167 @@ type CanonicalResolvedRuntimeValue = null | boolean | number | string | readonly
 };
 
 // @public
+export class CapabilityAcquisitionEngine {
+    constructor(options: CapabilityAcquisitionEngineOptions);
+    acquire(request: CapabilityRequest): Promise<CapabilityAcquisitionResult>;
+    getLedger(): CapabilityAcquisitionLedger;
+    registerProvider(descriptor: DormantProviderDescriptor): this;
+    registerResolver(resolver: EcosystemCapabilityResolver): this;
+    runEvolutionMaintenance(): Promise<CapabilityEvolutionMaintenanceResult>;
+}
+
+// @public
+export interface CapabilityAcquisitionEngineOptions {
+    readonly clock?: () => number;
+    readonly forge?: CapabilityForgePort;
+    readonly onEvolutionPublish?: CapabilityEvolutionHook;
+    readonly providers?: readonly DormantProviderDescriptor[];
+    readonly registry: ToolRegistry;
+    readonly resolvers?: readonly EcosystemCapabilityResolver[];
+    readonly searchDeferredTools?: DeferredToolSearchFn;
+    readonly tier0MinScore?: number;
+}
+
+// @public
+export class CapabilityAcquisitionLedger {
+    list(): readonly CapabilityLedgerEntry[];
+    record(entry: CapabilityLedgerEntry): void;
+    summary(): {
+        readonly total: number;
+        readonly acquired: number;
+        readonly successRate: number;
+        readonly tierCounts: Readonly<Record<CapabilityAcquisitionTier, number>>;
+    };
+}
+
+// @public
+export interface CapabilityAcquisitionResult {
+    // (undocumented)
+    readonly acquired: boolean;
+    // (undocumented)
+    readonly approvalOrCredentialNeeded?: CapabilityApprovalOrCredentialRequirement;
+    // (undocumented)
+    readonly bootstrapAction?: CapabilityBootstrapAction;
+    // (undocumented)
+    readonly empowermentDelta?: EmpowermentDelta;
+    // (undocumented)
+    readonly hint?: string;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly matchedTools: readonly string[];
+    // (undocumented)
+    readonly mountedTools: readonly string[];
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+    // (undocumented)
+    readonly trace: readonly CapabilityCascadeStep[];
+}
+
+// @public
+export type CapabilityAcquisitionTier = 0 | 1 | 2 | 3 | 4;
+
+// @public
+export type CapabilityAcquisitionTierName = "active_or_deferred" | "provider_hot_attach" | "ecosystem_discovery" | "runtime_tool_forge" | "health_and_evolution";
+
+// @public
+export interface CapabilityApprovalOrCredentialRequirement {
+    // (undocumented)
+    readonly envVars?: readonly string[];
+    // (undocumented)
+    readonly kind: "approval" | "credential" | "approval_and_credential";
+    // (undocumented)
+    readonly scopes?: readonly string[];
+    // (undocumented)
+    readonly sourceId: string;
+    // (undocumented)
+    readonly summary: string;
+}
+
+// @public
+export interface CapabilityBootstrapAction {
+    // (undocumented)
+    readonly command?: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly kind: "install_binary" | "install_package" | "enable_permission" | "configure_runtime" | (string & {});
+    // (undocumented)
+    readonly prerequisite: string;
+}
+
+// @public
+export interface CapabilityCascadeStep {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly status: "hit" | "miss" | "blocked" | "rejected" | "error";
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+}
+
+// @public
+export type CapabilityEvolutionHook = (summary: CapabilityEvolutionMaintenanceResult) => Promise<void> | void;
+
+// @public
+export interface CapabilityEvolutionMaintenanceResult {
+    // (undocumented)
+    readonly failed: readonly {
+        readonly name: string;
+        readonly reason: string;
+    }[];
+    // (undocumented)
+    readonly repaired: readonly string[];
+    // (undocumented)
+    readonly retired: readonly string[];
+    // (undocumented)
+    readonly skipped: readonly string[];
+    // (undocumented)
+    readonly successRate: number;
+    // (undocumented)
+    readonly tierCounts: Readonly<Record<CapabilityAcquisitionTier, number>>;
+    // (undocumented)
+    readonly totalAcquisitions: number;
+    // (undocumented)
+    readonly unhealthyBefore: readonly string[];
+}
+
+// @public
+export interface CapabilityForgeHealthPassResult {
+    // (undocumented)
+    readonly failed: readonly {
+        readonly name: string;
+        readonly reason: string;
+    }[];
+    // (undocumented)
+    readonly repaired: readonly string[];
+    // (undocumented)
+    readonly retired: readonly string[];
+    // (undocumented)
+    readonly skipped: readonly string[];
+}
+
+// @public
+export interface CapabilityForgePort {
+    // (undocumented)
+    readonly forge: (input: ToolForgeInput) => Promise<ToolForgeResult>;
+    // (undocumented)
+    readonly getRegisteredTool: (name: string) => ToolDefinition | undefined;
+    // (undocumented)
+    readonly runHealthPass?: () => Promise<CapabilityForgeHealthPassResult>;
+    // (undocumented)
+    readonly unhealthyTools?: () => readonly {
+        readonly name: string;
+    }[];
+}
+
+// @public
 interface CapabilityGrantUsed {
     // (undocumented)
     readonly grant: ToolPermissionGrant;
@@ -1718,6 +1879,65 @@ interface CapabilityGrantUsed {
     readonly requirementId: string;
     // (undocumented)
     readonly surface: ToolPermissionSurface;
+}
+
+// @public
+export interface CapabilityLedgerEntry {
+    // (undocumented)
+    readonly acquired: boolean;
+    // (undocumented)
+    readonly capability: string;
+    // (undocumented)
+    readonly domain?: string;
+    // (undocumented)
+    readonly empowermentDelta?: EmpowermentDelta;
+    // (undocumented)
+    readonly intent: string;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly matchedTools: readonly string[];
+    // (undocumented)
+    readonly mountedTools: readonly string[];
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly target?: string;
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+    // (undocumented)
+    readonly timestamp: number;
+}
+
+// @public
+export interface CapabilityProbePlan {
+    // (undocumented)
+    readonly executeWith: ExecutePort;
+    // (undocumented)
+    readonly executeWithout: ExecutePort;
+    // (undocumented)
+    readonly probes: readonly OutcomeProbe[];
+    // (undocumented)
+    readonly reliabilityThreshold?: number;
+    // (undocumented)
+    readonly timeoutMs?: number;
+    // (undocumented)
+    readonly trials?: number;
+}
+
+// @public
+export interface CapabilityRequest {
+    readonly capability: string;
+    readonly domain?: string;
+    readonly intent: string;
+    readonly maxTier?: CapabilityAcquisitionTier;
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    readonly minTier?: CapabilityAcquisitionTier;
+    readonly probePlan?: CapabilityProbePlan;
+    readonly target?: string;
+    readonly turn?: number;
 }
 
 // @public (undocumented)
@@ -2644,6 +2864,12 @@ interface Countermeasure {
 // @public (undocumented)
 type CountermeasureKind = "restore-controllability" | "de-arouse" | "compress-context" | "reappraise";
 
+// @public
+export function createAcquireCapabilityTool(engine: CapabilityAcquisitionEngine): ToolDefinition<JsonObject, JsonValue>;
+
+// @public
+export function createCapabilityAcquisitionEngine(options: CapabilityAcquisitionEngineOptions): CapabilityAcquisitionEngine;
+
 // @public (undocumented)
 export function createFrameworkBundle(options: DefineFrameworkBundleOptions): OmegaFrameworkArtifactBundle;
 
@@ -2756,6 +2982,9 @@ interface CuriosityObserveResult {
 
 // @public (undocumented)
 export function decisionStep(id: string, options?: OmegaWorkflowStepOptions): OmegaWorkflowStep;
+
+// @public
+export type DeferredToolSearchFn = (query: string) => readonly ToolDefinition[];
 
 // @public
 export interface DefineAgentGuardrail extends GuardrailPolicy {
@@ -2930,6 +3159,37 @@ interface DistilledLesson {
 }
 
 // @public
+export interface DormantProviderDescriptor {
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly domains: readonly string[];
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly keywords: readonly string[];
+    // (undocumented)
+    readonly mount: (ctx: {
+        readonly request: CapabilityRequest;
+        readonly registry: ToolRegistry;
+    }) => Promise<DormantProviderMountResult>;
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
+export interface DormantProviderMountResult {
+    // (undocumented)
+    readonly bootstrapAction?: CapabilityBootstrapAction;
+    // (undocumented)
+    readonly mounted: boolean;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly tools?: readonly ToolDefinition[];
+}
+
+// @public
 type DualProcessModelExecutor = (signal: DualProcessSignal) => ModelResponse | Promise<ModelResponse>;
 
 // @public (undocumented)
@@ -2979,6 +3239,34 @@ interface DualProcessSignal {
 
 // @public
 export function echoModel(id?: string): ModelProvider;
+
+// @public
+export interface EcosystemCapabilityResolver {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "mcp" | "cli" | "capability_pack" | (string & {});
+    // (undocumented)
+    readonly resolve: (ctx: {
+        readonly request: CapabilityRequest;
+        readonly registry: ToolRegistry;
+    }) => Promise<EcosystemDiscoveryResult>;
+}
+
+// @public
+export interface EcosystemDiscoveryResult {
+    // (undocumented)
+    readonly approvalOrCredentialNeeded?: CapabilityApprovalOrCredentialRequirement;
+    // (undocumented)
+    readonly found: boolean;
+    readonly readOnly?: boolean;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly sourceId?: string;
+    // (undocumented)
+    readonly tools?: readonly ToolDefinition[];
+}
 
 // @public
 type EffectReceipt = ConsolidateReceipt | ForgettingReceipt | FreshStartReceipt | NoOpReceipt;
@@ -3708,6 +3996,9 @@ interface FreshStartReceipt {
 
 // @public
 export function gatewayModel(options?: OmegaGatewayModelOptions): ModelProvider;
+
+// @public
+export function getCapabilityAcquisitionEngine(options: object | undefined): CapabilityAcquisitionEngine | undefined;
 
 // @public
 interface GoalFrame {
@@ -9966,6 +10257,9 @@ interface WebSearchResult {
     // (undocumented)
     readonly url: string;
 }
+
+// @public
+export function withCapabilityAcquisition<TOptions extends object>(options: TOptions, engine: CapabilityAcquisitionEngine): TOptions;
 
 // @public
 type WorkflowAgentRunOptions = Pick<OmegaRuntimeRunOptions, "onModelStreamEvent" | "onModelResponse" | "onModelFailure" | "onToolResult" | "onToolPlan" | "onToolExecutionStarted" | "onToolExecutionSettled" | "onTurnCommitted" | "journal" | "strictToolAllowlist" | "outputTruncation">;
