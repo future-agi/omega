@@ -3,12 +3,19 @@
  *
  * Keeps user-supplied vision images within provider payload limits (<= 2.5 MB and <= 2048px longest
  * edge) before base64 serialization. Reads PNG, JPEG, GIF, and WebP dimensions with a linear-time
- * header parser (no regexes, no external binary dependencies) and delegates resizing to an optional
- * resizer (dynamic `sharp` import when available), falling back gracefully to original bytes if no
- * image encoder is installed in the host environment.
+ * header parser (no regexes, no external npm dependencies) and delegates resizing to an optional
+ * injectable resizer or native OS image tools (`sips` on macOS, `ffmpeg` on Linux/POSIX), falling
+ * back gracefully to original bytes if unavailable.
  */
 
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import type { SupportedImageMime } from "@omega/core";
+
+const execFileAsync = promisify(execFile);
 
 export const VISION_IMAGE_MAX_BYTES = 2_500_000;
 export const VISION_IMAGE_MAX_EDGE_PX = 2048;
@@ -48,7 +55,6 @@ export function readImageDimensions(
   mimeType: SupportedImageMime,
 ): ImageDimensions | undefined {
   if (mimeType === "image/png" && bytes.length >= 24) {
-    // PNG IHDR chunk starts at byte 16 (width: uint32BE, height: uint32BE).
     const width = bytes.readUInt32BE(16);
     const height = bytes.readUInt32BE(20);
     return width > 0 && height > 0 ? { width, height } : undefined;
@@ -85,11 +91,10 @@ export function readImageDimensions(
       if (offset >= bytes.length) break;
       const marker = bytes[offset]!;
       offset += 1;
-      if (marker === 0xd9 || marker === 0xda) break; // EOI or SOS
+      if (marker === 0xd9 || marker === 0xda) break;
       if (offset + 2 > bytes.length) break;
       const segLen = bytes.readUInt16BE(offset);
       if (segLen < 2 || offset + segLen > bytes.length) break;
-      // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15 carry image dimensions.
       const isSof =
         (marker >= 0xc0 && marker <= 0xc3) ||
         (marker >= 0xc5 && marker <= 0xc7) ||
@@ -106,47 +111,67 @@ export function readImageDimensions(
   return undefined;
 }
 
-async function defaultSharpResizer(
+function extForMime(mimeType: SupportedImageMime): string {
+  if (mimeType === "image/png") return ".png";
+  if (mimeType === "image/webp") return ".webp";
+  if (mimeType === "image/gif") return ".gif";
+  return ".jpg";
+}
+
+async function defaultNativeResizer(
   input: VisionImageResizerInput,
 ): Promise<VisionImageResizerOutput | undefined> {
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-img-"));
+  const inFile = path.join(dir, `in${extForMime(input.mimeType)}`);
+  const outFile = path.join(dir, "out.jpg");
   try {
-    const modName = "sharp";
-    const mod = (await import(modName)) as {
-      default?: (buf: Buffer) => {
-        rotate: () => {
-          resize: (opts: {
-            width: number;
-            height: number;
-            fit: string;
-            withoutEnlargement: boolean;
-          }) => {
-            jpeg: (opts: { quality: number; mozjpeg?: boolean }) => {
-              toBuffer: () => Promise<Buffer>;
-            };
-          };
-        };
-      };
-    };
-    if (typeof mod.default !== "function") return undefined;
-    for (const quality of [85, 72, 58]) {
-      const out = await mod
-        .default(input.bytes)
-        .rotate()
-        .resize({
-          width: input.maxEdgePx,
-          height: input.maxEdgePx,
-          fit: "inside",
-          withoutEnlargement: true,
-        })
-        .jpeg({ quality })
-        .toBuffer();
-      if (out.length <= input.maxBytes || quality === 58) {
-        return { bytes: out, mimeType: "image/jpeg" };
+    await writeFile(inFile, input.bytes);
+    if (process.platform === "darwin") {
+      for (const quality of ["85", "72", "58"]) {
+        try {
+          await execFileAsync(
+            "sips",
+            [
+              "-Z",
+              String(input.maxEdgePx),
+              "-s",
+              "format",
+              "jpeg",
+              "-s",
+              "formatOptions",
+              quality,
+              inFile,
+              "--out",
+              outFile,
+            ],
+            { timeout: 10_000 },
+          );
+          const out = await readFile(outFile);
+          if (out.length <= input.maxBytes || quality === "58") {
+            return { bytes: out, mimeType: "image/jpeg" };
+          }
+        } catch {
+          return undefined;
+        }
       }
+      return undefined;
     }
-    return undefined;
+    try {
+      const scaleFilter = `scale=min(${input.maxEdgePx}\\,iw):min(${input.maxEdgePx}\\,ih):force_original_aspect_ratio=decrease`;
+      await execFileAsync(
+        "ffmpeg",
+        ["-y", "-v", "error", "-i", inFile, "-vf", scaleFilter, "-q:v", "4", outFile],
+        { timeout: 10_000 },
+      );
+      const out = await readFile(outFile);
+      return out.length > 0 ? { bytes: out, mimeType: "image/jpeg" } : undefined;
+    } catch {
+      return undefined;
+    }
   } catch {
     return undefined;
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -178,7 +203,7 @@ export async function maybeDownscaleVisionImage(
       ...(dims !== undefined ? { originalDimensions: dims } : {}),
     };
   }
-  const resizer = options?.resizer ?? defaultSharpResizer;
+  const resizer = options?.resizer ?? defaultNativeResizer;
   try {
     const resized = await resizer({ bytes, mimeType, maxEdgePx, maxBytes });
     if (resized !== undefined && resized.bytes.length > 0 && resized.bytes.length < bytes.length) {
