@@ -30,7 +30,7 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- Pull a prebuilt GA v<!-- n: version:@omega/cli -->1.10.1<!-- /n --> container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.10.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- Pull a prebuilt GA v<!-- n: version:@omega/cli -->1.11.0<!-- /n --> container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.10.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
 - The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps

@@ -120,7 +120,7 @@ Notes (acme.notes@1.0.0)
   publisher: Acme
   root: <dir>/notes-plugin
   integrity: sha256:<fingerprint> over 2 file(s)
-  requires omega >=0.0.1 (running 1.10.1)
+  requires omega >=0.0.1 (running 1.11.0)
 
   Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):
     NOTES_FILE (required) — The JSON file the notes are kept in.
@@ -188,7 +188,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
 > - A sandboxed server keeps its data in `~/.omega-mcp-state` and cannot read your private folders.
-> - A plugin added [by a script](../../integrations/plugins-and-packs.md#options) or approved by a version before 1.10.1 stays outside the sandbox while unchanged; `omega plugins add <dir> --confine` puts it in.
+> - A plugin added [by a script](../../integrations/plugins-and-packs.md#options) or approved by a version before 1.10.0 stays outside the sandbox while unchanged; `omega plugins add <dir> --confine` puts it in.
 > - Outside the sandbox a server has your user's permissions, a minimal environment and the variables its manifest grants.
 
 <details><summary>Source</summary>
