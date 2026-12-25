@@ -18,7 +18,7 @@ function unlink(): void {
 }
 
 const Drawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, "checkpointcompare", () => import("./CheckpointCompare.js")).then((module) => module.CheckpointCompareDrawer),
-  { label: CROSS_RUN_COMPARE_FRAME.title, Shell: ({ close, failed, retry }) => createElement(ModalDrawerShell,
+  { label: CROSS_RUN_COMPARE_FRAME.title, whenShown: true, Shell: ({ close, failed, retry }) => createElement(ModalDrawerShell,
     { ...CROSS_RUN_COMPARE_FRAME, close: () => { unlink(); close(); }, failed, retry, beneath: true }) });
 
 export const checkpointCompareDrawer: DrawerRegistration = { id: "compare-run-checkpoints", label: CROSS_RUN_COMPARE_FRAME.title, Drawer };

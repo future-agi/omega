@@ -27,16 +27,20 @@ export interface StudioUiAssetFile {
   readonly gzipBytes: number;
   /** Loaded with the page (the entry script and style), not later. */
   readonly initial: boolean;
+  /** Requested by the page of an agent as it opens, beyond the initial load; absent on every other file. */
+  readonly agent?: boolean;
 }
 
 export interface StudioUiAssetManifest {
   readonly protocol: typeof STUDIO_UI_ASSET_MANIFEST_PROTOCOL;
   readonly files: readonly StudioUiAssetFile[];
-  /** Gzipped sizes and their limits (index.html included in `initial` and `total`). */
+  /** Gzipped sizes and their limits (index.html included in each); an older page's manifest has none for an agent's first view. */
   readonly budgets: {
     readonly initialGzipBytes: number;
+    readonly agentGzipBytes?: number;
     readonly totalGzipBytes: number;
     readonly initialLimitGzipBytes: number;
+    readonly agentLimitGzipBytes?: number;
     readonly totalLimitGzipBytes: number;
   };
 }
