@@ -23,7 +23,7 @@
       "packages/cli/src/chat/external-platform-surface.ts:656-1227": [{ "text": "const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [", "sha": "6395ea374372" }],
       "packages/cli/src/chat/help-text.ts:131": [{ "text": "\"In chat: `@path` adds a file as context; `!command` runs a shell line in the sandbox (`!help`).\",", "sha": "e003da678ea3" }],
       "packages/cli/src/chat/onboarding-wizard.ts:221-241": [{ "text": "export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus, env: NodeJS.ProcessEnv = process.env): string {", "sha": "c4a7d676455b" }],
-      "packages/cli/src/chat/operator-state.ts:346-348": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
+      "packages/cli/src/chat/operator-state.ts:347-349": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
       "packages/cli/src/chat/slash-command-registration.ts:200-207": [{ "text": "}", "sha": "72ba34ada845" }],
       "packages/cli/src/chat/slash-command-runtime.ts:375-380": [{ "text": "export function chatSlashCompletionNames<Ctx>(", "sha": "692930a17d92" }],
       "packages/cli/src/chat/startup-runtime.ts:307-318": [{ "text": "function unknownModelParts(detail: string, fallback: { readonly model: string; readonly backend: string }): {", "sha": "507bd1b988c8" }],

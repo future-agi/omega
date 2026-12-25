@@ -7,6 +7,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { isOnThisComputer } from "./disk-paths.js";
 import { regExpTest } from "./own-fields.js";
 import { gitSubcommandWritesRepository } from "./shell-line-git-writes.js";
 
@@ -480,7 +481,8 @@ function isCheckedOut(word: string, { root }: GitPlace): boolean {
 /** Whether git knows `word` as a commit and no file has that name: then `git checkout WORD` goes there and leaves your files alone. */
 function isCommit(word: string, { root, cwd }: GitPlace): boolean {
   if (word === "-") return true;
-  if (existsSync(path.resolve(cwd, word))) return false;
+  const place = path.resolve(cwd, word);
+  if (!isOnThisComputer(place) || existsSync(place)) return false;
   const name = word.replace(/(?:[~^]\d*|@\{[^{}]*\})+$/, "");
   if (name === "" || /^(?:HEAD|@|FETCH_HEAD|ORIG_HEAD|MERGE_HEAD)$/.test(name)) return true;
   if (/^[0-9a-f]{7,64}$/.test(name)) return true;
@@ -502,7 +504,8 @@ function isCommit(word: string, { root, cwd }: GitPlace): boolean {
   return places.some((one) => {
     if (packed.includes(` refs/${one}/${name}\n`)) return true;
     try {
-      return statSync(path.join(refs, one, name)).isFile();
+      const file = path.join(refs, one, name);
+      return !isOnThisComputer(file) || statSync(file).isFile();
     } catch {
       return false;
     }

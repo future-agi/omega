@@ -140,6 +140,9 @@ describe("which hosts are asked about every command, and which count as confined
   });
 });
 
+/** A line that only looks, in a folder that is not trusted: it runs. Windows asks, because command lines are not read for this there. */
+const ONLY_LOOKS = process.platform === "win32" ? { approved: false, asked: 1 } : { approved: true, asked: 0 };
+
 // The gate over the real sandbox with the report Windows gives. On Windows the last test reads the sandbox's own report.
 describe("chat's commands on a host with no kernel sandbox", () => {
   let root: string;
@@ -182,7 +185,7 @@ describe("chat's commands on a host with no kernel sandbox", () => {
     expect(await decide(shell("cat hello.txt"), { sandbox })).toMatchObject({ approved: true, asked: 0 });
     for (const line of ["git push --force", "PATH=.:$PATH git status"]) expect(await decide(shell(line), { sandbox })).toMatchObject({ approved: false, asked: 1 });
     expect(await decide(shell("cat .env"), { sandbox })).toMatchObject({ approved: false, asked: 0 });
-    expect(await decide(shell("cat hello.txt"), { sandbox, trust: false })).toMatchObject({ approved: true, asked: 0 }); // it only looks
+    expect(await decide(shell("cat hello.txt"), { sandbox, trust: false })).toMatchObject(ONLY_LOOKS);
     expect(await decide(shell("tar cf hello.tar hello.txt"), { sandbox, trust: false })).toMatchObject({ approved: false, asked: 1 });
   });
 
@@ -229,7 +232,7 @@ describe("chat's commands on a host with no kernel sandbox", () => {
   });
 
   it("asks about every command that does more than look in a folder that is not trusted", async () => {
-    expect(await decide(shell("cat hello.txt"), { trust: false })).toMatchObject({ approved: true, asked: 0 });
+    expect(await decide(shell("cat hello.txt"), { trust: false })).toMatchObject(ONLY_LOOKS);
     expect(await decide(shell("tar cf hello.tar hello.txt"), { trust: false })).toMatchObject({ approved: false, asked: 1, factor: "reduced_directory" });
   });
 

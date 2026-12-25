@@ -2515,8 +2515,9 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     return `${JSON.stringify({ permissions: status })}\n`;
   }
   const sessionAllowParts: string[] = [];
-  if (input.operator.approvedCommands.length > 0) {
-    sessionAllowParts.push(`${input.operator.approvedCommands.length} command prefix(es): ${input.operator.approvedCommands.join(", ")}`);
+  const typed = input.operator.approvedCommands.filter((entry) => input.operator.chatAnswers?.allowed.includes(entry) !== true); // the others follow below
+  if (typed.length > 0) {
+    sessionAllowParts.push(`${typed.length} command prefix(es): ${typed.join(", ")}`);
   }
   if (sessionEgressGrants.length > 0) {
     sessionAllowParts.push(`session host grant(s): ${sessionEgressGrants.join(", ")}`);

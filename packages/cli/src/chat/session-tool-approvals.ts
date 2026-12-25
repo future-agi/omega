@@ -242,6 +242,20 @@ export class SessionToolApprovals {
     return [...this.#families.map(({ answer }) => answer.name), ...[...this.#commands.values()].map(({ answer }) => answer)];
   }
 
+  /** The person takes back what they allowed for a command: the scripts and the lines these two find. Names them. */
+  endCommands(isScript: (name: string) => boolean, isLine: (line: string) => boolean): readonly string[] {
+    const ended = new Set<string>();
+    // In place: the card that is open now keeps its answer in these lists.
+    for (let at = this.#families.length - 1; at >= 0; at -= 1) {
+      const { name } = this.#families[at]!.answer;
+      if (!isScript(name)) continue;
+      this.#families.splice(at, 1);
+      ended.add(name);
+    }
+    for (const [key, { answer }] of this.#commands) if (isLine(answer) && this.#commands.delete(key)) ended.add(answer);
+    return [...ended];
+  }
+
   /** Everything allowed for this chat in words, for `/permissions`. */
   get allowed(): readonly string[] {
     return [

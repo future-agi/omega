@@ -42,7 +42,7 @@
       "packages/cli/src/chat/forged-tools.ts:166-245": [{ "text": "/**", "sha": "28a06a62cb8a" }],
       "packages/cli/src/chat/lane-approval-origin.ts:24-64": [{ "text": "export function askingAsLane<T>(asLane: LaneApprovalScope | LaneConfirm | undefined, run: () => T): T {", "sha": "f669bd0784a1" }],
       "packages/cli/src/chat/lane-transcript.ts:225-244": [{ "text": "export function parseLaneTranscript(value: unknown): ChatBackgroundLaneTranscript | undefined {", "sha": "e7376d9419e8" }],
-      "packages/cli/src/chat/operator-state.ts:346-348": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
+      "packages/cli/src/chat/operator-state.ts:347-349": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
       "packages/cli/src/chat/organism-workflow-choice/auto-route.ts:1-23": [{ "text": "/**", "sha": "13a97d6254f3" }],
       "packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:158-172": [{ "text": "/**", "sha": "548a48474755" }],
       "packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24": [{ "text": "/**", "sha": "45e5af009ad8" }],

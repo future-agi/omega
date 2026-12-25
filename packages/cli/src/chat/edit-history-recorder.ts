@@ -6,7 +6,12 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync, type BigIntStats } from "node:fs";
 import path from "node:path";
-import { builtInToolCallName, type RuntimeMiddleware, type ToolResult } from "@omega/core";
+import {
+  builtInToolCallName,
+  lookupSpelling,
+  type RuntimeMiddleware,
+  type ToolResult,
+} from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { realExistingPrefix } from "./approval-write-scope.js";
 import { NOT_IN_WORKSPACE, landsInWorkspace } from "./edit-undo-copy.js";
@@ -52,6 +57,8 @@ export type FileNow =
 
 /** `itself`: a link counts as a link. Otherwise it stands for the file it names. */
 export function readNow(file: string, itself = false): FileNow {
+  // A path on another computer is not looked at before a yes.
+  if (lookupSpelling(file) === undefined) return { kind: "other", why: UNREADABLE, stamp: "" };
   let stat: BigIntStats;
   try {
     stat = lstatSync(file, { bigint: true });
@@ -96,6 +103,7 @@ export function undoKeepsDeletedFile(workspaceRoot: string, target: string): boo
  * a link that leads nowhere: a write through it makes the file it names.
  */
 function realFile(file: string, itself: boolean): string | undefined {
+  if (lookupSpelling(file) === undefined) return file; // on another computer: by its text it lies in no workspace
   try {
     if (itself && lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true)
       return path.join(realExistingPrefix(path.dirname(file))!, path.basename(file));

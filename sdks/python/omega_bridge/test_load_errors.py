@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import socket
 import subprocess
 import sys
@@ -178,7 +179,7 @@ def test_the_command_names_the_file_that_omega_loads(described):
 def shows_the_error(root, hint, text):
     """Runs the command of the hint in the project folder, as a person does, and looks for the error's own text."""
     command = re.search(r"run `(.*)`\. Repair", hint)[1]
-    return text in subprocess.run(command, shell=True, cwd=root, capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"}).stderr
+    return text in subprocess.run(shlex.split(command), cwd=root, capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"}).stderr
 
 
 def test_the_command_shows_the_error_that_omega_met(described, tmp_path):

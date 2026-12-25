@@ -13,7 +13,7 @@ import {
   wayToSaveRules,
   type ApprovalRule
 } from "./approval-rules.js";
-import { keptFamily } from "./kept-families.js";
+import { listed } from "./command-yes.js"; import { keptFamily } from "./kept-families.js"; import { openFolder } from "./looking-commands.js"; import { kindsOfLine } from "./yes-kinds.js";
 import type { SessionToolApprovals } from "./session-tool-approvals.js";
 import {
   formatControlReceipt,
@@ -390,19 +390,13 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
       writeOut(input.io, formatMissingApproveRevokeTarget(parsed));
       return;
     }
-    const before = input.state.approvedCommandPrefixes.length;
-    for (let index = input.state.approvedCommandPrefixes.length - 1; index >= 0; index -= 1) {
-      if (input.state.approvedCommandPrefixes[index] === command) {
-        input.state.approvedCommandPrefixes.splice(index, 1);
-      }
-    }
-    const removed = before - input.state.approvedCommandPrefixes.length;
-    writeOut(input.io, formatSafetyControlReceipt("approve", {
+    const { ended, says } = takeBackYes(input, command);
+    writeOut(input.io, parsed.json ? formatSafetyControlReceipt("approve", {
       action: "revoke",
       command,
-      removed,
-      approvals: input.state.approvedCommandPrefixes.length
-    }, parsed.json, removed > 0, workflow));
+      removed: ended,
+      approvals: input.state.approvedCommandPrefixes.length + input.state.approvedToolCalls.allowed.length
+    }, true, ended > 0, workflow) : `\n${says.map((line) => `  ${line}\n`).join("")}`);
     return;
   }
 
@@ -413,9 +407,44 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
     action: "add",
     command,
     risk,
-    approvals: input.state.approvedCommandPrefixes.length,
-    approvedCommands: [...input.state.approvedCommandPrefixes]
+    approvals: input.state.approvedCommandPrefixes.length + input.state.approvedToolCalls.allowed.length,
+    approvedCommands: [...input.state.approvedCommandPrefixes, ...input.state.approvedToolCalls.commands]
   }, parsed.json, true, workflow));
+}
+
+/** The words of a command, without its quotes and the signs between two commands. */
+const wordsOf = (text: string): string => ` ${text.split(/[\s"'`\\;|&()]+/u).filter((word) => word !== "").join(" ")} `;
+
+/** Ends every yes of this chat that covers `command`, given on a card or with `/approve`, and says what still stands. */
+function takeBackYes({ workspaceRoot, state }: SafetyControlSlashCommandInput, command: string): { readonly ended: number; readonly says: readonly string[] } {
+  const words = wordsOf(command);
+  const folder = openFolder(workspaceRoot);
+  // `npm t` is `npm test` too. Git commands have one answer for all of them, and their options do not matter for it.
+  const steps = folder === undefined ? [] : kindsOfLine(folder, command.replace(/^(git \S+) .*$/u, "$1"))?.steps ?? [];
+  const scripts = new Set(steps.flatMap((step) => step.kind === "runs" ? [step.family.name] : []));
+  // A line with the command in it counts as well: `npm test && npm run lint`.
+  const isLine = (line: string): boolean => words.trim() !== "" && wordsOf(line).includes(words);
+  const isStart = (start: string): boolean => isLine(start) || (wordsOf(start).trim() !== "" && words.startsWith(wordsOf(start)));
+  const isScript = (name: string): boolean => scripts.has(name) || isStart(name);
+
+  const typed = state.approvedCommandPrefixes.filter(isStart);
+  state.approvedCommandPrefixes.splice(0, Infinity, ...state.approvedCommandPrefixes.filter((prefix) => !typed.includes(prefix)));
+  const ended = [...typed, ...state.approvedToolCalls.endCommands(isScript, isLine)];
+
+  const { rules, chainOk } = loadApprovalRules(workspaceRoot);
+  const lines = [command, ...ended].map(wordsOf);
+  const saved = !chainOk ? [] : rules.filter((rule) => { const name = keptFamily(rule)?.name; return name === undefined ? lines.includes(wordsOf(rule.pattern)) : isScript(name); });
+  const left = [...state.approvedCommandPrefixes.map((prefix) => `commands that begin with ${prefix}`), ...state.approvedToolCalls.allowed];
+  const named = (texts: readonly string[]): string => listed([...new Set(texts)].map((text) => `"${printableName(text)}"`));
+  return {
+    ended: ended.length,
+    says: [
+      ended.length > 0 ? `Your yes to ${named(ended)} no longer counts.` : `Nothing was taken back: no yes in this chat covers ${named([command])}.`,
+      ...(saved.length > 0 ? [`A saved answer still covers it: ${listed(saved.map(({ id }) => `/permissions revoke ${id}`))} end${saved.length > 1 ? "" : "s"} that.`] : []),
+      ...(state.permissionMode === "full-access" ? ["Full access is on, so commands still run without a question; /mode default ends that."] : []),
+      ...(left.length > 0 ? [`Still allowed in this chat: ${left.slice(0, 3).map(printableName).join("; ")}${left.length > 3 ? `; and ${left.length - 3} more in /approve list` : ""}. /approve clear ends all of it.`] : [])
+    ]
+  };
 }
 
 function formatApprovalList(

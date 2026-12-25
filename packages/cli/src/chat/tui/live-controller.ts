@@ -4514,7 +4514,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let modeFn: () => string = () => "on-request";
   // Phase Y — named permission mode get/set, bound to the live operator state in start(); until then, what the user chose.
   const startupPermissions = createStartupPermissions(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, getLastWorkflowReceipt: () => lastWorkflowReceipt }, () => turnQueue, (text) => { handlers?.onMessage({ id: `mode-${createIdentifierSuffix()}`, role: "system", text }); }, () => handlers?.onTextReturned); let permissionModeFn: () => ChatPermissionMode = startupPermissions.mode;
-  let setPermissionModeImpl: (mode: ChatPermissionMode) => void = () => {};
+  let setPermissionModeImpl: (mode: ChatPermissionMode) => void = () => {}; let endEditAnswersFn: () => void = () => {};
   // Browser autonomy uses the same live operator state as approval posture. It remains auto unless
   // explicitly changed through `/browser` or `--browser-approve`.
   let browserAutonomyFn: () => "auto" | "approve" = startupPermissions.browser;
@@ -7192,7 +7192,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         sessionTitleFn = () => operatorState.title;
         permissionModeFn = () => operatorState.permissionMode;
         applyOperatorFrameFn = (input) => applyOperatorControlFrame(input, operatorState); // D3 — bind the control-plane injector for runTurn
-        setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
+        endEditAnswersFn = () => { operatorState.approvedToolCalls.clearEdits(); }; setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
         browserAutonomyFn = () => operatorState.browserAutonomy;
         setBrowserAutonomyImpl = (mode) => { operatorState.browserAutonomy = mode; refreshLiveSelfAwareness?.(); };
         applyDisplayPreferencesFn = () => {
@@ -16043,7 +16043,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     setPermissionMode(mode: ChatPermissionMode) {
       if (startupFailure !== undefined) return;
       dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${mode}`); return; } startupPermissions.supersede(["mode"]);
-      refusedTeamChanges.lift(); setPermissionModeImpl(mode);
+      refusedTeamChanges.lift(); setPermissionModeImpl(mode); if (mode === "default") endEditAnswersFn(); // chosen on purpose: every edit asks again
     },
 
     setTaskPermissionMode() {
@@ -16058,7 +16058,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
       const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
       dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${next}`); return undefined; } startupPermissions.supersede(["mode"]);
-      refusedTeamChanges.lift(); setPermissionModeImpl(next);
+      refusedTeamChanges.lift(); setPermissionModeImpl(next); if (next === "default") endEditAnswersFn();
       return next;
     },
 

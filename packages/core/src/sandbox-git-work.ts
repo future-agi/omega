@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { isOnThisComputer } from "./disk-paths.js";
 import {
   type GitAct,
   gitActOf,
@@ -27,7 +28,7 @@ import {
   REPLACES,
   TAGS,
 } from "./git-commands.js";
-import { regExpReplace, regExpTest } from "./own-fields.js";
+import { regExpExec, regExpReplace, regExpTest } from "./own-fields.js";
 import { spawnSync } from "./own-programs.js";
 import { pinnedPathDirectories } from "./sandbox-allowlist-guard.js";
 import type { LocalSandboxPolicy, SandboxAntiLeakPolicy } from "./sandbox.js";
@@ -279,10 +280,14 @@ const CHANGES_THE_SHELL =
 const SETS_OR_TAKES = /\$\{\w+:?=|\$\(\(|\$\[|\$[!_]|\$\{[!_]|\bPIPESTATUS\b|\bBASH_/;
 const MOST_STEPS = 24;
 
+/** Whether something has this name; a link to another computer has it as well, and is not followed. */
+const isThere = (place: string): boolean => !isOnThisComputer(place) || existsSync(place);
+
 /** The repository a command in `dir` works in, up to `root`. */
 function repositoryOf(root: string, dir: string): string | undefined {
+  if (!isOnThisComputer(dir)) return dir;
   for (let at = dir; ; at = path.dirname(at)) {
-    if (existsSync(path.join(at, ".git"))) return at;
+    if (isThere(path.join(at, ".git"))) return at;
     if (at === root || path.dirname(at) === at) return undefined;
   }
 }
@@ -323,10 +328,15 @@ export function gitWorkOf(
   direct.commands[0]!.words.push(...argv.map(gitWord));
   const steps = isLine ? stepsOf(argv[2]!) : [direct];
   if (steps === undefined || steps.length === 0 || steps.length > MOST_STEPS) return undefined;
+  // A path on another computer is not looked at before a yes. A line with one is no git work here: it goes the way of any other.
+  const all = steps.flatMap((step) => step.commands);
+  if (all.some(({ words }) => namesAnotherComputer(words, start))) return undefined;
   // A plain `sh` knows no `<<<`.
   if (/^sh\b/.test(shell) && steps.some(({ hasText }) => hasText)) return undefined;
   const isMade = isFolder(path.join(top, ".git"));
-  if (!isMade && existsSync(path.join(top, ".git"))) return undefined;
+  if (!isMade && isThere(path.join(top, ".git"))) return undefined;
+  // First of all: the words of a git command are read with the settings and the branches of the repository.
+  if (isMade && leadsToAnotherComputer(top)) return undefined;
 
   const acts: GitAct[] = [];
   const parts: Part[] = [];
@@ -522,7 +532,55 @@ const isIn = (root: string, target: string): boolean => {
   const way = path.relative(root, target);
   return way === "" || (way !== ".." && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way));
 };
+/** Whether a word names a path on another computer, also behind `-C`, `-F` or `--file=`. The text of a commit names none. */
+function namesAnotherComputer(words: readonly (GitWord | undefined)[], dir: string): boolean {
+  return words.some((word, at) => {
+    const text = word?.text;
+    const before = words[at - 1]?.text ?? "";
+    if (text === undefined || regExpTest(/^(?:-[a-zA-Z]*m|--message)$/, before)) return false;
+    if (regExpTest(/^(?:-[a-zA-Z]*m.|--message=)/, text)) return false;
+    const value = text.slice(text.indexOf("=") + 1);
+    const glued = regExpTest(/^-[a-zA-Z]./, text) ? text.slice(2) : text;
+    const places = new Set([text, value, glued].map((part) => path.resolve(dir, part)));
+    return [...places].some((place) => !isOnThisComputer(place));
+  });
+}
+/** What git, or Omega itself, reads of a repository as soon as it starts there. Each can be a link. */
+const READ_FIRST: readonly string[] =
+  "HEAD commondir config config.worktree hooks index info info/attributes info/exclude objects packed-refs refs refs/heads refs/remotes refs/tags".split(
+    " ",
+  );
+const NAMES_A_FILE = /(?:^|\])\s*(?:path|worktree|excludesfile|attributesfile)\s*=\s*(.*)$/i;
+const INCLUDES = /\[\s*include(?:if)?\b/i;
+/**
+ * Whether something in `.git` leads git to another computer, by what stands there. Asked before anything in there is read. On Windows an
+ * included file counts as well: it can include others, and nobody reads them here.
+ */
+function leadsToAnotherComputer(root: string): boolean {
+  const folder = path.join(root, ".git");
+  const isAway = (place: string): boolean => !isOnThisComputer(path.resolve(folder, place));
+  const textOfFile = (name: string): string => {
+    try {
+      return readFileSync(path.join(folder, name), "utf8").replaceAll("\r\n", "\n");
+    } catch {
+      return ""; // git says what is wrong with it
+    }
+  };
+  const named = (text: string): string[] =>
+    text
+      .replaceAll("\\\n", "")
+      .split("\n")
+      .flatMap((row) => regExpExec(NAMES_A_FILE, row)?.[1] ?? [])
+      .map((value) => value.trim().replaceAll('"', "").replaceAll("\\\\", "\\"));
+  if (READ_FIRST.some(isAway)) return true;
+  const settings = ["config", "config.worktree"].map(textOfFile);
+  return (
+    [textOfFile("commondir").trim(), ...settings.flatMap(named)].some(isAway) ||
+    (process.platform === "win32" && settings.some((text) => regExpTest(INCLUDES, text)))
+  );
+}
 function isFolder(target: string): boolean {
+  if (!isOnThisComputer(target)) return false;
   try {
     return lstatSync(target).isDirectory();
   } catch {
@@ -530,6 +588,7 @@ function isFolder(target: string): boolean {
   }
 }
 function real(target: string): string | undefined {
+  if (!isOnThisComputer(target)) return undefined;
   try {
     const found = realpathSync(target);
     return statSync(found).isDirectory() ? found : undefined;
@@ -622,7 +681,7 @@ function isSecret(place: string, secret: Protected, root: string): boolean {
 /** Whether a word is only a name: no pattern, and not one of git's own ways to write a place (`:/`, `:!x`, `:(top)x`). */
 const isName = (word: string): boolean => !/^:|[*?[\\]/.test(word);
 const isFile = (place: string): boolean =>
-  lstatSync(place, { throwIfNoEntry: false })?.isDirectory() === false;
+  isOnThisComputer(place) && lstatSync(place, { throwIfNoEntry: false })?.isDirectory() === false;
 
 /**
  * `act` with the words it runs with. In a folder that git does not know at all it takes nothing where an exclusion stands beside
@@ -810,16 +869,15 @@ function hookFile(name: string, settings: readonly Setting[], root: string): str
   const folder = settings.filter(({ key }) => key === "core.hookspath").at(-1)?.value;
   const home = folder?.replace(/^~(?=\/|$)/, homedir());
   const place = path.resolve(root, home === undefined || home === "" ? ".git/hooks" : home);
+  if (!isOnThisComputer(place)) return place; // what lies there is not known here
   // husky keeps a file for every hook there, and each starts the one of the same name in the folder above, if it is there.
-  const isHusky = path.basename(place) === "_" && existsSync(path.join(place, "h"));
+  const isHusky = path.basename(place) === "_" && isFile(path.join(place, "h"));
   const file = path.join(isHusky ? path.dirname(place) : place, name);
+  const shown = isIn(root, file) ? path.relative(root, file) : file;
+  if (!isOnThisComputer(file)) return shown; // a link: not followed, and told like any other hook
   try {
     if (!isHusky && process.platform !== "win32") accessSync(file, constants.X_OK);
-    return statSync(file).isFile()
-      ? isIn(root, file)
-        ? path.relative(root, file)
-        : file
-      : undefined;
+    return statSync(file).isFile() ? shown : undefined;
   } catch {
     return undefined;
   }
@@ -841,8 +899,9 @@ function hooksOf(acts: readonly GitAct[], settings: readonly Setting[], root: st
     const file = hookFile(name, settings, root);
     if (file === undefined) return [];
     let text = "";
+    const place = path.resolve(root, file);
     try {
-      text = readFileSync(path.resolve(root, file), "utf8").slice(0, 20_000);
+      if (isOnThisComputer(place)) text = readFileSync(place, "utf8").slice(0, 20_000);
     } catch {
       // It cannot be read: its name says enough.
     }
@@ -864,7 +923,7 @@ function hookWords(hooks: readonly Hook[]): { readonly says: string[]; readonly 
     if (some.length === 0) continue;
     const whose = `${what} (${[...new Set(some.map((hook) => hook.of))].join(", ")})`;
     says.push(`${whose} ${not} run here`);
-    const files = some.map(({ file }) => file).join(" and ");
+    const files = [...new Set(some.map(({ file }) => file))].join(" and ");
     notes.push(
       `omega: ${whose} did not run here. Say so, and offer to run what stands in ${files}.`,
     );

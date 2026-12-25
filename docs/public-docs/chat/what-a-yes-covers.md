@@ -52,7 +52,7 @@ An answer counts while the directory's trust and the shell's confinement are at 
 
 ## Lines that only look
 
-While you are at the chat, a line that only shows something needs no card in any directory: `ls`, `cat`, `find` by name, `grep`, `git status`, `git diff`, `node --version` and the like, joined with `&&`, `;` or `|`. Every option has to be on Omega's list and every path inside the folder, links followed. A file with secrets still asks: `.env` files, keys and certificates, `credentials.json`, service accounts, Terraform states, the folder `secrets`, and what programs sign in with, such as `.npmrc`, `.pgpass` or `.aws`.
+While you are at the chat, a line that only shows something needs no card in any directory: `ls`, `cat`, `find` by name, `grep`, `git status`, `git diff`, `node --version` and the like, joined with `&&`, `;` or `|`. On Windows this rule is not there: in a reduced directory every command asks. Every option has to be on Omega's list and every path inside the folder, links followed. A file with secrets still asks: `.env` files, keys and certificates, `credentials.json`, service accounts, Terraform states, the folder `secrets`, and what programs sign in with, such as `.npmrc`, `.pgpass` or `.aws`.
 
 In a directory that runs reduced, Omega changes two things when it runs them. Git starts none of the project's hooks, file monitor or pager, stays out of repositories inside the project, and leaves files with secrets out of the changes it shows (`git diff`, `git show`, `git log -p`). A search through whole folders leaves them out too and does not follow links.
 

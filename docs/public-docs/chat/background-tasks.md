@@ -64,7 +64,7 @@ Each command prints one JSON receipt. A script beside the session file prints th
 
 <details><summary>Source</summary>
 
-The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/src/chat/subagents.ts:32-50`); a read-only sub-agent keeps only the tools annotated read-only whose claim counts (`packages/cli/src/chat/subagents.ts:80-82`; [Read-only tool sets](approvals-and-safety.md#read-only-tool-sets)). The default single-agent answer is `resolveDefaultSocietyRouting` (`packages/cli/src/chat/tui/live-controller.ts:1852-1877`). `/agent` only sets the preference (`packages/cli/src/chat/agent-control-surface.ts:35-87`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:346-348`).
+The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/src/chat/subagents.ts:32-50`); a read-only sub-agent keeps only the tools annotated read-only whose claim counts (`packages/cli/src/chat/subagents.ts:80-82`; [Read-only tool sets](approvals-and-safety.md#read-only-tool-sets)). The default single-agent answer is `resolveDefaultSocietyRouting` (`packages/cli/src/chat/tui/live-controller.ts:1852-1877`). `/agent` only sets the preference (`packages/cli/src/chat/agent-control-surface.ts:35-87`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:347-349`).
 
 </details>
 

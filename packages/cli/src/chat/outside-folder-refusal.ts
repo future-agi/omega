@@ -1,7 +1,12 @@
-import { statSync } from "node:fs";
+import { lstatSync, readlinkSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { isPathInsideRoot, type LocalSandbox, type ToolApprovalRequest } from "@omega/core";
+import {
+  isPathInsideRoot,
+  type LocalSandbox,
+  lookupSpelling,
+  type ToolApprovalRequest,
+} from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { realExistingPrefix } from "./approval-write-scope.js";
 import { LIES_OUTSIDE, ONE_FOLDER_ONLY } from "./own-folder-refusal.js";
@@ -38,6 +43,8 @@ export function outsideFolderRefusal(
     const file = path.resolve(openFolder, named);
     let real: string;
     try {
+      if (isOnAnotherComputer(file, roots))
+        return `${namedAs(file, file)}${LIES_OUTSIDE}${openFolder}), so this cannot work there and Omega did not ask. ${BY_HAND}`;
       real = realExistingPrefix(file) ?? file;
     } catch {
       return undefined; // unknown is no refusal: the tool says what is wrong
@@ -47,7 +54,9 @@ export function outsideFolderRefusal(
     const isOpenByItsRealPath = roots.some((root) => isPathInsideRoot(realFolder(root), real));
     const helps = isOpenByItsRealPath
       ? "Omega can change it there under its real path."
-      : whatHelps(real, openFolder);
+      : lookupSpelling(real, roots) === undefined
+        ? BY_HAND
+        : whatHelps(real, openFolder);
     return `${namedAs(file, real)}${LIES_OUTSIDE}${openFolder}), so this cannot work there and Omega did not ask. ${helps}`;
   }
   // The tool for moves and copies works in one folder at a time, also where both are open for changes.
@@ -60,6 +69,39 @@ export function outsideFolderRefusal(
     ? files.map(({ file }) => `"${file}"`).join(" and ")
     : "these two files";
   return `${ONE_FOLDER_ONLY}, and ${two} lie in two, so Omega did not ask. It can write the new file and delete the old one instead.`;
+}
+
+const BY_HAND = "If you want it changed, change it yourself.";
+
+/**
+ * Whether a path names another computer or goes through a link that leads to one, by the text of the path and of its links:
+ * a path on another computer is not looked at before a yes. `opened`: folders the person opened, whose shares are in use.
+ */
+function isOnAnotherComputer(file: string, opened: readonly string[]): boolean {
+  if (lookupSpelling(file, opened) === undefined) return true;
+  if (process.platform !== "win32") return false; // there every path is on this computer
+  let at = path.parse(file).root;
+  let names = file.slice(at.length).split(path.sep);
+  for (let links = 0; names.length > 0; ) {
+    const next = path.join(at, names.shift()!);
+    const found = lstatSync(next, { throwIfNoEntry: false });
+    if (found === undefined) return false;
+    if (!found.isSymbolicLink()) {
+      at = next;
+      continue;
+    }
+    // Some links give their target as the system writes it, with `\??\` in front, which path.resolve does not know.
+    const named = readlinkSync(next);
+    const target = path.resolve(
+      at,
+      named.startsWith("\\??\\") ? `\\\\?\\${named.slice(4)}` : named,
+    );
+    links += 1;
+    if (links > 40 || lookupSpelling(target, opened) === undefined) return true;
+    at = path.parse(target).root;
+    names = [...target.slice(at.length).split(path.sep), ...names];
+  }
+  return false;
 }
 
 /** The longest path that is shown. The model chooses it, and it stands in a sentence of Omega. */
@@ -85,7 +127,7 @@ function namedAs(file: string, real: string): string {
 function whatHelps(real: string, openFolder: string): string {
   let folder = path.dirname(real);
   while (!isFolder(folder) && folder !== path.dirname(folder)) folder = path.dirname(folder);
-  if (isChangedByHand(real, folder)) return "If you want it changed, change it yourself.";
+  if (isChangedByHand(real, folder)) return BY_HAND;
   if (isPathInsideRoot(folder, realFolder(openFolder)) || !canBeShown(folder))
     return "To work on it, open Omega in its folder.";
   return `To allow changes in that folder for this chat, type /add-dir --write ${folder}. Or open Omega there.`;
