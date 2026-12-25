@@ -13,7 +13,7 @@
   {"id":"cli:omega/blueprint/blueprint","kind":"command","signature":"f48396eee34d1786","doc":"e3b0c44298fc1c14","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega blueprint"]},
   {"id":"cli:omega/capability-packs/capability-packs","kind":"command","signature":"48ad9dfb4916ce4e","doc":"bd497bff67270b15","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega capability-packs","omega skillpacks"]},
   {"id":"cli:omega/channels/channels","kind":"command","signature":"afccdf316780d736","doc":"e3b0c44298fc1c14","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega channels"]},
-  {"id":"cli:omega/chat/chat","kind":"command","signature":"e69881e80bd281e4","doc":"dd41069f12f6cc75","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega chat"]},
+  {"id":"cli:omega/chat/chat","kind":"command","signature":"e69881e80bd281e4","doc":"6286642954a89b41","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega chat"]},
   {"id":"cli:omega/code-worker/code-worker","kind":"command","signature":"b8370b08ca98dd62","doc":"0c0bf7a776feec65","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega code-worker","omega coder","omega codeworker"]},
   {"id":"cli:omega/completions/completions","kind":"command","signature":"150c969f64476dff","doc":"87d78c7918825c53","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega completions","omega completion"]},
   {"id":"cli:omega/config/config","kind":"command","signature":"5bab3cad54d88a9e","doc":"e3b0c44298fc1c14","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega config"]},

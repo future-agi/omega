@@ -3003,6 +3003,9 @@ export function createCapabilityAcquisitionEngine(options: CapabilityAcquisition
 // @public
 export function createCognitiveAutoRouter(options?: CognitiveAutoRouterOptions): CognitiveAutoRouter;
 
+// @public
+export function createDualFamilyTribunalOrchestrator<TAnswer>(options: DualFamilyTribunalOptions<TAnswer>): DualFamilyTribunalOrchestrator<TAnswer>;
+
 // @public (undocumented)
 export function createFrameworkBundle(options: DefineFrameworkBundleOptions): OmegaFrameworkArtifactBundle;
 
@@ -3023,6 +3026,9 @@ export function createOmegaAppFromBrief(brief: string, options?: OmegaAppFromBri
 
 // @public (undocumented)
 export function createOmegaAppProofReleaseEvidence(result: OmegaAppProofResult, options?: OmegaAppProofReleaseEvidenceOptions): OmegaAppProofReleaseEvidence;
+
+// @public
+export function createPolicyPreMutationVerifier(options?: PolicyPreMutationVerifierOptions): PolicyPreMutationVerifier;
 
 // @public
 export function createResilientProviderRouter(providers: readonly ModelProvider[], options?: ResilientProviderRouterOptions): ResilientModelProvider;
@@ -3485,7 +3491,7 @@ export interface DeliberationTraceEvent {
 export type DeliberationTrigger = "auto_multimodel" | "explicit" | "stagnation" | "high_risk_mutation" | "provider_refusal" | "effort_drop";
 
 // @public
-export function detectReasoningEffortDrop(sample: ReasoningEffortSample | undefined): boolean;
+export function detectReasoningEffortDrop(input: ReasoningEffortDropInput): ReasoningEffortDropSignal;
 
 // @public
 export function detectSilentEffortDrop(response: ModelResponse, request?: ModelRequest): boolean;
@@ -3504,6 +3510,28 @@ interface DiagnoseOutput {
 
 // @public (undocumented)
 type DiagnosePort = (attempt: ForgeAttempt) => DiagnoseOutput | Promise<DiagnoseOutput>;
+
+// @public
+interface DiffBoundaryCheckResult {
+    // (undocumented)
+    readonly hunks: readonly ParsedDiffHunk[];
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly violations: readonly DiffBoundaryViolation[];
+}
+
+// @public
+interface DiffBoundaryViolation {
+    // (undocumented)
+    readonly conflictingLease?: FileRegionLease;
+    // (undocumented)
+    readonly hunk: ParsedDiffHunk;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly reason: "unleased_file" | "outside_leased_range" | "overlaps_peer_lease";
+}
 
 // @public (undocumented)
 interface DistilledLesson {
@@ -3541,6 +3569,54 @@ export interface DormantProviderMountResult {
     readonly reason?: string;
     // (undocumented)
     readonly tools?: readonly ToolDefinition[];
+}
+
+// @public
+export interface DualFamilyTribunalOptions<TAnswer> {
+    readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
+    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer> | undefined;
+    readonly invokeTribunalOnSingleLeadError?: boolean;
+    readonly isAbstentionAnswer?: (answer: TAnswer) => boolean;
+    // (undocumented)
+    readonly leadA: TribunalSolverFn<TAnswer>;
+    // (undocumented)
+    readonly leadB: TribunalSolverFn<TAnswer>;
+    readonly leadC?: TribunalSolverFn<TAnswer> | undefined;
+    readonly maxDerivationChars?: number;
+    readonly primaryTribunal: TribunalAdjudicatorFn<TAnswer>;
+    readonly tribunalSystemPrompt?: string;
+}
+
+// @public
+export class DualFamilyTribunalOrchestrator<TAnswer> {
+    constructor(options: DualFamilyTribunalOptions<TAnswer>);
+    // (undocumented)
+    solve(task: TribunalTaskInput): Promise<DualFamilyTribunalResult<TAnswer>>;
+}
+
+// @public
+export interface DualFamilyTribunalResult<TAnswer> {
+    readonly abstentionBlockedConsensus: boolean;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly finalAnswer: TAnswer | null;
+    // (undocumented)
+    readonly leadA: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly leadB: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
+    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | "lead_c" | null;
+    // (undocumented)
+    readonly route: TribunalRoute;
+    // (undocumented)
+    readonly servedModels: readonly string[];
+    // (undocumented)
+    readonly tribunal?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
+    readonly tribunalFallbackUsed: boolean;
 }
 
 // @public
@@ -3821,6 +3897,9 @@ interface EmpowermentDelta {
 }
 
 // @public
+export function ensurePendingExecutionFraming(proposalText: string): string;
+
+// @public
 class EpistemicLedger {
     consumePivotAdvisory(availableCheckpoints?: readonly {
         readonly id: string;
@@ -4086,6 +4165,69 @@ interface FactsInInput {
         readonly text: string;
     }[];
     readonly heading: string;
+}
+
+// @public
+interface FileLineRange {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly startLine: number;
+}
+
+// @public
+interface FileRegionClaim {
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly placement?: RegionPlacementHint;
+    // (undocumented)
+    readonly range?: FileLineRange;
+    // (undocumented)
+    readonly symbols?: readonly string[];
+}
+
+// @public
+interface FileRegionLease {
+    // (undocumented)
+    readonly acquiredAtMs: number;
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly claim: NormalizedFileRegionClaim;
+    // (undocumented)
+    readonly expiresAtMs: number;
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly renewedCount: number;
+}
+
+// @public
+export class FileRegionLeaseCoordinator {
+    constructor(options?: FileRegionLeaseCoordinatorOptions);
+    acquire(agentId: string, claims: readonly FileRegionClaim[], options?: {
+        readonly ttlMs?: number;
+    }): LeaseAcquireResult;
+    activeLeases(filter?: {
+        readonly agentId?: string;
+        readonly path?: string;
+    }): readonly FileRegionLease[];
+    checkConflicts(agentId: string, claims: readonly FileRegionClaim[]): readonly RegionConflict[];
+    release(agentId: string, leaseIds?: readonly string[]): number;
+    renew(agentId: string, leaseIds?: readonly string[], ttlMs?: number): readonly FileRegionLease[];
+    sweepExpired(): number;
+    verifyDiffBoundaries(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
+}
+
+// @public
+interface FileRegionLeaseCoordinatorOptions {
+    readonly contextMarginLines?: number;
+    readonly defaultTtlMs?: number;
+    readonly idFactory?: () => string;
+    readonly now?: () => number;
 }
 
 // @public
@@ -4726,7 +4868,10 @@ interface IntrinsicReward {
 }
 
 // @public
-export function isAbstentionOrRefusalAnswer(text: string | null | undefined): boolean;
+export function isAbstentionOrRefusalAnswer(answer: unknown): boolean;
+
+// @public
+export function isProviderRefusalError(error: unknown): boolean;
 
 // @public
 export function isRetryableModelError(error: unknown): boolean;
@@ -4927,6 +5072,16 @@ interface LearningStore {
     // (undocumented)
     update(item: LearningItem): Promise<LearningItem>;
 }
+
+// @public
+type LeaseAcquireResult = {
+    readonly ok: true;
+    readonly leases: readonly FileRegionLease[];
+} | {
+    readonly ok: false;
+    readonly conflicts: readonly RegionConflict[];
+    readonly suggestion: string;
+};
 
 // @public
 interface LifecycleActivateReceipt {
@@ -5755,6 +5910,22 @@ interface NoOpReceipt {
 }
 
 // @public
+interface NormalizedFileRegionClaim {
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly placement: RegionPlacementHint;
+    // (undocumented)
+    readonly range?: FileLineRange;
+    // (undocumented)
+    readonly symbols: readonly string[];
+    // (undocumented)
+    readonly wholeFile: boolean;
+}
+
+// @public
 export function normalizeModelFamily(model: string, explicitFamily?: string): string;
 
 // @public (undocumented)
@@ -5846,6 +6017,9 @@ export const OMEGA_SOCIETY_DELIBERATION_SYNTHESIZER_PROMPT: string;
 
 // @public (undocumented)
 const OMEGA_SOCIETY_RECEIPT_CARRY_PROTOCOL: "omega-society-receipt-carry/v0";
+
+// @public
+const OMEGA_SOCIETY_REGION_LEASE_PROTOCOL: "omega-society-region-lease/v1";
 
 // @public
 const OMEGA_SYSCALL_PROTOCOL: "omega-syscall/v0";
@@ -6011,14 +6185,22 @@ export interface OmegaAppHandoffResume {
 // @public
 export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" | "tools"> {
     readonly agents?: readonly OmegaAgentLike[];
+    // (undocumented)
+    readonly apex?: boolean | undefined;
     readonly askAgents?: false | AskAgentAppOptions;
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
+    // (undocumented)
+    readonly fallbackModel?: string | ModelProvider | undefined;
+    // (undocumented)
+    readonly preMutationVerifier?: PolicyPreMutationVerifier | PolicyPreMutationVerifierOptions | undefined;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
     readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
+    // (undocumented)
+    readonly tribunal?: OmegaTribunalConfig | undefined;
     readonly workflowNodeCache?: WorkflowNodeCache | false;
 }
 
@@ -7565,6 +7747,13 @@ export interface OmegaTraceTrendLearningOptions extends TraceLearningTrendOption
 }
 
 // @public
+export interface OmegaTribunalConfig {
+    readonly adjudicator?: string | ModelProvider | undefined;
+    readonly equivalence?: ((a: string, b: string) => boolean) | undefined;
+    readonly models: readonly [string | ModelProvider, string | ModelProvider] | readonly [string | ModelProvider, string | ModelProvider, string | ModelProvider];
+}
+
+// @public
 export interface OmegaWaitWorkflowStepOptions extends OmegaWorkflowStepOptions, OmegaWorkflowStepExpiryOptions {
     readonly reason?: string;
     readonly resumeKey?: string;
@@ -7828,6 +8017,18 @@ type OutputTruncation = {
     readonly providerStopReason?: string;
 };
 
+// @public
+interface ParsedDiffHunk {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly isNewFile: boolean;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly startLine: number;
+}
+
 // @public (undocumented)
 export function parseFrameworkBundleManifest(value: unknown): OmegaFrameworkBundleManifest;
 
@@ -8079,7 +8280,7 @@ interface PidTurnObservation {
 }
 
 // @public
-class PolicyPreMutationVerifier {
+export class PolicyPreMutationVerifier {
     constructor(options?: PolicyPreMutationVerifierOptions);
     auditMutation(proposal: MutationProposal): Promise<MutationAuditResult>;
     auditReply(input: ReplyAuditInput): Promise<ReplyAuditResult>;
@@ -8088,7 +8289,7 @@ class PolicyPreMutationVerifier {
 }
 
 // @public
-interface PolicyPreMutationVerifierOptions {
+export interface PolicyPreMutationVerifierOptions {
     readonly invariantRules?: readonly MutationInvariantRule[];
     readonly minEvidenceLength?: number;
     readonly minRemainingStepsForCompletionGate?: number;
@@ -8335,6 +8536,24 @@ class ProviderRegistry {
 }
 
 // @public
+export interface ReasoningEffortDropInput {
+    // (undocumented)
+    readonly outputTokens?: number | undefined;
+    // (undocumented)
+    readonly reasoningTokens?: number | undefined;
+    // (undocumented)
+    readonly requestedEffort?: string | undefined;
+}
+
+// @public
+export interface ReasoningEffortDropSignal {
+    // (undocumented)
+    readonly dropped: boolean;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
 export interface ReasoningEffortSample {
     // (undocumented)
     readonly outputTokens?: number;
@@ -8421,6 +8640,76 @@ interface RefusalEnvelope {
 
 // @public
 type RefusalKind = "policy" | "setup" | "trust" | "limit" | "auth" | "input";
+
+// @public
+interface RegionConflict {
+    // (undocumented)
+    readonly conflictingLease: FileRegionLease;
+    // (undocumented)
+    readonly reason: RegionConflictReason;
+    // (undocumented)
+    readonly requested: NormalizedFileRegionClaim;
+    // (undocumented)
+    readonly suggestedPlacement: RegionPlacementHint;
+    // (undocumented)
+    readonly suggestedRange?: FileLineRange;
+}
+
+// @public
+type RegionConflictReason = "whole_file" | "line_overlap" | "adjacent_context_overlap" | "symbol_overlap";
+
+// @public
+interface RegionLeaseEnvelope {
+    // (undocumented)
+    readonly claims: readonly NormalizedFileRegionClaim[];
+    // (undocumented)
+    readonly conflicts?: readonly RegionConflict[];
+    // (undocumented)
+    readonly diffHunks?: readonly ParsedDiffHunk[];
+    // (undocumented)
+    readonly from: string;
+    // (undocumented)
+    readonly phase: RegionLeasePhase;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_SOCIETY_REGION_LEASE_PROTOCOL;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly to: string;
+}
+
+// @public
+type RegionLeasePhase = "plan" | "lease" | "negotiate" | "done" | "release";
+
+// @public
+export class RegionLeaseProtocol {
+    constructor(coordinator: FileRegionLeaseCoordinator, transport: RegionLeaseTransport, options?: {
+        readonly now?: () => number;
+    });
+    completeAndVerify(agentId: string, peers: readonly string[], unifiedDiff: string, options?: {
+        readonly releaseOnSuccess?: boolean;
+    }): Promise<DiffBoundaryCheckResult>;
+    negotiateAndAcquire(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], options?: {
+        readonly ttlMs?: number;
+    }): Promise<{
+        readonly inbox: readonly RegionLeaseEnvelope[];
+        readonly result: LeaseAcquireResult;
+    }>;
+    publishPlan(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], summary?: string): Promise<readonly RegionLeaseEnvelope[]>;
+}
+
+// @public
+interface RegionLeaseTransport {
+    // (undocumented)
+    receive(agentId: string): Promise<readonly RegionLeaseEnvelope[]> | readonly RegionLeaseEnvelope[];
+    // (undocumented)
+    send(envelope: RegionLeaseEnvelope): Promise<void> | void;
+}
+
+// @public
+type RegionPlacementHint = "top" | "bottom" | "helper_module" | "inline";
 
 // @public (undocumented)
 interface RelevanceJudgePort {
@@ -9829,6 +10118,21 @@ interface SocietyReceiptCarryEvidence {
 }
 
 // @public
+interface SolverCandidateResult<TAnswer> {
+    // (undocumented)
+    readonly answer: TAnswer | null;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly rawText: string;
+    readonly reasoningTokens?: number;
+    // (undocumented)
+    readonly refused?: boolean;
+    // (undocumented)
+    readonly servedModel?: string;
+}
+
+// @public
 interface StandingDirectiveRuntimeOptions {
     readonly standingDirectives?: boolean;
     readonly standingDirectivesSection?: boolean;
@@ -10923,6 +11227,41 @@ type TranscriptSummarizer = (input: TranscriptSummarizerInput) => Promise<string
 interface TranscriptSummarizerInput {
     readonly goal: string;
     readonly transcript: string;
+}
+
+// @public
+interface TribunalAdjudicationInput<TAnswer> {
+    // (undocumented)
+    readonly leadA: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly leadB: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
+    readonly task: TribunalTaskInput;
+    // (undocumented)
+    readonly tribunalSystemPrompt: string;
+    // (undocumented)
+    readonly tribunalUserPrompt: string;
+}
+
+// @public
+type TribunalAdjudicatorFn<TAnswer> = (input: TribunalAdjudicationInput<TAnswer>) => Promise<SolverCandidateResult<TAnswer>>;
+
+// @public
+type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "lead_c_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
+
+// @public
+type TribunalSolverFn<TAnswer> = (task: TribunalTaskInput) => Promise<SolverCandidateResult<TAnswer>>;
+
+// @public
+interface TribunalTaskInput {
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly systemPrompt?: string;
 }
 
 // @public
