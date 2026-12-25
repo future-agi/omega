@@ -119,9 +119,9 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus bounded HTTP headersTimeout/requestTimeout/connectionsCheckingInterval defaults (and optional headersTimeoutMs/requestTimeoutMs) on createServer. The previous pin was 28ead551.
     // Re-pinned for comment-only wording in server.ts (an internal reference dropped from the projectMemory doc comment); the previous pin was ef59ddef.
     // Plus the optional `societyApprovers` option (who may control a society; omitted: `local` under omega dev, none otherwise): its field and its state field. The previous pin was 371dbf68.
-    // Plus the optional `visitorDoor` option (dev --tunnel): its field, the handle's visitorPort, the second listener with its listen and
+    // Plus the visitors' door of dev --tunnel (asked for and answered under two symbols, in no public type): the second listener with its listen and
     // close, and the fixed list a visitor's request is held to before the gate (auth/visitors.ts). The previous pin was 028eeccf.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("652808eebe42f15910b41d4c8995d1dfb30c8e79cad45209cc638e88e832ec76");
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("96522e80431d8667f334171e76680f27c7b9e76dd3c49d285e8b5a5f7f8ae7ed");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

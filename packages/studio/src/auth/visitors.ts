@@ -1,6 +1,6 @@
 // Visitors of `omega dev --tunnel`: one concern. The tunnel program asks over loopback and with this server's own host name, as a
 // request from this machine does, and an Origin or a forwarding header is only the sender's word. So the tunnel gets a door of its
-// own, a second listener (http/server.ts `visitorDoor`), and a request is a visitor's because it came in there. All visitors hold
+// own, a second listener (http/server.ts `visitorDoor`, started for VISITOR_DOOR), and a request is a visitor's because it came in there. All visitors hold
 // the same Studio key, so what they get is a fixed list: they look at the project's agents and runs, and change or start nothing.
 // The list names what is open. Every other request is refused before any of it is read, a route added later too.
 
@@ -10,6 +10,21 @@ import {
   type StudioEntryLoadError,
   type StudioInfo,
 } from "@omega/studio-protocol";
+
+/**
+ * What passes between `omega dev` and this server without being in a public type: the wish for the door (an own `true` on the start
+ * options) and the port it got (on the server handle). The typed form comes with 1.13.0.
+ */
+export const VISITOR_DOOR: symbol = Symbol.for("omega.studio.visitorDoor");
+export const VISITOR_PORT: symbol = Symbol.for("omega.studio.visitorPort");
+
+/** Whether the start asked for the visitors' door. */
+export function wantsVisitorDoor(options: object): boolean {
+  return (
+    Object.hasOwn(options, VISITOR_DOOR) &&
+    (options as Readonly<Record<symbol, unknown>>)[VISITOR_DOOR] === true
+  );
+}
 
 const visit = new AsyncLocalStorage<true>();
 
@@ -128,8 +143,11 @@ const OPEN_CAPABILITIES: ReadonlySet<string> = new Set([
   "content-lane-off",
 ]);
 
+/** `sharedLink` tells the page that it is a visitor's; it joins StudioInfo with the typed form in 1.13.0. */
+type VisitorInfo = StudioInfo & { readonly sharedLink: true };
+
 /** The server's information as a visitor gets it: without places on this machine, the worker, or what a visitor cannot do. */
-export function visitorInfo(info: StudioInfo): StudioInfo {
+export function visitorInfo(info: StudioInfo): VisitorInfo {
   const { found: _found, skipped: _skipped, ...project } = info.project;
   return {
     ...info,

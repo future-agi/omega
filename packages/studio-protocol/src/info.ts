@@ -69,8 +69,6 @@ export interface StudioInfo {
   };
   /** The worker process running the project's code (`omega dev`); null when the code runs in this process. */
   readonly worker?: StudioWorkerInfo | null;
-  /** True for who opens a shared link of `omega dev --tunnel`: they look at agents and runs, and change or start nothing. */
-  readonly sharedLink?: true;
   /** `omega serve` only: the deployment and revision a deploy stamped into its environment, or null. */
   readonly deployment?: StudioDeploymentStamp | null;
   /**

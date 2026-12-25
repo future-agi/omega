@@ -11,7 +11,7 @@ import { w5Project } from "../../e2e/run-protocol-project.js";
 import { STUDIO_ROUTES } from "../routes/index.js";
 import { startStudioServer, type StudioServerHandle } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
-import { OPEN_TO_VISITORS, VISITOR_REFUSAL } from "./visitors.js";
+import { OPEN_TO_VISITORS, VISITOR_DOOR, VISITOR_PORT, VISITOR_REFUSAL } from "./visitors.js";
 
 const SCRATCH = fileURLToPath(new URL("../../.omega/", import.meta.url));
 const TUNNEL_PAGE = "https://made-up-name.trycloudflare.com";
@@ -39,6 +39,10 @@ let runId: string;
 let threadId: string;
 /** What reached the routes in front of Studio's own. */
 const reached: string[] = [];
+
+/** The port of the visitors' door, as omega dev reads it off the handle. */
+const portOf = (handle: object) =>
+  (handle as Readonly<Record<symbol, unknown>>)[VISITOR_PORT] as number | undefined;
 
 interface Answer {
   readonly status: number;
@@ -92,7 +96,7 @@ const own = async (method: string, route: string, body?: unknown, headers = {}) 
     unknown
   >;
 const door = (method: string, route: string, headers = {}, body?: unknown) =>
-  ask(server.visitorPort!, method, route, headers, body);
+  ask(portOf(server)!, method, route, headers, body);
 const refused = (answer: Answer) => answer.status === 403 && answer.text.includes(VISITOR_REFUSAL);
 const statusOf = async (id: string) => (await own("GET", `/studio/v1/runs/${id}`)).status;
 
@@ -113,7 +117,7 @@ beforeAll(async () => {
     project: { ...made.project, entries: [...made.project.entries, broken] },
     devStore: store,
     allowOrigins: [TUNNEL_PAGE],
-    visitorDoor: true,
+    [VISITOR_DOOR]: true,
     beforeRoutes: (req, res, pathname) => {
       if (!/\/crons|\/deployments|\/store\/|tomorrow/.test(pathname)) return false;
       reached.push(`${req.method} ${pathname}`);
@@ -144,8 +148,8 @@ const real = (route: string) =>
 
 describe("the visitors' door", () => {
   it("is a listener of its own, only when it is asked for, and names only routes that are there", () => {
-    expect(server.visitorPort).toBeGreaterThan(0);
-    expect(server.visitorPort).not.toBe(server.port);
+    expect(portOf(server)).toBeGreaterThan(0);
+    expect(portOf(server)).not.toBe(server.port);
     const routes = new Set(STUDIO_ROUTES.map((route) => `${route.method} ${route.path}`));
     for (const open of OPEN_TO_VISITORS) expect(routes.has(open), open).toBe(true);
     // One request that is no GET is open: it counts threads.
@@ -166,8 +170,8 @@ describe("the visitors' door", () => {
       {},
       { origin: TUNNEL_PAGE, "x-forwarded-for": "203.0.113.7" },
       {
-        origin: `http://127.0.0.1:${server.visitorPort}`,
-        host: `127.0.0.1:${server.visitorPort}`,
+        origin: `http://127.0.0.1:${portOf(server)}`,
+        host: `127.0.0.1:${portOf(server)}`,
         "x-forwarded-for": "127.0.0.1",
       },
     ];
@@ -236,7 +240,7 @@ describe("the visitors' door", () => {
       "CONNECT 127.0.0.1:1 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
     ]) {
       const said = await new Promise<string>((resolve) => {
-        const socket = connect(server.visitorPort!, "127.0.0.1", () => socket.write(first));
+        const socket = connect(portOf(server)!, "127.0.0.1", () => socket.write(first));
         let text = "";
         socket.on("data", (part) => {
           text += part.toString("utf8");
@@ -306,7 +310,7 @@ it("a server without the option has no second listener", async () => {
   const kept = await StudioDevStore.open({ location: path.join(folder, "studio.sqlite") });
   const made = w5Project(folder);
   const plain = await startStudioServer({ project: made.project, devStore: kept });
-  expect(plain.visitorPort).toBeUndefined();
+  expect(portOf(plain)).toBeUndefined();
   made.gate.open();
   await plain.close();
   kept.close();

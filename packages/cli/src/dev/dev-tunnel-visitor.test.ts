@@ -19,6 +19,7 @@ import {
   signInGuardNodeOption,
 } from "../../../../scripts/lib/no-sign-in-guard.mjs";
 import type { StudioDevHandle } from "./dev-command.js";
+import { visitorPortOf } from "./dev-tunnel.js";
 
 // The real protected worker refuses every preload: take out only the test setup's own (as dev-terminal-embed.test.ts).
 let guardedNodeOptions: string | undefined;
@@ -101,8 +102,8 @@ it("sends the tunnel's visitors to a door where the project's code is neither re
     const { server } = started.handle!;
     const args = JSON.parse(readFileSync(told, "utf8")) as string[];
     const door = args[args.indexOf("--url") + 1]!;
-    expect(door).toBe(`http://127.0.0.1:${server.visitorPort}`);
-    expect(args[args.indexOf("--http-host-header") + 1]).toBe(`127.0.0.1:${server.visitorPort}`);
+    expect(door).toBe(`http://127.0.0.1:${visitorPortOf(server)}`);
+    expect(args[args.indexOf("--http-host-header") + 1]).toBe(`127.0.0.1:${visitorPortOf(server)}`);
     expect(door).not.toBe(server.url);
     const ask = (base: string, method: string, route: string, body?: unknown) =>
       fetch(`${base}${route}`, {
@@ -143,7 +144,7 @@ it("sends the tunnel's visitors to a door where the project's code is neither re
     expect((await ask(server.url, "PUT", SOURCE, save)).status).toBe(200);
     expect(readFileSync(path.join(root, "desk.mjs"), "utf8")).toBe(save.content);
     expect(printed.join("")).toContain(
-      `Tunnel  ${TUNNEL_PAGE}  (Ctrl+C closes it)\nWhoever has this link and the key can look at your project's agents and runs. They can't change or start anything.\n`,
+      `Tunnel  ${TUNNEL_PAGE}  (Ctrl+C closes it)\nWhoever has this link and the key can read all runs this project has kept: what was typed, the answers and what the tools returned. They can't change or start anything.\n`,
     );
   } finally {
     await started.handle?.close().catch(() => undefined);

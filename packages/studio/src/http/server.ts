@@ -133,7 +133,7 @@ export interface StudioServerOptions {
   /** Browser origins besides this server's own that may call it (`--allow-origin`). */
   readonly allowOrigins?: readonly string[];
   /** Caller-owned policy for runtime admission; when supplied, replaces allowOrigins/embedOrigins. */
-  readonly originPolicy?: StudioOriginPolicy; /** A second listener on a free loopback port for the program of `omega dev --tunnel`: who comes in there is a visitor (auth/visitors.ts). */ readonly visitorDoor?: boolean;
+  readonly originPolicy?: StudioOriginPolicy;
   /**
    * Origins that may frame the page and hand it the key over omega-embed/1 (`--embed-origin`, the Future AGI
    * app). Empty (the default): no origin may frame it. Framing alone grants no API access from that origin.
@@ -221,7 +221,7 @@ export interface StudioServerHandle {
   readonly deploymentStop: StudioDeploymentStop;
   readonly server: Server;
   readonly host: string;
-  readonly port: number; /** The port of the visitors' door, when the server has one. */ readonly visitorPort?: number;
+  readonly port: number;
   readonly url: string;
   readonly project: StudioProject;
   /** The one-workflow manifest and graph of the default entry, when there is one. */
@@ -427,7 +427,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     // Already-committed streams finish normally before their sockets are retired.
     res.once("finish", () => { if (closing) { server.closeIdleConnections(); door?.closeIdleConnections(); } });
     void handleRequest(req, res, state, bindHost, redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined, telemetry);
-  }; const server = createServer({ headersTimeout, requestTimeout, connectionsCheckingInterval }, serve), door = Object.hasOwn(options, "visitorDoor") && options.visitorDoor === true ? visitorDoor(serve, { headersTimeout, requestTimeout, connectionsCheckingInterval }) : undefined;
+  }; const server = createServer({ headersTimeout, requestTimeout, connectionsCheckingInterval }, serve), door = wantsVisitorDoor(options) ? visitorDoor(serve, { headersTimeout, requestTimeout, connectionsCheckingInterval }) : undefined;
   const shutdown = async (stopSweep?: () => Promise<void>): Promise<void> => {
     closing = true;
     const controlWritesStopped = controls.deploymentStop.fenceWrites();
@@ -505,7 +505,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     const stopSweep = scheduleOrphanedQueueSweep(sweepQueue, sweepInterval, true);
     let closePromise: Promise<void> | undefined;
     const handle: Omit<StudioServerHandle, "ownedQueuedRunCount" | "pendingRunCount" | "waitingRunCount" | "trackedRunCount"> = {
-      server, host: bindHost, port, url, ...(door === undefined ? {} : { visitorPort: (door.address() as AddressInfo).port }),
+      server, host: bindHost, port, url, ...(door === undefined ? {} : { [VISITOR_PORT]: (door.address() as AddressInfo).port }),
       deploymentStop: controls.deploymentStop,
       get project() { return state.project; },
       manifest: state.legacy?.manifest, graph: state.legacy?.graph, recoveredRunIds,
@@ -704,7 +704,7 @@ function closeServer(server: Server, connections: Set<ServerResponse>): Promise<
 }
 
 import { createStudioTelemetry, recordStudioServerStarted, recordStudioServerStopped, type StudioTelemetryController, type StudioTelemetryOptions } from "../telemetry/routes.js";
-import { assertOpenToVisitors, asVisitor, servingVisitor } from "../auth/visitors.js";
+import { assertOpenToVisitors, asVisitor, servingVisitor, VISITOR_PORT, wantsVisitorDoor } from "../auth/visitors.js";
 
 /** The listener of the visitors' door: each request as a visitor's, and no connection that could carry more than requests. */
 function visitorDoor(serve: (req: IncomingMessage, res: ServerResponse) => void, limits: { readonly headersTimeout: number; readonly requestTimeout: number; readonly connectionsCheckingInterval: number }): Server {

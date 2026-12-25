@@ -17,7 +17,12 @@ export function roleCant(action: string): string {
   return `Your role can't ${action}`;
 }
 
-/** Why every action is off for who opened a shared link (`info.sharedLink`): the server's own words for whatever they ask beside looking. */
+/** Whether this page was opened by a shared link. The server says so beside StudioInfo's own fields; the type gets the field with 1.13.0. */
+export function onSharedLink(info: StudioInfo | undefined): boolean {
+  return (info as (StudioInfo & { readonly sharedLink?: boolean }) | undefined)?.sharedLink === true;
+}
+
+/** Why every action is off for who opened a shared link: the server's own words for whatever they ask beside looking. */
 export const SHARED_LINK_REASON = "This is a shared link. It is for looking only.";
 
 /** An action only the server operator may take, whatever the caller's role: "Only the server operator can <action>". */
@@ -80,7 +85,7 @@ export function callerRefusedReason(ability: StudioCallerAbility, info?: unknown
 
 /** `null` when the action is allowed (or undecided); else the reason it is off. */
 export function refusedReason(info: StudioInfo | undefined, ability: StudioCallerAbility): string | null {
-  if (info?.sharedLink === true) return SHARED_LINK_REASON;
+  if (onSharedLink(info)) return SHARED_LINK_REASON;
   const may = info?.caller?.may;
   return may === undefined || may.includes(ability) ? null : callerRefusedReason(ability, info);
 }

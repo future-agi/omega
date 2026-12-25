@@ -6350,7 +6350,6 @@ export interface StudioInfo {
         readonly name: StudioServerName;
         readonly version: string;
     };
-    readonly sharedLink?: true;
     // (undocumented)
     readonly store: {
         readonly kind: "sqlite" | "memory";

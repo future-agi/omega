@@ -30,7 +30,7 @@ function fixture() {
   const close = vi.fn(async () => { finish(); });
   const admit = vi.fn((origin: string) => origins.allowRuntime(origin));
   const handle = {
-    server: { host: "127.0.0.1", port: 4217, visitorPort: 4218 }, allowRuntimeOrigin: admit,
+    server: { host: "127.0.0.1", port: 4217, [Symbol.for("omega.studio.visitorPort")]: 4218 }, allowRuntimeOrigin: admit,
     key: { origin: "kept" }, worker: {}, wait, close
   } as unknown as StudioDevHandle;
   const child = Object.assign(new EventEmitter(), {

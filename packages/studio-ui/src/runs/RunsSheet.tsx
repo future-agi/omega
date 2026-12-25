@@ -14,7 +14,7 @@ import type { StudioCheckpoint, StudioClient, StudioHistoryPage, StudioRunListIt
 import type { DrawerProps } from "../app/registry.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
-import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
+import { onSharedLink, refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { relativeTime, runOrigin, runRole } from "../annotation-queues/run-words.js";
 import { originTitle, runFallbackTitle, useRunRowTitles } from "./run-title.js";
 import { useQueuedRuns } from "../annotation-queues/queued-runs.js";
@@ -281,7 +281,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     const id = ++reads.current;
     if (!append) query.current = runsListQuery(filter, Date.now());
     setLoading(true); setProblem(undefined);
-    connection.call((api) => (connection.info?.sharedLink === true ? listRunsOnly : listRunsWithChatSessions)(api, { ...query.current, limit, offset })).then(
+    connection.call((api) => (onSharedLink(connection.info) ? listRunsOnly : listRunsWithChatSessions)(api, { ...query.current, limit, offset })).then(
       (page: StudioRunListPage) => {
         if (!active.current || id !== reads.current) return;
         const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];
