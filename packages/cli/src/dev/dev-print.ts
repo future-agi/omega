@@ -4,7 +4,7 @@
 
 import { studioPlatformLink, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio";
 import { resolveFutureAgiTracingConfig } from "@omega/core";
-import { cannotRunLine, problemLine } from "./dev-human-print.js";
+import { keyVariableLine, cannotRunLine, problemLine } from "./dev-human-print.js";
 import { STUDIO_KEY_FILE, type StudioKeyOrigin } from "./dev-key.js";
 
 export const STUDIO_DEV_HEADER = "Omega Studio · running on this machine · Ctrl-C stops it";
@@ -61,11 +61,11 @@ export function printStudioDevStart(
     for (const line of keylessLinkLines(server.url, place.key, server.embedOrigins.length > 0)) print(line);
   } else { // RC walk 7 R5: the key note rides on the link line (the link stays the first token after "Open "); a new or env key keeps its own line
     const note = place.key === undefined ? "the link carries the key for this server" : place.key === "kept" || place.key === "new" ? `key: ${STUDIO_KEY_FILE.split("\\").join("/")}; the link works after a restart on the same host and port` : undefined;
-    print(note === undefined ? `Open ${server.pageUrl}` : `Open ${server.pageUrl}   (${note})`);
-    if (note === undefined && place.key !== undefined) print(keyLine(place.key));
+    print(place.key === "environment" ? `Open ${server.url}/` : note === undefined ? `Open ${server.pageUrl}` : `Open ${server.pageUrl}   (${note})`); // The value of OMEGA_STUDIO_TOKEN is masked in this output.
+    if (note === undefined && place.key !== undefined) print(place.key === "environment" ? `  ${keyVariableLine(server.url)}` : keyLine(place.key));
   }
   const embedders = server.embedOrigins;
-  const platform = platformLinkLine(server, place.platformOrigin, place.terminal === true);
+  const platform = platformLinkLine(server, place.platformOrigin, place.terminal === true && place.key !== "environment");
   if (platform !== undefined) print(platform);
   if (embedders.length > 0) print(`  Pages on ${embedders.join(", ")} may frame Studio; the embed protocol hands a framed page its key over postMessage`);
   if (tokenFile !== undefined) print(`The key is also in ${tokenFile} (readable only by you; removed on exit only if still this start's export)`);
@@ -113,7 +113,7 @@ export function keylessLinkLines(url: string, origin: StudioKeyOrigin | undefine
 
 /** What the printed link's key is: this project's, kept across starts (OD-1 b), new, or just replaced. */
 export function keyLine(origin: StudioKeyOrigin): string {
-  if (origin === "environment") return "  The link carries the key supplied through OMEGA_STUDIO_TOKEN; it is not saved to the project key file."; const where = `${STUDIO_KEY_FILE.split("\\").join("/")}, readable only by you`;
+  const where = `${STUDIO_KEY_FILE.split("\\").join("/")}, readable only by you`;
   if (origin === "rotated") return `  The link carries this project's new key (${where}); links with the old key cannot open this server. Other instances still running keep their keys.`;
   return `  Key: ${STUDIO_KEY_FILE.split("\\").join("/")} (only you can read it); the link works after a restart on the same host and port.`;
 }

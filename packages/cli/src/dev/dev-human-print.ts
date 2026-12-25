@@ -36,6 +36,8 @@ export interface StudioDevHumanInput {
   readonly keys: boolean;
   /** "Open in Future AGI: <link>" when a Future AGI app may frame Studio (--embed-origin, FI_APP_URL or FI keys). */
   readonly platformLine?: string;
+  /** True when OMEGA_STUDIO_TOKEN gave the key: `pageUrl` is then the plain address, as the terminal masks that value. */
+  readonly keyFromVariable?: boolean;
   /** The project's key file (`.omega/studio.key`) when the link's key is kept there; not when OMEGA_STUDIO_TOKEN gave it. */
   readonly keyFile?: string;
 }
@@ -86,18 +88,27 @@ export function problemLine(label: string, message: string, hint: string | null)
 /** Live Omega Studio quickstart guide shown in the terminal start banner. */
 export const STUDIO_GUIDE_URL = omegaDocsUrl("components/studio");
 
-/** The terminal start lines (more only when an agent did not load or cannot run; no key line for OMEGA_STUDIO_TOKEN's key). */
+/** The terminal start lines (more only when an agent did not load or cannot run). */
 export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
   const store = relativeStore(input.root, input.storePath);
   return [
     whereLine(input),
     ...(input.platformLine === undefined ? [] : [input.platformLine]),
     ...(input.keyFile === undefined ? [] : [keyFileLine(input.keyFile)]),
+    ...(input.keyFromVariable === true ? [keyVariableLine(input.url)] : []),
     ...projectLines(input.project, input.runnable),
     `${input.models} · conversations are kept in ${store} on this machine`,
     `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`,
     ...(input.keys ? ["Press o to open Studio, q to stop"] : [])
   ];
+}
+
+/**
+ * The same for a key that OMEGA_STUDIO_TOKEN gave, and the command that prints a link with it. The link itself is never
+ * printed then: omega's output masks the value of a variable that holds a credential, so it would end in "[redacted]".
+ */
+export function keyVariableLine(url: string): string {
+  return `Key: the value of OMEGA_STUDIO_TOKEN (paste it when Studio asks for the Studio key). A link with it: echo "${url}/#t=$OMEGA_STUDIO_TOKEN"`;
 }
 
 /** Where the Studio key is, for a tab that asks for it (the same file the script listing names, dev-print.ts). */
