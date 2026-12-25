@@ -442,5 +442,5 @@ export {
   type PolicyPreMutationVerifierOptions,
   type ReasoningEffortDropInput,
   type ReasoningEffortDropSignal,
-} from "@omega/core";
+} from "@omega/core/framework";
 export type { OmegaTribunalConfig } from "@omega/core/framework";

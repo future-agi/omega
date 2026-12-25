@@ -9605,3 +9605,25 @@ ${adjInput.tribunalUserPrompt}`),
     throw err;
   }
 }
+
+export {
+  DualFamilyTribunalOrchestrator,
+  createDualFamilyTribunalOrchestrator,
+  detectReasoningEffortDrop,
+  isAbstentionOrRefusalAnswer,
+  isProviderRefusalError,
+  type DualFamilyTribunalOptions,
+  type DualFamilyTribunalResult,
+  type ReasoningEffortDropInput,
+  type ReasoningEffortDropSignal,
+} from "./dual-family-tribunal.js";
+export {
+  PolicyPreMutationVerifier,
+  createPolicyPreMutationVerifier,
+  ensurePendingExecutionFraming,
+  type PolicyPreMutationVerifierOptions,
+} from "./policy-prewrite-verifier.js";
+export {
+  FileRegionLeaseCoordinator,
+  RegionLeaseProtocol,
+} from "./society-region-lease.js";

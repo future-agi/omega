@@ -35,7 +35,7 @@ import {
   type PolicyPreMutationVerifierOptions,
   type ReasoningEffortDropInput,
   type ReasoningEffortDropSignal,
-} from "@omega/core";
+} from "@omega/core/framework";
 // The client for a deployed agent: implemented in this package (./remote/), not re-exported from core.
 import { evaluate } from "./evaluate.js";
 import { asTool, Client, compilePrompt, connect, createRunStreamStore, PromptCompileError, RemoteAgentError, RemoteDefaultSetError, isRemoteAgentError, remoteGraph } from "./remote/index.js";
