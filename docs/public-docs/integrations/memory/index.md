@@ -828,7 +828,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-The tenant gate, `sessionId` included, fails closed: `packages/memory/src/stores/memory.ts:12216-12268`. `admittedMemoryRecords` applies the search's admission gates to a list of records at `packages/memory/src/stores/memory.ts:9242-9248`, and `list` applies the tenant rule only when the call passes an `identity`, and a `"multi-tenant"` store refuses it without one (`packages/memory/src/stores/memory.ts:330-334`).
+The tenant gate, `sessionId` included, fails closed: `packages/memory/src/stores/memory.ts:12247-12299`. `admittedMemoryRecords` applies the search's admission gates to a list of records at `packages/memory/src/stores/memory.ts:10805-10811`, and `list` applies the tenant rule only when the call passes an `identity`, and a `"multi-tenant"` store refuses it without one (`packages/memory/src/stores/memory.ts:330-334`).
 
 </details>
 

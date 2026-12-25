@@ -277,7 +277,7 @@ function serverAuthFromArgs(args: readonly string[]): ServerAuth {
 }
 
 function fetchForIo(io: RuntimeSessionCommandIo): typeof fetch {
-  return io.fetch ?? fetch;
+  return localOnlyFetch(io.fetch ?? fetch, "A remote Omega server");
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -386,3 +386,4 @@ import { pathSegment } from "./path-segment.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { readJsonInput } from "./run-spec-file.js";
+import { localOnlyFetch } from "@omega/core";

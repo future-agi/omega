@@ -1,3 +1,4 @@
+import { localOnlyFetch } from "../same-host-fetch.js";
 import {
   carryModelProviderDefaults,
   carryProviderRequestMask,
@@ -217,7 +218,7 @@ async function ollamaContextWindow(
     path: string,
     body?: Record<string, unknown>,
   ): Promise<Record<string, unknown> | undefined> => {
-    const response = await (options.fetch ?? fetch)(`${root}/api/${path}`, {
+    const response = await localOnlyFetch(options.fetch ?? fetch)(`${root}/api/${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         "content-type": "application/json",

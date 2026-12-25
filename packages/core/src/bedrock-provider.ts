@@ -231,7 +231,7 @@ export class BedrockConverseProvider implements ModelProvider {
     const names = bedrockToolNameMaps(providerRequest.tools, this.id, true);
     const response = await this.send("converse", this.body(providerRequest, false, names), modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS));
     const answer = new BedrockConverseAnswer(names.reverse, this.guardrail !== undefined);
-    answer.acceptResponse((await response.json()) as JsonObject);
+    answer.acceptResponse((await readModelJson(response)) as JsonObject);
     return withPromptCacheNotes(withUnmetToolChoice(answer.toResponse(), providerRequest, this.options.model), providerRequest, this.promptCacheSupport, this.cacheWriteTtl);
   }
 
@@ -256,11 +256,11 @@ export class BedrockConverseProvider implements ModelProvider {
     let stopped = false;
     for await (const message of withNamedCut(readAwsEventStream(response.body, signal), this.id, signal, () => stopped)) {
       const messageType = message.headers[":message-type"];
-      if (messageType === "exception" || messageType === "error") throw this.streamError(message.headers, message.payload);
+      if (messageType === "exception" || messageType === "error") throw this.streamError(response, message.headers, message.payload);
       const eventType = String(message.headers[":event-type"] ?? "");
       if (eventType === "messageStop") stopped = true;
       const text = new TextDecoder().decode(message.payload);
-      const event = (text.length > 0 ? JSON.parse(text) : {}) as JsonObject;
+      const event = (text.length > 0 ? parseModelJson(text) : {}) as JsonObject;
       yield { kind: "model.stream.raw", raw: { [eventType]: this.guardrail !== undefined && Object.hasOwn(event, "trace") ? withoutTrace(event) : event }, metadata: { providerId: this.id, api: API } };
       const { deltas, reasoning } = answer.acceptEvent(eventType, event);
       for (const content of reasoning) yield { kind: "model.stream.reasoning", content, metadata: { providerId: this.id, api: API } };
@@ -313,7 +313,7 @@ export class BedrockConverseProvider implements ModelProvider {
       (Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
       ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`);
     const url = `${base}/model/${pathSegment(this.options.model, "The Bedrock model id")}/${operation}`;
-    const payload = JSON.stringify(body);
+    const payload = wellFormedJson(body);
     const headers: Record<string, string> = {
       "content-type": "application/json",
       accept: operation === "converse" ? "application/json" : "application/vnd.amazon.eventstream"
@@ -341,7 +341,7 @@ export class BedrockConverseProvider implements ModelProvider {
     return response;
   }
 
-  private streamError(headers: Readonly<Record<string, unknown>>, payload: Uint8Array): Error {
+  private streamError(response: Response, headers: Readonly<Record<string, unknown>>, payload: Uint8Array): Error {
     const type = String(headers[":exception-type"] ?? headers[":error-code"] ?? "error");
     let message = String(headers[":error-message"] ?? "");
     try {
@@ -351,7 +351,7 @@ export class BedrockConverseProvider implements ModelProvider {
       // the payload is not JSON; keep the header message
     }
     const status = STREAM_EXCEPTION_STATUS[type.toLowerCase()];
-    const error = new Error(`Model provider ${this.id} failed: ${status !== undefined ? `${status} ` : ""}${type} ${message}`.trim());
+    const error = new Error(`Model provider ${this.id} failed: ${status !== undefined ? `${status} ` : ""}${sentHeadersMasked(response, `${type} ${message}`)}`.trim());
     return status !== undefined ? withStatus(error, status) : error;
   }
 
@@ -572,6 +572,7 @@ function declareKeepsTurnHints(provider: BedrockConverseProvider, keeps: boolean
   if (keeps) Object.defineProperty(provider, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
 }
 import { keepModelFetchOnHost } from "./model-no-send.js";
+import { parseModelJson, readModelJson, sentHeadersMasked } from "./sent-key-mask.js";
 /**
  * A connection that drops inside the answer, as the other providers' streams report it: a `ModelStreamInterruptedError`
  * with `transportCut`. After `messageStop` the text is whole and only the usage is missing: that error stays as it is, so
@@ -591,3 +592,4 @@ async function* withNamedCut<T>(messages: AsyncIterable<T>, providerId: string, 
   }
 }
 import { claudeBodyOnBedrock, claudeFieldsOnBedrock, claudeNotSentOnBedrock, withUnmetToolChoice } from "./anthropic-model-refusals.js";
+import { wellFormedJson } from "./well-formed-json.js";

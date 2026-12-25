@@ -2760,7 +2760,7 @@ export function createRecordedWorkerProvider(
         }
       }
       // Default echo
-      return { content: `echo:${text.slice(0, 80)}` };
+      return { content: `echo:${textStart(text, 80)}` };
     },
   };
 }
@@ -4803,9 +4803,9 @@ export async function runSociety(
         memberId: toId,
         subtaskId,
         ok: artifactOutcome.ok,
-        summary: (criterionReceipt !== undefined
+        summary: textStart(criterionReceipt !== undefined
           ? criterionReceiptEvidenceSummary(criterionReceipt, artifact)
-          : artifact).slice(0, 200),
+          : artifact, 200),
         ...(criterionReceipt?.checked === false ? { checked: false as const } : {}),
         // What the subtask's member runs spent so far, as on its completion event in the trace; absent with none.
         ...societySpendEventField(spendRun, subtaskId),
@@ -4907,7 +4907,7 @@ export async function runSociety(
       from: { id: fromId },
       to: { id: toId },
       kind: "clarify" as AgentNegotiationMoveKind,
-      message: `peer-negotiation: ${turn.question.slice(0, 120)}`,
+      message: `peer-negotiation: ${textStart(turn.question, 120)}`,
       terms: {
         ...(turn.reply !== undefined ? { reply: turn.reply } : {}),
         ...(turn.error !== undefined ? { error: turn.error } : {}),

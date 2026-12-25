@@ -854,7 +854,7 @@ async function listPages(
 }
 
 function text(value: unknown, max: number): string | undefined {
-  return typeof value === "string" ? (value.length > max ? value.slice(0, max) : value) : undefined;
+  return typeof value === "string" ? (value.length > max ? textStart(value, max) : value) : undefined;
 }
 
 function copyText(out: Record<string, JsonValue>, source: unknown, key: string, max: number): void {
@@ -1015,3 +1015,4 @@ function projectChange(change: unknown): JsonObject {
   if (typeof delta === "number" && Number.isSafeInteger(delta)) out.delta = delta;
   return out;
 }
+import { textStart } from "../society-text-cut.js";

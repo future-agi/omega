@@ -272,7 +272,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and writes it with the same upsert on `id` as `putExact`: `packages/memory/src/backends/memory-pgvector.ts:312-325` and `packages/memory/src/backends/memory-pgvector.ts:344-353`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10168-10176`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:337-346`).
+`put` gives the record its id and timestamps and writes it with the same upsert on `id` as `putExact`: `packages/memory/src/backends/memory-pgvector.ts:312-325` and `packages/memory/src/backends/memory-pgvector.ts:344-353`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10197-10205`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:337-346`).
 
 </details>
 

@@ -1169,7 +1169,12 @@ describe("a provider that an earlier version already used", () => {
   it("so does one whose variable only looks like Omega's own, but none that reads a secret of Omega's", async () => {
     const reads = (name: string) => ({ ...team, auth: { env: name } });
     const kept = ["OMEGA_TEAM_KEY", "OMEGA_API_KEY", "OMEGA_MODEL_API_KEY", "AGENTCC_API_KEY"];
-    const refused = ["OMEGA_STORE_KEY", "OMEGA_SERVE_TOKEN", "omega_memory_file_key"];
+    const refused = [
+      "OMEGA_STORE_KEY",
+      "OMEGA_SERVE_TOKEN",
+      "OMEGA_SWARM_TOKEN",
+      "omega_memory_file_key",
+    ];
     env = Object.fromEntries([
       ...Object.entries(env),
       ...[...kept, ...refused].map((name) => [name, `placeholder-${name}`]),
@@ -1186,7 +1191,7 @@ describe("a provider that an earlier version already used", () => {
       expect((await send(id)).sent, id).toHaveLength(2);
     for (const answered of [false, true]) {
       if (answered) trustAsShown();
-      for (const id of ["refused0", "refused1", "refused2", "header"]) {
+      for (const id of Object.keys(providers).filter((name) => !name.startsWith("kept"))) {
         const { sent, said } = await send(id);
         expect(sent, id).toEqual([]);
         expect(said, id).toContain("Omega keeps names like that for its own secrets");

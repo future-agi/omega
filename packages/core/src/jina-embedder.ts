@@ -177,7 +177,7 @@ export function createJinaEmbedder(options: JinaEmbedderOptions): BatchMemoryEmb
       response = await sendEmbeddingRequest(fetchImpl, call, url, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
+        body: wellFormedJson({
           model,
           input: texts,
           ...(task === undefined ? {} : { task }),
@@ -226,3 +226,4 @@ export function createJinaEmbedder(options: JinaEmbedderOptions): BatchMemoryEmb
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isEmbeddingSendRefusal, sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";

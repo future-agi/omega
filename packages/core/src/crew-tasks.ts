@@ -182,7 +182,7 @@ function guardrailVerdict(verdict: unknown, site: Site): { ok: true; replaced: b
   if (ok === true) { const output = own("output"); return { ok, replaced: output !== undefined, output }; }
   const feedback = own("feedback");
   if (ok !== false || typeof feedback !== "string") return fail(site, "run_failed", "Guardrail returned an invalid verdict.");
-  return { ok, feedback: feedback.slice(0, CREW_TASK_LIMITS.taskText) };
+  return { ok, feedback: textStart(feedback, CREW_TASK_LIMITS.taskText) };
 }
 type Site = { taskId: string; attempt: number };
 // Only preserve a receipt issued at this exact site of this invocation; never inspect foreign throws.
@@ -575,3 +575,4 @@ export function defineCrew(definition: CrewDefinition): Crew {
     throw new CrewTaskError("invalid_definition", definitionSite.taskId, 0, "Invalid crew definition.", error);
   }
 }
+import { textStart } from "./society-text-cut.js";

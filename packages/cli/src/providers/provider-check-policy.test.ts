@@ -105,7 +105,7 @@ describe("omega provider check --live in local-only mode", () => {
     const { code, text } = await check(["openai/gpt-4o-mini", "--live"], { OMEGA_LOCAL_ONLY: "1" });
     expect(code).toBe(1);
     expect(text).toContain(
-      "OMEGA_LOCAL_ONLY is set and this address is not on this computer, so nothing was sent.",
+      "A live provider check is off in local-only mode (OMEGA_LOCAL_ONLY=1) because it would send your text or files to another machine; unset OMEGA_LOCAL_ONLY to use it. Nothing was sent.",
     );
     expect(requests).toEqual([]);
   });
@@ -114,5 +114,22 @@ describe("omega provider check --live in local-only mode", () => {
     const env = { OMEGA_LOCAL_ONLY: "1", OPENAI_BASE_URL: "http://127.0.0.1:9/v1" };
     expect((await check(["openai/gpt-4o-mini", "--live"], env)).code).toBe(0);
     expect(requests).toEqual(["http://127.0.0.1:9/v1/models"]);
+  });
+
+  it("checks a server on the private network, and says which address it asks", async () => {
+    const env = { OMEGA_LOCAL_ONLY: "1", OPENAI_BASE_URL: "http://192.168.7.20:9/v1" };
+    const { code, text } = await check(["openai/gpt-4o-mini", "--live"], env);
+    expect(code).toBe(0);
+    expect(text).toContain(
+      "Local-only mode is on (OMEGA_LOCAL_ONLY=1). Asking http://192.168.7.20:9.",
+    );
+    expect(requests).toEqual(["http://192.168.7.20:9/v1/models"]);
+  });
+
+  it("says nothing of it with the setting off", async () => {
+    const { text } = await check(["openai/gpt-4o-mini", "--live"], {
+      OPENAI_BASE_URL: "http://192.168.7.20:9/v1",
+    });
+    expect(text).not.toContain("ocal-only");
   });
 });

@@ -465,7 +465,7 @@ function valuesAfter(args: string[], flag: string): string[] {
 }
 
 function cliPreview(value: string, max = 160): string {
-  return value.length <= max ? value : `${value.slice(0, max)}...`;
+  return value.length <= max ? value : `${textStart(value, max)}...`;
 }
 
 function stringField(value: JsonObject, key: string): string | undefined {
@@ -530,3 +530,4 @@ function uniqueStrings(values: readonly string[]): string[] {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+import { textStart } from "./society/text-start.js";

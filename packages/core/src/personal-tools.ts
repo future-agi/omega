@@ -2088,7 +2088,7 @@ function truncate(value: string, maxChars: number): string {
   if (value.length <= maxChars) {
     return value;
   }
-  return `${value.slice(0, maxChars)}\n[omega truncated ${value.length - maxChars} chars]`;
+  return `${textStart(value, maxChars)}\n[omega truncated ${value.length - maxChars} chars]`;
 }
 
 // The own-options copy (P-POLL). At the end so that no line above it moves (the docs cite this file by line number).
@@ -2105,3 +2105,4 @@ import { declaredField } from "./declared-field.js";
 function fileReadsRunTogether(): boolean {
   return true;
 }
+import { textStart } from "./society-text-cut.js";

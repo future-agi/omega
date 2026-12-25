@@ -218,7 +218,7 @@ function capText(text: string, max: number): string {
   const head = Math.ceil(max * 0.8);
   const tail = max - head;
   const cut = text.length - max;
-  return `${text.slice(0, head)}\n[… ${cut} characters cut …]\n${tail > 0 ? text.slice(text.length - tail) : ""}`;
+  return `${textStart(text, head)}\n[… ${cut} characters cut …]\n${tail > 0 ? textEnd(text, tail) : ""}`;
 }
 
 function isAborted(signal: AbortSignal | undefined): boolean {
@@ -379,3 +379,4 @@ export function registerCodeInterpreterTool(registry: ToolRegistry, options: Cod
   if (!settings.enabled) return registry;
   return registry.register(createCodeInterpreterTool(options));
 }
+import { textEnd, textStart } from "./society-text-cut.js";

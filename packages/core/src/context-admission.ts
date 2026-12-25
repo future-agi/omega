@@ -1431,7 +1431,7 @@ export class ContextAdmissionGate {
           },
         })}\n[/BROWSER GROUNDING]`;
         const budget = Math.min(this.expandMaxChars, this.maxStoredChars);
-        return { mode: "verbatim", content: fallback.slice(0, budget), rawChars };
+        return { mode: "verbatim", content: textStart(fallback, budget), rawChars };
       }
     }
     const browserContent = browser === undefined
@@ -1465,8 +1465,8 @@ export class ContextAdmissionGate {
 
       const headLength = Math.min(this.headChars, browser.body.length);
       const tailLength = Math.min(this.tailChars, Math.max(0, browser.body.length - headLength));
-      const head = browser.body.slice(0, headLength);
-      const tail = tailLength > 0 ? browser.body.slice(browser.body.length - tailLength) : "";
+      const head = textStart(browser.body, headLength);
+      const tail = tailLength > 0 ? textEnd(browser.body, tailLength) : "";
       const elided = browser.body.length - head.length - tail.length;
       const admitted =
         `[STORED BROWSER OUTPUT ${id} — ${rawChars} chars original; browser grounding prioritized; ` +
@@ -1487,8 +1487,8 @@ export class ContextAdmissionGate {
     this.storedChars += rawChars;
     this.evictOverflow();
 
-    const head = content.slice(0, this.headChars);
-    const tail = this.tailChars > 0 ? content.slice(rawChars - this.tailChars) : "";
+    const head = textStart(content, this.headChars);
+    const tail = this.tailChars > 0 ? textEnd(content, this.tailChars) : "";
     const elided = rawChars - head.length - tail.length;
     const admitted =
       `[STORED OUTPUT ${id} — ${rawChars} chars total; showing first ${head.length}` +
@@ -1525,9 +1525,9 @@ export class ContextAdmissionGate {
     const headBudget = Math.floor(this.expandMaxChars * 0.75);
     const tailBudget = this.expandMaxChars - headBudget;
     const sliced =
-      entry.content.slice(0, headBudget) +
+      textStart(entry.content, headBudget) +
       `\n[… ${entry.content.length - this.expandMaxChars} chars still elided (${id} exceeds the expand cap) …]\n` +
-      entry.content.slice(entry.content.length - tailBudget);
+      textEnd(entry.content, tailBudget);
     this.emit({ kind: "admission_expand", id, tool: entry.tool, rawChars: entry.content.length, admittedChars: sliced.length });
     return { ok: true, content: sliced, truncated: true };
   }
@@ -1566,9 +1566,9 @@ export class ContextAdmissionGate {
     const marker = `\n[… ${omitted} browser body chars still elided (${id} exceeds the expand cap) …]\n`;
     const sliced =
       prefix +
-      entry.content.slice(0, headBudget) +
+      textStart(entry.content, headBudget) +
       marker +
-      (tailBudget > 0 ? entry.content.slice(entry.content.length - tailBudget) : "");
+      (tailBudget > 0 ? textEnd(entry.content, tailBudget) : "");
     this.emit({ kind: "admission_expand", id, tool: entry.tool, rawChars, admittedChars: sliced.length });
     return { ok: true, content: sliced, truncated: true };
   }
@@ -1619,3 +1619,4 @@ export class ContextAdmissionGate {
     }
   }
 }
+import { textEnd, textStart } from "./society-text-cut.js";

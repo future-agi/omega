@@ -28,8 +28,10 @@ import {
   resolvePermissionProfile,
   saveUserPermissionProfile,
 } from "./permission-profiles.js";
+import { rebindLineProvider } from "./line-model-target.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
 
 const cleanupDirs: string[] = [];
 
@@ -385,6 +387,182 @@ describe("Managed settings layer and named permission profiles", () => {
     );
     expect(blockedModeExit).toBe(2);
     expect(lockModeOut).toMatch(/managed (?:settings|policy)/i);
+  });
+
+  it("asks the company's rules for the provider a line-mode /model bound, and binds none they refuse", async () => {
+    const dir = await makeTempDir("omega-managed-model-bind-");
+    const bind = async (settings: Record<string, unknown>, vendor = "openai", model = "gpt-4o", org?: string) => {
+      const env = { ...(await writeManaged(dir, settings)), OPENAI_API_KEY: "fixture", GROQ_API_KEY: "fixture" };
+      const bound = await rebindLineProvider({ vendor, model, typed: `${vendor}/${model}`, workspaceRoot: dir, org, io: { env } });
+      return bound.ok ? bound.model : bound.reason;
+    };
+    expect(await bind({})).toBe("gpt-4o");
+    expect(await bind({ models: { denylist: ["openai:*"] } })).toMatch(/blocked by managed policy/u);
+    expect(await bind({ models: { denylist: ["groq/*"] } }, "groq", "openai/gpt-oss-120b")).toMatch(/blocked by managed policy/u);
+    // The sign-in rules hold for the new provider as they do for `--backend`, with the organization of the chat.
+    expect(await bind({ auth: { allowedProviders: ["anthropic"] } })).toMatch(/provider/iu);
+    expect(await bind({ auth: { allowedProviders: ["anthropic", "openai"] } })).toBe("gpt-4o");
+    expect(await bind({ auth: { allowedLoginMethods: ["gateway"] } })).toMatch(/not allowed by managed policy/u);
+    const org = { auth: { forceOrgId: "org-acme", allowedOrgIds: ["org-acme"] } };
+    expect(await bind(org, "openai", "gpt-4o", "org-acme")).toBe("gpt-4o");
+    expect(await bind(org)).toMatch(/requires organization "org-acme"/u);
+  });
+
+  it("holds a line-mode /model that moves to another provider to the managed model policy", async () => {
+    const dir = await makeTempDir("omega-managed-model-move-");
+    const run = async (
+      models: { allowlist?: string[]; denylist?: string[] },
+      typed: string,
+      route: { vendor: string; model: string } | undefined,
+      backend = "anthropic",
+    ): Promise<boolean> => {
+      const env = await writeManaged(dir, { models });
+      const switchModel = vi.fn(async () => ({ ok: true as const, model: "m", providerId: "p" }));
+      const commands = createModelSlashCommands({
+        io: { env, stdout: { write: () => true } },
+        json: true,
+        getModel: () => "claude-sonnet-4",
+        getProviderId: () => backend,
+        getBackend: () => backend,
+        isSwitchable: () => true,
+        otherRoute: () => route,
+        switchModel,
+      });
+      await commands.model.run(`/model ${typed}`, undefined);
+      return switchModel.mock.calls.length > 0;
+    };
+    const mine = { denylist: ["mine/*"] };
+    expect(await run(mine, "mine/gpt-4o", { vendor: "mine", model: "gpt-4o" })).toBe(false);
+    expect(await run(mine, "gpt-4o", { vendor: "mine", model: "gpt-4o" })).toBe(false);
+    expect(await run(mine, "mine/org/small", { vendor: "mine", model: "org/small" })).toBe(false);
+    expect(await run(mine, "mine:org/small", { vendor: "mine", model: "org/small" })).toBe(false);
+    // Already on the provider: its other models are held to the same rule.
+    expect(await run({ denylist: ["mine/big"] }, "big", undefined, "mine")).toBe(false);
+    expect(await run({ denylist: ["mine/org/*"] }, "org/big", undefined, "mine")).toBe(false);
+    expect(await run({ denylist: ["mine/big"] }, "small", undefined, "mine")).toBe(true);
+    // The own provider's name in front changes nothing about what is allowed there.
+    const same = { vendor: "anthropic", model: "claude-new" };
+    for (const allowed of ["claude-new", "claude-*", "anthropic/*"])
+      expect(await run({ allowlist: [allowed] }, "anthropic/claude-new", same)).toBe(true);
+    for (const denied of ["claude-new", "anthropic/claude-new", "anthropic/*"])
+      expect(await run({ denylist: [denied] }, "anthropic/claude-new", same)).toBe(false);
+    const account = { vendor: "openai-chatgpt", model: "gpt-5.5" };
+    for (const denied of ["gpt-5.5", "openai/gpt-5.5", "openai/*", "openai-chatgpt/*"])
+      expect(
+        await run({ denylist: [denied] }, "openai/gpt-5.5", account, "openai-chatgpt"),
+        denied,
+      ).toBe(false);
+    // A provider whose ids carry a maker's name: neither its own block nor an allowlist of that maker is passed.
+    const groq = { vendor: "groq", model: "openai/gpt-oss-120b" };
+    expect(await run({ denylist: ["groq/*"] }, "groq/openai/gpt-oss-120b", groq)).toBe(false);
+    expect(await run({ denylist: ["groq/*"] }, "groq", groq)).toBe(false);
+    // An allowlist rule is about the id as it is written, wherever the model runs (managed-settings.ts `ruleNamesModel`).
+    expect(await run({ allowlist: ["openai/*"] }, "groq/openai/gpt-oss-120b", groq)).toBe(true);
+    // What the policy permits still moves.
+    const openai = { vendor: "openai", model: "gpt-4o" };
+    expect(await run(mine, "openai/gpt-4o", openai)).toBe(true);
+    expect(await run({ allowlist: ["openai/*"] }, "openai/gpt-4o", openai)).toBe(true);
+    expect(await run({ allowlist: ["openai/*"] }, "openai:gpt-4o", openai)).toBe(true);
+    expect(await run({ allowlist: ["gpt-4o"] }, "gpt-4o", openai)).toBe(true);
+  });
+
+  it("holds a launch whose --model alone names your own provider to the managed model policy", async () => {
+    const dir = await makeTempDir("omega-managed-model-launch-");
+    const env = await writeManaged(dir, { models: { denylist: ["mine/*"] } });
+    await mkdir(path.join(dir, ".omega"), { recursive: true });
+    await writeFile(
+      path.join(dir, ".omega", "models.json"),
+      JSON.stringify({
+        version: 1,
+        providers: {
+          mine: {
+            baseUrl: "http://127.0.0.1:9/v1",
+            auth: { env: "MYKEY" },
+            defaultModel: "small-local",
+          },
+        },
+      }),
+      "utf8",
+    );
+    const workspace = path.join(dir, "project");
+    await mkdir(path.join(workspace, ".omega"), { recursive: true });
+    await writeFile(
+      path.join(workspace, ".omega", "chat.config.json"),
+      JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }),
+      "utf8",
+    );
+    for (const model of ["mine/small-local", "mine:org/small", "small-local"]) {
+      // An id alone goes to your own provider only while nothing is saved.
+      if (model === "small-local") await rm(path.join(workspace, ".omega", "chat.config.json"));
+      let out = "";
+      const code = await chatCommand(["--no-tui", "--model", model], {
+        env: { ...env, MYKEY: "fixture", ANTHROPIC_API_KEY: "fixture" },
+        workspace,
+        isTty: false,
+        stdin: (async function* () {
+          yield "/exit\n";
+        })() as never,
+        stdout: {
+          write: (s) => {
+            out += s;
+            return true;
+          },
+        },
+      });
+      expect(out, model).toMatch(/blocked by managed policy/i);
+      expect(code, model).toBe(2);
+      // The full-screen chat reads the same launch.
+      const labels: unknown[] = [];
+      const controller = createLiveTuiController({
+        io: {
+          env: { ...env, MYKEY: "fixture", ANTHROPIC_API_KEY: "fixture" },
+          workspace,
+          provider: makeEchoProvider(),
+        },
+        args: ["--model", model],
+        workspaceRoot: workspace,
+      });
+      const ignore = (): void => {};
+      await controller.start({
+        onMessage: ignore,
+        onStreamDelta: ignore,
+        onStreamEnd: ignore,
+        onTool: ignore,
+        onThinking: ignore,
+        onStatus: (status) => labels.push(status.statusLabel),
+        onApproval: ignore,
+        onModelOptions: ignore,
+        onSocietyTree: ignore,
+        onExit: ignore,
+      });
+      await controller.stop();
+      expect(labels, model).toContain("blocked by managed settings");
+    }
+  });
+
+  it("holds /model on the provider a chat was started on with --model alone to the managed model policy", async () => {
+    const dir = await makeTempDir("omega-managed-model-stay-");
+    const env = await writeManaged(dir, { models: { denylist: ["openai/gpt-4o-mini"] } });
+    let out = "";
+    await chatCommand(["--no-tui", "--model", "openai/gpt-4o"], {
+      env: { ...env, OPENAI_API_KEY: "fixture" },
+      workspace: dir,
+      isTty: false,
+      stdin: (async function* () {
+        for (const model of ["gpt-4o-mini", "openai/gpt-4o-mini", "gpt-4.1"])
+          yield `/model ${model}\n`;
+        yield "/exit\n";
+      })() as never,
+      stdout: {
+        write: (s) => {
+          out += s;
+          return true;
+        },
+      },
+    });
+    expect(out.match(/blocked by managed policy/giu)?.length).toBeGreaterThanOrEqual(2);
+    expect(out).not.toMatch(/switched {2}: gpt-4o-mini/u);
+    expect(out).toMatch(/switched {2}: gpt-4\.1 /u);
   });
 
   it("supports reusable named permission profiles at launch and in-session via /profile while honoring managed locks", async () => {

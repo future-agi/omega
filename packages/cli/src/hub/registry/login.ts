@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { RegistryClient, RegistryError } from "./client.js";
+import { RegistryClient, RegistryError, UNEXPECTED } from "./client.js";
 import { TOKEN_PATTERN, loginPath, removeLogin, tokenPage, writeLogin } from "./config.js";
 
 export interface LoginIo {
@@ -48,10 +48,10 @@ export async function loginCommand(options: { tokenStdin: boolean; tokenFile?: s
   }
   let me: Me;
   try {
-    me = await new RegistryClient(io.registry, io.fetch, token).json<Me>("/me", { auth: true });
+    me = await new RegistryClient(io.registry, io.fetch, token).json<Me>("/me", isSignedIn, { auth: true });
   } catch (error) {
     const why = error instanceof RegistryError ? `${error.message}${error.fix ? ` ${error.fix}` : ""}` : String(error);
-    out(`The registry at ${io.registry} did not accept the token: ${maskEchoedValue(why)} Nothing was stored.\n`);
+    out(`${error instanceof RegistryError && error.code === UNEXPECTED ? "omega hub login" : `The registry at ${io.registry} did not accept the token`}: ${maskEchoedValue(why)} Nothing was stored.\n`);
     return 1;
   }
   const publisher = me.token?.publisher ?? me.publishers[0]?.handle;
@@ -72,3 +72,6 @@ import { maskEchoedValue } from "../../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isSignedIn } from "./answers.js";

@@ -99,7 +99,7 @@ export function createDaytonaBackend(options: DaytonaOptions = {}): HostedBacken
   const http: HostedHttpConfig = {
     service: "daytona",
     keyVariable: DAYTONA_API_KEY_VARIABLE,
-    fetchImpl: sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)))
+    fetchImpl: sameHostFetch<FetchLike>(options.fetch ?? ((input, init) => fetch(input, init)), { what: "A hosted sandbox" })
   };
   const headers: Record<string, string> = {
     Authorization: `Bearer ${apiKey}`,

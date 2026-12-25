@@ -387,10 +387,11 @@ export class CommentTracker {
 
   anchor(id: string): string {
     const anchor = (this.#anchors.get(id) ?? this.#open.get(id) ?? "").trim();
-    return anchor.length > MAX_COMMENT_ANCHOR_CHARS ? `${anchor.slice(0, MAX_COMMENT_ANCHOR_CHARS)}…` : anchor;
+    return anchor.length > MAX_COMMENT_ANCHOR_CHARS ? `${textStart(anchor, MAX_COMMENT_ANCHOR_CHARS)}…` : anchor;
   }
 }
 
 function isWord(element: XmlElementName | undefined, local: string): boolean {
   return element !== undefined && element.local === local && WORD_NAMESPACES.has(element.namespace);
 }
+import { textStart } from "./society-text-cut.js";

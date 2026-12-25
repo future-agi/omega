@@ -207,7 +207,8 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
     await answeredTurn(page);
     await page.locator('[data-testid="studio-node"][data-node-id="assist"]').click();
     await page.waitForSelector(`${S.stepView}[data-node-id="assist"] ${S.nodeCalls}`);
-    expect(await page.locator('[data-testid="step-view-calls-heading"]').innerText()).toBe("LLM calls (2) · and the 1 tool call they asked for");
+    // The page reads the turn's calls just after the turn is done.
+    await expect.poll(() => page.locator('[data-testid="step-view-calls-heading"]').innerText(), { timeout: 15_000 }).toBe("LLM calls (2) · and the 1 tool call they asked for");
     expect(await page.locator(`${S.nodeCalls} [data-testid="call"][data-kind="model"]`).count()).toBe(2);
     expect(await page.locator('[data-testid="step-view-try-call"]').count()).toBe(1);
     await measure(page, "step-view");
@@ -229,7 +230,7 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
     const group = page.locator('[data-testid="steps-group"]').last();
     if (await group.getAttribute("data-open") !== "true") await group.locator('[data-testid="steps-toggle"]').click();
     const nested = page.locator('[data-testid="step-row"][data-step-node="assist"] [data-testid="step-nested-toggle"]');
-    expect(await nested.innerText()).toContain("3 calls inside");
+    await expect.poll(() => nested.innerText(), { timeout: 15_000 }).toContain("3 calls inside");
     await nested.click();
     const calls = page.locator('[data-testid="step-row"][data-step-node="assist"] [data-testid="step-nested-call"]');
     expect(await calls.evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.kind))).toEqual(["model", "tool", "model"]);

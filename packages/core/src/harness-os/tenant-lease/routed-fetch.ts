@@ -58,7 +58,7 @@ export async function routedFetch(
   if (nodeNames.length === 0) {
     throw new Error("routedFetch: baseUrls must name at least one node");
   }
-  const fetchImpl = sameHostFetch(init.fetchImpl ?? fetch);
+  const fetchImpl = sameHostFetch(init.fetchImpl ?? fetch, { what: "A remote server" });
   const choose = init.chooseInitialNode ?? defaultInitialTenantNode;
   const chosen = choose(tenantId, nodeNames);
   const firstName = endpoints.has(chosen) ? chosen : defaultInitialTenantNode(tenantId, nodeNames);

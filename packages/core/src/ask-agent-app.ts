@@ -379,7 +379,7 @@ function appDirectory(entry: AskAgentApp, callerFrame: AskAgentFrame): AskAgentD
       return {
         status: stopped ? "failed" : "done",
         ...(stopped ? { code: "ask_target_failed" as const, message: `${target.name} stopped before it finished its answer.` } : {}),
-        answer: answer.length > MAX_ANSWER_CHARS ? `${answer.slice(0, MAX_ANSWER_CHARS)}\n[answer cut at ${MAX_ANSWER_CHARS} characters]` : answer,
+        answer: answer.length > MAX_ANSWER_CHARS ? `${textStart(answer, MAX_ANSWER_CHARS)}\n[answer cut at ${MAX_ANSWER_CHARS} characters]` : answer,
         runId: output.id,
         traceId: output.traceId,
         ...(usage !== undefined ? { usage } : {})
@@ -387,3 +387,4 @@ function appDirectory(entry: AskAgentApp, callerFrame: AskAgentFrame): AskAgentD
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

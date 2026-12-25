@@ -724,7 +724,7 @@ function parseVerdict(reply: string, maxReplyChars: number): Verdict {
 function toScore(verdict: Verdict, key: string, continuous: boolean, choices: readonly number[] | undefined, useReasoning: boolean): EvaluatorScore {
   const { score, reasoning } = verdict;
   if (reasoning !== undefined && typeof reasoning !== "string") invalidReply("reasoning");
-  const comment = useReasoning && typeof reasoning === "string" && reasoning.trim() !== "" ? { comment: reasoning.trim().slice(0, MAX_COMMENT_CHARS) } : {};
+  const comment = useReasoning && typeof reasoning === "string" && reasoning.trim() !== "" ? { comment: textStart(reasoning.trim(), MAX_COMMENT_CHARS) } : {};
   if (choices !== undefined) {
     if (typeof score !== "number" || !choices.includes(score)) invalidReply("score is not a choice");
     return { key, score, ...comment };
@@ -777,3 +777,4 @@ export function datasetExamplesFromWeakTaskRows(rows: readonly OmegaWeakTaskData
     referenceOutputs: { answer: row.correction }
   }));
 }
+import { textStart } from "./society-text-cut.js";

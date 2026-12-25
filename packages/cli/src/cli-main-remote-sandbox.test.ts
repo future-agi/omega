@@ -10,7 +10,7 @@ describe("omega CLI entry and sandbox.mode 'remote'", () => {
     const write = process.stdout.write.bind(process.stdout);
     process.stdout.write = (() => true) as typeof process.stdout.write;
     try {
-      await main(["--help"]);
+      await main(["telemetry", "--help"]);
     } finally {
       process.stdout.write = write;
     }

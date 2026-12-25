@@ -470,7 +470,7 @@ function describeOpenHandles(open: readonly AskAgentHandleRecord[], label = "Ope
   if (open.length === 0) return "There are no open asks in this thread.";
   const lines = open.map((held) => {
     const question = ownField(held, "question");
-    const text = typeof question === "string" ? JSON.stringify(question.slice(0, MAX_TRACE_REQUEST_CHARS)) : "(question text not recorded)";
+    const text = typeof question === "string" ? JSON.stringify(textStart(question, MAX_TRACE_REQUEST_CHARS)) : "(question text not recorded)";
     return `- ${held.askId} (${held.agent.name}): ${text}`;
   });
   return `${label}\n${lines.join("\n")}`;
@@ -620,7 +620,7 @@ const UNKNOWN_PEER: AskAgentPeer = Object.freeze({ id: "unknown", name: "unknown
 
 /** Text the model passed, as content in a message: cut at 200 characters. */
 function quoted(text: string): string {
-  return text.length > MAX_AGENT_REF_CHARS ? `${text.slice(0, MAX_AGENT_REF_CHARS)}…` : text;
+  return text.length > MAX_AGENT_REF_CHARS ? `${textStart(text, MAX_AGENT_REF_CHARS)}…` : text;
 }
 
 function peerOf(target: AskAgentTarget): AskAgentPeer {
@@ -771,7 +771,7 @@ function describePeers(peers: readonly AskAgentTarget[] | undefined): string {
   if (peers === undefined || peers.length === 0) return "";
   const lines = peers.slice(0, 32).map((peer) => {
     const description = ownField(peer, "description");
-    return typeof description === "string" && description.length > 0 ? `${peer.id} (${peer.name}): ${description.slice(0, 300)}` : `${peer.id} (${peer.name})`;
+    return typeof description === "string" && description.length > 0 ? `${peer.id} (${peer.name}): ${textStart(description, 300)}` : `${peer.id} (${peer.name})`;
   });
   return `\n\nAgents you can ask:\n${lines.join("\n")}`;
 }
@@ -836,7 +836,7 @@ export function createAskAgentTools(options: AskAgentToolOptions): ToolDefinitio
   const track = async (scope: AskAgentHandleScope | undefined, askId: string, agent: AskAgentPeer, settled: Promise<AskAgentResult>, asked: AskStart, request: string): Promise<void> => {
     if (scope === undefined) return;
     const now = new Date().toISOString();
-    await handles.put({ askId, scope, agent, status: "running", question: request.slice(0, MAX_TRACE_REQUEST_CHARS),
+    await handles.put({ askId, scope, agent, status: "running", question: textStart(request, MAX_TRACE_REQUEST_CHARS),
       createdAt: now, updatedAt: now, askedAt: asked.at, ...(asked.callId !== undefined ? { callId: asked.callId } : {}) });
     indexHandle(handles, scope, askId);
     waiting.set(askId, settled);
@@ -888,7 +888,7 @@ export function createAskAgentTools(options: AskAgentToolOptions): ToolDefinitio
       ...(code !== undefined ? { code } : {}),
       ...(result.status === "timed_out" ? { open: ownField(result, "open") === true } : {}),
       ...(held && typeof ownField(result, "message") === "string" ? { reason: ownField(result, "message")! } : {}), // an ask not sent says why
-      ...(result.status === "done" && typeof answer === "string" ? { answer: answer.slice(0, MAX_TRACE_REQUEST_CHARS) } : {}),
+      ...(result.status === "done" && typeof answer === "string" ? { answer: textStart(answer, MAX_TRACE_REQUEST_CHARS) } : {}),
       ...(result.status === "refused" && code === "ask_refused_by_target" && toContact !== undefined ? { toContact } : {}),
       ...(ownField(result, "runId") !== undefined ? { toRunId: ownField(result, "runId")! } : {}),
       ...(ownField(result, "traceId") !== undefined ? { toTraceId: ownField(result, "traceId")! } : {}),
@@ -1023,7 +1023,7 @@ export function createAskAgentTools(options: AskAgentToolOptions): ToolDefinitio
       }
       await record(trace, caller.traceId, caller.runId, "agent.ask.started", {
         askId, fromAgentId: caller.agentId, fromAgentName: caller.agentName, toAgent: read.ref, fromRunId: caller.runId, depth: caller.depth + 1, wait: read.wait,
-        request: read.request.slice(0, MAX_TRACE_REQUEST_CHARS)
+        request: textStart(read.request, MAX_TRACE_REQUEST_CHARS)
       });
       // An agent outside the caller's org or workspace is left out here, so it looks exactly like one that does not exist.
       const targets = (await directory.resolve(read.ref, caller)).filter((candidate) => !outsideTenancy(caller, candidate));
@@ -1234,3 +1234,4 @@ export function createAskAgentTools(options: AskAgentToolOptions): ToolDefinitio
   });
   return [askTool, resultTool];
 }
+import { textStart } from "./society-text-cut.js";

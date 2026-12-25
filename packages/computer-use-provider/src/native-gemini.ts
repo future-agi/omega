@@ -143,7 +143,7 @@ export interface GeminiComputerUseOptions {
 export async function runGeminiComputerUse(options: GeminiComputerUseOptions): Promise<NativeComputerUseResult> {
   const { controller } = options;
   const screenshotWindow = checkScreenshotWindow(Object.hasOwn(options, "screenshotWindow") ? options.screenshotWindow : undefined);
-  const fetchImpl = options.fetch ?? globalThis.fetch;
+  const fetchImpl = localOnlyFetch(options.fetch ?? globalThis.fetch);
   // The whole run, every call of every turn, runs in the one controller lifetime it started in: after a
   // Stop or a take-over at any point, even while a vendor request is in flight, nothing more runs, no
   // one is asked to confirm, and the desktop is not started again.
@@ -272,3 +272,4 @@ export function vertexHeaders(serviceAccount: ServiceAccount): () => Promise<Rec
   const token = createServiceAccountTokenSource(serviceAccount);
   return async () => ({ authorization: `Bearer ${await token()}` });
 }
+import { localOnlyFetch } from "@omega/core";

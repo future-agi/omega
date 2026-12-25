@@ -52,7 +52,7 @@ export function createS3ArtifactFs(config: ArtifactS3Config): ArtifactFS {
   if (!Number.isFinite(maxContentBytes) || maxContentBytes <= 0) {
     throw new ArtifactFsError("invalid_config", "maxContentBytes must be a positive finite number.");
   }
-  const fetchImpl = sameHostFetch(config.fetch ?? globalThis.fetch);
+  const fetchImpl = sameHostFetch(config.fetch ?? globalThis.fetch, { what: "A remote file store" });
   if (typeof fetchImpl !== "function") {
     throw new ArtifactFsError("invalid_config", "fetch is required for the S3 artifact backend.");
   }
@@ -568,7 +568,7 @@ async function throwRemote(method: string, url: URL, response: Response): Promis
   const body = await response.text().catch(() => "");
   throw new ArtifactFsError(
     "remote_error",
-    `ArtifactFS S3 ${method} ${url.pathname} failed with ${response.status}${body.length > 0 ? `: ${body.slice(0, 200)}` : ""}`
+    `ArtifactFS S3 ${method} ${url.pathname} failed with ${response.status}${body.length > 0 ? `: ${textStart(body, 200)}` : ""}`
   );
 }
 
@@ -589,3 +589,4 @@ export const __artifactS3TestInternals = {
   xmlEscape
 };
 import { sameHostFetch } from "../../same-host-fetch.js";
+import { textStart } from "../../society-text-cut.js";

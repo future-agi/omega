@@ -333,21 +333,21 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
                 <p className="home-orientation-copy">
                   New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> anytime for help and shortcuts.
                 </p>
-                <div className="home-orientation-actions">
-                  <a href={STUDIO_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="link-button" data-testid="home-guide-link">
-                    Read the Studio guide
-                  </a>
-                  {live && onHelp !== undefined && (
-                    <button type="button" className="link-button" data-testid="home-help-open" onClick={onHelp}>
-                      Help &amp; shortcuts (?)
-                    </button>
-                  )}
-                  {live && (
+                {live && (
+                  <div className="home-orientation-actions">
+                    <a href={STUDIO_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="link-button" data-testid="home-guide-link">
+                      Read the Studio guide
+                    </a>
+                    {onHelp !== undefined && (
+                      <button type="button" className="link-button" data-testid="home-help-open" onClick={onHelp}>
+                        Help &amp; shortcuts (?)
+                      </button>
+                    )}
                     <button type="button" className="link-button" data-testid="home-orientation-dismiss" onClick={dismissOrientation}>
                       Dismiss
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </section>
             )}
             <WaitingSection items={decisions} agentOf={(id) => (id === null ? "An agent" : labels.get(id) ?? "An agent")} titleOfThread={threadTitle}

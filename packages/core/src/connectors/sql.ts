@@ -318,7 +318,7 @@ function cell(value: unknown, maxChars: number): JsonValue {
       out = "<unserializable>";
     }
   }
-  return out.length > maxChars ? `${out.slice(0, maxChars)}…` : out;
+  return out.length > maxChars ? `${textStart(out, maxChars)}…` : out;
 }
 
 function denseArray(value: unknown): unknown[] | undefined {
@@ -595,3 +595,4 @@ export function createSqlTools(options: SqlToolsOptions): ToolDefinition[] {
   }
   return tools;
 }
+import { textStart } from "../society-text-cut.js";

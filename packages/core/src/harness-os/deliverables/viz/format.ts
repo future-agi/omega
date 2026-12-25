@@ -6,6 +6,7 @@
  */
 
 import type { VizValueFormat } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** Format a numeric value for an axis tick, tooltip, or direct label per an axis {@link VizValueFormat}. */
 export function formatValue(value: number, format: VizValueFormat | undefined, unit?: string): string {
@@ -78,12 +79,7 @@ export function escapeXml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** A filesystem-safe slug derived from a title, for export filenames. */
+/** The file name of a title, without its extension. */
 export function slugify(value: string, fallback = "dashboard"): string {
-  const slug = value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
-  return slug.length > 0 ? slug : fallback;
+  return fileSlug(value, fallback);
 }

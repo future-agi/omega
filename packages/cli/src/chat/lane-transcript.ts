@@ -44,7 +44,7 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 function clip(text: string, max: number): { readonly text: string; readonly clipped: boolean } {
   if (text.length <= max) return { text, clipped: false };
-  return { text: `${text.slice(0, max)}\n[clipped ${text.length - max} chars]`, clipped: true };
+  return { text: `${textStart(text, max)}\n[clipped ${text.length - max} chars]`, clipped: true };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -59,7 +59,7 @@ function clipArguments(args: JsonObject): JsonObject {
     return {};
   }
   if (serialized.length <= LANE_TRANSCRIPT_LIMITS.maxToolArgsChars) return args;
-  return { omegaClippedArguments: `${serialized.slice(0, LANE_TRANSCRIPT_LIMITS.maxToolArgsChars)}…` };
+  return { omegaClippedArguments: `${textStart(serialized, LANE_TRANSCRIPT_LIMITS.maxToolArgsChars)}…` };
 }
 
 function toTranscriptMessage(message: Message): { readonly message: ChatBackgroundLaneTranscriptMessage; readonly clipped: boolean } | undefined {
@@ -206,7 +206,7 @@ function parseMessage(value: unknown): { readonly message: ChatBackgroundLaneTra
     message: {
       role,
       content: content.text,
-      ...(typeof own.name === "string" ? { name: own.name.slice(0, 200) } : {}),
+      ...(typeof own.name === "string" ? { name: textStart(own.name, 200) } : {}),
       ...(role === "tool" && typeof own.toolCallId === "string" ? { toolCallId: own.toolCallId.slice(0, 200) } : {}),
       ...(toolCalls !== undefined && toolCalls.length > 0 ? { toolCalls } : {}),
     },
@@ -308,3 +308,4 @@ export function legacyLaneTranscript(task: {
     capturedAt: completedAt ?? new Date(0).toISOString(),
   };
 }
+import { textStart } from "../society/text-start.js";

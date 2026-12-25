@@ -620,7 +620,7 @@ function pictureWords(text: string): string {
 }
 
 /** `text` in at most `width` cells, cut in the middle: a third for its start, the rest for its end. */
-function elideMiddle(text: string, width: number): string {
+export function elideMiddle(text: string, width: number): string {
   if (terminalDisplayWidth(text) <= width) return text;
   if (width <= 1) return "…";
   const clusters = splitGraphemes(text);

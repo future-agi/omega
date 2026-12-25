@@ -3,16 +3,16 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/media-generation.md": {
-      "packages/core/src/harness-os/deliverables/audio/generator.ts:42-57": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: AudioSpec }> {", "sha": "e4a38b422219" }],
-      "packages/core/src/harness-os/deliverables/design/generator.ts:40-89": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: DesignSpec }> {", "sha": "8db4595f1a8f" }],
-      "packages/core/src/harness-os/deliverables/image/generator.ts:49-84": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: ImageSpec }> {", "sha": "af7b02eba015" }],
+      "packages/core/src/harness-os/deliverables/audio/generator.ts:43-58": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: AudioSpec }> {", "sha": "e4a38b422219" }],
+      "packages/core/src/harness-os/deliverables/design/generator.ts:41-90": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: DesignSpec }> {", "sha": "8db4595f1a8f" }],
+      "packages/core/src/harness-os/deliverables/image/generator.ts:50-85": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: ImageSpec }> {", "sha": "af7b02eba015" }],
       "packages/core/src/harness-os/deliverables/types.ts:77-95": [{ "text": "export type ImagePort = ImageProvider;", "sha": "0cde546ca612" }],
-      "packages/core/src/harness-os/deliverables/video/generator.ts:51-63": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: VideoSpec }> {", "sha": "907317a1d28e" }],
+      "packages/core/src/harness-os/deliverables/video/generator.ts:52-64": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: VideoSpec }> {", "sha": "907317a1d28e" }],
       "packages/core/src/vertex-auth.ts:89-167": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "3dac3890c75c" }],
-      "packages/core/src/vertex-imagen.ts:14-93": [{ "text": "/** Options for `createVertexImagenProvider`. */", "sha": "d8b71ee45217" }],
+      "packages/core/src/vertex-imagen.ts:14-94": [{ "text": "/** Options for `createVertexImagenProvider`. */", "sha": "f7f2efad2a06" }],
       "packages/core/src/vertex-tts.test.ts:48-60": [{ "text": "it(\"MUSIC: routes to Vertex Lyria predict and returns the inline WAV bytes\", async () => {", "sha": "58e150ec1547" }],
-      "packages/core/src/vertex-tts.ts:16-100": [{ "text": "export interface VertexTtsProviderOptions {", "sha": "0eb602a20078" }],
-      "packages/core/src/vertex-veo.ts:17-126": [{ "text": "export interface VertexVeoProviderOptions {", "sha": "b673106c3cb4" }]
+      "packages/core/src/vertex-tts.ts:16-101": [{ "text": "export interface VertexTtsProviderOptions {", "sha": "3037e4113177" }],
+      "packages/core/src/vertex-veo.ts:17-127": [{ "text": "export interface VertexVeoProviderOptions {", "sha": "5cb86e463ee4" }]
     }
   }
 }

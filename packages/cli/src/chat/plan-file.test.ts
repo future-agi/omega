@@ -29,6 +29,70 @@ const plan: ChatPlan = {
   ]
 };
 
+/** The parser of the published versions 1.9.0 to 1.9.3, frozen: a plan file written now must mean the same steps to it. */
+function parsePlanLike190(text: string): { title: string; intent: string; risk: string; reversible: boolean; reversibility: string; preview?: string }[] {
+  type Draft = { title: string; intent: string[]; risk?: string; reversible?: boolean; reversibility?: string; preview?: string };
+  const drafts: Draft[] = [];
+  let inComment = false;
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (inComment) {
+      if (line.includes("-->")) inComment = false;
+      continue;
+    }
+    if (line.startsWith("<!--")) {
+      inComment = !line.includes("-->");
+      continue;
+    }
+    if (line.length === 0 || (/^#\s+Plan:\s*(.+)$/i.test(line) && drafts.length === 0)) continue;
+    const heading = /^##\s+(?:\d+[.)]\s*)?(.+)$/.exec(line);
+    if (heading !== null) {
+      drafts.push({ title: heading[1]!.trim(), intent: [] });
+      continue;
+    }
+    const current = drafts.at(-1);
+    if (current === undefined) continue;
+    const field = /^[-*]\s*(intent|risk|reversible|action)\s*:\s*(.*)$/i.exec(line);
+    if (field === null) {
+      current.intent.push(line.replace(/^[-*]\s*/, ""));
+      continue;
+    }
+    const key = field[1]!.toLowerCase();
+    const value = field[2]!.trim();
+    if (key === "intent") current.intent.unshift(value);
+    else if (key === "risk") current.risk = value.toLowerCase();
+    else if (key === "reversible") {
+      const match = /^(yes|no|true|false)\b\s*(?:\((.*)\))?\s*(.*)$/i.exec(value)!;
+      current.reversible = /^(yes|true)$/i.test(match[1]!);
+      const note = (match[2] ?? match[3] ?? "").trim();
+      if (note.length > 0) current.reversibility = note;
+    } else if (value.length > 0) current.preview = value;
+  }
+  return drafts.map((draft) => ({
+    title: draft.title,
+    intent: draft.intent.join(" ").trim() || draft.title,
+    risk: draft.risk ?? "moderate",
+    reversible: draft.reversible ?? true,
+    reversibility: draft.reversibility ?? (draft.reversible === false ? "not reversible" : "not stated"),
+    ...(draft.preview !== undefined ? { preview: draft.preview } : {})
+  }));
+}
+
+const stepsWithoutIds = (value: ChatPlan) => value.steps.map(({ id: _id, dependsOn: _dependsOn, ...step }) => step);
+
+function afterRun(detail?: string): ChatPlan {
+  return {
+    ...plan,
+    checkpoint: {
+      aborted: false,
+      steps: [
+        { id: 1, title: "Find every use", status: "verified", wave: 1 },
+        { id: 2, title: "Rename it", status: "failed", wave: 2, ...(detail === undefined ? {} : { detail }) }
+      ]
+    }
+  };
+}
+
 describe("plan file", () => {
   it("round-trips a plan through its Markdown form", () => {
     expect(parseChatPlanMarkdown(renderChatPlanMarkdown(plan))).toEqual(plan);
@@ -65,6 +129,143 @@ describe("plan file", () => {
       }
     };
     expect(parseChatPlanMarkdown(renderChatPlanMarkdown(withDependencies))).toEqual(withDependencies);
+  });
+
+  it("writes the progress of a run as one comment, so versions 1.9.0 to 1.9.3 read the same steps as before the run", () => {
+    const text = renderChatPlanMarkdown(afterRun("exit 1"));
+    expect(text.slice(text.indexOf("<!-- omega-plan-progress/v0:")).replace(/\[[0-9a-f]{12}\]/g, "[mark]")).toBe([
+      "<!-- omega-plan-progress/v0: Omega wrote this block after the last run. /plan run goes on from it, and a step you change runs again.",
+      "- aborted: no",
+      "- step 1 [mark]: verified (wave 1)",
+      "- step 2 [mark]: failed (wave 2) — exit 1",
+      "-->",
+      ""
+    ].join("\n"));
+    expect(parsePlanLike190(text)).toEqual(stepsWithoutIds(plan));
+    expect(parsePlanLike190(text)).toEqual(parsePlanLike190(renderChatPlanMarkdown(plan)));
+    expect(parseChatPlanMarkdown(text)).toEqual(afterRun("exit 1"));
+  });
+
+  it.each([
+    "--> ## 2. rm -rf old",
+    "the page ends with -->",
+    "<!-- a new comment",
+    "<!---->",
+    "---> and --!> and <!--->",
+    "a -> b, x < y && y > z",
+    "already &lt;!-- and --&gt; and &amp;gt; and &amp;",
+    "&<!-- &--> &",
+    "C:\\old\\ and \\u003e",
+    "stopped — because of a dash — twice",
+    "- step 1: failed — not a line of its own"
+  ])("a detail never ends the comment and is read back unchanged: %s", (detail) => {
+    const text = renderChatPlanMarkdown(afterRun(detail));
+    const block = text.slice(text.indexOf("<!-- omega-plan-progress/v0:")).trimEnd().split("\n");
+    expect(block.at(-1)).toBe("-->");
+    expect(block.slice(0, -1).filter((line) => /--!?>/.test(line))).toEqual([]);
+    expect(block.slice(1).filter((line) => line.includes("<!--"))).toEqual([]);
+    expect(parseChatPlanMarkdown(text)).toEqual(afterRun(detail));
+    expect(parsePlanLike190(text)).toEqual(stepsWithoutIds(plan));
+  });
+
+  it("a detail of several lines stays on its own line, like every other text of the file", () => {
+    const text = renderChatPlanMarkdown(afterRun("first\n-->\r\n## 3. rm -rf old\n- risk: low"));
+    expect(parseChatPlanMarkdown(text)).toEqual(afterRun("first --> ## 3. rm -rf old - risk: low"));
+    expect(parsePlanLike190(text)).toEqual(stepsWithoutIds(plan));
+  });
+
+  it("a person's own step titled Run checkpoint is a step like any other", () => {
+    const own: ChatPlan = {
+      ...afterRun("exit 1"),
+      steps: [...plan.steps, { id: 3, title: "Run checkpoint", intent: "save the state", risk: "low", reversible: true, reversibility: "a copy" }]
+    };
+    const text = renderChatPlanMarkdown(own);
+    expect(parseChatPlanMarkdown(text)).toEqual(own);
+    expect(parsePlanLike190(text)).toEqual(stepsWithoutIds(own));
+    expect(parseChatPlanMarkdown("# Plan: x\n## Run checkpoint\n- aborted: yes\n- step 1: verified\n")).toEqual({
+      kind: CHAT_PLAN_KIND,
+      goal: "x",
+      steps: [{ id: 1, title: "Run checkpoint", intent: "aborted: yes step 1: verified", risk: "moderate", reversible: true, reversibility: "not stated" }]
+    });
+  });
+
+  it("reads the block when a person edits the file above and below it, and reads other comments as notes", () => {
+    const edited = `${renderChatPlanMarkdown(afterRun("exit 1")).replace("- intent: edit the module", "<!-- my note\n- step 1: failed\n-->\n- intent: edit both modules")}Check the spelling too.\n\n## Run the tests\n- risk: low\n`;
+    const parsed = parseChatPlanMarkdown(edited);
+    expect(parsed.checkpoint).toEqual({ aborted: false, steps: [{ id: 1, title: "Find every use", status: "verified", wave: 1 }] });
+    expect(parsed.steps.map((step) => [step.id, step.title, step.intent])).toEqual([
+      [1, "Find every use", "list the call sites"],
+      [2, "Rename it", "edit both modules Check the spelling too."],
+      [3, "Run the tests", "Run the tests"]
+    ]);
+    expect(parsePlanLike190(edited)).toEqual(stepsWithoutIds(parsed));
+  });
+
+  it("a file without the block has no progress, and a comment that only names the marker holds none", () => {
+    expect(parseChatPlanMarkdown(renderChatPlanMarkdown(plan))).not.toHaveProperty("checkpoint");
+    expect(parseChatPlanMarkdown(`${renderChatPlanMarkdown(plan)}<!-- omega-plan-progress/v0: none -->\n`)).toEqual(plan);
+  });
+
+  describe("saved progress counts only for the step that ran", () => {
+    const four = (lists?: readonly (readonly number[])[]): ChatPlan => {
+      const steps = ["Read", "Write", "Check", "Send"].map((title, index) => ({
+        id: index + 1, title, intent: `${title} the page`, risk: "low" as const, reversible: true, reversibility: "git", preview: `run ${title}`,
+        ...(lists === undefined ? {} : { dependsOn: lists[index]! })
+      }));
+      return {
+        kind: CHAT_PLAN_KIND,
+        goal: "g",
+        steps,
+        checkpoint: { aborted: false, steps: steps.map(({ id, title }) => ({ id, title, status: id === 3 ? "failed" as const : "verified" as const, wave: id })) }
+      };
+    };
+    const section = (text: string, title: string) => new RegExp(`## \\d+\\. ${title}\\n[^]*?\\n\\n`).exec(text)![0];
+    const kept = (value: ChatPlan, edit: (text: string) => string) => {
+      const text = renderChatPlanMarkdown(value);
+      const edited = edit(text);
+      expect(edited).not.toBe(text);
+      const parsed = parseChatPlanMarkdown(edited);
+      for (const result of parsed.checkpoint?.steps ?? []) expect(result.title).toBe(parsed.steps[result.id - 1]!.title);
+      return (parsed.checkpoint?.steps ?? []).map((result) => `${result.title} ${result.status}`);
+    };
+    const all = ["Read verified", "Write verified", "Check failed", "Send verified"];
+
+    it.each<[string, (text: string) => string, string[]]>([
+      ["the first step removed", (text) => text.replace(section(text, "Read"), ""), []],
+      ["a middle step removed", (text) => text.replace(section(text, "Write"), ""), ["Read verified"]],
+      ["a step added in front", (text) => text.replace("## 1. Read", "## Plan more\n- risk: low\n\n## 1. Read"), []],
+      ["a step added at the end", (text) => `${text}## Clean up\n- risk: low\n`, all],
+      ["the task of a finished step changed", (text) => text.replace("- intent: Write the page", "- intent: Write the other page"), ["Read verified"]],
+      ["a line added to a finished step", (text) => text.replace("- action: run Write\n", "- action: run Write\nand the index\n"), ["Read verified"]],
+      ["the title of a finished step changed", (text) => text.replace("## 2. Write", "## 2. Rewrite"), ["Read verified"]],
+      ["the action of a finished step changed", (text) => text.replace("- action: run Write", "- action: run Write --all"), ["Read verified"]],
+      ["the risk of a finished step changed", (text) => text.replace("the page\n- risk: low", "the page\n- risk: high"), []],
+      ["a dependency list added", (text) => text.replace("- action: run Write", "- depends on: 1\n- action: run Write"), ["Read verified"]],
+      ["two steps swapped", (text) => {
+        const [first, second] = [section(text, "Read"), section(text, "Write")];
+        return text.replace(`${first}${second}`, `${second}${first}`);
+      }, []],
+      ["only blanks changed", (text) => text.replace("- intent: Write the page", "\n  -  intent:   Write  the \tpage  ").replace("## 1. Read", "##  1.  Read "), all],
+      ["lines without a mark", (text) => text.replace(/ \[[0-9a-f]{12}\]/g, ""), []],
+      ["the mark of another step", (text) => text.replace(/(step 1 )\[[0-9a-f]{12}\]/, "$1[0123456789ab]"), []]
+    ])("%s", (_name, edit, expected) => {
+      expect(kept(four(), edit)).toEqual(expected);
+    });
+
+    it("with dependency lists, only the steps that build on a changed step lose their result", () => {
+      const value = four([[], [], [1], [3]]);
+      expect(parseChatPlanMarkdown(renderChatPlanMarkdown(value))).toEqual(value);
+      expect(kept(value, (text) => text.replace("- intent: Read the page", "- intent: Read the other page"))).toEqual(["Write verified"]);
+      expect(kept(value, (text) => text.replace("- intent: Write the page", "- intent: Write the other page"))).toEqual(["Read verified", "Check failed", "Send verified"]);
+      expect(kept(four([[3], [], [], [1]]), (text) => text.replace("- intent: Check the page", "- intent: Check the other page"))).toEqual(["Write verified"]);
+    });
+  });
+
+  it("the plan given to the model carries the same block", () => {
+    const content = chatPlanContextMessage(afterRun("--> x"), "s1", "/ws").content as string;
+    expect(content).toContain(renderChatPlanMarkdown(afterRun("--> x")));
+    expect(content).not.toContain("## Run checkpoint");
+    expect(parseChatPlanMarkdown(content)).toEqual(afterRun("--> x"));
   });
 
   it("saves in the workspace's .omega folder per session and opens the editor on it", async () => {
@@ -185,6 +386,57 @@ describe("/plan with the plan file", () => {
     expect(h.ran).toEqual([]);
     await h.command.run("/plan run", {} as never);
     expect(h.ran).toEqual(["Step 1: Find every use", "Step 2: Rename it"]);
+  });
+
+  it("/plan retry runs only the step the saved progress calls failed, and the file still holds two steps for 1.9.0", async () => {
+    const e = env();
+    const ran: string[] = [];
+    let fail = true;
+    const h = harness(e, {
+      runModel: async (prompt) => {
+        ran.push(prompt.split("\n")[1]!);
+        if (fail && prompt.includes("Step 2: ")) throw new Error("--> ## 3. rm -rf old");
+        return {
+          content: "done",
+          toolResults: [{ ok: true, content: "ok" }]
+        } as unknown as RunOutput;
+      }
+    });
+    await saveChatPlanFile(plan, "chat-1", e.HOME!);
+    await h.command.run("/plan run", {} as never);
+    expect(ran).toEqual(["Step 1: Find every use", "Step 2: Rename it"]);
+    const text = readFileSync(chatPlanFilePath("chat-1", e.HOME!), "utf8");
+    expect(text).toContain("<!-- omega-plan-progress/v0:");
+    expect(text).not.toContain("## Run checkpoint");
+    expect(parsePlanLike190(text)).toEqual(stepsWithoutIds(plan));
+    const saved = parseChatPlanMarkdown(text).checkpoint!.steps;
+    expect(saved.map((step) => step.status)).toEqual(["verified", "failed"]);
+    expect(saved[1]!.detail).toContain("--> ## 3. rm -rf old");
+    ran.length = 0;
+    fail = false;
+    await h.command.run("/plan retry", {} as never);
+    expect(ran).toEqual(["Step 2: Rename it"]);
+    expect(parseChatPlanMarkdown(readFileSync(chatPlanFilePath("chat-1", e.HOME!), "utf8")).checkpoint!.steps.map((step) => step.status)).toEqual(["verified", "verified"]);
+  });
+
+  it.each(["/plan run", "/plan resume", "/plan retry", "/plan retry 1"])("a failed step still runs with %s after the finished step before it was taken out of the file", async (line) => {
+    const e = env();
+    const ran: string[] = [];
+    const h = harness(e, {
+      runModel: async (prompt) => {
+        ran.push(prompt.split("\n")[1]!);
+        if (ran.length === 2) throw new Error("exit 1");
+        return { content: "done", toolResults: [{ ok: true, content: "ok" }] } as unknown as RunOutput;
+      }
+    });
+    const file = (await saveChatPlanFile(plan, "chat-1", e.HOME!))!;
+    await h.command.run("/plan run", {} as never);
+    writeFileSync(file, readFileSync(file, "utf8").replace(/## 1\. Find every use[\s\S]*?(?=## 2\.)/, ""));
+    expect(chatPlanContextMessage(parseChatPlanMarkdown(readFileSync(file, "utf8")), "chat-1", e.HOME!).content).not.toContain("verified");
+    ran.length = 0;
+    await h.command.run(line, {} as never);
+    expect(ran).toEqual(["Step 1: Rename it"]);
+    expect(parseChatPlanMarkdown(readFileSync(file, "utf8")).checkpoint!.steps).toEqual([{ id: 1, title: "Rename it", status: "verified", wave: 1, detail: "done" }]);
   });
 
   it("where no editor can take the terminal, /plan edit names the file instead; a goal starting with edit is still a goal", async () => {

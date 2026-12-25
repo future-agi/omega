@@ -121,7 +121,7 @@ export interface GaiaModelTiersOptions {
 /** The tiers a GAIA run solves with: the one `--model` tier, or the credential-driven fallback chain. */
 export function gaiaModelTiers(options: GaiaModelTiersOptions): ModelTier[] {
   const tiers = gaiaTiers(options);
-  for (const tier of tiers) requirePermittedModel(options.env, tier.spec); // the fallbacks too: any of them may answer
+  for (const tier of tiers) requirePermittedModel(options.env, tier.spec, undefined, { oneKey: "environment" }); // the fallbacks too: any of them may answer
   return tiers;
 }
 function gaiaTiers(options: GaiaModelTiersOptions): ModelTier[] {

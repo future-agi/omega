@@ -48,6 +48,7 @@ export type Refusal = {
   readonly message: string;
   readonly code?: string;
   readonly wait?: string;
+  readonly headers?: Readonly<Record<string, string>>;
 };
 type Frames = Record<"start" | "stop", readonly Uint8Array[]> & {
   readonly thinking?: readonly Uint8Array[];
@@ -171,8 +172,8 @@ function respond(vendor: Vendor, reply: Reply, signal: AbortSignal | null | unde
     return Response.json(body, { status: reply });
   }
   if (typeof reply === "object") {
-    const { status, message, code = "error", wait } = reply;
-    const headers: Record<string, string> = wait === undefined ? {} : { "retry-after": wait };
+    const { status, message, code = "error", wait, headers: more } = reply;
+    const headers = { ...more, ...(wait === undefined ? {} : { "retry-after": wait }) };
     return Response.json({ message, error: { type: code, code, message } }, { status, headers });
   }
   if (reply === "reset") {

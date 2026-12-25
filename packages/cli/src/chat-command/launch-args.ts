@@ -187,7 +187,7 @@ export async function* singleTurnInput(text: string): AsyncIterable<string> {
  * `--model <backend>:<model>` with no `--backend` becomes `--backend <backend> --model <model>` when
  * `<backend>` is a chat backend (`openai:gpt-4o-mini`, `ollama:qwen2.5:3b`). Anything else is returned
  * unchanged: an explicit `--backend` wins, and a colon inside a bare model id (`qwen2.5:3b`) is not a
- * backend name.
+ * backend name. Neither is one before a size or `latest` (`mistral:7b`, `qwen:latest`): that is a local model's tag.
  */
 /** Session-only plugin directories. Relative paths are anchored to the chat workspace, never written to the registry. */
 export function pluginDirectoriesFromChatArgs(args: readonly string[], workspaceRoot: string): readonly string[] {
@@ -215,11 +215,14 @@ export function expandBackendModelArgument(launchArgs: readonly string[]): reado
   // The echo model needs no backend, so a backend saved in the chat config must not answer (and bill) for it.
   if (value === "echo") return [...args.slice(0, index), "--backend", "echo", ...args.slice(index)];
   const match = value === undefined ? null : /^([A-Za-z0-9._-]+):(\S.*)$/u.exec(value);
-  if (match === null || chatProviderCatalogEntryForBackend(match[1]) === undefined) {
+  if (match === null || chatProviderCatalogEntryForBackend(match[1]) === undefined || LOCAL_MODEL_TAG.test(match[2]!)) {
     return args;
   }
   return [...args.slice(0, index), "--backend", match[1]!, "--model", match[2]!, ...args.slice(index + 2)];
 }
+
+/** `7b`, `10.7b-instruct`, `270m`, `latest`: how Ollama tags a model. No provider's model id is one. */
+const LOCAL_MODEL_TAG = /^(?:latest|\d+(?:\.\d+)?[bm](?:-.*)?)$/iu;
 
 /** `--backend=<name>` and `--model=<id>` as two arguments: chat accepted the one-word form at launch and then read neither. */
 export function splitBackendAndModelFlags(args: readonly string[]): readonly string[] {

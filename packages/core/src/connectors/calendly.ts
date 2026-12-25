@@ -641,7 +641,7 @@ function pick(value: unknown, keys: readonly string[]): JsonObject {
   const out: Record<string, JsonValue> = {};
   for (const key of keys) {
     const v = field(value, key);
-    if (typeof v === "string") out[camel(key)] = v.length > MAX_STRING_CHARS ? v.slice(0, MAX_STRING_CHARS) : v;
+    if (typeof v === "string") out[camel(key)] = v.length > MAX_STRING_CHARS ? textStart(v, MAX_STRING_CHARS) : v;
     else if (v === null || typeof v === "number" || typeof v === "boolean") out[camel(key)] = v;
   }
   return out;
@@ -660,7 +660,7 @@ function projectEventType(value: unknown): JsonObject {
 function projectScheduledEvent(value: unknown): JsonObject {
   const out: Record<string, JsonValue> = { ...pick(value, ["uri", "name", "status", "start_time", "end_time", "event_type", "created_at", "updated_at"]) };
   const locationType = field(field(value, "location"), "type");
-  if (typeof locationType === "string") out.location = { type: locationType.slice(0, 100) };
+  if (typeof locationType === "string") out.location = { type: textStart(locationType, 100) };
   const counter = pick(field(value, "invitees_counter"), ["total", "active", "limit"]);
   if (Object.keys(counter).length > 0) out.invitees = counter;
   return out;
@@ -671,3 +671,4 @@ function projectInvitee(value: unknown, includeEmail: boolean): JsonObject {
     ? ["uri", "name", "email", "status", "timezone", "created_at"]
     : ["uri", "name", "status", "timezone", "created_at"]);
 }
+import { textStart } from "../society-text-cut.js";

@@ -13,6 +13,7 @@ import { deliverableNotes } from "../facts.js";
 import { DocError } from "./errors.js";
 import { renderDocHtml } from "./render.js";
 import type { DocBlock, DocListItem, DocSpec } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** The result of an {@link exportDoc} call: raw bytes, a MIME type, and a suggested download filename. */
 export interface DocExport {
@@ -155,14 +156,7 @@ function toneLabel(tone: string | undefined): string {
   }
 }
 
-/** A filesystem-safe slug from a title (lowercase, hyphenated, trimmed, bounded). */
+/** The file name of a title, without its extension. */
 export function slugify(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/['"]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-    .replace(/-+$/g, "");
-  return slug.length > 0 ? slug : "document";
+  return fileSlug(title.replace(/['"]/g, ""), "document");
 }

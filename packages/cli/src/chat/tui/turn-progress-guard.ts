@@ -297,9 +297,9 @@ function originalTaskBlock(task: string): string {
   const tailChars = maxChars - headChars;
   return [
     "Original user task (middle omitted for a bounded critic context):",
-    normalized.slice(0, headChars),
+    textStart(normalized, headChars),
     "...[task middle omitted]...",
-    normalized.slice(-tailChars),
+    textEnd(normalized, tailChars),
   ].join("\n");
 }
 
@@ -390,3 +390,4 @@ function progressNotice(
         : `Progress guard escalated: ${toolResultsWithoutMutation} tool results without a workspace edit; inspection must stop.`,
   };
 }
+import { textEnd, textStart } from "../../society/text-start.js";

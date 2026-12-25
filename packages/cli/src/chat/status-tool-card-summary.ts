@@ -56,14 +56,14 @@ export function forgetCardLines(content: JsonObject): readonly string[] {
   const quoted = (value: unknown): string => `“${truncateText(oneLine(String(value)), 160)}”`;
   const list = (field: string): JsonObject[] => (Array.isArray(content[field]) ? content[field] : []).filter(isJsonObject);
   const unverified = new Set(list("proof").flatMap((item, index) => (item["verified"] === false ? [index] : [])));
-  const erased = Array.isArray(content["erased"]) ? content["erased"] : [], failed = list("failed"), left = list("stillStored").length;
+  const erased = Array.isArray(content["erased"]) ? content["erased"] : [], failed = list("failed"), left = list("stillStored").length, more = numberField(content, "moreStored") ?? 0;
   return [
     ...(erased.length > 0 ? erased.map((text, index) => `${unverified.has(index) ? "erased, not confirmed" : "erased for good"}: ${quoted(text)}`)
       : count > 0 ? [`erased for good: ${count} ${count === 1 ? "memory" : "memories"}`]
         : content["reason"] === "which_memory" ? ["nothing erased: it is not clear which memory is meant"]
           : failed.length === 0 ? [`nothing erased: ${content["ok"] === false ? "memory could not be read" : "no memory matches"}`] : []),
     ...failed.map((item) => `not erased: ${truncateText(oneLine(stringField(item, "reason") ?? "the delete failed"), 160)}`),
-    ...(left > 0 ? [`still stored: ${left} other ${left === 1 ? "memory says" : "memories say"} the same`] : [])
+    ...(left > 0 ? [more > 0 ? `still stored: ${left} and ${more} more memories say the same` : `still stored: ${left} other ${left === 1 ? "memory says" : "memories say"} the same`] : [])
   ];
 }
 

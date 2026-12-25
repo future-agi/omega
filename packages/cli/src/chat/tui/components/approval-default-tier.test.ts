@@ -48,7 +48,7 @@ const LOCAL_ROWS: readonly TierRow[] = [
   ["an edit whose target is outside the workspace", { ...EDIT_INSIDE, workspaceContained: false }, "deny"],
   ["an edit from a source that does not say where it lands", without(EDIT_INSIDE, "workspaceContained"), "deny"],
   // ── deny: not revertable ──
-  ["file_delete (/undo cannot revert a delete)", { risk: "high", factor: "file_delete" }, "deny"],
+  ["file_delete (/undo brings back only what it could keep)", { risk: "high", factor: "file_delete" }, "deny"],
   ["a shell line that writes a file (no /undo snapshot)", { risk: "high", factor: "writes_workspace_file" }, "deny"],
   // ── deny: high / critical risk ──
   ["rm -rf (recursive_force_remove)", { risk: "high", factor: "recursive_force_remove" }, "deny"],

@@ -23,7 +23,7 @@ function excerpt(value: string, limit: number): string {
   if (available === 0) return marker.slice(0, limit);
   const head = Math.ceil(available / 2);
   const tail = Math.floor(available / 2);
-  return `${value.slice(0, head)}${marker}${tail ? value.slice(-tail) : ""}`;
+  return `${textStart(value, head)}${marker}${tail ? textEnd(value, tail) : ""}`;
 }
 
 function observations(results: readonly ToolResult[]): string {
@@ -88,3 +88,4 @@ function recentTranscriptMessages(messages: readonly Message[]): readonly Messag
     ? [messages[firstUserIndex]!, ...messages.slice(-(MAX_MESSAGES - 1))]
     : messages.slice(-MAX_MESSAGES);
 }
+import { textEnd, textStart } from "./society-text-cut.js";

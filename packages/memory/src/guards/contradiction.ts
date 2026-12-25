@@ -141,7 +141,7 @@ export function detectContradictions(
 
   const candidateText = normalizedText(candidate.content);
   const candidateTokens = candidateText === undefined ? [] : normalizeTokens(candidateText);
-  const candidateTokenSet = new Set(candidateTokens);
+  const candidateTokenSet = new Set(candidateTokens); const candidateStep = stepNotedBy(candidate.content);
   const results: ContradictionCandidate[] = [];
 
   for (const event of priorEvents) {
@@ -156,7 +156,7 @@ export function detectContradictions(
         results.push({ existingEventId: event.id, kind: "conflicts_with", basis: "content-key", subjectKey: candidate.contentKey });
       }
       continue; // A keyed subject is authoritative; skip the fuzzy path for this event.
-    }
+    } if (ofAnotherStep(candidateStep, event.content)) continue; // two steps of an agent, each with its own result
 
     // Path 2: normalized-token fingerprint (text only; redacted content never participates).
     if (redacted.has(event.id) || candidateTokenSet.size < MIN_SHARED_TOKENS) {
@@ -227,3 +227,27 @@ export function detectContradictions(
   }
   return results;
 }
+
+/**
+ * The step an agent's step note is about, or `undefined` for every other content. A managed run saves such a note after
+ * each step: its data holds the run's `taskId` and the `stepIndex`, and its text names that same step in one of the three
+ * ways the run writes it. All of it has to match, so a person's or an agent's own claim is never taken for one.
+ */
+function stepNotedBy(content: MemoryEventContent): string | undefined {
+  const { data, text } = content;
+  if (data === undefined || data === null) return undefined;
+  const taskId = ownField(data, "taskId"), step = ownField(data, "stepIndex");
+  if (typeof taskId !== "string" || typeof step !== "number" || text === undefined) return undefined;
+  const named = text.includes(`(step ${step})`) || text.startsWith(`step ${step}: `) || text.startsWith(`promotion write failed for step ${step}: `);
+  return named ? JSON.stringify([taskId, step]) : undefined;
+}
+
+/** Whether `prior` is a step note about another step than `step`: "step 4 passed" says nothing against "step 5 passed". */
+function ofAnotherStep(step: string | undefined, prior: MemoryEventContent): boolean {
+  if (step === undefined) return false;
+  const priorStep = stepNotedBy(prior);
+  return priorStep !== undefined && priorStep !== step;
+}
+
+// At the end, so that no line above it moves (the docs cite this file by line number).
+import { ownField } from "../internal/own-fields.js";

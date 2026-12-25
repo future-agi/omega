@@ -26,8 +26,9 @@ import {
 
 afterEach(runSettleCleanups);
 
-const PROMPT = "perf receipt prompt words 4f1c";
-const ANSWER = "perf receipt answer words 9b2e";
+// The last word of each text has letters that no hash or id has, so the ledger's random ones cannot hold it by chance.
+const PROMPT = "perf receipt prompt words kq4z";
+const ANSWER = "perf receipt answer words wx9j";
 
 async function startController(diagnostics: boolean) {
   const workspaceRoot = await createGitTestWorkspace("omega-tui-perf-");
@@ -90,8 +91,8 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     );
     expect(entry!.perf!.ttftMs).toBeLessThanOrEqual(entry!.perf!.durationMs);
     const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
-    expect(raw).not.toContain("4f1c");
-    expect(raw).not.toContain("9b2e");
+    expect(raw).not.toContain("kq4z");
+    expect(raw).not.toContain("wx9j");
     expect(raw).not.toContain("gemini");
 
     const before = c.messages.length;
@@ -126,7 +127,7 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
         ? {
             content: "",
             toolCalls: [
-              { id: "t1", name: "shell", arguments: { command: "sleep 0.3; echo 7d3a" } },
+              { id: "t1", name: "shell", arguments: { command: "sleep 0.3; echo vy7h" } },
             ],
           }
         : answer();
@@ -145,7 +146,7 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     expect(toolTimeMs).toBeLessThanOrEqual(durationMs);
     const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
     expect(raw).not.toContain("shell");
-    expect(raw).not.toContain("7d3a");
+    expect(raw).not.toContain("vy7h");
   }, 60_000);
 
   it("writes no ledger and no key when diagnostics are off", async () => {

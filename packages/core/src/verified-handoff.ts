@@ -108,9 +108,9 @@ export interface VerifiedHandoff {
 
 const isNonEmpty = (s: unknown): s is string => typeof s === "string" && s.trim().length > 0;
 /** Prose clip: collapse whitespace for readability + truncate (for human-facing reason/output/evidence). */
-const clip = (s: unknown, n: number): string => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const clip = (s: unknown, n: number): string => textStart(String(s ?? "").replace(/\s+/g, " ").trim(), n);
 /** VERBATIM truncate: preserve newlines/indentation — the re-run command MUST stay byte-faithful (only cap length). */
-const truncate = (s: unknown, n: number): string => String(s ?? "").slice(0, n);
+const truncate = (s: unknown, n: number): string => textStart(String(s ?? ""), n);
 
 /** Normalize a raw scoredHandoff: a handoff is only real if it names a command to re-run. */
 function normalizeScoredHandoff(raw: Partial<ScoredHandoff> | undefined): ScoredHandoff | undefined {
@@ -219,3 +219,4 @@ export function buildReconciliationPrompt(
 
   return contextBlock;
 }
+import { textStart } from "./society-text-cut.js";

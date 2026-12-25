@@ -133,7 +133,7 @@ async function assertNoSymlinkComponentInsideRoot(root: string, target: string):
     if (st.isSymbolicLink()) {
       throw new SandboxError(
         "invalid_workspace",
-        `Cannot capture symbolic link '${path.relative(resolvedRoot, current)}' in a file-only workspace snapshot.`
+        `Cannot capture symbolic link '${shownPath(path.relative(resolvedRoot, current))}' in a file-only workspace snapshot.`
       );
     }
   }
@@ -143,7 +143,7 @@ async function assertNoSymlinkComponentInsideRoot(root: string, target: string):
 export function symlinkRefusal(relativePath: string): SandboxError {
   return new SandboxError(
     "invalid_workspace",
-    `Cannot capture symbolic link '${relativePath}' in a file-only workspace snapshot.`
+    `Cannot capture symbolic link '${shownPath(relativePath)}' in a file-only workspace snapshot.`
   );
 }
 
@@ -255,3 +255,4 @@ export function sanitizePrefix(prefix: string | undefined): string | undefined {
 }
 // P-POLL B2 close-out (R57-1): the checks above call the RegExp methods own-fields.ts captured at load.
 import { regExpReplace } from "../../own-fields.js";
+import { shownPath } from "../managed-sandbox/shown-path.js";

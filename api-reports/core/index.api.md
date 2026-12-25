@@ -11,6 +11,7 @@ import { AgentProcessStatus } from '@omega/memory';
 import { ArtifactRef } from '@omega/memory';
 import { ArtifactRefInput } from '@omega/memory';
 import { ArtifactRefKind } from '@omega/memory';
+import { assertLocalOnlyUrl } from '@omega/memory/local-only';
 import { AwsCredentials } from '@omega/memory/backends';
 import { BarMemAssemblyOptions } from '@omega/memory';
 import { BlockList } from 'node:net';
@@ -56,11 +57,16 @@ import { HostedLiveConformanceSummary } from '@omega/memory';
 import { HostedLiveStoreSpec } from '@omega/memory';
 import type { IncomingMessage } from 'node:http';
 import { isGroundTruthReceipt } from '@omega/memory';
+import { isLocalModelBaseUrl } from '@omega/memory/local-only';
 import { isPromotionBlastRadiusScope } from '@omega/memory';
 import { isPromotionDecisionKind } from '@omega/memory';
 import { isPromotionRiskTier } from '@omega/memory';
 import { KeyLike } from 'node:crypto';
 import { KeyObject } from 'node:crypto';
+import { localOnlyBlockReason } from '@omega/memory/local-only';
+import { localOnlyEnabled } from '@omega/memory/local-only';
+import { LocalOnlyError } from '@omega/memory/local-only';
+import { localOnlyRedirectError } from '@omega/memory/local-only';
 import { ManagedMemoryGate } from '@omega/memory/service';
 import { MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS } from '@omega/memory/stores';
 import { MemoryAnswerMode } from '@omega/memory/machinery';
@@ -10030,6 +10036,9 @@ type AnyDef_2 = Parameters<EventWorkflowContext["collectEvents"]>[1][number];
 // @public (undocumented)
 type AnyEvent = WorkflowEventData<EventPayload>;
 
+// @public (undocumented)
+type AnyFetch = (input: any, init?: any) => Promise<any>;
+
 // @public
 export function apiTools(document: JsonObject, options?: OmegaApiToolsOptions): ToolDefinition[];
 
@@ -12199,6 +12208,8 @@ export function assertLearningArtifactPlan(value: unknown): asserts value is Lea
 // @public
 export function assertLiveOmegaExecutionCompositionAttestation(value: OmegaExecutionCompositionAttestation): OmegaExecutionCompositionAttestation;
 
+export { assertLocalOnlyUrl }
+
 // @public
 export function assertManagedRuntimeSandboxBinding(ctx: Pick<ManagedTaskExecutionContext, "task" | "spec" | "sandbox">): void;
 
@@ -12390,7 +12401,7 @@ export type AttachedToolOrigin = {
 };
 
 // @public
-export function attachFutureAgiTracing(sink: TraceSink, env?: Env_2): TraceSink;
+export function attachFutureAgiTracing(sink: TraceSink, env?: Env_3): TraceSink;
 
 // @public
 export function attachSocietyRegionLeaseRuntime<T extends object>(target: T, runtime: SocietyRegionLeaseRuntime): T;
@@ -19110,7 +19121,7 @@ export function connectOmegaMcpServers(servers: readonly OmegaMcpServerConfig[],
 // @public (undocumented)
 export interface ConnectOmegaMcpServersOptions {
     readonly clientFactory?: (server: OmegaMcpServerConfig) => McpClient;
-    readonly env?: Env;
+    readonly env?: Env_2;
 }
 
 // @public
@@ -22816,7 +22827,7 @@ export function createFrontTools(options: FrontToolsOptions): ToolDefinition[];
 export function createFullAccessAgentToolkit(options?: FullAccessToolkitOptions): FullAccessToolkit;
 
 // @public
-export function createFutureAgiTraceSinkFromEnv(env?: Env_2, overrides?: Partial<FutureAgiTraceSinkOptions>): FutureAgiTraceSink | undefined;
+export function createFutureAgiTraceSinkFromEnv(env?: Env_3, overrides?: Partial<FutureAgiTraceSinkOptions>): FutureAgiTraceSink | undefined;
 
 // @public
 export function createGatewayClient(options?: GatewayClientOptions): GatewayClient;
@@ -32720,6 +32731,9 @@ type Env_2 = Readonly<Record<string, string | undefined>>;
 // @public (undocumented)
 type Env_3 = Readonly<Record<string, string | undefined>>;
 
+// @public (undocumented)
+type Env_4 = Readonly<Record<string, string | undefined>>;
+
 // @public
 export function envProxyFetch(input: Parameters<typeof fetch>[0], init?: RequestInit, options?: {
     readonly env?: NodeJS.ProcessEnv;
@@ -34490,6 +34504,18 @@ export function extractTurnTelemetryForPid(observed: readonly PidObservedToolIte
 export function factResolveExtractorFromProvider(provider: ModelProvider, options?: Pick<MemoryExtractionProviderOptions, "instructions" | "maxOutputTokens" | "temperature"> & {
     readonly model?: string;
 }): FactResolveExtractor;
+
+// @public
+export interface FactsInInput {
+    readonly facts: readonly {
+        readonly id: string;
+        readonly text: string;
+    }[];
+    readonly heading: string;
+}
+
+// @public
+export function factsInInputText(input: FactsInInput): string;
 
 // @public
 export function failClosedResult<T extends AcceptanceInput>(v: T): T;
@@ -43041,8 +43067,7 @@ export function isLiveOmegaExecutionCompositionAttestation(value: unknown): valu
 // @public
 export function isLiveToolSource(value: unknown): value is LiveToolSource;
 
-// @public
-export function isLocalModelBaseUrl(value: string): boolean;
+export { isLocalModelBaseUrl }
 
 // @public
 export function isMachineRecord(value: unknown): value is MachineRecord;
@@ -46503,13 +46528,13 @@ export function loadObjectStorageDocuments(client: ObjectStorageClient, options?
 
 // @public
 export function loadOmegaMcpServers(options?: {
-    readonly env?: Env;
+    readonly env?: Env_2;
     readonly configPath?: string;
 }): Promise<OmegaMcpServerConfig[]>;
 
 // @public
 export function loadOmegaMcpToolRateLimits(options?: {
-    readonly env?: Env;
+    readonly env?: Env_2;
     readonly configPath?: string;
 }): Promise<ToolRateLimitsOptions | undefined>;
 
@@ -46585,6 +46610,20 @@ export interface LocalMergeBackEnvironmentOptions {
     readonly seedFromCanonical?: boolean;
     readonly tmpRoot?: string;
 }
+
+export { localOnlyBlockReason }
+
+export { localOnlyEnabled }
+
+export { LocalOnlyError }
+
+// @public
+export function localOnlyFetch<F extends AnyFetch>(send: F, what?: string, env?: Env): F;
+
+// @public
+export function localOnlyProviderBlockReason(provider: ModelProvider, env?: Readonly<Record<string, string | undefined>>): string | undefined;
+
+export { localOnlyRedirectError }
 
 // @public
 export class LocalSandbox implements Sandbox {
@@ -52530,7 +52569,7 @@ export class ModelProviderHttpError extends Error {
 }
 
 // @public
-export function modelProviderHttpError(providerId: string, response: Response, detail?: string): Promise<ModelProviderHttpError>;
+export function modelProviderHttpError(providerId: string, response: Response, detail?: string, mask?: (text: string) => string): Promise<ModelProviderHttpError>;
 
 // @public (undocumented)
 export type ModelProviderOperation = "generate" | "stream";
@@ -67568,6 +67607,14 @@ export interface OmegaRuntimeRunOptions {
 }
 
 // @public (undocumented)
+export interface OmegaRuntimeRunOptions {
+    readonly factsInInput?: FactsInInput;
+    readonly goalInput?: string;
+    readonly saveTurnNotes?: () => boolean;
+    readonly typedInput?: string;
+}
+
+// @public (undocumented)
 export type OmegaRunValue = RunInput["input"] | RunInput;
 
 // @public (undocumented)
@@ -69721,7 +69768,7 @@ export interface OmegaUnifiedMind {
 }
 
 // @public
-export function omegaUserConfigPath(env?: Env): string;
+export function omegaUserConfigPath(env?: Env_2): string;
 
 // @public
 export interface OmegaUtterance {
@@ -82797,7 +82844,7 @@ export function resolveDefaultWebSearchPort(options: {
 };
 
 // @public
-export function resolveDeploymentIdentity(env?: Env_3): DeploymentIdentity | undefined;
+export function resolveDeploymentIdentity(env?: Env_4): DeploymentIdentity | undefined;
 
 // @public (undocumented)
 interface ResolvedLimits {
@@ -82955,10 +83002,10 @@ export function resolveFanOutConcurrency(value: string | number | undefined, sou
 export function resolveFanOutPolicy(overrides?: FanOutPolicyOverrides): FanOutPolicy;
 
 // @public
-export function resolveFutureAgiTraceSink(env?: Env_2): FutureAgiTraceSink | undefined;
+export function resolveFutureAgiTraceSink(env?: Env_3): FutureAgiTraceSink | undefined;
 
 // @public
-export function resolveFutureAgiTracingConfig(env?: Env_2): FutureAgiTracingConfig | undefined;
+export function resolveFutureAgiTracingConfig(env?: Env_3): FutureAgiTracingConfig | undefined;
 
 // @public
 export function resolveInsideRoot(root: string, inputPath: string): string;
@@ -90930,6 +90977,7 @@ const SITE_SPEC_VERSION: "omega-site-spec/v1";
 interface SiteCtaSection {
     // (undocumented)
     readonly cta?: SiteLink;
+    readonly id?: string;
     // (undocumented)
     readonly kind: "cta";
     // (undocumented)
@@ -90953,6 +91001,7 @@ interface SiteFeaturesSection {
     readonly eyebrow?: string;
     // (undocumented)
     readonly features: readonly SiteFeature[];
+    readonly id?: string;
     // (undocumented)
     readonly kind: "features";
     // (undocumented)
@@ -90977,6 +91026,7 @@ interface SiteFooterSection {
     readonly columns?: readonly SiteFooterColumn[];
     // (undocumented)
     readonly copyright?: string;
+    readonly id?: string;
     // (undocumented)
     readonly kind: "footer";
     // (undocumented)
@@ -90995,6 +91045,7 @@ interface SiteGalleryItem {
 interface SiteGallerySection {
     // (undocumented)
     readonly eyebrow?: string;
+    readonly id?: string;
     // (undocumented)
     readonly items: readonly SiteGalleryItem[];
     // (undocumented)
@@ -91014,6 +91065,7 @@ interface SiteHeroSection {
     // (undocumented)
     readonly headline: string;
     readonly highlights?: readonly string[];
+    readonly id?: string;
     // (undocumented)
     readonly kind: "hero";
     // (undocumented)
@@ -91124,6 +91176,7 @@ interface SiteTextSection {
     readonly blocks: readonly SiteTextBlock[];
     // (undocumented)
     readonly eyebrow?: string;
+    readonly id?: string;
     // (undocumented)
     readonly kind: "text";
     // (undocumented)
@@ -96553,7 +96606,6 @@ export interface SqlToolsOptions {
 export interface SseStreamContext {
     // (undocumented)
     readonly api: string;
-    // (undocumented)
     readonly expected?: string;
     // (undocumented)
     readonly providerId: string;

@@ -303,9 +303,9 @@ function truncateText(value: string, maxLength: number): string {
     return value;
   }
   if (maxLength <= 3) {
-    return value.slice(0, Math.max(0, maxLength));
+    return textStart(value, Math.max(0, maxLength));
   }
-  return `${value.slice(0, maxLength - 3)}...`;
+  return `${textStart(value, maxLength - 3)}...`;
 }
 
 function missingValues(line: string | undefined, pattern: RegExp): readonly string[] {
@@ -369,3 +369,4 @@ function stringField(value: JsonObject, key: string): string | undefined {
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+import { textStart } from "../society/text-start.js";

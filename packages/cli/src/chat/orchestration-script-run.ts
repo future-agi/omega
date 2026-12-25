@@ -449,7 +449,7 @@ export async function startOrchestrationRun(input: StartOrchestrationRunInput): 
   const saveDeferredLane = (stepId: string, call: OrchestrationAgentCallInput, laneAttempt: number, why: string) => input.journal.save({
     ...orchestrationAgentStartedRecord({ runId, attempt: laneAttempt, stepId, call }),
     status: "failed",
-    error: `deferred: ${why}`.slice(0, 4000),
+    error: textStart(`deferred: ${why}`, 4000),
     metadata: { attempt: laneAttempt, laneStatus: "deferred" }
   });
 
@@ -1017,3 +1017,4 @@ function journalBindingMismatchMessage(detail: string): string {
   return "journal_binding_mismatch: Call run_orchestration_script without runId to start a new run. " +
     `See https://docs.futureagi.com/docs/omega/chat/orchestration-script-runs#refusal-codes for recovery options. Details: ${detail}.`;
 }
+import { textStart } from "../society/text-start.js";

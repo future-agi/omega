@@ -153,7 +153,7 @@ export class RuntimeForaging {
       return noop(`forage budget exhausted (${this._foragesUsed}/${maxForages})`);
     }
     // 3. QUERY — the specific uncertainty, else the goal. No await before the reservation below.
-    const query = (input.query.trim().length > 0 ? input.query : input.goal).trim().slice(0, 400);
+    const query = textStart((input.query.trim().length > 0 ? input.query : input.goal).trim(), 400);
     if (query.length === 0) {
       return noop("no query to forage on");
     }
@@ -286,10 +286,11 @@ function renderResearchHint(query: string, findings: readonly ForageFinding[], t
     lines.push(`  ${i + 1}. ${f.title} — ${f.snippet} (${f.url})`);
   });
   if (topPageText !== undefined && topPageText.length > 0) {
-    lines.push("", `[RESEARCH:TOP-PAGE excerpt]\n${topPageText.slice(0, 1200)}`);
+    lines.push("", `[RESEARCH:TOP-PAGE excerpt]\n${textStart(topPageText, 1200)}`);
   }
   return lines.join("\n");
 }
+import { textStart } from "./society-text-cut.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 import { mapWithConcurrency } from "./elastic-society.js";

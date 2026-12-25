@@ -254,7 +254,7 @@ function truncateToBytes(value: string, maxBytes: number): { text: string; trunc
   if (Buffer.byteLength(value, "utf8") <= maxBytes) return { text: value, truncated: false };
   let end = Math.min(value.length, maxBytes);
   while (end > 0 && Buffer.byteLength(value.slice(0, end), "utf8") > maxBytes) end -= 1;
-  return { text: value.slice(0, end), truncated: true };
+  return { text: textStart(value, end), truncated: true };
 }
 
 function cleanObject<T = JsonObject>(value: unknown): T {
@@ -290,3 +290,4 @@ function stableStringify(value: JsonValue): string {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+import { textStart } from "./society-text-cut.js";

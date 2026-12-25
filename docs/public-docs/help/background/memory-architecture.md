@@ -116,7 +116,7 @@ The Vertex AI Vector Search driver lives in `@omega/core` (`packages/core/src/me
 
 <details><summary>Source</summary>
 
-The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:316`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory-consolidation-types.ts:899`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:2487` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:9282`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:241`.
+The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:321`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2341`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3117` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10873`. The strategies: `packages/memory/src/types.ts:1265-1275`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:243`.
 
 </details>
 
@@ -291,7 +291,7 @@ Rank fusion, splices and answer-time selection come after the scores; [How a sea
 
 <details><summary>Source</summary>
 
-`DEFAULT_EMBEDDING_WEIGHT`: `packages/memory/src/embedding.ts:245`; the leg term: `packages/memory/src/embedding.ts:286-297`. The BM25 default: `packages/memory/src/memory-lexical-default.ts:136`. The hybrid base's importance and recency weights: `packages/memory/src/stores/memory.ts:12022-12023`. Recency: `packages/memory/src/stores/memory.ts:14163-14181`.
+`DEFAULT_EMBEDDING_WEIGHT`: `packages/memory/src/embedding.ts:276`; the leg term: `packages/memory/src/embedding.ts:317-328`. The BM25 default: `packages/memory/src/memory-lexical-default.ts:136`. The hybrid base's importance and recency weights: `packages/memory/src/stores/memory.ts:14083-14084`. Recency: `packages/memory/src/stores/memory.ts:14194-14212`.
 
 </details>
 
@@ -341,7 +341,7 @@ Because admission runs first, no ranking option can widen what a query sees. Eac
 
 <details><summary>Source</summary>
 
-The record-store write path: `packages/memory/src/stores/memory-consolidation-types.ts:991-1005`, `packages/memory/src/stores/memory.ts:8647-8705`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2006-2050`, `packages/memory/src/stores/memory.ts:9282-9373`.
+The record-store write path: `packages/memory/src/stores/memory.ts:10197-10205`, `packages/memory/src/stores/memory.ts:2427-2463`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2567-2670`, `packages/memory/src/stores/memory.ts:10885-10917`.
 
 </details>
 

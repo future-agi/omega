@@ -627,7 +627,7 @@ function field(value: unknown, key: string): unknown {
 }
 
 function cap(value: string, limit: number): string {
-  return value.length > limit ? value.slice(0, limit) : value;
+  return value.length > limit ? textStart(value, limit) : value;
 }
 
 /** A string (capped), number or boolean field under its own name, or nothing. */
@@ -720,3 +720,4 @@ function projectException(value: unknown): JsonObject {
   });
   return out;
 }
+import { textStart } from "../society-text-cut.js";

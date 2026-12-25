@@ -11,7 +11,7 @@ import {
   completeSlashCommand,
   type ChatCompletionSource
 } from "./input-completion.js";
-import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js";
+import { attachPasteInput, insertPaste, submitEditedLine } from "@omega/agent-harness/pasted-input";
 import { asksForSecret, cutAfterFormCommand, FORM_TEXT_DROPPED } from "./tui/form-command.js";
 import { createJoinedLines } from "./tui/joined-lines.js";
 import { splitEditorCommand } from "./split-editor-command.js";

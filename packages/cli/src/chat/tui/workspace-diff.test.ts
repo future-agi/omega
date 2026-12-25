@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { LocalSandbox } from "@omega/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readWorkspaceBaseRevision, readWorkspaceDiff } from "./workspace-diff.js";
 
 const roots: string[] = [];
@@ -25,6 +26,80 @@ async function repo(files: Record<string, string>): Promise<string> {
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe("the new files of a workspace, turn after turn", () => {
+  /** The disk's clock cannot be set, so the program's is: ten seconds after the files were made. */
+  function later(): void {
+    const now = Date.now() + 10_000;
+    vi.spyOn(Date, "now").mockReturnValue(now);
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("are read once while they stay as they are, and again when one changes", async () => {
+    const root = await repo({ "a.txt": "a\n" });
+    const names = Array.from({ length: 12 }, (_, index) => `new-${index}.txt`);
+    for (const name of names) await writeFile(path.join(root, name), `text of ${name}\n`);
+    later();
+    const reads = vi.spyOn(LocalSandbox.prototype, "readFileBytes");
+    const first = await readWorkspaceDiff(root);
+    expect(reads).toHaveBeenCalledTimes(12);
+    expect(await readWorkspaceDiff(root)).toBe(first);
+    expect(reads).toHaveBeenCalledTimes(12);
+    // The same length and the old time: only the disk's own change time tells.
+    const { atime, mtime } = await stat(path.join(root, "new-3.txt"));
+    await writeFile(path.join(root, "new-3.txt"), "TEXT of new-3.txt\n");
+    await utimes(path.join(root, "new-3.txt"), atime, mtime);
+    const changed = await readWorkspaceDiff(root);
+    expect(reads).toHaveBeenCalledTimes(13);
+    expect(changed).toBe(first!.replace("+text of new-3.txt", "+TEXT of new-3.txt"));
+  });
+
+  it("are read again while the last change is only a moment ago", async () => {
+    const root = await repo({ "a.txt": "a\n" });
+    await writeFile(path.join(root, "new.txt"), "one\n");
+    const reads = vi.spyOn(LocalSandbox.prototype, "readFileBytes");
+    await readWorkspaceDiff(root);
+    await readWorkspaceDiff(root);
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it("are read again while the file time is only a moment ago, whatever the change time says", async () => {
+    // A FAT or exFAT drive keeps no change time of its own, so that one can be long ago for a file just written.
+    const root = await repo({ "a.txt": "a\n" });
+    await writeFile(path.join(root, "new.txt"), "one\n");
+    later();
+    await utimes(path.join(root, "new.txt"), new Date(), new Date(Date.now() - 500));
+    const reads = vi.spyOn(LocalSandbox.prototype, "readFileBytes");
+    await readWorkspaceDiff(root);
+    await readWorkspaceDiff(root);
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it.skipIf(process.platform === "win32")("are not shown again once a protected path leads to them", async () => {
+    const root = await repo({ "a.txt": "a\n" });
+    await mkdir(path.join(root, "data"));
+    await writeFile(path.join(root, "data", "plan.txt"), "plan for later\n");
+    later();
+    expect(await readWorkspaceDiff(root)).toContain("+plan for later");
+    expect(await readWorkspaceDiff(root)).toContain("+plan for later");
+    await symlink("data", path.join(root, "secrets"));
+    expect(await readWorkspaceDiff(root)).not.toContain("plan for later");
+  });
+
+  it.skipIf(process.platform === "win32")("are not shown through a link that took a file's place", async () => {
+    const root = await repo({ "a.txt": "a\n" });
+    await writeFile(path.join(root, "note.txt"), "my note\n");
+    later();
+    expect(await readWorkspaceDiff(root)).toContain("+my note");
+    const outside = await mkdtemp(path.join(tmpdir(), "omega-workspace-diff-out-"));
+    roots.push(outside);
+    await rename(path.join(root, "note.txt"), path.join(outside, "note.txt"));
+    await symlink(path.join(outside, "note.txt"), path.join(root, "note.txt"));
+    const after = await readWorkspaceDiff(root);
+    expect(after).toContain("note.txt");
+    expect(after).not.toContain("+my note");
+  });
 });
 
 describe("readWorkspaceDiff", () => {

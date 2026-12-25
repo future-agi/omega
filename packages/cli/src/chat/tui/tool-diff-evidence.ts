@@ -47,7 +47,12 @@ export function isFileWriterTool(name: string | undefined): boolean {
  * one. An unlisted writer falls back to plain command output: the harmless direction.
  */
 export function isFileChangeDiffTool(name: string | undefined): boolean {
-  return isFileWriterTool(name) || (name !== undefined && toolKey(name) === WORKING_TREE_DIFF_CARD);
+  return isFileWriterTool(name) || isWorkingTreeDiffCard(name);
+}
+
+/** True for the card of the `/diff` command: an answer to the person, not a step of a reply. */
+export function isWorkingTreeDiffCard(name: string | undefined): boolean {
+  return name !== undefined && toolKey(name) === WORKING_TREE_DIFF_CARD;
 }
 
 /** A tint for one line of command output that sits inside a real diff. */

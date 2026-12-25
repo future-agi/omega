@@ -2248,6 +2248,7 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       controller.abort();
       await expect(rejected).resolves.toBe(controller.signal.reason);
       expect(calls).toBe(1);
+      await vi.advanceTimersByTimeAsync(0); // the call lets go of its idle limit a moment after it has failed
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

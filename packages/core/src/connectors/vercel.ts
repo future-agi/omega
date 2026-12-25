@@ -762,7 +762,7 @@ function projectDeployment(value: JsonObject): JsonObject {
     ...pick(value, ["id", "name", "projectId", "url", "inspectorUrl", "readyState", "readySubstate", "target", "createdAt", "buildingAt", "ready", "errorCode"])
   };
   const message = field(value, "errorMessage");
-  if (typeof message === "string") out.errorMessage = message.slice(0, MAX_ERROR_MESSAGE);
+  if (typeof message === "string") out.errorMessage = textStart(message, MAX_ERROR_MESSAGE);
   const aliasCode = field(field(value, "aliasError"), "code");
   if (typeof aliasCode === "string") out.aliasError = { code: aliasCode };
   return out;
@@ -777,7 +777,7 @@ function projectEvents(tool: string, body: unknown, limit: number): JsonObject {
   for (const item of list.slice(0, limit)) {
     const payload = field(item, "payload");
     const rawText = field(payload, "text") ?? field(item, "text");
-    const text = typeof rawText === "string" ? rawText.slice(0, MAX_EVENT_LINE) : undefined;
+    const text = typeof rawText === "string" ? textStart(rawText, MAX_EVENT_LINE) : undefined;
     if (text !== undefined && used + text.length > MAX_EVENT_TEXT) {
       truncated = true;
       break;
@@ -826,3 +826,4 @@ function projectEnvNames(tool: string, body: unknown, target: string | undefined
   if (typeof hidden === "number" && Number.isSafeInteger(hidden)) result.hiddenProductionEnvCount = hidden;
   return capResult(result, "envs");
 }
+import { textStart } from "../society-text-cut.js";

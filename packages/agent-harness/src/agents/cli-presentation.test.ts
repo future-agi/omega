@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CreateOmegaAgentOptions, OmegaAgentApprovalHandler } from "./types.js";
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), run: vi.fn(), stream: vi.fn(), close: vi.fn(), question: vi.fn(), terminalClose: vi.fn() }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), run: vi.fn(), stream: vi.fn(), close: vi.fn(), question: vi.fn() }));
 vi.mock("./create.js", () => ({ createOmegaAgent: mocks.create }));
-vi.mock("node:readline/promises", () => ({ createInterface: () => ({ question: mocks.question, close: mocks.terminalClose }) }));
+vi.mock("../pasted-input.js", () => ({ readTypedAnswer: mocks.question }));
 import { runOmegaAgentsCli } from "./cli.js";
 
 const result = { status: "completed", output: "Fixture answer", persistence: "local", session: {
@@ -110,7 +110,6 @@ it.each(["", "n", "y"])("leaves the existing approval question last, with unchan
   expect(atQuestion).not.toMatch(/[\r\u001b]/);
   expect(decision).toBe(answer === "y");
   expect(mocks.question).toHaveBeenCalledOnce();
-  expect(mocks.terminalClose).toHaveBeenCalledOnce();
 });
 
 it("writes out, in the approval question, every character a terminal would act on or not show", async () => {

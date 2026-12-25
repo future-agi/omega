@@ -77,7 +77,7 @@ async function assertPlace(
     if (isInside(realRoot, real) && named.dev === opened.dev && named.ino === opened.ino)
       return false;
   }
-  throw Object.assign(new Error(`The path changed while it was used: ${expected}`), {
+  throw Object.assign(new Error(`The path changed while it was used: ${shownPath(expected)}`), {
     code: "ESTALE",
   });
 }
@@ -95,7 +95,7 @@ async function pinFolder(realRoot: string, folder: string): Promise<PinnedFolder
   if (process.platform === "win32") {
     // No folder descriptors here; the place is checked, then used.
     if (!isInside(realRoot, await realpath(folder)))
-      throw new Error(`The path leaves its workspace: ${folder}`);
+      throw new Error(`The path leaves its workspace: ${shownPath(folder)}`);
     return { handle: undefined, at: byName };
   }
   const handle = await open(folder, constants.O_RDONLY | DIRECTORY | NO_FOLLOW);
@@ -116,7 +116,7 @@ export async function readWorkspaceTreeFile(
   const handle = await open(filePath, constants.O_RDONLY | NO_FOLLOW | NON_BLOCK);
   try {
     const info = await handle.stat();
-    if (!info.isFile()) throw new Error(`Not a regular file: ${filePath}`);
+    if (!info.isFile()) throw new Error(`Not a regular file: ${shownPath(filePath)}`);
     await assertPlace(handle, filePath, realRoot);
     return {
       bytes: await handle.readFile(),
@@ -195,19 +195,20 @@ export async function walkWorkspaceTree(
         modifiedTimes[posix(relative)] = wholeMs(info.mtimeMs);
         folders += 1;
       }
-      for (const entry of await readdir(folder.at(""), { withFileTypes: true })) {
-        const child = path.join(relative, entry.name);
-        // A name that is not valid UTF-8 cannot be opened by what was read of it.
-        if (
-          entry.name.includes("\uFFFD") &&
-          (await lstat(folder.at(entry.name)).catch(() => undefined)) === undefined
-        ) {
+      // In bytes: a name on Linux need not be valid UTF-8, and then its text can be the name of another entry.
+      for (const entry of await readdir(folder.at(""), {
+        withFileTypes: true,
+        encoding: "buffer",
+      })) {
+        const name = entry.name.toString("utf8");
+        const child = path.join(relative, name);
+        if (!Buffer.from(name, "utf8").equals(entry.name)) {
           leftOut.push({ path: posix(child) });
           continue;
         }
         if (entry.isSymbolicLink()) {
           if (refuseLink !== undefined) throw refuseLink(child);
-          const bytes = await readlink(folder.at(entry.name), "buffer").catch(() => undefined);
+          const bytes = await readlink(folder.at(name), "buffer").catch(() => undefined);
           if (bytes === undefined) continue; // gone since the folder was read
           const target = bytes.toString("utf8");
           targets.set(posix(child), target);
@@ -296,7 +297,7 @@ export async function seedWorkspace(
   if (conflict !== undefined) {
     throw refuse(
       "invalid_workspace",
-      `Sandbox path '${conflict}' cannot be a file, a folder and a link at once.`,
+      `Sandbox path '${shownPath(conflict)}' cannot be a file, a folder and a link at once.`,
     );
   }
   const plannedFiles = new Map(planned.map((file) => [file.relative, file]));
@@ -305,7 +306,7 @@ export async function seedWorkspace(
     const relative = place(name);
     const file = plannedFiles.get(relative);
     if (!isModifiedTime(modifiedMs) || (file === undefined && !folderModes.has(relative))) {
-      throw refuse("invalid_workspace", `Invalid modification time for '${name}'.`);
+      throw refuse("invalid_workspace", `Invalid modification time for '${shownPath(name)}'.`);
     }
     if (file === undefined) folderTimes.set(relative, modifiedMs);
     else file.modifiedMs = modifiedMs;
@@ -391,11 +392,14 @@ function plannedLinks(
   const links = Object.create(null) as Record<string, string>;
   for (const [name, target] of Object.entries(options.links ?? {})) {
     if (typeof target !== "string")
-      throw refuse("invalid_workspace", `Invalid link target for '${name}'.`);
+      throw refuse("invalid_workspace", `Invalid link target for '${shownPath(name)}'.`);
     links[posix(place(name))] = target;
   }
   for (const link of linksThatLeave(links, true)) {
-    throw refuse("path_escape", `Sandbox link escapes workspace root: ${link} -> ${links[link]}`);
+    throw refuse(
+      "path_escape",
+      `Sandbox link escapes workspace root: ${shownPath(link)} -> ${shownPath(links[link]!)}`,
+    );
   }
   // Without an image there is no interpreter to link to.
   const dead =
@@ -455,18 +459,22 @@ function placeInside(realRoot: string, name: string, refuse: WorkspaceRefusal): 
     throw refuse("path_escape", `Sandbox path contains invalid NUL byte: ${JSON.stringify(name)}`);
   const full = path.resolve(realRoot, name);
   if (!isInside(realRoot, full))
-    throw refuse("path_escape", `Sandbox path escapes workspace root: ${name}`);
+    throw refuse("path_escape", `Sandbox path escapes workspace root: ${shownPath(name)}`);
   if (full === realRoot)
-    throw refuse("invalid_workspace", `Sandbox path names the workspace itself: '${name}'`);
+    throw refuse(
+      "invalid_workspace",
+      `Sandbox path names the workspace itself: '${shownPath(name)}'`,
+    );
   return path.relative(realRoot, full);
 }
 
 function assertMode(name: string, mode: unknown, refuse: WorkspaceRefusal): void {
   if (typeof mode !== "number" || !Number.isInteger(mode) || mode < 0 || mode > PERMISSION_BITS) {
-    throw refuse("invalid_workspace", `Invalid permission mode for '${name}'.`);
+    throw refuse("invalid_workspace", `Invalid permission mode for '${shownPath(name)}'.`);
   }
 }
 
 function depth(relative: string): number {
   return relative.split(path.sep).length;
 }
+import { shownPath } from "../managed-sandbox/shown-path.js";

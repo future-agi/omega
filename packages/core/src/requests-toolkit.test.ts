@@ -4,7 +4,7 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FetchUrlResolver } from "./fetch-url-tool.js";
 import {
   createRequestsToolkit,
@@ -69,6 +69,27 @@ async function failure(promise: Promise<unknown>): Promise<RequestsToolError> {
   }
   throw new Error("expected the call to fail");
 }
+
+describe("createRequestsToolkit in local-only mode", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("refuses an address elsewhere before it looks the host name up", async () => {
+    const names: string[] = [];
+    const { calls, tool } = harness(undefined, {
+      resolve: async (hostname) => {
+        names.push(hostname);
+        return await resolver(hostname);
+      },
+    });
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    await expect(run(tool("http_get"), { url: `${PUBLIC}/a` })).rejects.toThrow("OMEGA_LOCAL_ONLY=1");
+    expect(names).toEqual([]);
+    vi.stubEnv("OMEGA_LOCAL_ONLY", undefined);
+    expect((await run(tool("http_get"), { url: `${PUBLIC}/a` })).status).toBe(200);
+    expect(names).toEqual(["api.example.test"]);
+    expect(calls).toHaveLength(1);
+  });
+});
 
 describe("createRequestsToolkit", () => {
   it("builds http_get, http_post, http_put, http_patch and http_delete by default", () => {

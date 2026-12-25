@@ -360,7 +360,7 @@ export function createManagedObservationTrace(
         const oldest = targets.keys().next();
         if (oldest.done !== true) targets.delete(oldest.value);
       }
-      targets.set(callId, target.slice(0, MAX_TARGET_CHARS));
+      targets.set(callId, textStart(target, MAX_TARGET_CHARS));
     },
     finish(): void {
       if (finished) return;
@@ -429,7 +429,7 @@ export function observationErrorChain(error: unknown, maxDepth = 4): JsonObject 
     const frame: JsonObject = {};
     if (current instanceof Error) {
       frame["name"] = current.name;
-      frame["message"] = current.message.slice(0, 1_000);
+      frame["message"] = textStart(current.message, 1_000);
       const code = (current as { code?: unknown }).code;
       // `errorKind`, not `code`: the shared activity redactor treats ANY `*code` key as a source-code
       // payload and replaces it. Renaming the field is the honest fix — a second, laxer redactor for
@@ -440,7 +440,7 @@ export function observationErrorChain(error: unknown, maxDepth = 4): JsonObject 
       continue;
     }
     frame["name"] = typeof current;
-    frame["message"] = String(current).slice(0, 1_000);
+    frame["message"] = textStart(String(current), 1_000);
     chain.push(frame);
     break;
   }
@@ -525,3 +525,4 @@ function boundData(data: JsonObject, maxBytes: number, kind: TraceEventKind): { 
   summary["omittedKeys"] = omitted as unknown as JsonValue;
   return { data: summary, truncated: true };
 }
+import { textStart } from "../../../society-text-cut.js";

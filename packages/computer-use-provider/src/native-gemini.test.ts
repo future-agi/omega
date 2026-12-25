@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ComputerUseController } from "./controller.js";
 import { geminiComputerUseTool, parseGeminiComputerCall, runGeminiComputerUse, vertexGeminiGenerateContentUrl } from "./native-gemini.js";
@@ -33,6 +33,17 @@ describe("parseGeminiComputerCall", () => {
 });
 
 describe("runGeminiComputerUse", () => {
+  it("sends no screenshot to another machine in local-only mode", async () => {
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    const send = vi.fn();
+    const controller = new ComputerUseController({ desktop: new RecordingDesktop(), settleMs: 0 });
+    try {
+      await expect(runGeminiComputerUse({ controller, model: "m", url: "https://gemini.example", headers: async () => ({}), task: "t", fetch: send as never })).rejects.toThrow(/OMEGA_LOCAL_ONLY/u);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("replays a recorded Vertex AI run: the same requests, the actions through the controller", async () => {
     const desktop = new RecordingDesktop(["terminal"]);
     const controller = new ComputerUseController({ desktop, settleMs: 0 });

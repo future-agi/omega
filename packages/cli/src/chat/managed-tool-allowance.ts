@@ -92,10 +92,15 @@ export function managedAllowRulesForCommand(
   const line = formatOmegaShellArgv(call.argv);
   if (line.length > MAX_COVERED_CHARACTERS) return undefined;
   // Core's own grading of the line, with every command allowed by name: what is left for it to refuse is a command above
-  // moderate risk, a redirect no rule's words show, and a line too deeply nested to read.
+  // moderate risk, a redirect no rule's words show, and a line too deeply nested to read. The rule matches every command
+  // without being `*`: the person who writes `*` means every line, so core lets that rule cover a write to a file too.
   const graded = createOmegaWorkerCommandApproval({
     command: line,
-    policy: { allow: ["*"], defaultDecision: "requires_approval", autoApproveMaxRisk: "moderate" },
+    policy: {
+      allow: ["re:^"],
+      defaultDecision: "requires_approval",
+      autoApproveMaxRisk: "moderate",
+    },
   });
   if (graded.decision !== "allowed") return undefined;
   const { all, leaves } = splitOmegaShellCommandSegments(line);

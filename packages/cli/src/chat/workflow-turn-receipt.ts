@@ -587,7 +587,7 @@ function memberToolDiagnostics(result: ToolResult): Partial<ChatWorkflowMemberTo
     ...(settledAtMs !== undefined ? { settledAtMs } : {}),
     executionStatus: skippedReason !== undefined ? "skipped" : result.ok ? "succeeded" : "failed",
     ...(skippedReason !== undefined ? { skippedReason } : {}),
-    ...(result.error !== undefined ? { error: result.error.slice(0, 1_200) } : {}),
+    ...(result.error !== undefined ? { error: textStart(result.error, 1_200) } : {}),
   };
 }
 
@@ -893,3 +893,4 @@ function environmentConnectorAppLabels(snapshot: string): readonly string[] {
     .filter((entry): entry is string => entry !== undefined && entry.length > 0 && !entry.startsWith("+"));
   return [...new Set(labels)].slice(0, 12);
 }
+import { textStart } from "../society/text-start.js";

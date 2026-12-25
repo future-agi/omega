@@ -1242,12 +1242,12 @@ export function executeBoundedVerifyCommand(
       finish({
         passed: false,
         exitCode: 1,
-        detail: err.message.slice(0, 200),
+        detail: textStart(err.message, 200),
         durationMs: Date.now() - started
       });
     });
     child.on("close", (code) => {
-      const detail = cleanExternalText(output.trim()).slice(0, 240);
+      const detail = textStart(cleanExternalText(output.trim()), 240);
       finish({
         passed: code === 0,
         exitCode: code ?? 1,
@@ -1308,7 +1308,7 @@ async function runAcceptanceSuite(
         passed: result.passed === true,
         status: statusForCheckResult(result),
         ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
-        ...(result.detail !== undefined ? { detail: cleanExternalText(result.detail).slice(0, 240) } : {}),
+        ...(result.detail !== undefined ? { detail: textStart(cleanExternalText(result.detail), 240) } : {}),
         durationMs: result.durationMs ?? Math.max(0, Date.now() - started)
       });
     } catch (error) {
@@ -1317,7 +1317,7 @@ async function runAcceptanceSuite(
         description: check.description,
         passed: false,
         status: "fail",
-        detail: cleanExternalText(error instanceof Error ? error.message : String(error)).slice(0, 240),
+        detail: textStart(cleanExternalText(error instanceof Error ? error.message : String(error)), 240),
         durationMs: Math.max(0, Date.now() - started)
       });
     }
@@ -1730,3 +1730,4 @@ export function createVerifyTreeController(options: {
     }
   };
 }
+import { textStart } from "../society/text-start.js";

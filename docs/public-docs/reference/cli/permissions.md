@@ -64,9 +64,11 @@ Marks a grant `revoked`, so it stops covering tool calls, and records `--reason`
 
 Follows the permission prompt stream of a running Omega server or personal process, and with `--interactive` lets you approve or reject each prompt from the terminal; `--notify` sends a desktop notification. It reads no store file. It needs `--server` (or a `--state` file that `omega personal start` wrote, which this repository does not ship). Without either it prints `Set --server http://127.0.0.1:8787 or start omega personal first.` and exits 0. It is the one subcommand that needs a running server.
 
+At a terminal, type `y` or `n` and press Enter; a pasted block does not answer a prompt ([questions at a terminal](index.md#questions-at-a-terminal)).
+
 ### trust-directory
 
-Records the directory-trust decision for the current directory, replacing one already recorded: `trusted` or `reduced`. Trusting asks you to confirm at a terminal, and an Omega tool call cannot run it. [Directory trust](../../chat/sandbox-and-safety-trust.md#directory-trust) says what the decision changes.
+Records the directory-trust decision for the current directory, replacing one already recorded: `trusted` or `reduced`. Trusting asks you to confirm at a terminal, where a pasted block is not an answer, and an Omega tool call cannot run it. [Directory trust](../../chat/sandbox-and-safety-trust.md#directory-trust) says what the decision changes.
 
 Before it asks, the question lists what the folder brings, grouped and counted: its instruction files, skills, MCP servers, hooks, approval settings and tools, by name, wrapped at the terminal width. When the folder has a `.omega/models.json`, it lists that first: each provider with the address it connects to and the names of the variables it sends. It shows no file contents and no env values.
 
@@ -94,7 +96,7 @@ The list is read by the discovery code each loader runs, so a file or folder a l
 
 <details><summary>Source</summary>
 
-`list` and its expiry view: `packages/cli/src/permissions-command.ts:66-81` (the window is applied to the printed copy only), the window option: `packages/cli/src/permissions-command.ts:390-401`, the status filter: `packages/cli/src/permissions-command.ts:403-412`. `grants` lists active grants only: `packages/cli/src/permissions-command.ts:83-92`. The decision, its default reasons and the argument options: `packages/cli/src/permissions-command.ts:183-218`, `packages/cli/src/permissions-command.ts:321-386`. The refusal of a decided request: `packages/core/src/permissions.ts:679-685`. The stale-request sweep a decision runs first: `packages/core/src/permissions.ts:723-734`. `revoke`: `packages/cli/src/permissions-command.ts:220-235`. `watch`: `packages/cli/src/permissions-command.ts:94-181`, and `trust-directory`: `packages/cli/src/permissions-command.ts:53-54`.
+`list` and its expiry view: `packages/cli/src/permissions-command.ts:97-112` (the window is applied to the printed copy only), the window option: `packages/cli/src/permissions-command.ts:392-403`, the status filter: `packages/cli/src/permissions-command.ts:405-414`. `grants` lists active grants only: `packages/cli/src/permissions-command.ts:83-92`. The decision, its default reasons and the argument options: `packages/cli/src/permissions-command.ts:185-220`, `packages/cli/src/permissions-command.ts:323-388`. The refusal of a decided request: `packages/core/src/permissions.ts:679-685`. The stale-request sweep a decision runs first: `packages/core/src/permissions.ts:723-734`. `revoke`: `packages/cli/src/permissions-command.ts:222-237`. `watch`: `packages/cli/src/permissions-command.ts:94-183`, and `trust-directory`: `packages/cli/src/permissions-command.ts:53-54`.
 
 </details>
 
@@ -217,7 +219,7 @@ A request has `id`, `status`, `toolName`, `callId`, `runId`, `traceId`, `agentId
 
 <details><summary>Source</summary>
 
-The JSON writers: `packages/cli/src/permissions-command.ts:237-261`, and `writeJson` at `packages/cli/src/permissions-command.ts:486-488`. The record fields come from `summarizePermissionRequest` and `summarizePermissionGrant`, which the command imports from `@omega/core`.
+The JSON writers: `packages/cli/src/permissions-command.ts:239-263`, and `writeJson` at `packages/cli/src/permissions-command.ts:519-521`. The record fields come from `summarizePermissionRequest` and `summarizePermissionGrant`, which the command imports from `@omega/core`.
 
 </details>
 

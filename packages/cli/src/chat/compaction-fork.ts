@@ -315,7 +315,7 @@ export function firstHeldMessage(request: ModelRequest, history: readonly Messag
 function boundaryLine(keep: readonly Message[]): string {
   const first = keep[0];
   if (first === undefined) return "Summarize the whole conversation.";
-  const excerpt = messageText(first).trim().replace(/\s+/gu, " ").slice(0, 120);
+  const excerpt = textStart(messageText(first).trim().replace(/\s+/gu, " "), 120);
   return [
     `The last ${keep.length} message(s) of the conversation above stay as written after this summary, starting with the ${first.role} message that begins ${JSON.stringify(excerpt)}.`,
     "Summarize only the conversation before that message.",
@@ -556,3 +556,4 @@ function cutShort(response: ModelResponse): boolean {
     ),
   ].some((reason) => typeof reason === "string" && CUT_SHORT_REASONS.has(reason.toLowerCase()));
 }
+import { textStart } from "../society/text-start.js";

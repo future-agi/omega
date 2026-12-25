@@ -3,7 +3,11 @@
  * fixed words. The chat goes on, so a piped session keeps answering its next lines. A stop, a spent budget, a refused
  * held secret and a directory that ends the run are not such failures; they are thrown on, as before.
  */
-import { OmegaFinalResponseRequiredError, OmegaSpendBudgetExceededError } from "@omega/core";
+import {
+  LocalOnlyError,
+  OmegaFinalResponseRequiredError,
+  OmegaSpendBudgetExceededError,
+} from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { decorateTurnError } from "./auth-error-hint.js";
 import { COMPACT_CHAT_TOO_LONG, isContextWindowFullError } from "./context-window-full.js";
@@ -29,6 +33,7 @@ export function compactSummaryFailure(
     throw error;
   }
   const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof LocalOnlyError) return { failed: message }; // trying again would not help
   if (isContextWindowFullError(message)) return { failed: COMPACT_CHAT_TOO_LONG };
   const [headline, second] = decorateTurnError(message).split("\n", 2);
   const known = /^Message failed: (.+?)\.?$/u.exec(headline!)?.[1];

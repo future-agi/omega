@@ -32,7 +32,7 @@ import { ownField, regExpTest } from "./own-fields.js";
 import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
 import { hidesStartedCode } from "./shell-line-code-variables.js"; import { ratePartsOfLine, ratesStartedNames } from "./confined-line.js"; import { writesOutItsPrograms } from "./shell-line-written-out.js"; export { rateAskedLine, rateConfinedLine, rateUnattendedLine } from "./confined-line.js";
 import { parseShellEvents } from "./shell-line-commands.js";
-import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import type { ShellToken, ShellWord } from "./shell-line-lexer.js";
 import {
   COMMAND_WRAPPERS,
   isPowerShell, isShellProgram,
@@ -58,9 +58,12 @@ import {
   ShellReadingTooLarge,
   TOO_LARGE_TO_GRADE,
   omegaShellCommandWords,
+  scriptTokens,
   shellCommandChains,
   spendShellReading,
+  withOneSearch,
   withinShellReadBudget,
+  withStartedLine,
   type OmegaShellCommandWords
 } from "./worker-command-segments.js";
 
@@ -544,7 +547,8 @@ function hasInitializerOperand(program: string, rest: readonly string[]): boolea
 }
 
 // How deep the initializer scan follows nested shells (`bash -c`, `env -S`) and substitutions (`$(…)`, `<(…)`).
-// Past it the scan fails closed (rated a remote initializer). Wrappers do not count: each one only shortens the argv.
+// Past it the scan fails closed (rated a remote initializer), and so it does for a script that is not read to its end
+// (scriptTokens). Wrappers do not count: each one only shortens the argv.
 const INITIALIZER_SCAN_MAX_DEPTH = 8;
 
 /** A shell word as text: its literal text, or `$NAME` / `$(…)` for an expansion (never an option, so an operand). */
@@ -562,7 +566,8 @@ function shellWordText(word: ShellWord): string {
  * redirections are not words.
  */
 function lineRunsRemoteInitializer(line: string, depth: number): boolean {
-  return depth > INITIALIZER_SCAN_MAX_DEPTH || tokensRunRemoteInitializer(lexShellLine(line).tokens, depth);
+  const tokens = depth > INITIALIZER_SCAN_MAX_DEPTH ? undefined : scriptTokens(line);
+  return tokens === undefined || tokensRunRemoteInitializer(tokens, depth);
 }
 
 function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number): boolean {
@@ -1038,6 +1043,10 @@ function interpreterStageReadsStdin(segment: string): boolean {
  * `echo ... | base64 -d | node`).
  */
 export function hasPipedCodeReadingInterpreter(command: string): boolean {
+  return withOneSearch(() => pipesIntoCodeReaderAnywhere(command), () => true); // what was not read may hold one
+}
+
+function pipesIntoCodeReaderAnywhere(command: string): boolean {
   const chains = shellCommandChains(command);
   if (pipesIntoCodeReader(command, [0])) return true;
   return chains.some(({ words, starts }) => {
@@ -1736,10 +1745,10 @@ export function gradeSandboxCommandApproval(
   const policy = ownField(input, "policy");
   // One reading budget for both gradings, or the enclosing judgement's (a sandbox grading every program of a line).
   const budget = new ShellReadBudget(command.length + (stdin?.length ?? 0));
-  const base = withinShellReadBudget(budget, () => createOmegaWorkerCommandApproval({
+  const base = withinShellReadBudget(budget, () => withStartedLine(() => createOmegaWorkerCommandApproval({
     command,
     ...(policy !== undefined ? { policy } : {})
-  }));
+  })));
   const hardened = withinShellReadBudget(budget, () => classifyHardenedCommandRisk({
     command,
     ...(stdin !== undefined ? { stdin } : {})

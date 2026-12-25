@@ -311,7 +311,8 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
         <button type="button" className="text-button" onClick={close} data-testid="step-view-back">← Chat</button>
         {where !== undefined && <span className="step-view-where quiet" data-testid="step-view-where">{where}</span>}
         {run !== undefined ? <StepLink route={{
-          ...(route ?? { kind: "entry" as const, entryId, xray: 0 }), runId: run.runId, nodeId,
+          // The comparison over the page is no part of the step: with it the ⋯ would be made anew as Compare opens, and focus lost.
+          ...(route ?? { kind: "entry" as const, entryId, xray: 0 }), compare: undefined, runId: run.runId, nodeId,
           step: stepIndex === undefined ? undefined : stepIndex + 1, tab: callsOpen ? "calls" : undefined, view: "graph"
         }}>
           {(copy) => <StepMenu items={[...menu, { id: "copy-link", label: "Copy link to this step", testId: "step-copy-link", select: copy }]} onOpenChange={setMenuOpen}>
@@ -496,14 +497,25 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
       )}
       {extra}
       {raw && (
-        <Part title="Raw events" testId="step-raw">
-          {/* Laid out in full (it wraps), never a box that scrolls: no extra Tab stop, nothing a keyboard cannot reach. */}
-          <pre className="value step-view-raw-record" data-testid="step-view-raw" aria-label="The step's raw record">
-            {JSON.stringify({ step: record, calls: rows, ...(failedState === undefined ? {} : { stateWhenFailed: failedState }) }, null, 2)}
-          </pre>
-        </Part>
+        <RawEvents text={JSON.stringify({ step: record, calls: rows, ...(failedState === undefined ? {} : { stateWhenFailed: failedState }) }, null, 2)} />
       )}
     </>
+  );
+}
+
+/** The step's raw record. Opened from the menu at the top of the step, it stands under all the rest: the reader is taken to it. */
+function RawEvents({ text }: { readonly text: string }): ReactElement {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+    title.current?.scrollIntoView({ block: "start" });
+  }, []);
+  return (
+    <section className="step-view-part" data-testid="step-raw" aria-label="Raw events">
+      <h3 className="step-view-part-title" tabIndex={-1} ref={title} data-testid="step-raw-title">Raw events</h3>
+      {/* Laid out in full (it wraps), never a box that scrolls: no extra Tab stop, nothing a keyboard cannot reach. */}
+      <pre className="value step-view-raw-record" data-testid="step-view-raw" aria-label="The step's raw record">{text}</pre>
+    </section>
   );
 }
 

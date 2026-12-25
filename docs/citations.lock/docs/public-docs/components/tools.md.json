@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/components/tools.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
-      "packages/core/src/framework.ts:5515-5527": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
+      "packages/core/src/framework.ts:5544-5556": [{ "text": "function normalizeTools(value: OmegaAppOptions[\"tools\"], validateToolInput?: boolean): ToolRegistry {", "sha": "de2bda64b326" }],
       "packages/core/src/mcp.ts:4612-4655": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "d10b7038319b" }],
       "packages/core/src/openapi.ts:2067-2091": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
       "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],

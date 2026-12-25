@@ -176,6 +176,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
+  // Where `/state move` copied a project's chats and memory to, so that an erase finds the copy; it reads the other two in such a copy.
+  [cli("chat/state-copies.ts")]: { writes: ["state-copies"], other: ["chat-sessions.json", "migration.json"] },
   [cli("chat/directory-trust.ts")]: {
     writes: ["directory-trust", "decisions.json", "directory-trust.key"],
     derived: ["decisions.json.lock", "decisions.json.corrupt-<time>"]
@@ -244,6 +246,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json"], other: ["chat.config.json"] },
   [cli("features/feature-reset.ts")]: { writes: ["feature-reset-receipts.json"] },
+  // Reads in the home of the profile which key or sign-in a launch would use, and writes nothing.
+  [cli("chat/managed-launch-policy.ts")]: { writes: [] },
   [cli("chat/chat-send-refusal.ts")]: { writes: [] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
   // Reads the copies an upgrade made and says which one still holds an erased memory.

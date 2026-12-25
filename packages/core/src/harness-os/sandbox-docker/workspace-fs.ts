@@ -48,6 +48,7 @@ import {
 } from "./types.js";
 import { collectedArtifactMetadata } from "../sandbox/collect-metadata.js";
 import { readWorkspaceTreeFile, seedWorkspace, walkWorkspaceTree, type SeedWorkspaceOptions, type WorkspaceLinkPlace } from "../sandbox/workspace-tree.js";
+import { shownPath } from "../managed-sandbox/shown-path.js";
 import { regExpReplace, regExpTest } from "../../own-fields.js"; import type { ContainerWorkspaceRemovalPreparation, ContainerWorkspaceRemovalTarget } from "./types.js"; import { ownCopy, ownField, ownJsonCopy } from "../../own-fields.js"; import type { ContainerWorkspaceAllocationCut } from "./types.js"; import { observeWorkspaceCapabilityResolution } from "./workspace-capability-observation.js";
 const DEFAULT_MAX_COLLECT_FILES = 1000;
 const VERIFICATION_COPY_BUFFER_BYTES = 64 * 1024;
@@ -611,17 +612,17 @@ async function copyVerificationDirectory(
   readMountId: (fd: number, relativePath: string) => Promise<string>
 ): Promise<void> {
   const sourceDirectoryBefore = await sourceDir.stat({ bigint: true });
-  const names = await readdir(fdPath(sourceDir.fd));
+  const names = await readdir(fdPath(sourceDir.fd), "buffer");
   for (const name of names) {
     throwIfCopyAborted(signal);
-    const relativePath = relativeDir === "." ? name : path.posix.join(relativeDir, name);
+    const relativePath = relativeDir === "." ? name.toString() : path.posix.join(relativeDir, name.toString());
     const sourcePath = fdChildPath(sourceDir.fd, name);
     const targetPath = fdChildPath(targetDir.fd, name);
     const entryBefore = await lstat(sourcePath, { bigint: true });
     await security.beforeOpenEntry?.(relativePath);
 
     if (entryBefore.isSymbolicLink()) {
-      const linkTarget = await readlink(sourcePath);
+      const linkTarget = await readlink(sourcePath, "buffer");
       const linkAfterRead = await lstat(sourcePath, { bigint: true });
       assertStableSnapshot(entryBefore, linkAfterRead, relativePath);
       await symlink(linkTarget, targetPath);
@@ -631,7 +632,7 @@ async function copyVerificationDirectory(
       continue;
     }
     if (!entryBefore.isDirectory() && !entryBefore.isFile()) {
-      throw invalidVerificationSource(`Verification source contains an unsupported filesystem node: ${relativePath}`);
+      throw invalidVerificationSource(`Verification source contains an unsupported filesystem node: ${shownPath(relativePath)}`);
     }
 
     let sourceEntry: FileHandle | undefined;
@@ -673,7 +674,7 @@ async function copyVerificationDirectory(
         await ownField(security, "afterOpenTarget")?.(); await copyRegularFile(sourceEntry, targetEntry, signal);
         await targetEntry.chmod(Number(openedInfo.mode & 0o777n));
       } else {
-        throw invalidVerificationSource(`Verification source contains an unsupported filesystem node: ${relativePath}`);
+        throw invalidVerificationSource(`Verification source contains an unsupported filesystem node: ${shownPath(relativePath)}`);
       }
 
       await security.afterCopyEntry?.(relativePath);
@@ -700,7 +701,7 @@ async function copyVerificationDirectory(
 }
 
 async function assertPathStillOnSourceMount(
-  sourcePath: string,
+  sourcePath: Buffer,
   expected: BigIntStats,
   relativePath: string,
   sourceDevice: string,
@@ -727,7 +728,7 @@ async function assertPathStillOnSourceMount(
 /** Reject both ordinary device boundaries and same-device bind mounts using injected immutable identities. */
 export function assertVerificationSourceBoundary(identity: VerificationSourceBoundaryIdentity): void {
   if (identity.entryDevice !== identity.rootDevice || identity.entryMountId !== identity.rootMountId) {
-    throw invalidVerificationSource(`Verification source crosses a nested mount boundary: ${identity.relativePath}`);
+    throw invalidVerificationSource(`Verification source crosses a nested mount boundary: ${shownPath(identity.relativePath)}`);
   }
 }
 
@@ -755,7 +756,7 @@ function sourceOpenFlags(info: BigIntStats): number {
   return constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK | (info.isDirectory() ? constants.O_DIRECTORY : 0);
 }
 
-function openDirectoryNoFollow(target: string): Promise<FileHandle> {
+function openDirectoryNoFollow(target: string | Buffer): Promise<FileHandle> {
   return open(target, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
 }
 
@@ -763,11 +764,13 @@ function fdPath(fd: number): string {
   return `/proc/self/fd/${fd}`;
 }
 
-function fdChildPath(fd: number, name: string): string {
-  if (name === "." || name === ".." || name.includes("/") || name.includes("\0")) {
+/** The entry `name` of an open folder, in bytes: a name on Linux need not be valid UTF-8. */
+function fdChildPath(fd: number, name: Buffer): Buffer {
+  const text = name.toString();
+  if (text === "." || text === ".." || name.includes("/") || name.includes("\0")) {
     throw invalidVerificationSource("Verification source returned an invalid directory entry.");
   }
-  return `${fdPath(fd)}/${name}`;
+  return Buffer.concat([Buffer.from(`${fdPath(fd)}/`), name]);
 }
 
 async function readLinuxMountId(fd: number): Promise<string> {
@@ -794,7 +797,7 @@ function assertExpectedDirectoryIdentity(
 
 function assertNotHardlinked(info: BigIntStats, relativePath: string): void {
   if (info.nlink > 1n) {
-    throw invalidVerificationSource(`Verification source contains a hardlinked regular file: ${relativePath}`);
+    throw invalidVerificationSource(`Verification source contains a hardlinked regular file: ${shownPath(relativePath)}`);
   }
 }
 
@@ -804,7 +807,7 @@ function assertStableSnapshot(before: BigIntStats, after: BigIntStats, relativeP
     before.nlink !== after.nlink || before.size !== after.size ||
     before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs
   ) {
-    throw invalidVerificationSource(`Verification source changed while it was being copied: ${relativePath}`);
+    throw invalidVerificationSource(`Verification source changed while it was being copied: ${shownPath(relativePath)}`);
   }
 }
 
@@ -967,7 +970,7 @@ export async function destroyHostWorkspace(params: {
   if (immediatelyBeforeRename === undefined || !matchesRecordIdentity(immediatelyBeforeRename, ownership)) {
     throw new ContainerSandboxError("unsafe_destroy", `Workspace root changed immediately before atomic disposal: ${resolved}`);
   }
-  await rename(resolved, trashPath);
+  await makeReadOnlyRootWritable(resolved, ownership); await rename(resolved, trashPath);
   const moved = await lstatIfPresent(trashPath);
   if (moved === undefined || !matchesRecordIdentity(moved, ownership)) {
     // Do not attempt a pathname rollback: POSIX rename could overwrite a replacement installed at the root.
@@ -1077,7 +1080,7 @@ async function removeQuarantinedWorkspacePortable(
 }
 
 async function removeDirectoryContentsByDescriptor(directory: FileHandle, rootMountId: string, afterEntryRemoval?: () => void | Promise<void>): Promise<void> {
-  const names = await readdir(fdPath(directory.fd));
+  const names = await readdir(fdPath(directory.fd), "buffer");
   for (const name of names) {
     const entryPath = fdChildPath(directory.fd, name);
     const before = await lstat(entryPath, { bigint: true });
@@ -1884,7 +1887,7 @@ async function assertWorkspaceRootOnParentMount(rootDir: string, parentDir: stri
   }
 }
 
-async function lstatIfPresent(target: string): Promise<BigIntStats | undefined> {
+async function lstatIfPresent(target: string | Buffer): Promise<BigIntStats | undefined> {
   try {
     return await lstat(target, { bigint: true });
   } catch (error) {
@@ -2566,6 +2569,24 @@ function isCleanupDeletionCapability(capability: VerifiedContainerWorkspaceDelet
 async function makeReadOnlyFolderWritable(folder: string, info: BigIntStats): Promise<void> {
   // A folder of another user refuses the change; removing its entries then says why.
   if ((info.mode & 0o700n) === 0o500n) await chmod(folder, Number(info.mode & 0o777n) | 0o200).catch(() => undefined);
+}
+
+/** The same for the workspace itself: a folder without the owner's write right cannot be moved into another one. */
+async function makeReadOnlyRootWritable(rootDir: string, ownership: ContainerWorkspaceRegistryRecord): Promise<void> {
+  const root = await openDirectoryNoFollow(rootDir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "EACCES") return undefined; // Without the read right it is not one of these: left to the move itself.
+    throw error;
+  });
+  if (root === undefined) return;
+  try {
+    const info = await root.stat({ bigint: true });
+    if (!matchesRecordIdentity(info, ownership)) {
+      throw new ContainerSandboxError("unsafe_destroy", `Workspace root changed immediately before atomic disposal: ${rootDir}`);
+    }
+    if ((info.mode & 0o700n) === 0o500n) await root.chmod(Number(info.mode & 0o777n) | 0o200).catch(() => undefined);
+  } finally {
+    await root.close().catch(() => undefined);
+  }
 }
 
 /** The same for every folder below `folder`, where folders cannot be reached through a descriptor. Links are not followed. */

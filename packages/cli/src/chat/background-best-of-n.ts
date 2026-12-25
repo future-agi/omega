@@ -126,5 +126,6 @@ function verificationOutput(stdout: string, stderr: string): string | undefined 
   if (output.length === 0) return undefined;
   return output.length <= VERIFICATION_OUTPUT_MAX_CHARS
     ? output
-    : `${output.slice(0, VERIFICATION_OUTPUT_MAX_CHARS)}…`;
+    : `${textStart(output, VERIFICATION_OUTPUT_MAX_CHARS)}…`;
 }
+import { textStart } from "../society/text-start.js";

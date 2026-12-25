@@ -422,8 +422,8 @@ export function AuthOverlay({
   const coverageLines = selected.coverage === undefined
     ? []
     : [
-        `connects: ${selected.coverage.connection}`,
-        `works: ${selected.coverage.works}`,
+        `connects: ${selected.coverage.connection} · models: ${selected.coverage.modelList}`,
+        `works: chat · tools: ${selected.coverage.tools} · images: ${selected.coverage.images}`,
         `limits: ${selected.coverage.limits}`
       ];
   const width = boundedOverlayWidth(columns, 114);
@@ -512,7 +512,7 @@ export interface SubscriptionTermsCardProps extends WithTheme {
   /** The vendor-specific terms notice, one unwrapped paragraph; the card wraps it. */
   readonly notice: string;
   /** Optional vendor id so the card heading names the exact provider whose terms are shown. */
-  readonly vendor?: string;
+  readonly vendor?: string; /** The home of a saved profile, when the acknowledgment is saved there. */ readonly keyHome?: string;
   readonly onAccept: () => void;
   readonly onDecline: () => void;
 }
@@ -521,7 +521,7 @@ export interface SubscriptionTermsCardProps extends WithTheme {
  * Subscription/OAuth terms card asked inside the TUI before opening the browser or device flow.
  * Shows ONLY the selected vendor's own terms notice. One answer per card.
  */
-export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecline }: SubscriptionTermsCardProps) {
+export function SubscriptionTermsCard({ theme, notice, vendor, keyHome, onAccept, onDecline }: SubscriptionTermsCardProps) {
   const answered = useRef(false);
   const shownAtRef = useRef(Date.now());
   useInput((ch, inkKey) => {
@@ -546,7 +546,7 @@ export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecli
         <Text color={theme.text}>{`⚠ ${notice}`}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.muted}>{"your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later logins for this vendor do not ask again"}</Text>
+        <Text color={theme.muted}>{`your acknowledgment is saved in ${keyHome === undefined ? "~/.omega/connect.json (or $OMEGA_HOME)" : `${keyHome}/connect.json`}; later logins for this vendor do not ask again`}</Text>
       </Box>
       <Box marginTop={1}>
         <Text color={theme.dim}>{"y acknowledge and continue · n or esc go back"}</Text>

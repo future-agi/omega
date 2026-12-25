@@ -258,7 +258,7 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
       session.token,
       { prompt, ...(agentId !== undefined ? { agentId } : {}), ...(initiator !== undefined ? { initiator } : {}) },
       fetchImpl,
-      { onPhase: (phase) => write(io, `  … ${phase}\n`) }
+      { env: io.env ?? process.env, onPhase: (phase) => write(io, `  … ${phase}\n`) }
     );
     write(io, renderRun(run, attachment.billingAccountId));
     return run.status === "failed" || run.status === "error" ? 1 : 0;

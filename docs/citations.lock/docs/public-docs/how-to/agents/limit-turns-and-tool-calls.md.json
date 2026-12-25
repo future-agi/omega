@@ -8,7 +8,7 @@
       "packages/core/src/runtime.ts:4963-4977": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
       "packages/core/src/runtime.ts:5235-5243": [{ "text": "if (this.pressure !== undefined && pressureNextTurnHint.length > 0) {", "sha": "568b39191b40" }],
       "packages/core/src/runtime.ts:5438": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
-      "packages/core/src/runtime.ts:5701-5712": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "852de2cc3a81" }],
+      "packages/core/src/runtime.ts:6399-6403": [{ "text": "const hasFinalizationRetryTurn = (!(finalizationOnly && turn < this.maxTurns && (retryingCappedFinalization || (continueOnOutputTruncation && turnOutputTruncation !== undefined))) || turn + 1 < this.maxTurns) &&", "sha": "c1d6069501a7" }],
       "packages/core/src/runtime.ts:6899-6919": [{ "text": "}));", "sha": "63b5e03a3901" }],
       "packages/core/src/runtime.ts:6987-7035": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }]
     }

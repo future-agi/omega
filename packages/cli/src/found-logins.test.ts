@@ -50,6 +50,7 @@ describe("a sign-in of another tool that Omega has not used yet", () => {
       "Found on this machine, not used yet: ChatGPT (Codex), Anthropic Claude Code\n",
     );
     expect(text).toContain("  1.  omega chat ");
+    expect(text).toContain("  omega migrate ");
     expect(text).not.toMatch(/example\.com|fixture-only/);
   });
 

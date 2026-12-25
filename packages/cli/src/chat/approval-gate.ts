@@ -52,15 +52,15 @@ import {
 } from "./orchestration-script-approval.js";
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
-import { describeApprovalFactor } from "./approval-risk-gloss.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { splitAdvice } from "./past-a-limit.js";
 import { ownField, regExpTest } from "../own-fields.js";
+import { DELETE_CAN_BE_UNDONE, DELETE_IS_FINAL, describeApprovalFactor } from "./approval-risk-gloss.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
 import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js"; import { omegaFolderQuestion, writesToOmegaFolder } from "./omega-folder.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js"; import { backgroundShellField, backgroundShellLine } from "./background-shell-approval.js";
+import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js"; import { backgroundShellField, backgroundShellLine } from "./background-shell-approval.js";
 import { asksAsLane, currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { modeInForce } from "./managed-mode.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, startsWithoutQuestion, whereTheCheckStopped, yesToUnfinishedLine } from "./unfinished-line.js";
@@ -71,7 +71,6 @@ import {
   deriveCognitionSignal,
   fileWriteResult,
   stringField,
-  textAndBytes,
   writeOut
 } from "./utils.js";
 import { quotedCommandLineFromArgs } from "./quoted-command-line.js";
@@ -629,7 +628,8 @@ function makeChatApproveToolBase(
   sandbox: LocalSandbox,
   json: boolean,
   foregroundPrefixes: () => readonly string[],
-  recordForegroundEdit?: (path: string, before: string | null, after: string, callId?: string, bytes?: Pick<ChatEditDelta, "beforeBytes" | "afterBytes">) => void,
+  /** True when /undo of this chat can bring the file back that a `file_delete` names. The card says so only then. */
+  undoKeeps?: (path: string) => boolean,
   addForegroundPrefix?: (prefix: string) => void,
   permissionMode?: () => ChatPermissionMode,
   /**
@@ -644,8 +644,8 @@ function makeChatApproveToolBase(
   /**
    * Directory-trust posture gate (makes "run reduced" BITE): `directoryTrustAutoApprovalGate`, `true` only for a
    * verified `trusted` decision. Anything else (reduced, undecided, a trust log that does not verify, or the getter
-   * left out) reads as untrusted: the two REMEMBERED terminal auto-approvals — a `/approve <prefix>` session entry
-   * and a saved durable rule — are skipped and the command re-prompts, so a prompt-injected agent can't
+   * left out) reads as untrusted: the REMEMBERED auto-approvals — a `/approve <prefix>` session entry, a "session" on
+   * a tool's card and a saved durable rule — are skipped and the call re-prompts, so a prompt-injected agent can't
    * silently reuse an approval you granted in a different (trusted) context; a low-risk command, a read-only browser
    * action and a network tool ask too. It does not lift the risk floors or the loud `full-access` mode.
    */
@@ -682,7 +682,6 @@ function makeChatApproveToolBase(
     const isTty = surfaceIsTty && (!json || io.confirm !== undefined);
     const approvedCommandPrefixes = lane === undefined ? foregroundPrefixes : () => [...lane.commandPrefixes];
     const addApprovedCommandPrefix = lane === undefined ? addForegroundPrefix : (prefix: string) => { lane.commandPrefixes.add(prefix); };
-    const onEditApplied = lane === undefined ? recordForegroundEdit : undefined;
     // Phase Y — named permission MODE applies BEFORE per-action prompts:
     //  - full-access → auto-approve everything (the loud opt-in posture);
     //  - plan        → read-only: block the mutation/exec tools outright (the agent proposes, never acts);
@@ -697,8 +696,9 @@ function makeChatApproveToolBase(
       };
     }
     const managedSettings = loadedManaged.settings;
-    const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
-    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
+    const commandTargetLine = commandLineFromArgs(request.arguments), toolTargetLine = commandTargetLine ?? stringField(request.arguments, "path") ?? undefined;
+    const plainTargetLine = commandTargetLine === undefined ? undefined : withPlainProgramNames(commandTargetLine);
+    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, plainTargetLine);
     if (managedToolDecision.decision === "deny") { // a rule refused this, not a person: the posture keeps its words, and the path stays closed for the turn under the rule's name
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}`, metadata: { posture: "managed-settings" } };
     }
@@ -708,7 +708,7 @@ function makeChatApproveToolBase(
     const mode = modeInForce(managedSettings, requestedMode);
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
-      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine)
+      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine, plainTargetLine)
       : undefined;
     const profileToolEffect = profileToolDecision?.decision === "deny" || profileToolDecision?.decision === "ask"
       ? profileToolDecision.decision
@@ -777,14 +777,17 @@ function makeChatApproveToolBase(
         metadata: { posture: "plan" }
       };
     }
-    // file_delete is irreversible: ALWAYS confirm before deleting, and FAIL CLOSED when there is no
+    // file_delete can lose a file for good: ALWAYS confirm before deleting, and FAIL CLOSED when there is no
     // way to ask (non-interactive, no confirm handler) — unlike a write, a silent delete is unsafe.
     if (builtIn === "file_delete") {
       const pathArg = stringField(request.arguments, "path") ?? "";
       let approved: boolean;
       let cause: ChatConfirmDeclineCause | undefined;
       const resumeActivity = pauseChatActivity(io);
-      const confirmRequest: ChatConfirmRequest = { command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [] };
+      const confirmRequest: ChatConfirmRequest = {
+        command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [],
+        detail: lane === undefined && pathArg.length > 0 && undoKeeps?.(pathArg) === true ? DELETE_CAN_BE_UNDONE : DELETE_IS_FINAL
+      };
       try {
         if (io.confirm !== undefined) {
           ({ approved, cause } = await confirmOutcome(io, confirmRequest));
@@ -817,30 +820,11 @@ function makeChatApproveToolBase(
     // to the generic tool gate, which rates a *_write / edit_* name destructive and always asks.
     const ownFileTool = builtIn === "file_write" || builtIn === "edit_file", asksForEdit = forcedAskByPolicy || (ownFileTool && canAsk(io, isTty) && editsOmegaFolder(sandbox, stringField(request.arguments, "path") ?? "", io) && !(await isRefused(sandbox, stringField(request.arguments, "path") ?? "")));
     if (ownFileTool && builtIn === "file_write") {
-      const pathArg = stringField(request.arguments, "path") ?? "";
-      // Capture the {before, after} delta for /undo+/redo BEFORE the runtime writes: the file's current
-      // content is `before` (null ⇒ the edit creates it); the proposed content is `after`.
-      let before: string | null = null;
-      let beforeBytes: Uint8Array | undefined;
-      if (onEditApplied !== undefined && pathArg.length > 0) {
-        try {
-          ({ text: before, bytes: beforeBytes } = textAndBytes(await sandbox.readFileBytes(pathArg)));
-        } catch {
-          before = null;
-        }
-      }
-      // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write); the
-      // /undo delta is still captured via onEditApplied. Otherwise the normal diff-review/confirm path runs.
-      const decision = mode === "auto-edit" && !asksForEdit
+      // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write).
+      // Otherwise the normal diff-review/confirm path runs.
+      return mode === "auto-edit" && !asksForEdit
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
-      if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, fileWriteResult(request.arguments, before), request.callId, {
-          ...(beforeBytes !== undefined ? { beforeBytes } : {}),
-          ...(stringField(request.arguments, "encoding") === "base64" ? { afterBytes: Buffer.from(stringField(request.arguments, "content") ?? "", "base64") } : {})
-        });
-      }
-      return decision;
+        : approveFileWrite(request, io, surfaceIsTty, sandbox, json);
     }
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
@@ -1338,7 +1322,7 @@ async function approveNonShellTool(
   sessionAllowedFetchHosts?: Set<string>,
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: SessionToolApprovals, durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
-  const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
+  const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals), trustedFolder = trustAllowsAutoApprovals?.() === true;
   const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX);
   const toolName = String(request.toolName);
   const isOwnWebFetch = isWebFetchToolName(toolName) && toolHintsCount(request);
@@ -1397,14 +1381,14 @@ async function approveNonShellTool(
           }
         })
       }
-      : nonShellApprovalRuleFields(request, asksEachCall);
+      : trustedFolder ? nonShellApprovalRuleFields(request, asksEachCall) : withoutRememberedAnswers(nonShellApprovalRuleFields(request, asksEachCall), sessionApprovedNonShellCommands !== undefined);
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
   const rememberedNonShell = trifectaEgress
     ? undefined
-    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, !asksEachCall && sessionApprovedNonShellCommands?.allows(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true) === true, durableApprovalRules);
-  if (rememberedNonShell !== undefined) return rememberedNonShell;
+    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, !asksEachCall && sessionApprovedNonShellCommands?.allows(canonicalRuleKey, request, trustedFolder) === true, durableApprovalRules);
+  if (trustedFolder && rememberedNonShell !== undefined) return rememberedNonShell; // elsewhere it only tells a script what it lacks
   const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, asksEachCall ? undefined : sessionApprovedNonShellCommands?.onCard(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true));
   const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const detail = [fullArgsDetail, ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])].filter((entry): entry is string => entry !== undefined).join("\n");
@@ -1440,7 +1424,7 @@ async function approveNonShellTool(
     reason: approvalDeclineReason(
       `this ${effectiveLevel}-risk tool request${factorNote}`,
       cause,
-      `Declined: ${effectiveLevel}-risk tool request not confirmed${factorNote}.`
+      `Declined: ${effectiveLevel}-risk tool request not confirmed${factorNote}.`, false, cause === "no_interactive_channel" && !trustedFolder && rememberedNonShell !== undefined ? SAVED_ANSWER_NEEDS_TRUST : false
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
@@ -2599,7 +2583,7 @@ export function renderConfirmGate(
   let maskedSpans = request.maskedSpanCount ?? 0;
   const redactField = request.kind !== "orchestration-script";
   const rows = [
-    ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
+    ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []), ...(request.askedForLackOfTrust === true ? renderSafetyCardField("trust", ASKED_FOR_LACK_OF_TRUST) : []),
     ...renderSafetyCardField("command", request.command, redactField ? (n) => { maskedSpans += n; } : undefined),
     ...(request.backgroundLimitMs !== undefined ? renderSafetyCardField("runs", backgroundShellLine(request.backgroundLimitMs, false)) : []), ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...(request.detail !== undefined && request.detail.length > 0 ? renderSafetyCardField(request.kind === "orchestration-script" ? "script" : "change", request.detail, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
@@ -3489,7 +3473,7 @@ export function terminalCommandEscalation(
   options: TerminalCommandEscalationOptions = {}
 ): TerminalCommandEscalation | undefined {
   try {
-    return readCommandEscalation(command, options);
+    return firstOfBothNames(command, (line) => readCommandEscalation(line, options));
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return "opaque_or_egress_shape";
@@ -3551,9 +3535,9 @@ export function trifectaEgressGate(permissionMode: () => string, reads: TurnRead
   if (unattended === undefined) return { approvalRequired: requirement, approveTool: (approve) => withTrifectaEgressReason(async (...call: Parameters<typeof approve>) => approve(...call), requirement) };
   let said = false;
   const policyNames = (call: ToolCall): boolean => {
-    const target = commandLineFromArgs(call.arguments) || stringField(call.arguments, "path");
+    const line = commandLineFromArgs(call.arguments), target = line || stringField(call.arguments, "path"), plain = line ? withPlainProgramNames(line) : undefined;
     return [loadManagedSettings(unattended.env ?? process.env).settings.tools, unattended.getPermissionProfile?.()?.tools]
-      .some((tools) => tools !== undefined && ["ask", "deny"].includes(evaluateManagedToolPolicy(tools, call.name, target).decision));
+      .some((tools) => tools !== undefined && ["ask", "deny"].includes(evaluateManagedToolPolicy(tools, call.name, target, plain).decision));
   };
   const goesOn = (call: ToolCall): void => {
     if (said) return;
@@ -3663,3 +3647,19 @@ function pathAsWritten(from: string, written: string): { readonly target: string
   return { target: at, throughLink };
 }
 import { commandWayOut, withWayOut, type CommandWayOut } from "./allowed-reads.js";
+import { firstOfBothNames, withPlainProgramNames } from "./program-names.js"; // last, so the lines above keep their numbers
+
+/**
+ * The card of a tool call in a folder that is not trusted: once or deny, as for a command line, because no answer given
+ * there is remembered. `ruleKey` stays, so the card still says what kind of call it is. The card names `/trust` when a
+ * trusted folder would offer more; a lane remembers nothing in any folder, so its card does not.
+ */
+function withoutRememberedAnswers(
+  offered: Pick<ChatConfirmRequest, "ruleKey" | "grants">,
+  remembersWhenTrusted: boolean
+): Pick<ChatConfirmRequest, "ruleKey" | "grants" | "askedForLackOfTrust"> {
+  const offersMore = remembersWhenTrusted && ownField(offered, "grants")?.length !== 0;
+  return { ...offered, grants: [], ...(offersMore ? { askedForLackOfTrust: true } : {}) };
+}
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { ASKED_FOR_LACK_OF_TRUST, SAVED_ANSWER_NEEDS_TRUST } from "./approval-decline-copy.js";

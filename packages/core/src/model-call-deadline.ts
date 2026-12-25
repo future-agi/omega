@@ -91,6 +91,7 @@ export function modelCall(
   defaultTimeoutMs?: number,
   stream?: ModelCallStreamOptions
 ): ModelCall {
+  if (localOnlyEnabled()) fetchImpl = localOnlyFetch(fetchImpl);
   fetchImpl = withAddressMaskedInErrors(fetchImpl); const idleMs = limit(options.timeoutMs ?? defaultTimeoutMs); // masked first: the retry evidence belongs to the error that is thrown on
   const totalMs = limit(resolveModelTotalTimeoutMs(options.totalTimeoutMs));
   const resolvedStall = stream !== undefined ? resolveModelStreamStallLimits(options, stream) : { firstByteMs: undefined, idleMs: undefined };
@@ -341,3 +342,4 @@ function trackedFetch(fetchImpl: typeof fetch): typeof fetch {
   return trackModelFetch(fetchImpl);
 }
 import { withAddressMaskedInErrors } from "./model-address-mask.js";
+import { localOnlyEnabled, localOnlyFetch } from "./local-only.js";

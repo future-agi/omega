@@ -100,7 +100,7 @@ export function useRunDrawer(runId: string | undefined): RunDrawerControl {
     const back = hiddenOpener.current;
     if (back === null) return false;
     if (!back.isConnected) { hiddenOpener.current = null; return false; }
-    if (back.closest("[hidden]") !== null) return false;
+    if (back.closest("[hidden]") !== null || !ownsModalFocus(back)) return false;
     hiddenOpener.current = null;
     back.focus({ preventScroll: true });
     return true;

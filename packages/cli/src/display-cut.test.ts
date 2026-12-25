@@ -625,7 +625,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ],
 [
 "code-worker-command.ts",
-"return `${value.slice(0, maxChars)}\\n[omega truncated ${value.length - maxChars} chars]`;",
+"return `${textStart(value, maxChars)}\\n[omega truncated ${value.length - maxChars} chars]`;",
 "not-display",
 1,
 [
@@ -1391,8 +1391,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"plugin-command.ts",
-"return { id: plugin.id, status: \"ok\" as const, detail: `sha256:${plugin.integrity.fingerprint.slice(0, 16)}` };",
+"plugin-unread.ts",
+"const fingerprint = `sha256:${plugin.integrity.fingerprint.slice(0, 16)}`;",
 "internal-ncr",
 1,
 [
@@ -2064,7 +2064,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // init-wording.ts:419: wraps the CLI's literal INIT_HELP_REQUIREMENT (init-wording.ts:406) at a space for omega init --help; the words after the break print on the next lines (init-wording.ts:420 and :422; the space becomes the line break), so no word is dropped.
 ["init-wording.ts", "lines.push(`  ${rest.slice(0, cut)}`);", "internal-ncr", 1, ["BC-301"]],
 // instruction-files.ts:328: caps an instruction file's text at its per-file or remaining total cap (8,000 and 24,000 characters by default, both configurable) and marks the receipt truncated; the capped text is the receipt's content, which goes only to the model prompt (projectInstructionSystemText, chat/project-instructions.ts:159-178), and what /instructions prints is the receipt's preview (chat/project-instructions.ts:117, previewInstruction at :279-284, inside chat/, outside this census), so the cap is not a display cut.
-["instruction-files.ts", "if (text.length > cap) { text = text.slice(0, cap).trimEnd(); truncated = true; }", "not-display", 1, ["BC-304"]],
+["instruction-files.ts", "if (text.length > cap) { text = textStart(text, cap).trimEnd(); truncated = true; }", "not-display", 1, ["BC-304"]],
 // model-network-error.ts:101: an array slice: every proxy variable name but the last, joined whole for a name list; no text is cut.
 ["model-network-error.ts", "return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(\", \")} and ${names.at(-1)}`;", "not-display", 1, ["BC-275"]],
 // model-network-error.ts:344: capUtf8's measuring loop: the slice is only encoded to count its bytes; the cut that is shown is the return at model-network-error.ts:349.
@@ -2164,7 +2164,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // census sync: gateway-cli-commands.ts non-display/bounded cut.
 ["gateway-cli-commands.ts", "lines.push(`    ${tx.createdAt.slice(0, 19).replace(\"T\", \" \")}  ${sign}${formatUsd(Math.abs(tx.amountUsd))}  ${detail}  (bal ${formatUsd(tx.balanceAfterUsd)})`);", "not-display", 1, ["BC-333"]],
 // census sync: living-memory-hook.ts non-display/bounded cut.
-["living-memory-hook.ts", "goal: options.task.slice(0, 400),", "not-display", 1, ["BC-334"]],
+["living-memory-hook.ts", "goal: textStart(options.task, 400),", "not-display", 1, ["BC-334"]],
 // census sync: memory-living-command.ts non-display/bounded cut.
 ["memory-living-command.ts", "cycleId: `evolve_${proposal.fingerprint.slice(0, 12)}`,", "not-display", 1, ["BC-337"]],
 // census sync: memory-multimodal.ts non-display/bounded cut.
@@ -2454,17 +2454,19 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // society/unfinished-parts.ts:215: names the first parts that were not done and counts the others; slices an array to whole items; no text is cut.
 ["society/unfinished-parts.ts", "const said = parts.slice(0, SAID_PARTS).map(({ team, part, reason }) => {", "not-display", 1, ["BC-502"]],
 // swarm-worker.ts:145: shortLine cuts text whose known credential values are masked whole first (withoutKnownValues, swarm-worker.ts:128, called at :141 and again at :140 after the folding); a mask that fails withholds the text.
-["swarm-worker.ts", ").slice(0, chars);", "masked-before-cut", 1, ["BC-492"]],
+["swarm-worker.ts", "textStart(", "masked-before-cut", 1, ["BC-492"]],
 // swarm-worker.ts:700: maskedHead reads the head and an edge of twice the longest known value, takes out a web token that the end cuts, then masks it; a value the edge's end cuts lies in that edge, which :701 never keeps.
-["swarm-worker.ts", "const masked = mask(whole ? text : withoutCutToken(text.slice(0, chars + edge)));", "masker-internal", 1, ["BC-493"]],
+["swarm-worker.ts", "const masked = mask(whole ? text : withoutCutToken(textStart(text, chars + edge)));", "masker-internal", 1, ["BC-493"]],
 // swarm-worker.ts:682: cuts `masked`, the text masked at swarm-worker.ts:681.
-["swarm-worker.ts", "return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };", "masked-before-cut", 1, ["BC-494"]],
+["swarm-worker.ts", "return { text: whole ? masked : textStart(masked, Math.max(0, masked.length - edge)), whole };", "masked-before-cut", 1, ["BC-494"]],
 // providers/custom-provider-refs.ts:273: names the first six models and counts them all; slices an array to whole items; no text is cut.
 ["providers/custom-provider-refs.ts", "const shown = def.models.slice(0, 6).join(\", \");", "not-display", 1, ["BC-504"]],
 // permission-yes.ts:71: takes the folder's half of a signature, to compare it; no text comes out.
 ["permission-yes.ts", "const folder = signed.slice(0, 64);", "not-display", 1, ["BC-505"]],
 // memory-erase-command.ts:620: takes the ".json" off the names of the receipts; the ids are whole.
 ["memory-erase-command.ts", "const checked: VerifiedReceiptFile[] = [], erasedIds = names.map((name) => name.slice(0, -\".json\".length)); // a record made from any of them counts as a copy", "not-display", 1, ["BC-506"]],
+// memory-erase-command.ts:1512: names the first three whole paths of files that cannot be read and counts the others; slices an array to whole items; no text is cut.
+["memory-erase-command.ts", "return [`what is in ${files.slice(0, SHOWN_HOLDERS).map(shown).join(\", \")}${files.length > SHOWN_HOLDERS ? ` and ${files.length - SHOWN_HOLDERS} more files of the chat store` : \"\"}, which cannot be read (check who may read ${files.length === 1 ? \"it\" : \"them\"}, then run the same erase again)`];", "not-display", 1, ["BC-563"]],
 // chat-command/joined-flags.ts:87: the dash and the letter of a short flag, compared with the known letters; not shown.
 ["chat-command/joined-flags.ts", "const letter = token.slice(0, 2);", "not-display", 1, ["BC-507"]],
 // memory-erase-media.ts:142: the 64 hex digits of a stored file's name without its ending; the name was matched whole before.
@@ -2480,13 +2482,31 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // skill-export.ts:74: shortens that folder name to make room for a number when two skills would share it.
 ["skill-export.ts", "candidate = `${base.slice(0, Math.max(1, 64 - String(suffix).length - 1))}-${suffix++}`;", "not-display", 1, ["BC-513"]],
 // swarm-worker.ts:690: clipTranscript cuts `text`, which maskedHead gave out masked (swarm-worker.ts:681).
-["swarm-worker.ts", "return `${text.slice(0, TRANSCRIPT_CHARS)}\\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;", "masked-before-cut", 1, ["BC-514"]],
+["swarm-worker.ts", "return `${textStart(text, TRANSCRIPT_CHARS)}\\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;", "masked-before-cut", 1, ["BC-514"]],
 // own-memory-keys.ts:88: a file name made of half the hash of a path; nothing is shown.
 ["own-memory-keys.ts", "`${createHash(\"sha256\").update(realMemoryFile(filePath)).digest(\"hex\").slice(0, 32)}.first`,", "not-display", 1, ["BC-515"]],
 // swarm-worker.ts:151: withoutCutToken puts spaces in place of a web token that the end of the read head cuts; the head is masked at :700 right after it.
 ["swarm-worker.ts", "return token < 0 ? read : read.slice(0, token) + \" \".repeat(read.length - token);", "masker-internal", 1, ["BC-516"]],
 // environment-variable-name.ts startAtCut: the text before a cut of an answer, only looked at for the start of a known value; not shown.
-["environment-variable-name.ts", "const start = knownStart(text.slice(0, cut), spellings);", "not-display", 1, ["BC-517"]]
+["environment-variable-name.ts", "const start = knownStart(text.slice(0, cut), spellings);", "not-display", 1, ["BC-517"]],
+// plugin-unread.ts, unreadWords: an array slice: the first five unread files, each with its whole path; no text is cut.
+["plugin-unread.ts", "const named = unread.slice(0, NAMED_ENTRIES).map((entry) => `${entry.path} (${entry.reason})`);", "not-display", 1, ["BC-518"]],
+// society/run-society.ts:262: the goal's start is the one-task run's success criterion, sent to the model whole characters only; nothing is shown cut.
+["society/run-society.ts", "successCriteria: [textStart(goal, 120)],", "not-display", 1, ["BC-519"]],
+// earlier-work.ts:43: takes the cut mark off a path that an older line kept cut, to compare the rest with real folders; nothing is shown.
+["earlier-work.ts", "return isOnlyProjectCutAs(name.slice(0, -1), real) ? 0 : undefined;", "not-display", 1, ["BC-520"]],
+// earlier-work.ts:83: the path in front of a person's folder, to compare folders; nothing is shown.
+["earlier-work.ts", "const top = folder.slice(0, person.index);", "not-display", 1, ["BC-521"]],
+// earlier-work.ts:105: the start of a real path in front of the part that was written, to compare paths; nothing is shown.
+["earlier-work.ts", "const start = real.slice(0, real.length - (written.length - cut.length));", "not-display", 1, ["BC-522"]],
+// earlier-work.ts:106: the folder above that start, to compare paths; nothing is shown.
+["earlier-work.ts", "const above = start.slice(0, start.lastIndexOf(path.sep) + 1);", "not-display", 1, ["BC-523"]],
+// code-worker-refused-command.ts, refusedCommandsLine: takes Omega's own sentence about a profile off the end of a refusal, to read the check's words; nothing is shown cut.
+["code-worker-refused-command.ts", "const refusal = withHighRiskLimit ? error.slice(0, -WITH_PROFILE.length) : error;", "not-display", 1, ["BC-524"]],
+// tracked-spellings.ts:51: the part of a name git lists that is as long as the wanted path, to compare the two; nothing is shown.
+["tracked-spellings.ts", "const begins = after === undefined || after === \"/\" ? name.slice(0, wanted.length) : \"\";", "not-display", 1, ["BC-525"]],
+// tracked-spellings.ts:55: an array slice: the first folders of that name, whole, to ask the disk about them; nothing is shown.
+["tracked-spellings.ts", "const spelling = name.split(\"/\").slice(0, depth).join(\"/\");", "not-display", 1, ["BC-526"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/retry-line.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 3, "web-turn-failure.ts": 1,
@@ -2509,7 +2529,7 @@ const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts
 
 describe("the generative bare-cut census", () => {
   const SRC = path.dirname(fileURLToPath(import.meta.url));
-  const CANDIDATE = /\.(slice|substring|substr)\(\s*0\s*,/;
+  const CANDIDATE = /\.(slice|substring|substr)\(\s*0\s*,|(?<!function )\btextStart\(/;
   const ELLIPSIS = /…|\.\.\./;
   const SKIP = /(\.test\.|\.spec\.|\/test\/|\/tests\/|\/__tests__\/|\/fixtures?\/|\.d\.ts$|\/dist\/)/;
   const files = (dir: string, rel = ""): string[] =>

@@ -5418,7 +5418,7 @@ const AGGREGATE_OR_TIMELINE_DIGEST_CUE = /\b(?:how\s+many|how\s+much|in\s+total|
 
 function isAggregateOrTimelineDigestQuery(query: string): boolean {
   if (typeof query !== "string" || query.length === 0) return false;
-  const bounded = query.slice(0, 2000);
+  const bounded = textStart(query, 2000);
   return isSessionDigestQuestion(bounded) || AGGREGATE_OR_TIMELINE_DIGEST_CUE.test(bounded);
 }
 
@@ -6940,3 +6940,4 @@ function shouldSkipOpenBookNoSupportContract(
 }
 
 export { listAlwaysKindRecords, listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
+import { textStart } from "./society-text-cut.js";

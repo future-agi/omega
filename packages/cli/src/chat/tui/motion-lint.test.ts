@@ -121,6 +121,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "stream-event-batcher.ts",
   // Test-only helper (never ships): the tests wait between two keys.
   "form-command-view.test-helper.ts",
+  // Non-animation: terminal mode codes wait for the end of a frame, also with motion off.
+  "between-frames.ts",
   // Test-only fixture (never ships): a session store whose transcript writes are deliberately slow.
   "settle-fixture.test-helper.ts",
   // Test-only (never ships): the waits of the chat tests that run in a pseudo-terminal.

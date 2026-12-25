@@ -30,7 +30,7 @@ CI runs its workspace and docs checks in parallel Ubuntu jobs with Node.js 22. `
 
 <details><summary>Source</summary>
 
-The docs checks in `verify`: `.github/workflows/ci.yml:122-150`. The examples beside it: `.github/workflows/ci.yml:203-279`. The cookbooks and snippets: `.github/workflows/ci.yml:320-461`. The evidence and site job: `.github/workflows/ci.yml:464-528`. The output jobs: `.github/workflows/ci.yml:530-595`. The flags: `scripts/check-public-docs.mjs:1221-1284`.
+The docs checks in `verify`: `.github/workflows/ci.yml:122-150`. The examples beside it: `.github/workflows/ci.yml:203-279`. The cookbooks and snippets: `.github/workflows/ci.yml:320-461`. The evidence and site job: `.github/workflows/ci.yml:464-528`. The output jobs: `.github/workflows/ci.yml:530-595`. The flags: `scripts/check-public-docs.mjs:1325-1388`.
 
 </details>
 
@@ -131,7 +131,7 @@ Severity and `--release`: `scripts/docs/gates/_runner.mjs:22-26`. The baseline's
 | --- | --- | --- |
 | `include` | A `js`, `ts`, `json` or `py` fence has no `<!-- include: -->` marker, or its body differs from the lines the marker names | `include-missing`, `include-mismatch`, `include-file-missing`, `include-range-invalid`, `include-malformed`, `include-dangling` |
 | `verified-by` | A `<!-- verified-by: -->` marker names a file that does not exist | `verified-by-missing`, `verified-by-malformed`, `verified-by-dangling` |
-| `citation` | A `path:line` citation names no repository file, or a line past its end. A bare file name with a line number is not repository-relative and fails too | `citation-missing-file`, `citation-not-a-file`, `citation-line-out-of-range`, `citation-not-repo-relative` |
+| `citation` | A `path:line` citation names no repository file, or a line past its end. A bare file name with a line number is not repository-relative and fails too. Where one code symbol stands directly before the citation, the cited lines do not show it, and it is declared elsewhere | `citation-missing-file`, `citation-not-a-file`, `citation-line-out-of-range`, `citation-not-repo-relative`, `citation-symbol-elsewhere` |
 | `citation-lock` | The text in a cited range differs from the text recorded for it, or a citation has no record | `citation-lock-changed`, `citation-lock-missing` |
 | `link` | A relative link names a file or directory that does not exist, or a `#L` range past a file's end. Anchors are the site build's check | `link-broken`, `link-line-out-of-range` |
 | `cli-families` | With `--cli-families`: the CLI reference's families table disagrees with `omega help --all` | |
@@ -140,7 +140,7 @@ Severity and `--release`: `scripts/docs/gates/_runner.mjs:22-26`. The baseline's
 
 <details><summary>Source</summary>
 
-The checks and their rules: `scripts/check-public-docs.mjs:13-66`; the files scanned: `scripts/check-public-docs.mjs:364-381`; the codes: `scripts/check-public-docs.mjs:406-546`, `scripts/check-public-docs.mjs:807-831`.
+The checks and their rules: `scripts/check-public-docs.mjs:13-71`; the files scanned: `scripts/check-public-docs.mjs:411-428`; the codes: `scripts/check-public-docs.mjs:453-650`, `scripts/check-public-docs.mjs:911-935`.
 
 </details>
 
@@ -232,7 +232,7 @@ Two rules keep it honest:
 
 <details><summary>Source</summary>
 
-The lock: `scripts/check-public-docs.mjs:31-47`. Healing and its known gaps: `scripts/docs/heal-citations.mjs:1-44`.
+The lock: `scripts/check-public-docs.mjs:36-52`. Healing and its known gaps: `scripts/docs/heal-citations.mjs:1-44`.
 
 </details>
 

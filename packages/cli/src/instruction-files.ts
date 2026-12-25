@@ -328,7 +328,7 @@ export function loadInstructionFiles(options: InstructionFileOptions) {
     }
     text = text.trim();
     receipt.chars = text.length;
-    if (text.length > cap) { text = text.slice(0, cap).trimEnd(); truncated = true; }
+    if (text.length > cap) { text = textStart(text, cap).trimEnd(); truncated = true; }
     if (truncated) receipt.truncated = true;
     budget.active.delete(target);
     // Only a full include counts as imported; a partial one may load again where budget is left.
@@ -397,3 +397,4 @@ function forbiddenPaths(): { readonly forbiddenName: (name: string) => boolean; 
     stores: forbidden.filter(entry => path.isAbsolute(entry)).flatMap(entry => [entry, real(entry) ?? entry]).map(entry => entry.toLowerCase())
   };
 }
+import { textStart } from "./society/text-start.js";

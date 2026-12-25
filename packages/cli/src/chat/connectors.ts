@@ -14,6 +14,9 @@ import type { McpServerEntry, Scope, McpCommandIo } from "../mcp-command.js";
 import { addMcpServer, configuredServerNames } from "../mcp-command.js";
 import { CONNECTOR_CATALOG, WITHDRAWN_CONNECTORS } from "./connector-recipes.generated.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, type ChatMcpServerConfig } from "./config.js";
+import { mcpServerAuthState } from "./mcp-auth-state.js";
+import { mcpSecretNames } from "./mcp-secrets.js";
+import { loadMcpTokens } from "./mcp-token-store.js";
 
 export type ConnectorAuth = "none" | "api_key" | "oauth" | "local-setup";
 
@@ -207,6 +210,32 @@ export function listConnectors(scope: Scope = "user", io: McpCommandIo = {}): re
     names = [];
   }
   return connectorCatalogWithStatus(names);
+}
+
+/**
+ * What is known of a connector that is in the config: that it is saved, and what it still needs. Only a chat that has
+ * loaded its tools knows that it is connected. The key it needs is the one that `/mcp list` names.
+ */
+export function savedConnectorState(entry: ConnectorCatalogEntry, env: NodeJS.ProcessEnv = process.env): string {
+  try {
+    const { authTokenEnv } = entry.server;
+    const auth = mcpServerAuthState(
+      { name: entry.id, envKeys: [], ...(authTokenEnv !== undefined ? { authTokenEnv } : {}) },
+      env,
+      entry,
+      new Set(mcpSecretNames(env))
+    );
+    if (auth.state === "needs-key") return `saved, needs ${auth.missingEnv.join(", ")}`;
+    const signedIn = (): boolean =>
+      [...loadMcpTokens(env)].some(([name, token]) => Object.hasOwn(token, "binding") && connectorIdForConfiguredName(name) === entry.id);
+    if (auth.state === "needs-oauth" && !signedIn()) {
+      return "saved, needs a sign-in with omega mcp login";
+    }
+    if (auth.state === "local-setup") return "saved, needs its own setup before the first use";
+  } catch {
+    // A credential store that cannot be read: what is missing is not known.
+  }
+  return "saved";
 }
 
 export interface AddConnectorResult {

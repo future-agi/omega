@@ -290,7 +290,7 @@ export async function submitOmegaGraphWorkflowApproval(
   if (manifest.endpoint === undefined) {
     throw new Error(`Runtime adapter ${manifest.id} has no endpoint, so it has no approvals route.`);
   }
-  const fetcher = options.fetch ?? globalThis.fetch;
+  const fetcher = localOnlyFetch(options.fetch ?? globalThis.fetch, "A remote runtime");
   const response = await fetcher(new URL("approvals", manifest.endpoint), {
     method: "POST",
     headers: { ...options.headers, "content-type": "application/json" },
@@ -317,3 +317,6 @@ function isRecordedApproval(value: unknown): value is OmegaGraphWorkflowApproval
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { localOnlyFetch } from "@omega/core";

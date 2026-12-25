@@ -344,7 +344,7 @@ const LINE_BREAKS = /[\r\n\u0085\u2028\u2029]+/g;
 const oneLine = (text: string): string => regExpReplace(text, LINE_BREAKS, " ");
 
 function clip(text: string, max = MAX_ARG_CHARS): string {
-  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+  return text.length <= max ? text : `${textStart(text, max - 1)}…`;
 }
 
 /** A message's text as the model reads it, with each non-text part named by its type (`[image]`). */
@@ -360,3 +360,4 @@ function firstTextLine(content: Message["content"]): string {
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
+import { textStart } from "./society-text-cut.js";

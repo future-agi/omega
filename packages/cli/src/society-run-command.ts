@@ -120,7 +120,7 @@ export async function resolveSocietyModel(
   env: NodeJS.ProcessEnv,
   workspace: string = process.cwd()
 ): Promise<SocietyModelResolution> {
-  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { personChatChoice, signInRuleRefusal }] = await Promise.all([
+  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { personChatChoice }] = await Promise.all([
     import("./chat/backend-resolution.js"),
     import("./chat/config.js"),
     import("./chat/unnamed-model.js")
@@ -133,19 +133,19 @@ export async function resolveSocietyModel(
     const savedArgs = augmentArgsWithConfig([], config, env);
     const choice = await personChatChoice(savedArgs, env);
     const chat = await resolveChatBackend({ env }, choice === undefined ? savedArgs : [...savedArgs, "--backend", choice.vendor], { config: saved }); // as loaded: a note about its model belongs to it
-    if (!chat.ok) return { ok: false, message: chat.message };
+    if (!chat.ok) return { ok: false, message: (await import("./chat-command/unknown-backend-refusal.js")).savedBackendRefusal(savedArgs, saved, { workspaceRoot: workspace, env }, "Pass --model <vendor:model> for this run. ") ?? chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config) ?? signInRuleRefusal(env, chat, choice?.vendor ?? config.backend); if (refusal !== undefined) return { ok: false, message: refusal };
     const { wrapCliModelRetry } = await import("./backend-provider.js");
     return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
-  const colon = spec.indexOf(":");
+  const colon = spec.indexOf(":"), added = addedProviderModel(spec, env); // `my-proxy/m` names a provider the person added, as `my-proxy:m` does
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();
-  const model = colon < 0 ? undefined : spec.slice(colon + 1).trim();
+  const model = added?.model ?? (colon < 0 ? undefined : spec.slice(colon + 1).trim());
   if (vendor === "" || model === "") {
     return { ok: false, message: `--model needs vendor:model, such as openrouter:google/gemini-3.5-flash (got ${JSON.stringify(spec)}).` };
   }
   const { resolveBackendProvider } = await import("./backend-provider.js");
-  const resolved = await resolveBackendProvider(["--backend", vendor, ...(model !== undefined ? ["--model", model] : []), ...(config.maxRetries !== undefined ? ["--max-retries", String(config.maxRetries)] : [])], env);
+  const resolved = await resolveBackendProvider(["--backend", added?.backend ?? vendor, ...(model !== undefined ? ["--model", model] : []), ...(config.maxRetries !== undefined ? ["--max-retries", String(config.maxRetries)] : [])], env);
   return resolved.ok
     ? { ok: true, provider: resolved.provider, ...(resolved.model !== undefined ? { model: resolved.model } : {}) }
     : { ok: false, message: resolved.message };
@@ -1278,12 +1278,14 @@ import type { SwarmDispatchHubClient } from "@omega/core";
 import { swarmHubTarget } from "./omega-server-client.js";
 import type { SocietyRunOptions } from "./society/run-society.js";
 import type { SwarmPlannerTarget } from "./society/swarm-hub.js";
+import { signInRuleRefusal } from "./sign-in-policy.js";
 
 /** `usage` with what the answers that went silent and were asked for again probably used. */
 function withSilentUsage(watched: { silentUsage(): SocietyRunReport["usage"] }, usage: SocietyRunReport["usage"]): SocietyRunReport["usage"] {
   const silent = watched.silentUsage();
   return { inputTokens: usage.inputTokens + silent.inputTokens, outputTokens: usage.outputTokens + silent.outputTokens };
 }
+import { addedProviderModel } from "./chat/added-provider-model.js";
 
 /** `regionLeases`, merged into `SocietyRunReport` at EOF so cited lines keep their numbers. */
 export interface SocietyRunReport {

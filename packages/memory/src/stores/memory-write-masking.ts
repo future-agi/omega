@@ -4,7 +4,7 @@
  * the first one left. Internal to `@omega/memory`; the public report is `maskedMemoryWrite` in
  * `memory-store-write-gate.ts`.
  */
-import { MEMORY_GUARD_METADATA_KEY } from "../guards/types.js";
+import { MEMORY_GUARD_METADATA_KEY } from "../guards/types.js"; import { MAX_STORED_CONTRADICTIONS, contradictionCountOf, storedContradictions } from "../guards/stored-contradictions.js";
 import type { JsonObject, JsonValue, MemoryRecord } from "../types.js";
 import type { MemoryWriteMasked } from "./memory-store-write-gate.js";
 import { memoryWriteSnapshot } from "./memory-write-snapshot.js";
@@ -72,7 +72,7 @@ export function mergeMemoryGuardMetadata(metadata: JsonObject | undefined, guard
     return { ...(metadata ?? {}), ...guardMetadata };
   }
   const list = (block: JsonObject, key: string): JsonValue[] => (Array.isArray(block[key]) ? [...(block[key] as JsonValue[])] : []);
-  const flagged = earlier.verdict === "flagged" || later.verdict === "flagged";
+  const contradictions = unionEntries(list(earlier, "contradictions"), list(later, "contradictions"), sameContradiction), cut = contradictionCountOf(earlier) - list(earlier, "contradictions").length + contradictionCountOf(later) - list(later, "contradictions").length; const flagged = earlier.verdict === "flagged" || later.verdict === "flagged";
   const merged: JsonObject = {
     ...later,
     ...earlier,
@@ -80,7 +80,7 @@ export function mergeMemoryGuardMetadata(metadata: JsonObject | undefined, guard
     blocked: earlier.blocked === true || later.blocked === true,
     redacted: earlier.redacted === true || later.redacted === true,
     findings: unionEntries(list(earlier, "findings").map(withoutValueFields), list(later, "findings"), sameFinding),
-    contradictions: unionEntries(list(earlier, "contradictions"), list(later, "contradictions"), sameContradiction)
+    ...storedContradictions(contradictions, contradictions.length + cut)
   };
   return { ...(metadata ?? {}), ...guardMetadata, [MEMORY_GUARD_METADATA_KEY]: merged };
 }
@@ -170,13 +170,20 @@ function withoutValueFields(entry: JsonValue): JsonValue {
 /**
  * `record` as a screening store stores it when its own screen found nothing: the secret and personal-data findings its
  * `metadata.memoryGuard` already carries (copied from an older record, say) keep only their kind and location, so no
- * value prefix, span, message, length or hash of a value is stored again. The same object when there is nothing to drop.
+ * value prefix, span, message, length or hash of a value is stored again. A contradiction list an earlier release stored in
+ * full is cut the same way as a new one, with its true number. The same object when there is nothing to drop.
  */
 export function withoutStoredValuePreviews<T extends { readonly metadata?: JsonObject }>(record: T, content: unknown): T {
   const guard = record.metadata?.[MEMORY_GUARD_METADATA_KEY];
-  if (!isJsonObject(guard) || !Array.isArray(guard.findings) || !guard.findings.some(holdsValueFields)) {
-    return record;
-  }
-  const findings = guard.findings.map(withoutValueFields);
-  return memoryWriteSnapshot(record, content, { metadata: { ...record.metadata, [MEMORY_GUARD_METADATA_KEY]: { ...guard, findings } } });
+  if (!isJsonObject(guard)) return record;
+  const { findings, contradictions } = guard;
+  const drops = Array.isArray(findings) && findings.some(holdsValueFields);
+  const cuts = Array.isArray(contradictions) && contradictions.length > MAX_STORED_CONTRADICTIONS;
+  if (!drops && !cuts) return record;
+  const kept: JsonObject = {
+    ...guard,
+    ...(drops ? { findings: findings.map(withoutValueFields) } : {}),
+    ...(cuts ? storedContradictions(contradictions, contradictionCountOf(guard)) : {})
+  };
+  return memoryWriteSnapshot(record, content, { metadata: { ...record.metadata, [MEMORY_GUARD_METADATA_KEY]: kept } });
 }

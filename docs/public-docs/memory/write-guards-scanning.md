@@ -143,7 +143,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 | `secret.assigned-value` | secret | A high-entropy value assigned to a secret-like name (`password: ...`, `GITLAB_TOKEN=...`); only the value is flagged |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | Phone numbers in E.164 form (`+` and 8 to 15 digits) |
-| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check. A run that starts inside a UUID does not count, and right after `<uuid>-` only 15 or 16 digits that start like a card number do |
+| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check. A run that starts inside a UUID does not count, and right after `<uuid>-` only 15 or 16 digits that start like a card number do. A `data` field or key that is one whole SHA-256 digest, or the id Omega gives to a lesson or a trace trend (`lesson-9ed949798632306839857d5d`), is not checked for cards, unless the digits of the id hold no letter |
 
 The list is exported as `SECRET_AND_PII_DETECTORS`, and the poison patterns as `POISON_DETECTOR`.
 
@@ -161,7 +161,7 @@ An AWS secret access key has no prefix, so `secret.aws-secret-access-key` pairs 
 - Personal data is masked in the safe copy, and the write goes ahead.
 - Poison is recorded in the guard metadata, and the write goes ahead with the content kept for review.
 - A contradiction adds `conflicts_with` candidates, and the write goes ahead.
-- The guard metadata block (`result.guardMetadata`, under the `memoryGuard` key) records the verdict, whether anything was masked, every finding and every contradiction. Merge it into the event you append.
+- The guard metadata block (`result.guardMetadata`, under the `memoryGuard` key) records the verdict, whether anything was masked, every finding and the contradictions. It holds at most 20 contradictions, the newest ones, with those matched by a `contentKey` first; when there are more, `contradictionCount` gives the true number. `result.contradictions` holds all of them. Merge the block into the event you append.
 
 <details><summary>Source</summary>
 
@@ -227,7 +227,7 @@ Ship it. Key [REDACTED:secret.aws-access-key-id], mail [REDACTED:pii.email], cal
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:524-567`, `packages/memory/src/guards/poison-heuristics.ts:138-141`.
+`packages/memory/src/guards/secret-scan.ts:524-567`, `packages/memory/src/guards/poison-heuristics.ts:160-162`.
 
 </details>
 

@@ -84,7 +84,7 @@ Every command is checked against approval steps: a tool's `command`, a step's `o
 
 <details><summary>Source</summary>
 
-Readiness and the concurrent round: `packages/core/src/workflow-scheduling.ts:64-88`, `packages/core/src/workflow.ts:1483-1489`. The cap: `packages/core/src/workflow.ts:898`, `packages/core/src/workflow.ts:1460-1465`. `maxConcurrency`: `packages/core/src/workflow.ts:630-635`, `packages/core/src/workflow.ts:2578`, `packages/core/src/workflow-nested.ts:198-224`.
+Readiness and the concurrent round: `packages/core/src/workflow-scheduling.ts:64-88`, `packages/core/src/workflow.ts:1483-1489`. The cap: `packages/core/src/workflow.ts:898`, `packages/core/src/workflow.ts:1460-1465`. `maxConcurrency`: `packages/core/src/workflow.ts:634-639`, `packages/core/src/workflow.ts:2630`, `packages/core/src/workflow-nested.ts:198-224`.
 
 The approval check: `workflowCommandKeepingApprovals` in `packages/core/src/workflow-command.ts`, tested in `packages/core/src/workflow-command-approval.test.ts`.
 

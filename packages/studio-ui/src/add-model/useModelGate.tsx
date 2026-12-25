@@ -38,9 +38,9 @@ function AddModelShell({ agent, done, failed, retry, beneath }: GatedAddModelShe
   </div>;
 }
 
-/** The Add a model sheet (AddModelSheet.tsx), loaded after the page's initial load. Its styles stay in the first stylesheet. */
+/** The Add a model sheet (AddModelSheet.tsx), loaded when it is first opened. Its styles stay in the first stylesheet. */
 const AddModelSheet = lazyChunk<GatedAddModelSheetProps>((retry) => importChunk(retry, "addmodelsheet", () => import("./AddModelSheet.js"))
-  .then((module) => module.AddModelSheet), { label: "Add a model", Shell: AddModelShell });
+  .then((module) => module.AddModelSheet), { label: "Add a model", whenShown: true, Shell: AddModelShell });
 import { readModelNeed, readsKeyStatus, takesKeys, type StudioModelNeed } from "./model-access.js";
 
 /** The agent a send or a retry is for: its id and the name the page shows. */

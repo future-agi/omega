@@ -12,9 +12,9 @@ import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { describeOmegaPluginAvailability, isMcpCredentialAdmissionError, resolveOmegaPluginAvailability, resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
+import { describeOmegaPluginAvailability, isMcpCredentialAdmissionError, resolveOmegaPluginAvailability, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
-import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPluginRecords } from "../plugin-store.js";
+import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPluginRecords } from "../plugin-store.js"; import { resolveReadablePluginServers } from "../plugin-unread.js";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { resolvePluginSettings, shownPluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -194,7 +194,7 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
     }
     // Taken before the files are compared: a folder put in its place after that is not started.
     const folders = new Map(plugins.map((plugin) => [plugin.id, pluginFolder(plugin.root)]));
-    const resolution = resolveOmegaPluginMcpServers(plugins, {
+    const resolution = resolveReadablePluginServers(plugins, {
       env: env as Record<string, string | undefined>,
       configOf: (plugin) => (options.displayOnly === true ? shownPluginSettings(plugin, env) : heldPluginSettings(plugin, env)),
       omegaVersion: omegaCliVersion(),

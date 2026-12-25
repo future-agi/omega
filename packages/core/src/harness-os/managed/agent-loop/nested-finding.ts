@@ -103,7 +103,7 @@ export interface NestedFindingSink {
 function clamp(value: string, max: number): { text: string; truncated: boolean; originalLength: number } {
   const originalLength = value.length;
   if (originalLength <= max) return { text: value, truncated: false, originalLength };
-  return { text: value.slice(0, max), truncated: true, originalLength };
+  return { text: textStart(value, max), truncated: true, originalLength };
 }
 
 /** `RunOutput.content` is a string or content parts; only the text parts are evidence. */
@@ -123,7 +123,7 @@ function memberIdentity(input: ManagedNestedAgentRunInput): JsonObject {
   if (metadata === undefined) return out;
   for (const key of MEMBER_METADATA_KEYS) {
     const value = metadata[key];
-    if (typeof value === "string" && value !== "") out[key] = value.slice(0, 1024) as JsonValue;
+    if (typeof value === "string" && value !== "") out[key] = textStart(value, 1024) as JsonValue;
   }
   return out;
 }
@@ -137,7 +137,7 @@ function stepsFrom(output: NestedFindingOutput): { steps: NestedFindingStep[]; o
     const clamped = clamp(raw, MAX_FINDING_STEP_CHARS);
     if (clamped.truncated) truncated = true;
     return {
-      name: String(result.name ?? "tool").slice(0, 1024),
+      name: textStart(String(result.name ?? "tool"), 1024),
       ok: result.ok !== false,
       text: clamped.text,
       truncated: clamped.truncated,
@@ -181,7 +181,7 @@ export function nestedFindingFromRun(
     durationMs: detail.durationMs,
     toolCount: output?.toolResults?.length ?? 0,
     truncated: clamped.truncated || stepsTruncated,
-    ...(detail.error !== undefined ? { error: maskedEventErrorText(detail.error).slice(0, 4000) } : {})
+    ...(detail.error !== undefined ? { error: textStart(maskedEventErrorText(detail.error), 4000) } : {})
   };
 }
 
@@ -267,3 +267,4 @@ function clampedText(value: unknown, original: unknown, truncated: unknown, max:
   return boundedString(value, max, false) && count(original) && Number(original) >= (value as string).length &&
     truncated === (Number(original) > (value as string).length);
 }
+import { textStart } from "../../../society-text-cut.js";

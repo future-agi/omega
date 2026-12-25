@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { startLoopbackSwarmHub, type LoopbackSwarmHub } from "@omega/agent-server";
 import type { SwarmDispatchRequest } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHubClient } from "../omega-server-client.js";
 import { runSwarmWorker, type SwarmMemberRunner } from "../swarm-worker.js";
 import { connectSwarmHub } from "./swarm-hub.js";
@@ -62,6 +62,43 @@ const work = (runMember: SwarmMemberRunner, maxRuns = 1) =>
   });
 
 describe("the planner's swarm hub client", () => {
+  it("in local-only mode sends nothing to a hub on another machine, and does not wait for it", async () => {
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    const fetchImpl = vi.fn<typeof fetch>();
+    try {
+      await expect(
+        connectSwarmHub(
+          {
+            serverUrl: "https://hub.example",
+            swarmId: "alpha",
+            operatorToken: OPERATOR,
+            swarmToken: SWARM_TOKEN,
+          },
+          { fetchImpl },
+        ),
+      ).rejects.toThrow("A remote Omega server is off in local-only mode (OMEGA_LOCAL_ONLY=1)");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("in local-only mode a watching worker ends too, instead of asking such a hub again and again", async () => {
+    vi.stubEnv("OMEGA_LOCAL_ONLY", "1");
+    const hub = createSwarmHubClient({
+      serverUrl: "https://hub.example",
+      swarmId: "alpha",
+      token: SWARM_TOKEN,
+    });
+    try {
+      await expect(
+        runSwarmWorker({ hub, workerId: "w", slots: 2, watch: true, runMember: vi.fn() }),
+      ).rejects.toThrow("A remote Omega server is off in local-only mode (OMEGA_LOCAL_ONLY=1)");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("opens the swarm, hands over a member and gets its answer and its token use back", async () => {
     const client = await connect();
     await client.enqueue(request("a"));

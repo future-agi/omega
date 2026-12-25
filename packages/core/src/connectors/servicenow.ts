@@ -786,7 +786,7 @@ function text(record: unknown, key: string): string | undefined {
 }
 
 function capped(value: string, max: number): string {
-  return value.length <= max ? value : `${value.slice(0, max)}…`;
+  return value.length <= max ? value : `${textStart(value, max)}…`;
 }
 
 function projectSummary(record: unknown): JsonObject {
@@ -819,7 +819,7 @@ const ENTITIES: ReadonlyArray<readonly [string, string]> = [["&nbsp;", " "], ["&
 
 /** HTML to plain text: tags dropped, common entities decoded, whitespace collapsed. Input is bounded first. */
 function htmlToText(html: string): string {
-  const source = html.length > MAX_HTML_IN ? html.slice(0, MAX_HTML_IN) : html;
+  const source = html.length > MAX_HTML_IN ? textStart(html, MAX_HTML_IN) : html;
   let stripped = "";
   let inTag = false;
   for (let i = 0; i < source.length; i += 1) {
@@ -857,3 +857,4 @@ function projectArticle(record: unknown, max: number, snippet = false): JsonObje
   if (body !== undefined) out[snippet ? "snippet" : "text"] = capped(htmlToText(body), max);
   return out;
 }
+import { textStart } from "../society-text-cut.js";

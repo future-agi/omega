@@ -264,7 +264,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-The declaration is inherited at `packages/core/src/framework.ts:683-685`; only the routing path calls the filter (`packages/core/src/framework.ts:2015-2017`), while `runJson` invokes the controller directly for its structured attempts (`packages/core/src/framework.ts:2325-2334`).
+The declaration is inherited at `packages/core/src/framework.ts:690-691`; only the routing path calls the filter (`packages/core/src/framework.ts:2015-2017`), while `runJson` invokes the controller directly for its structured attempts (`packages/core/src/framework.ts:2325-2334`).
 
 </details>
 
@@ -280,7 +280,7 @@ Contract and wiring: `packages/core/src/framework.ts:699-708`, `packages/core/sr
 
 <details><summary>Source</summary>
 
-Declaration and branch selection: `packages/core/src/framework.ts:8827-8830`, `packages/core/src/framework.ts:2236-2244`. Preconditions, synthetic tool and failure propagation: `packages/core/src/structured-output-tool-strategy.ts:33-92`; terminal-call validation and repair accounting: `packages/core/src/structured-output-tool-strategy.ts:94-130`.
+Declaration and branch selection: `packages/core/src/framework.ts:8856-8859`, `packages/core/src/framework.ts:2236-2244`. Preconditions, synthetic tool and failure propagation: `packages/core/src/structured-output-tool-strategy.ts:33-92`; terminal-call validation and repair accounting: `packages/core/src/structured-output-tool-strategy.ts:94-130`.
 
 </details>
 
@@ -495,7 +495,7 @@ The fourth rule decides between a property map and a schema. It applies to the s
 
 <details><summary>Source</summary>
 
-A plain JSON Schema object is taken as the schema by `normalizeOutputSpec` (`packages/core/src/framework.ts:5360-5382`). A call's `output` wins over the agent's (`packages/core/src/framework.ts:5258-5270`). `runJson` runs the agent with the contract, checks each reply with `structuredRunResult` and makes the repair turns (`packages/core/src/framework.ts:2280-2292`, `packages/core/src/framework.ts:5272-5293`). The builders are at `packages/core/src/framework.ts:3471-3557`, and the shorthand rules are `schemaFromShorthand` and `isJsonSchemaObject` (`packages/core/src/framework.ts:5308-5346`).
+A plain JSON Schema object is taken as the schema by `normalizeOutputSpec` (`packages/core/src/framework.ts:5389-5411`). A call's `output` wins over the agent's (`packages/core/src/framework.ts:5258-5270`). `runJson` runs the agent with the contract, checks each reply with `structuredRunResult` and makes the repair turns (`packages/core/src/framework.ts:2280-2292`, `packages/core/src/framework.ts:5272-5293`). The builders are at `packages/core/src/framework.ts:3471-3557`, and the shorthand rules are `schemaFromShorthand` and `isJsonSchemaObject` (`packages/core/src/framework.ts:5308-5346`).
 
 </details>
 
@@ -560,7 +560,7 @@ A call-level `output` replaces this block. If your instructions already contain 
 
 <details><summary>Source</summary>
 
-`appendOutputContract` builds and replaces the block (`packages/core/src/framework.ts:5444-5466`).
+`appendOutputContract` builds and replaces the block (`packages/core/src/framework.ts:5473-5495`).
 
 </details>
 
@@ -760,7 +760,7 @@ The answer is the text of the last reply, not a tool call, so a tool turn is not
 
 <details><summary>Source</summary>
 
-`runJson` appends the contract to the agent's instructions and runs it through the app's controller with its tools, then parses and checks the run's final content (`packages/core/src/framework.ts:2280-2293`, `packages/core/src/framework.ts:5272-5293`, `packages/core/src/framework.ts:5468-5475`).
+`runJson` appends the contract to the agent's instructions and runs it through the app's controller with its tools, then parses and checks the run's final content (`packages/core/src/framework.ts:2290-2303`, `packages/core/src/framework.ts:5272-5293`, `packages/core/src/framework.ts:5497-5504`).
 
 </details>
 
@@ -910,7 +910,7 @@ Zod's input side leaves out `additionalProperties: false`, so the native format 
 
 <details><summary>Source</summary>
 
-`structuredOutput` and `normalizeOutputSpec` take a Standard Schema first, since a Zod schema has its own `parse` method (`packages/core/src/framework.ts:3521-3534`, `packages/core/src/framework.ts:5360-5382`, `packages/core/src/framework.ts:7940-7951`). The JSON Schema sources and the error are in `jsonSchemaForStandardSchema`, and the output side, then the input side, in `standardJsonSchema` (`packages/core/src/standard-schema.ts:53-77`, `packages/core/src/standard-schema.ts:104-117`). The schema's `validate` runs after the JSON Schema check, and its issues become `$.path: message` errors (`packages/core/src/framework.ts:5272-5293`, `packages/core/src/standard-schema.ts:79-102`). A schema given straight to `output` is tested with stand-ins that carry Standard JSON Schema, Zod 4's shape included (`packages/core/src/standard-schema.test.ts:92-121`, `packages/core/src/standard-schema.test.ts:137-157`), not with Zod 4 itself: the repository pins Zod 3.25.76, whose refusal is tested (`packages/core/src/standard-schema.test.ts:123-135`, `examples/docs/components/structured-output/zod.test.ts:33-60`).
+`structuredOutput` and `normalizeOutputSpec` take a Standard Schema first, since a Zod schema has its own `parse` method (`packages/core/src/framework.ts:3521-3534`, `packages/core/src/framework.ts:5360-5382`, `packages/core/src/framework.ts:7969-7980`). The JSON Schema sources and the error are in `jsonSchemaForStandardSchema`, and the output side, then the input side, in `standardJsonSchema` (`packages/core/src/standard-schema.ts:53-77`, `packages/core/src/standard-schema.ts:104-117`). The schema's `validate` runs after the JSON Schema check, and its issues become `$.path: message` errors (`packages/core/src/framework.ts:5272-5293`, `packages/core/src/standard-schema.ts:79-102`). A schema given straight to `output` is tested with stand-ins that carry Standard JSON Schema, Zod 4's shape included (`packages/core/src/standard-schema.test.ts:92-121`, `packages/core/src/standard-schema.test.ts:137-157`), not with Zod 4 itself: the repository pins Zod 3.25.76, whose refusal is tested (`packages/core/src/standard-schema.test.ts:123-135`, `examples/docs/components/structured-output/zod.test.ts:33-60`).
 
 </details>
 
@@ -1030,7 +1030,7 @@ A `requireApproval` route that `approveHandoff` does not approve fails with `kin
 
 <details><summary>Source</summary>
 
-A contract's `schema` is a JSON object, `parse` runs on the reply after validation, and a `standardSchema` checks it after `schema` does (`packages/core/src/framework.ts:181-196`).
+A contract's `schema` is a JSON object, `parse` runs on the reply after validation, and a `standardSchema` checks it after `schema` does (`packages/core/src/framework.ts:187-202`).
 
 </details>
 

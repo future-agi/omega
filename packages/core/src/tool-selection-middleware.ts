@@ -117,11 +117,11 @@ export function toolSelectionMiddleware(options: ToolSelectionMiddlewareOptions)
 }
 
 function transcriptExcerpt(messages: readonly Message[]): string {
-  return messages.map((message) => {
+  return textEnd(messages.map((message) => {
     const text = typeof message.content === "string" ? message.content
       : message.content.map((part) => (part.type === "text" ? part.text : `[${part.type}]`)).join(" ");
     return `${message.role}: ${text}`;
-  }).join("\n").slice(-8000);
+  }).join("\n"), 8000);
 }
 
 function parseNames(text: string): string[] {
@@ -150,3 +150,4 @@ function modelSelector(model: ModelProvider, onEvent: ((event: ToolSelectionEven
     }
   };
 }
+import { textEnd } from "./society-text-cut.js";

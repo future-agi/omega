@@ -205,7 +205,7 @@ function buildCompactionSummary(
     const recentSummaries = compaction.retained
       .map(
         (t) =>
-          `[seq ${t.sequence}/${t.direction}/${t.status}] ${t.contentSummary.slice(0, 200)}`
+          `[seq ${t.sequence}/${t.direction}/${t.status}] ${textStart(t.contentSummary, 200)}`
       )
       .join("; ");
     parts.push(`Recent turns: ${recentSummaries}`);
@@ -237,7 +237,7 @@ function buildStructuralBrief(
 
   if (compactionSummary.length > 0 && compactionSummary !== "(no transcript content)") {
     // Include a condensed version of the compaction summary as a key fact.
-    keyFacts.push(`transcript-summary: ${compactionSummary.slice(0, 300)}`);
+    keyFacts.push(`transcript-summary: ${textStart(compactionSummary, 300)}`);
   }
 
   // Lessons from memory (up to 5 for the structural fallback).
@@ -252,3 +252,4 @@ function buildStructuralBrief(
     attemptNumber: input.attemptNumber
   };
 }
+import { textStart } from "./society-text-cut.js";

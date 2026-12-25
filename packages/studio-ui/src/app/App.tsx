@@ -5,7 +5,7 @@
 // comes back as it was once the page is connected again. When
 // only the browser lost its network, the view stays shown and usable under a "Connection lost. Reconnecting…" notice.
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { ModelGateContext, useModelGate } from "../add-model/useModelGate.js";
 import { ReconnectView } from "../connection/ReconnectView.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -25,13 +25,14 @@ import { useScreen } from "../router/useScreen.js";
 import { useTheme } from "../theme/theme.js";
 import { EntryScreen } from "./entry-screen-chunk.js";
 import { DeployAction } from "./DeployAction.js";
+import { HeaderSheetShell } from "./chunk-frame.js";
 import { DeployMenu } from "./DeployMenu.js";
 import { DeploymentStopReader } from "../deployment/DeploymentStopNotice.js";
 import { StopAction } from "./StopAction.js";
 import { SchedulesAction } from "../schedules/SchedulesAction.js";
 import { MonitorAction } from "../monitor/MonitorAction.js";
 import { Header } from "./Header.js";
-import { lazyChunk } from "./lazy-chunk.js";
+import { importChunk, lazyChunk } from "./lazy-chunk.js";
 import { pageTitle } from "./page-title.js";
 import { crumbRun, crumbTurn } from "./turn-crumb.js";
 import { HeaderSlotContext } from "./header-slot.js";
@@ -44,7 +45,9 @@ import { bucketEntryCount } from "../telemetry/scrub.js";
 // The shown branch's name is read in its own chunk (the branch reads stay out of the initial load).
 const RunName = lazyChunk(() => import("./RunName.js").then((found) => found.RunName));
 // In-product help, orientation and shortcuts load on demand so they add nothing to the initial bundle.
-const LazyHelpSheet = lazy(() => import("./HelpSheet.js").then((found) => ({ default: found.HelpSheet })));
+const LazyHelpSheet = lazyChunk<{ readonly close: () => void }>((retry) => importChunk(retry, "helpsheet", () => import("./HelpSheet.js")).then((found) => found.HelpSheet), {
+  label: "Help", whenShown: true, Shell: (props) => <HeaderSheetShell {...props} titleId="help-sheet-title" title="Omega Studio help" label="Help" loading="Loading help…" />
+});
 
 export function App(): ReactElement {
   const { connection, gate, offerRefused } = useConnection();
@@ -221,7 +224,7 @@ export function App(): ReactElement {
         </main>
       )}
       {ready && models.sheet}
-      {seen && helpOpen && <Suspense fallback={null}><LazyHelpSheet close={closeHelp} /></Suspense>}
+      {seen && helpOpen && <LazyHelpSheet close={closeHelp} />}
     </div>
   );
 }

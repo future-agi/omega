@@ -6,7 +6,7 @@
       "packages/core/src/firestore-stores.ts:181-201": [{ "text": "this.client = clientOf(options, \"append\");", "sha": "d140b709172f" }],
       "packages/core/src/firestore-stores.ts:202-224": [{ "text": "for (let i = 0; i < messages.length; i++) if (!storable(messages[i])) return refuse(\"append\");", "sha": "45b358a137e9" }],
       "packages/core/src/firestore-stores.ts:225-235": [{ "text": "const newest = this.maxMessages !== undefined;", "sha": "cc7710f0ebad" }],
-      "packages/core/src/firestore-stores.ts:316-333": [{ "text": "this.runs = collection(options, \"workflow_runs\", \"save\");", "sha": "bdea75d8b97b" }]
+      "packages/core/src/firestore-stores.ts:359-376": [{ "text": "async saveIf(id: string, build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined | Promise<WorkflowRunCreate | undefined>): Promise<WorkflowRunRecord | undefined> {", "sha": "2eee259d107d" }]
     }
   }
 }

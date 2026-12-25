@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createRetryingModelProvider,
+  isModelStreamInterruptedError,
   isModelStreamStalledError,
   isRetryingModelProvider,
   MODEL_STREAM_STALL_RETRY_STATUS,
@@ -16,6 +17,7 @@ import {
   type ModelStreamEvent,
   withRefusedRetry,
 } from "@omega/core";
+import { askedWaitMs } from "./asked-wait.js";
 import { readWithin } from "./model-call-account.js";
 import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, retryDelayMs } from "./retry-policy.js";
 import { contentToText } from "./utils.js";
@@ -47,7 +49,22 @@ interface LineCall {
    * Set when that provider's answer broke off part-way and the call may still be sent again. `silent` is for a request
    * that brought nothing at all.
    */
-  cut: { readonly error: unknown; readonly silent: boolean } | undefined;
+  cut:
+    | {
+        readonly error: unknown;
+        readonly silent: boolean;
+        /** Nothing came, so there is nothing to withdraw. */
+        readonly empty: boolean;
+      }
+    | undefined;
+  /** For each provider: its requests, and how many of its answers ended by themselves with nothing in them. */
+  readonly tallies: Map<ModelProvider, { tries: number; empties: number }>;
+  /** The number of the last request, when its answer ended with nothing in it and used up none of the usual tries. */
+  emptyTry: number | undefined;
+  /** How many answers of the provider asked last ended like that. */
+  empties: number;
+  /** The wait that was told and has not begun. It is drawn once, so that the line about it names the wait that follows. */
+  toldWait: number | undefined;
   /** Whether an answer was cut under the present retry wrapper. It then ends the call at the next refused request. */
   wasCut: boolean;
 }
@@ -61,6 +78,19 @@ const resendsLeft = new AsyncLocalStorage<{ left: number }>();
 export function withResendLimit<T>(most: number | undefined, run: () => T): T {
   return most === undefined ? run() : resendsLeft.run({ left: most }, run);
 }
+
+/**
+ * How often a call is sent again at the most, without a number from the user, when answers end by themselves with
+ * nothing in them. Such an answer uses up none of the usual tries: a proxy that shows a page of its own while the server
+ * behind it starts answers like that, for longer than the 3.5 s of those.
+ */
+export const EMPTY_ANSWER_RESENDS = 15;
+/**
+ * The wait before the resend `retry` after such an answer, as in version 1.9.0: in groups of four requests, with waits of
+ * a random length up to 2, 4 and 8 s inside a group, and 0.5, 1 and 2 s between the groups. All together about half a minute.
+ */
+const emptyAnswerWaitMs = (retry: number): number =>
+  retry % 4 === 0 ? 500 * 2 ** (retry / 4 - 1) : Math.random() * 1000 * 2 ** (retry % 4);
 
 const isAnswerText = (event: ModelStreamEvent): boolean =>
   event.kind === "model.stream.delta" && contentToText(event.content).length > 0;
@@ -78,6 +108,7 @@ const isAnswerText = (event: ModelStreamEvent): boolean =>
  * Without a number from the user an answer that goes silent after a part of it is asked for once more: when the next one
  * does the same, the call ends. Each of them takes minutes and may be charged. Another failure in between starts that again.
  * An approval of a remote tool is not repeated by that: it goes out only after a part of the answer has come.
+ * Outside the count is also an answer that ended with nothing in it, up to {@link EMPTY_ANSWER_RESENDS} resends.
  * `leaf` must be a wrapper the chat owns, because its `stream` is replaced.
  */
 export function sendOnceAfterText(leaf: ModelProvider): void {
@@ -85,19 +116,25 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
   if (stream === undefined) return;
   leaf.stream = async function* (request) {
     const call = lineCall.getStore();
+    const tally = call?.tallies.get(leaf) ?? { tries: 0, empties: 0 };
     if (call !== undefined) {
+      call.tallies.set(leaf, tally);
+      tally.tries += 1;
       call.sends = (call.sent.get(leaf) ?? 0) + 1;
       call.sent.set(leaf, call.sends);
       call.cut = undefined;
+      call.emptyTry = undefined;
     }
     let text = false;
     let begun = false;
     let arrived = false;
     let whole = false;
+    let empty = true;
     try {
       for await (const event of stream.call(leaf, request)) {
         if (event.kind === "model.stream.completed") whole = true;
         if (event.kind !== "model.stream.started") arrived = true;
+        if (!bringsNothing(event)) empty = false;
         if (isAnswerText(event)) text = true;
         // Part of a tool call is a part of the answer too. It is not printed.
         if (
@@ -129,21 +166,33 @@ export function sendOnceAfterText(leaf: ModelProvider): void {
       if (silent) call?.silent.add(leaf);
       else call?.silent.delete(leaf);
       const limit = resendsLeft.getStore();
+      if (call?.given === false && empty && isEndWithoutCut(error)) {
+        tally.empties += 1;
+        call.emptyTry = tally.tries;
+      }
+      if (call !== undefined) call.empties = tally.empties;
       const spent =
-        (call !== undefined && (silentTwice || stoppedTwice || call.sends > call.most)) ||
+        (call !== undefined &&
+          (silentTwice ||
+            stoppedTwice ||
+            call.sends - tally.empties > call.most ||
+            (tally.empties > 0 && tally.tries > EMPTY_ANSWER_RESENDS))) ||
         (limit !== undefined && limit.left <= 0);
       if (limit !== undefined) limit.left -= 1;
+      // The retry wrapper has used its tries up: what is left is sent by resendCutAnswers.
+      const late = call !== undefined && tally.empties > 0 && call.sends > call.most;
       const partial = begun || (silent ? !arrived : arrived || call?.wasCut === true);
       const canAsk = call !== undefined && (call.script || !text || !call.printed());
       if (canAsk && partial && !whole && !spent && isTransientChatError(error)) {
-        call.cut = { error, silent };
+        call.cut = { error, silent, empty: late && empty };
         if (!silent) call.wasCut = true;
-      }
+      } else if (late && empty && !silent && !spent && isTransientChatError(error))
+        call.cut = { error, silent, empty };
       // The retry around a route of the gateway asks once more after a silence, also when a part had come, and rules itself
       // when that one goes silent too.
       const asksAgain =
         stalled && !spent && call === undefined && leaf.route?.providerId === "gateway";
-      const final = (begun && !asksAgain) || spent;
+      const final = (begun && !asksAgain) || spent || late;
       throw final ? markModelTransportFinal(error, (call?.sends ?? 1) > 1) : error;
     }
   };
@@ -166,6 +215,41 @@ function stalledTwice(error: unknown): unknown {
   }
   return error;
 }
+
+/** The events with which a stream opens, before any of the answer. */
+const OPENING_EVENTS: ReadonlySet<unknown> = new Set([
+  "message_start",
+  "ping",
+  "response.created",
+  "response.queued",
+  "response.in_progress",
+]);
+
+/** True for an event of a stream that says nothing of the answer, such as a frame that only names the role. */
+function bringsNothing(event: ModelStreamEvent): boolean {
+  if (event.kind === "model.stream.started") return true;
+  if (event.kind === "model.stream.delta") return contentToText(event.content).length === 0;
+  if (event.kind !== "model.stream.raw") return false;
+  const { type, choices, content_block } = (event.raw ?? {}) as Record<string, unknown>;
+  if (OPENING_EVENTS.has(type)) return true;
+  if (type === "content_block_start") {
+    const block = content_block as { type?: unknown; text?: unknown } | undefined;
+    return block?.type === "text" && !block.text;
+  }
+  return (
+    Array.isArray(choices) &&
+    choices.every((choice: { delta?: object } | null) =>
+      Object.entries(choice?.delta ?? {}).every(
+        ([name, value]) => name === "role" || value === null || value === "",
+      ),
+    )
+  );
+}
+
+/** True when the server ended the stream itself, and the connection did not break. */
+const isEndWithoutCut = (error: unknown): boolean =>
+  isModelStreamInterruptedError(error) &&
+  (error as { transportCut?: unknown }).transportCut !== true;
 
 const pause = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
   new Promise((resolve) => {
@@ -205,6 +289,10 @@ function resendCutAnswers(
     stoppedAnswering: new Set(),
     uncounted: 0,
     cut: undefined,
+    tallies: new Map(),
+    emptyTry: undefined,
+    empties: 0,
+    toldWait: undefined,
     wasCut: false,
   });
   provider.generate = (request) =>
@@ -226,11 +314,11 @@ function resendCutAnswers(
           Object.hasOwn(metadata, "idempotent") &&
           metadata.idempotent === false;
         if (call.cut === undefined || onlyOnce || request.signal?.aborted === true) throw error;
-        const { error: cause, silent } = call.cut;
+        const { error: cause, silent, empty } = call.cut;
         const retry = Math.max(1, call.sends);
         const asked = askedWaitMs(cause);
         if (asked > MAX_ASKED_WAIT_MS) throw error;
-        const delayMs = Math.max(retryDelayMs(Math.max(1, call.sends + call.uncounted)), asked);
+        const delayMs = Math.max(resendWaitMs(call), asked);
         // A silence is told as the wrapper tells its own: the event with its status line comes before the wait.
         if (silent) yield silenceWithdrawn(provider, cause);
         else options.onRetry?.({ attempt: retry, delayMs, error: cause, request });
@@ -239,6 +327,7 @@ function resendCutAnswers(
         call.wasCut = false;
         if (silent) continue;
         options.onRetryResume?.({ attempt: retry, request });
+        if (empty) continue;
         yield {
           kind: "model.stream.retracted",
           metadata: {
@@ -255,19 +344,14 @@ function resendCutAnswers(
   return provider;
 }
 
+/** The wait before `call` is sent again. Its answers that ended with nothing in them do not make it longer. */
+function resendWaitMs(call: LineCall): number {
+  if (call.emptyTry !== undefined) return emptyAnswerWaitMs(call.emptyTry);
+  return retryDelayMs(Math.max(1, call.sends + call.uncounted - call.empties));
+}
+
 /** The longest wait a vendor may ask for that is waited out, as in the retry wrapper. */
 const MAX_ASKED_WAIT_MS = 60_000;
-/** The wait the vendor asked for when it refused a request (`Retry-After`), or 0. */
-function askedWaitMs(error: unknown): number {
-  let asked = 0;
-  let entry = error;
-  for (let depth = 0; depth < 8 && entry !== null && typeof entry === "object"; depth += 1) {
-    const { retryAfterMs, cause } = entry as { retryAfterMs?: unknown; cause?: unknown };
-    if (typeof retryAfterMs === "number" && retryAfterMs > asked) asked = retryAfterMs;
-    entry = cause;
-  }
-  return asked;
-}
 
 /** The event of a silent request that is sent again, as the retry wrapper gives it. */
 function silenceWithdrawn(provider: ModelProvider, error: unknown): ModelStreamEvent {
@@ -333,6 +417,9 @@ export function chatModelRetryOptions(options: ModelRetryOptions): ModelRetryOpt
  *
  * A provider that brings its own retry (the gateway) keeps its count until the user gives one.
  *
+ * Without a number, an answer that ended by itself with nothing in it uses up none of these tries, see
+ * {@link EMPTY_ANSWER_RESENDS}.
+ *
  * An answer that broke off part-way is sent again too, inside the same count: with `script` always, else while none of
  * its text was printed. The gateway and the built-in Bedrock are the exceptions: they may already have charged for the
  * part, so they are not asked again.
@@ -378,18 +465,25 @@ function countedInCall(
   options: Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume">,
 ): Pick<ModelRetryOptions, "sleep" | "onRetry" | "onRetryResume"> {
   const sends = (attempt: number): number => Math.max(attempt, lineCall.getStore()?.sends ?? 0);
+  const nextWaitMs = (ms: number, call: LineCall | undefined): number => {
+    if (call === undefined) return ms;
+    return call.emptyTry === undefined
+      ? Math.max(ms, resendWaitMs(call))
+      : emptyAnswerWaitMs(call.emptyTry);
+  };
   return {
     sleep: (ms) => {
-      const wait = Math.max(ms, retryDelayMs(sends(1) + (lineCall.getStore()?.uncounted ?? 0)));
-      return options.sleep?.(wait) ?? pause(wait, lineCall.getStore()?.signal);
+      const call = lineCall.getStore();
+      const wait = call?.toldWait ?? nextWaitMs(ms, call);
+      if (call !== undefined) call.toldWait = undefined;
+      return options.sleep?.(wait) ?? pause(wait, call?.signal);
     },
-    // `delayMs` as `sleep` above really waits.
-    onRetry: (info) =>
-      options.onRetry?.({
-        ...info,
-        attempt: sends(info.attempt),
-        delayMs: Math.max(info.delayMs, retryDelayMs(sends(1))),
-      }),
+    onRetry: (info) => {
+      const call = lineCall.getStore();
+      const delayMs = nextWaitMs(info.delayMs, call);
+      if (call !== undefined) call.toldWait = delayMs;
+      options.onRetry?.({ ...info, attempt: sends(info.attempt), delayMs });
+    },
     onRetryResume: (info) => options.onRetryResume?.({ ...info, attempt: sends(info.attempt) }),
   };
 }

@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
-import { formatChatClosedByCrash, formatTuiRenderCrash, namesResumeCommand } from "./turn-error-copy.js";
+import { formatChatClosedByCrash, formatTuiBackgroundError, formatTuiRenderCrash, namesResumeCommand } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
   TUI_TERMINAL_BENCH_RUNTIME_LIMITS_WITNESS_ENV,
@@ -25,7 +25,7 @@ import {
 import { createDemoTuiController, DEMO_STATUS_LABEL } from "./mock-controller.js";
 import { createWorkspaceTuiController, resolveWorkspaceTuiControllerSelection } from "./workspace-controller.js";
 import { currentGitBranchAsync } from "../git-branch.js";
-import { loadChatConfig, augmentArgsWithConfig, typedOverSignIn } from "../config.js";
+import { loadChatConfig, augmentArgsWithConfig } from "../config.js";
 import { withConfiguredChatStateDirectory } from "../state-directory.js";
 import { readOnboardingDismissal } from "../onboarding-persistence.js";
 import { ensureWorkspaceOmegaDirGitignore } from "../omega-dir-gitignore.js";
@@ -194,6 +194,16 @@ export function hasManagedTuiDaemonConfiguration(args: readonly string[], env: N
     configuredUrl.trim().length > 0;
 }
 
+/** Whether the chat runs in this process. Only then its controller checks the start, and shows what that finds. */
+export function isChatRunHere(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  if (hasManagedTuiDaemonConfiguration(args, env)) return false;
+  try {
+    return resolveWorkspaceTuiControllerSelection(args, env) === undefined;
+  } catch {
+    return false; // the full screen says what is wrong with the flags
+  }
+}
+
 /**
  * Managed transport is automatic only for an explicitly configured daemon. `--local`/`--in-process`
  * remain an intentional escape hatch to the existing in-process controller.
@@ -205,6 +215,7 @@ export function resolveManagedTuiDaemon(
   if (!hasManagedTuiDaemonConfiguration(args, env)) return undefined;
   const baseUrl = normalizeManagedTuiDaemonUrl(configuredManagedTuiDaemonUrl(env));
   if (baseUrl === undefined) return undefined;
+  assertLocalOnlyUrl(baseUrl, "A remote Omega server", env);
   return { baseUrl };
 }
 
@@ -227,7 +238,7 @@ export async function isManagedTuiDaemonAvailable(
 }
 
 type OmegaSdkModule = {
-  readonly OmegaClient: new (options: { readonly baseUrl: string; readonly bearer?: string }) => ManagedTuiClient;
+  readonly OmegaClient: new (options: { readonly baseUrl: string; readonly bearer?: string; readonly fetch?: typeof fetch }) => ManagedTuiClient;
 };
 
 /**
@@ -239,7 +250,7 @@ export async function createManagedTuiSdkClient(
   bearer: string
 ): Promise<ManagedTuiClient> {
   const sdk = await import("@omega/managed-client") as unknown as OmegaSdkModule;
-  return new sdk.OmegaClient({ baseUrl: config.baseUrl, bearer });
+  return new sdk.OmegaClient({ baseUrl: config.baseUrl, bearer, fetch: localOnlyFetch(globalThis.fetch, "A remote Omega server") });
 }
 
 export interface ManagedTuiClientGateOptions {
@@ -276,10 +287,10 @@ interface TuiLifecycleProcess {
 
 /**
  * Input modes the live TUI turns on: SGR mouse reporting, enhanced keyboard reporting (Kitty CSI-u
- * + xterm modifyOtherKeys), and bracketed paste. Restored synchronously on signal/crash because
+ * + xterm modifyOtherKeys), and bracketed paste, and the wrapping a cut frame left off. Restored synchronously on signal/crash because
  * React cleanups do not run there.
  */
-export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
+export const TUI_INPUT_MODES_RESTORE = `\x1b[?7h\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
 
 interface TuiLifecycleOutput {
   write(value: string): unknown;
@@ -443,7 +454,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
+    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?7h\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
@@ -514,7 +525,7 @@ export function installTuiUnhandledRejectionHandler(
 ): () => void {
   const listener = (reason: unknown): void => { report(reason);
     try {
-      write(`${formatTuiRenderCrash(reason)}\n`);
+      write(`${formatTuiBackgroundError(reason)}\n`);
     } catch {
       // The fallback reporter must never become the next unhandled failure.
     }
@@ -601,6 +612,8 @@ export interface PreparedChatTuiLaunch {
 
 export interface PrepareChatTuiHooks {
   readonly alreadyInAltScreen?: boolean;
+  /** The caller left that screen itself. Leaving it twice moves the cursor back over what was printed since. */
+  readonly leftAltScreen?: () => boolean;
   readonly existingUnmount?: () => void;
   readonly skipOsc11Probe?: boolean;
 }
@@ -658,7 +671,7 @@ export async function prepareChatTuiLaunch(
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
   if (config !== undefined) io = withConfiguredChatStateDirectory(io, workspaceRoot, config.stateDir);
-  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config, io.env)] : [...args]; const typedOver = config !== undefined ? typedOverSignIn(args, config, io.env ?? process.env) : undefined;
+  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(argsWithNamedProvider(args, config.backend, io.env !== undefined ? { env: io.env } : {}), config, io.env)] : [...args]; const typedOver = config !== undefined ? typedOverSignIn(args, config.backend, { env: io.env ?? process.env }) : undefined;
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
   let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
@@ -816,7 +829,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}), ...(typedOver !== undefined ? { typedOver } : {}),
+        args: cfgArgs, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}), ...(typedOver !== undefined ? { typedOver } : {}), ...(config !== undefined ? { leftProvider: savedProviderLeft(args, config.backend) } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -896,7 +909,7 @@ export async function prepareChatTuiLaunch(
     beforeExit: exitLines.print, runningSaves: savesOfThisChat, onSaveWait: () => { if (out.isTTY === true) out.write("saving the chat…\n"); },
     output: out,
     input: process.stdin,
-    alternateScreen: altScreen,
+    get alternateScreen() { return altScreen && hooks?.leftAltScreen?.() !== true; },
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
@@ -982,7 +995,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     createElement(prepared.CrashBoundaryComponent, {
       onCrash: prepared.exitOnCrash, exitText: prepared.exitText
     }, createElement(prepared.ChatAppComponent, prepared.appProps)),
-    { exitOnCtrlC: false }
+    { exitOnCtrlC: false, stdout: changedRowsStdout(process.stdout) }
   );
   prepared.bindUnmount(unmount);
   let exitCode = 0;
@@ -1227,3 +1240,6 @@ import { closeOnUncaughtError } from "./uncaught-error-exit.js";
 
 /** How long a closing chat waits until its crash report is handed over. */
 const CRASH_REPORT_WAIT_MS = 2_000;
+import { changedRowsStdout } from "./changed-rows-stdout.js";
+import { assertLocalOnlyUrl, localOnlyFetch } from "@omega/core";
+import { argsWithNamedProvider, savedProviderLeft, typedOverSignIn } from "../line-model-target.js";

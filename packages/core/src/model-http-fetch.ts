@@ -562,7 +562,7 @@ function decode(received: PassThrough, contentEncoding: string | null): Readable
 }
 
 /** @internal `kept` sends through `fetchImpl` ({@link sameHostFetch}): a direct post of ours stays one, for the first send only. */
-export function keepDirectPost(fetchImpl: typeof fetch, kept: typeof fetch): void {
+export function keepDirectPost(fetchImpl: typeof fetch, kept: typeof fetch, noting: (send: typeof fetch) => typeof fetch = (send) => send): void {
   const direct = directFetches.get(fetchImpl);
   if (direct === undefined || kept === fetchImpl) return;
   directFetches.set(kept, (input, init, refused) => {
@@ -572,7 +572,7 @@ export function keepDirectPost(fetchImpl: typeof fetch, kept: typeof fetch): voi
       sent = true;
       return direct(to as string | URL, options, refused);
     };
-    return sameHostFetch(send)(input, init);
+    return noting(sameHostFetch(send))(input, init);
   });
 }
 import { sameHostFetch, sendsAsIs } from "./same-host-fetch.js";

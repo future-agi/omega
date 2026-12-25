@@ -89,8 +89,9 @@ describe("the Monitor button's place in the page's first load", () => {
   });
 
   it("loads the sheet as a separate chunk, with nothing else statically imported from the monitor", () => {
-    expect(chunk).toMatch(/lazyRouteChunk(?:<[\s\S]*?>)?\(\s*\(\)\s*=>\s*import\("\.\/MonitorSheet\.js"\)/);
-    for (const path of imports(chunk).filter((path) => path !== "./MonitorSheet.js")) expect(path).toMatch(/^(react|\.\.\/app\/lazy-chunk\.js)$/);
+    expect(chunk).toMatch(/importChunk\(retry, "monitorsheet", \(\) => import\("\.\/MonitorSheet\.js"\)\)/);
+    expect(chunk, "not asked for before Monitor opens").toMatch(/whenShown: true/);
+    for (const path of imports(chunk).filter((path) => path !== "./MonitorSheet.js")) expect(path).toMatch(/^(react|\.\.\/app\/(lazy-chunk|chunk-frame)\.js)$/);
   });
 
   it("asks for the page's width in the button only, so the sheet takes it as a prop and never imports the button", () => {

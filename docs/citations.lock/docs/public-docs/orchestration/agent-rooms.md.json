@@ -10,7 +10,7 @@
       "packages/core/src/agent-room.ts:339-351": [{ "text": "export class RoundRobinPolicy implements SpeakerPolicy {", "sha": "2162a8ab807c" }],
       "packages/core/src/agent-room.ts:357-380": [{ "text": "export interface LlmSpeakerSelectFn {", "sha": "90fa8145fa1e" }],
       "packages/core/src/agent-room.ts:389-425": [{ "text": "export interface AgentRoomOptions {", "sha": "d16f78ccab19" }],
-      "packages/core/src/agent-room.ts:517-533": [{ "text": "function makeSemanticFrame(", "sha": "33dd22f44fa8" }],
+      "packages/core/src/agent-room.ts:517-533": [{ "text": "function makeSemanticFrame(", "sha": "4ef27c0a2d65" }],
       "packages/core/src/agent-room.ts:544": [{ "text": "const OFFLINE_MAILBOX_SESSION_ID = \"omega-agent-room-offline-v0\";", "sha": "b20f8ed767ad" }],
       "packages/core/src/agent-room.ts:560-812": [{ "text": "export function createAgentRoom(options: AgentRoomOptions = {}): AgentRoom {", "sha": "1490687109ac" }],
       "packages/core/src/agent-room.ts:561-612": [{ "text": "const clock = options.clock ?? Date.now;", "sha": "a18d47112ae3" }],

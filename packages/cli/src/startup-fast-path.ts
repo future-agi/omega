@@ -11,7 +11,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, sta
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
-import { ownField } from "./own-fields.js"; import { jsonReadErrorText } from "./json-read-error.js";
+import { ownField, regExpTest } from "./own-fields.js"; import { jsonReadErrorText } from "./json-read-error.js";
 
 export interface FastPathIo {
   readonly stdout: { write(chunk: string): boolean };
@@ -104,6 +104,8 @@ export const FAST_VENDORS: ReadonlyArray<readonly [string, ...string[]]> = [
   ["gitlab", "GITLAB_TOKEN"],
   ["digitalocean", "DIGITALOCEAN_ACCESS_TOKEN", "DIGITALOCEAN_API_KEY", "DO_INFERENCE_API_KEY"]
 ];
+/** The ids a providers file may use; a stored name of another shape is not printed. */
+const STORED_PROVIDER_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 const OVERRIDE_KEYS = [
   "constructor",
@@ -481,7 +483,12 @@ export function inspectFastAuthStatus(
   ];
   const tosAcknowledged = connectDoc?.["tosAcknowledged"] === true;
 
-  const vendors: FastAuthVendorStatus[] = [...FAST_VENDORS, ...alsoVendors.map((vendor) => [vendor] as const)].map(([vendor, ...envVars]) => {
+  // A sign-in kept under any other name (a ChatGPT account, a provider from the providers file) comes after the rows above.
+  const listed = new Set([...FAST_VENDORS.map(([vendor]) => vendor), ...alsoVendors]);
+  const accountIds = providerAccounts.map((account) => String(account?.["providerId"] ?? "").toLowerCase());
+  const otherStored = [...new Set([...Object.keys(creds), ...accountIds])]
+    .filter((vendor) => !listed.has(vendor) && regExpTest(STORED_PROVIDER_ID_RE, vendor));
+  const vendors: FastAuthVendorStatus[] = [...FAST_VENDORS, ...[...alsoVendors, ...otherStored].map((vendor) => [vendor] as const)].map(([vendor, ...envVars]): FastAuthVendorStatus => {
     const connectCandidate = credentialFromConnect(vendor, creds[vendor]);
     const providerMatches = providerAccounts
       .filter((account) => typeof account?.["providerId"] === "string" && account["providerId"].toLowerCase() === vendor)
@@ -540,7 +547,7 @@ export function inspectFastAuthStatus(
       ...(displayed.expiresAt !== undefined ? { expiresAt: displayed.expiresAt } : {}),
       ...(overrideNote !== undefined ? { overrideNote } : {})
     };
-  });
+  }).filter((entry) => entry.source !== "none" || !otherStored.includes(entry.vendor));
 
   const gwUser = objectRecord(authDoc?.["user"]);
   const gatewayAuthenticated = typeof authDoc?.["accessToken"] === "string" && authDoc["accessToken"].length > 0;
@@ -643,7 +650,7 @@ function fastFoundNotUsedYetLabels(
     : path.join(home, ".config");
   const storedVendors = new Set(report.vendors.filter((v) => v.source === "store").map((v) => v.vendor));
   const labels: string[] = [];
-  if (!storedVendors.has("openai") && hasNonEmptyRegularFile(path.join(codexHome, "auth.json"))) {
+  if (!storedVendors.has("openai") && !storedVendors.has("openai-chatgpt") && hasNonEmptyRegularFile(path.join(codexHome, "auth.json"))) {
     labels.push("ChatGPT (Codex)");
   }
   if (!storedVendors.has("anthropic") && hasNonEmptyRegularFile(path.join(claudeDir, ".credentials.json"))) {

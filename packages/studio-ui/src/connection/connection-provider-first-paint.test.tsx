@@ -43,9 +43,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const settle = () =>
+/** The page has read what it reads by itself: the gate is set, and the card it calls for is drawn whole. No fixed wait, so a busy machine changes nothing. */
+const settle = (connection: StudioConnection) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(connection.gate.kind).not.toBe("checking"), 10_000);
+    await vi.dynamicImportSettled();
   });
 
 describe("ConnectionProvider first-paint 401 guard", () => {
@@ -70,7 +72,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     const urls = fetchMock.mock.calls.map(([input]) => String(input));
     expect(urls).toEqual(["http://127.0.0.1:4190/health"]);
@@ -101,7 +103,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
       "http://127.0.0.1:4190/health",
@@ -150,7 +152,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     const urls = fetchMock.mock.calls.map(([input]) => String(input));
     expect(urls).toEqual(["http://127.0.0.1:8080/health"]);
@@ -162,6 +164,14 @@ describe("ConnectionProvider first-paint 401 guard", () => {
     expect(host.querySelector<HTMLInputElement>('[data-testid="gate-key"]')?.placeholder).toBe(
       "Paste the access token",
     );
+    // This card's field has Show and Hide too, so a pasted token can be checked by eye on a phone.
+    const field = host.querySelector<HTMLInputElement>('[data-testid="gate-key"]')!;
+    const show = host.querySelector<HTMLButtonElement>('[data-testid="gate-key-show"]')!;
+    expect([field.type, show.textContent, show.getAttribute("aria-pressed")]).toEqual(["password", "Show", "false"]);
+    await act(async () => { show.click(); });
+    expect([field.type, show.textContent, show.getAttribute("aria-pressed")]).toEqual(["text", "Hide", "true"]);
+    await act(async () => { show.click(); });
+    expect(field.type).toBe("password");
   });
 
   it("sets serve token gate without a first-paint 401 when studio-serve-token meta is present", async () => {
@@ -189,7 +199,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(connection.gate).toEqual({ kind: "no-token", via: "serve" });
@@ -211,7 +221,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(connection.gate.kind).toBe("ready");

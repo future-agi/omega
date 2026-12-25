@@ -276,7 +276,7 @@ export function isLocalChatProvider(option: TuiModelOption | undefined): boolean
 
 /** Automatic failover stays local under OMEGA_OFFLINE (no new network route) and under OMEGA_LOCAL_ONLY. */
 export function localOnlyChatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return envFlag(env, "OMEGA_OFFLINE") || envFlag(env, OMEGA_LOCAL_ONLY_ENV);
+  return envFlag(env, "OMEGA_OFFLINE") || localOnlyEnabled(env);
 }
 
 export function remoteFailoverAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -295,10 +295,13 @@ export interface FailoverPolicyInput {
 export function remoteChatRouteBlockReason(input: {
   readonly option?: TuiModelOption;
   readonly env?: NodeJS.ProcessEnv;
+  /** The address a person set for this route: a vendor's client may be set to a server on this machine. */
+  readonly address?: string | undefined;
 }): string | undefined {
   // OMEGA_OFFLINE only stops Omega's own background requests; a route the user chose still runs.
-  if (!envFlag(input.env ?? process.env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
+  if (!localOnlyEnabled(input.env ?? process.env)) return undefined;
   if (isLocalChatProvider(input.option)) return undefined;
+  if (input.address !== undefined && isLocalModelBaseUrl(input.address)) return undefined;
   return "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
 }
 
@@ -645,3 +648,6 @@ export function usableUnasked(
 ): boolean {
   return option.configured && (option.sharedKey !== true || chose.includes(option.vendor));
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isLocalModelBaseUrl, localOnlyEnabled } from "../local-only-rule.js";

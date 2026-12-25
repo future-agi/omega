@@ -738,7 +738,7 @@ function shapeOf(value: JsonValue, depth: number): JsonValue {
   return typeof value;
 }
 
-const cut = (text: string, limit: number): string => (text.length > limit ? `${text.slice(0, limit)}…` : text);
+const cut = (text: string, limit: number): string => (text.length > limit ? `${textStart(text, limit)}…` : text);
 
 /** The system prompt of the JSON call: the shape of the value and the path grammar. */
 function jsonPrompt(shape: string, maxMatches: number): string {
@@ -980,3 +980,4 @@ export function createTableQuestionAnswerer(options: TableQuestionAnswererOption
     }
   };
 }
+import { textStart } from "./society-text-cut.js";

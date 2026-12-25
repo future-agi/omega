@@ -209,7 +209,7 @@ A refusal is a status, not an exception. What does reject `handle` is an excepti
 
 <details><summary>Source</summary>
 
-`handle` is `packages/gateway/src/webhook-registry.ts:286-375` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:377-391`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
+`handle` is `packages/gateway/src/webhook-registry.ts:286-375` and `handleChallenge` is `packages/gateway/src/webhook-registry.ts:403-417`. The errors that reject `handle` are listed at `packages/gateway/src/webhook-registry.ts:14-16`.
 
 </details>
 
@@ -673,7 +673,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The entry and request types are `packages/gateway/src/webhook-registry.ts:34-96`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:266-272`). The adapter branch is `packages/gateway/src/webhook-registry.ts:231-251`.
+The entry and request types are `packages/gateway/src/webhook-registry.ts:36-98`. `register` validates `replayWindowSec` and replaces by name (`packages/gateway/src/webhook-registry.ts:266-274`). The adapter branch is `packages/gateway/src/webhook-registry.ts:231-251`.
 
 </details>
 

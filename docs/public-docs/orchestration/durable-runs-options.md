@@ -627,7 +627,7 @@ The undo deletes the step's own record, or puts back the record the step replace
 
 <details><summary>Source</summary>
 
-The spec (`packages/core/src/durable-task.ts:216-240`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:905-946`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:10595-10639`).
+The spec (`packages/core/src/durable-task.ts:216-240`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:905-946`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:10624-10668`).
 
 </details>
 
@@ -847,7 +847,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/durable-task.ts:166-214`), the consolidation path (`packages/core/src/durable-task.ts:1779-1791`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2906-2946`, `packages/core/src/durable-task.ts:2969-2979`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:6230-6245`, `:4124-4142`, `:4227-4252`).
+The options (`packages/core/src/durable-task.ts:166-214`), the consolidation path (`packages/core/src/durable-task.ts:1779-1791`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2906-2946`, `packages/core/src/durable-task.ts:2969-2979`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:6230-6245`, `:4121-4139`, `:4224-4249`).
 
 </details>
 

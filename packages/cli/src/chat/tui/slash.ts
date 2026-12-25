@@ -43,6 +43,7 @@ export type TuiSlashAction =
   | { readonly kind: "sessions" }
   | { readonly kind: "manage" }
   | { readonly kind: "continueTurn" }
+  | { readonly kind: "pauseTurn" }
   /** Typed `/resume <n|id>` (or `/continue <id>`): the App resolves it and runs the picker's resume path. */
   | { readonly kind: "resumeSession"; readonly target: string; readonly json?: boolean }
   /**
@@ -136,11 +137,12 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/clear", summary: "clear the view; the conversation continues — /clear context starts a fresh one", aliases: ["/cls"] },
   { name: "/verbose", summary: "show more or less detail in replies (also /details)", aliases: ["/details", "/verbosity"] },
   { name: "/focus", summary: "keep the latest answer, failures, and edited files in view — /focus on|off|status", usage: "/focus [on|off|status]", acceptsArgs: true },
-  { name: "/resume", summary: "pick up a past conversation" },
+  { name: "/resume", summary: "pick up a past conversation, or go on with a paused reply" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
   { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
   { name: "/manage", summary: "browse agents, skills, memory, schedules and sessions in one manager" },
   { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] },
+  { name: "/pause", summary: "hold the running reply before its next model call or tool — /resume goes on" },
   { name: "/theme", summary: `switch theme — ${TUI_THEME_NAMES.join(" · ")}` },
   { name: "/skin", summary: `branding skin — /skin ${SKIN_NAMES.join("|")}` },
   { name: "/indicator", summary: `busy-spinner style — /indicator ${SPINNER_STYLE_NAMES.join("|")}`, aliases: ["/spinner"] },
@@ -166,7 +168,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
   { name: "/schedule", summary: "run a prompt later or on a schedule — in 5m <p> | every 1h <p> | at <iso> <p> | list | cancel <id>", aliases: ["/schedules"] },
   { name: "/import", summary: "bring another AI CLI in — /import agents scans Claude Code/Desktop, Codex, Gemini, Cursor, VS Code, Windsurf, OpenCode for MCP + instructions; /import <tool> for chats/world import; /import <path> or status runs the line-mode /import" },
-  { name: "/diff", summary: "see what files were changed — /diff · /diff --staged · /diff --base [ref]" },
+  { name: "/diff", summary: "list the changed files and open one — /diff [path] · /diff --staged · /diff --base [ref]" },
   { name: "/undo", summary: "undo the file changes from the last reply" },
   { name: "/redo", summary: "re-apply the last undone file changes" },
   { name: "/mode", summary: "what Omega can do without asking — default | auto-edit | plan | full-access", aliases: ["/permission-mode"] },
@@ -686,6 +688,8 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
     }
     case "/manage":
       return slashArgWords(trimmed).length === 0 ? { kind: "manage" } : usageAction("/manage", trimmed);
+    case "/pause":
+      return slashArgWords(trimmed).length === 0 ? { kind: "pauseTurn" } : usageAction("/pause", trimmed);
     case "/resume":
     case "/continue": {
       // Finding 25 — the advertised `/resume <n|session-id>` form must work here too. It used to pass
@@ -1267,6 +1271,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     }
     case "usage": handlers.usage?.(action.command, action.text); return "usage";
     case "continueTurn": handlers.continueTurn(); return "continueTurn";
+    case "pauseTurn": handlers.backendSlash(isOwnSlashCommand("/pause") ? `${BUILTIN_SLASH_PREFIX}pause` : "/pause"); return "passthrough"; // the live controller answers it
     case "theme": handlers.theme(action.name); return "theme";
     case "skin": handlers.skin?.(action.name); return "skin";
     case "indicator": handlers.indicator(action.name); return "indicator";
@@ -1677,7 +1682,7 @@ function tuiNativeUsage(name: string): string {
     case "/import":
       return "/import [hermes|openclaw] [apply]";
     case "/diff":
-      return "/diff [--staged|--base <ref>]";
+      return "/diff [path|--staged|--base <ref>]";
     default:
       return name;
   }
@@ -1744,7 +1749,7 @@ const TUI_HELP_SECTIONS: readonly { readonly title: string; readonly commands: r
   {
     title: "Control",
     commands: [
-      { name: "/stop", hint: "stop the current response" },
+      { name: "/stop", hint: "stop the current response (/pause holds it until /resume)" },
       { name: "/settings", hint: "show effective settings" },
       { name: "/exit", hint: "leave (your chat is saved)" },
     ],
@@ -1836,4 +1841,11 @@ export function modelRegistrySlashAction(token: string, words: readonly string[]
     return { kind: "modelRegistry", argv: ["models", verb, ...words.slice(1)] };
   }
   return undefined;
+}
+
+/** Every name and alias the chat registers, listed or not (lowercase). */
+export async function registeredSlashTokens(): Promise<readonly string[]> {
+  const [entries, unlisted] = await Promise.all([allSlashCommandEntries(), unlistedSlashTokens()]);
+  const listed = entries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
+  return [...new Set([...listed, ...unlisted].map((name) => name.toLowerCase()))];
 }

@@ -1,0 +1,5 @@
+---
+"@omega/cli": patch
+---
+
+Changed: while the spinner of its activity line turns, the chat with the normal scrollback view now sends the terminal only the rows that changed. Before, each frame, even one where only the spinner turned, erased and wrote again everything below the last finished message. A streaming answer now takes less than half of the bytes (at 80x24 about 1.2 KB a frame instead of 2.7 KB, at 200x60 about 5 KB instead of 11 KB), which a person notices over SSH and on a slow terminal. The screen and the scrollback stay the same, cell by cell. All rows are sent again after a resize, when a stopped chat continues, and about four times a second. So when another program, such as a server started with `&`, writes over a busy chat, the chat is whole again after about a quarter of a second; before, with the next frame. Everywhere else every frame still sends every row, as before: in an idle chat, while a picker, an approval card or another panel is open, while several agents work, and with `/motion off`.

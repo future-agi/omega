@@ -101,6 +101,19 @@ export function sessionMayBeOfProject(record: DurableRunRecord, projectId: strin
   return sessionIsOfProject(record, projectId) || sessionProjectIsUnclear(record, projectId);
 }
 
+/**
+ * The folder the chat of `record` was started in, as Omega's own part of the instructions names it (`renderOperatingEnvironment`), before
+ * any text of the project. A name in it that looks like a key is masked.
+ */
+export function sessionStartFolder(record: DurableRunRecord): string | undefined {
+  const instructions = ownField(
+    (record.agent as DurableRunRecord["agent"] | undefined) ?? {},
+    "instructions",
+  );
+  if (typeof instructions !== "string") return undefined;
+  return /^- Working directory: (.+)$/mu.exec(instructions)?.[1];
+}
+
 /** The project ids a record names: the chat's metadata, and the input of its run. */
 function storedProjectIds(record: ProjectFields): string[] {
   const workspaceId = ownField(

@@ -1593,4 +1593,7 @@ export {
   type TribunalSolverFn,
   type TribunalTaskInput,
 } from "./dual-family-tribunal.js";
+// @internal: local-only mode's one check and sender, for Omega's own packages.
+export { LocalOnlyError, assertLocalOnlyUrl, localOnlyEnabled, localOnlyFetch } from "./local-only.js"; export { localOnlyProviderBlockReason } from "./local-only-provider.js";
+export { localOnlyBlockReason, localOnlyRedirectError } from "./local-only-rule.js";
 export * from "./society-region-lease-wiring.js";

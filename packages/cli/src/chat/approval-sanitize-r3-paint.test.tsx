@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/headless";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, WARNING, type Producer } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
@@ -179,6 +179,8 @@ type Card = typeof cardTypes[number];
 async function cardRequest(id: string, card: Card) {
   const producer: Producer = card === "EDIT" ? "EDITNEW" : card === "NEW" ? "WRITENEW"
     : card === "COMMAND" ? "TERMEXEC" : "MCPARGS";
+  // Only a trusted folder offers to remember an answer for a tool (tool-answers-need-trust.test.tsx).
+  if (card === "MCP") recordDirectoryTrustDecision({ workspaceRoot: directory, decision: "trusted", sessionId: id, env: { OMEGA_HOME: directory } });
   return produce(id, producerInput(producer, "fixture" + cp(0xfeff)));
 }
 // COVERAGE-005. Every grant the real producer offers is tested; edit cards deliberately do not offer a

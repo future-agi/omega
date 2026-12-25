@@ -613,8 +613,8 @@ class MemoryEventLogImpl implements MemoryEventLog {
   }
 
   /** Compute and attach the event hash, closing the chain link. */
-  private seal(base: Record<string, unknown>): MemoryEvent {
-    const eventHash = hashCanonical(base);
+  private seal(event: Record<string, unknown>): MemoryEvent {
+    const base = wellFormedValue(event), eventHash = hashCanonical(base); // the chain covers what a database can hold
     return { ...base, eventHash } as MemoryEvent;
   }
 
@@ -737,3 +737,4 @@ function valueFreeAnchorError(error: unknown): unknown {
   if (!(error instanceof Error) || typeof (error as { code?: unknown }).code !== "string") return error;
   return new MemoryEventLogError("MEV_CORRUPT_PERSISTENCE", "The memory event log anchor could not be replaced before the erase rewrite; the erase did not complete. Reopen the log and check it.", { step: "anchor-before-rewrite", ...errnoDetails(error) });
 }
+import { wellFormedValue } from "../internal/whole-text.js";

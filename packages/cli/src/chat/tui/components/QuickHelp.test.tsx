@@ -208,8 +208,8 @@ describe("QuickHelp hands typing back to the composer", () => {
 
 describe("quick help follows the active keymap", () => {
   it("shows the rebound chord for the palette and history-search rows, and the defaults otherwise", () => {
-    const rebound = resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS, keymapOf({ palette: "ctrl+o", "history-search": "meta+h" }));
-    expect(rebound.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃O");
+    const rebound = resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS, keymapOf({ palette: "ctrl+n", "history-search": "meta+h" }));
+    expect(rebound.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃N");
     expect(rebound.find((row) => row.label.startsWith("recall or search"))?.keys).toBe("↑ · ⌥H");
     const defaults = resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS, keymapOf({}));
     expect(defaults.map((row) => row.keys)).toEqual(QUICK_HELP_IDLE_KEYS.map((row) => row.keys));
@@ -228,10 +228,10 @@ describe("quick help follows the active keymap", () => {
   it("the rendered sheet shows the rebound chord, not the default", () => {
     const frame = render(
       <QuickHelp theme={defaultTuiTheme} mode="idle" history={[]} commands={CATALOG}
-        keymap={keymapOf({ palette: "ctrl+o", "history-search": "meta+h" })} onClose={() => {}} />
+        keymap={keymapOf({ palette: "ctrl+n", "history-search": "meta+h" })} onClose={() => {}} />
     ).lastFrame() ?? "";
     const palette = lineWith(frame, "command palette");
-    expect(palette).toContain("⌃O");
+    expect(palette).toContain("⌃N");
     expect(palette).not.toContain("⌃P");
     const recall = lineWith(frame, "recall or search");
     expect(recall).toContain("⌥H");
@@ -239,7 +239,7 @@ describe("quick help follows the active keymap", () => {
   });
 
   it("buildQuickHelp threads the keymap into the sheet", () => {
-    const sheet = buildQuickHelp({ mode: "idle", history: [], commands: CATALOG, keymap: keymapOf({ palette: "ctrl+o" }) });
-    expect(sheet.keys.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃O");
+    const sheet = buildQuickHelp({ mode: "idle", history: [], commands: CATALOG, keymap: keymapOf({ palette: "ctrl+n" }) });
+    expect(sheet.keys.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃N");
   });
 });

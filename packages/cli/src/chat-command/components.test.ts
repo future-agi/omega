@@ -78,7 +78,7 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
 
   it("does not accept the flags only omega code-worker reads (chat-command/launch-flag-truth.test.ts runs them)", () => {
     const codeWorkerOnly = [
-      "--model-retries", "--tool-timeout-ms", "--max-stdout-chars", "--max-stderr-chars",
+      "--model-retries", "--max-stdout-chars", "--max-stderr-chars",
       "--context-compact-fraction", "--context-compaction-input-chars", "--context-compaction-keep-recent",
       "--context-engage-min-tokens", "--context-max-fresh-starts", "--context-stall-turns",
       "--context-stuck-repeats", "--context-window-max",

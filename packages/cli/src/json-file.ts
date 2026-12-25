@@ -25,9 +25,12 @@ export function readTextFileSync(file: string | number): string {
 }
 
 /** JSON.parse with a SyntaxError that says where to look and what to change, and never quotes the text: it can hold a key. */
-export function parseJsonText(text: string): unknown {
+export function parseJsonText(
+  text: string,
+  reviver?: (key: string, value: unknown) => unknown,
+): unknown {
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(text, reviver) as unknown;
   } catch {
     throw new SyntaxError(jsonSyntaxReason(text));
   }

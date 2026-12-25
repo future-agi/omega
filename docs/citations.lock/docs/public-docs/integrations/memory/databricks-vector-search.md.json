@@ -22,8 +22,8 @@
       "packages/memory/src/backends/memory-databricks-vector-search.ts:536-554": [{ "text": "} else {", "sha": "46d7f368de0e" }],
       "packages/memory/src/backends/memory-databricks-vector-search.ts:61-67": [{ "text": "* ## There is no fetch-by-primary-key, so `exact` mode SCANS", "sha": "62cffaf2c351" }],
       "packages/memory/src/backends/memory-databricks-vector-search.ts:86-93": [{ "text": "export interface DatabricksVectorSearchFetchClientOptions {", "sha": "c29ff501bae1" }],
-      "packages/memory/src/backends/memory-databricks-vector-search.ts:96-119": [{ "text": "export function createDatabricksVectorSearchFetchClient(options: DatabricksVectorSearchFetchClientOptions): DatabricksVectorSearchTransport {", "sha": "b2a3c551449c" }],
-      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:96-119": [{ "text": "export function createDatabricksVectorSearchFetchClient(options: DatabricksVectorSearchFetchClientOptions): DatabricksVectorSearchTransport {", "sha": "ffe9a51b669d" }],
+      "packages/memory/src/embedding.ts:317-328": [{ "text": "export function memoryEmbeddingComponent(", "sha": "165eeed7ded4" }],
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
       "packages/memory/src/stores/memory.ts:364-370": [{ "text": "/**", "sha": "c79f193032d8" }]
     }

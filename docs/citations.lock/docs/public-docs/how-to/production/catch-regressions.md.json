@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/production/catch-regressions.md": {
       "packages/cli/src/cli-main.ts:6833-6868": [{ "text": "const baseline = workflowOptimizationCandidateResultFromSummary(", "sha": "ea9a4c0b04cd" }],
       "packages/core/src/eval-judge-checks.ts:10-39": [{ "text": "/**", "sha": "95e38b82be20" }],
-      "packages/core/src/evals.ts:1206-1213": [{ "text": "const kinds = stringList(params.kinds) as TraceEventKind[];", "sha": "9babd204b0be" }],
+      "packages/core/src/evals.ts:1215-1222": [{ "text": "case \"trace.max_turns\": {", "sha": "154247d40c8e" }],
       "packages/core/src/evals.ts:345-405": [{ "text": "* invalid regex.", "sha": "282932bef875" }],
       "packages/core/src/evals.ts:407-444": [{ "text": "}", "sha": "9a8a6815459c" }],
       "packages/core/src/evals.ts:850": [{ "text": "*/", "sha": "ed9623369ff0" }],

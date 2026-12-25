@@ -27,7 +27,7 @@ import type { ConnectVendor } from "../connect/store.js";
 import { ownField } from "../own-fields.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import type { ChatPermissionMode } from "./operator-state.js";
-import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
+import { entryNamed as chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
 
 export const MANAGED_SETTINGS_PROTOCOL = "omega-managed-settings/v1";
 export const MANAGED_SETTINGS_ENV_VAR = "OMEGA_MANAGED_SETTINGS_PATH";
@@ -297,7 +297,7 @@ export function managedSettingsCandidatePaths(
 }
 
 function stripForbiddenKeys(raw: string): unknown {
-  return JSON.parse(raw, (key, value: unknown) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
+  return parseJsonText(raw, (key, value) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
 }
 
 export function parseManagedSettingsObject(raw: unknown): {
@@ -933,21 +933,29 @@ export type ManagedPolicyDecision =
   | { readonly decision: "allow"; readonly reason: string }
   | { readonly decision: "defer" };
 
-/** Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. */
+/**
+ * Evaluate managed tool allow/deny/ask rules. Precedence: deny > ask > allow > defer. `plainLine`: the line with the plain
+ * names of its programs (`git` for `git.exe`); a rule that denies or asks holds for it too, one that allows does not.
+ */
 export function evaluateManagedToolPolicy(
   policy: ManagedToolPolicy | undefined,
   toolName: string,
   commandLine?: string,
+  plainLine?: string,
 ): ManagedPolicyDecision {
   if (policy === undefined) return { decision: "defer" };
   const targets =
     commandLine !== undefined && commandLine.trim().length > 0
       ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
       : [toolName];
-  const matchesAny = (patterns: readonly string[] | undefined): string | undefined => {
+  const plain = plainLine === undefined ? [] : [`${toolName}:${plainLine.trim()}`, plainLine.trim()];
+  const matchesAny = (
+    patterns: readonly string[] | undefined,
+    named: readonly string[] = [...targets, ...plain],
+  ): string | undefined => {
     if (patterns === undefined || patterns.length === 0) return undefined;
     for (const pattern of patterns) {
-      if (targets.some((target) => matchesPolicyPattern(pattern, target))) {
+      if (named.some((target) => matchesPolicyPattern(pattern, target))) {
         return pattern;
       }
     }
@@ -967,7 +975,7 @@ export function evaluateManagedToolPolicy(
       reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
     };
   }
-  const allowed = matchesAny(policy.allow);
+  const allowed = matchesAny(policy.allow, targets);
   if (allowed !== undefined) {
     return {
       decision: "allow",
@@ -1179,11 +1187,26 @@ function sameProvider(name: string, providerId: string): boolean {
   });
   return a === b;
 }
+/** One id, letter for letter: how a rule names a provider the person added. */
+const sameId = (name: string, providerId: string): boolean =>
+  name.trim().toLowerCase() === providerId.trim().toLowerCase();
+/** The providers the person added that this process connected, by id: their own servers answer under these ids. */
+const connectedAddedProviders = new Set<string>();
+/** Called where a provider the person added is connected, which is before any check of its model. */
+export function noteConnectedAddedProvider(id: string): void {
+  connectedAddedProviders.add(id.trim().toLowerCase());
+}
+export function forgetConnectedAddedProvidersForTests(): void {
+  connectedAddedProviders.clear();
+}
+function isConnectedAddedProvider(id: string | undefined): boolean {
+  return id !== undefined && connectedAddedProviders.has(id.trim().toLowerCase());
+}
 /** `id` without the name of `providerId` in front (`together/meta-llama/x` on together is `meta-llama/x`). */
-function withoutProviderName(id: string, providerId: string): string {
+function withoutProviderName(id: string, providerId: string, same = sameProvider): string {
   // The name starts with a character that is not a space, so a long run of spaces is read once.
   const named = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(id);
-  return named !== null && sameProvider(named[1]!, providerId) ? id.slice(named[0].length) : id;
+  return named !== null && same(named[1]!, providerId) ? id.slice(named[0].length) : id;
 }
 /**
  * A Claude model's id as a cloud writes it, as Anthropic does: `us.anthropic.claude-opus-5-6-v1:0` (Bedrock) and
@@ -1236,10 +1259,24 @@ export function permitsShortClaudeName(allowlist: readonly string[], name: strin
 export function canDenyClaude(rule: string): boolean {
   return /claude|anthropic|opus|sonnet|haiku|fable|^[*\d.\s-]+$/iu.test(rule) || modelAliasNames("anthropic").some((name) => ruleNamesModel(rule, canonicalizeModelAlias("anthropic", name), "anthropic", false));
 }
-/** A rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */
-function ruleForProvider(rule: string, providerId: string): string {
-  const bare = withoutProviderName(rule, providerId);
+/** A denylist rule that names the provider by another of its names (`gemini:*` on google), under the name asked about. */
+function ruleForProvider(rule: string, providerId: string, same = sameProvider): string {
+  const bare = withoutProviderName(rule, providerId, same);
   return bare === rule ? rule : `${providerId}/${bare}`;
+}
+/** The id an allowlist rule names this provider by: its own (`google` when it was asked for as `gemini`). */
+function ownProviderId(providerId: string): string {
+  return chatProviderCatalogEntryForBackend(providerId)?.backend ?? providerId.trim();
+}
+/** For a refusal: the id a rule needs, when one names this provider in another way. */
+function ownIdHint(allowlist: readonly string[], providerId: string | undefined): string {
+  if (providerId === undefined || providerId.length === 0) return "";
+  const own = ownProviderId(providerId);
+  const otherName = allowlist.some((rule) => {
+    const name = /^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1]?.trim().toLowerCase();
+    return name !== undefined && name !== own.toLowerCase() && sameProvider(name, providerId);
+  });
+  return otherName ? ` A rule in models.allowlist must name this provider "${own}".` : "";
 }
 
 /**
@@ -1288,12 +1325,16 @@ function ownShortName(typed: string, modelId: string, providerId: string): strin
  *
  * `typed` is the name the model was chosen by. A deny rule for either name refuses. An allow rule for either permits when
  * the name typed is one of Omega's own short names for the model; a name from a project or a person's settings is none.
+ *
+ * `added`: a provider the person added serves the model. An allow rule permits it by that provider's own id or by the
+ * model's id as it is written, so `anthropic/*` is not about a provider added as `claude`. A deny rule reads as ever.
  */
 export function checkManagedModelPolicy(
   settings: ManagedSettings,
   modelId: string,
   providerId?: string,
   typed?: string,
+  added = isConnectedAddedProvider(providerId),
 ): ManagedCheckResult {
   const models = settings.models;
   if (models === undefined) return { allowed: true };
@@ -1324,6 +1365,11 @@ export function checkManagedModelPolicy(
   const familyRule = family === undefined ? undefined : denylist.find((each) => each.toLowerCase().includes(family) && [vendor, providerId].some((by) => covers([each], [family, by], false)));
   if (familyRule !== undefined) return { allowed: false, reason: `Model "${modelId}" is blocked by managed policy (models.denylist): the rule "${familyRule}" covers every Claude model of the family "${family}".` };
   if (claudeCode && claudeCodePicks(bare) && denylist.some(canDenyClaude)) return { allowed: false, reason: claudeCodePicksReason(modelId, permittedClaudeCodeModels(settings)[0]) };
+  if (added && allowlist !== undefined) {
+    return allowlist.some((rule) => ruleNamesModel(rule, modelId, providerId, true, sameId))
+      ? { allowed: true }
+      : { allowed: false, reason: modelNotPermittedReason(modelId, allowlist) };
+  }
   // A rule for the name as it was typed (`claude-code/*` for `claude-code/sonnet`) permits it, as in 1.9.0, and a rule
   // for Claude Code the model Omega starts it with when none is named.
   const standard = claudeCode && modelId === chatProviderCatalogEntryForBackend("claude-code")?.defaultModel;
@@ -1339,14 +1385,9 @@ export function checkManagedModelPolicy(
   if (allowlist === undefined || outside === undefined) return { allowed: true };
   const short = vendor === undefined ? undefined : ownShortName(claudeCode ? modelId : (typed ?? modelId), id, vendor);
   // For Claude Code a rule for a full ID does not permit its short name, as in 1.9.0.
-  const names: NamedModel[] = [...(claudeCode ? sent.slice(0, 1) : sent), [short ?? "", vendor]];
+  const names: NamedModel[] = [...(claudeCode ? sent.slice(0, 1) : sent), [short ?? "", providerId]];
   const permitted = short !== undefined && names.some((name) => covers(allowlist, name, true));
-  return permitted ? { allowed: true } : { allowed: false, reason: modelNotPermittedReason(outside[0], allowlist) };
-}
-/** Whether `rule` names another endpoint of the vendor: `moonshot:*` for `moonshotai-cn`, which is another host. */
-function namesOtherEndpoint(rule: string, providerId: string): boolean {
-  const [named, asked] = [/^\s*([^\s*/:][^*/:]*)[/:]/u.exec(rule)?.[1] ?? "", providerId].map((name) => name.trim().toLowerCase().replace(/^moonshotai$/u, "moonshot"));
-  return named !== asked && (OTHER_PROVIDER_NAMES.has(named!) || OTHER_PROVIDER_NAMES.has(asked!)) && sameProvider(named!, asked!);
+  return permitted ? { allowed: true } : { allowed: false, reason: `${modelNotPermittedReason(outside[0], allowlist)}${ownIdHint(allowlist, providerId)}` };
 }
 /** Whether a person can point this provider at a server of their own: one Omega does not list, or `openai` by its base URL. */
 function ownEndpoint(providerId: string): boolean {
@@ -1354,38 +1395,38 @@ function ownEndpoint(providerId: string): boolean {
   return key !== "future-agi" && (chatProviderCatalogEntryForBackend(key) === undefined || sameProvider(key, "openai"));
 }
 /** Whether the rule names another provider of Omega in front of a colon: `openai:*` on OpenRouter. */
-function namesOtherProvider(rule: string, providerId: string): boolean {
+function namesOtherProvider(rule: string, providerId: string, same = sameProvider): boolean {
   const name = /^\s*([^\s*/:][^*/:]*):/u.exec(rule)?.[1]?.trim().toLowerCase();
-  if (name === undefined || sameProvider(name, providerId)) return false;
-  if (!rule.includes("*") && ownEndpoint(providerId)) return false; // the whole id: `mistral:7b` is one model's name there
+  if (name === undefined || same(name, providerId)) return false;
+  if (!rule.includes("*") && (same === sameId || ownEndpoint(providerId))) return false; // the whole id: `mistral:7b` is one model's name there
   if (name === "openai" && providerId.trim().toLowerCase() === "openai-chatgpt") return false; // OpenAI's own sign-in
   return [name, name.replaceAll("-", "")].some((each) => chatProviderCatalogEntryForBackend(each) !== undefined);
 }
 /**
  * `permits` for an allowlist rule. It is about the model's id as it is written, wherever the model runs (`gpt-*`,
- * `openai/*`), or it names this provider in front (`openrouter:openai/*`, `together/*`), and then only the endpoint it
- * names. So `openai:*` permits the models of OpenAI's own service and not `openai/gpt-5` on OpenRouter; a denylist rule
- * blocks them all.
+ * `openai/*`), or it names this provider in front (`openrouter:openai/*`, `together/*`), by its own id only: a denylist
+ * rule may reach further than its author meant, a rule that permits may not. So `openai:*` permits the models of OpenAI's own service and not `openai/gpt-5` on OpenRouter; a denylist rule
+ * blocks them all. `same` says when a name in front is this provider's.
  */
-function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean): boolean {
+function ruleNamesModel(rule: string, modelId: string, providerId: string | undefined, permits: boolean, same = sameProvider): boolean {
   // A denylist rule written with slashes also covers an id with colons, except on a local server, where `:` starts a tag.
   const local = isLocalServerProvider(providerId);
   const forms = (id: string) => (permits ? [id] : local ? modelRuleForms(id) : denyColonForms(modelRuleForms(id)));
-  const named = (id: string) => (permits ? [`${providerId}/${id}`, `${providerId}:${id}`] : forms(`${providerId}/${id}`));
   if (providerId === undefined || providerId.length === 0) return forms(modelId).some((candidate) => matchesPolicyPattern(rule, candidate));
+  const ownId = same === sameId ? providerId.trim() : ownProviderId(providerId);
+  const named = (id: string) => (permits ? [`${ownId}/${id}`, `${ownId}:${id}`] : forms(`${providerId}/${id}`));
   // Also for an id typed with that name in front (`openai:gpt-5` on OpenRouter). On a local server a `:` starts a tag.
-  if (permits && !local && namesOtherProvider(rule, providerId)) return false;
-  const bareId = withoutProviderName(modelId, providerId);
+  if (permits && !local && namesOtherProvider(rule, providerId, same)) return false;
+  const bareId = withoutProviderName(modelId, providerId, same);
   // Where the vendor in the id is not who answers, a rule for all of that vendor does not read the id as `vendor:model`.
   const elsewhere = !permits && wholeVendor(rule) !== undefined && runsElsewhere(bareId, providerId);
   const idForms = elsewhere ? (id: string) => (local ? [id] : denyColonForms([id])) : forms;
   const ids = [...idForms(modelId), ...idForms(bareId)];
   if (ids.some((id) => matchesPolicyPattern(rule, id))) return true;
-  if (permits && namesOtherEndpoint(rule, providerId)) return false;
-  const byName = ruleForProvider(rule, providerId);
+  const byName = permits ? rule : ruleForProvider(rule, providerId, same);
   if ([...ids, ...named(bareId)].some((candidate) => matchesPolicyPattern(byName, candidate))) return true;
   // An id can start with the provider's own name (`openrouter/free`): `free` and `openrouter:openrouter/free` name it too.
-  const shortId = withoutProviderName(bareId, providerId);
+  const shortId = withoutProviderName(bareId, providerId, same);
   const own = idUnderOwnName(providerId, shortId, !permits);
   return own !== undefined && [...idForms(shortId), ...named(own)].some((candidate) => matchesPolicyPattern(byName, candidate));
 }
@@ -1414,8 +1455,9 @@ export function checkCurrentModelPolicy(
   providerId?: string,
   action?: string,
   typed?: string,
+  added?: boolean,
 ): ManagedCheckResult {
-  return checkLoadedModelPolicy(loadManagedSettings(env), modelId, providerId, action, typed);
+  return checkLoadedModelPolicy(loadManagedSettings(env), modelId, providerId, action, typed, added);
 }
 /**
  * {@link checkManagedModelPolicy} for settings as they loaded: settings that failed closed refuse every model.
@@ -1427,27 +1469,14 @@ export function checkLoadedModelPolicy(
   providerId?: string,
   action = `Model "${modelId}"`,
   typed?: string,
+  added?: boolean,
 ): ManagedCheckResult {
   return managed.failClosed
     ? {
         allowed: false,
         reason: `${action} is blocked because managed settings failed closed.`,
       }
-    : checkManagedModelPolicy(managed.settings, modelId, providerId, typed);
-}
-
-/** A resolved backend, or the policy's refusal when its model is not permitted. `typed` is the name it was chosen by. */
-export function permittedBackend<
-  T extends { readonly ok: true; readonly model: string } | { readonly ok: false },
->(
-  resolution: T,
-  env: NodeJS.ProcessEnv,
-  providerId: string,
-  typed?: string,
-): T | { readonly ok: false; readonly reason: string } {
-  if (!resolution.ok) return resolution;
-  const check = checkCurrentModelPolicy(env, resolution.model, providerId, undefined, typed);
-  return check.allowed ? resolution : { ok: false, reason: check.reason };
+    : checkManagedModelPolicy(managed.settings, modelId, providerId, typed, added);
 }
 
 /** Enforce managed permission mode locks (e.g. disableBypassMode / disableAutoMode / allowedModes). */
@@ -1504,10 +1533,11 @@ export function managedModelRefusal(
   providerId?: string,
   action?: string,
   typed?: string,
+  added?: boolean,
 ): string | undefined {
   const managed = loadManagedSettings(env);
   if (managed.failClosed) return failedClosedRefusal(managed, action ?? `Model "${modelId}"`);
-  const check = checkLoadedModelPolicy(managed, modelId, providerId, action, typed);
+  const check = checkLoadedModelPolicy(managed, modelId, providerId, action, typed, added);
   return check.allowed ? undefined : check.reason;
 }
 
@@ -1575,15 +1605,7 @@ export function checkManagedProviderHasPermittedModel(
       const prefixMatch = /^([^*/:]+)[/:](.+)$/u.exec(trimmed);
       if (prefixMatch !== null) {
         const ruleProvider = prefixMatch[1]!.trim();
-        const rest = prefixMatch[2]!.trim();
-        if (sameProvider(ruleProvider, provider)) {
-          const witness = rest.replace(/\*/gu, "probe");
-          if (witness.length > 0 && checkManagedModelPolicy(settings, witness, provider).allowed) {
-            return { allowed: true };
-          }
-          continue;
-        }
-        if (isKnownPolicyProvider(ruleProvider) && !isRouter) {
+        if (isKnownPolicyProvider(ruleProvider) && !sameProvider(ruleProvider, provider) && !isRouter) {
           continue;
         }
       }
@@ -1656,6 +1678,6 @@ function readRegularFile(filePath: string, mustBeRootOwned: boolean): string {
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readTextFileSync } from "../json-file.js";
+import { parseJsonText, readTextFileSync } from "../json-file.js";
 /** What is said of a network value in the managed settings that is none of the known names. It is not used, as before. */
 const UNKNOWN_NETWORK = "is not full, allowlist (or egress) or off (or none), so it has no effect";

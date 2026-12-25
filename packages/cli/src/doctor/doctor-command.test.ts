@@ -58,6 +58,15 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
     expect(echoTrap.measured).toContain("echo");
   });
 
+  it("reads the web_fetch provider from the environment and from the chat config", () => {
+    const row = (extra: Record<string, string> = {}): string | undefined =>
+      collectDoctorChecks({ ...env(), ...extra }, workspace).results.find((r) => r.id === "web-fetch")?.measured;
+    expect(row()).toBe("active: Native HTTP");
+    expect(row({ OMEGA_FETCH_PROVIDER: "firecrawl", FIRECRAWL_API_KEY: "fixture-key" })).toBe("active: Firecrawl");
+    writeConfig({ chat: { fetchProvider: "firecrawl" } });
+    expect(row()).toBe("active: Native HTTP — set FIRECRAWL_API_KEY for Firecrawl.");
+  });
+
   it("flat top-level shape is still measured (loader parity both ways)", () => {
     writeConfig({ backend: "echo", model: "echo" });
     expect(loadChatConfig(workspace, env()).backend).toBe("echo");

@@ -329,9 +329,48 @@ def _log_execution_error(entry_id, run_id, exc, caller_values=()):
     except Exception:
         pass
 
+class Body:
+    """The body of a request as its handler reads it, and how many bytes of it were read."""
+
+    def __init__(self, source):
+        self.source, self.taken = source, 0
+
+    def read(self, size):
+        data = self.source.read(size)
+        self.taken += len(data)
+        return data
+
+    def read1(self, size):
+        data = self.source.read1(size)
+        self.taken += len(data)
+        return data
+
+    def close(self):
+        self.source.close()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def finish(self):
+        # A body refused unread is read and dropped before the connection closes. Closing with bytes unread resets it, and a
+        # caller that is still sending gets a broken pipe in place of the answer. Ten seconds are enough for a whole body;
+        # `read1` gives back what has come, so the time also ends for a caller that sends a byte now and then.
+        if isinstance(self.rfile, Body):
+            try:
+                left = min(int(self.headers.get("Content-Length", "0")) - self.rfile.taken, SEED_BODY_MAX)
+                deadline = monotonic() + 10
+                if left > 0:
+                    self.connection.settimeout(2)
+                while left > 0 and monotonic() < deadline:
+                    dropped = self.rfile.read1(min(left, 65536))
+                    if not dropped:
+                        break
+                    left -= len(dropped)
+            except (OSError, ValueError):
+                pass  # The caller is gone, or sends nothing more.
+        super().finish()
 
     def reply(self, status, body, content_type="application/json"):
         data = body.encode() if isinstance(body, str) else json.dumps(body, allow_nan=False).encode()
@@ -464,6 +503,7 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {TOKEN}".encode()):
             self.reply(401, {"error": "Unauthorized"})
             return False
+        self.rfile = Body(self.rfile)
         return True
 
     def do_GET(self):

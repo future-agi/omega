@@ -113,7 +113,7 @@ Runs: 1
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5256-5265`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5379-5388`).
 
 </details>
 
@@ -308,7 +308,7 @@ export async function main(storePath = ".omega/runs.json") {
 
 <details><summary>Source</summary>
 
-`requireKnownRun` (`packages/core/src/runs.ts:2260-2265`).
+`requireKnownRun` (`packages/core/src/runs.ts:2278-2283`).
 
 </details>
 
@@ -361,7 +361,7 @@ export function worker(controller: DurableRunController, workerId: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1325-1379` and `isStaleRunning` (`packages/core/src/runs.ts:2130-2137`); the live-lease check (`packages/core/src/runs.ts:1381-1391`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
+`packages/core/src/runs.ts:1325-1379` and `isStaleRunning` (`packages/core/src/runs.ts:2148-2155`); the live-lease check (`packages/core/src/runs.ts:1381-1391`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
 
 </details>
 

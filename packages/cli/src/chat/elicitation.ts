@@ -248,7 +248,7 @@ function schemaMetadata(request: ElicitationRequest): JsonObject {
 /** Build the pending queue record for an elicitation (pure — no values, only the schema). */
 export function buildElicitationRecord(request: ElicitationRequest, sessionId: string): PermissionRequestRecord {
   const timestamp = nowIso();
-  const summary = request.message.replace(/\s+/g, " ").trim().slice(0, 140);
+  const summary = textStart(request.message.replace(/\s+/g, " ").trim(), 140);
   return {
     id: createId("perm_req"),
     status: "pending",
@@ -412,3 +412,4 @@ export function tuiElicitationOf(controller: unknown): TuiElicitationController 
     ? (candidate as TuiElicitationController)
     : undefined;
 }
+import { textStart } from "../society/text-start.js";

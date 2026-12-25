@@ -221,7 +221,7 @@ async function resolveConfinedReadPath(canonicalRoot: string, relPath: string): 
 
 function tailText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
-  return text.slice(text.length - maxChars);
+  return textEnd(text, maxChars);
 }
 
 /** Create a per-agent sandboxed computer pool backed by any Omega {@link SandboxProvider} + {@link ArtifactFS}. */
@@ -600,3 +600,4 @@ export function createAgentComputerPool(options: AgentComputerPoolOptions): Agen
     }
   };
 }
+import { textEnd } from "../../society-text-cut.js";

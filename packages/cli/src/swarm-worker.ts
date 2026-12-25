@@ -21,6 +21,7 @@ import {
   type TraceEvent,
   type TraceSink,
   type TransientModelErrorClass,
+  LocalOnlyError,
 } from "@omega/core";
 import {
   OMEGA_SWARM_LONG_POLL_MS,
@@ -166,11 +167,14 @@ const withoutKeys = (text: string): string => redactSecretsInText(withoutKnownVa
  * again before the cut. Of a long text only the start is read, as it can be a member's whole answer.
  */
 const shortLine = (text: string, chars: number): string =>
-  withoutKeys(
-    maskedHead(text, 8 * chars, withoutKeys)
-      .text.replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
-      .trim(),
-  ).slice(0, chars);
+  textStart(
+    withoutKeys(
+      maskedHead(text, 8 * chars, withoutKeys)
+        .text.replace(/[\s\u0000-\u001f\u007f]+/gu, " ")
+        .trim(),
+    ),
+    chars,
+  );
 // One line, as the hub stores a failure: a multi-line error would be refused and leave the member unsettled.
 const messageOf = (error: unknown): string =>
   shortLine(error instanceof Error ? error.message : String(error), ERROR_CHARS) ||
@@ -223,7 +227,7 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
         claims -= 1;
         if (worker.signal.aborted) return;
         if (unauthorized(error)) return stop("unauthorized");
-        if (options.watch !== true) throw error;
+        if (options.watch !== true || error instanceof LocalOnlyError) throw error;
         await new Promise((resolve) => setTimeout(resolve, 1_000)); // a hub restart or a network blip: try again
         continue;
       }
@@ -697,8 +701,8 @@ function maskedHead(
     return { text: WITHHELD, whole: true };
   }
   const whole = text.length <= chars + edge;
-  const masked = mask(whole ? text : withoutCutToken(text.slice(0, chars + edge)));
-  return { text: whole ? masked : masked.slice(0, Math.max(0, masked.length - edge)), whole };
+  const masked = mask(whole ? text : withoutCutToken(textStart(text, chars + edge)));
+  return { text: whole ? masked : textStart(masked, Math.max(0, masked.length - edge)), whole };
 }
 
 /** The head of a long transcript, known values masked before the cut; the post masks one that fits. */
@@ -706,7 +710,7 @@ function clipTranscript(transcript: string): string {
   if (transcript.length <= TRANSCRIPT_CHARS) return transcript;
   const { text, whole } = maskedHead(transcript, TRANSCRIPT_CHARS);
   if (whole && text.length <= TRANSCRIPT_CHARS) return text;
-  return `${text.slice(0, TRANSCRIPT_CHARS)}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
+  return `${textStart(text, TRANSCRIPT_CHARS)}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
 }
 
 /** A text too short for a key, or a time. */
@@ -938,3 +942,4 @@ export function swarmProgressTrace(
     },
   };
 }
+import { textStart } from "./society/text-start.js";

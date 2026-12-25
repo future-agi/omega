@@ -122,7 +122,7 @@ export function createCohereEmbedder(options: CohereEmbedderOptions): BatchMemor
     const response = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
+      body: wellFormedJson({
         model,
         texts,
         input_type: kind === "document" ? "search_document" : "search_query",
@@ -132,7 +132,7 @@ export function createCohereEmbedder(options: CohereEmbedderOptions): BatchMemor
       ...embeddingTimeout(timeoutMs)
     });
     if (!response.ok) throw await embeddingHttpError(label, response);
-    const json = (await response.json()) as EmbedResponse;
+    const json = (await readModelJson(response)) as EmbedResponse;
     return Array.isArray(json.embeddings?.float) ? json.embeddings.float : [];
   }
 
@@ -149,3 +149,5 @@ export function createCohereEmbedder(options: CohereEmbedderOptions): BatchMemor
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson } from "./sent-key-mask.js";

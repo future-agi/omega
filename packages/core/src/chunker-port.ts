@@ -93,7 +93,7 @@ export function createChunkerMock(fixtures: ChunkerFixtures): ChunkerPort {
       const fallbackChunk = items
         .map((item) => {
           const firstSentence = item.text.split(/[.!?]/)[0] ?? item.text;
-          return firstSentence.slice(0, 80).trim();
+          return textStart(firstSentence, 80).trim();
         })
         .filter(Boolean)
         .join(" | ");
@@ -232,7 +232,7 @@ function fallbackChunk(
   const text = items
     .map((i) => {
       const first = i.text.split(/[.!?]/)[0] ?? i.text;
-      return first.slice(0, 80).trim();
+      return textStart(first, 80).trim();
     })
     .filter(Boolean)
     .join(" | ");
@@ -243,3 +243,4 @@ function fallbackChunk(
     estTokens: estimateTokens(chunk)
   };
 }
+import { textStart } from "./society-text-cut.js";

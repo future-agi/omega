@@ -60,7 +60,7 @@ function quote(text: string): string[] {
 
 function truncateCarryBrief(text: string): string {
   if (text.length <= CARRY_MAX_CHARS) return text;
-  return `${text.slice(0, CARRY_MAX_CHARS - 40).trimEnd()}\n> [brief truncated]`;
+  return `${textStart(text, CARRY_MAX_CHARS - 40).trimEnd()}\n> [brief truncated]`;
 }
 
 export function carryBriefPreview(brief: string, json: boolean): string {
@@ -84,3 +84,4 @@ export function carryBriefPreview(brief: string, json: boolean): string {
     "",
   ].join("\n");
 }
+import { textStart } from "../society/text-start.js";

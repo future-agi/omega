@@ -18,5 +18,6 @@ function stringInput(value: unknown, max: number): string | undefined {
     return undefined;
   }
   const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, max) : undefined;
+  return trimmed.length > 0 ? textStart(trimmed, max) : undefined;
 }
+import { textStart } from "../../society/text-start.js";

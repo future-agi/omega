@@ -8,7 +8,7 @@
       "packages/core/src/forge-run-offer.ts:58-75": [{ "text": "export async function beginForgedToolRun(", "sha": "0c263a460966" }],
       "packages/core/src/forge-run-offer.ts:84-111": [{ "text": "export async function offerAdoptedForgedTools(", "sha": "8e5502358ff6" }],
       "packages/core/src/forge-tool.ts:111-119": [{ "text": "annotations: withBuiltInToolIdentity(FORGE_TOOL_NAME, { // Omega's own tool; never read-only", "sha": "06eba9be2344" }],
-      "packages/core/src/harness-os/runtime/promotion-ledger.ts:97-102": [{ "text": "record(decision: PromotionDecision): PromotionDecision;", "sha": "a70271fc597f" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:102-107": [{ "text": "/**", "sha": "2d4122c6b7d7" }],
       "packages/core/src/harness-os/runtime/types.ts:425-444": [{ "text": "export interface HarnessOsPromotionApi {", "sha": "8a82c0cfb193" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:39-40": [{ "text": "* `handle.stop()` has run. With `rootDir` set, the process table, memory log, artifacts and promotion", "sha": "e1dc11e8731e" }],
       "packages/core/src/harness-os/sdk/define-memory-view.ts:79": [{ "text": "includeUnverified: config.includeUnverified ?? false", "sha": "a59dc458fe5e" }],

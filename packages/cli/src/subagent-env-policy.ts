@@ -17,7 +17,7 @@ import {
 export const SUBAGENT_ENV_USAGE =
   "[--inherit-env] [--pass-env NAME]... (default: only PATH, HOME, temp, locale and terminal variables reach the worker)";
 
-const BASELINE_PASS_THROUGH = ["LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "LOGNAME", "SHELL"] as const;
+const BASELINE_PASS_THROUGH = ["LANG", "LC_ALL", "LC_CTYPE", "TERM", "USER", "LOGNAME", "SHELL", "OMEGA_LOCAL_ONLY"] as const; // the last: a worker must keep local-only mode
 
 /** A LocalSandbox rooted at `cwd` whose environment follows the flags above. */
 export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {

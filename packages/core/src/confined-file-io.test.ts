@@ -86,6 +86,18 @@ describe("mkdirInside", () => {
 });
 
 describe("withPinnedParent", () => {
+  // macOS refuses such a name itself.
+  it.skipIf(process.platform !== "linux")(
+    "removes a folder that holds a name that is not valid UTF-8",
+    async () => {
+      const folder = path.join(root, "sub");
+      await mkdir(Buffer.from(`${folder}/d\xff`, "latin1"), { recursive: true });
+      await writeFile(Buffer.from(`${folder}/d\xff/caf\xe9.txt`, "latin1"), "x");
+      await removeDirectoryInside(root, folder, true);
+      expect(existsSync(folder)).toBe(false);
+    },
+  );
+
   it("refuses a target whose last component is . or ..", async () => {
     await writeFile(path.join(base, "canary"), "OUTSIDE");
     await mkdir(path.join(root, "sub"));

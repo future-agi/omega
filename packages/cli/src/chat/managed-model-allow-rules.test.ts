@@ -1,7 +1,11 @@
 import { CLAUDE_CODE_DEFAULT_MODEL } from "./claude-code-backend.js";
 import { describe, expect, it } from "vitest";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
-import { checkManagedModelPolicy } from "./managed-settings.js";
+import {
+  checkManagedModelPolicy,
+  checkManagedProviderHasPermittedModel,
+} from "./managed-settings.js";
+import { CHAT_PROVIDER_CATALOG } from "./provider-catalog-data.js";
 
 const RULES =
   "* gpt-* gpt-4o openai:* openai:gpt-4o openai/* openai/gpt-* openai/gpt-4o *:gpt-4o */gpt-4o openrouter:* openrouter/* openrouter:openai/* openrouter/openai/gpt-4o free groq:* deepinfra:* meta-llama:* meta-llama/* together:* together/* moonshotai:* moonshotai/* huggingface:* google:* google/* gemini:* vertex:* anthropic:* anthropic/* xai:* x-ai:* x-ai/* mistral:* ollama:* gateway:* corp:* corp/* corp:openai/*";
@@ -29,11 +33,11 @@ const TABLE: readonly (readonly [string, string, string, string])[] = [
   ["together", "meta-llama/Llama-3.3-70B", "* meta-llama/*", "together:* together/*"],
   ["huggingface", "moonshotai/Kimi-K2", "* moonshotai/*", "huggingface:*"],
   ["moonshotai", "kimi-k2", "* moonshotai/*", "moonshotai:*"],
-  ["google", "gemini-3.5-flash", "* google/*", "google:* gemini:*"],
+  ["google", "gemini-3.5-flash", "* google/*", "google:*"],
   ["vertex", "gemini-3.5-flash", "*", "vertex:*"],
   ["vertex", "google/gemini-3.5-flash", "* google/*", "vertex:*"],
   ["anthropic", "claude-opus-5-5", "* anthropic/*", "anthropic:*"],
-  ["xai", "grok-4", "*", "xai:* x-ai:* x-ai/*"],
+  ["xai", "grok-4", "*", "xai:*"],
   ["ollama", "mistral:7b", "* mistral:*", "ollama:*"],
   ["ollama", "openai/gpt-oss-20b", "* openai/* openai/gpt-*", "ollama:*"],
   ["gateway", "openai/gpt-4o", "* openai/* openai/gpt-* openai/gpt-4o */gpt-4o", "gateway:*"],
@@ -83,6 +87,58 @@ describe("which models a rule of the admin's model policy is about", () => {
       expect(allowed("allowlist", "team-a:*", "team-a:fast", provider), provider).toBe(true);
     }
     expect(allowed("allowlist", "mistral:*", "mistral:7b", "ollama")).toBe(true);
+  });
+
+  it("matches a provider in an allowlist rule only by its own name", () => {
+    for (const { backend, aliases } of CHAT_PROVIDER_CATALOG) {
+      if (backend === "echo") continue;
+      const others = [...aliases];
+      if (!backend.includes("-")) others.push(`${backend.slice(0, 1)}-${backend.slice(1)}`);
+      for (const asked of [backend, ...aliases]) {
+        const model = backend === "claude-code" ? "sonnet" : "m1";
+        for (const rule of [`${backend}/*`, `${backend}:*`, `${backend}/${model}`]) {
+          expect(allowed("allowlist", rule, model, asked), `${rule} on ${asked}`).toBe(true);
+        }
+        for (const other of others) {
+          for (const rule of [`${other}/*`, `${other}:*`, `${other}/${model}`]) {
+            expect(allowed("allowlist", rule, model, asked), `${rule} on ${asked}`).toBe(false);
+            expect(
+              checkManagedModelPolicy({ models: { allowlist: [rule] } }, model, asked),
+            ).toHaveProperty(
+              "reason",
+              expect.stringContaining(`must name this provider "${backend}"`),
+            );
+            // A denylist rule reaches the provider by any of its names.
+            expect(allowed("denylist", rule, model, asked), `not ${rule} on ${asked}`).toBe(false);
+          }
+        }
+      }
+    }
+    // A provider the user added goes by the id it was added with.
+    expect(allowed("allowlist", "x-ai/*", "m1", "x-ai")).toBe(true);
+    expect(allowed("allowlist", "xai/*", "m1", "x-ai")).toBe(false);
+    // The model's id as it was typed still counts, as in 1.9.0.
+    expect(allowed("allowlist", "gemini/*", "gemini/m1", "google")).toBe(true);
+  });
+
+  it("names the provider's own id only when a rule names it in another way", () => {
+    for (const rule of ["groq/*", "claude-*", "openai/o1"]) {
+      expect(
+        checkManagedModelPolicy({ models: { allowlist: [rule] } }, "gpt-4o", "openai"),
+      ).toEqual({
+        allowed: false,
+        reason: `Model "gpt-4o" is not permitted by managed policy (allowed models: ${rule}).`,
+      });
+    }
+  });
+
+  it("lets a provider be connected when a rule permits one of its models", () => {
+    const connects = (rule: string, provider: string) =>
+      checkManagedProviderHasPermittedModel({ models: { allowlist: [rule] } }, provider).allowed;
+    for (const rule of ["google/*", "google:gemini-*", "gemini/*", "gemini-*"]) {
+      expect(connects(rule, "google"), rule).toBe(true);
+    }
+    expect(connects("openai/*", "google")).toBe(false);
   });
 
   it("permits a Claude Code model by its short name on the allowlist, unless a denylist rule names it", () => {
@@ -220,8 +276,12 @@ describe("which models a rule of the admin's model policy is about", () => {
         expect(allowed("denylist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
       }
     }
-    for (const rule of ["sonnet", "claude-code/*", "claude-code:*", "anthropic/*", "*"]) {
+    for (const rule of ["sonnet", "claude-code/*", "claude-code:*", "*"]) {
       expect(allowed("allowlist", rule, "sonnet", "claude-code"), rule).toBe(true);
+    }
+    // A rule for the vendor is about its own service.
+    for (const rule of ["anthropic/*", "anthropic:*"]) {
+      expect(allowed("allowlist", rule, "sonnet", "claude-code"), rule).toBe(false);
     }
     expect(allowed("allowlist", full, full, "claude-code")).toBe(true);
   });
@@ -433,5 +493,61 @@ describe("which models a rule of the admin's model policy is about", () => {
       "opus",
     ])
       expect(check({ allowlist: [rule] }, "claude-opus-4-1"), rule).toBe(false);
+  });
+});
+
+describe("an allow rule and a provider the person added", () => {
+  /** Every other name of a backend of Omega, and ids that differ from one only by a hyphen or name another endpoint. */
+  const SHARED: readonly (readonly [string, string])[] = [
+    ...CHAT_PROVIDER_CATALOG.flatMap(({ backend, aliases }) =>
+      aliases.map((alias) => [alias, backend] as const),
+    ),
+    ["x-ai", "xai"],
+    ["open-router", "openrouter"],
+    ["moonshotai", "moonshot"],
+    ["zhipuai", "zai"],
+  ];
+  const judge = (
+    models: { readonly allowlist?: string[]; readonly denylist?: string[] },
+    model: string,
+    id: string,
+    typed?: string,
+  ) => checkManagedModelPolicy({ models }, model, id, typed, true).allowed;
+
+  it.each(SHARED)("%s is permitted by its own id, not by a rule for %s", (id, vendor) => {
+    for (const rule of [`${vendor}/*`, `${vendor}:*`, `${vendor}/m1`, `${vendor}:m1`]) {
+      expect(judge({ allowlist: [rule] }, "m1", id), rule).toBe(false);
+      expect(judge({ allowlist: [rule] }, `${id}/m1`, id), rule).toBe(false);
+      expect(judge({ denylist: [rule] }, "m1", id), rule).toBe(false);
+    }
+    for (const rule of [`${id}/*`, `${id}:*`, ` ${id.toUpperCase()}/m1`, "m1", "m*", "*"]) {
+      expect(judge({ allowlist: [rule] }, "m1", id), rule).toBe(true);
+      expect(judge({ allowlist: [rule], denylist: [`${vendor}/*`] }, "m1", id), rule).toBe(false);
+    }
+  });
+
+  it("reads every rule for such an id as it reads it for an id of no backend", () => {
+    const models = ["m1", "gpt-4o", "openai/gpt-4o", "openai:gpt-4o", "mistral:7b", "ID/m1"];
+    const rules = [...RULES.split(" "), "ID/*", "ID:*", "ID/m1", "ID:openai/*", "mistral:7b"];
+    for (const [id] of SHARED.filter(([, vendor]) => !["ollama", "lmstudio"].includes(vendor))) {
+      for (const model of models) {
+        for (const rule of rules) {
+          const as = (name: string) =>
+            judge({ allowlist: [rule.replace("ID", name)] }, model.replace("ID", name), name);
+          if (rule.startsWith(id)) continue; // a rule of the list that names this very id
+          expect(as(id), `${rule} for ${model} on ${id}`).toBe(as("somebox"));
+        }
+      }
+    }
+  });
+
+  it("permits the model's id as it is written, and no short name of Omega's", () => {
+    expect(judge({ allowlist: ["anthropic/*"] }, "anthropic/m1", "claude")).toBe(true);
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    expect(judge({ allowlist: ["sonnet"] }, full, "claude", "sonnet")).toBe(false);
+    expect(judge({ allowlist: [full] }, full, "claude", "sonnet")).toBe(true);
+    expect(judge({ allowlist: [full], denylist: ["sonnet"] }, full, "claude", "sonnet")).toBe(
+      false,
+    );
   });
 });

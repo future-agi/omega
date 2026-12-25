@@ -135,4 +135,25 @@ describe("story: /forget confirmation honesty (ChatApp)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("No remembered fact matches “badge”, but a memory of an ingested document does."));
     expect(lastFrame()).not.toContain("nothing remembered matched");
   });
+
+  it("names what still holds the text, whether or not something was erased", async () => {
+    const asked: string[] = [];
+    let stored = [{ content: "fact alpha", proofSha256: "", verified: true }];
+    const controller = {
+      ...createMockTuiController({ schedule: (fn) => { fn(); } }),
+      previewForgetUserFact: async () => stored.map(({ content }) => ({ id: content, content, derived: false })),
+      forgetUserFact: async () => stored.splice(0),
+      forgetStillUsed: (query: string, erased: readonly { readonly content: string }[]) => {
+        asked.push(`${query}: ${erased.map((fact) => fact.content).join()}`);
+        return [`held line ${asked.length}`];
+      }
+    };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    for (const [index, line] of ["/forget alpha --yes", "/forget alpha --yes", "/forget alpha"].entries()) {
+      await submitSlashLine(stdin, lastFrame, line);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`held line ${index + 1}`));
+    }
+    expect(asked).toEqual(["alpha: fact alpha", "alpha: ", "alpha: "]);
+  });
 });

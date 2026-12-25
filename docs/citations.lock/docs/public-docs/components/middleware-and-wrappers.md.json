@@ -22,7 +22,7 @@
       "packages/core/src/pre-action-authorization.ts:40-47": [{ "text": "export interface OmegaPreActionDecision {", "sha": "11112012e31a" }],
       "packages/core/src/prebuilt-middleware.ts:14-74": [{ "text": "export interface SummarizationTriggerCondition {", "sha": "0378198e9226" }],
       "packages/core/src/prebuilt-middleware.ts:145-156": [{ "text": "/** The first index of the trailing messages that fit `budget` estimated tokens, keeping at least the last one. */", "sha": "6ccea8d708eb" }],
-      "packages/core/src/prebuilt-middleware.ts:176-211": [{ "text": "/** The older text, capped: the first user message's opening, an omission marker, then the most recent part. */", "sha": "9681396b6325" }],
+      "packages/core/src/prebuilt-middleware.ts:176-211": [{ "text": "/** The older text, capped: the first user message's opening, an omission marker, then the most recent part. */", "sha": "50a0e2e76f53" }],
       "packages/core/src/prebuilt-middleware.ts:218-295": [{ "text": "export function summarizeHistoryMiddleware(options: SummarizeHistoryMiddlewareOptions): RuntimeMiddleware {", "sha": "ed14a8d9a893" }],
       "packages/core/src/prebuilt-middleware.ts:591": [{ "text": "export function piiRedactionMiddleware<K extends PiiKind = LegacyPiiKind>(options: PiiRedactionMiddlewareOptions<K> = {}): RuntimeMiddleware {", "sha": "e3d9a5365ab0" }],
       "packages/core/src/prebuilt-middleware.ts:76-80": [{ "text": "/**", "sha": "9a1117ac97a3" }],

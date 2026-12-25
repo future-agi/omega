@@ -133,7 +133,7 @@ function extractCompactErrorLine(result: ToolResult): string {
   // Prefer the first line that carries an explicit error/failure token, else last non-empty line.
   const salient = lines.find((l) => /\b(?:error|failed|fail|exception|traceback|assertion|cannot|denied|not found|syntax|undefined)\b/iu.test(l));
   const picked = salient ?? lines[lines.length - 1] ?? lines[0]!;
-  return picked.length > 180 ? `${picked.slice(0, 179)}…` : picked;
+  return picked.length > 180 ? `${textStart(picked, 179)}…` : picked;
 }
 
 function extractModifiedFilePaths(call: ToolCall): string[] {
@@ -166,7 +166,7 @@ function isSubstantiveSuccessCommand(call: ToolCall): string | undefined {
   if (/^(?:ls|pwd|cat|head|tail|echo|printf|which|env|whoami|id|date|uname|stat|wc|file|tree|cd)$/u.test(base)) {
     return undefined;
   }
-  return trimmed.length > 100 ? `${trimmed.slice(0, 99)}…` : trimmed;
+  return trimmed.length > 100 ? `${textStart(trimmed, 99)}…` : trimmed;
 }
 
 /**
@@ -415,7 +415,7 @@ export class EpistemicLedger {
       const failed = [...this.falsifiedMap.values()]
         .sort((a, b) => b.count - a.count || b.lastTurn - a.lastTurn)
         .slice(0, 4)
-        .map((e) => `${e.commandFamily} (${e.count}x: ${e.sampleError.slice(0, 80)})`);
+        .map((e) => `${e.commandFamily} (${e.count}x: ${textStart(e.sampleError, 80)})`);
       sections.push(`Falsified hypotheses (do not repeat): ${failed.join(" ; ")}`);
     }
     return sections.length === 0 ? "" : `[EPISTEMIC LEDGER]\n${sections.join("\n")}`;
@@ -436,3 +436,4 @@ export class EpistemicLedger {
     };
   }
 }
+import { textStart } from "./society-text-cut.js";

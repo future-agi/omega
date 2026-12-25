@@ -15,6 +15,8 @@ import { InMemoryMemoryStore, OmegaRuntime, type AgentSpec } from "./index.js";
 
 const EMAIL = "ada.lovelace@example.com";
 const CARD = ["4111", "1111", "1111", "1111"].join(" ");
+/** A random id can hold 4111 by chance. Only a whole UUID is taken out, which no card number can be. */
+const withoutIds = (text: string) => text.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "");
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
 const chat: AgentSpec = {
@@ -43,7 +45,7 @@ describe("the runtime's stored findings", () => {
     const printed = [JSON.stringify(output.memoriesWritten), JSON.stringify(await memory.list())];
     for (const text of printed) {
       expect(text).not.toContain("ada.");
-      expect(text).not.toContain("4111");
+      expect(withoutIds(text)).not.toContain("4111");
       expect(text).not.toMatch(/…\(\d+ (?:chars|digits)\)/);
       for (const value of [EMAIL, CARD]) expect(text).not.toContain(sha256(value).slice(0, 12));
       expect(text).not.toContain("valueHash");

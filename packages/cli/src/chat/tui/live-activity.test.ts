@@ -582,3 +582,28 @@ describe("formatTurnSettle", () => {
     }
   });
 });
+
+describe("a paused turn", () => {
+  const paused = (backgroundAgents = 0, over: Partial<LiveActivityInput> = {}, columns = 80): string =>
+    lineText({ busySince: T0 - 90_000, lastDataAt: T0 - 90_000, labelSince: T0 - 90_000, outputChars: 4_800, paused: { backgroundAgents }, ...over }, columns);
+
+  it("says so instead of calling the silence a stall, whatever the last label was", () => {
+    expect(paused()).toBe("paused  1m 30s · ~1.2k tokens · /resume to continue");
+    expect(paused(0, { statusLabel: "↻ retrying 1/2 — rate limited, waiting 1.2s" })).toBe(paused());
+  });
+
+  it("names the tool that still finishes and the background agents that go on", () => {
+    expect(paused(1)).toBe("paused — 1 background agent goes on  1m 30s · /resume to continue");
+    expect(paused(2, { tools: [{ id: "a", name: "read_file", state: "running" }] }, 120)).toBe(
+      "paused · still reading 1 file — 2 background agents go on  1m 30s · ~1.2k tokens · /resume to continue",
+    );
+  });
+
+  it("keeps the background agents and then /resume on a narrow line", () => {
+    expect(paused(2, {}, 60)).toBe("paused — 2 background agents go on · /resume to continue");
+    expect(paused(2, {}, 48)).toBe("paused — 2 background agents go on · /resume");
+    expect(paused(2, {}, 40)).toBe("paused — 2 background agents go on");
+    expect(paused(1, {}, 28)).toMatch(/^paused — 1 background/);
+    expect(paused(0, {}, 40)).toBe("paused  1m 30s · /resume to continue");
+  });
+});

@@ -251,7 +251,7 @@
         "main.py:919": 1,
         "memory-eval-cli.ts:161": 1,
         "modules/search/methods/search.py:181": 2,
-        "packages/memory/src/backends/memory-pgvector.ts:377-401": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:454-478": 1,
         "packages/memory/src/graph/extract.ts:142-144": 1,
         "packages/memory/src/graph/extract.ts:259-365": 1,
         "packages/memory/src/graph/extract.ts:368-375": 1,
@@ -267,7 +267,7 @@
         "search.py:213-320": 1,
         "search.py:392-405": 1,
         "search_filters.py:62-65": 1,
-        "sqlite.ts:256": 1
+        "sqlite.ts:279": 1
       }
     },
     "docs/memory/07-boundaries.md": {
@@ -275,7 +275,7 @@
         "meta-missing": 1
       },
       "visible-citations/visible-citation": {
-        "README.md:50": 1,
+        "README.md:52": 1,
         "drive.ts:2347": 1,
         "packages/bench/src/memory-eval-cli.ts:1046-1048": 1,
         "packages/bench/src/memory-eval-cli.ts:537-549": 1,
@@ -374,8 +374,8 @@
         "packages/memory/src/extract/cascade.ts:277-287": 1,
         "packages/memory/src/extract/cascade.ts:299": 2,
         "packages/memory/src/extract/cascade.ts:67": 2,
-        "packages/memory/src/extract/passes.ts:100": 1,
-        "packages/memory/src/extract/passes.ts:127-158": 2,
+        "packages/memory/src/extract/passes.ts:103": 1,
+        "packages/memory/src/extract/passes.ts:130-161": 2,
         "packages/memory/src/extract/relations.ts:44-54": 2,
         "packages/memory/src/extract/types.ts:172-176": 1,
         "packages/memory/src/extract/types.ts:186-195": 1,
@@ -387,25 +387,25 @@
         "packages/memory/src/guards/gate.ts:14-19": 1,
         "packages/memory/src/guards/gate.ts:209-219": 1,
         "packages/memory/src/guards/gate.ts:295-300": 1,
-        "packages/memory/src/guards/gate.ts:345-347": 1,
+        "packages/memory/src/guards/gate.ts:349-357": 1,
         "packages/memory/src/guards/gate.ts:41-69": 1,
         "packages/memory/src/guards/gate.ts:81-86": 1,
         "packages/memory/src/guards/types.ts:47-68": 1,
         "packages/memory/src/guards/types.ts:71": 2,
         "packages/memory/src/ingest/chunk-dispatch.ts:102-131": 2,
-        "packages/memory/src/ingest/connector-crawl.ts:339-410": 1,
-        "packages/memory/src/ingest/connector-crawl.ts:57": 1,
+        "packages/memory/src/ingest/connector-crawl.ts:359-430": 1,
+        "packages/memory/src/ingest/connector-crawl.ts:59": 1,
         "packages/memory/src/ingest/connector-database.ts:98": 1,
         "packages/memory/src/ingest/connector-registry.ts:146-153": 1,
         "packages/memory/src/ingest/connector-registry.ts:6-11": 1,
         "packages/memory/src/ingest/connector-text.ts:19": 1,
-        "packages/memory/src/ingest/connector-types.ts:186-230": 1,
+        "packages/memory/src/ingest/connector-types.ts:211-255": 1,
         "packages/memory/src/ingest/connector-types.ts:233-254": 1,
-        "packages/memory/src/ingest/pipeline.ts:83": 1,
+        "packages/memory/src/ingest/pipeline.ts:84": 1,
         "packages/memory/src/ingest/puller-database.ts:47": 1,
-        "packages/memory/src/ingest/source-pull.ts:128": 1,
         "packages/memory/src/ingest/source-pull.ts:141-157": 1,
         "packages/memory/src/ingest/source-pull.ts:185-302": 1,
+        "packages/memory/src/ingest/source-pull.ts:205": 1,
         "packages/memory/src/ingest/source-pull.ts:225-230": 1,
         "packages/memory/src/ingest/source-pull.ts:261-271": 1,
         "packages/memory/src/ingest/source-pull.ts:287-301": 2,
@@ -451,7 +451,7 @@
         "sh: shasum -a 256 backup.json     # record this next to the backup, not inside it": 1
       },
       "visible-citations/visible-citation": {
-        "packages/core/src/vertex-embedder.ts:362-392": 1,
+        "packages/core/src/vertex-embedder.ts:363-392": 1,
         "packages/memory/src/event-log/vector-store.ts:269-291": 1,
         "packages/memory/src/memory-file-lock.ts:12": 1,
         "packages/memory/src/memory-file-lock.ts:14-21": 1,
@@ -496,7 +496,8 @@
         "sh: node docs/memory/scripts/check-citations.mjs": 1
       },
       "visible-citations/visible-citation": {
-        "README.md:50": 2,
+        "README.md:50": 1,
+        "README.md:52": 1,
         "acl.ts:4-7": 1,
         "docs/memory/scripts/check-citations.mjs:278-288": 1,
         "drive.ts:2347": 1,
@@ -543,7 +544,7 @@
         "packages/memory/src/guards/contradiction.ts:4-8": 1,
         "packages/memory/src/memory-gist.ts:162": 1,
         "packages/memory/src/memory-gist.ts:201": 1,
-        "packages/memory/src/memory-gist.ts:291-346": 1,
+        "packages/memory/src/memory-gist.ts:292-347": 1,
         "packages/memory/src/memory-gist.ts:81": 1,
         "packages/memory/src/mgmt/consolidation.ts:10-16": 1,
         "packages/memory/src/mgmt/consolidation.ts:71": 1,
@@ -553,9 +554,9 @@
         "packages/memory/src/read/decay.ts:101": 1,
         "packages/memory/src/read/decay.ts:108": 1,
         "packages/memory/src/read/decay.ts:122-126": 1,
+        "packages/memory/src/read/decay.ts:46": 1,
         "packages/memory/src/read/decay.ts:46-49": 1,
         "packages/memory/src/read/decay.ts:51-56": 1,
-        "packages/memory/src/read/decay.ts:6": 1,
         "packages/memory/src/read/decay.ts:71-82": 2,
         "packages/memory/src/read/decay.ts:88-119": 1,
         "packages/memory/src/service/gate.ts:319-320": 1,
@@ -616,7 +617,7 @@
         "sh: docker run -d --name omega-weaviate \\": 1
       },
       "visible-citations/visible-citation": {
-        "packages/memory/src/backends/memory-falkordb.ts:197-222": 1,
+        "packages/memory/src/backends/memory-falkordb.ts:198-229": 1,
         "packages/memory/src/backends/memory-sqlite-vector.ts:42-52": 1,
         "packages/memory/src/memory-optional-dependency.ts:69": 1
       }

@@ -10,6 +10,12 @@ Command-by-command manual for the `omega` CLI. Use [Full CLI help](../cli.md) fo
 - `omega --version`, `omega -v`: print the installed CLI version and exit `0`.
 - `--json`: emit structured JSON output on supported commands.
 
+## Questions at a terminal
+
+The yes/no questions of these commands take only an answer that you type after the question is shown: `omega threads`, `omega hooks import`, `omega setup --apply`, `omega permissions watch --interactive`, `omega permissions trust-directory`, `omega deploy`, `omega hub run`, and the approval question of `omega agents run`. A pasted block, or a line sent before the question, is not an answer there: the command says so and the question stays open. Enter counts when nothing follows it for a tenth of a second, or a quarter of a second when the question goes to a file. Ctrl-C and Ctrl-D end the question without a yes.
+
+A script needs none of this: use `--yes` or piped input where the command takes it.
+
 ## Command families
 
 | Command | Reference |

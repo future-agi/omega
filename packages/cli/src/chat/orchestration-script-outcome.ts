@@ -65,7 +65,7 @@ export function orchestrationScriptOutcomeLines(name: string, content: JsonObjec
   if (message === undefined) return [head];
   const oneLine = escapeOrchestrationScriptText(message).replace(/\s+/gu, " ").trim();
   const whole = reason !== undefined && HOST_REFUSAL_REASONS.has(reason);
-  return [head, !whole && oneLine.length > OUTCOME_MESSAGE_MAX_CHARS ? `${oneLine.slice(0, OUTCOME_MESSAGE_MAX_CHARS)}…` : oneLine];
+  return [head, !whole && oneLine.length > OUTCOME_MESSAGE_MAX_CHARS ? `${textStart(oneLine, OUTCOME_MESSAGE_MAX_CHARS)}…` : oneLine];
 }
 
 /** A refusal code as the approval gate writes it: lower-case words joined by `_`, then `: ` and the reason. */
@@ -134,3 +134,4 @@ function orchestrationScriptInspectSuffix(content: JsonObject): string {
 
 /** The words of a run that started and was stopped by the network policy (here, not in the refusal module, so no import cycle reaches the scan). */
 export const ORCHESTRATION_NETWORK_STOPPED_TEXT = "Ran and was stopped: network is off";
+import { textStart } from "../society/text-start.js";

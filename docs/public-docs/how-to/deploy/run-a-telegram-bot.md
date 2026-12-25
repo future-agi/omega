@@ -76,7 +76,7 @@ omega gateway --platform telegram --allow <your user id> --backend gateway
 
 <details><summary>Source</summary>
 
-Before starting, the command requires a Telegram bot token and at least one allowed user id, and refuses `--allow-all` (`packages/cli/src/gateway/gateway-config.ts:34-59`, `packages/cli/src/gateway/gateway-command.ts:55-57`, `packages/cli/src/gateway/gateway-command.ts:101-108`). It creates the allowlisted runner and Telegram poller (`packages/cli/src/gateway/gateway-command.ts:152-181`), then starts the poller and reports connection failure (`packages/cli/src/gateway/gateway-command.ts:183-188`) or, once its stop handlers are in place, readiness (`packages/cli/src/gateway/gateway-command.ts:191-196`). The `echo` backend answers from the last user message (`packages/core/src/models.ts:593-602`). `--backend` uses the chat backend names (`packages/cli/src/gateway/gateway-command.ts:35`); with none named, the Vertex fallback is selected only when a credential path is present and backend resolution succeeds (`packages/cli/src/chat/backend-resolution.ts:473-527`, `packages/cli/src/chat/vertex-backend.ts:136-138`).
+Before starting, the command requires a Telegram bot token and at least one allowed user id, and refuses `--allow-all` (`packages/cli/src/gateway/gateway-config.ts:34-59`, `packages/cli/src/gateway/gateway-command.ts:55-57`, `packages/cli/src/gateway/gateway-command.ts:101-108`). It creates the allowlisted runner and Telegram poller (`packages/cli/src/gateway/gateway-command.ts:161-190`), then starts the poller and reports connection failure (`packages/cli/src/gateway/gateway-command.ts:192-197`) or, once its stop handlers are in place, readiness (`packages/cli/src/gateway/gateway-command.ts:200-205`). The `echo` backend answers from the last user message (`packages/core/src/models.ts:593-602`). `--backend` uses the chat backend names (`packages/cli/src/gateway/gateway-command.ts:35`); with none named, the Vertex fallback is selected only when a credential path is present and backend resolution succeeds (`packages/cli/src/chat/backend-resolution.ts:491-544`, `packages/cli/src/chat/vertex-backend.ts:136-138`).
 
 </details>
 
@@ -150,7 +150,7 @@ Every id from `--allow` and `TELEGRAM_ALLOWED_USERS` is admitted (`packages/cli/
 
 <details><summary>Source</summary>
 
-One working directory and one turn at a time for every session: `packages/cli/src/gateway/gateway-sessions.ts:12-14`, `packages/cli/src/gateway/gateway-sessions.ts:209-214`, `packages/cli/src/gateway/gateway-sessions.ts:41-54`, `packages/cli/src/gateway/gateway-command.ts:39`. `--allow-all` refusal: `packages/cli/src/gateway/gateway-command.ts:50-57`. Approvals are denied in a DM: `packages/cli/src/gateway/chat-turn.ts:72`.
+One working directory and one turn at a time for every session: `packages/cli/src/gateway/gateway-sessions.ts:12-14`, `packages/cli/src/gateway/gateway-sessions.ts:209-214`, `packages/cli/src/gateway/gateway-sessions.ts:41-54`, `packages/cli/src/gateway/gateway-command.ts:39`. `--allow-all` refusal: `packages/cli/src/gateway/gateway-command.ts:50-57`. Approvals are denied in a DM: `packages/cli/src/gateway/chat-turn.ts:79`.
 
 </details>
 

@@ -144,7 +144,7 @@ after restart: 1 listed, "Runbook for the payments outage"
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/harness-os/deliverables/store.ts:68-93`); the engine lookup and `unknown_kind` (`:161-171`); the media ports handed to `generate` (`:273-277`); re-hashing on read (`:569-622`); the default index (`:157`). The artifact store's integrity error (`packages/core/src/harness-os/artifact/errors.ts:8-15`).
+The options (`packages/core/src/harness-os/deliverables/store.ts:69-94`); the engine lookup and `unknown_kind` (`:162-172`); the media ports handed to `generate` (`:274-278`); re-hashing on read (`:570-623`); the default index (`:158`). The artifact store's integrity error (`packages/core/src/harness-os/artifact/errors.ts:8-15`).
 
 </details>
 
@@ -257,7 +257,7 @@ made: doc
 
 <details><summary>Source</summary>
 
-The request (`packages/core/src/harness-os/deliverables/store.ts:95-116`); `create` (`:255-292`); the spec stored before `render` runs (`:209-216`), and `get` and `has` (`:294-301`, `:435-440`); the title rules (`:848-855`); the parent checks (`:181-207`, `:230-234`).
+The request (`packages/core/src/harness-os/deliverables/store.ts:96-117`); `create` (`:256-293`); the spec stored before `render` runs (`:210-217`), and `get` and `has` (`:295-302`, `:436-441`); the title rules (`:849-856`); the parent checks (`:182-208`, `:231-235`).
 
 </details>
 
@@ -310,7 +310,7 @@ A value out of range is `invalid_request`. Two versions from different chains ar
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/deliverables/store.ts:118-129`, `:334-433`, and the bounds at `:57-62`.
+`packages/core/src/harness-os/deliverables/store.ts:119-130`, `:335-434`, and the bounds at `:58-63`.
 
 </details>
 
@@ -370,15 +370,15 @@ Without `example`, an engine asks the model for only what the prompt and `source
 | Spec field | What it holds |
 | --- | --- |
 | `missing` | What the file needs and nobody gave, such as the prices of a price list. A prompt without data gives a file with titles and columns only, and this list. A `sheet` or `viz` reply with neither data nor this list is `generation_failed`: the data got lost, so ask again. |
-| `leftOut` | What was given and is not in the file, such as the rows after the 500th of a sheet, or how many sources and links of a report were taken out because they are not in the prompt or in `source`. |
+| `leftOut` | What was given and is not in the file, such as the rows after the 10,000th of a sheet, or how many sources and links of a report were taken out because they are not in the prompt or in `source`. |
 
-`deliverableNotes(spec)` returns both lists, and the note of an example, as sentences. Put them into the answer of the tool that made the file, so that the person can send what is missing. An Excel export has them on a tab named `Notes`; a CSV export holds the rows only.
+`deliverableNotes(spec)` returns both lists, and the note of an example, as sentences. Put them into the answer of the tool that made the file, so that the person can send what is missing. An Excel export has them on a tab named `Notes`; a CSV export holds the rows, and at its end what was left out and what no sum counts.
 
 These limits cut a file, and `leftOut` names each cut:
 
 | Kind | What one file holds at most |
 | --- | --- |
-| `sheet` | 8 sheets; 40 columns and 500 rows in each |
+| `sheet` | 50 sheets; 200 columns and 10,000 rows in each; 500,000 cells in all |
 | `doc` | 240 parts; 500 entries in a list, three levels deep; 500 rows and 20 columns in a table |
 | `deck` | 14 slides between the cover and the closing slide; 4 figures or 6 phases on a slide; 2 text columns on a `two-column` slide, 1 on a slide with a list, none beside figures or phases |
 | `viz` | 6 charts, 4 key figures; 8 series in a chart, 1 in a pie; 500 points in a series; 8 slices in a pie, where the last one adds up the rest |
@@ -387,7 +387,11 @@ These limits cut a file, and `leftOut` names each cut:
 | `design`, `video` | 4 pictures and 6 colours; 6 shots |
 | `app` | 12 fields, 12 choices in one field |
 
-`leftOut` also names a sheet that came without rows, a chart or a point without a readable number, a cell beyond the last column, and a formula that cannot be calculated.
+`leftOut` also names a sheet that came without rows, a chart or a point without a readable number, a cell beyond the last column, and a formula that cannot be calculated. In a deck it names figures or phases on a slide whose layout does not show them. In a document it names a cell or a column heading of a table that is not written as text or a number.
+
+A chart reads the amounts of the reply as people write them: `Rs. 4,750` is 4750, `2.350,50 €` is 2350.5, and `(640)` or a real minus sign is -640. `3.850 €` can mean 3.85 or 3850. When another amount of the chart shows the decimal mark, that decides. When none does, 3.85 is drawn and `leftOut` names the second meaning. `3,850` is 3850, and next to a decimal comma such as `7,5` its second meaning is named too: give such amounts as plain numbers.
+
+A pie and a stacked chart cannot show an amount below zero next to one above zero. `leftOut` says how many are not in the picture, and the data table under the chart holds them all; a bar chart that is not stacked shows them. When no amount is above zero, a pie shows their sizes, and the series of a stacked chart stand side by side.
 
 A text that is too long for its field is shortened without an entry. In a report that is a heading over 200 characters, a claim or a question over 400, and a summary or a detail over 4,000, and each ends with `…`. In an app it is a name or label over 40 to 120 characters and a tagline over 200.
 
@@ -409,7 +413,7 @@ Each engine also reads its own keys and ignores the rest; a key with the wrong t
 
 <details><summary>Source</summary>
 
-The shared rule, `source`, `example` and the two lists: `packages/core/src/harness-os/deliverables/facts.ts:1-194`. The option readers: `packages/core/src/harness-os/deliverables/deck/generator.ts:73-85`, `packages/core/src/harness-os/deliverables/site/generator.ts:130-138`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:24-34`, `packages/core/src/harness-os/deliverables/viz/generator.ts:25-36`, `packages/core/src/harness-os/deliverables/doc/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/research/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/image/generator.ts:106-107`, `packages/core/src/harness-os/deliverables/app/generator.ts:135-141`.
+The shared rule, `source`, `example` and the two lists: `packages/core/src/harness-os/deliverables/facts.ts:1-194`. The option readers: `packages/core/src/harness-os/deliverables/deck/generator.ts:74-86`, `packages/core/src/harness-os/deliverables/site/generator.ts:131-139`, `packages/core/src/harness-os/deliverables/sheet/generator.ts:24-34`, `packages/core/src/harness-os/deliverables/viz/generator.ts:25-36`, `packages/core/src/harness-os/deliverables/doc/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/research/generator.ts:23-37`, `packages/core/src/harness-os/deliverables/image/generator.ts:107-108`, `packages/core/src/harness-os/deliverables/app/generator.ts:136-142`.
 
 </details>
 

@@ -713,15 +713,16 @@ function hashPath(value: string): string {
 }
 
 function truncate(value: string, maxChars: number): string {
-  return value.length <= maxChars ? value : `${value.slice(0, maxChars)}\n... truncated ...`;
+  return value.length <= maxChars ? value : `${textStart(value, maxChars)}\n... truncated ...`;
 }
 
 function errorSummary(error: unknown): string {
   if (error instanceof Error) {
-    return error instanceof GitProgramRefusal ? error.tell() : error.message.slice(0, 160);
+    return error instanceof GitProgramRefusal ? error.tell() : textStart(error.message, 160);
   }
-  return String(error).slice(0, 160);
+  return textStart(String(error), 160);
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { GitProgramRefusal } from "./git-programs.js";
+import { textStart } from "../society/text-start.js";

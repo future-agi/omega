@@ -48,7 +48,7 @@ export function createPassthroughGenerator(kind: DeliverableKind = "doc"): Deliv
 /** First ~10 words of the prompt as a title (trimmed, punctuation-safe). */
 function titleFromPrompt(prompt: string): string {
   const words = prompt.split(/\s+/).filter((w) => w.length > 0).slice(0, 10);
-  return words.join(" ").slice(0, 120);
+  return textStart(words.join(" "), 120);
 }
 
 /** A minimal, self-contained (inline CSS, no external deps) HTML render of the passthrough spec. */
@@ -115,3 +115,4 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+import { textStart } from "../../society-text-cut.js";

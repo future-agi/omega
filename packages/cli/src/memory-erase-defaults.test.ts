@@ -7,12 +7,15 @@ import {
   readdir,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
+import { firstStartPath, noteFirstStart } from "./first-start.js";
 import { memoryCommand } from "./memory-command.js";
 
 const MEMORY = ".omega/memory.json";
@@ -178,4 +181,30 @@ describe("omega memory erase without --store", () => {
     expect(none.code).toBe(1);
     expect(none.stderr).toContain("no record in memory.json or chat-memory.json matches");
   });
+});
+
+it("omega memory erase without --store follows a link that the person used with an earlier release", async () => {
+  await mkdir(path.join("mine", ".omega"), { recursive: true });
+  const [memory, chat] = [MEMORY, CHAT].map((file) => path.join(dir, "mine", file)) as [
+    string,
+    string,
+  ];
+  await new FileMemoryStore(memory).put(note("Dana's code is 4417."));
+  await new FileMemoryStore(chat).put(note("Dana walks to work."));
+  await mkdir("other");
+  process.chdir("other");
+  const kind = process.platform === "win32" ? "junction" : "dir";
+  await symlink(path.join(dir, "mine", ".omega"), ".omega", kind);
+  await mkdir(path.join(dir, "home"));
+  const workspace = process.cwd();
+  const earlier = createTrajectDbBridge({ workspaceRoot: workspace, autoDetect: false });
+  await earlier.recordTurn({ goal: "g", model: "m", workspace, status: "completed" });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await rm(firstStartPath(), { force: true });
+  noteFirstStart(process.env, { installedAt: Date.now() + 3_600_000 });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const erased = await run("erase", "--user", "dana");
+  expect(erased.code).toBe(0);
+  expect(erased.stdout).toContain("2 erased, 2 verified");
+  expect([await contents(memory), await contents(chat)]).toEqual([[], []]);
 });

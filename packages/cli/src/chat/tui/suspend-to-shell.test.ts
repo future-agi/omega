@@ -60,6 +60,7 @@ describe("suspendTuiToShell", () => {
     // Process id 0 is the caller's whole process group, as a terminal's Ctrl-Z stops it.
     expect(signalProcess.kill).toHaveBeenCalledWith(0, "SIGTSTP");
     expect(output.writes.join("")).toContain("\x1b[?1049l");
+    expect(output.writes.join("")).toContain("\x1b[?7h"); // a frame cut in two leaves the wrapping of long lines off
     expect(onResume).not.toHaveBeenCalled();
 
     onContinue!();

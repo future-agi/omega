@@ -666,7 +666,7 @@ export async function compileEntityPages(
         timestamp,
         recordId: rec.id,
         entryKind,
-        summary: safeSummary.slice(0, 260),
+        summary: textStart(safeSummary, 260),
         superseded: isSuperseded
       });
 
@@ -676,7 +676,7 @@ export async function compileEntityPages(
         const truthKey = safeSummary.toLowerCase();
         if (!seenTruth.has(truthKey) && safeSummary.length > 0) {
           seenTruth.add(truthKey);
-          compiledTruth.push(safeSummary.slice(0, 280));
+          compiledTruth.push(textStart(safeSummary, 280));
         }
       }
 
@@ -949,7 +949,7 @@ export async function importGBrainMarkdownDirectory(
         title: redact(parsed.title),
         description: cleanBody.replace(/\s+/gu, " ").slice(0, 320) || `Imported GBrain skill: ${slug}`,
         triggerConditions: [`When handling ${redact(parsed.title)}`],
-        steps: stepLines.length > 0 ? stepLines : [cleanBody.slice(0, 400)],
+        steps: stepLines.length > 0 ? stepLines : [textStart(cleanBody, 400)],
         pitfallsToAvoid: [],
         verificationChecks: [],
         provenanceEpisodeIds: [`gbrain-skill:${relPath}`],
@@ -1308,3 +1308,4 @@ export async function runMemoryDoctor(
     countsByKind
   };
 }
+import { textStart } from "../internal/whole-text.js";

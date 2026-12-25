@@ -342,6 +342,8 @@ function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph
   }, [flowKey]);
   // Every hook above runs either way; a layout that failed puts the state in the map's place.
   if (drawing.problem !== undefined) return <MapProblem graph={graph} statuses={overlay.statuses} rejected={overlay.rejected} cards={overlay.cards} reason={drawing.problem} onSelectNode={onSelectNode} />;
+  // panActivationKeyCode: a drag and a scroll pan the map without a key, and while the flow listens for Space it takes it from the
+  // whole page, so no disclosure line (<summary>, "Stop at a step") would open with it.
   return (
     <div className="canvas map-canvas" data-testid="canvas" ref={host} tabIndex={-1} style={hostStyle} data-graph-fingerprint={graph.fingerprint} data-xray={graph.xray.requested}
       data-zoom-floor={MAP_ZOOM_FLOOR} data-map-mode={mode} data-loops={layout.routes.size} data-layout={heightsKey}>
@@ -352,7 +354,7 @@ function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph
             nodesDraggable={false} nodesConnectable={false} elementsSelectable edgesFocusable={false} nodesFocusable
             minZoom={MAP_ZOOM_MIN} maxZoom={MAP_ZOOM_MAX} colorMode={theme} panOnScroll zoomOnScroll={false} zoomOnPinch onMoveEnd={onMoveEnd}
             proOptions={{ hideAttribution: true }} onlyRenderVisibleElements={false} deleteKeyCode={null} selectionKeyCode={null}
-            multiSelectionKeyCode={null} zoomOnDoubleClick={false} aria-label="Map of the agent"
+            multiSelectionKeyCode={null} panActivationKeyCode={null} zoomOnDoubleClick={false} aria-label="Map of the agent"
           >
             <FitMap request={fits} moved={moved} revision={revision} onFitted={fitted} settled={settled} loops={loops} />
             <RevealSelected nodeId={overlay.selectedNodeId} settled={settled} host={host} />

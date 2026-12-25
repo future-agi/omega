@@ -20,6 +20,7 @@ import { generateDeckSpec } from "./spec.js";
 import { renderDeckHtml } from "./render.js";
 import { deckToPptx } from "./pptx.js";
 import type { DeckGenerationInput, DeckPalettePreset, DeckSpec } from "./types.js";
+import { fileSlug } from "../file-name.js";
 
 /** Export formats this plugin can produce today: a self-contained HTML deck and a native PowerPoint `.pptx`. */
 export const DECK_EXPORT_FORMATS = ["html", "pptx"] as const;
@@ -49,14 +50,14 @@ export const deckGenerator: DeliverableGenerator<DeckSpec> = {
   async export(spec, format): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {
     const normalized = format.trim().toLowerCase();
     if (normalized === "html" || normalized === "") {
-      return { bytes: new TextEncoder().encode(renderDeckHtml(spec)), mime: "text/html; charset=utf-8", filename: `${slugify(spec.title)}.html` };
+      return { bytes: new TextEncoder().encode(renderDeckHtml(spec)), mime: "text/html; charset=utf-8", filename: `${fileSlug(spec.title, "deck")}.html` };
     }
     if (normalized === "pptx") {
       // A REAL native PowerPoint package (OOXML), a PURE function of the spec → reproducible + verifiable.
       return {
         bytes: deckToPptx(spec),
         mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        filename: `${slugify(spec.title)}.pptx`
+        filename: `${fileSlug(spec.title, "deck")}.pptx`
       };
     }
     // PDF needs a headless print pipeline — a later wave. Fail typed, never silent.
@@ -82,13 +83,4 @@ export function deckInputFromOptions(prompt: string, options: Record<string, unk
     ...(typeof opts.audience === "string" ? { audience: opts.audience } : {}),
     ...readFacts(opts)
   };
-}
-
-function slugify(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
-  return slug.length > 0 ? slug : "deck";
 }

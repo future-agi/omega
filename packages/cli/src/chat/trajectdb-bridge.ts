@@ -166,7 +166,7 @@ export interface CreateTrajectDbBridgeOptions {
 }
 
 export interface TrajectDbBridge {
-  readonly storePath: string;
+  /** Marks the past turns of a deleted chat, so that no chat recalls them. Throws when it cannot. */ markChatDeleted?(sessionId: string): void; readonly storePath: string;
   getStatus(): TrajectDbBridgeStatus;
   isRecallEnabled(): boolean;
   setRecallEnabled(enabled: boolean): { readonly recallEnabled: boolean; readonly persisted: boolean };
@@ -181,7 +181,7 @@ export interface TrajectDbBridge {
   warmupAutoDetect(): Promise<boolean>;
   recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord>;
   listRecent(limit?: number): readonly ChatTrajectoryRecord[];
-  search(query: string, options?: { readonly limit?: number; readonly workspace?: string }): Promise<readonly TrajectorySearchHit[]>;
+  search(query: string, options?: { readonly limit?: number; readonly workspace?: string; /** Leaves out the turns of deleted chats. */ readonly withoutDeleted?: boolean }): Promise<readonly TrajectorySearchHit[]>;
   inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined;
   recallForPrompt(prompt: string, options?: {
     readonly workspace?: string;
@@ -220,7 +220,7 @@ function normalizeHttpUrl(raw: string | undefined): string | undefined {
 
 function sanitizeText(text: string, maxLen: number): string {
   const redacted = redactSensitiveText(text).split("\r\n").join("\n").trim();
-  return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
+  return redacted.length > maxLen ? `${textStart(redacted, maxLen - 1)}…` : redacted;
 }
 
 function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTrajectoryRecord {
@@ -471,11 +471,11 @@ export function formatPriorTrajectoriesHint(
   let used = 0;
   for (const hit of hits.slice(0, MAX_PRIOR_TRAJECTORIES_K)) {
     const r = hit.record;
-    const goalPreview = r.goal.replace(/\s+/gu, " ").slice(0, 140);
+    const goalPreview = textStart(r.goal.replace(/\s+/gu, " "), 140);
     const toolsPart = r.toolsUsed.length > 0 ? ` tools=[${r.toolsUsed.slice(0, 4).join(",")}]` : "";
     const filesPart = r.filesChanged.length > 0 ? ` files=[${r.filesChanged.slice(0, 3).join(",")}]` : "";
     const lessonPart = r.lessons.length > 0
-      ? ` lesson="${r.lessons[0]!.replace(/\s+/gu, " ").slice(0, 180)}"`
+      ? ` lesson="${textStart(r.lessons[0]!.replace(/\s+/gu, " "), 180)}"`
       : "";
     const scopeTag = hit.sameWorkspace ? "ws" : "other";
     const line = `- [${r.status}|${r.verifyVerdict}|${scopeTag}] ${goalPreview}${toolsPart}${filesPart}${lessonPart}`;
@@ -483,7 +483,7 @@ export function formatPriorTrajectoriesHint(
     if (used + sepLen + line.length > budget) {
       const remaining = budget - used - sepLen;
       if (remaining >= 48) {
-        lines.push(`${line.slice(0, remaining - 1)}…`);
+        lines.push(`${textStart(line, remaining - 1)}…`);
       }
       break;
     }
@@ -493,7 +493,7 @@ export function formatPriorTrajectoriesHint(
 
   if (lines.length === 0) return undefined;
   const block = `${openTag}${header}${lines.join("\n")}${closeTag}`;
-  return block.length <= boundedMax ? block : `${block.slice(0, boundedMax - closeTag.length - 1)}…${closeTag}`;
+  return block.length <= boundedMax ? block : `${textStart(block, boundedMax - closeTag.length - 1)}…${closeTag}`;
 }
 
 function isComplexEnoughForRecall(prompt: string): boolean {
@@ -628,7 +628,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   ) {
     try {
       const resolvedWs = path.resolve(options.workspaceRoot);
-      const legacyRecords = readLocalTrajectories(legacyDefaultStorePath);
+      const deleted = deletedTurnIds(legacyDefaultStorePath), legacyRecords = readLocalTrajectories(legacyDefaultStorePath).filter(({ id }) => !deleted.has(id)); // the line that marks a deleted chat is no record, so it is not copied
       const matchingLegacy = legacyRecords.filter((rec) => {
         const recUser = ownField(rec, "userId");
         if (scopedUserId !== undefined) {
@@ -897,15 +897,15 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       const all = loadScopedLocalTrajectories();
       return all.slice(-clamped).reverse();
     },
-    async search(
+    markChatDeleted: (sessionId) => markChatDeleted([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], { sessionId: sanitizeText(sessionId, 120), workspace: sanitizeText(options.workspaceRoot, 320), ...(scopedUserId !== undefined ? { userId: sanitizeText(scopedUserId, 120) } : {}) }), async search(
       query: string,
-      opts?: { readonly limit?: number; readonly workspace?: string }
+      opts?: { readonly limit?: number; readonly workspace?: string; readonly withoutDeleted?: boolean }
     ): Promise<readonly TrajectorySearchHit[]> {
       const limit = Math.max(1, Math.min(25, opts?.limit ?? 5));
       const workspace = opts?.workspace ?? options.workspaceRoot;
       // Scan the full local JSONL history on search so records older than the 200-entry in-memory
       // recent cache remain searchable.
-      const localRecords = readAllScopedLocalTrajectories();
+      const deleted = opts?.withoutDeleted === true ? deletedTurnIds(storePath) : new Set<string>(), localRecords = readAllScopedLocalTrajectories().filter((r) => !deleted.has(r.id)), deletedTraces = new Set([...deleted].flatMap((id) => [id, deriveTrajectTraceId(id)]));
       const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit });
       if (!connected || activeUrl === undefined) {
         return localHits;
@@ -917,7 +917,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       for (const hit of localHits) {
         byId.set(hit.record.id, hit);
       }
-      for (const remote of remoteHits) {
+      for (const remote of remoteHits) { if (deletedTraces.has(remote.trace_id)) continue; // the server still has it
         const localMatch = localRecords.find(
           (r) => r.id === remote.trace_id || deriveTrajectTraceId(r.id) === remote.trace_id
         );
@@ -977,7 +977,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       }
       const topK = Math.max(1, Math.min(MAX_PRIOR_TRAJECTORIES_K, opts?.topK ?? MAX_PRIOR_TRAJECTORIES_K));
       const hits = await this.search(prompt, {
-        limit: topK,
+        limit: topK, withoutDeleted: true,
         workspace: opts?.workspace ?? options.workspaceRoot
       });
       if (hits.length === 0) return { hits: [], hint: undefined };
@@ -1018,7 +1018,7 @@ function formatStatusHuman(status: TrajectDbBridgeStatus): string {
 function truncateGoalLine(text: string, maxChars: number): string {
   const clean = text.replace(/\s+/gu, " ").trim();
   if (clean.length <= maxChars) return clean;
-  const slice = clean.slice(0, Math.max(1, maxChars - 1));
+  const slice = textStart(clean, Math.max(1, maxChars - 1));
   const lastSpace = slice.lastIndexOf(" ");
   const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
   return `${cut.trimEnd()}…`;
@@ -1339,6 +1339,7 @@ export function trajectoryServerAddress(url: string | undefined): string | undef
 /** The servers noted in `directory`. The file may be in a project folder, so only addresses are taken from it. */
 export function notedTrajectoryServers(directory: string): string[] {
   try {
+    if (!statSync(path.join(directory, TRAJECTORY_SERVERS_FILE)).isFile()) return []; // a link to a pipe or a device may never end
     const noted: unknown = JSON.parse(readFileSync(path.join(directory, TRAJECTORY_SERVERS_FILE), "utf8"));
     const servers = noted !== null && typeof noted === "object" ? ownField(noted as { servers?: unknown }, "servers") : undefined;
     return Array.isArray(servers)
@@ -1361,3 +1362,5 @@ function noteTrajectoryServer(storePath: string, url: string): void {
     // The erase still names a server that is set in the environment or the config.
   }
 }
+import { textStart } from "../society/text-start.js";
+import { deletedTurnIds, markChatDeleted } from "./deleted-chat-turns.js";

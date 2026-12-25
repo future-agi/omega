@@ -122,7 +122,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`jsonObjectOutput` requires every property and sets `additionalProperties: false` unless told otherwise (`packages/core/src/framework.ts:3480-3507`, `packages/core/src/framework.ts:3536-3549`). `agent({ output })` appends the contract to the instructions (`packages/core/src/framework.ts:5438-5475`). `runJson` uses the call's `output`, else the agent's, then parses, validates, runs `parse` and makes the repair turns (`packages/core/src/framework.ts:2216-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`, `packages/core/src/framework.ts:5272-5306`).
+`jsonObjectOutput` requires every property and sets `additionalProperties: false` unless told otherwise (`packages/core/src/framework.ts:3490-3517`, `packages/core/src/framework.ts:3546-3559`). `agent({ output })` appends the contract to the instructions (`packages/core/src/framework.ts:5438-5475`). `runJson` uses the call's `output`, else the agent's, then parses, validates, runs `parse` and makes the repair turns (`packages/core/src/framework.ts:2216-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`, `packages/core/src/framework.ts:5272-5306`).
 
 </details>
 
@@ -216,7 +216,7 @@ export const refundOutput = jsonObjectOutput<Refund>(
 
 <details><summary>Source</summary>
 
-The keywords the check enforces are listed on the option's TSDoc (`OmegaAppStructuredRunOptions.output`) and implemented in `validateJsonSchema` (`packages/core/src/framework.ts`). How JSON is pulled out of a reply: `extractJsonFromReply` (`packages/core/src/json-reply.ts`). How a map of properties is read, and which keys make it a schema: `packages/core/src/framework.ts:5308-5358`.
+The keywords the check enforces are listed on the option's TSDoc (`OmegaAppStructuredRunOptions.output`) and implemented in `validateJsonSchema` (`packages/core/src/framework.ts`). How JSON is pulled out of a reply: `extractJsonFromReply` (`packages/core/src/json-reply.ts`). How a map of properties is read, and which keys make it a schema: `packages/core/src/framework.ts:5337-5387`.
 
 </details>
 

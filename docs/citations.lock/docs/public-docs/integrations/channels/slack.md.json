@@ -17,7 +17,7 @@
       "packages/gateway/src/webhook-registry.ts:192-206": [{ "text": "*/", "sha": "5d833494ded4" }],
       "packages/gateway/src/webhook-registry.ts:234-237": [{ "text": "platform: entry.platform,", "sha": "fd89df5fe4f5" }],
       "packages/gateway/src/webhook-registry.ts:286-376": [{ "text": "if (result.delivered === false) {", "sha": "fb0f0721d8af" }],
-      "packages/gateway/src/webhook-registry.ts:387-391": [{ "text": "});", "sha": "045fea27e4ac" }]
+      "packages/gateway/src/webhook-registry.ts:413-417": [{ "text": "async settled(): Promise<void> {", "sha": "572342450db2" }]
     }
   }
 }

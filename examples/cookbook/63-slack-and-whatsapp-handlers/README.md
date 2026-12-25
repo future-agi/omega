@@ -215,7 +215,7 @@ export function createWebhookServer(registry) {
 
 <details><summary>Source</summary>
 
-`handleChallenge` (`packages/gateway/src/webhook-registry.ts:377-391`); the adapter branch of `handle` (`packages/gateway/src/webhook-registry.ts:234-252`).
+`handleChallenge` (`packages/gateway/src/webhook-registry.ts:403-417`); the adapter branch of `handle` (`packages/gateway/src/webhook-registry.ts:234-252`).
 
 </details>
 
@@ -279,7 +279,7 @@ The demo client signs Slack requests with the current time, so the check passes.
 
 <details><summary>Source</summary>
 
-The CLI's Telegram-only check (`packages/cli/src/gateway/gateway-config.ts:41-43`) and what `connect` writes (`packages/cli/src/gateway/gateway-manage.ts:124-129`); the registry answers first unless `ackFirst` is `false` (`packages/gateway/src/webhook-registry.ts:234`, `packages/gateway/src/webhook-registry.ts:239-240`), and refuses at `maxInFlight` (`packages/gateway/src/webhook-registry.ts:235`); the de-duplication ring (`packages/gateway/src/runner.ts:24`, `packages/gateway/src/runner.ts:267-269`). A send the platform rejects is logged, pinned by the test (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:118-135`).
+The CLI's Telegram-only check (`packages/cli/src/gateway/gateway-config.ts:41-43`) and what `connect` writes (`packages/cli/src/gateway/gateway-manage.ts:124-129`); the registry answers first unless `ackFirst` is `false` (`packages/gateway/src/webhook-registry.ts:266`, `packages/gateway/src/webhook-registry.ts:264-269`), and refuses at `maxInFlight` (`packages/gateway/src/webhook-registry.ts:267`); the de-duplication ring (`packages/gateway/src/runner.ts:24`, `packages/gateway/src/runner.ts:267-269`). A send the platform rejects is logged, pinned by the test (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:118-135`).
 
 </details>
 

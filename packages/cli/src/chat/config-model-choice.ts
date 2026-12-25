@@ -17,6 +17,14 @@ export function isPlainConfigName(value: unknown): value is string {
   return typeof value === "string" && plainNameText(value) === value;
 }
 
+/** The longest `backend` or `fetchProvider` that is read. `omega providers add` takes ids of at most 64 characters. */
+export const CONFIG_ID_MAX_CHARS = 200;
+
+/** True for a plain name that is short enough for the id of a provider: what `backend` and `fetchProvider` name. */
+export function isPlainConfigId(value: unknown): value is string {
+  return isPlainConfigName(value) && value.length <= CONFIG_ID_MAX_CHARS;
+}
+
 /**
  * The backend and model of a config file's chat settings, each only when it is a plain name. The two are one choice: a
  * model whose backend is left out goes with it, so that it is not asked of another provider.
@@ -25,10 +33,10 @@ export function plainConfigChoice(
   chat: Record<string, unknown>,
 ): Pick<ChatConfig, "backend" | "model"> {
   const { backend, model } = chat;
-  if (typeof backend === "string" && !isPlainConfigName(backend)) return {};
+  if (typeof backend === "string" && !isPlainConfigId(backend)) return {};
   return {
     ...(isPlainConfigName(model) ? { model } : {}),
-    ...(isPlainConfigName(backend) ? { backend } : {}),
+    ...(isPlainConfigId(backend) ? { backend } : {}),
   };
 }
 
@@ -49,7 +57,7 @@ export function overlongConfigModel(raw: Record<string, unknown> | undefined): s
 }
 
 /**
- * One warning for each of `backend`, `model` and `fetchProvider` that {@link isPlainConfigName} refuses. `raw` is the file as parsed.
+ * One warning for each of `backend`, `model` and `fetchProvider` that is left out. `raw` is the file as parsed.
  * A model that is too long has its own warning, whatever it holds.
  */
 export function configNameDiagnostics(
@@ -61,14 +69,15 @@ export function configNameDiagnostics(
   const chat = chatSection(raw);
   const tooLong = overlongConfigModel(raw) !== undefined;
   return (["backend", "model", "fetchProvider"] as const)
-    .filter((key) => typeof chat[key] === "string" && !isPlainConfigName(chat[key]))
+    .filter((key) => typeof chat[key] === "string")
+    .filter((key) => !(key === "model" ? isPlainConfigName(chat[key]) : isPlainConfigId(chat[key])))
     .filter((key) => key !== "model" || !tooLong)
     .map((key) => ({
       code: "invalid-shape",
       source,
       file,
       path: key,
-      message: `${source} chat config "${key}" ignored because it holds control characters.${key === "backend" && !tooLong && isPlainConfigName(chat["model"]) ? ' Its "model" is not used either.' : ""}`,
+      message: `${source} chat config "${key}" ignored because it ${isPlainConfigName(chat[key]) ? `has more than ${CONFIG_ID_MAX_CHARS} characters` : "holds control characters"}.${key === "backend" && !tooLong && isPlainConfigName(chat["model"]) ? ' Its "model" is not used either.' : ""}`,
     }));
 }
 

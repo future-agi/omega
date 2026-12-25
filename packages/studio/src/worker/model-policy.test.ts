@@ -71,7 +71,8 @@ describe("applyModelPolicy", () => {
       return models.map(() => "no");
     };
     const route = { providerId: "openai", modelId: "gpt-5", endpointId: "e" };
-    const runner = new ProviderRegistry().register({ ...model("routed"), route });
+    const billingSource = "managed" as const;
+    const runner = new ProviderRegistry().register({ ...model("routed"), route, billingSource });
     const fixtures = [
       fixture({ providers }),
       fixture({ runtime: { providers } }),
@@ -82,7 +83,7 @@ describe("applyModelPolicy", () => {
     ];
     const models = [
       { id: "house", requestModel: "gpt-5" },
-      { id: "routed", route },
+      { id: "routed", route, billingSource },
     ];
     for (let round = 0; round < 2; round += 1) await applyModelPolicy(fixtures, undefined, ask);
     expect(asked).toEqual([[], models, [], models]); // the empty question: is there a policy?

@@ -427,7 +427,7 @@ export async function checkAgentDeploymentTarget(
       metadata: cleanObject({
         expectedStatus: expectedStatusJson(options.expectedStatus),
         expectedBodyContains: expectedBody.length > 0 ? expectedBody : undefined,
-        bodySnippet: body ? body.slice(0, 500) : undefined
+        bodySnippet: body ? textStart(body, 500) : undefined
       })
     });
   } catch (error) {
@@ -1980,3 +1980,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 
 // Imports are hoisted; this one sits last so the lines above keep their numbers.
 import { storedAlertDeliveryPlan } from "./alert-http-post.js";
+import { textStart } from "./society-text-cut.js";

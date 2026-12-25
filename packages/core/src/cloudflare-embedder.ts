@@ -88,14 +88,14 @@ export function createCloudflareEmbedder(options: CloudflareEmbedderOptions): Ba
     const response = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiToken}` },
-      body: JSON.stringify({ text: texts }),
+      body: wellFormedJson({ text: texts }),
       ...embeddingTimeout(timeoutMs)
     });
     if (!response.ok) throw await embeddingHttpError(label, response);
-    const json = (await response.json()) as RunResponse;
+    const json = (await readModelJson(response)) as RunResponse;
     if (json.success === false) {
       const why = (json.errors ?? []).map((error) => `${error.code ?? ""} ${error.message ?? ""}`.trim()).join("; ");
-      throw new Error(`${label} failed: ${why || "success was false"}`);
+      throw new Error(`${label} failed: ${sentHeadersMasked(response, why) || "success was false"}`);
     }
     const data = json.result?.data;
     return Array.isArray(data) ? (data as number[][]) : [];
@@ -115,3 +115,5 @@ export function createCloudflareEmbedder(options: CloudflareEmbedderOptions): Ba
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
 import { isPathSegment, pathSegment } from "./path-segment.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson, sentHeadersMasked } from "./sent-key-mask.js";

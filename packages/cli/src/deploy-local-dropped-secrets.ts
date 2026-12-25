@@ -1,6 +1,6 @@
 // A local deploy that leaves out a live revision's secret (neither supplied nor carried from its store) asks before it starts.
 // An interactive terminal is asked (y/N); without one the deploy refuses (exit 2) unless --yes.
-import { createInterface } from "node:readline/promises";
+import { readTypedAnswer } from "@omega/agent-harness/pasted-input";
 import { localDockerEnv } from "@omega/agent-server";
 import { DeployConfirmationRequired } from "./deploy-confirmation.js";
 import { mayBePrinted, revisionIsThisMachines } from "./deploy-local-record-proof.js";
@@ -70,9 +70,8 @@ export async function confirmDroppedSecrets(dropped: DroppedSecrets, deployment:
     throw new DeployConfirmationRequired(`${head}.\nPass ${keep}, or --yes to deploy without ${them}.`);
   }
   const ask = terminal.confirm ?? (async (question: string) => {
-    const lines = createInterface({ input: process.stdin, output: process.stderr });
-    // End of input (Ctrl-D, Ctrl-C) closes the interface: that is a no, never a hang.
-    try { return /^\s*y(?:es)?\s*$/i.test(await new Promise<string>((resolve) => { lines.once("close", () => resolve("")); void lines.question(`${question} [y/N] `).then(resolve); })); } finally { lines.close(); }
+    // End of input (Ctrl-D, Ctrl-C) is a no, never a hang.
+    return /^\s*y(?:es)?\s*$/i.test(await readTypedAnswer(`${question} [y/N] `, { output: process.stderr }).catch(() => ""));
   });
   if (await ask(`${head} (pass ${keep}). Deploy without ${one ? "it" : "them"}?`)) return undefined;
   io.printError("Nothing was deployed.");

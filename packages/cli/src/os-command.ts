@@ -603,7 +603,7 @@ function requestContext(rest: readonly string[], io: OsCommandIo): OsRequestCont
   return {
     url,
     ...(apiKey !== undefined && apiKey.trim().length > 0 ? { apiKey: apiKey.trim() } : {}),
-    fetchImpl: io.fetch ?? fetch,
+    fetchImpl: localOnlyFetch(io.fetch ?? fetch, "A remote Omega server"),
     io
   };
 }
@@ -654,6 +654,7 @@ async function sendOs(
       ...(options.body !== undefined ? { body: JSON.stringify(maskServerPostBody(pathname, options.body as JsonObject, sensitiveValues)) } : {})
     });
   } catch (error) {
+    if (error instanceof LocalOnlyError) return { ok: false, status: 0, message: error.message };
     const detail = redactText(error instanceof Error ? error.message : String(error), sensitiveValues);
     const mutationNote = method === "GET"
       ? ""
@@ -1564,3 +1565,4 @@ import type { JsonObject } from "@omega/core";
 import { maskServerPostBody } from "./omega-server-client.js";
 import { displayText, maskForDisplay } from "./display-cut.js";
 import { pathSegment } from "./path-segment.js";
+import { LocalOnlyError, localOnlyFetch } from "@omega/core";

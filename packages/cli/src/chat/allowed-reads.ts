@@ -182,20 +182,21 @@ export async function commandWayOut(
   env: Env = process.env,
   asksAnyway = false,
 ): Promise<CommandWayOut | undefined> {
+  if (protectedPathsIn(inspection).length === 0) return undefined;
+  if (loadManagedSettings(env as NodeJS.ProcessEnv).settings.sandbox?.disableAllowRead === true)
+    return undefined;
+  const root = sandbox.root;
+  const isOmegas = omegaFolderTest(root, chatOmegaVaultPaths(root, env));
   const listed: string[] = [];
   let then = inspection;
   for (let round = 0; round < 4; round += 1) {
     const found = protectedPathsIn(then).filter((entry) => !listed.includes(entry));
     if (found.length === 0) break;
+    // No further check of the command, which can take long, changes that this one cannot be listed.
+    if (!found.every((entry) => canBeListed(entry) && !isOmegas(entry))) return undefined;
     listed.push(...new Set(found));
     then = await sandbox.inspectCommand(command, listed.map(entryFor));
   }
-  if (listed.length === 0) return undefined;
-  const root = sandbox.root;
-  const isOmegas = omegaFolderTest(root, chatOmegaVaultPaths(root, env));
-  if (!listed.every((entry) => canBeListed(entry) && !isOmegas(entry))) return undefined;
-  if (loadManagedSettings(env as NodeJS.ProcessEnv).settings.sandbox?.disableAllowRead === true)
-    return undefined;
   const list = howToList(env, listed);
   const also = list === undefined ? "" : opensTopEnvToo(listed, (command.args ?? []).join(" "));
   const left = protectedPathsIn(then);

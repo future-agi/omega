@@ -249,5 +249,6 @@ function normalizeParallelTeams(teams: readonly string[] | undefined): readonly 
 
 function compactLabel(value: string, max = 72): string {
   const label = value.replace(/\s+/g, " ").trim();
-  return label.length > max ? label.slice(0, max).trimEnd() : label;
+  return label.length > max ? textStart(label, max).trimEnd() : label;
 }
+import { textStart } from "../society/text-start.js";

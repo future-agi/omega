@@ -21,7 +21,7 @@
       "packages/memory/src/stores/memory.ts:2140-2165": [{ "text": "/**", "sha": "6ea47bcc0aa5" }],
       "packages/memory/src/stores/memory.ts:2755-2761": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "f860ddd98123" }],
       "packages/memory/src/stores/memory.ts:281-300": [{ "text": "/** Options for one `put`, `update` or `delete` on a memory store. */", "sha": "ce61ae8eacc2" }],
-      "packages/memory/src/stores/memory.ts:2975-2980": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
+      "packages/memory/src/stores/memory.ts:2985-2990": [{ "text": "this.recordOperation(\"snapshot.restore\", {", "sha": "95ad6a1f25e4" }]
     }
   }
 }

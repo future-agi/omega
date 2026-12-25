@@ -19,7 +19,7 @@ function stringField(value: Record<string, unknown>, key: string, max = 4000): s
     return undefined;
   }
   const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, max) : undefined;
+  return trimmed.length > 0 ? textStart(trimmed, max) : undefined;
 }
 
 function numberField(value: Record<string, unknown>, key: string): number | undefined {
@@ -188,3 +188,4 @@ export function appendTaskTreeReceiptsFromToolResults(
   const ids = new Set(target.map((record) => record.id));
   return extracted.filter((record) => !existingIds.has(record.id) && ids.has(record.id));
 }
+import { textStart } from "../../society/text-start.js";

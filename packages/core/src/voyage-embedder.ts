@@ -97,7 +97,7 @@ export function createVoyageEmbedder(options: VoyageEmbedderOptions): BatchMemor
     const response = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
+      body: wellFormedJson({
         model,
         input: texts,
         input_type: kind === "document" ? "document" : "query",
@@ -106,7 +106,7 @@ export function createVoyageEmbedder(options: VoyageEmbedderOptions): BatchMemor
       ...embeddingTimeout(timeoutMs)
     });
     if (!response.ok) throw await embeddingHttpError(label, response);
-    const data = ((await response.json()) as VoyageResponse).data;
+    const data = ((await readModelJson(response)) as VoyageResponse).data;
     const entries = Array.isArray(data) ? data : [];
     if (entries.length !== texts.length) throw new Error(`${label}: expected ${texts.length} embeddings, got ${entries.length}`);
     const vectors = new Array<number[] | undefined>(texts.length);
@@ -136,3 +136,5 @@ export function createVoyageEmbedder(options: VoyageEmbedderOptions): BatchMemor
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { wellFormedJson } from "./well-formed-json.js";
+import { readModelJson } from "./sent-key-mask.js";

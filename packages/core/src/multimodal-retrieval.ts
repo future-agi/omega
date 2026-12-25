@@ -200,7 +200,7 @@ export function createVertexMultimodalEmbedder(options: VertexMultimodalEmbedder
     const response = await sendEmbeddingRequest(fetchImpl, call, url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ instances: [instance], parameters: { dimension: dimensions } }),
+      body: wellFormedJson({ instances: [instance], parameters: { dimension: dimensions } }),
       ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {})
     });
     if (!response.ok) return fail("embed_failed");
@@ -602,3 +602,4 @@ function textOf(content: unknown): string {
 // At the end so that no line above it moves (the docs cite this file by line number).
 import { vertexPath } from "./path-segment.js";
 import { withRedirectReason } from "./same-host-fetch.js";
+import { wellFormedJson } from "./well-formed-json.js";

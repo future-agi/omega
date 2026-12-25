@@ -574,7 +574,7 @@ export function agentInteractionEventToJson(event: AgentInteractionEvent): JsonO
 
 export function summarizeInteractionContent(content: string | JsonValue | readonly ContentPart[], maxChars = 240): string {
   const text = contentToText(content);
-  return text.length > maxChars ? `${text.slice(0, maxChars)}...` : text;
+  return text.length > maxChars ? `${textStart(text, maxChars)}...` : text;
 }
 
 export function agentReference(input: AgentReference | AgentEndpoint): AgentReference {
@@ -657,3 +657,4 @@ function cleanObject<T extends Record<string, unknown>>(value: T): Partial<T> {
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
+import { textStart } from "./society-text-cut.js";

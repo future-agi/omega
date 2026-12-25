@@ -373,7 +373,7 @@ function pageSummary(conn: Connection, tool: string, page: unknown): JsonObject 
 }
 function plain(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  return value.split("@@@hl@@@").join("").split("@@@endhl@@@").join("").slice(0, EXCERPT);
+  return textStart(value.split("@@@hl@@@").join("").split("@@@endhl@@@").join(""), EXCERPT);
 }
 function searchHit(conn: Connection, hit: unknown): JsonObject {
   const content = field(hit, "content");
@@ -713,3 +713,4 @@ export async function syncConfluencePages(options: ConfluenceSyncOptions): Promi
   const state: ConfluenceSyncState = { cursor: completedAt, lastSyncedAt: completedAt, status: "success", pages };
   return { status: "success", changedPageIds, removedPageIds, documents, state };
 }
+import { textStart } from "../society-text-cut.js";

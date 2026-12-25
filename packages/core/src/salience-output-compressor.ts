@@ -270,7 +270,7 @@ export function extractSalientDiagnosticHunks(
     const blockLines: string[] = [];
     for (let idx = range.start; idx <= range.end; idx += 1) {
       const text = rawLines[idx]!;
-      const clipped = text.length > 260 ? `${text.slice(0, 260)}…` : text;
+      const clipped = text.length > 260 ? `${textStart(text, 260)}…` : text;
       blockLines.push(`L${baseLine + idx}: ${clipped}`);
       if (selectedIndexes.has(idx)) renderedAnchors += 1;
     }
@@ -278,7 +278,7 @@ export function extractSalientDiagnosticHunks(
     if (usedChars + block.length + 1 > maxChars) {
       if (parts.length === 1) {
         const room = Math.max(0, maxChars - usedChars - 1);
-        if (room > 40) parts.push(`${block.slice(0, room - 1)}…`);
+        if (room > 40) parts.push(`${textStart(block, room - 1)}…`);
       }
       break;
     }
@@ -289,3 +289,4 @@ export function extractSalientDiagnosticHunks(
   if (parts.length <= 1) return { text: "", anchorCount: 0 };
   return { text: parts.join("\n"), anchorCount: renderedAnchors };
 }
+import { textStart } from "./society-text-cut.js";

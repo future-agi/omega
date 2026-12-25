@@ -192,7 +192,7 @@ export function oneShotSetupRequiredRecord(
 ): { readonly setupRequired: Record<string, unknown> } {
   const guidance = context.guidance, backend = guidance?.backend ?? context.backend;
   // An unknown backend name is shown only as the card shows it: never a key given in its place.
-  const unknownBackend = chatStartupFailureExitCode(context) === 2;
+  const unknownBackend = guidance?.cause === "startup-unknown-backend";
   const unknown = unknownBackend ? chatBackendNameForCard(backend, () => backend, (text) => text, { ...(env !== undefined ? { env } : {}), ...(context.savedIn !== undefined ? { savedIn: context.savedIn } : {}) }) : backend;
   const named = guidance?.model ?? context.model;
   return {

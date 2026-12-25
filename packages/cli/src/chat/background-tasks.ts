@@ -257,6 +257,8 @@ export interface ChatBackgroundTask {
   carriedTurns: number;
   memoryMode?: ChatMemoryMode;
   promise: Promise<void>;
+  /** True from the model's last answer until the lane has settled; in this process only. */
+  answered?: boolean;
   completedAt?: string;
   result?: string;
   error?: string;
