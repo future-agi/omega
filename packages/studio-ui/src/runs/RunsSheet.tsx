@@ -431,7 +431,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
       {noticeQueue !== undefined && <> <button type="button" className="link-button" data-testid="runs-notice-review" onClick={() => openStudioDrawer("review", noticeQueue)}>Start reviewing</button></>}</p>}
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     {!loading && problem === undefined && shown.length === 0 && emptyWords !== undefined && <p className="muted" data-testid="runs-empty">{emptyWords}</p>}
-    {queueCheckFailed && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
+    {queueCheckFailed && !onSharedLink(connection.info) && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
     {countWords !== undefined && (rows.length > 0 || !loading) && <div className="runs-count"><p className="quiet" data-testid="runs-count">{countWords}</p>
       {!readOnly && pickRefused === null && pickable.length > 1 && <button type="button" className="link-button" data-testid="runs-select-all"
         onClick={() => setPicked(allPicked ? [] : pickable)}>{allPicked ? "Select none" : `Select all ${pickable.length} shown`}</button>}</div>}
