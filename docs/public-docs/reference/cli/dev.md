@@ -69,6 +69,17 @@ Studio listens on loopback, and it keeps runs, threads and their content in the 
 
 </details>
 
+## Pages of another origin
+
+`--allow-origin <origin>` lets the pages of that origin use this Studio with its key, as you do: they can start and stop runs, change model keys and prices, deploy, and delete what Studio keeps. Only the code of a node stays closed to them. Name only an origin whose pages you control.
+
+<details><summary>Source</summary>
+
+- `packages/studio/src/auth/request-gate.ts:75-79`: An allowed origin passes the same check as Studio's own page.
+- `packages/studio/src/source-edit/routes.ts:32-39`: The code of a node answers only Studio's own page.
+
+</details>
+
 ## Studio content capture off
 
 Stop `omega dev` and restart it with `--content-lane=off`. Keep your launch form and other flags. Use `omega dev --project "$PROJECT" --content-lane=off` for a project, where `PROJECT` is its directory, or `omega dev --workflow <module> --content-lane=off` for a single workflow module. If you launched from the project directory with neither flag, use `omega dev --content-lane=off` there.
