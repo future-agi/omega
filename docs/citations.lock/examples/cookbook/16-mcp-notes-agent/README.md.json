@@ -22,9 +22,9 @@
       "packages/core/src/mcp.ts:3377": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
       "packages/core/src/mcp.ts:4282": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
       "packages/core/src/mcp.ts:4944-4982": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:11038-11054": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11796-11829": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:6165-6229": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
+      "packages/core/src/runtime.ts:11108-11124": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "0865d0df4e0d" }]
     }
   }
 }

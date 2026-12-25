@@ -18,6 +18,7 @@
  * One concern, one file: the shapes. `local-diagnostics.ts` applies it to free text, and
  * `tui/error-safety.ts` applies it to parsed JSON, so the two can never drift apart.
  */
+import { regExpTest } from "../own-fields.js";
 
 /**
  * JSON keys whose value is presumed to be key material. Normalised (lowercase, punctuation removed)
@@ -113,6 +114,45 @@ export function looksLikeSecretValue(value: string): boolean {
     && /^[A-Za-z0-9+/=_.~-]+$/u.test(v)
     && /[a-z]/u.test(v) && /[A-Z]/u.test(v) && /\d/u.test(v)
   );
+}
+
+/** The first letters that vendors give their keys. After `gsk_`, `hf_` and `fw_` comes one run of letters and digits. */
+export const KNOWN_KEY_START =
+  /^(?:(?:sk|csk|xai|pplx|nvapi)-|AIza|eyJ|tgp_v1_|github_pat_|gh[opsu]_|(?:gsk|hf|fw)_[A-Za-z0-9]+$)/u;
+
+/** The first letters by which a pasted key is known, whatever their case (`looksLikePastedCredential`, vendor-argument.ts). */
+export const PASTED_KEY_START =
+  /^(?:sk-|pk-|rk_|sk_(?:live|test)_|whsec_|gh[pousr]_|glpat-|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-|eyJ[A-Za-z0-9_-]{8,}\.)/iu;
+
+/** Either of the two, and `sk_`, `up_` and `pk_live_` before one run, in any case: a name may have been put in lower case. */
+const ANY_KEY_START = new RegExp(
+  `${KNOWN_KEY_START.source}|${PASTED_KEY_START.source}|^(?:sk|up|pk_live|pk_test)_[A-Za-z0-9]+$`,
+  "iu",
+);
+
+/** Words written together: `LiteLLMProxy`, `openAiApiKey`. Each has a vowel or is an abbreviation of 2 to 4 capitals. */
+const JOINED_WORDS =
+  /^[a-z]*(?:[A-Z]{2,4}(?=[A-Z][a-z]|$)|(?=[A-Z][a-z]*[aeiouy]|[AEIOUY])[A-Z][a-z]+)+$/u;
+
+/** Whether 10 letters or more go from capitals to small ones and back as often as a generated value does. */
+function mixesCapitals(v: string): boolean {
+  const letters = v.replace(/[^A-Za-z]/gu, "");
+  const changes = letters.match(/[a-z](?=[A-Z])|[A-Z](?=[a-z])/gu)?.length ?? 0;
+  return letters.length >= 10 && changes * 4 >= letters.length && !regExpTest(JOINED_WORDS, letters);
+}
+
+/**
+ * Whether a short word that should be a NAME (a provider, a variable) may be a key instead. It takes less evidence than
+ * {@link looksLikeSecretValue}: the first letters of a key are enough, and so are 6 digits in a row, or capitals, small
+ * letters and digits mixed as a generated value mixes them. `CliProxy`, `my-gateway-2` and `gpt-4.1-mini` are names. Ask
+ * about the word as it was typed: in lower case the capitals tell nothing.
+ */
+export function mayBeKeyValue(word: string): boolean {
+  const v = bareValue(word);
+  if (looksLikeSecretValue(v) || regExpTest(ANY_KEY_START, v) || /\d{6}/u.test(v) || mixesCapitals(v)) return true;
+  if ((v.match(/\d+/gu)?.length ?? 0) >= 5) return true;
+  return v.split(/[^A-Za-z0-9]+/u).some((part) =>
+    part.length >= 32 || (part.length >= 12 && /[A-Za-z]/u.test(part) && (part.match(/\d+/gu)?.length ?? 0) >= (part.length >= 16 ? 1 : 2)));
 }
 
 /**

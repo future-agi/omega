@@ -44,7 +44,8 @@ function summariesSent(requests: readonly ModelRequest[]): Message[] {
 function fenced(content: string): string {
   const at = content.indexOf(`${FENCE}\n`);
   expect(at).toBeGreaterThan(0);
-  return JSON.parse(content.slice(at + FENCE.length + 1)) as string;
+  // The list of the finished steps may follow the summary, after a blank line.
+  return JSON.parse(content.slice(at + FENCE.length + 1).split("\n\n")[0]!) as string;
 }
 
 describe("createOmegaAgent default compaction treats the summary as untrusted data", () => {

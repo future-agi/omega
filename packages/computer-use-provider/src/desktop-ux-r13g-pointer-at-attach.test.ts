@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { INPUT_AND_CAPTURE, SandboxComputerDesktop, type SandboxExec } from "./sandbox-desktop.js";
-import { TEST_PNG } from "./test-desktop.test-support.js";
+import { isAppLookup, TEST_PNG } from "./test-desktop.test-support.js";
 
 /**
  * A sandbox desktop attaches to a display it did not start, so the pointer may be anywhere when it starts (another program, an earlier
@@ -24,6 +24,7 @@ function sandbox(pointer: { x: number; y: number }): { desktop: SandboxComputerD
     }
   };
   const exec: SandboxExec = async (command, args) => {
+    if (isAppLookup(args)) return ok;
     state.calls.push({ command, args: [...args] });
     if (command === "xdotool" && args[0] === "getdisplaygeometry") return { ...ok, stdout: new TextEncoder().encode("1280 800\n") };
     if (command === "xdotool" && args[0] === "getmouselocation") return { ...ok, stdout: new TextEncoder().encode(`X=${state.pointer.x}\nY=${state.pointer.y}\nSCREEN=0\nWINDOW=1\n`) };

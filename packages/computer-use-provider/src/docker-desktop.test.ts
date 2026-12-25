@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CommandOptions, CommandResult, CommandRunner } from "./command-runner.js";
 import { DockerDesktop, dockerRunArguments } from "./docker-desktop.js";
 import { COMPUTER_WRITE_FILE_SCRIPT, writeFileArguments } from "./file-transfer.js";
+import { OPEN_APP_SCRIPT } from "./app-start.js";
 import { writtenTag } from "./test-desktop.test-support.js";
 
 /** A 2x1 PNG: signature, then an IHDR chunk whose width and height the record reads. */
@@ -57,12 +58,12 @@ describe("DockerDesktop", () => {
     expect(calls.at(-1)?.argv).toEqual(["docker", "exec", "omega-cu-test", "/usr/bin/xdotool", "type", "--delay", "12", "--", "hi"]);
   });
 
-  it("starts an allow-listed app detached and refuses any other", async () => {
+  it("starts an allow-listed app with its own arguments and refuses any other", async () => {
     const { runner, calls } = fakeRunner();
     const desktop = new DockerDesktop({ name: "d", runner, readyPollMs: 1, apps: { editor: ["xedit", "/home/omega/notes.txt"] } });
     await desktop.start();
     await desktop.perform({ type: "open_app", app: "editor" });
-    expect(calls.at(-1)?.argv).toEqual(["docker", "exec", "--detach", "d", "xedit", "/home/omega/notes.txt"]);
+    expect(calls.at(-1)?.argv).toEqual(["docker", "exec", "d", "sh", "-c", OPEN_APP_SCRIPT, "omega-open-app", "3000", "/usr/bin/xdotool", "xedit", "/home/omega/notes.txt"]);
     await expect(desktop.perform({ type: "open_app", app: "terminal" })).rejects.toThrow("'terminal' is not an allowed app; allowed: editor");
     expect(desktop.apps).toEqual(["editor"]);
   });

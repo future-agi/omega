@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BRIDGE_RUNTIME_CONTRACT, BUILD_KEY_RUNTIME_CONTRACT, MANAGED_REVISION_RUNTIME_CONTRACT, NON_ROOT_RUNTIME_CONTRACT, projectDockerfile, RUNTIME_CONTRACT, runtimeDockerfile, TOKEN_DIGEST_RUNTIME_CONTRACT
+  BRIDGE_RUNTIME_CONTRACT, BUILD_KEY_RUNTIME_CONTRACT, MANAGED_REVISION_RUNTIME_CONTRACT, NON_ROOT_RUNTIME_CONTRACT, projectDockerfile, RUNTIME_CAPABILITIES, RUNTIME_CAPABILITIES_LABEL, RUNTIME_CONTRACT, runtimeDockerfile, TOKEN_DIGEST_RUNTIME_CONTRACT
 } from "./dockerfile.js";
 import { runArgs } from "./local-docker.js";
 import { deploymentNameFrom, localNames } from "./local-record.js";
@@ -22,6 +22,24 @@ describe("the local Docker templates", () => {
     expect(runtimeDockerfile({ baseImage: "node:22-bookworm-slim" })).toContain('org.omega.runtime.contract="7"');
   });
 
+  it("names what its server understands in a label of the runtime image and of the published server images", () => {
+    expect(RUNTIME_CAPABILITIES).toEqual(["platform-token-digest"]);
+    const label = 'org.omega.runtime.capabilities="platform-token-digest"';
+    for (const source of ["checkout", "package"] as const) {
+      expect(runtimeDockerfile({ baseImage: "node:22-bookworm-slim", source })).toContain(`\nLABEL ${label}\n`);
+    }
+    // A release build's own labels stand beside it and cannot replace it.
+    const labels = { "org.opencontainers.image.version": "1.2.3", [RUNTIME_CAPABILITIES_LABEL]: "other" };
+    const released = runtimeDockerfile({ baseImage: "node:22-bookworm-slim", labels });
+    expect(released).toContain('org.opencontainers.image.version="1.2.3"');
+    expect(released.match(/org\.omega\.runtime\.capabilities="[^"]*"/g)).toEqual([label]);
+    // The published images that run omega serve, whose Dockerfiles are written by hand.
+    for (const name of ["agent-server", "studio"]) {
+      expect(readFileSync(new URL(`../../../../docker/${name}.Dockerfile`, import.meta.url), "utf8"), name).toContain(`      ${label}\n`);
+    }
+    // A project image inherits the label from the runtime it is built FROM, so it does not set it again.
+    expect(projectDockerfile({ runtimeImage: "r:1", name: "fixture", revision: 1, studio: true })).not.toContain(RUNTIME_CAPABILITIES_LABEL);
+  });
   it("builds the project image FROM the runtime, read-only bundle, stamped revision, health check and omega serve", () => {
     const text = projectDockerfile({ runtimeImage: "omega-serve-runtime:local", name: "serve-fixture", revision: 3, studio: true });
     expect(text).toMatch(/^FROM omega-serve-runtime:local$/m);

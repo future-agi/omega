@@ -160,10 +160,10 @@ const IDLE_GUARD_POLL_MS = 1_000;
 const STOP_WAIT_MS = 1_000;
 
 /** What a look or restore that did not finish by its deadline (or before its stop) stands for. */
-const LATE = Symbol("late");
+export const LATE = Symbol("late");
 
 /** `promise`'s value, or {@link LATE} at `deadline` or once `stop` aborts, whichever comes first; it leaves no timer or listener. */
-function within<T>(deadline: number | undefined, promise: Promise<T>, stop?: AbortSignal): Promise<T | typeof LATE> {
+export function within<T>(deadline: number | undefined, promise: Promise<T>, stop?: AbortSignal): Promise<T | typeof LATE> {
   if (stop?.aborted === true || (deadline !== undefined && Date.now() >= deadline)) return Promise.resolve(LATE);
   return new Promise((resolve) => {
     const done = (value: T | typeof LATE) => { clearTimeout(timer); stop?.removeEventListener("abort", late); resolve(value); };
@@ -280,8 +280,8 @@ export async function startKeepingFocus(
     ]);
     const before = first === LATE ? undefined : first;
     signal.throwIfAborted();
+    const settleBy = Math.min(Date.now() + WINDOW_SETTLE_MS, deadline); // counted from the start command, which may itself wait for a window
     await startBy(deadline, io.start(), signal);
-    const settleBy = Math.min(Date.now() + WINDOW_SETTLE_MS, deadline);
     let now: string | undefined | typeof LATE = before;
     while (now === before && Date.now() < settleBy && (!signal.aborted || takenOver(signal))) {
       await new Promise((resolve) => setTimeout(resolve, WINDOW_POLL_MS));

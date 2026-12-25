@@ -83,6 +83,8 @@ export interface ShellProgramHost {
   /** Whether nothing in the whole line can hand a program input ({@link givesNoInput}). */
   readonly noInput?: boolean;
   deny(program: string, via?: string): void;
+  /** A pattern with a group such as `@(a|b)` may name a denied program, or not. */
+  patternMayFind(): void;
   unresolve(factor: SandboxCommandUnresolved["factor"], detail: string): void;
   /** Names the line defines as functions. */
   functionNames(): ReadonlySet<string>;
@@ -353,7 +355,7 @@ function globProgram(host: ShellProgramHost, field: ShellFieldInfo): void {
   if (last === undefined) return;
   for (const rule of host.denylist) {
     if (rule.includes("*")) { host.unresolve("unresolvable_shell_construct", "a program glob against a wildcard denylist rule"); continue; }
-    if (matchGlobSegment(last, rule, false, true)) { host.deny(rule); return; }
+    if (matchGlobSegment(last, rule, false, true)) { if (glob?.groups === undefined) host.deny(rule); else host.patternMayFind(); return; }
   }
 }
 
@@ -361,11 +363,14 @@ function denyIfNamed(host: ShellProgramHost, field: ShellFieldInfo | undefined):
   if (field?.literal !== undefined && field.literal.length > 0 && host.deniedProgram(field.literal)) host.deny(field.literal);
 }
 
+/** Why the text of such a word is read. */
+export const MAY_BE_RUN = "a word holding a command line may be run";
+
 /** When the program cannot be pinned down: any word naming a denied program, or holding a command line, counts. */
 async function denyAny(host: ShellProgramHost, fields: readonly ShellFieldInfo[]): Promise<void> {
   for (const field of fields) {
     denyIfNamed(host, field);
-    if (field.literal !== undefined && HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, "a word holding a command line may be run");
+    if (field.literal !== undefined && HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, MAY_BE_RUN);
   }
 }
 

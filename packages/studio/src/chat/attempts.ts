@@ -263,7 +263,9 @@ function streamedReply(
       known.started = true;
       const args = Object.hasOwn(call, "arguments") && isObject(call.arguments) ? call.arguments : null;
       const wait: unknown = call.toolName === "ask_agent" && Object.hasOwn(call, "askWait") ? call.askWait : undefined;
-      known.call = { ...known.call, arguments: known.call.arguments ?? args, ...(isStudioAskWait(wait) ? { askWait: wait } : {}) };
+      // The reply shows the call as the model made it; one a person changed when approving shows what it ran with.
+      const edited = isObject(raw.metadata) && Object.hasOwn(raw.metadata, "argumentsEdited") && raw.metadata.argumentsEdited === true;
+      known.call = { ...known.call, arguments: edited ? args ?? known.call.arguments : known.call.arguments ?? args, ...(isStudioAskWait(wait) ? { askWait: wait } : {}) };
     } else {
       known.finish = raw;
       const rawAsk: unknown = Object.hasOwn(call, "ask") ? call.ask : undefined;

@@ -66,7 +66,7 @@ export OPENAI_API_KEY="<your OpenAI API key>"
 
 <details><summary>Source</summary>
 
-The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6956-6966`, `packages/core/src/models.ts:7185-7208`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
+The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch of `createProviderFromModel` (`packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7198-7221`). Native Ollama and Vertex configuration: `packages/core/src/model-spec-routes.ts:37-131`; credential-variable precedence: `packages/core/src/vertex-credentials.ts:3-18`. `runAgent` builds the provider when no `providers` are passed (`packages/core/src/framework.ts:2991-2995`).
 
 </details>
 
@@ -252,7 +252,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1668-1676`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:107-108`, `packages/core/src/model-list-prices.ts:126-133`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
+`maxTurns` defaults to 8, and one more call without tools follows when the last turn still asks for a tool (`packages/core/src/runtime.ts:1668-1676`). Built-in prices cover only Vertex AI Gemini 3.5 Flash and, on its global route, GLM-5 on Vertex AI model-as-a-service (`packages/core/src/spend-budget.ts:108-109`, `packages/core/src/model-list-prices.ts:126-133`). With no `trace` option, the runtime writes to a file only when `OMEGA_TRACE_FILE` is set, and exports only when an OpenTelemetry endpoint is set (`packages/core/src/default-trace-sink.ts:271-309`).
 
 </details>
 
@@ -268,7 +268,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 | --- | --- | --- | --- | --- |
 | `maxRunTokens` | `number` | No | — | Token limit for one run. Before each model call, the tokens spent so far plus the call's estimate (its input plus `reserveOutputTokens`) must not exceed it. |
 | `maxRunUsd` | `number` | No | — | Cost limit for one run, in US dollars, checked before each model call like `maxRunTokens`. A model with no price entry cannot be checked: `block` mode refuses the call. |
-| `reserveOutputTokens` | `number` | No | — | Per-call generated-token reserve and, in hard mode, provider-side cap (including reasoning). Unset in hard mode: derive 1,024–8,192 from a declared output limit; an undeclared reasoning route gets 8,192, other undeclared routes 1,024. Remaining affordability can lower any cap. An explicit request maxOutputTokens takes precedence. Warn-mode estimates retain the 1,024 fallback. |
+| `reserveOutputTokens` | `number` | No | — | Per-call generated-token reserve and, in hard mode, provider-side cap (including reasoning). Unset in hard mode: derive 1,024–8,192 from a declared output limit; an undeclared reasoning route gets 8,192, other undeclared routes 1,024. A Claude model that thinks by default or has `thinkingEffort` set gets up to 32,000 but at most a quarter of what is left, or up to 8,192 while a next small call fits, and at most 4,096 once a call was charged all it held because its real use is not known; with too little left for that it gets the 1,024, and the run ends if a model that thinks by default uses them all without an answer. Remaining affordability can lower any cap. An explicit request maxOutputTokens takes precedence. Warn-mode estimates retain the 1,024 fallback. |
 | `priceTable` | `Readonly<Record<string, OmegaModelPrice>>` | No | — | Authoritative per-model USD overrides. When supplied, missing/invalid entries fail closed. |
 | `mode` | `"block"` \| `"warn"` | No | `"block"` | `block` (default) throws fail-closed; `warn` allows the call and only signals. |
 
@@ -360,7 +360,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10299-10312`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10316-10329`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -368,7 +368,7 @@ Option contract: `packages/core/src/models.ts:10299-10312`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:723-760`, `packages/core/src/models.ts:7011-7012`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7247-7252`, `packages/core/src/models.ts:10322-10328`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:723-760`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10339-10345`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
 
 </details>
 

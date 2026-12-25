@@ -127,7 +127,7 @@ The tables list 166 commands in nine groups and use the registry's summaries. In
 - A chat attached to a managed workspace also lists that workspace's connector and webhook commands.
 - `/restart` works only in a terminal. It saves the chat, ends this Omega and starts the installed one on the same chat. Without a newer version it starts the same one again. In a script it changes nothing and says so. See [Restart to use a new version](../help/upgrading.md#restart-to-use-a-new-version).
 - In line mode, `/login` prints the `omega login` and `omega auth login` commands to run in a shell, and changes no credential. With `--json` it lists them by what they do: `oauth` and `reuse` hold the ChatGPT login. The Anthropic Console sign-in for an API key is `anthropicConsoleKey`, and the check for Claude Code, which runs a Claude subscription, is `claudeCodeRouteCheck`. The full-screen `/login` opens a sign-in menu itself; see [Set up and log in](setup-and-login.md).
-- `/platforms --parity` compares the chat with Claude Code's command list. It counts a command as covered only when the Omega command it maps to runs here; a command that prints guidance only, or that the chat answers as not available in this release, counts as missing. A command Omega does another way is counted on its own, as an equivalent, not as covered. There are two: `/background`, served by Omega's `/background [researcher|coder] <task>`, which runs a bounded local background lane, and `/deep-research`, served by `/deep-research <question>`, which runs a local researcher lane and writes its brief to `research/`.
+- `/platforms --parity` compares the chat with Claude Code's command list. It counts a command as covered only when the Omega command it maps to runs here; a command that prints guidance only, or that the chat answers as not available in this release, counts as missing. A command Omega does another way is counted on its own, as an equivalent, not as covered. There are two: `/background`, served by Omega's `/background [role] <task>`, which runs a bounded local background lane, and `/deep-research`, served by `/deep-research <question>`, which runs a local researcher lane and writes its brief to `research/`.
 - Line mode has no vim editing. There, `/vim` and `/keymap` only show the vim-keys preference, which comes from `terminalPreferences` in the chat config ([Customize](customize.md#options)). `/vim on`, `/keymap vim`, `/config vim=on` and `/config keymap=vim`, and every other value, are refused with the error `full-screen-terminal-only` and change nothing. The error names what does set vim keys: `/vim on|off` or `/keymap vim|default` in the full-screen terminal, and `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the config.
 
 In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys. Enter on `/profile` or `/plugin` prints its one line like the other unlisted names, although the menu highlights the listed command it begins (`/profiles`, `/plugins`); ⇥ fills that listed command in.
@@ -218,8 +218,8 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/run` |  | run a governed shell command — `/run <command>` | instant |
-| `/test` |  | run tests through the sandbox — `/test [command]` | instant |
-| `/lint` |  | run lint through the sandbox — `/lint [command]` | instant |
+| `/test` |  | run tests; asks first where the sandbox cannot isolate the shell — `/test [command]` | instant |
+| `/lint` |  | run lint; asks first where the sandbox cannot isolate the shell — `/lint [command]` | instant |
 | `/git` |  | run a governed git command — `/git <args>` | instant |
 | `/commit` |  | ask agent to prepare a governed git commit — `/commit [message]` | asks the AI |
 | `/diff` |  | show recent agent edits from this session | instant |
@@ -265,10 +265,10 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/merge-task` |  | bring a background task's result into this chat — `/merge-task <id>` | runs an AI workflow |
 | `/scripts` |  | code scripts: on, list, inspect or cancel runs — `/scripts [on\|list\|inspect <runId\|row number\|last>\|cancel <runId>]` | instant |
 | `/ps` |  | process view of active chat/background work | instant |
-| `/background` | `/bg` | start an agent working in the background — `/background [researcher\|coder] <task>` | runs an AI workflow |
+| `/background` | `/bg` | start an agent working in the background — `/background [role] <task>` | runs an AI workflow |
 | `/deep-research` |  | start a cited research brief in the background — `/deep-research <question>` | runs an AI workflow |
-| `/agent` |  | choose which agent handles your prompts — `/agent [main\|researcher\|coder]` | instant |
-| `/delegate` |  | hand a task to a focused sub-agent — `/delegate <researcher\|coder> <task>` | runs an AI workflow |
+| `/agent` |  | choose which agent handles your prompts — `/agent [main\|<role>]` | instant |
+| `/delegate` |  | hand a task to a focused sub-agent — `/delegate <role> <task>` (`/agents` lists the roles) | runs an AI workflow |
 
 ### Memory and Attribution
 
@@ -421,7 +421,7 @@ In the full-screen terminal, `/logout [vendor|gateway|all]` names what to sign o
 
 ## Pick a model
 
-In the full-screen terminal, `/model` lists every provider, and `/model <provider> [model]` names one directly. A pick works whatever the provider needs:
+In the full-screen terminal, `/model` lists every provider, and `/model <provider> [model]` names one directly. The list starts with the provider in use and your other connected providers. A pick works whatever the provider needs:
 
 - **A provider with no key** opens the masked key field for that provider, titled `Together AI needs an API key` and naming the model it switches to. Enter stores the key in `~/.omega/connect.json` and switches to the model you picked. Esc stores nothing and prints `no key saved — the model is unchanged.`
 - **A local server** (Ollama or LM Studio) needs no key. A pick asks the server which models it has and binds the model you chose when it is installed.
@@ -429,7 +429,7 @@ In the full-screen terminal, `/model` lists every provider, and `/model <provide
 
 `/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 39, and `1` to `9` pick one of the first nine before you type the key.
 
-In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In both lists, `1` to `9` only move the highlight and Enter chooses. Enter does nothing while no row matches the filter; in a model list, ↓ then reaches the row for a custom model id. The last row turns automatic model choice on or off. A typed `/model <name>` switches to a connected provider that lists the name; when only a provider you have not connected lists it, the picker opens and shows the command for each provider.
+In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In both lists, `1` to `9` only move the highlight and Enter chooses. Enter does nothing while no row matches the filter; in a model list, ↓ then reaches the row for a custom model id. Every choice is saved for the project, also when you choose the model that is already in use: `model unchanged — kept <model> (saved for this project)`. After Tab has set the list to "session only", nothing is saved. Esc saves nothing. The last row turns automatic model choice on or off. A typed `/model <name>` switches to a connected provider that lists the name; when only a provider you have not connected lists it, the picker opens and shows the command for each provider.
 
 ### Keep the model list current
 
@@ -481,7 +481,7 @@ A server that does not answer, or has no models, saves nothing and exits 1 with 
 
 <details><summary>Source</summary>
 
-A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:61-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:3013-3018`, `packages/cli/src/chat/tui/App.tsx:6990-7027`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:131-206`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:28`, `packages/cli/src/connect/vendor-argument.ts:199`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:150-188` and `packages/cli/src/connect/local-server-probe.ts:271-276`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:291-324`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:4338-4340`, `packages/cli/src/chat/tui/App.tsx:2323-2324`, `packages/cli/src/chat/tui/live-controller.ts:6090-6107`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:6113-6121`, `packages/cli/src/chat/tui/live-controller.ts:6439-6442`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:164-186`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:240-264`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:82-90`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:518-577`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
+A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:61-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:3027-3032`, `packages/cli/src/chat/tui/App.tsx:7022-7059`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:131-206`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:28`, `packages/cli/src/connect/vendor-argument.ts:199`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:150-188` and `packages/cli/src/connect/local-server-probe.ts:271-276`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:291-324`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:4366-4368`, `packages/cli/src/chat/tui/App.tsx:2323-2324`, `packages/cli/src/chat/tui/live-controller.ts:6091-6108`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:6114-6122`, `packages/cli/src/chat/tui/live-controller.ts:6440-6443`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:164-186`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:240-264`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:82-90`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:518-577`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
 
 </details>
 What some of them take in the full-screen terminal:

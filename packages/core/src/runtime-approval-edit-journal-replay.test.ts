@@ -65,7 +65,9 @@ function build(store: InMemoryOmegaDurableTaskJournalStore, approveTool: () => T
     const content = requests[1]?.messages.find((message) => message.role === "tool")?.content;
     return JSON.parse(String(content)) as JsonObject;
   };
-  return { trace, toolMessage, run: () => runtime.run(agent, { input: "Deploy 2.4.0 to prod." }) };
+  const answered: JsonObject[] = [];
+  const onToolResult = (_result: unknown, { call }: { readonly call: { readonly arguments: JsonObject } }) => { answered.push(call.arguments); };
+  return { trace, toolMessage, answered, run: () => runtime.run(agent, { input: "Deploy 2.4.0 to prod." }, { onToolResult }) };
 }
 
 async function twice(approveTool: () => ToolApprovalDecision, store = new InMemoryOmegaDurableTaskJournalStore()) {
@@ -87,6 +89,12 @@ describe("a replayed edited call", () => {
       arguments: { version: "2.4.1", environment: "staging" },
       result: { deployed: true }
     });
+  });
+
+  it("gives onToolResult the call that ran, in the first run and in the replayed one", async () => {
+    const { first, second } = await twice(edit);
+    expect(first.answered).toEqual([{ version: "2.4.1", environment: "staging" }]);
+    expect(second.answered).toEqual([{ version: "2.4.1", environment: "staging" }]);
   });
 
   it("the replayed result carries the edit by key", async () => {
@@ -121,6 +129,7 @@ describe("a replayed edited call", () => {
 
   it("an unedited approved call replays the bare result", async () => {
     const { run, second } = await twice(plain);
+    expect(second.answered).toEqual([{ version: "2.4.0", environment: "prod" }]);
     expect(second.toolMessage()).toEqual({ deployed: true });
     expect(run.toolResults[0]?.metadata?.replayed).toBe(true);
     expect(run.toolResults[0]?.metadata?.approval).toBeUndefined();

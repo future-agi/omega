@@ -801,6 +801,32 @@ async function* emptyInput(): AsyncIterableIterator<string> {
 }
 
 describe("a startup failure card is short, names the problem once, and gives one next action", () => {
+  it("is made in a moment for a very long reason", () => {
+    const detail = "a has no b, so nothing was sent. c starts with ".repeat(1_400);
+    const start = performance.now();
+    const card = buildChatStartupActionableFailure({ backend: "openai", model: "gpt", detail });
+    expect(card.fixes.length).toBeGreaterThan(0);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  it("names the command that starts the model for a reason of up to 4,096 characters", () => {
+    const reason = (length: number): string => {
+      const [first, last] = ["OpenAI has no ", ", so nothing was sent. Claude Code starts with `--backend claude-code`."];
+      return `${first}${"m".repeat(length - first.length - last.length)}${last}`;
+    };
+    const fixes = (length: number): string =>
+      JSON.stringify(
+        buildChatStartupActionableFailure({
+          backend: "openai",
+          model: "gpt",
+          detail: reason(length),
+        }).fixes,
+      );
+    expect([reason(4_096).length, reason(4_097).length]).toEqual([4_096, 4_097]);
+    expect(fixes(4_096)).toContain("start again with --backend claude-code");
+    expect(fixes(4_097)).not.toContain("start again with --backend claude-code");
+  });
+
   // Measured in the real TUI: an unknown --model printed twice and told a signed-in user
   // "sign in: omega connect openai / or set OPENAI_API_KEY"; an unknown --backend printed an 8-line
   // card whose "then run" line even carried `--model bogus` (the typed backend, not a model).
@@ -830,8 +856,7 @@ describe("a startup failure card is short, names the problem once, and gives one
       detail: "unknown custom provider: bogus",
     });
     const text = lines(failure).join("\n");
-    // "bogus" is near no backend, so the card does not show it; a near typo still is.
-    expect(failure.summary).toBe("no backend: the backend name given (not shown)");
+    expect(failure.summary).toBe('no backend named "bogus"');
     expect(buildChatStartupActionableFailure({ backend: "opneai", model: "m", detail: "unknown custom provider: opneai" }).summary).toBe('no backend named "opneai"');
     expect(text).toContain("vertex");
     expect(text).toContain("openai");

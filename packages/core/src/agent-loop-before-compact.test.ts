@@ -14,7 +14,8 @@ const pad = (k: number) => `filler line ${k} `.repeat(30);
 const history: Message[] = Array.from({ length: 14 }, (_, k) =>
   k % 2 === 0 ? ({ role: "user", content: k === 0 ? "The vault code is KESTREL-9921. " + pad(k) : pad(k) } as Message) : ({ role: "assistant", content: pad(k) } as Message)
 );
-const ping = defineTool({ name: "ping", description: "d", inputSchema: { type: "object", properties: {} }, execute: async () => ({ pong: true }) });
+// Read-only: a compaction has no step to list, which would take more room than the second one saves here.
+const ping = defineTool({ name: "ping", description: "d", annotations: { readOnly: true }, inputSchema: { type: "object", properties: {} }, execute: async () => ({ pong: true }) });
 const spec = (model: string): AgentSpec => ({ id: "a", name: "a", instructions: "x", model, tools: ["ping"] });
 const call = (id: string) => ({ toolCalls: [{ id, name: "ping", arguments: {} }] });
 

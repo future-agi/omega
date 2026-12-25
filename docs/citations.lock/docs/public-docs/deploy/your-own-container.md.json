@@ -6,7 +6,7 @@
       "packages/agent-server/src/deploy/container-dockerfile.ts:18-48": [{ "text": "/** Linux/glibc bases supply Node's native dependencies; customer libraries are never replaced. */", "sha": "622860430a49" }],
       "packages/agent-server/src/deploy/container-dockerfile.ts:7-48": [{ "text": "export function containerImageOf(root: string): string | undefined {", "sha": "a460166ff7df" }, { "text": "export function containerImageOf(root: string): string | undefined {", "sha": "a460166ff7df" }],
       "packages/agent-server/src/deploy/dockerfile.ts:13-87": [{ "text": "/** The tag the local runtime image gets unless --runtime-image names another. */", "sha": "f374b44c780c" }],
-      "packages/agent-server/src/deploy/dockerfile.ts:170-193": [{ "text": "/** Validated build.command argv, run in the project directory before its SBOM is collected. */", "sha": "dfe92c8a3fd5" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:178-201": [{ "text": "/** Validated build.command argv, run in the project directory before its SBOM is collected. */", "sha": "dfe92c8a3fd5" }],
       "packages/agent-server/src/deploy/image-build.ts:246-257": [{ "text": "return { project, name, prefix, studio, choice: withBridgeRuntime(choice, project) };", "sha": "943a114b2dad" }],
       "packages/agent-server/src/deploy/local-docker.ts:1410-1431": [{ "text": "const resources: LocalRevisionResources | undefined = merged === undefined || clearLimits.length === 0 ? merged", "sha": "50638117b2f4" }],
       "packages/agent-server/src/deploy/local-docker.ts:2839-2849": [{ "text": "readonly publicOrigin?: string;", "sha": "e45222886190" }],

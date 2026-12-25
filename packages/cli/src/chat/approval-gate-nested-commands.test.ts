@@ -27,6 +27,12 @@ vi.setConfig({ testTimeout: 60_000 });
 const LEVELS = ["(", "${a:-", "@(", ">(", '"${a:-', "-c ", "-e ", "time -f ", "xargs "];
 /** The levels that are parts in parts. Past a depth such a line is not read further, and the refusal says so. */
 const PARTS_IN_PARTS = new Set(["${a:-", ">(", '"${a:-']);
+const REFUSAL = (level: string): string => {
+  if (PARTS_IN_PARTS.has(level)) return "nested too deeply to check";
+  if (level === "@(") return "has a file name pattern";
+  // Parentheses that nothing closes are a part without an end, and the refusal says that.
+  return level === "(" ? "end is not certain" : "explicit confirmation";
+};
 const nested = (level: string): string => `touch made-by-the-line; ${level.repeat(20_000)}`;
 
 let root: string;
@@ -48,13 +54,14 @@ function shell(command: string): ToolApprovalRequest {
 }
 
 /** The chat's gate in a trusted folder, whose person answers `answer` to every card. */
-function chatGate(answer: boolean) {
+function chatGate(answer: boolean, signal?: AbortSignal) {
   const cards: string[] = [];
   const io = {
     confirm: async (card: { readonly command: string }) => {
       cards.push(card.command);
       return answer;
     },
+    getControlPromptSignal: () => signal,
   };
   const none = (): readonly never[] => [];
   const approve = makeChatApproveTool(
@@ -121,6 +128,16 @@ describe("a command line with very many levels", () => {
     },
   );
 
+  it("hands the end of the turn to the check", async () => {
+    const turn = new AbortController();
+    const given = vi.spyOn(sandbox, "inspectCommand");
+    await chatGate(true, turn.signal).approve(shell("node build.js"));
+    expect(given.mock.calls.length).toBeGreaterThan(0);
+    expect(given.mock.calls.map(([command]) => command.signal)).toEqual(
+      given.mock.calls.map(() => turn.signal),
+    );
+  });
+
   it.each(LEVELS)("the web, which cannot ask, denies it, case %#", async (level) => {
     const approve = createWebApprovalHandler({
       trustAllowsAutoApprovals: () => true,
@@ -147,11 +164,7 @@ describe("a command line with very many levels", () => {
       "model",
     );
     await expect(refused).rejects.toThrow(ScheduleRefusedError);
-    // Parentheses that nothing closes are a part without an end, and the refusal says that.
-    const reason = level === "(" ? "end is not certain" : "explicit confirmation";
-    await expect(refused).rejects.toThrow(
-      PARTS_IN_PARTS.has(level) ? "nested too deeply to check" : reason,
-    );
+    await expect(refused).rejects.toThrow(REFUSAL(level));
   });
 
   it.each(LEVELS)("it can be read as a line typed after `!`, case %#", (level) => {
@@ -209,7 +222,7 @@ describe("a command line with very many levels", () => {
   });
 
   it("cutting many values by a long pattern counts too", async () => {
-    const line = `value=${"a".repeat(30_000)}; for i in ${Array.from({ length: 200 }, (_, i) => `v${i}`).join(" ")}; do echo \${value#*${"a".repeat(15_000)}b}; done`;
+    const line = `value=${"a".repeat(50_000)}; for i in ${Array.from({ length: 200 }, (_, i) => `v${i}`).join(" ")}; do echo \${value#*${"a".repeat(25_000)}b}; done`;
     const inspection = await sandbox.inspectCommand({ command: "bash", args: ["-lc", line] });
     expect(unfinishedLine(inspection)).toContain("too long to check");
   });

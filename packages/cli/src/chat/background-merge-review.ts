@@ -26,9 +26,9 @@ export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgro
     }
     return mergeReviewFromReceipt(task);
   }
-  if (task.target !== "coder") {
-    return undefined;
-  }
+  // Any role that may write leaves its files in the worktree: `coder`, `writer` or a project's own. A read-only
+  // lane can have a worktree too. A `coder` record without its artifact still counts.
+  if (task.artifact?.scope !== "all" && task.target !== "coder") return undefined;
   return mergeReviewFromReceipt(task);
 }
 

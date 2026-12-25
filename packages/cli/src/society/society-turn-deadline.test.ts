@@ -101,15 +101,21 @@ it("says so when the society's planner returned no usable plan", async () => {
     if ((request.agent.id === "society-goal-planner" || request.agent.id === "tb-decomposition-planner")) return { content: "no plan here" };
     return { content: "A short answer." };
   } };
-  const result = await runSocietyChatTurn({ text: "Inspect the release", provider, depth: 0,
-    workerExecutor: async (input) => `${input.subtaskId}: done`,
+  const turn = (plainNotes?: boolean) => runSocietyChatTurn({ text: "Inspect the release", provider, depth: 0,
+    ...(plainNotes === undefined ? {} : { plainNotes }), workerExecutor: async (input) => `${input.subtaskId}: done`,
   });
+  const result = await turn();
   expect(result.planSubstituted).toBe(true);
   // The fallback lanes finished, so the answer is a partial deliverable, with a note that says how it was made.
   expect(result.deliverable).not.toBe(false);
+  // A script may look for these words; a person at a terminal reads the plain ones.
   expect(result.text).toContain("_Note: no usable plan came back for at least one team of this society, so that team ran the runtime's own fallback lanes, built from the request, instead of a plan._");
   expect(result.text.endsWith(SOCIETY_PLAN_SUBSTITUTED_NOTE)).toBe(true);
   expect(result.tree.final).toBe(result.text);
+  const plain = await turn(true);
+  expect(plain.text.endsWith("_Note: no usable plan came back for part of this work, so the team split your request in a standard way. Check that the answer covers all you asked for._")).toBe(true);
+  expect(plain.text).not.toContain(SOCIETY_PLAN_SUBSTITUTED_NOTE);
+  expect(plain.tree.final).toBe(plain.text);
 });
 
 it("takes the user's OMEGA_SOCIETY_MAX_WALL_CLOCK_MS as the total when the caller sets none", async () => {

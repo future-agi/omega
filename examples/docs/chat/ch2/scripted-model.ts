@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 export interface ScriptedRequest {
   /** Every message's text, joined: the system prompt, the conversation and tool results. */
   readonly text: string;
-  /** The last user message's text. */
+  /** The last user message's text, without the reminders the chat puts behind it, such as recalled memory. */
   readonly lastUser: string;
   /** The names of the tools offered on this request. */
   readonly tools: readonly string[];
@@ -65,7 +65,7 @@ function toRequest(body: Record<string, unknown>): ScriptedRequest {
   const results = messages.filter((message) => message.role === "tool");
   return {
     text: messages.map(messageText).join("\n"),
-    lastUser: users.length > 0 ? messageText(users[users.length - 1]!) : "",
+    lastUser: users.length > 0 ? messageText(users[users.length - 1]!).replace(/\n\n<system-reminder>[\s\S]*?<\/system-reminder>/g, "") : "",
     tools: tools.map((tool) => tool.function?.name ?? ""),
     toolResults: results.length,
     toolResultTexts: results.map(messageText),

@@ -60,7 +60,8 @@ async function drive(steps: unknown[], env: Record<string, string> = {}, options
 
 /**
  * A local OpenAI-compatible model in its own process: it answers
- * `Stub: <text>`, but a message containing `slow-turn` gets response headers and then nothing.
+ * `Stub: <text>`, but a message containing `slow-turn` gets response headers and then nothing. Only the newest message counts:
+ * a request joins an interrupted message, which has no answer, with the one after it, and adds reminders behind it.
  */
 const STUB_MODEL_SERVER = `
 const http = require("node:http");
@@ -75,7 +76,8 @@ const server = http.createServer((req, res) => {
     const body = JSON.parse(raw || "{}");
     const users = (body.messages || []).filter((m) => m.role === "user");
     const last = users[users.length - 1];
-    const text = typeof last?.content === "string" ? last.content : (last?.content || []).map((p) => p.text || "").join("");
+    const sent = typeof last?.content === "string" ? last.content : (last?.content || []).map((p) => p.text || "").join("");
+    const text = sent.replace(/\\n*<system-reminder>\\n[^]*<\\/system-reminder>\\s*$/u, "").split("\\n\\n[steering] ").at(-1);
     const slow = text.includes("slow-turn");
     if (body.stream) {
       res.writeHead(200, { "content-type": "text/event-stream" });

@@ -734,9 +734,9 @@ export function createChatModelSkepticVerifier(options: {
         // A skeptic whose model call FAILED never looked at the diff. Delivering that as a one-pass
         // "errored (fail-closed)" caveat would leave the red→green turn unreviewed, so it is typed as
         // what it is — no judgement — and the TUI, reading the `abstained` receipt, runs the
-        // fresh-context critic instead (turn-progress-guard.ts). Without red→green a failed call keeps
-        // its repair budget (above); when the final check fails too, core delivers the answer
-        // `abstained` with `retries`, and the surfaces show rule 3's caveat for it.
+        // fresh-context critic instead (turn-progress-guard.ts). Without red→green core
+        // delivers the answer of a failed call `abstained` with `retries`, and the surfaces show rule
+        // 3's caveat for it.
         // Read from the verdict: core types a call that threw and a reply with no text alike as
         // `verifier_judgement`, so an empty reply cannot go out as a one-pass refutation, which would
         // also count as judged and waive the TUI's critic.

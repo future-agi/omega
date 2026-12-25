@@ -17,6 +17,7 @@ import { serveTokenDigest } from "./token.js";
 
 const PLATFORM_ENV = "OMEGA_PLATFORM_CREDENTIAL_DIGEST";
 const CONTROL_ENV = "OMEGA_REVISION_CONTROL_DIGEST";
+const TOKEN_ENV = "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST";
 const DISTINCT = `${PLATFORM_ENV} must differ from every other credential digest this server holds.`;
 const PREPARED = "fixture: the serving step was reached";
 const FIXTURE = fileURLToPath(new URL("../../fixtures/serve-fixture", import.meta.url));
@@ -80,6 +81,23 @@ describe("GAP16 follow-up: a managed revision's platform digest differs from its
   });
 });
 
+describe("a managed revision's platform token digest differs from its control digest", () => {
+  it("an equal, empty or malformed one refuses to start before serving is prepared, naming no value; a distinct one goes on", () => {
+    const hex = CONTROL_DIGEST.slice("sha256:".length);
+    for (const value of [CONTROL_DIGEST, ` sha256:${hex.toUpperCase()} `]) {
+      const answer = prepareManaged({ env: { [TOKEN_ENV]: value } });
+      expect(answer).toEqual({ message: `${TOKEN_ENV} must differ from every other credential digest this server holds. Give the platform a token of its own, or remove the variable.`, prepared: 0 });
+      expect(answer.message!.toLowerCase()).not.toContain(hex);
+    }
+    for (const value of ["", hex]) {
+      const answer = prepareManaged({ env: { [TOKEN_ENV]: value } });
+      expect(answer.prepared).toBe(0);
+      expect(answer.message).toContain(`${TOKEN_ENV} must be sha256:<64 hex digits>`);
+    }
+    expect(prepareManaged({ env: { [TOKEN_ENV]: PLATFORM_DIGEST } })).toEqual({ message: PREPARED, prepared: 1 });
+  });
+});
+
 describe("GAP16 follow-up: a managed revision's serve token digest differs from its control digest", () => {
   const SERVE_EQUAL = `${CONTROL_ENV} must differ from the serve token's digest.`;
   // The serve token's digest as the server computes it: a token is hashed, a digest is read as it is (any hex case).
@@ -112,25 +130,25 @@ describe("GAP16 follow-up: a managed revision's serve token digest differs from 
 });
 
 describe("GAP16 follow-up: the digest variables belong to the deployment", () => {
-  const NAMES = [PLATFORM_ENV, CONTROL_ENV];
+  const NAMES = [PLATFORM_ENV, CONTROL_ENV, TOKEN_ENV];
   const bundle = { sha256: "fixture", contentSha256: "fixture", archive: Buffer.from("fixture") };
   const request = (options: Record<string, unknown>) => deploymentRequest({ name: "fixture", bundle, ...options } as unknown as Parameters<typeof deploymentRequest>[0]);
 
-  it("RED-R1 the reserved-name refusal names both digest variables", () => {
+  it("RED-R1 the reserved-name refusal names each digest variable", () => {
     for (const name of NAMES) {
       expect(RESERVED_ENV_NAMES).toContain(name);
       expect(deployEnvNameProblem(name)).toBe(`${name} is set by the deployment itself; it cannot be a setting or a secret.`);
     }
   });
 
-  it("RED-R2 a deploy request that sets either digest variable as a setting or a secret is refused", () => {
+  it("RED-R2 a deploy request that sets a digest variable as a setting or a secret is refused", () => {
     for (const name of NAMES) {
       expect(() => request({ env: { [name]: "x" } })).toThrow(new DeployProtocolError(`${name} is set by the deployment itself; it cannot be a setting or a secret.`));
       expect(() => request({ secretRefs: [name] })).toThrow(`${name} is set by the deployment itself`);
     }
   });
 
-  it("RED-R3 a Dockerfile ENV line in the build config that sets either digest variable is refused", () => {
+  it("RED-R3 a Dockerfile ENV line in the build config that sets a digest variable is refused", () => {
     for (const name of NAMES) expect(dockerfileLineProblem(`ENV ${name}=x`)).toContain(`${name} is set by the deployment itself`);
   });
 
@@ -144,8 +162,8 @@ describe("GAP16 follow-up: the digest variables belong to the deployment", () =>
     expect(request({ env: { MY_DIGEST: "x" }, secretRefs: ["MY_SECRET_NAME"] }).env).toEqual({ MY_DIGEST: "x" });
   });
 
-  it("CONTROL-L1 a LangGraph auth.path worker's environment has neither digest variable nor the serve token", () => {
-    expect(langGraphAuthEnvironment({ [PLATFORM_ENV]: PLATFORM_DIGEST, [CONTROL_ENV]: CONTROL_DIGEST, OMEGA_SERVE_TOKEN: "fixture-serve", KEEP_ME: "1", PATH: "/bin" }, {}, false))
+  it("CONTROL-L1 a LangGraph auth.path worker's environment has no digest variable and no serve token", () => {
+    expect(langGraphAuthEnvironment({ [PLATFORM_ENV]: PLATFORM_DIGEST, [CONTROL_ENV]: CONTROL_DIGEST, [TOKEN_ENV]: PLATFORM_DIGEST, OMEGA_SERVE_TOKEN: "fixture-serve", KEEP_ME: "1", PATH: "/bin" }, {}, false))
       .toEqual({ PATH: "/bin" });
   });
 });

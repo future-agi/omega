@@ -13,7 +13,7 @@ import { randomBytes } from "node:crypto";
 import { parseComputerAction, type ComputerAction, type ComputerPoint, type ComputerScreen, type ComputerZoomRegion } from "./actions.js";
 import { spawnCommandRunner, spawnStreamRunner, type CommandResult, type CommandRunner, type StreamRunner } from "./command-runner.js";
 import { ComputerDesktopError } from "./desktop-error.js";
-import { checkDesktopPath, DEFAULT_COMPUTER_USE_APPS, isPng, type ComputerDesktop, type ComputerFrame, type ComputerFramesOptions, type ComputerViewerEndpoint } from "./desktop.js";
+import { checkDesktopPath, DEFAULT_COMPUTER_USE_APPS, isPng, type ComputerDesktop, type ComputerFrame, type ComputerFramesOptions, type ComputerPerformOptions, type ComputerViewerEndpoint } from "./desktop.js";
 import { InputSession, InputSessionLostError, InputSessionReadyTimeoutError, InputSessionUsageError, INPUT_SESSION_READER, spawnInputSession, XDOTOOL_PATH, type InputSessionSpawner } from "./input-session.js";
 import { DEFAULT_FRAME_BYTES, FrameHub, MAX_FRAME_BYTES } from "./frame-stream.js";
 import type { ViewerControl } from "./viewer-bridge.js";
@@ -53,7 +53,7 @@ export interface DockerDesktopOptions {
   readonly onFrameCleanupError?: (message: string) => void;
   /** How long `start` waits for the display and window manager. @default 30000 */
   readonly startTimeoutMs?: number;
-  /** Explicit action deadline, including typing; never increased. Default: 20000 ms, or typing duration plus 5000 ms when longer. */
+  /** Explicit action deadline, including typing; never increased, but for the look an app start takes for its window (up to 3 s). Default: 20000 ms, or typing duration plus 5000 ms when longer. */
   readonly commandTimeoutMs?: number;
   /** How often `start` checks whether the desktop is ready, in milliseconds. @default 200 */
   readonly readyPollMs?: number;
@@ -142,6 +142,8 @@ export class DockerDesktop implements ComputerDesktop {
   private endAllSweeps = 0;
   private readonly appCommands: Readonly<Record<string, readonly string[]>>;
   private running = false;
+  /** The apps whose program the desktop has, as far as it said; see {@link openableApps}. */
+  private installedApps: readonly string[] | undefined;
   /** Each boot is a new container under the same name; input stays bound to the one that admitted it. */
   private instance = 0;
   /** The `instance` that holds the one open viewer (pending or live); a viewer of an earlier container does not count. */
@@ -215,6 +217,11 @@ export class DockerDesktop implements ComputerDesktop {
 
   waitForControl(control: ViewerControl, options?: { readonly signal?: AbortSignal }): Promise<void> {
     return this.personControl.waitForControl(control, options);
+  }
+
+  /** The ids of the apps whose program the image has, looked up at each start; all of `apps` before it, or when the container gives no answer. */
+  get openableApps(): readonly string[] {
+    return this.installedApps ?? this.apps;
   }
 
   isRunning(): boolean {
@@ -382,13 +389,13 @@ export class DockerDesktop implements ComputerDesktop {
 
   async perform(
     action: Exclude<ComputerAction, { readonly type: "screenshot" | "cursor_position" | "zoom" }>,
-    options?: { readonly signal?: AbortSignal }
+    options?: ComputerPerformOptions
   ): Promise<void> {
     this.requireRunning();
-    await this.personControl.run(options?.signal, (signal) => this.performNow(action, signal));
+    await this.personControl.run(options?.signal, (signal) => this.performNow(action, signal, options?.onNote));
   }
 
-  private async performNow(action: Exclude<ComputerAction, { readonly type: "screenshot" | "cursor_position" | "zoom" }>, callerSignal: AbortSignal): Promise<void> {
+  private async performNow(action: Exclude<ComputerAction, { readonly type: "screenshot" | "cursor_position" | "zoom" }>, callerSignal: AbortSignal, onNote?: (note: string) => void): Promise<void> {
     const instance = this.instance;
     await this.gate.run(async signal => {
       if (this.unconfirmedInput) {
@@ -404,7 +411,7 @@ export class DockerDesktop implements ComputerDesktop {
         if (command === undefined || command.length === 0) {
           throw new Error(`'${action.app}' is not an allowed app; allowed: ${this.apps.join(", ") || "none"}`);
         }
-        await this.openApp([...command], instance, signal);
+        await this.openApp(action.app, command, instance, signal, onNote);
         return;
       }
       await performXdotoolInput(action, this.screen, async (args, timeoutMs = 20_000) => {
@@ -433,7 +440,7 @@ export class DockerDesktop implements ComputerDesktop {
   }
 
   /**
-   * Starts an app with `docker exec --detach`. While a viewer is open the person can take over, and the window manager gives the app's
+   * Opens the app `app` with `argv` ({@link openDesktopApp}). While a viewer is open the person can take over, and the window manager gives the app's
    * window the keyboard when it maps, which may be after Take over: the person would type into the agent's app. So the start reads the
    * active window first and starts nothing once Take over has come; after the start it stays in flight, up to 2 s
    * ({@link startKeepingFocus}), until another window is active (the app's window took the keyboard). A Take over in that time gives the keyboard back to the window
@@ -441,17 +448,30 @@ export class DockerDesktop implements ComputerDesktop {
    * rejects with `person_in_control`; Take over resolves after that. Up to the person's first key or button press, Hand back, or desktop
    * stop, the guard also restores focus when a late app window takes it. A failed restore attempts to clear X input focus.
    */
-  private async openApp(argv: readonly string[], instance: number, signal: AbortSignal): Promise<void> {
-    if (this.viewerInstance !== instance) {
-      await this.exec(argv, { detach: true });
-      return;
-    }
+  private async openApp(app: string, argv: readonly string[], instance: number, signal: AbortSignal, onNote?: (note: string) => void): Promise<void> {
+    const guarded = this.viewerInstance === instance;
+    const shell = async (args: readonly string[]) => (await this.exec(["sh", ...args], { extraMs: APP_START_EXTRA_MS })).stdout;
+    const start = async (): Promise<void> => {
+      const note = await openDesktopApp(app, argv, {
+        shell,
+        xdotool: XDOTOOL_PATH,
+        waitMs: windowWaitMs(this.options.commandTimeoutMs, guarded),
+        listed: this.openableApps.includes(app),
+        ...(guarded ? {} : { signal }), // startKeepingFocus bounds a guarded start itself
+        openable: async () => {
+          this.installedApps = await openableApps(Object.entries(this.appCommands), shell);
+          return this.openableApps;
+        }
+      });
+      if (note !== undefined) onNote?.(note);
+    };
+    if (!guarded) return start();
     await startKeepingFocus({
       active: async () => {
         const result = await this.exec([XDOTOOL_PATH, "getactivewindow"], { allowFailure: true });
         return activeWindow(result.code, result.stdout);
       },
-      start: () => this.exec(argv, { detach: true }),
+      start,
       restore: (window) => this.exec([XDOTOOL_PATH, ...focusArguments(window)], { allowFailure: true }),
       windows: async () => {
         const result = await this.exec([XDOTOOL_PATH, ...VISIBLE_WINDOWS_ARGUMENTS], { allowFailure: true });
@@ -806,6 +826,9 @@ export class DockerDesktop implements ComputerDesktop {
       }
       await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
+    const openable = await openableApps(Object.entries(this.appCommands), async (args) => (await this.cli(["exec", this.name, "sh", ...args], 10_000)).stdout);
+    if (abandoned()) return this.abandon(containerId);
+    this.installedApps = openable;
     this.instance += 1;
     // Unknown until read: the container may have been attached with the pointer anywhere, so the first pointer action reads it once.
     this.forgetPointer();
@@ -831,7 +854,7 @@ export class DockerDesktop implements ComputerDesktop {
     let result: CommandResult;
     try {
       result = await this.runner([this.docker, "exec", ...flags, this.name, ...argv], {
-        timeoutMs: this.options.commandTimeoutMs ?? (Object.hasOwn(options, "timeoutMs") ? options.timeoutMs : undefined) ?? 20_000,
+        timeoutMs: withExtraTime(this.options.commandTimeoutMs ?? (Object.hasOwn(options, "timeoutMs") ? options.timeoutMs : undefined) ?? 20_000, options.extraMs),
         ...(options.input !== undefined ? { input: options.input } : {})
       });
     } catch (error) {
@@ -938,6 +961,8 @@ export class DockerDesktop implements ComputerDesktop {
 
 interface ExecOptions {
   readonly input?: Uint8Array; readonly detach?: boolean; readonly allowFailure?: boolean; readonly timeoutMs?: number;
+  /** Added to the deadline, also to the caller's own. */
+  readonly extraMs?: number;
   /** Called when the runner rejects, so the command's termination is unconfirmed. */
   readonly unconfirmed?: () => void;
   /** Called when the command exits nonzero and the failure is not allowed. */
@@ -1066,3 +1091,4 @@ import { ownOptions } from "./own-options.js";
 import { checkZoomPng, scrotRegion } from "./zoom-capture.js";
 import { activeWindow, focusArguments, FocusGuards, pointerAfter, startKeepingFocus, VISIBLE_WINDOWS_ARGUMENTS, visibleWindows, windowPid } from "./desktop-state.js";
 import { DesktopBootOvertakenError, OVERTAKEN_BOOT_WAIT_MS, waitAtMost } from "./boot-overtaken.js";
+import { APP_START_EXTRA_MS, openableApps, openDesktopApp, windowWaitMs, withExtraTime } from "./app-start.js";

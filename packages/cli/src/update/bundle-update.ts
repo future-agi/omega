@@ -97,11 +97,11 @@ export interface BundleUpdateSeams {
 /**
  * The outcome of a remote check — used both by `--check` and the startup-notice refresh. An error's `reason` is the
  * whole sentence to print: it says which it was (no answer, an HTTP error, a file that is no manifest, a signature
- * that does not match, a setting) and names the URL, so the caller adds no guess of its own.
+ * that does not match, a setting) and names the URL, so the caller adds no guess of its own. `notChecked` is set when it was not asked.
  */
 export type BundleCheckResult =
   | { readonly kind: "checked"; readonly remoteVersion: string; readonly plan: BundleUpdatePlan; readonly manifestUrl: string; readonly baseUrl: string }
-  | { readonly kind: "error"; readonly reason: string; readonly manifestUrl: string; readonly baseUrl: string };
+  | { readonly kind: "error"; readonly reason: string; readonly notChecked?: NotCheckedWhy; readonly manifestUrl: string; readonly baseUrl: string };
 
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 
@@ -141,7 +141,7 @@ export async function checkBundleUpdate(input: {
   const pinned = pinnedReleaseKey(env);
   if (pinned.kind === "unusable") {
     // A key that cannot be read must stop the update, not skip the check it asks for. Nothing is requested.
-    return { kind: "error", reason: pinned.reason, manifestUrl: probeUrl, baseUrl };
+    return { kind: "error", reason: pinned.reason, notChecked: "settings", manifestUrl: probeUrl, baseUrl };
   }
 
   let published: Uint8Array;
@@ -200,7 +200,7 @@ export type BundleUpdateOutcome =
   | { readonly kind: "up-to-date"; readonly currentVersion: string; readonly remoteVersion: string }
   | { readonly kind: "node-too-old"; readonly remoteVersion: string; readonly requiredNode: number; readonly haveNode: number }
   | { readonly kind: "needs-confirm"; readonly manifest: LatestManifest }
-  | { readonly kind: "error"; readonly reason: string }
+  | { readonly kind: "error"; readonly reason: string; readonly notChecked?: NotCheckedWhy | "not-asked" } // unset: the newest version was read, and the installation failed after that
   | { readonly kind: "sha-mismatch"; readonly expected: string; readonly actual: string }
   | {
       readonly kind: "swapped";
@@ -233,7 +233,7 @@ export async function performBundleUpdate(input: {
     const owner = (seams.checkInstallOwner ?? installOwnerVerdict)(input.installDir);
     if (!owner.ok) {
       return {
-        kind: "error",
+        kind: "error", notChecked: "not-asked",
         reason: `not replacing these files, and nothing was requested or downloaded: ${owner.reason}. Only a copy installed by install.sh updates itself; update this one the way it was installed`
       };
     }
@@ -244,7 +244,7 @@ export async function performBundleUpdate(input: {
   const currentVersion = (input.confirmed ? readInstallIdentity(input.installDir)?.version : undefined) ?? input.currentVersion;
   const check = await checkBundleUpdate({ currentVersion, env, seams });
   if (check.kind === "error") {
-    return { kind: "error", reason: check.reason };
+    return { kind: "error", reason: check.reason, notChecked: check.notChecked ?? "unreachable" };
   }
   const plan = check.plan;
   if (plan.kind === "up-to-date") {
@@ -445,6 +445,7 @@ function defaultApplySwap(args: { readonly tarballPath: string; readonly install
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import type { NotCheckedWhy } from "./start-notice.js";
 import { describeFetchFailure, isTlsFailure } from "../hub/fetch-failure.js";
 import { pinnedReleaseKey, verifyReleaseSignature } from "./release-signature.js";
 import { maskCaughtErrorText, maskEchoedSpan } from "../environment-variable-name.js";

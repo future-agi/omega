@@ -39,7 +39,7 @@ export interface LiveActivitySettle {
 
 export interface LiveActivityHandle {
   /** Record a status frame (call first in `onStatus`, label-only frames included). */
-  status(patch: Partial<Pick<TuiStatus, "busy" | "statusLabel">>): void;
+  status(patch: Partial<Pick<TuiStatus, "busy" | "statusLabel" | "commandEnd">>): void;
   delta(text: string): void;
   thinking(thinking: TuiThinking): void;
   tool(tool: Pick<TuiTool, "id" | "state">): void;

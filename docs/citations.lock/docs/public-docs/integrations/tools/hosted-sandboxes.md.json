@@ -11,7 +11,7 @@
       "packages/sandbox-hosted-provider/src/e2b.ts:100": [{ "text": "const body = {", "sha": "6fab38b4afb3" }],
       "packages/sandbox-hosted-provider/src/e2b.ts:122-150": [{ "text": "},", "sha": "56122dc2bf34" }],
       "packages/sandbox-hosted-provider/src/e2b.ts:97-120": [{ "text": "networkBlocked: blocked,", "sha": "7ec4438bcf44" }],
-      "packages/sandbox-hosted-provider/src/provider.ts:306-319": [{ "text": "}", "sha": "e6d63c41276a" }],
+      "packages/sandbox-hosted-provider/src/provider.ts:323-336": [{ "text": "}", "sha": "e6d63c41276a" }],
       "packages/sandbox-hosted-provider/src/sandbox.ts:30-114": [{ "text": "class HostedAgentSandbox implements Sandbox {", "sha": "1a253d75b4f8" }],
       "packages/sandbox-hosted-provider/src/shell.ts:96-123": [{ "text": "const upper = key.toUpperCase();", "sha": "9573489f5740" }]
     }

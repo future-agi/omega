@@ -11,7 +11,12 @@ import {
   ToolRegistry,
   defineTool,
 } from "./index.js";
-import { RunTurnContext, runTurnContextKind } from "./run-turn-context.js";
+import {
+  RunTurnContext,
+  runTurnContextKind,
+  toolResultWithoutReminderTags,
+  turnHintText,
+} from "./run-turn-context.js";
 import type { AgentSpec, Message, ModelProvider, ModelResponse } from "./types.js";
 
 type Policy = NonNullable<AgentSpec["memory"]>;
@@ -332,5 +337,28 @@ describe("RunTurnContext", () => {
     expect(context.missingChars([a!, b!])).toBe(1);
     context.set("note", "");
     expect(context.missing([])).toEqual([]);
+  });
+});
+
+describe("reminder tags in the text of a tool's result", () => {
+  it("are marked with blanks in any place, and other text stays as it is", () => {
+    for (const tag of [
+      "<system-reminder>",
+      "</system-reminder>",
+      "< \n system-reminder>",
+      "<\t/ system-reminder>",
+      "< / SYSTEM-REMINDER >",
+    ])
+      expect(toolResultWithoutReminderTags(`a ${tag} b`)).toBe(`a \\u003c${tag.slice(1)} b`);
+    for (const text of ["<system-reminders>", "<//system-reminder>", "< system reminder>", "a < b"])
+      expect(toolResultWithoutReminderTags(text)).toBe(text);
+  });
+
+  it("are looked for in one pass, however many blanks stand behind a bracket", () => {
+    const text = `<${"\t".repeat(100_000)}x`;
+    const start = performance.now();
+    expect(toolResultWithoutReminderTags(text) === text).toBe(true);
+    expect(turnHintText(text) === text).toBe(true);
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 });

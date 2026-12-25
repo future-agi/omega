@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "./memory-deletion.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "./stores/memory.js";
+import { restoreEntriesHoldTheBundle } from "./restore-entry-holds-bundle.test-support.js";
 
 // v3.8g writer G, item 1 (fi-security 0537f419 V5, P1; ruling 7d30adbf (3) amended: any cross-org or unproven-org write is P1).
 // Evidence class: deterministic fixtures through public entry points (importPortableState, exportSnapshot, restoreSnapshot, listOperations,
@@ -155,6 +156,7 @@ describe("0537f419 V5 on the memory-side import and restore scrubs (v3.8g writer
         it(`v38g-v5 restore RED ${kind} [${label}] (replaceOperations: ${replaceOperations}): a restored snapshot copy of the erased id stays byte-identical, verified:false`, {
           timeout: 60_000,
         }, async () => {
+          restoreEntriesHoldTheBundle();
           const opened = await open(kind);
           await erasedAna(opened);
           const bundle = (await opened.store.exportSnapshot({ ...admin } as never)) as unknown as {

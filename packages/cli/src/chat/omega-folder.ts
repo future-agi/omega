@@ -60,7 +60,7 @@ function places(folder: string): readonly string[] {
 }
 
 /** The links on the way to `target`, each at its real place. Who can replace one decides where the way leads. */
-function linksTo(target: string): readonly string[] {
+export function linksTo(target: string): readonly string[] {
   const links: string[] = [];
   const partsOf = (at: string): string[] => at.split(path.sep).filter((part) => part !== "");
   let at = path.parse(path.resolve(target)).root;

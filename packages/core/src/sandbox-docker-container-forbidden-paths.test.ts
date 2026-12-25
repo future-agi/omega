@@ -6,7 +6,7 @@
  * (`wb -> /workspace/a/b`: `wb/../secrets/key`). The Docker executable is a path that is never created and
  * `inspectCommand` never touches it, so no container is involved.
  */
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,6 +39,32 @@ async function sandbox(extra: Record<string, unknown> = {}): Promise<DockerSandb
 }
 
 const sh = (line: string) => ({ command: "sh", args: ["-c", line] });
+
+describe("a line through many folders of a Docker workspace", () => {
+  it.each(["its real path", "a link"])(
+    "is refused where it ends at a protected file, with the workspace named by %s",
+    async (name) => {
+      const top = await mkdtemp(path.join(tmpdir(), "omega-docker-forbidden-"));
+      dirs.push(path.join(top, "ws"));
+      const real = path.join(await realpath(top), "ws");
+      const folders = Array.from({ length: 14 }, (_, index) => `d${index}`);
+      await mkdir(path.join(real, ...folders), { recursive: true });
+      await writeFile(path.join(real, ...folders, "key"), "fixture\n");
+      const link = path.join(top, "named");
+      await symlink(real, link, "junction");
+      const docker = new DockerSandbox({
+        mode: "docker",
+        image: "unused:test",
+        root: name === "a link" ? link : real,
+        dockerExecutable: path.join(top, "never-created-docker"),
+        antiLeak: { forbiddenPaths: [`${folders.join("/")}/key`] },
+      });
+      const line = folders.map((folder) => `cd ${folder}`).join(" && ");
+      const found = await docker.inspectCommand(sh(`${line} && cat key`));
+      expect(found.refusal).toContain("forbids command referencing protected path");
+    },
+  );
+});
 
 describe.skipIf(process.platform === "win32")(
   "Docker forbidden paths named through the container's workspace",

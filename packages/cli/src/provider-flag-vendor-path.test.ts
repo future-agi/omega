@@ -173,7 +173,7 @@ async function storedVendors(): Promise<string[]> {
 
 const noTerminal = (vendor: ConnectVendor): string =>
   `omega setup --provider ${vendor} asks for the ${vendor} key in a terminal, and there is none here, so nothing was stored. ` +
-  `Store it with: omega login ${vendor} --api-key --key <key>\n`;
+  `Pipe it in to: omega login ${vendor} --api-key --key-stdin\n`;
 /** Where each local model server is started and found (follow-up of 2026-10-26: it named only the chat command). */
 const START: Partial<Record<ConnectVendor, string>> = {
   ollama: "Start the Ollama server (ollama serve), which omega chat looks for at OLLAMA_HOST or else http://localhost:11434/v1, then run: omega chat --backend ollama",
@@ -292,7 +292,7 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
       expect([ran.exit, ran.stdout, ran.network], extra.join(" ")).toEqual([2, "", []]);
       expect(ran.stderr, extra.join(" ")).toContain("--json and the headless flags (--answers, --dry-run, --check, --smoke, --live, --model-smoke, --apply, --write) do not read --provider, so nothing was run.");
       expect(ran.stderr, extra.join(" ")).toContain(`Name the backend in the answers instead: omega setup --answers '{"backend":"${vendor}"}' --dry-run --check`);
-      expect(ran.stderr.includes(`omega login ${vendor} --api-key --key <key>`), extra.join(" ")).toBe(!LOCAL_SERVER_VENDORS.includes(vendor));
+      expect(ran.stderr.includes(`omega login ${vendor} --api-key --key-stdin`), extra.join(" ")).toBe(!LOCAL_SERVER_VENDORS.includes(vendor));
     }
     const named = await omega(["setup", "--answers", JSON.stringify({ backend: vendor }), "--dry-run", "--check", "--json"]);
     expect(named.network).toEqual([]);
@@ -322,7 +322,7 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
     // Lead ruling 497 (1): the exit codes with no terminal, as the code gives them (provider-flag-exact-exits.test.ts runs each).
     expect(help.stdout).toContain("--provider <vendor> sets up that vendor: one whose key is stored or set is reported ready, and in\n");
     expect(help.stdout).toContain("terminal, ollama and lmstudio exit 0 with nothing stored, a ready vendor exits 0, and any other\n");
-    expect(help.stdout).toContain("vendor exits 2 naming omega login <vendor> --api-key --key <key>, as every vendor that needs a key\n");
+    expect(help.stdout).toContain("vendor exits 2 naming omega login <vendor> --api-key --key-stdin, as every vendor that needs a key\n");
     expect(help.stdout).toContain("does with --add or --force; with either, ollama and lmstudio exit 2 naming how to start their\n");
   }, 60_000);
 });
@@ -354,7 +354,7 @@ describe("lead ruling 410 Q2: omega mcp serve names a flag it does not take only
 });
 
 describe("lead ruling 410 Q3: omega models --provider lists the known provider ids, after the closest ones when one is close", () => {
-  it("a far name: not shown, no closest line, and every provider id `omega models --json` lists (at acb935224: a pointer to omega models)", async () => {
+  it("a far name: shown, no closest line, and every provider id `omega models --json` lists (at acb935224: a pointer to omega models)", async () => {
     const far = ["qvxlmor", "tzwpka", "jbyhudse"].join("-");
     const listed = (JSON.parse((await omega(["models", "--json"])).stdout) as { providers: { id: string }[] }).providers.map((provider) => provider.id);
     for (const json of [false, true]) {
@@ -362,10 +362,9 @@ describe("lead ruling 410 Q3: omega models --provider lists the known provider i
       expect([ran.exit, ran.network]).toEqual([2, []]);
       const text = json ? ran.stderr : ran.stdout;
       expect(json ? ran.stdout : ran.stderr).toBe("");
-      const known = /^No provider: the --provider name given \(not shown\)\. None of the known names is close\. Known: (.+)\.\n$/.exec(text);
+      const known = new RegExp(`^No provider "${far}"\\. None of the known names is close\\. Known: (.+)\\.\n$`).exec(text);
       expect(known, text).not.toBeNull();
       expect(known![1]!.split(", ").sort()).toEqual([...listed].sort());
-      expect(text).not.toContain(far.slice(0, 6));
     }
   }, 60_000);
 
@@ -406,7 +405,7 @@ describe("lead ruling 410 Q4: omega code-worker --provider=<name> with no subcom
       expect(ran.stdout + ran.stderr, args.join(" ")).toContain(entry!.says as string);
     }
     expect(COMMAND_EXIT_CODES["code-worker"]![2]).toContain("`--provider=<name>`, after a subcommand other than `eval` or in its place");
-    expect(COMMAND_EXIT_CODES.setup![2]).toContain("with no terminal to ask for its key (the message names `omega login <vendor> --api-key --key <key>`)");
+    expect(COMMAND_EXIT_CODES.setup![2]).toContain("with no terminal to ask for its key (the message names `omega login <vendor> --api-key --key-stdin`)");
     expect(COMMAND_EXIT_CODES.mcp![2]).toContain("a flag it does not take, which the message names only by its position (`serve` is argument 1)");
     expect(COMMAND_EXIT_CODES.model![2]).toContain("every provider id the catalog has");
   }, 60_000);

@@ -104,6 +104,24 @@ describe("buildOrgans — executed spec verifier", () => {
     });
     expect(wiring.adversarialVerify).not.toHaveProperty("verifier");
   });
+
+  it("passes the declared exhaustion of executed checks on, so a hard gate stays one and a delivery is not lost", () => {
+    for (const exhaustion of ["fail_closed", "deliver_refuted"] as const) {
+      const wiring = buildOrgans({
+        organs: {
+          ...alphaParityProfile().organs,
+          adversarialVerify: { mode: "executed_spec", maxRetries: 1, isolationUnavailable: "abstain", exhaustion }
+        },
+        provider
+      });
+      expect(wiring.adversarialVerify).toEqual({
+        mode: "executed_spec",
+        maxRetries: 1,
+        isolationUnavailable: "abstain",
+        exhaustion
+      });
+    }
+  });
 });
 
 describe("buildOrgans — toolForgeHints gating", () => {

@@ -48,7 +48,9 @@ test("step 2: --backend gateway sends the turn to OMEGA_MODEL_BASE_URL with the 
   const first = run.requests[0]!;
   assert.equal(first.model, "omega-default", "OMEGA_MODEL is unset, so the gateway sends its default name");
   for (const name of ["file_list", "file_read", "edit_file", "shell", "remember", "recall"]) assert.ok(first.tools.includes(name), name);
-  assert.equal(first.messages.filter((m) => m.role === "user").pop()?.text, "What is in this project?");
+  // What the chat recalls stands behind the words, as a reminder: the person's own words arrive unchanged.
+  const sent = first.messages.filter((m) => m.role === "user").pop()?.text ?? "";
+  assert.equal(sent.replace(/\n\n<system-reminder>[\s\S]*?<\/system-reminder>/g, ""), "What is in this project?");
 });
 
 // where chat's shell gets no Linux mount namespace, `node test.mjs` asks first like every command, so step 3's

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { captureProfileRequester, createProfile, profileHome, setActiveProfile, setProfileConnection } from "../chat/profiles.js";
 import { ownField } from "../own-fields.js";
 import { runDoctorCli, runDoctorCommand } from "./doctor-command.js";
@@ -832,6 +832,9 @@ describe("omega doctor --server usage errors exit 2", () => {
 });
 
 describe("omega doctor without --server", () => {
+  // The local doctor asks the browser tools. Loading them is most of the first run's time, so it is not part of a test.
+  beforeAll(async () => void (await import("@omega/browser-tools-provider")), 60_000);
+
   const pair = async (fake: Fake): Promise<Record<string, string>> => ({ OMEGA_RUNS_SERVER: fake.url, OMEGA_RUNS_TOKEN_FILE: await tokenFile() });
 
   it("plain doctor with the runs env pair set is byte-identical to the local doctor and sends nothing", async () => {

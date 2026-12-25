@@ -7,7 +7,8 @@ import { maskModelRequestForProvider, carryProviderRequestMask, composeProviderT
 /**
  * The request with its tool calls and tool results written out as text, for an endpoint that cannot answer
  * after a tool loop without tools (see `ChatCompletionsCompatibleOptions.toolChoiceNoneAsText` in models.ts). Each
- * run of tool results becomes one user message placed where the run was; an assistant message keeps its text.
+ * run of tool results becomes one user message placed where the run was; an assistant message keeps its text. A reminder
+ * can follow in that message, so a `<system-reminder` tag of a tool's own is written as `\u003csystem-reminder` there.
  */
 export function foldToolHistoryIntoText(request: ModelRequest): ModelRequest { request = maskModelRequestForProvider(request);
   const calls = new Map<string, { name: string; args: string }>();
@@ -22,7 +23,7 @@ export function foldToolHistoryIntoText(request: ModelRequest): ModelRequest { r
     if (message.role === "tool") {
       const call = (message.toolCallId !== undefined ? calls.get(message.toolCallId) : undefined) ?? { name: message.name ?? "tool", args: "" };
       const text = composeProviderText(message, typeof message.content === "string" ? [message.content] : message.content.map((part) => part.type === "text" ? part.text : ""));
-      results.push(joinProviderText(["- ", providerExcludedText(call.name), "(", providerExcludedText(call.args), ") returned ", text], ""));
+      results.push(joinProviderText(["- ", providerExcludedText(call.name), "(", providerExcludedText(call.args), ") returned ", toolResultWithoutReminderTags(text)], ""));
       continue;
     }
     flush();
@@ -41,4 +42,4 @@ export function foldToolHistoryIntoText(request: ModelRequest): ModelRequest { r
 }
 
 // Imported last to keep the original source line positions. No import is read during module evaluation.
-import { deriveProviderTextMessage } from "./provider-secret-mask.js";
+import { deriveProviderTextMessage } from "./provider-secret-mask.js"; import { toolResultWithoutReminderTags } from "./run-turn-context.js";

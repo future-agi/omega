@@ -13,7 +13,7 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:280-282`
+- `packages/agent-server/src/serve/front-server.ts:281-283`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
 - `packages/agent-server/src/serve/mounts/a2a.ts:905-906`
 - `packages/agent-server/src/serve/mounts/a2a.ts:988-998`
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5284-5293`
-- `packages/core/src/models.ts:10453-10458`
+- `packages/core/src/models.ts:5329-5338`
+- `packages/core/src/models.ts:10470-10475`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-139`
-- `packages/cli/src/cli-main.ts:1521`
+- `packages/cli/src/cli-main.ts:1467`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7111-7185`
+- `packages/core/src/sandbox.ts:7117-7191`
 
 </details>
 

@@ -5,11 +5,11 @@
  *   omega providers catalog [<provider>]       every provider/endpoint/model Omega can route to
  *   omega providers add <provider> --key-stdin add an account
  *   omega providers edit <accountId> [--label <name>] [--endpoint <id>]
- *   omega providers rotate <accountId> (--key-stdin | interactive masked prompt)
+ *   omega providers rotate <accountId> (--key-stdin | interactive masked prompt) [--allow-unverified]
  *   omega providers remove <accountId>
  *   omega providers default <provider> <accountId>
  *   omega providers capabilities <ref>         what a route can do, and WHY we believe it
- *   omega providers check <ref> [--live]       the key a route binds (sends nothing; --live asks the vendor)
+ *   omega providers check <ref> [--live] [--show-headers]   the key a route binds (sends nothing; --live asks the provider)
  *
  * ARGV DISCIPLINE: `--key-stdin` and the masked prompt are the supported ways to supply a key.
  * `--key <value>` is accepted (scripts exist) but WARNS, because argv is visible in `ps` output and
@@ -89,11 +89,11 @@ const PROVIDERS_USAGE = [
   "  catalog       show the known provider/model catalog",
   "  add           add a provider account (add --openai-compatible <base-url> [--auth-env NAME] [--discover]: a custom endpoint)",
   "  edit          change an account label or endpoint in place",
-  "  rotate        check and replace an account's stored API key",
+  "  rotate        check and replace an account's stored API key (--allow-unverified saves one that the vendor rejects)",
   "  remove        remove a provider account, or a custom provider by id (alias: rm)",
   "  default       set the default provider account",
   "  capabilities  show a provider's resolved capabilities (alias: caps)",
-  "  check         resolve a model reference to its key (add --live to check the key with the vendor)",
+  "  check         resolve a model reference to its key (add --live to check it with the vendor or your own endpoint, --show-headers to list the headers sent)",
   "",
   "  (`omega providers` is the same command. discover <id> lists a custom provider's /models into ~/.omega/models.json; confirm <id> --base-url <address> puts a provider of this project's file in use.)",
   ""
@@ -110,7 +110,7 @@ export async function providersCommand(
     (io.stderr ?? io.stdout).write(`${line}\n`);
   };
   const env = io.env ?? process.env;
-  const store = io.store ?? listedProviderStore(env);
+  const store = io.store ?? accountStore(env);
   // The catalog is layered in wherever it is available; without it every model capability resolves
   // `unknown`, which is safe but uninformative. Offline-first: a missing cache is not an error.
   const registry =
@@ -125,22 +125,31 @@ export async function providersCommand(
     return 0;
   }
 
+  // With a saved profile: the line on stderr that names the home of the account.
+  const saying = async (change: () => Promise<number>, id?: string): Promise<number> => {
+    const other = await noteAccountHome(store, id);
+    const code = await change();
+    if (code === 0 && other !== undefined) warn(`omega: ${other}`);
+    if (code === 0 && sub === "add" && io.store === undefined && !env.OMEGA_PROVIDERS_FILE?.trim()) noteSavedProfileHome(env, io.stderr ?? process.stderr);
+    return code;
+  };
+  const before = (account: ProviderAccount) => keysBeforeAccount({ account, registry, env, store: io.store });
   switch (sub) {
     case "list":
-      return await listAccounts({ args, store, env, write, json: args.includes("--json") });
+      return await listAccounts({ args, store, env, before, write, json: args.includes("--json") });
     case "catalog":
       return catalog({ args, registry, env, write, json: args.includes("--json") });
     case "add":
-      return await addAccount({ args, store, registry, write, warn, io });
+      return await saying(() => addAccount({ args, store, registry, before, write, warn, io }));
     case "edit":
-      return await editAccount({ args, store, registry, write, warn });
+      return await saying(() => editAccount({ args, store, registry, write, warn, io }), args[1]);
     case "rotate":
-      return await rotateAccount({ args, store, registry, write, warn, io });
+      return await saying(() => rotateAccount({ args, store, registry, write, warn, io }), rotatedAccountId(args));
     case "remove":
     case "rm":
-      return await removeAccount({ args, store, write, warn });
+      return await saying(() => removeAccount({ args, store, registry, write, warn }), args[1]);
     case "default":
-      return await setDefault({ args, store, write, warn });
+      return await saying(() => setDefault({ args, store, before, write, warn }), args[2]);
     case "capabilities":
     case "caps":
       return capabilities({ args, registry, write, warn, json: args.includes("--json") });
@@ -177,6 +186,7 @@ async function listAccounts(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly before: KeysBeforeOf;
   readonly write: (line: string) => void;
   readonly json: boolean;
 }): Promise<number> {
@@ -204,10 +214,20 @@ async function listAccounts(input: {
     for (const line of customProvidersListLines({ env })) input.write(line);
     return 0;
   }
+  const notes: string[] = []; // which key a chat uses instead of an account
+  const unused = new Set<string>();
   if (view.accounts.length > 0) {
     input.write(`${view.accounts.length} account(s):`);
+    for (const providerId of new Set(view.accounts.map((account) => account.providerId))) {
+      const ofProvider = view.accounts.filter((account) => account.providerId === providerId);
+      const first = ofProvider.find((account) => account.id === view.defaults[providerId]) ?? ofProvider[0]!;
+      const before = await input.before(first);
+      const text = keysBeforeText(before, first);
+      if (text !== undefined) notes.push(text);
+      if (neverUsed(before)) unused.add(providerId);
+    }
     for (const account of view.accounts) {
-      const isDefault = view.defaults[account.providerId] === account.id;
+      const isDefault = view.defaults[account.providerId] === account.id && !unused.has(account.providerId);
       input.write(`  ${isDefault ? "*" : " "} ${describeAccount(account)}`);
     }
   } else {
@@ -221,7 +241,7 @@ async function listAccounts(input: {
     }
   }
   input.write("");
-  input.write(view.accounts.length > 0 ? "* = this provider's default. Keys are never printed." : "Keys are never printed."); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
+  input.write(view.accounts.length > 0 ? "* = this provider's default. Keys are never printed." : "Keys are never printed."); for (const note of notes) input.write(note); for (const line of customProvidersListLines({ env: input.env as NodeJS.ProcessEnv })) input.write(line);
   return 0;
 }
 
@@ -285,6 +305,7 @@ async function addAccount(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
   readonly registry: ModelRegistry;
+  readonly before: KeysBeforeOf;
   readonly write: (line: string) => void;
   readonly warn: (line: string) => void;
   readonly io: ProvidersCommandIo;
@@ -373,6 +394,10 @@ async function addAccount(input: {
   });
   // The RESPONSE is a ProviderAccount: there is no field on it that could carry the key back out.
   input.write(`Added ${describeAccount(account)}`);
+  if ((await input.store.accountsFor(provider.id))[0]?.id === account.id) {
+    const before = await input.before(account);
+    if (before.other.some((key) => key.source !== "variable")) input.warn(`omega: ${keysBeforeText(before, account)} ${keysBeforeAdvice(before)}`);
+  }
   return 0;
 }
 
@@ -382,6 +407,7 @@ async function editAccount(input: {
   readonly registry: ModelRegistry;
   readonly write: (line: string) => void;
   readonly warn: (line: string) => void;
+  readonly io: ProvidersCommandIo;
 }): Promise<number> {
   const accountId = input.args[1];
   if (accountId === undefined) {
@@ -395,6 +421,11 @@ async function editAccount(input: {
   }
   if (account.provenance === "connect-v1") {
     input.warn(`"${maskEchoedSpan(accountId)}" comes from the legacy connect.json store and is read-only here. Use: omega logout ${maskEchoedSpan(account.providerId)}`);
+    return 1;
+  }
+  const refusal = editRefusal(input.args.slice(2), account.providerId, isProvidersRegistryInvocation(["edit", account.providerId], input.io.env !== undefined ? { env: input.io.env } : {}));
+  if (refusal !== undefined) {
+    input.warn(refusal);
     return 1;
   }
   const endpointId = valueAfter(input.args, "--endpoint");
@@ -416,6 +447,30 @@ async function editAccount(input: {
   return 0;
 }
 
+/**
+ * Why `omega provider edit <account>` changes nothing: `words` ask for more than a label or an endpoint, which is all an
+ * account has. Else `undefined`. The value of a flag can be a secret (a header), so only the flag's name is shown.
+ */
+function editRefusal(words: readonly string[], providerId: string, isCustom: boolean): string | undefined {
+  const flags = new Set<string>();
+  let extraWord = false;
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index]!;
+    const name = word.split("=")[0]!;
+    if (name === "--label" || name === "--endpoint") {
+      if (word === name && words[index + 1]?.startsWith("--") === false) index += 1;
+    } else if (word.startsWith("-")) flags.add(maskEchoedSpan(name));
+    else extraWord = true;
+  }
+  if (flags.size > 0) {
+    return `Nothing was changed: an account has only a --label and an --endpoint to edit, not ${[...flags].join(", ")}. ` +
+      (isCustom
+        ? `To change the provider itself run: omega provider edit ${maskEchoedSpan(providerId)} [--openai-compatible <base-url>] [--header Name=Value] [--default-model <id>]`
+        : "For an address, headers or a default model of your own add a provider: omega provider add --openai-compatible <base-url>");
+  }
+  return extraWord ? 'Nothing was changed: there is a word too many. Put a label with spaces in quotes: --label "My key"' : undefined;
+}
+
 async function rotateAccount(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
@@ -424,9 +479,9 @@ async function rotateAccount(input: {
   readonly warn: (line: string) => void;
   readonly io: ProvidersCommandIo;
 }): Promise<number> {
-  const accountId = input.args[1];
+  const accountId = rotatedAccountId(input.args);
   if (accountId === undefined) {
-    input.warn("Usage: omega provider rotate <accountId> [--key-stdin]");
+    input.warn("Usage: omega provider rotate <accountId> [--key-stdin] [--allow-unverified]");
     return 1;
   }
   const account = await input.store.account(accountId);
@@ -460,10 +515,16 @@ async function rotateAccount(input: {
     input.warn("No key supplied. Run interactively for a masked prompt or pipe it in: printf %s \"$KEY\" | omega provider rotate <accountId> --key-stdin");
     return 1;
   }
+  // Such a key fails before it is sent, which the check cannot tell from a missing connection.
+  if (/[^\t\x20-\x7e\x80-\xff]/u.test(raw)) {
+    input.warn("The new key has a line break or another character that cannot be sent, so it was not saved. The old key is still active. Copy the key again.");
+    return 1;
+  }
   const verification = await checkReplacementKey(account, raw, input);
-  if (verification.status === "rejected") {
-    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-    input.warn(`${maskEchoedSpan(account.providerId)} rejected the new key (HTTP ${verification.httpStatus}${detail}). The old key is still active.`);
+  const refusal = keyRefusal(verification);
+  const vendor = maskEchoedSpan(account.providerId);
+  if (refusal !== undefined && !input.args.includes("--allow-unverified")) {
+    input.warn(`${vendor} rejected the new key (${maskEchoedSpan(refusal)}). The old key is still active. To save the new key all the same, add --allow-unverified.`);
     return 1;
   }
   const updated = await input.store.replaceSecret(accountId, { kind: "api-key", secret: new RedactedSecret(raw, `${account.providerId}-api-key`) });
@@ -475,15 +536,40 @@ async function rotateAccount(input: {
     `Rotated ${describeAccount(updated)}. The old key was replaced` +
       (verification.status === "verified"
         ? " after verification."
-        : `, and the new key was not checked (${maskEchoedSpan(verification.reason)}).`) +
+        : refusal !== undefined
+          ? `, although ${vendor} rejected the new key (${maskEchoedSpan(refusal)}).`
+          : `, and the new key was not checked (${maskEchoedSpan(verification.reason ?? "")}).`) +
       " A chat that is already open uses the old key until you restart it."
   );
+  if (refusal === undefined && verification.status !== "verified") input.warn(`omega: The new ${vendor} key was saved, not checked (${maskEchoedSpan(verification.reason ?? "")}).`);
   return 0;
 }
 
+/** The account in `rotate`'s words; its two flags without a value can stand before it. */
+const rotatedAccountId = (args: readonly string[]): string | undefined =>
+  args.slice(1).find((word) => word !== "--allow-unverified" && word !== "--key-stdin");
+
 /**
- * Checks a replacement key as `omega login` checks a new one: only a key the vendor rejects is refused, and a check that
- * cannot run says why. An account on an endpoint of its own holds a key for that host, so nothing is sent to the vendor's.
+ * How the provider refused the new key, or undefined when it did not, or when nothing says so: a 401, or a 400 or 403
+ * with a sentence that calls the key wrong. (Google and xAI answer a wrong key with a 400.) A key that only lacks the
+ * permission for the check is no wrong key. Every other answer, and none at all, says nothing about the key.
+ */
+function keyRefusal(verification: VendorApiKeyVerification): string | undefined {
+  if (verification.status === "rejected")
+    return `HTTP ${verification.httpStatus}${verification.reason === undefined ? "" : `: ${verification.reason}`}`;
+  if (verification.status !== "offline" || ![400, 403].includes(verification.httpStatus ?? 0)) return undefined;
+  const said = verification.vendorReason ?? "";
+  const wrong = said.split(/[.!?;\n]+/u).some((sentence) => regExpTest(A_KEY, sentence) && regExpTest(IS_WRONG, sentence) && !regExpTest(LACKS_PERMISSION, sentence));
+  return wrong ? `HTTP ${verification.httpStatus}: ${said}` : undefined;
+}
+
+const A_KEY = /\b(?:api[\s_-]?key|key|token|credentials?)\b/iu;
+const IS_WRONG = /\b(?:invalid|incorrect|wrong|expired|revoked|disabled|deactivated|leaked|unknown|not (?:valid|found|recogni[sz]ed|authorized)|does not exist|no such)\b/iu;
+const LACKS_PERMISSION = /\b(?:permissions?|scopes?|restricted|restrictions?)\b/iu;
+
+/**
+ * Checks a replacement key as `omega login` checks a new one, and says why when it cannot. An account on an endpoint of
+ * its own holds a key for that host, so nothing is sent to the vendor's.
  */
 async function checkReplacementKey(
   account: ProviderAccount,
@@ -516,6 +602,7 @@ function hostOf(url: string): string | undefined {
 async function removeAccount(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
+  readonly registry: ModelRegistry;
   readonly write: (line: string) => void;
   readonly warn: (line: string) => void;
 }): Promise<number> {
@@ -524,7 +611,8 @@ async function removeAccount(input: {
     input.warn("Usage: omega provider remove <accountId>");
     return 1;
   }
-  const account = await input.store.account(accountId);
+  const before = await input.store.list();
+  const account = before.accounts.find((candidate) => candidate.id === accountId);
   if (account?.provenance === "connect-v1") {
     input.warn(
       `"${maskEchoedSpan(accountId)}" comes from the legacy connect.json store and is read-only here. Use: omega logout ${maskEchoedSpan(account.providerId)}`
@@ -536,12 +624,22 @@ async function removeAccount(input: {
     return 1;
   }
   input.write(`Removed ${accountId}.`);
+  if (account === undefined || before.defaults[account.providerId] !== accountId) return 0;
+  // It was the default: name the new one, on stderr, since a script may read the line above. A model can still use another
+  // key (an environment variable or a key file goes before a stored key), so name the command that shows which.
+  const { providerId } = account;
+  const after = await input.store.list();
+  const next = after.accounts.find((candidate) => candidate.id === after.defaults[providerId]);
+  input.warn(next !== undefined ? `  The default ${providerId} account is now ${describeAccount(next)}` : `  No stored ${providerId} account is left.`);
+  const example = exampleReference(providerId, input.registry, "check");
+  if (example !== "") input.warn(`  To see which key a model uses now, check the model.${example}`);
   return 0;
 }
 
 async function setDefault(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
+  readonly before: KeysBeforeOf;
   readonly write: (line: string) => void;
   readonly warn: (line: string) => void;
 }): Promise<number> {
@@ -550,11 +648,26 @@ async function setDefault(input: {
     input.warn(`Usage: omega provider default <provider> <accountId>${providerId === undefined ? "" : await accountsHint(input, providerId, (id) => `omega provider default ${providerId} ${id}`)}`);
     return 1;
   }
+  const notUsed = await defaultNotUsed(input.store, providerId, accountId);
+  if (notUsed !== undefined) {
+    input.warn(notUsed);
+    return 1;
+  }
+  const account = await input.store.account(accountId);
+  const before = account?.providerId === providerId ? await input.before(account) : undefined;
+  const first = before === undefined ? undefined : keysBeforeText(before, account!);
+  if (before !== undefined && neverUsed(before)) {
+    input.warn(`${first} The default was not changed. ${keysBeforeAdvice(before)}`);
+    return 1;
+  }
   if (!(await input.store.setDefault(providerId, accountId))) {
     input.warn(`"${maskEchoedSpan(accountId)}" is not an account for provider "${maskEchoedSpan(providerId)}".`);
     return 1;
   }
   input.write(`${providerId} now defaults to ${accountId}.`);
+  if (first !== undefined) input.warn(`omega: ${first} ${keysBeforeAdvice(before!)}`);
+  const signIn = before === undefined ? undefined : signInNotUsedText(before);
+  if (signIn !== undefined) input.warn(`omega: ${signIn}`);
   return 0;
 }
 
@@ -641,8 +754,9 @@ async function check(input: {
 }): Promise<number> {
   const raw = input.args.slice(1).find((arg) => !arg.startsWith("--"));
   const live = input.args.includes("--live");
+  const showHeaders = input.args.includes("--show-headers");
   if (raw === undefined) {
-    input.warn("Usage: omega provider check <provider>/<endpoint>/<model> [--live]");
+    input.warn("Usage: omega provider check <provider>/<endpoint>/<model> [--live] [--show-headers]");
     return 1;
   }
   const parsed = parseModelRef(raw, {
@@ -653,15 +767,23 @@ async function check(input: {
     input.warn(`"${maskEchoedSpan(raw)}" is not a qualified model reference.${exampleReference(raw, input.registry, "check")}`);
     return 1;
   }
+  if (live) requirePermittedModel(input.env, parsed.ref.modelId, parsed.ref.providerId);
+  if (live) requirePermittedProvider(input.env, parsed.ref.providerId);
+  const wire = showHeaders ? recordedNotSent() : undefined;
   const resolution = await resolveModelSelection({
     selection: { ref: withWholeModelId(parsed.ref, input.registry) },
     ...(input.store !== undefined ? { store: input.store } : {}),
     registry: input.registry,
-    env: input.env
+    env: input.env,
+    ...(wire !== undefined ? { fetch: wire.fetch } : {})
   });
   if (!resolution.ok) {
     input.warn(`${maskEchoedSpan(resolution.code)}: ${maskEchoedSpan(resolution.message)}`);
     return 1;
+  }
+  if (wire !== undefined) {
+    const { providerId: vendor, modelId: model } = resolution.route.ref;
+    for (const line of await builtInHeaderLines({ provider: resolution.provider, wire, vendor, model, env: input.env })) input.write(maskEchoedSpan(line));
   }
   const route = resolution.route.ref;
   const name = `${route.providerId}/${route.endpointId}/${route.modelId}`;
@@ -705,6 +827,11 @@ async function check(input: {
     input.write(maskEchoedSpan(mismatch));
     return 1;
   }
+  const blocked = localOnlyCheckRefusal(target.baseUrl, input.env);
+  if (blocked !== undefined) {
+    input.warn(blocked);
+    return 1;
+  }
   const key = await boundApiKeyForLiveCheck({ selection: { ref: withWholeModelId(parsed.ref, input.registry) }, ...(input.store !== undefined ? { store: input.store } : {}), registry: input.registry, env: input.env });
   if (key === undefined) {
     input.warn(`--live checks API keys; the credential for ${maskEchoedSpan(name)} (${maskEchoedSpan(resolution.credentialSource)}) is not one.`);
@@ -729,6 +856,9 @@ import { maskEchoedSpan } from "../environment-variable-name.js";
 import { addedProviderCatalogLines, customProviderRefCommand } from "./custom-provider-refs.js";
 import { keyUnlessStored, misplacedApiKey } from "../auth/pasted-api-key.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
+import { requirePermittedModel, requirePermittedProvider } from "../model-policy.js";
+import { builtInHeaderLines, recordedNotSent } from "./custom-provider-check.js";
+import { localOnlyCheckRefusal } from "./local-only-check.js";
 import { closestProviderNames } from "../provider-name-refusal.js";
 import { withWholeModelId } from "./typed-model-id.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
@@ -737,7 +867,7 @@ import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-action
 /** The commands on a provider the person added: `add --openai-compatible …`, `discover`, `remove`, and `check`, `capabilities`, `catalog` of one. */
 async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo, registry: ModelRegistry): Promise<number | undefined> {
   const registryIo = { stdout: io.stdout, ...(io.stderr !== undefined ? { stderr: io.stderr } : {}), ...(io.env !== undefined ? { env: io.env } : {}), ...(io.store !== undefined ? { store: io.store } : {}), ...(io.readStdin !== undefined ? { readStdin: io.readStdin } : {}) };
-  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : await customProviderRefCommand(args, { ...registryIo, registry });
+  return isProvidersRegistryInvocation(args, registryIo) ? await providersRegistryCommand(args, registryIo) : await customProviderRefCommand(args, { ...registryIo, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), registry });
 }
 
 /** `{ custom: [...] }` for `omega providers list --json` when models.json defines providers; `{}` otherwise (the shape is unchanged). */
@@ -755,7 +885,7 @@ async function keyArgument(args: readonly string[], isStored: () => Promise<bool
 /** The refusal without a key, with a command that works in the shells of this system (PowerShell and cmd have no `printf`). */
 function noKeySupplied(providerId: string): string {
   return process.platform === "win32"
-    ? `No key supplied. In a terminal run: omega login ${providerId}. In a script: omega provider add ${providerId} --key "your key"`
+    ? `No key supplied. In a terminal run: omega login ${providerId}. In a script, pipe it in to: omega provider add ${providerId} --key-stdin`
     : `No key supplied. In a terminal run: omega login ${providerId}. In a script, pipe it in: printf %s "$KEY" | omega provider add ${providerId} --key-stdin`;
 }
 
@@ -784,4 +914,8 @@ async function accountsHint(input: { readonly store: OmegaProviderStore }, name:
   const own = (await input.store.accountsFor(name.toLowerCase()).catch(() => [])).filter((account) => Object.hasOwn(account, "provenance") && account.provenance !== "connect-v1");
   return own.length === 0 ? "" : ` ${own.length === 1 ? "Your account there" : "Your accounts there"}: ${own.map((account) => account.id).join(", ")}. Run: ${command(own[0]!.id)}`;
 }
-import { listedProviderStore } from "../chat/key-stores.js"; // appended so no line above moves
+import { accountStore, defaultNotUsed, noteAccountHome, noteSavedProfileHome } from "../chat/key-stores.js"; // appended so no line above moves
+import { regExpTest } from "../own-fields.js";
+import { type KeysBefore, keysBeforeAccount, keysBeforeAdvice, keysBeforeText, neverUsed, signInNotUsedText } from "./keys-before-accounts.js";
+
+type KeysBeforeOf = (account: ProviderAccount) => Promise<KeysBefore>;

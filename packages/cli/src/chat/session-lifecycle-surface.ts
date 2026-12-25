@@ -52,7 +52,7 @@ import {
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import { placeFinder, replaceEach } from "../forward-match.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, isNoteFromOmega, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js"; import { steerWithoutFrame } from "./steer-delivery.js";
 import { textAndBytes, writeOut } from "./utils.js"; import { resolveMemoryStorePath } from "./memory-store-path.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { chatMemoryFiles } from "./routed-memory-store.js"; import { hasOtherOwner, projectMemoriesOf, sharedCount, ownerlessKeptLines, sharedKeptLines, storeArgument } from "./own-project-memories.js";
 import { sessionOpenElsewhereNote } from "./live-sessions.js";
 import { sessionRouteChangeNote, type ChatSessionRoute } from "./session-route.js";
@@ -76,7 +76,7 @@ import {
 
 /** What a delete could remove: the session's record, and its prompts in the prompt history. */
 export interface SessionDeletionOutcome {
-  readonly recordDeleted: boolean;
+  readonly recordDeleted: boolean; /** Why the record could not be removed. */ readonly notRemoved?: string;
   /** The prompt-history file could not be changed, so the prompts are still in it. */
   readonly promptsKept: boolean;
   /** Entries of the prompt history that name no session, or another one, and may be from the deleted ones; `incomplete` when some of those certainly were not looked for by text. */
@@ -290,7 +290,7 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         json: parsed.json,
         removedMessages, turnRecords: deleted.turnRecords ?? { turnRecordsErased: 0 },
         sessionId: activeSessionId, userId: ownField(input, "userId"),
-        sessionDeleted: deleted.recordDeleted, sameNameLeft: await sameNameLeft(input, activeSessionId),
+        sessionDeleted: deleted.recordDeleted, notRemoved: deleted.notRemoved, sameNameLeft: await sameNameLeft(input, activeSessionId),
         promptsKept: deleted.promptsKept,
         promptsUnattributed: deleted.promptsUnattributed ?? 0,
         promptsIncomplete: deleted.incomplete === true,
@@ -1529,7 +1529,7 @@ function formatDeleteReceipt(input: {
   readonly removedMessages: number; readonly turnRecords: TurnRecordErasure;
   /** The durable record the deletion was applied to. */
   readonly sessionId: string; readonly userId?: string | undefined;
-  readonly sessionDeleted?: boolean;
+  readonly sessionDeleted?: boolean; readonly notRemoved?: string | undefined;
   /** Saved sessions of the same name that still hold messages, or "unread" when the store could not be read again. */
   readonly sameNameLeft: number | "unread";
   readonly promptsKept?: boolean;
@@ -1541,11 +1541,11 @@ function formatDeleteReceipt(input: {
 }): string {
   const left = input.sameNameLeft;
   const receipt = {
-    ok: input.promptsKept !== true && input.promptsIncomplete !== true && left === 0 && !turnRecordsLeft(input.turnRecords),
+    ok: input.notRemoved === undefined && input.promptsKept !== true && input.promptsIncomplete !== true && left === 0 && !turnRecordsLeft(input.turnRecords),
     transcriptCleared: left === 0,
     removedMessages: input.removedMessages, ...(left === "unread" ? { sessionsUnread: true } : left > 0 ? { sessionsLeft: left } : {}), ...turnRecordFields(input.turnRecords),
     sessionId: input.sessionId,
-    ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}),
+    ...(input.sessionDeleted === true ? { sessionDeleted: true } : {}), ...(input.notRemoved !== undefined ? { sessionNotRemoved: input.notRemoved } : {}),
     ...(input.promptsKept === true ? { promptsKept: true } : {}), ...((input.promptsUnattributed ?? 0) > 0 ? { promptsUnattributed: input.promptsUnattributed } : {}),
     ...(input.leftovers.length > 0 ? { stillThere: input.leftovers } : {}),
     memoryPreserved: true,
@@ -1557,7 +1557,9 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    input.removedMessages === 0
+    input.notRemoved !== undefined
+      ? `  Session ${input.sessionId} could not be removed: ${input.notRemoved}.`
+      : input.removedMessages === 0
       ? `  Session ${input.sessionId} had no saved messages, so none were deleted.${input.sessionDeleted ? " Its empty record was removed." : ""}`
       : `  Deleted session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record${input.sessionDeleted ? " and the session record was removed" : ""}.`,
     ...(left === "unread" ? ["  The saved sessions could not be read again, so whether another one has this name was not checked."] : left > 0 ? [`  Still there: ${left} saved session${left === 1 ? "" : "s"} named ${input.sessionId} with messages. To erase ${left === 1 ? "it" : "them"}: omega sessions rm ${input.sessionId} --confirm${ownField(input, "userId") === undefined ? "" : ` --user ${ownField(input, "userId")}`}`] : []),
@@ -1831,6 +1833,8 @@ interface HistoryEntry {
   /** The turns a summary row stands in for, when its fold recorded the count. */
   readonly summarizes?: { readonly fromTurn: number; readonly toTurn: number };
   readonly role: Message["role"];
+  /** True on a row that Omega wrote to the model: its stored role is `user`, but they are not the user's words. */
+  readonly note?: true;
   readonly chars: number;
   readonly excerpt: string;
   readonly failedTurn?: ChatFailedTurnRecord;
@@ -1933,6 +1937,7 @@ function historyEntry(message: Message, index: number, rowTurn: TranscriptRowTur
     ...(rowTurn.turn !== undefined ? { turn: rowTurn.turn } : {}),
     ...(rowTurn.fromTurn !== undefined && rowTurn.toTurn !== undefined ? { summarizes: { fromTurn: rowTurn.fromTurn, toTurn: rowTurn.toTurn } } : {}),
     role: message.role,
+    ...(isNoteFromOmega(message) ? { note: true as const } : {}),
     chars: text.length,
     excerpt: query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, query),
     ...(failedTurn !== undefined ? { failedTurn } : {})
@@ -1962,7 +1967,7 @@ function historyRowText(message: Message | undefined, labelled = true): string {
  * row reads as text; the --json `excerpt`, the stored transcript and the model-facing rows keep their bytes.
  */
 function historyScreenExcerpt(message: Message | undefined, query: string | undefined): string {
-  const text = plainMarkdownText(historyRowText(message));
+  const text = plainMarkdownText(steerWithoutFrame(historyRowText(message)));
   return query === undefined ? truncate(normalizeHistoryText(text), 160) : historySnippet(text, plainMarkdownText(query));
 }
 
@@ -2003,7 +2008,7 @@ function historyRowLabel(entry: HistoryEntry): string {
         ? `summary (turn ${entry.summarizes.fromTurn})`
         : `summary (turns ${entry.summarizes.fromTurn}–${entry.summarizes.toTurn})`;
   }
-  return `${entry.role} (turn ${entry.turn ?? 1})`;
+  return `${entry.note === true ? "note from Omega" : entry.role} (turn ${entry.turn ?? 1})`;
 }
 
 function historyText(content: Message["content"] | undefined): string {
@@ -2099,7 +2104,7 @@ function formatAllSessionsHistoryReceipt(input: {
     lines.push(`  ${index + 1}. ${hit.sessionId} · ${hit.turns} turn(s) · ${hit.createdAt.slice(0, 10)}${title}${current}`);
     for (const match of hit.matches) {
       const where = match.field === "content"
-        ? `turn ${match.turn ?? "?"} ${match.role ?? ""}`.trim()
+        ? `turn ${match.turn ?? "?"} ${match.note === true ? "note from Omega" : match.role ?? ""}`.trim()
         : match.field;
       lines.push(`     ${where}: ${truncate(match.snippet, 120)}`);
     }

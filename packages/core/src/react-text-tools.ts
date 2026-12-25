@@ -8,6 +8,7 @@
 
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import { ownField } from "./own-fields.js";
+import { carryCappedCacheReport } from "./spend-usage.js";
 import { CONTROL_PROTOCOL_ARGUMENTS_ERROR, toolCallArguments } from "./tool-call-arguments.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -387,7 +388,7 @@ function sumUsage(total: ModelUsage | undefined, next: ModelUsage | undefined): 
     const before = merged[key];
     merged[key] = typeof value === "number" && typeof before === "number" ? before + value : value;
   }
-  return merged as ModelUsage;
+  return carryCappedCacheReport([total, next], merged as ModelUsage);
 }
 
 /**
@@ -444,7 +445,7 @@ export function withTextToolCalling(provider: ModelProvider, options?: TextToolC
     ...(provider.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: provider.honorsMaxOutputTokens } : {}),
     ...(provider.billing !== undefined ? { billing: provider.billing } : {}),
     ...(hardBudget === undefined ? {} : {
-      hardBudget: { estimateInputTokens: (request: ModelRequest) => hardBudget.estimateInputTokens(passesThrough(request) ? request : rewriteRequest(request, settings).request) }
+      hardBudget: { ...hardBudget, estimateInputTokens: (request: ModelRequest) => hardBudget.estimateInputTokens(passesThrough(request) ? request : rewriteRequest(request, settings).request) }
     }),
     ...(provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING] !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: provider[OMEGA_MODEL_PROVIDER_SPEND_BINDING] } : {}),
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: map => withTextToolCalling(map(provider), options),

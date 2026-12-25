@@ -31,6 +31,6 @@ describe("plain omega run output limit notice", () => {
     const { main } = await import("./index.js");
     await main(["run", "--spec", spec, "--input", "Explain.", "--backend", "fake", "--no-route-policy", ...(durable ? ["--durable"] : [])]);
     expect(stdout).toContain("cut answer");
-    expect(stdout).toContain("truncated: output limit");
+    expect(stdout).toContain("truncated: output limit\nThis answer is not complete.");
   }, 60_000);
 });

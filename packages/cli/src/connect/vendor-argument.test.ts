@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { authCommand, loginCommand, type AuthCommandIo } from "../auth-command.js";
 import { OmegaConnectStore } from "./store.js";
-import { knownVendorTokens, resolveVendorArgument } from "./vendor-argument.js";
+import { knownVendorTokens, looksLikePastedCredential, resolveVendorArgument } from "./vendor-argument.js";
 
 function capture(): { stdout: { write(v: string): boolean }; text: () => string } {
   const buf: string[] = [];
@@ -13,6 +13,18 @@ function capture(): { stdout: { write(v: string): boolean }; text: () => string 
 }
 
 const REAL_KEY = "sk-ant-api03-REALkeythatmustsurvive";
+
+describe("looksLikePastedCredential", () => {
+  it.each(["sk-", "pk-", "rk_", "sk_live_", "sk_test_", "whsec_", "ghp_", "gho_", "glpat-", "xoxb-", "AKIA", "ASIA", "AIza", "hf_"])(
+    "knows a key by its first letters %s, with no digit in it",
+    (start) => {
+      const letters = ["QWZXKVJPYT", "RMNGHSKVJP"].join("");
+      expect(looksLikePastedCredential(letters)).toBe(false);
+      expect(looksLikePastedCredential(`${start}${letters}`)).toBe(true);
+      expect(looksLikePastedCredential(`${start}${letters}`.toLowerCase())).toBe(true);
+    },
+  );
+});
 
 describe("resolveVendorArgument", () => {
   it("reports 'none' when no vendor is named, so the documented default still applies", () => {
@@ -82,9 +94,7 @@ describe("credential commands refuse an unknown vendor before writing (OMEGA-QA-
     });
 
     expect(code).not.toBe(0);
-    // "invalid-vendor" is near no vendor, so it is not shown.
-    expect(out.text()).toContain("Unsupported vendor: the vendor name given (not shown)");
-    expect(out.text()).not.toContain("invalid-vendor");
+    expect(out.text()).toContain("Unsupported vendor 'invalid-vendor'");
     expect(out.text()).not.toContain("Stored anthropic API key");
     // The refusal must name what IS supported, so the operator can fix the typo from the message.
     for (const vendor of ["anthropic", "openai", "google"]) {
@@ -112,7 +122,7 @@ describe("credential commands refuse an unknown vendor before writing (OMEGA-QA-
     const out = capture();
     const code = await authCommand(["logout", "invalid-vendor"], { ...io(), stdout: out.stdout });
     expect(code).not.toBe(0);
-    expect(out.text()).toContain("Unsupported vendor: the vendor name given (not shown)");
+    expect(out.text()).toContain("Unsupported vendor 'invalid-vendor'");
     expect(storeDigest()).toBe(before);
   });
 
@@ -123,13 +133,13 @@ describe("credential commands refuse an unknown vendor before writing (OMEGA-QA-
     ["gemini-3-pro", "omega login google"],
     ["status", "omega auth status"],
     ["sk-ant-api03-0123456789abcdef", "omega login anthropic"]
-  ])("`omega login %s` still exits 2, names the command that was meant, and does not repeat the word", async (word, command) => {
+  ])("`omega login %s` still exits 2, names the command that was meant, and repeats the word only when it is no key", async (word, command) => {
     const out = capture();
     expect(await loginCommand([word], { ...io(), stdout: out.stdout })).toBe(2);
     const lines = out.text().split("\n");
     expect(lines[0]).toContain("Unsupported vendor");
     expect(lines[1]).toContain(command);
-    expect(out.text()).not.toContain(word === "status" ? "'status'" : `'${word}'`);
+    expect(out.text().includes(`'${word}'`)).toBe(!word.startsWith("sk-"));
   });
 
   it("a key that spells a vendor alias does not silently re-target the write", async () => {

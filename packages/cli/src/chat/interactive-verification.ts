@@ -15,8 +15,8 @@
  *  2. At most {@link CHAT_VERIFY_RETRIES_DEFAULT} repair re-drive, configurable through
  *     {@link CHAT_VERIFY_RETRIES_ENV} (0 = check once, never re-drive).
  *  3. On exhaustion the answer is DELIVERED with one visible caveat line, not failed: a `refuted`
- *     receipt when the skeptic objected to it, an `abstained` one carrying `retries` when its last
- *     check made no judgement (the skeptic's model call failed). Nothing is reported as verified.
+ *     receipt when the skeptic objected to it, an `abstained` one with `retries`, and no repair,
+ *     when its call failed or its reply held no verdict. Nothing is reported as verified.
  *  4. Where the surface supplies a turn review (the TUI, never a benchmark assembly), the skeptic's
  *     prompt carries the turn's reproducer commands and the workspace diff since the turn began,
  *     with an explicit test-tampering checklist. A turn whose reproducer failed before its first
@@ -186,8 +186,8 @@ export function chatRunClaimsEffects(
   return [...attemptedByName].some(([name, count]) => rejectedByName.get(name) !== count);
 }
 
-/** Rule 3's caveat for an answer whose skeptic was asked and could not answer, every time. */
-const VERIFIER_CALL_FAILED_CAVEAT = "⚠ Not verified: the independent check could not run (its model call failed)";
+/** Rule 3's caveat for an answer whose skeptic was asked and could not answer. */
+const VERIFIER_CALL_FAILED_CAVEAT = "⚠ Not verified: the independent check could not run (its model call failed or gave no verdict)";
 
 /**
  * The one short line a surface shows beside an answer the interactive verifier could not confirm,

@@ -17696,6 +17696,7 @@ export function collapseTerminalProgressAndRepeats(text: string, options?: Salie
 export interface CollectArtifactsOptions {
     readonly label?: string;
     readonly maxFiles?: number;
+    readonly onWorkspaceTree?: (tree: SandboxWorkspaceTree) => void;
     readonly rejectSymlinks?: boolean;
 }
 
@@ -18068,7 +18069,13 @@ export interface CommitSnapshotManifestInput {
     // (undocumented)
     readonly createdAt: string;
     // (undocumented)
+    readonly directories?: readonly SnapshotDirectory[];
+    // (undocumented)
     readonly entries: readonly SnapshotEntry[];
+    // (undocumented)
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    // (undocumented)
+    readonly links?: readonly SnapshotLink[];
     // (undocumented)
     readonly sandboxId: string;
     // (undocumented)
@@ -28023,6 +28030,7 @@ export interface DecompositionDiagnostic {
     readonly code: "role-normalized" | "child-rejected-unknown-role" | "child-rejected-malformed" | "child-rejected-duplicate-id" | "child-rejected-duplicate-objective" | "dependency-dropped" | "plan-too-small" | "fallback-lanes-collapsed" | "decomposition-substituted" | "execution-dependent-subtask" | "chain-without-reason";
     // (undocumented)
     readonly message: string;
+    readonly runsAs?: string;
     // (undocumented)
     readonly subtaskId?: string;
 }
@@ -28048,6 +28056,8 @@ export function dedupeSubtasksByObjective<T extends {
     readonly id: string;
     readonly objective: string;
     readonly successCriterion?: string;
+    readonly owner?: unknown;
+    readonly dependsOn?: unknown;
 }>(subtasks: readonly T[], onDiagnostic?: DecompositionDiagnosticSink): T[];
 
 // @public
@@ -33883,6 +33893,7 @@ export function executedRealityProof<T>(base: Omit<ExecutedRealityGateInput, "de
 
 // @public
 export interface ExecutedSpecAdversarialVerifyRuntimeOptions {
+    readonly exhaustion?: AdversarialVerifyExhaustionPolicy;
     readonly isolationUnavailable?: "abstain" | "block";
     readonly maxRetries?: number;
     readonly mode: "executed_spec";
@@ -36166,6 +36177,9 @@ export function findTaskNode(nodes: readonly TaskNode[], id: string): TaskNode |
 
 // @public
 export function findUnbackedExecutionClaim(artifact: string, toolResults?: readonly ExecutionClaimToolResult[]): UnbackedExecutionClaim | undefined;
+
+// @public
+export function finishedCallsText(replaced: readonly Message[], maxChars?: number): string | undefined;
 
 // @public
 export interface FirecrawlClient {
@@ -46583,7 +46597,9 @@ export class LocalSandbox implements Sandbox {
     describeTempDirectory(): SandboxTempDirectoryReport;
     dispose(): Promise<void>;
     protected fileToolReadRoots(): readonly string[];
-    inspectCommand(command: SandboxRunCommand, allowedReads?: readonly string[]): Promise<SandboxCommandInspection>;
+    inspectCommand(command: SandboxRunCommand, allowedReads?: readonly string[], tell?: {
+        readonly filledIn?: boolean;
+    }): Promise<SandboxCommandInspection>;
     listEntries(dirPath: string, options?: SandboxListEntriesOptions): Promise<readonly SandboxDirectoryEntry[]>;
     listEntriesBounded(dirPath: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
     listFiles(dirPath: string): Promise<string[]>;
@@ -47651,6 +47667,9 @@ export interface ManagedModelSpendReservation {
 
 // @public
 export interface ManagedModelSpendSettlement {
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     // (undocumented)
     readonly conservative: boolean;
     // (undocumented)
@@ -47678,6 +47697,9 @@ export function managedModelUsageComponentTotal(usage: {
 // @public
 export interface ManagedModelUsageRecord {
     readonly accountingStatus: "reported" | "missing" | "invalid";
+    readonly cacheReadInputTokens?: number;
+    readonly cacheWrite1hInputTokens?: number;
+    readonly cacheWriteInputTokens?: number;
     readonly costUsd?: number;
     // (undocumented)
     readonly inputTokens?: number;
@@ -50244,6 +50266,9 @@ export function meetModelCapabilitySets(...sets: readonly ModelCapabilitySet[]):
 // @public (undocumented)
 type MemberCall = (WorkerInput & {
     readonly kind: "subtask";
+    readonly context: {
+        readonly wholeRequest?: string;
+    };
 }) | {
     readonly kind: "integration";
     readonly subtaskId: "$integration";
@@ -50302,6 +50327,13 @@ export function memberSeats(memberId: string, assignments: readonly {
 export interface MemberSpec {
     readonly id: string;
     readonly role: string;
+}
+
+// @public
+export class MemberWriteRefusedError extends Error {
+    constructor();
+    // (undocumented)
+    readonly code = "mutation_requires_root";
 }
 
 // @public
@@ -54942,6 +54974,7 @@ export interface NamedTeamRunOptions {
 
 // @public
 export interface NamedTeamRunResult {
+    readonly leftOutParts?: readonly string[];
     readonly memberResults: Readonly<Record<string, NamedTeamMemberResult>>;
     readonly output: string;
     readonly pendingApproval?: NamedTeamPendingApproval;
@@ -54964,8 +54997,10 @@ export interface NamedTeamScope {
 
 // @public
 export interface NamedTeamSnapshot {
+    readonly description?: string;
     readonly id: string;
     readonly members: readonly SocietyCandidate[];
+    readonly metadata?: JsonObject;
     readonly name: string;
     readonly revision?: string;
 }
@@ -68930,6 +68965,7 @@ export interface OmegaSpend {
 
 // @public (undocumented)
 export interface OmegaSpendAttemptSettlement {
+    readonly cachedInput?: Pick<ModelUsage, "cacheReadInputTokens" | "cacheWriteInputTokens" | "cacheWrite1hInputTokens">;
     // (undocumented)
     readonly chargedSpend: OmegaSpend;
     // (undocumented)
@@ -78060,6 +78096,9 @@ export function rateAskedLine<T>(rate: () => T): T;
 export function rateConfinedLine<T>(rate: () => T): T;
 
 // @public
+export function rateUnattendedLine<T>(rate: () => T): T;
+
+// @public
 export const REACT_DEFAULT_MAX_PARSE_RETRIES = 2;
 
 // @public
@@ -83435,6 +83474,9 @@ export interface RestoreSnapshotIdentity {
 }
 
 // @public
+export function restoreSnapshotWorkspace(artifacts: ArtifactFS, snapshotRef: ArtifactRef, expected?: RestoreSnapshotIdentity): Promise<SnapshotWorkspaceContents>;
+
+// @public
 export function resumeNamedTeam(approvalId: string, decision: ToolApprovalDecision): Promise<NamedTeamRunResult>;
 
 // @public (undocumented)
@@ -86787,7 +86829,6 @@ export type SandboxAntiLeakOperation = "read" | "write" | "exec" | "list";
 
 // @public
 export interface SandboxAntiLeakPolicy {
-    // (undocumented)
     readonly allowedReads?: readonly string[];
     readonly commandMutationExemptPaths?: readonly string[];
     readonly commandMutationMetadataOnlyPaths?: readonly string[];
@@ -86798,7 +86839,6 @@ export interface SandboxAntiLeakPolicy {
     readonly protectIgnoredPaths?: boolean;
     readonly readOnlyNames?: readonly string[];
     readonly readOnlyPaths?: readonly string[];
-    // (undocumented)
     readonly readRefusalHint?: (protectedPath: string) => string | undefined;
 }
 
@@ -86847,6 +86887,11 @@ export interface SandboxCapturedOutput {
 
 // @public
 export interface SandboxCommandInspection {
+    readonly filledIn?: readonly {
+        readonly words: readonly (string | undefined)[];
+        readonly at: readonly number[];
+        readonly files: readonly string[];
+    }[];
     readonly refusal?: string;
     readonly requiresApproval?: string;
     readonly unresolved: readonly SandboxCommandUnresolved[];
@@ -87839,6 +87884,13 @@ export interface SandboxWorkspaceFreezer {
 }
 
 // @public
+export interface SandboxWorkspaceLeftOut {
+    // (undocumented)
+    readonly path: string;
+    readonly target?: string;
+}
+
+// @public
 export interface SandboxWorkspacePauser {
     // (undocumented)
     pause(workspace: SandboxWorkspace): Promise<void>;
@@ -87851,11 +87903,22 @@ export interface SandboxWorkspacePauser {
 // @public
 export interface SandboxWorkspaceSpec {
     readonly baseDir?: string;
+    readonly directoryModes?: Readonly<Record<string, number>>;
     readonly fileModes?: Readonly<Record<string, number>>;
     readonly files?: Readonly<Record<string, string | Uint8Array>>;
     readonly label?: string;
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
     readonly ownershipScope?: string;
     readonly prefix?: string;
+}
+
+// @public
+export interface SandboxWorkspaceTree {
+    readonly directoryModes: Readonly<Record<string, number>>;
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: Readonly<Record<string, string>>;
+    readonly modifiedTimes?: Readonly<Record<string, number>>;
 }
 
 // @public
@@ -89330,6 +89393,12 @@ export interface SensitiveSecretFieldNameOptions {
 }
 
 // @public
+export function sentCredentialParts(header: string, value: string): readonly string[];
+
+// @public
+export function sentCredentialValues(header: string, value: string): readonly string[];
+
+// @public
 export class SentenceWindowError extends Error {
     constructor(code: SentenceWindowErrorCode, message: string);
     readonly code: SentenceWindowErrorCode;
@@ -89417,6 +89486,9 @@ export interface SentryToolsOptions {
     readonly timeoutMs?: number;
     readonly token?: string;
 }
+
+// @public
+export function sentValueNamesRoute(header: string, text: string): boolean;
 
 // @public
 export function separatorsForLanguage(language: SplitterLanguage): readonly string[];
@@ -90159,6 +90231,9 @@ export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExe
 export type ShellExecutionTarget = "local" | "sandbox";
 
 // @public
+type ShellFilledIn = NonNullable<SandboxCommandInspection["filledIn"]>[number];
+
+// @public
 export class ShellJobError extends Error {
     constructor(code: ShellJobErrorCode, message: string, mode?: string);
     // (undocumented)
@@ -90241,6 +90316,7 @@ export interface ShellLineGuardPolicy {
     readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly mayRead?: (absolutePath: string) => Promise<boolean>;
+    readonly onFilledIn?: (command: ShellFilledIn) => void;
     readonly onProgram?: (words: readonly (string | undefined)[], wrapped: boolean) => void;
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
@@ -91527,8 +91603,17 @@ export interface SmartsheetToolsOptions {
 export const SNAPSHOT_MAX_FILES = 100000;
 
 // @public
+export interface SnapshotDirectory {
+    readonly mode: number;
+    readonly mtimeMs?: number;
+    // (undocumented)
+    readonly path: string;
+}
+
+// @public
 export interface SnapshotEntry {
     readonly mode?: number;
+    readonly mtimeMs?: number;
     // (undocumented)
     readonly path: string;
     // (undocumented)
@@ -91536,11 +91621,21 @@ export interface SnapshotEntry {
 }
 
 // @public
+export interface SnapshotLink {
+    // (undocumented)
+    readonly path: string;
+    readonly target: string;
+}
+
+// @public
 export interface SnapshotManifest {
     // (undocumented)
     readonly createdAt: string;
+    readonly directories?: readonly SnapshotDirectory[];
     // (undocumented)
     readonly entries: readonly SnapshotEntry[];
+    readonly leftOut?: readonly SandboxWorkspaceLeftOut[];
+    readonly links?: readonly SnapshotLink[];
     // (undocumented)
     readonly protocol: typeof OMEGA_MANAGED_SANDBOX_SNAPSHOT_PROTOCOL;
     // (undocumented)
@@ -91558,6 +91653,12 @@ export function snapshotProtectedPaths(run: ShellCommandPort, paths: readonly st
 
 // @public
 export function snapshotSocietyWorkDirectory(root: string, options: ResolvedSocietyMemberWorkDirectoryOptions): Promise<SocietyWorkDirectorySnapshot>;
+
+// @public
+export interface SnapshotWorkspaceContents extends Pick<SandboxWorkspaceSpec, "fileModes" | "directoryModes" | "modifiedTimes" | "links"> {
+    // (undocumented)
+    readonly files: Record<string, Uint8Array>;
+}
 
 // @public
 export function snapshotWorkspaceFingerprints(workspaceRoot: string, options?: {
@@ -91709,6 +91810,7 @@ export interface SocietyAllocation {
 
 // @public
 export interface SocietyAnswerQualification {
+    readonly answerNotice?: string;
     readonly enumerationTruncated: boolean;
     readonly failedDelegations: number;
     readonly notice: string;
@@ -91716,6 +91818,7 @@ export interface SocietyAnswerQualification {
     readonly protocol: typeof OMEGA_SOCIETY_ANSWER_QUALIFICATION_PROTOCOL;
     // (undocumented)
     readonly totalCriteria: number;
+    readonly uncheckedCriteria?: number;
     readonly unverifiedCriteria: number;
     readonly verifiedCriteria: number;
 }
@@ -92250,6 +92353,7 @@ interface SocietyCriterionReceiptFields {
     readonly assignee: string;
     // (undocumented)
     readonly attempt: number;
+    readonly checked?: false;
     // (undocumented)
     readonly evidence: readonly SocietyCriterionToolEvidence[];
     // (undocumented)
@@ -92281,6 +92385,7 @@ export interface SocietyCriterionVerificationReceipt {
     readonly assignee: string;
     // (undocumented)
     readonly attempt: number;
+    readonly checked?: false;
     // (undocumented)
     readonly criterionSha256: string;
     // (undocumented)
@@ -93077,6 +93182,7 @@ export type SocietyMemberEvent = {
     readonly subtaskId: string;
     readonly ok: boolean;
     readonly summary: string;
+    readonly checked?: false;
     readonly spend?: SocietySpend;
 };
 
@@ -94555,6 +94661,7 @@ type SocietyWorker = NonNullable<SocietyRuntimeOptions["workerExecutor"]>;
 
 // @public
 export interface SocietyWorkerCriterionDecision {
+    readonly checked?: boolean;
     readonly evidence: readonly SocietyCriterionToolEvidence[];
     readonly reason: string;
     readonly satisfied: boolean;
@@ -95623,6 +95730,7 @@ export class SqliteBrainMemoryBackend implements OmegaMemoryBackend {
     decay(elapsedMs?: number): Promise<string[]>;
     forget(target: string | ((record: MemoryRecord) => boolean)): Promise<boolean>;
     static open(databasePath: string, options?: SqliteBrainMemoryOptions): Promise<SqliteBrainMemoryBackend>;
+    physicalErasureResidual(): boolean;
     // (undocumented)
     reinforce(id: string): Promise<boolean>;
     // (undocumented)

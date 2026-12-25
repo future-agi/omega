@@ -40,7 +40,7 @@ describe("resumed transcript repaint", () => {
   });
 
   it("keeps user messages that merely start with a bracket", () => {
-    for (const text of ["[1] fix the parser", "[draft] notes for later", "[browser]", "[x] done\n[ ] todo", "[implementation] plan"]) {
+    for (const text of ["[1] fix the parser", "[draft] notes for later", "[browser]", "[browser bug] the page is blank", "[implementation notes] see below", "[x] done\n[ ] todo", "[implementation] plan"]) {
       expect(isRuntimeSteeringText(text), text).toBe(false);
     }
   });

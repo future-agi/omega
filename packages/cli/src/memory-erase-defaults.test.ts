@@ -104,7 +104,10 @@ describe("omega memory erase without --store", () => {
     await new FileMemoryStore(MEMORY).put(note("Ezra sits by the window.", { ownerId: "ezra" }));
 
     const preview = await run("erase", "--user", "dana", "--dry-run", "--json");
-    expect(JSON.parse(preview.stdout)).toMatchObject({ matched: 2, stores: [MEMORY, CHAT] });
+    expect(JSON.parse(preview.stdout)).toMatchObject({
+      matched: 2,
+      stores: [path.join(MEMORY), path.join(CHAT)],
+    });
     expect(await contents(CHAT)).toHaveLength(1);
 
     const erased = await run("erase", "--user", "dana");

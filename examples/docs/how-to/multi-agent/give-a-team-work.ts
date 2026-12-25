@@ -73,7 +73,7 @@ export function createExample(
   const options: NamedTeamRunOptions = {
     loadTeam, executeMember,
     planner: { decompositionProvider: providers.planner, roles },
-    integrator: "critic", // Assert the runtime's choice; do not select it.
+    integrator: "critic", // The lead: it joins the parts into the one answer.
     limits: { maxWallClockMs: 120_000, perSubtaskMs: 30_000 },
     runId: "docs-release-run",
     recordTo: { sink: { record(event) { recorded.push(event); } } },

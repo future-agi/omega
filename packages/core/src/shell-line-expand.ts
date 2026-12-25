@@ -39,6 +39,8 @@ export interface ShellExpansionScope {
   unresolved(factor: "unresolvable_shell_construct" | "unresolvable_path_shape", detail: string): void;
   /** True when the line may change IFS: unquoted expansion results then split unpredictably. */
   readonly ifsMayChange: boolean;
+  /** Whether a group such as `@(a|b)` in an unquoted value is a file name pattern: only with `extglob` on, or where the line writes one. */
+  readonly readsGroups?: () => boolean;
   /** Told what reading a word costs, in characters of a value; throws once the line has cost too much. */
   readonly spend?: (cost: number) => void;
   /** Set to have every word of a large brace list read; called for one past {@link MOST_BRACE_WORDS}. */
@@ -82,7 +84,7 @@ export function expandShellWord(word: ShellWord, scope: ShellExpansionScope, ass
     return [{ pieces: [{ kind: "unknown" }], unstable: true }];
   }
   if (words.length > 1) scope.spend?.(words.reduce((sum, expanded) => sum + charactersOf(expanded), 0));
-  return words.flatMap((expanded) => splitFields(tilde(expanded, scope, false), scope.ifsMayChange));
+  return words.flatMap((expanded) => splitFields(tilde(expanded, scope, false), scope.ifsMayChange, scope.readsGroups));
 }
 
 function toAtoms(parts: readonly ShellPart[], scope: ShellExpansionScope): Atom[] {
@@ -214,7 +216,7 @@ function tilde(atoms: readonly Atom[], scope: ShellExpansionScope, assignment: b
   return out;
 }
 
-function splitFields(atoms: readonly Atom[], ifsMayChange: boolean): ShellField[] {
+function splitFields(atoms: readonly Atom[], ifsMayChange: boolean, readsGroups?: () => boolean): ShellField[] {
   const fields: ShellField[] = [];
   let pieces: ShellPiece[] = [];
   let started = false;
@@ -251,7 +253,7 @@ function splitFields(atoms: readonly Atom[], ifsMayChange: boolean): ShellField[
     const chunks = text.split(IFS_WHITESPACE);
     chunks.forEach((chunk, k) => {
       if (k > 0) end();
-      if (chunk.length > 0) push({ kind: "lit", text: chunk, glob: true });
+      for (const part of chunk.includes("(") && readsGroups?.() !== true ? chunk.split(/(\()/) : [chunk]) if (part.length > 0) push({ kind: "lit", text: part, glob: part !== "(" });
     });
   }
   end();

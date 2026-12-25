@@ -5,12 +5,14 @@ import { COMPUTER_MAX_URL_CHARS, parseComputerAction } from "./actions.js";
 import { ComputerUseController } from "./controller.js";
 import { decideComputerAction } from "./policy.js";
 import { SandboxComputerDesktop, type SandboxExec } from "./sandbox-desktop.js";
-import { TEST_PNG } from "./test-desktop.test-support.js";
+import { openedApp, TEST_PNG } from "./test-desktop.test-support.js";
 import { describeComputerAction, describeComputerActionInFull, formatComputerUseEvent } from "./session-record.js";
 import { createComputerUseTools } from "./tools.js";
 
 type ExecResult = Awaited<ReturnType<SandboxExec>>;
 interface ExecCall { readonly command: string; readonly args: readonly string[] }
+/** The argument vectors of the apps these commands opened. */
+const opened = (calls: readonly ExecCall[]) => calls.map((call) => openedApp(call.args)).filter((app) => app !== undefined);
 
 function fakeExec(): { exec: SandboxExec; calls: ExecCall[] } {
   const calls: ExecCall[] = [];
@@ -44,7 +46,7 @@ describe("configurable sandbox apps", () => {
   it("launches a custom app with its argv", async () => {
     const { desktop, fake } = await started({ apps: APPS });
     await desktop.perform({ type: "open_app", app: "notes" });
-    expect(fake.calls).toEqual([{ command: "xdotool", args: ["exec", "gedit", "--new-document"] }]);
+    expect(opened(fake.calls)).toEqual([["gedit", "--new-document"]]);
     expect(desktop.apps).toEqual(["terminal", "browser", "notes"]);
   });
 
@@ -97,7 +99,7 @@ describe("configurable sandbox apps", () => {
     apps.t![0] = "sh";
     apps.extra = ["sh"];
     await desktop.perform({ type: "open_app", app: "t" });
-    expect(fake.calls).toEqual([{ command: "xdotool", args: ["exec", "xterm"] }]);
+    expect(opened(fake.calls)).toEqual([["xterm"]]);
     expect(desktop.apps).toEqual(["t"]);
   });
 });
@@ -106,21 +108,21 @@ describe("computer_open_url on a sandbox desktop", () => {
   it("passes an https URL as one argv element to the browser app", async () => {
     const { desktop, fake } = await started({ apps: APPS, browserApp: "browser" });
     await desktop.perform({ type: "open_url", url: "https://example.com/a%20path?q=1&r=2#frag" });
-    expect(fake.calls).toEqual([{ command: "xdotool", args: ["exec", "firefox", "--private-window", "https://example.com/a%20path?q=1&r=2#frag"] }]);
+    expect(opened(fake.calls)).toEqual([["firefox", "--private-window", "https://example.com/a%20path?q=1&r=2#frag"]]);
   });
 
   it("uses an app with id 'browser' when browserApp is not set", async () => {
     const { desktop, fake } = await started({ apps: APPS });
     await desktop.perform({ type: "open_url", url: "http://example.com/" });
-    expect(fake.calls).toEqual([{ command: "xdotool", args: ["exec", "firefox", "--private-window", "http://example.com/"] }]);
+    expect(opened(fake.calls)).toEqual([["firefox", "--private-window", "http://example.com/"]]);
   });
 
   it("keeps shell metacharacters inside the single URL element", async () => {
     const { desktop, fake } = await started({ apps: APPS });
     await desktop.perform({ type: "open_url", url: "https://example.com/?a=$(id)&b=`id`;c=|d" });
     expect(fake.calls).toHaveLength(1);
-    expect(fake.calls[0]!.args).toHaveLength(4);
-    expect(fake.calls[0]!.args[3]).toMatch(/^https:\/\/example\.com\/\?a=/);
+    expect(opened(fake.calls)[0]).toHaveLength(3);
+    expect(opened(fake.calls)[0]![2]).toMatch(/^https:\/\/example\.com\/\?a=/);
   });
 
   it.each([
@@ -178,7 +180,7 @@ describe("computer_open_url as a generic tool", () => {
     expect(tools.map((candidate) => candidate.name).at(-1)).toBe("computer_open_url");
     const result = await tool("computer_open_url").execute({ url: "https://example.com/" }, context);
     expect(result).toMatchObject({ ok: true, action: expect.stringContaining("open_url") });
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toEqual([{ command: "xdotool", args: ["exec", "firefox", "--private-window", "https://example.com/"] }]);
+    expect(opened(fake.calls)).toEqual([["firefox", "--private-window", "https://example.com/"]]);
   });
 
   it("is hidden with extendedTools: false", async () => {
@@ -198,7 +200,7 @@ describe("computer_open_url as a generic tool", () => {
     const { desktop, fake } = await started({ apps: APPS });
     const { tool } = toolsFor(desktop);
     await expect(tool("computer_open_url").execute({ url: "file:///etc/passwd" }, context)).rejects.toThrow("url must be an http or https address without credentials");
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toEqual([]);
+    expect(opened(fake.calls)).toEqual([]);
   });
 
   it("declares the same risk as computer_open_app", async () => {
@@ -215,24 +217,24 @@ describe("computer_open_url policy, approval and record", () => {
     const { tool } = toolsFor(desktop, {}, { approvalThreshold: "medium", approve: (request) => { asked.push(request.action); return false; } });
     await expect(tool("computer_open_url").execute({ url: "https://example.com/" }, context)).rejects.toThrow();
     expect(asked).toEqual([{ type: "open_url", url: "https://example.com/" }]);
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toEqual([]);
+    expect(opened(fake.calls)).toEqual([]);
   });
 
   it("is refused by deniedActions: ['open_url']", async () => {
     const { desktop, fake } = await started({ apps: APPS });
     const { tool } = toolsFor(desktop, {}, { deniedActions: ["open_url"] });
     await expect(tool("computer_open_url").execute({ url: "https://example.com/" }, context)).rejects.toThrow("'open_url' actions are not allowed by this policy");
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toEqual([]);
+    expect(opened(fake.calls)).toEqual([]);
   });
 
   it("is refused when allowedApps leaves the browser app out, and runs when it is in", async () => {
     const { desktop, fake } = await started({ apps: APPS });
     const blocked = toolsFor(desktop, {}, { allowedApps: ["terminal"], approvalThreshold: "never" });
     await expect(blocked.tool("computer_open_url").execute({ url: "https://example.com/" }, context)).rejects.toThrow("'browser' is not an allowed app; allowed: terminal");
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toEqual([]);
+    expect(opened(fake.calls)).toEqual([]);
     const allowed = toolsFor(desktop, {}, { allowedApps: ["browser"], approvalThreshold: "never" });
     await allowed.tool("computer_open_url").execute({ url: "https://example.com/" }, context);
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toHaveLength(1);
+    expect(opened(fake.calls)).toHaveLength(1);
   });
 
   it("records the action in the session record, and describes it without the query or fragment", async () => {
@@ -294,7 +296,7 @@ describe("computer_open_url under a policy written for open_app", () => {
     const { desktop, fake } = await started({ apps: APPS });
     const { tool } = toolsFor(desktop, {}, { deniedActions: ["open_app"] });
     await expect(tool("computer_open_url").execute({ url: "https://example.com/" }, context)).rejects.toThrow("'open_app' actions are not allowed by this policy");
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toEqual([]);
+    expect(opened(fake.calls)).toEqual([]);
   });
 
   it("asks when risk: { open_app: 'high' } sets a floor for open_app", async () => {
@@ -303,7 +305,7 @@ describe("computer_open_url under a policy written for open_app", () => {
     const { tool } = toolsFor(desktop, {}, { risk: { open_app: "high" }, approvalThreshold: "high", approve: (request) => { asked.push(request.action); return false; } });
     await expect(tool("computer_open_url").execute({ url: "https://example.com/" }, context)).rejects.toThrow();
     expect(asked).toEqual([{ type: "open_url", url: "https://example.com/" }]);
-    expect(fake.calls.filter((call) => call.args[0] === "exec")).toEqual([]);
+    expect(opened(fake.calls)).toEqual([]);
   });
 
   it("is refused under allowedApps when the desktop names no browser app, and runs with no list", () => {

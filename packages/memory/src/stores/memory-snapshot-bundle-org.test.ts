@@ -490,15 +490,15 @@ describe("a sha256-v2 bundle's orgIds are untrusted", () => {
   });
 
   it("a restore that passes re-seals the bundle as sha256-v3 on its snapshot.restore entry; the next export is sha256-v3", async () => {
-    const bundle = await acmeV2();
+    const bundle = await acmeV2(), resealed = { ...bundle, fingerprintVersion: "sha256-v3" } as const;
     for (const [name, restored] of await emptyStores()) {
       await restored.restoreSnapshot(bundle, { orgId: "acme" });
       const after = (await restoreEntry(restored)).after as unknown as MemorySnapshotBundle;
       expect(after.fingerprintVersion, name).toBe("sha256-v3");
-      expect(after.fingerprint, name).toBe(memorySnapshotBundleFingerprint(after));
+      expect(after.fingerprint, name).toBe(memorySnapshotBundleFingerprint(resealed));
       expect([after.id === `memb_${after.fingerprint}`, after.id === bundle.id], name).toEqual([true, false]);
-      expect(orgsByContent(after.records), name).toEqual({ [ACME.content]: "acme", [NO_ORG.content]: null });
-      const edited = { ...after, records: after.records.map((record) => (record.orgId === "acme" ? withOrg(record, "globex") : record)) };
+      expect(after.records.map((record) => record.orgId ?? null).sort(), name).toEqual(["acme", null]);
+      const edited = { ...resealed, records: resealed.records.map((record) => (record.orgId === "acme" ? withOrg(record, "globex") : record)) };
       expect(memorySnapshotBundleFingerprint(edited), name).not.toBe(after.fingerprint); // its orgIds are covered now
       expect((await restored.exportSnapshot()).fingerprintVersion, name).toBe("sha256-v3");
     }

@@ -75,7 +75,7 @@ HTTP 200 can also carry a run failure: `{"__error__":{"error":"RunError","messag
 - Fixture requests and message values on Docker: `packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:60-70`; `packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:88-103`.
 - Thread creation and run routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:113-133`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1277-1282`.
 - Final values, failed runs and Python-only settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:766-803`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:922-932`.
-- Authentication: `packages/agent-server/src/serve/front-server.ts:516-524`; `packages/agent-server/src/serve/front-server.ts:1490-1504`.
+- Authentication: `packages/agent-server/src/serve/front-server.ts:524-532`; `packages/agent-server/src/serve/front-server.ts:1519-1530`.
 
 </details>
 
@@ -97,7 +97,7 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 
 <details><summary>Source</summary>
 
-- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:281-302`; `packages/cli/scripts/bundle.mjs:770-800`.
+- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:122-157`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:281-302`; `packages/cli/scripts/bundle.mjs:770-800`.
 - Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:264-277`; `packages/studio/src/project/foreign-sources.ts:351-387`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
 - Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
@@ -168,7 +168,7 @@ If the config refusal leaves no runnable graph, `/health` returns HTTP 503 with 
 - Config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:351-401`.
 - Docker preflight: `packages/agent-server/src/deploy/project-check.ts:109-119`; `packages/agent-server/src/deploy/project-check.ts:146`.
 - Token options and required startup authentication: `packages/cli/src/serve-command.ts:80-81`; `packages/cli/src/serve-command.ts:213-221`; `packages/agent-server/src/serve/token.ts:75-99`.
-- Serve refusal assertion and unauthenticated health: `packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62`; `packages/agent-server/src/serve/front-server.ts:493-498`; `packages/agent-server/src/serve/health.ts:79-104`.
+- Serve refusal assertion and unauthenticated health: `packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62`; `packages/agent-server/src/serve/front-server.ts:501-506`; `packages/agent-server/src/serve/health.ts:79-104`.
 
 </details>
 

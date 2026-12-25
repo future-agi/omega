@@ -7,12 +7,13 @@
  * so it is never matched here, and the caller keeps writing through that `put`, one record at a time. A member on the
  * store would not be safe: those wrappers pass every other member, symbol keys included, through to the store inside.
  */
+import { CallsForRecords } from "../internal/calls-for-records.js";
 import type { MemoryRecord } from "../types.js";
 
-/** Writes `records` in one save and resolves to what `put` returns for each, in the same order. One refusal writes none of them. */
+/** Writes `records` in one save and resolves to what `put` returns for each, in the same order. One refusal writes none of them. `undefined`: it wrote nothing, because the records have to be put one by one. */
 export type MemoryPutMany = (
   records: readonly Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">[],
-) => Promise<MemoryRecord[]>;
+) => Promise<MemoryRecord[] | undefined>;
 
 const batchedPuts = new WeakMap<object, (store: object) => MemoryPutMany | undefined>();
 
@@ -24,9 +25,15 @@ export function registerMemoryPutMany(
   batchedPuts.set(put, batch);
 }
 
-/** The one-save form of `store.put`, or `undefined` unless `store.put` is the very method a store class registered. */
-export function memoryPutManyOf(store: { readonly put: unknown }): MemoryPutMany | undefined {
-  const put = store.put;
-  if (typeof put !== "function") return undefined;
-  return batchedPuts.get(put)?.(store);
+/**
+ * The `put` of `store` for `count` records, asked for once for each record, as putting them one by one does. `putMany` is its one-save form, or `undefined`
+ * unless every answer is the very method a store class registered; `calls` are then the answers, to put the records one by one.
+ */
+export function memoryPutsFor(
+  store: object,
+  count: number,
+): { readonly calls: CallsForRecords; readonly putMany: MemoryPutMany | undefined } {
+  const calls = new CallsForRecords(store, "put", count, batchedPuts);
+  const batch = calls.known ? batchedPuts.get(calls.first as object) : undefined;
+  return { calls, putMany: batch?.(store) };
 }

@@ -183,16 +183,8 @@ import {
 import {
   type DelegatedWorkLaneExecutor
 } from "./delegated-work-lane-runner.js";
-import {
-  delegatedWorkDispatchRunEvalCommand,
-  delegatedWorkWorkerPoolEvalCompareCommand,
-  delegatedWorkWorkerPoolEvalCommand,
-  type DelegatedWorkEvalCommandDeps
-} from "./delegated-work-eval-command.js";
-import {
-  delegatedWorkTeamOptimizeCommand,
-  type DelegatedWorkOptimizationCommandDeps
-} from "./delegated-work-optimization-command.js";
+import type { DelegatedWorkEvalCommandDeps } from "./delegated-work-eval-command.js";
+import type { DelegatedWorkOptimizationCommandDeps } from "./delegated-work-optimization-command.js";
 import {
   delegatedWorkGetCommand,
   delegatedWorkLeaseTransitionCommand,
@@ -235,28 +227,9 @@ import {
   agentReleaseOnlineEvalWorkerRunStoreFromPath,
   appProofBundleDriftWorkerRunStoreFromPath
 } from "./worker-run-stores.js";
-import {
-  delegatedWorkAdapterGetCommand,
-  delegatedWorkAdapterListCommand,
-  delegatedWorkAdapterRunCommand,
-  type DelegatedWorkAdapterRunCommandDeps,
-  delegatedWorkAdapterSaveCommand
-} from "./delegated-work-adapter-command.js";
-import {
-  delegatedWorkFromSubagentCommand,
-  delegatedWorkMergeCommand,
-  delegatedWorkPatchReleaseGateCommand,
-  delegatedWorkRestCommand,
-  delegatedWorkReviewCommand,
-  type DelegatedWorkReceiptCommandDeps
-} from "./delegated-work-receipt-command.js";
-import {
-  delegatedWorkPatchCompareCommand,
-  delegatedWorkPatchCaptureCommand,
-  delegatedWorkPatchPolicyEvalCommand,
-  delegatedWorkRunCommand,
-  type DelegatedWorkRunCommandDeps
-} from "./delegated-work-run-command.js";
+import type { DelegatedWorkAdapterRunCommandDeps } from "./delegated-work-adapter-command.js";
+import type { DelegatedWorkReceiptCommandDeps } from "./delegated-work-receipt-command.js";
+import type { DelegatedWorkRunCommandDeps } from "./delegated-work-run-command.js";
 import {
   delegatedWorkMailboxRunCommand,
   type DelegatedWorkMailboxRunCommandDeps
@@ -279,11 +252,7 @@ import {
   type DelegatedWorkMailboxInteractionDeps,
   type DelegatedWorkMailboxLoopConfig
 } from "./delegated-work-mailbox-interaction-helpers.js";
-import {
-  delegatedWorkDispatchPlanCommand,
-  delegatedWorkDispatchRunCommand,
-  type DelegatedWorkDispatchCommandDeps
-} from "./delegated-work-dispatch-command.js";
+import type { DelegatedWorkDispatchCommandDeps } from "./delegated-work-dispatch-command.js";
 import {
   appendDelegatedWorkMailboxRunInteractiveFlags,
   delegatedWorkDispatchPlanMailboxInputsWithRecord,
@@ -294,22 +263,9 @@ import {
   delegatedWorkDispatchStringList,
   printDelegatedWorkDispatchPlanResult
 } from "./delegated-work-dispatch-helpers.js";
-import {
-  delegatedWorkCodeWorkerAdmitCommand,
-  type DelegatedWorkCodeWorkerAdmitCommandDeps
-} from "./delegated-work-code-worker-admit-command.js";
-import {
-  delegatedWorkInteractiveWorkerResponderPolicyOptimizeCommand,
-  delegatedWorkInteractiveWorkerSessionEvalCommand,
-  delegatedWorkInteractiveWorkerSessionSaveCommand,
-  delegatedWorkInteractiveWorkerSessionSendCommand,
-  type DelegatedWorkInteractiveSessionCommandDeps
-} from "./delegated-work-interactive-session-command.js";
-import {
-  delegatedWorkRuntimeMeshOpenCommand,
-  delegatedWorkRuntimeMeshPlanCommand,
-  type DelegatedWorkRuntimeMeshCommandDeps
-} from "./delegated-work-runtime-mesh-command.js";
+import type { DelegatedWorkCodeWorkerAdmitCommandDeps } from "./delegated-work-code-worker-admit-command.js";
+import type { DelegatedWorkInteractiveSessionCommandDeps } from "./delegated-work-interactive-session-command.js";
+import type { DelegatedWorkRuntimeMeshCommandDeps } from "./delegated-work-runtime-mesh-command.js";
 import {
   delegatedWorkAssertCompatibleWorkerAdapterRoutes,
   delegatedWorkDispatchLearnedPolicyFromMetadata,
@@ -330,11 +286,7 @@ import {
   type DelegatedWorkWorkerRuntimeAdmissionRouteResolution,
   type DelegatedWorkWorkerRuntimeAdmissionRouteResolutionOptions
 } from "./delegated-work-routing-policy.js";
-import {
-  delegatedWorkWorkerPoolCommand,
-  type DelegatedWorkWorkerPoolCommandDeps,
-  type DelegatedWorkWorkerPoolWorkerConfig
-} from "./delegated-work-worker-pool-command.js";
+import type { DelegatedWorkWorkerPoolCommandDeps, DelegatedWorkWorkerPoolWorkerConfig } from "./delegated-work-worker-pool-command.js";
 import {
   delegatedWorkWorkerPoolAppendRetryDeliveries as delegatedWorkWorkerPoolAppendRetryDeliveriesFromModule,
   delegatedWorkWorkerPoolConcurrency as delegatedWorkWorkerPoolConcurrencyFromModule,
@@ -638,13 +590,7 @@ import {
   formatPersonalRecoveryPlan,
   type PersonalRecoveryPlan
 } from "./personal-recovery.js";
-import {
-  createPersonalServicePlan,
-  formatPersonalServicePlan,
-  serviceFlagEnabled,
-  type PersonalServiceCommand,
-  type PersonalServicePlan
-} from "./personal-service.js";
+import type { PersonalServiceCommand, PersonalServicePlan } from "./personal-service.js";
 import { createPersonalSupervisorPlan, formatPersonalSupervisorPlan, type PersonalSupervisorPlan } from "./personal-supervisor.js";
 import {
   acknowledgeRemoteAgentMailboxDelivery,
@@ -3146,31 +3092,31 @@ export async function delegatedWork(args: string[]): Promise<number> {
     return delegatedWorkLeaseTransitionCommand(commandArgs, delegatedWorkLeaseTransitionCommandDeps(), "conflict");
   }
   if (command === "run" || command === "worker-run") {
-    return delegatedWorkRunCommand(commandArgs, delegatedWorkRunCommandDeps());
+    return (await import("./delegated-work-run-command.js")).delegatedWorkRunCommand(commandArgs, delegatedWorkRunCommandDeps());
   }
   if (command === "patch-capture" || command === "capture-patch" || command === "patch") {
-    return delegatedWorkPatchCaptureCommand(commandArgs);
+    return (await import("./delegated-work-run-command.js")).delegatedWorkPatchCaptureCommand(commandArgs);
   }
   if (command === "patch-compare" || command === "compare-patches" || command === "patch-comparison") {
-    return delegatedWorkPatchCompareCommand(commandArgs);
+    return (await import("./delegated-work-run-command.js")).delegatedWorkPatchCompareCommand(commandArgs);
   }
   if (command === "patch-policy-eval" || command === "patch-risk" || command === "patch-policy") {
-    return delegatedWorkPatchPolicyEvalCommand(commandArgs);
+    return (await import("./delegated-work-run-command.js")).delegatedWorkPatchPolicyEvalCommand(commandArgs);
   }
   if (command === "patch-release-gate" || command === "patch-gate" || command === "code-worker-patch-release-gate") {
-    return delegatedWorkPatchReleaseGateCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkPatchReleaseGateCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "adapter-save" || command === "save-adapter" || command === "worker-adapter-save") {
-    return delegatedWorkAdapterSaveCommand(commandArgs);
+    return (await import("./delegated-work-adapter-command.js")).delegatedWorkAdapterSaveCommand(commandArgs);
   }
   if (command === "adapter-list" || command === "list-adapters" || command === "worker-adapter-list") {
-    return delegatedWorkAdapterListCommand(commandArgs);
+    return (await import("./delegated-work-adapter-command.js")).delegatedWorkAdapterListCommand(commandArgs);
   }
   if (command === "adapter-get" || command === "get-adapter" || command === "worker-adapter-get") {
-    return delegatedWorkAdapterGetCommand(commandArgs);
+    return (await import("./delegated-work-adapter-command.js")).delegatedWorkAdapterGetCommand(commandArgs);
   }
   if (command === "adapter-run" || command === "run-adapter" || command === "worker-adapter-run") {
-    return delegatedWorkAdapterRunCommand(commandArgs, delegatedWorkAdapterRunCommandDeps());
+    return (await import("./delegated-work-adapter-command.js")).delegatedWorkAdapterRunCommand(commandArgs, delegatedWorkAdapterRunCommandDeps());
   }
   if (command === "code-worker-admit" || command === "code-worker-kit" || command === "admit-code-worker") {
     return delegatedWorkCodeWorkerAdmit(commandArgs);
@@ -3194,22 +3140,22 @@ export async function delegatedWork(args: string[]): Promise<number> {
     return delegatedWorkDispatchRun(commandArgs);
   }
   if (command === "dispatch-run-eval" || command === "eval-dispatch-run" || command === "dispatch-eval") {
-    return delegatedWorkDispatchRunEvalCommand(commandArgs, delegatedWorkEvalCommandDeps());
+    return (await import("./delegated-work-eval-command.js")).delegatedWorkDispatchRunEvalCommand(commandArgs, delegatedWorkEvalCommandDeps());
   }
   if (command === "worker-pool-eval" || command === "supervisor-pool-eval" || command === "pool-eval") {
-    return delegatedWorkWorkerPoolEvalCommand(commandArgs, delegatedWorkEvalCommandDeps());
+    return (await import("./delegated-work-eval-command.js")).delegatedWorkWorkerPoolEvalCommand(commandArgs, delegatedWorkEvalCommandDeps());
   }
   if (command === "worker-pool-eval-compare" || command === "compare-worker-pool-eval" || command === "supervisor-pool-eval-compare" || command === "pool-eval-compare") {
-    return delegatedWorkWorkerPoolEvalCompareCommand(commandArgs, delegatedWorkEvalCommandDeps());
+    return (await import("./delegated-work-eval-command.js")).delegatedWorkWorkerPoolEvalCompareCommand(commandArgs, delegatedWorkEvalCommandDeps());
   }
   if (command === "dispatch-run-optimize" || command === "optimize-dispatch-run") {
-    return delegatedWorkTeamOptimizeCommand(commandArgs, "dispatch", delegatedWorkOptimizationCommandDeps());
+    return (await import("./delegated-work-optimization-command.js")).delegatedWorkTeamOptimizeCommand(commandArgs, "dispatch", delegatedWorkOptimizationCommandDeps());
   }
   if (command === "worker-pool-optimize" || command === "optimize-worker-pool" || command === "supervisor-pool-optimize") {
-    return delegatedWorkTeamOptimizeCommand(commandArgs, "worker_pool", delegatedWorkOptimizationCommandDeps());
+    return (await import("./delegated-work-optimization-command.js")).delegatedWorkTeamOptimizeCommand(commandArgs, "worker_pool", delegatedWorkOptimizationCommandDeps());
   }
   if (command === "team-optimize") {
-    return delegatedWorkTeamOptimizeCommand(commandArgs, "mixed", delegatedWorkOptimizationCommandDeps());
+    return (await import("./delegated-work-optimization-command.js")).delegatedWorkTeamOptimizeCommand(commandArgs, "mixed", delegatedWorkOptimizationCommandDeps());
   }
   if (command === "team-optimization-memory" || command === "dispatch-run-optimize-memory" || command === "optimize-memory") {
     return delegatedWorkTeamOptimizationMemory(commandArgs);
@@ -3230,16 +3176,16 @@ export async function delegatedWork(args: string[]): Promise<number> {
     return delegatedWorkWorkerPoolRun(commandArgs);
   }
   if (command === "review" || command === "code-review") {
-    return delegatedWorkReviewCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkReviewCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "merge" || command === "reconcile") {
-    return delegatedWorkMergeCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkMergeCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "rest" || command === "consolidate" || command === "consolidation") {
-    return delegatedWorkRestCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkRestCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "from-subagent" || command === "subagent-session") {
-    return delegatedWorkFromSubagentCommand(commandArgs, delegatedWorkReceiptCommandDeps());
+    return (await import("./delegated-work-receipt-command.js")).delegatedWorkFromSubagentCommand(commandArgs, delegatedWorkReceiptCommandDeps());
   }
   if (command === "list") {
     return delegatedWorkListCommand(commandArgs);
@@ -3376,7 +3322,7 @@ function delegatedWorkCodeWorkerAdmitCommandDeps(): DelegatedWorkCodeWorkerAdmit
 }
 
 async function delegatedWorkCodeWorkerAdmit(args: string[]): Promise<number> {
-  return delegatedWorkCodeWorkerAdmitCommand(args, delegatedWorkCodeWorkerAdmitCommandDeps());
+  return (await import("./delegated-work-code-worker-admit-command.js")).delegatedWorkCodeWorkerAdmitCommand(args, delegatedWorkCodeWorkerAdmitCommandDeps());
 }
 
 function delegatedWorkInteractiveSessionCommandDeps(): DelegatedWorkInteractiveSessionCommandDeps {
@@ -3412,19 +3358,19 @@ function delegatedWorkInteractiveSessionCommandDeps(): DelegatedWorkInteractiveS
 }
 
 async function delegatedWorkInteractiveWorkerSessionSave(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerSessionSaveCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+  return (await import("./delegated-work-interactive-session-command.js")).delegatedWorkInteractiveWorkerSessionSaveCommand(args, delegatedWorkInteractiveSessionCommandDeps());
 }
 
 async function delegatedWorkInteractiveWorkerSessionEval(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerSessionEvalCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+  return (await import("./delegated-work-interactive-session-command.js")).delegatedWorkInteractiveWorkerSessionEvalCommand(args, delegatedWorkInteractiveSessionCommandDeps());
 }
 
 async function delegatedWorkInteractiveWorkerResponderPolicyOptimize(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerResponderPolicyOptimizeCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+  return (await import("./delegated-work-interactive-session-command.js")).delegatedWorkInteractiveWorkerResponderPolicyOptimizeCommand(args, delegatedWorkInteractiveSessionCommandDeps());
 }
 
 async function delegatedWorkInteractiveWorkerSessionSend(args: string[]): Promise<number> {
-  return delegatedWorkInteractiveWorkerSessionSendCommand(args, delegatedWorkInteractiveSessionCommandDeps());
+  return (await import("./delegated-work-interactive-session-command.js")).delegatedWorkInteractiveWorkerSessionSendCommand(args, delegatedWorkInteractiveSessionCommandDeps());
 }
 
 function delegatedWorkDispatchCommandDeps(): DelegatedWorkDispatchCommandDeps {
@@ -3472,11 +3418,11 @@ function delegatedWorkDispatchCommandDeps(): DelegatedWorkDispatchCommandDeps {
 }
 
 async function delegatedWorkDispatchPlan(args: string[]): Promise<number> {
-  return delegatedWorkDispatchPlanCommand(args, delegatedWorkDispatchCommandDeps());
+  return (await import("./delegated-work-dispatch-command.js")).delegatedWorkDispatchPlanCommand(args, delegatedWorkDispatchCommandDeps());
 }
 
 async function delegatedWorkDispatchRun(args: string[]): Promise<number> {
-  return delegatedWorkDispatchRunCommand(args, delegatedWorkDispatchCommandDeps());
+  return (await import("./delegated-work-dispatch-command.js")).delegatedWorkDispatchRunCommand(args, delegatedWorkDispatchCommandDeps());
 }
 
 async function delegatedWorkTeamOptimizationMemory(args: string[]): Promise<number> {
@@ -3671,11 +3617,11 @@ function delegatedWorkRuntimeMeshCommandDeps(): DelegatedWorkRuntimeMeshCommandD
 }
 
 async function delegatedWorkRuntimeMeshPlan(args: string[]): Promise<number> {
-  return delegatedWorkRuntimeMeshPlanCommand(args, delegatedWorkRuntimeMeshCommandDeps());
+  return (await import("./delegated-work-runtime-mesh-command.js")).delegatedWorkRuntimeMeshPlanCommand(args, delegatedWorkRuntimeMeshCommandDeps());
 }
 
 async function delegatedWorkRuntimeMeshOpen(args: string[]): Promise<number> {
-  return delegatedWorkRuntimeMeshOpenCommand(args, delegatedWorkRuntimeMeshCommandDeps());
+  return (await import("./delegated-work-runtime-mesh-command.js")).delegatedWorkRuntimeMeshOpenCommand(args, delegatedWorkRuntimeMeshCommandDeps());
 }
 
 async function delegatedWorkMailboxRun(args: string[]): Promise<number> {
@@ -3719,7 +3665,7 @@ function delegatedWorkWorkerPoolCommandDeps(): DelegatedWorkWorkerPoolCommandDep
 }
 
 async function delegatedWorkWorkerPoolRun(args: string[]): Promise<number> {
-  return delegatedWorkWorkerPoolCommand(args, delegatedWorkWorkerPoolCommandDeps());
+  return (await import("./delegated-work-worker-pool-command.js")).delegatedWorkWorkerPoolCommand(args, delegatedWorkWorkerPoolCommandDeps());
 }
 
 const DELEGATED_WORK_CODE_WORKER_ADMIT_VALUE_FLAGS = [
@@ -5721,6 +5667,7 @@ async function personalService(args: string[]): Promise<number> {
     return 1;
   }
 
+  const { createPersonalServicePlan, serviceFlagEnabled } = await import("./personal-service.js");
   await loadStudioProcessCommand(); const plan = createPersonalServicePlan(commandArgs, { // after help and unknown: they never load @omega/studio
     ...omegaProcess(),
     cwd: process.cwd(),
@@ -5733,12 +5680,12 @@ async function personalService(args: string[]): Promise<number> {
   const activate = serviceFlagEnabled(commandArgs, "--activate");
 
   if (dryRun) {
-    printPersonalServicePlan(plan, { json, action: command });
+    await printPersonalServicePlan(plan, { json, action: command });
     return 0;
   }
 
   await uninstallPersonalService(plan, activate);
-  printPersonalServicePlan(plan, { json, action: "uninstalled", activated: activate });
+  await printPersonalServicePlan(plan, { json, action: "uninstalled", activated: activate });
   return 0;
 }
 
@@ -5830,7 +5777,7 @@ async function loadPersonalHealthContext(
   const heartbeatStaleMs = optionalInt(args, "--stale-ms") ?? 30_000;
   const probeServer = !hasFlag(args, "--no-probe");
   const servicePlan = options.includeService
-    ? createPersonalServicePlan(options.serviceArgs ?? personalServiceArgsFromHealthArgs(args), {
+    ? (await import("./personal-service.js")).createPersonalServicePlan(options.serviceArgs ?? personalServiceArgsFromHealthArgs(args), {
         ...omegaProcess(),
         cwd: process.cwd(),
         homeDir: homedir(),
@@ -5995,10 +5942,10 @@ async function runProcessCommand(command: PersonalServiceCommand): Promise<void>
   });
 }
 
-function printPersonalServicePlan(
+async function printPersonalServicePlan(
   plan: PersonalServicePlan,
   options: { readonly json: boolean; readonly action: string; readonly activated?: boolean }
-): void {
+): Promise<void> {
   if (options.json) {
     writeJson({
       action: options.action,
@@ -6009,7 +5956,7 @@ function printPersonalServicePlan(
   }
   process.stdout.write(
     [
-      formatPersonalServicePlan(plan),
+      (await import("./personal-service.js")).formatPersonalServicePlan(plan),
       `  action: ${options.action}`,
       `  activated: ${options.activated ? "yes" : "no"}`
     ].join("\n") + "\n"
@@ -6365,7 +6312,7 @@ async function runSwarmCodeWorkerMember(
   if (!run.ok) throw new Error(withCheckedModelNote(run, valueAfter(args, "--model"), model).reason ?? `Claude Code ended ${run.status}.`);
   const text = run.result?.result ?? "";
   report({ lastLine: text });
-  return { output: text, transcript: await swarmTranscript([run]) };
+  return { output: text, transcript: await swarmTranscript([run], signal) };
 }
 
 async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
@@ -10249,11 +10196,11 @@ The Omega runtime API server is not included in this public CLI. Use --server wi
 
 Commands:
   omega setup                                      guided first-run chat setup
-  omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: ${vendorListText()}; ${localServerNote()})
+  omega login <vendor> --api-key [--key-stdin]  store a model API key (vendors: ${vendorListText()}; ${localServerNote()})
   omega auth status                               show configured model credentials without printing secrets
   omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
   omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
-  omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
+  omega update [--check] [--yes] [--json]         update this CLI in place (also: omega upgrade); --json goes with --check
   omega update rollback                           put back the version the last update replaced
 
 First-run chat path:
@@ -10533,7 +10480,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega hub publish [folder] [--notes text] [--wait] [--token-file f]   (upload for review; show, add and run take hub:<publisher>/<name>[@<version>])
   omega hub status [submission-id] [--json]
   omega hub outdated [--fix]   (newer, yanked, removed and moved hub: entries in your lock; --fix rewrites moved references only)
-  ${["omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]", "  omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]", "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]"].join("\n")}
+  ${["omega login [--device | gateway --key-stdin | --api-key <key>] [--gateway-url <url>] [--json]", "  omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]", "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key-stdin | --key <value>]"].join("\n")}
   omega logout [--json]
   omega whoami [--json]
   omega credits [--json]
@@ -10550,7 +10497,7 @@ ${renderFamilyReference(FEATURES_COMMANDS)}
   omega fleet approvals reject <id>
   omega telemetry [status|on|off] [--json]
   omega setup
-  ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
+  ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key-stdin | --key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
 ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--concurrency 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url> ...] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]

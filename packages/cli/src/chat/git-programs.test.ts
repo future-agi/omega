@@ -66,13 +66,13 @@ const omega = (...args: string[]): Promise<string> =>
 const ran = (name: string): boolean => existsSync(path.join(root, "ran", name));
 const write = (name: string, text: string): void => writeFileSync(path.join(workspace, name), text);
 
-/** A program that leaves its mark, then does `then`. */
+/** A program that leaves its mark, then does `then`. Its path has forward slashes: Git starts it through a shell, on Windows too. */
 function program(name: string, then = "cat", folder = path.join(root, "bin")): string {
   mkdirSync(folder, { recursive: true });
   const file = path.join(folder, name);
   writeFileSync(file, `#!/bin/sh\necho x >> '${path.join(root, "ran", name)}'\n${then}\n`);
   chmodSync(file, 0o755);
-  return file;
+  return file.replaceAll("\\", "/");
 }
 
 function repository(directory: string, files: Readonly<Record<string, string>>): void {

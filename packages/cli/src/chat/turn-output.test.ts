@@ -104,7 +104,7 @@ describe("successful turn output", () => {
       expect(JSON.parse(out.text()).outputTruncation).toEqual(outputTruncation);
       expect(JSON.parse(out.text()).content).toBe("cut answer");
     } else {
-      expect(out.text()).toContain("truncated: output limit");
+      expect(out.text()).toContain("truncated: output limit\nThis answer is not complete.");
     }
   });
   it("emits the JSON turn record shape without human cards", () => {
@@ -337,6 +337,19 @@ describe("failed turn output", () => {
     expect(text.replace(/\s+/gu, " ")).toContain("Then `omega chat --continue` picks this session up.");
     expect(text).not.toContain("/retry");
     expect(text).not.toContain("sk-fake");
+  });
+
+  it("does not promise --continue for a chat that is not saved", () => {
+    for (const isTty of [true, false]) {
+      const [out, err] = [capture(), capture()];
+      renderFailedTurnOutput({
+        io: { stdout: out.stdout, stderr: err.stdout, isTty }, json: false, turn: 1, line: "hello", attempt: 1, maxAttempts: 4, unsaved: true,
+        message: 'Model provider gpt-4o failed: 401 {"error":{"message":"Incorrect API key provided: sk-fake."}}'
+      });
+      const text = (isTty ? out : err).text();
+      expect(text).toContain("This chat is not saved");
+      expect(text).not.toContain("--continue");
+    }
   });
 
   it("withholds multiline provider errors in human failures", () => {

@@ -90,6 +90,7 @@ export function trayEntriesFromProcesses(
         since: startedAt(p.startedAt, now),
         status: p.status,
         ...(p.attention !== undefined ? { attention: p.attention } : {}),
+        ...(p.ended !== undefined ? { reason: p.ended } : {}),
       });
     } else if (p.kind === "shell" && (p.status === "running" || p.ended !== undefined || p.reportsEnd === true)) {
       out.push({
@@ -260,14 +261,16 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
   const shown = ordered.slice(0, TRAY_MAX_ROWS);
   const width = Math.max(20, Math.floor(columns) - 1);
   const rows = shown.map((e): TrayRowView => {
-    // A shell somebody stopped did not fail.
-    const stopped = e.kind === "shell" && e.status === "failed" && e.reason === "stopped";
+    // Work somebody stopped did not fail.
+    const stopped = e.status === "failed" && e.reason === "stopped";
+    // Nor did one that was refused or declined.
+    const notRun = e.kind === "shell" && e.status === "failed" && e.reason === "did not run";
     const time =
       e.status === "running"
         ? formatActivityElapsed(now - e.since)
-        : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : stopped ? "stopped" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
+        : notRun ? "did not run" : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : stopped ? "stopped" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
     const tag = TAGS[e.kind];
-    const reason = e.status === "failed" && e.reason !== undefined && !stopped ? ` — ${plainLine(e.reason)}` : "";
+    const reason = e.status === "failed" && e.reason !== undefined && !stopped && !notRun && e.reason !== "failed" ? ` — ${plainLine(e.reason)}` : "";
     const output = e.kind === "shell" && e.detail !== undefined ? ` · ${e.detail}` : "";
     const free = width - 2 - (tag.trim().length > 0 ? tag.length + 1 : 0) - time.length - 3;
     // A long command line gives way to how it ended.

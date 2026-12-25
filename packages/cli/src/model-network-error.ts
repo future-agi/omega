@@ -489,7 +489,7 @@ function echoTailMerged(text: string): string {
 }
 
 /** The address of a model call that was refused at connect (`127.0.0.1:11434`); `undefined` for any other error. */
-function refusedModelAddress(error: unknown): string | undefined {
+export function refusedModelAddress(error: unknown): string | undefined {
   const failure = networkFailure(error);
   return failure?.code === "ECONNREFUSED" ? failure.host : undefined;
 }

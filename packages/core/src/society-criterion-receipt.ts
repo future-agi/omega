@@ -22,6 +22,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { ownField } from "./own-fields.js";
 
 /** Host-issued proof that one worker attempt was checked against its exact declared criterion. */
 export const OMEGA_SOCIETY_CRITERION_VERIFICATION_PROTOCOL =
@@ -54,6 +55,11 @@ export interface SocietyCriterionVerificationReceipt {
   readonly evidenceSha256: string;
   readonly evidence: readonly SocietyCriterionToolEvidence[];
   readonly reason: string;
+  /**
+   * `false` on an `unverified` receipt whose criterion the host had no way to check: nothing failed, and
+   * nothing is confirmed. Absent on every other receipt. `receiptId` covers it like every other field.
+   */
+  readonly checked?: false;
 }
 
 const SOCIETY_CRITERION_RECEIPT_REASON_MAX_CHARS = 600;
@@ -74,6 +80,8 @@ const SOCIETY_CRITERION_RECEIPT_KEYS = new Set([
   "evidence",
   "reason",
 ]);
+/** The keys of a receipt that says its criterion was not checked. */
+const SOCIETY_UNCHECKED_CRITERION_RECEIPT_KEYS = new Set([...SOCIETY_CRITERION_RECEIPT_KEYS, "checked"]);
 const SOCIETY_CRITERION_EVIDENCE_KEYS = new Set([
   "toolResultId",
   "toolName",
@@ -98,6 +106,8 @@ interface SocietyCriterionReceiptFields {
   readonly artifact: string;
   readonly evidence: readonly SocietyCriterionToolEvidence[];
   readonly reason: string;
+  /** Only read with `status: "unverified"`. */
+  readonly checked?: false;
 }
 
 function sha256Hex(value: string): string {
@@ -171,6 +181,7 @@ function criterionReceiptPayload(input: Omit<SocietyCriterionVerificationReceipt
     evidenceSha256: input.evidenceSha256,
     evidence: input.evidence,
     reason: input.reason,
+    ...(input.checked === false ? { checked: false } : {}),
   });
 }
 
@@ -189,6 +200,7 @@ export function createSocietyCriterionReceipt(input: SocietyCriterionReceiptFiel
     evidenceSha256: sha256Hex(JSON.stringify(evidence)),
     evidence,
     reason: boundedCriterionReceiptReason(input.reason),
+    ...(input.status === "unverified" && input.checked === false ? { checked: false as const } : {}),
   } satisfies Omit<SocietyCriterionVerificationReceipt, "receiptId">;
   return {
     ...receiptWithoutId,
@@ -199,8 +211,10 @@ export function createSocietyCriterionReceipt(input: SocietyCriterionReceiptFiel
 /** Validate a serialized criterion receipt without consulting model-authored artifact text. */
 export function verifySocietyCriterionReceipt(value: unknown): value is SocietyCriterionVerificationReceipt {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  if (!hasExactCriterionKeys(value, SOCIETY_CRITERION_RECEIPT_KEYS)) return false;
+  const unchecked = Object.hasOwn(value, "checked");
+  if (!hasExactCriterionKeys(value, unchecked ? SOCIETY_UNCHECKED_CRITERION_RECEIPT_KEYS : SOCIETY_CRITERION_RECEIPT_KEYS)) return false;
   const receipt = value as Partial<SocietyCriterionVerificationReceipt>;
+  if (unchecked && (ownField(value, "checked") !== false || ownField(value, "status") !== "unverified")) return false;
   if (
     receipt.protocol !== OMEGA_SOCIETY_CRITERION_VERIFICATION_PROTOCOL ||
     (receipt.status !== "verified" && receipt.status !== "unverified") ||
@@ -244,6 +258,7 @@ export function verifySocietyCriterionReceipt(value: unknown): value is SocietyC
     evidenceSha256: receipt.evidenceSha256,
     evidence,
     reason: receipt.reason,
+    ...(unchecked ? { checked: false as const } : {}),
   } satisfies Omit<SocietyCriterionVerificationReceipt, "receiptId">;
   return receipt.receiptId === `sha256:${sha256Hex(criterionReceiptPayload(canonical))}`;
 }

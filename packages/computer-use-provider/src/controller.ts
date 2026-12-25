@@ -63,6 +63,8 @@ export interface ComputerActionOutcome {
   readonly screenshot?: ComputerUseScreenshotRef & { readonly seq: number };
   /** The focused window's title afterwards, when known. */
   readonly activeWindow?: string;
+  /** What the desktop said about an action that worked: an app that started and has no window yet. Recorded as the event's detail. */
+  readonly note?: string;
 }
 
 /** Options for one {@link ComputerUseController.perform} call. */
@@ -244,6 +246,11 @@ export class ComputerUseController {
     return ownOption(this.desktop, "supportsOpenUrl") === true;
   }
 
+  /** The apps the desktop can open ({@link ComputerDesktop.openableApps}); all its apps when it does not say. */
+  get openableApps(): readonly string[] {
+    return ownOption(this.desktop, "openableApps") ?? this.desktop.apps;
+  }
+
   /** The verdict for an action right now, without running it. */
   decide(action: ComputerAction): ComputerActionDecision {
     return decideComputerAction({ action, policy: this.policy, takeoverActive: this.takeoverActive, desktopApps: this.desktop.apps, desktopBrowserApp: ownOption(this.desktop, "browserApp") });
@@ -318,10 +325,11 @@ export class ComputerUseController {
     if (action.type === "zoom") return this.zoom(action, tool, decision, fence);
     const input = action;
     let cursorPosition: ComputerPoint | undefined;
+    let note: string | undefined;
     const dispatched = this.inputDone.then(async () => {
       fence();
       if (input.type !== "cursor_position") {
-        await this.desktop.perform(input, { signal });
+        await this.desktop.perform(input, { signal, onNote: (said) => { note = said; } });
       } else {
         if (!this.desktop.cursorPosition) throw new Error("this desktop cannot report its pointer position");
         const point = await this.desktop.cursorPosition();
@@ -346,9 +354,9 @@ export class ComputerUseController {
     const activeWindow = interrupted() ? undefined : title;
     if (cursorPosition !== undefined) fence();
     const event = this.record.append({ kind: "action", tool, action, risk: decision.risk,
-      ...(cursorPosition !== undefined ? { detail: `pointer ${cursorPosition.x},${cursorPosition.y}` } : {}),
+      ...(cursorPosition !== undefined ? { detail: `pointer ${cursorPosition.x},${cursorPosition.y}` } : note !== undefined ? { detail: note } : {}),
       ...(activeWindow !== undefined ? { activeWindow } : {}) });
-    const outcome = () => ({ action, seq: event.seq, decision,
+    const outcome = () => ({ action, seq: event.seq, decision, ...(note !== undefined ? { note } : {}),
       ...(!interrupted() && cursorPosition !== undefined ? { cursorPosition } : {}),
       ...(!interrupted() && activeWindow !== undefined ? { activeWindow } : {}) });
     // A brief take-over that already ended, or a cancellation, still invalidates this action's pending capture.

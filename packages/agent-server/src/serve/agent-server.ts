@@ -712,7 +712,7 @@ function continuationPaths(store: string, revision: number | undefined): { mcpCo
   return { mcpContinuationPath: `${store}.mcp-continuations.r${revision}.sqlite`, mcpContinuationPredecessors: [...earlier, `${store}.mcp-continuations.sqlite`] };
 }
 
-/** A worker environment copy without the serve token, the control credential digest or the platform credential digest. */
+/** A worker environment copy without the serve token, the control credential digest, the platform credential digest or the platform token digest. */
 export function withoutServerToken(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   // The same copy a manifest Python policy's worker starts from (auth/python-auth.ts).
   return withoutServerCredentials(env);

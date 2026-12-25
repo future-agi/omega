@@ -140,7 +140,7 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
       expect(runtime.tasks[0]?.artifactOnly).toBe(true);
 
       expect(asked).toHaveLength(1);
-      expect(asked[0]).toMatchObject({ command: "ls", risk: "low", origin: "background lane bg-1 · Reader" });
+      expect(asked[0]).toMatchObject({ command: "ls", risk: "low", origin: "background lane bg-1 · Reader", backgroundTask: "bg-1" });
       expect(approvalFromLocalGate(asked[0]!)).toBe(false);
 
       // The same gate on the operator's own turn: no origin, the card this terminal raised itself.
@@ -173,7 +173,7 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
       await Promise.all(runtime.tasks.map((task) => task.promise));
 
       expect(asked).toHaveLength(1);
-      expect(asked[0]).toMatchObject({ command: "ls", origin: "background lane bg-1 · workflow" });
+      expect(asked[0]).toMatchObject({ command: "ls", origin: "background lane bg-1 · workflow", backgroundTask: "bg-1" });
       expect(approvalFromLocalGate(asked[0]!)).toBe(false);
       expect(ran).toEqual([]);
     } finally {
@@ -186,7 +186,7 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
     const requests: TuiApprovalRequest[] = [];
     let confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
     // Only the controller's confirmation entry point is captured; its approval bridge is real.
-    vi.spyOn(inputWorkflow, "handleQuickShell").mockImplementation(async (input) => { confirm = input.confirm; });
+    vi.spyOn(inputWorkflow, "handleQuickShell").mockImplementation(async (input) => { confirm = input.confirm; return undefined; });
     const controller = createLiveTuiController({
       io: { provider: tuiProvider, workspace: root, memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore() },
       args: ["--model", tuiProvider.id], workspaceRoot: root
@@ -208,6 +208,7 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
       expect(approvalEnterDefault({ ...request, fromLocalGate: true })).toBe("once");
 
       expect(request.origin).toBe("background lane bg-1 · Reader");
+      expect(request.backgroundTask).toBe("bg-1");
       expect(request.fromLocalGate).toBe(false);
       expect(request.allowPermanent).toBe(false);
       expect(approvalOptionsForRequest(request)).not.toContain("always");

@@ -170,7 +170,11 @@ export interface AnthropicComputerUseOptions {
   readonly url?: string;
   /** At most this many model calls. @default 15 */
   readonly maxTurns?: number;
-  /** @default 4096 */
+  /**
+   * The output limit of each reply. Claude 5 models think before they answer, and that counts toward it.
+   *
+   * @default 32000
+   */
   readonly maxTokens?: number;
   /**
    * `"default"` asks the API to re-run a reply its safety classifiers declined on the model Anthropic
@@ -249,7 +253,7 @@ export async function runAnthropicComputerUse(options: AnthropicComputerUseOptio
       ...headers
     }, {
       model: options.model,
-      max_tokens: options.maxTokens ?? 4096,
+      max_tokens: options.maxTokens ?? 32_000,
       tools: [tool],
       messages: windowAnthropicMessages(messages, screenshotWindow),
       ...(fallbacks === "default" ? { fallbacks } : {})

@@ -35,7 +35,7 @@ export function handleStreamRender(
   onText: (text: string) => void,
   rich = false,
   liveStream = false,
-  answer?: KnownValueStream
+  answer?: Pick<ReplyStream, "push" | "settled">
 ): void {
   if (event.kind === "model.stream.delta" && event.content !== undefined) {
     const text = contentToText(event.content);
@@ -51,7 +51,7 @@ export function handleStreamRender(
     }
     return;
   }
-  if (answer !== undefined && (event.kind === "model.stream.tool_call" || event.kind === "model.stream.completed" || event.kind === "model.stream.retracted")) writeAnswer(io, answer.end(), rich);
+  if (answer !== undefined && (event.kind === "model.stream.tool_call" || event.kind === "model.stream.completed" || event.kind === "model.stream.retracted")) writeAnswer(io, answer.settled(event), rich);
   if (event.kind === "model.stream.tool_call" && event.toolCall) {
     writeOut(io, renderToolCallCard(event.toolCall));
   }
@@ -890,7 +890,7 @@ export function writeAnswer(io: ChatCommandIo, text: string, rich: boolean): voi
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskExternalText, type KnownValueStream } from "../environment-variable-name.js";
+import { maskExternalText } from "../environment-variable-name.js"; import type { ReplyStream } from "./reply-stream.js";
 import { redactApprovalVisibleText, redactToolOutputText } from "./sensitive-text-redaction.js";
 
 /** What a tool printed, on a card: as {@link cardText}, but code that only names a credential stays as it is. */

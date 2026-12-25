@@ -1117,6 +1117,7 @@ const ONLY_HIDE: Readonly<Record<string, readonly [reason: string, probe: OnlyHi
   memoryCallerIdentity: ["returns the identity it was given; every caller checks it", (bad) => { const identity = { ownerId: bad("ada") as string }; return memory.memoryCallerIdentity({ identity }) === identity; }],
   memorySnapshotBundleFingerprint: ["a pure function of the bundle it is given: no store is read or written, no tenant decision", async (bad) => pure(memory.memorySnapshotBundleFingerprint as never, await heldBundle(bad))],
   memorySnapshotBundleToJson: ["a pure function of the bundle it is given", async (bad) => pure(memory.memorySnapshotBundleToJson as never, await heldBundle(bad))],
+  memoryRestoredSnapshotToJson: ["a pure function of the bundle it is given: the ids and places a snapshot.restore entry keeps", async (bad) => pure(memory.memoryRestoredSnapshotToJson as never, await heldBundle(bad))],
   memoryRecordToJson: ["the pure operation/legacy-record serializer; reads held state, compares no identity and writes nothing", async (bad) => {
     if (typeof memory.memoryRecordToJson !== "function") return false;
     // Probe an id the legacy serializer actually copies; orgId alone is omitted by that format.

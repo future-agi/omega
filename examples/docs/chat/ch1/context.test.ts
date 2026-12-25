@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { main } from "./context.ts";
 
-test("pinned and mentioned files reach the model; a learned convention outlives the session", async (t) => {
+test("a mentioned file reaches the model with the message; a learned convention outlives the session", async (t) => {
   t.mock.method(console, "log", () => {});
   const lines = await main();
   assert.deepEqual(lines, [
@@ -14,7 +14,7 @@ test("pinned and mentioned files reach the model; a learned convention outlives 
     "> /add README.md",
     "  pinned README.md (editable)",
     "> @README.md what does this say?",
-    "  the reply (echo repeats what the model was sent):",
+    "  the reply (echo repeats your message as the model got it):",
     "  | Echo: @README.md what does this say?",
     "  |",
     "  | Referenced files:",
@@ -23,13 +23,6 @@ test("pinned and mentioned files reach the model; a learned convention outlives 
     "  | Issues invoices every Monday.",
     "  |",
     "  | </file>",
-    "  |",
-    "  | Pinned context:",
-    '  | <pinned-file path="README.md" mode="editable">',
-    "  | # Billing service",
-    "  | Issues invoices every Monday.",
-    "  |",
-    "  | </pinned-file>",
     "> /learn always use pnpm, never npm",
     "  learned: always use pnpm, never npm",
     "$ omega chat --backend echo --json    # a new session in the same project",

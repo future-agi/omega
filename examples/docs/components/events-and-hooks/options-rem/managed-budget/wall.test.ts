@@ -1,8 +1,9 @@
-// perTask.maxWallMs counts from the task's createdAt: a task created two minutes ago with a one-minute
-// limit fails with budget_exceeded before any model call. monthly is not read by the executor.
+// perTask.maxWallMs counts the time the task works: a task created two minutes ago that has not run yet
+// has its whole minute. monthly is not read by the executor.
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { createManagedAgentSpec, type ManagedBudget } from "@omega/core/harness-os-managed-agents";
 import { MODELS } from "../../../../_shared/models.ts";
 import { replyExchange, withReplay } from "@omega/core/testing";
@@ -11,21 +12,24 @@ import { main } from "./wall.ts";
 
 const answer = (id: string) => replyExchange(MODELS.openai, { id, text: "Order A-1042 is packed." });
 
-test("the wall-time limit counts from the task's creation", async () => {
+test("the wall-time limit counts the time the task works", async () => {
   const roots: string[] = [];
   const newContext = async (budget: ManagedBudget, createdAt: string) => {
-    const ctx = await managedTaskContext("Where is order A-1042?", { budget }, {}, createdAt);
+    const ctx = await managedTaskContext("Where is order A-1042?", { budget }, {
+      // Every task works longer than the one-millisecond limit of the second one.
+      recordModelAttempt: async () => { await setTimeout(20); return "created"; }
+    }, createdAt);
     roots.push(ctx.workspace.rootDir);
     return ctx;
   };
   try {
-    const { result, requests } = await withReplay({ exchanges: [answer("1"), answer("2")] }, () => main(newContext));
+    const { result } = await withReplay({ exchanges: [answer("1"), answer("2"), answer("3")] }, () => main(newContext));
     assert.deepEqual(result, {
-      fresh: "completed",
-      late: "failed: Task exceeded perTask.maxWallMs (60000 ms).",
+      waited: "completed",
+      tooLong: "failed: Task exceeded perTask.maxWallMs (1 ms). It used up its time limit of 1 ms. " +
+        "To give it more time, raise maxWallMs in the agent's perTask budget.",
       monthlyOnly: "completed"
     });
-    assert.equal(requests.length, 2, "the late task made no model call");
   } finally {
     for (const root of roots) await rm(root, { recursive: true, force: true });
   }

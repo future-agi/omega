@@ -12,16 +12,20 @@
 // async serialized queue. Sync write-through and async logical ordering are
 // orthogonal; mixing them risks a stale snapshot renaming over a fresh one.
 
+import { randomUUID } from "node:crypto";
 import {
   closeSync,
   constants,
+  copyFileSync,
   existsSync,
   ftruncateSync,
   fsyncSync,
+  linkSync,
   mkdirSync,
   openSync,
   readFileSync,
   renameSync,
+  rmSync,
   unlinkSync,
   writeSync
 } from "node:fs";
@@ -163,8 +167,13 @@ export function writeJsonAtomicSync(
 /**
  * THE atomic file writer (every store in the repo funnels here): write `data` to a private temp sibling, fsync when
  * durable, then rename over `filePath`. Callers needing text use `writeFileAtomicSync` (atomic-json-file.ts).
+ * With `keepPreviousAs`, the file that is replaced stays on disk under that name.
  */
-export function writeBytesAtomicSync(filePath: string, data: Buffer, options: PersistenceWriteOptions = {}): void {
+export function writeBytesAtomicSync(
+  filePath: string,
+  data: Buffer,
+  options: PersistenceWriteOptions & { readonly keepPreviousAs?: string } = {}
+): void {
   ensureParentDir(filePath);
   const io = persistenceSyncIo;
   const temp = openAtomicTempFile(filePath, io);
@@ -175,6 +184,7 @@ export function writeBytesAtomicSync(filePath: string, data: Buffer, options: Pe
       writeFully(io, fd, data);
       if (options.durable === true) io.fsyncSync(fd);
     });
+    if (options.keepPreviousAs !== undefined) keepPreviousFile(filePath, options.keepPreviousAs);
     renameSyncWithRetry(temp.filePath, filePath, {}, io);
     cleanupPath = undefined;
     if (options.durable === true) syncParentDirectory(filePath, io);
@@ -187,6 +197,34 @@ export function writeBytesAtomicSync(filePath: string, data: Buffer, options: Pe
       }
     }
     throw error;
+  }
+}
+
+/**
+ * Give the file a write is about to replace a second name. `filePath` itself stays where it is until the rename, so a
+ * kill in here never leaves it missing. A hard link costs the same for a file of any size; a file system without hard
+ * links gets a real copy. Both are made under a private name and then renamed: the older copy stays until the new one
+ * is whole, and nothing writes into `keptPath`, which can be the very file another program reads as `filePath`.
+ * When neither works the write goes on: the new state matters more than the old one.
+ */
+function keepPreviousFile(filePath: string, keptPath: string): void {
+  if (!existsSync(filePath)) return;
+  const temp = `${keptPath}.tmp-${randomUUID()}`;
+  try {
+    try {
+      linkSync(filePath, temp);
+    } catch {
+      copyFileSync(filePath, temp);
+    }
+    renameSync(temp, keptPath);
+  } catch {
+    // No copy this time; the next write tries again.
+  }
+  try {
+    // Still there after a failure, and after a rename between two names of one file, which does nothing.
+    rmSync(temp, { force: true });
+  } catch {
+    // A private temp file does no harm.
   }
 }
 

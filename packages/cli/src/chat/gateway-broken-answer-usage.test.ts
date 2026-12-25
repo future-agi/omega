@@ -38,7 +38,7 @@ const wholeAnswer = (usd: number | undefined): string[] => [
   frame({}, "stop", { usage, ...(usd === undefined ? {} : { agentcc_metadata: { cost: usd } }) }),
   "data: [DONE]\n\n",
 ];
-type Reply = "silent" | "silent after text" | "cut after text" | "whole";
+type Reply = "silent" | "silent after text" | "cut after text" | "cut after usage" | "whole";
 
 /** The same answers in the Anthropic API, which the gateway speaks too (`OMEGA_ANTHROPIC_NATIVE`). */
 const event = (type: string, more: object): string =>
@@ -61,6 +61,17 @@ const NATIVE = {
 
 function framesOf(reply: Reply, native: boolean, usd: number | undefined): string[] {
   const part = reply.endsWith("after text");
+  if (reply === "cut after usage")
+    return native
+      ? [
+          ...NATIVE.begin,
+          text(PART),
+          event("message_delta", { delta: {}, usage: { output_tokens: 500 } }),
+        ]
+      : [
+          frame({ content: PART }),
+          frame({}, null, { usage: { ...usage, completion_tokens: 500, total_tokens: 1_400 } }),
+        ];
   if (native)
     return reply === "whole"
       ? [...NATIVE.begin, text("All."), ...NATIVE.end]
@@ -307,6 +318,30 @@ describe.each([false, true])("omega society run (Anthropic API: %s)", (native) =
     expect(budget.stopped()).toBeUndefined();
     budget.charge(1);
     expect(budget.stopped()).toEqual({ flag: "--token-budget", used: 2_500, limit: 2_500 });
+  });
+
+  it.each([
+    [["silent after text", "silent after text"], 2],
+    [["cut after text"], 1],
+  ] as const)("counts each request of %j, whose answer never came", async (replies, requests) => {
+    const { budget, error, sent, total } = await run(replies, 5_000);
+    expect(error).toBeDefined();
+    expect(sent()).toBe(requests);
+    expect(total).toBeGreaterThanOrEqual(requests * 1_000);
+    budget.charge(5_000 - total - 1);
+    expect(budget.stopped()).toBeUndefined();
+    budget.charge(1);
+    expect(budget.stopped()?.used).toBe(5_000);
+  });
+
+  it("counts what the gateway reported for an answer that broke off after it", async () => {
+    const { budget, error, sent, total } = await run(["cut after usage"], 1_401);
+    expect(error).toBeDefined();
+    expect(sent()).toBe(1);
+    expect(total).toBe(1_400);
+    expect(budget.stopped()).toBeUndefined();
+    budget.charge(1);
+    expect(budget.stopped()?.used).toBe(1_401);
   });
 
   it("does not ask again when the rest does not cover it, and says so", async () => {

@@ -7,6 +7,7 @@ import { guardInputWhilePersonInControl } from "./machine-desktop.js";
 import { inputReleasesOf, SandboxComputerDesktop, type SandboxExec } from "./sandbox-desktop.js";
 import type { VncViewerHost } from "./vnc-tunnel.js";
 import { PersonControl } from "./xdotool-input.js";
+import { openedApp } from "./test-desktop.test-support.js";
 
 /**
  * The focus guards an app start left after Take over stay up while a Stop is attempted: an app window that takes the keyboard while the
@@ -55,7 +56,7 @@ async function dockerAfterTakeOver() {
       return display.failRemoval ? { ...ok, code: 1, stderr: "daemon busy" } : ok;
     }
     if (argv[1] !== "exec") return ok;
-    if (argv[2] === "--detach") {
+    if (openedApp(argv) !== undefined) {
       display.started = true;
       setTimeout(() => { display.active = "200"; }, 100);
       return ok;

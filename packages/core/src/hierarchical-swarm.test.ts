@@ -166,7 +166,9 @@ describe("hierarchical swarm", () => {
     expect(append.mock.calls.every(([sessionId]) => sessionId === "shared")).toBe(true);
     const persisted = await store.load("shared");
     expect(persisted).toHaveLength(9);
-    expect(persisted.filter((message) => message.role === "assistant" && message.content === response.content)).toHaveLength(2);
+    // The three parts of a cut answer are kept as one whole answer.
+    const kept = code === "OUTPUT_TRUNCATED" ? (response.content as string).repeat(3) : response.content;
+    expect(persisted.filter((message) => message.role === "assistant" && message.content === kept)).toHaveLength(2);
   });
 
   it("isolates thread history across simultaneous invocations sharing a session", async () => {

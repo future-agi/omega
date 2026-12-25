@@ -53,7 +53,7 @@ export async function modelCatalogList(
   };
   const env = io.env ?? process.env; if (args[0] === "refresh") { const [, ...rest] = args; return await (await import("./connect/model-list-refresh.js")).modelsRefreshCommand(rest, io); } // `omega models refresh`
   const json = args.includes("--json");
-  const providerFilter = parseFlag(args, "--provider")?.trim().toLowerCase();
+  const typedProvider = parseFlag(args, "--provider")?.trim(), providerFilter = typedProvider?.toLowerCase();
   const grep = parseFlag(args, "--grep")?.trim().toLowerCase();
 
   const { registry, source, models } = await catalogBackedRegistry({ env }); const overlay = loadModelRegistry({ env: env as NodeJS.ProcessEnv }); if (providerFilter !== undefined && overlay.providers.some((p) => p.id === providerFilter)) return listCustomProvider(providerFilter, overlay, grep, json, write);
@@ -70,7 +70,7 @@ export async function modelCatalogList(
   // A `--provider` the catalog does not have is a usage error, with the closest ids and then every
   // id (lead ruling 410 Q3). It exited 1 (text) or 0 (`--json`).
   if (providerFilter !== undefined && !registry.listProviders().some((p) => p.id === providerFilter)) {
-    const known = registry.listProviders().map((p) => ({ name: p.id })), shown = shownProviderName(providerFilter, known), problem = registryFileProblem(overlay, providerFilter);
+    const known = registry.listProviders().map((p) => ({ name: p.id })), shown = shownProviderName(typedProvider!, known) === undefined ? undefined : providerFilter, problem = registryFileProblem(overlay, providerFilter); // asked as typed: capitals tell a key
     return refuse(`No provider${shown !== undefined ? ` "${shown}"` : `: ${providerNameNotShown("--provider")}`}. ${providerChoicesText(providerFilter, known)}${problem !== undefined ? ` ${problem}` : ""}`);
   }
   const providers = registry

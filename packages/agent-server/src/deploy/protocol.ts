@@ -116,7 +116,7 @@ export function isVariableName(
   }
   return true;
 }
-/** Variables a deployment sets itself (the server token, the deployment stamp, the platform and revision control digests): never a setting or a secret. */
+/** Variables a deployment sets itself (the server token, the deployment stamp, the platform's two digests and the revision control digest): never a setting or a secret. */
 export const RESERVED_ENV_NAMES: readonly string[] = [
   "OMEGA_SERVE_TOKEN",
   "OMEGA_DEPLOY_NAME",
@@ -128,6 +128,7 @@ export const RESERVED_ENV_NAMES: readonly string[] = [
   "OMEGA_RUN_EVENTS_SECRET",
   "OMEGA_PLATFORM_CREDENTIAL_DIGEST",
   "OMEGA_REVISION_CONTROL_DIGEST",
+  "OMEGA_SERVE_PLATFORM_TOKEN_DIGEST",
 ];
 
 /**

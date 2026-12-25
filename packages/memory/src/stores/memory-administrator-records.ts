@@ -237,6 +237,10 @@ export async function memoryRestoreBundle(
     copied[key] = checked.items;
   }
   if (refused === undefined) {
+    const missing = (["blocks", "links", "operations"] as const).find((key) => !Array.isArray(rest[key]));
+    if (missing !== undefined) {
+      throw new TypeError(`restoreSnapshot takes a whole snapshot bundle, as exportSnapshot returns it; this one has no ${missing} array. A snapshot.restore log entry names the snapshot it restored and does not hold it: restore the bundle itself. Nothing was restored.`);
+    }
     return { ...rest, ...copied } as unknown as MemorySnapshotBundle;
   }
   const { kind, index, field, given: held, reason } = refused.refusal;

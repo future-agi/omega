@@ -19,6 +19,8 @@ export type ComputerDesktopErrorReason =
   | "viewer_already_open"
   | "desktop_start_failed"
   | "person_in_control"
+  | "app_not_installed"
+  | "app_start_failed"
   | ComputerFileTransferReason
   | MachineErrorCode;
 

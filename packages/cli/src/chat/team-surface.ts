@@ -178,7 +178,7 @@ export function createTeamSlashCommands<Ctx>(
         return;
       }
       if (parsed.mode === "plan") {
-        writeOut(input.io, formatSocietyParallelWorkPlanReceipt(parsed.args, parsed.json, roster));
+        writeOut(input.io, formatSocietyParallelWorkPlanReceipt(parsed.args, parsed.json, teamPlanRoster(roster)));
         return;
       }
       if (parsed.mode === "schedule-plan") {
@@ -198,7 +198,7 @@ export function createTeamSlashCommands<Ctx>(
   };
   const delegate: ChatSlashCommand<Ctx> = {
     name: "/delegate",
-    summary: "hand a task to a focused sub-agent \u2014 /delegate <researcher|coder> <task>",
+    summary: "hand a task to a focused sub-agent \u2014 /delegate <role> <task>",
     acceptsArgs: true,
     source: "builtin",
     run: async (line) => {
@@ -516,7 +516,7 @@ async function formatSocietyInspectionReceipt(
       return formatSocietyFormFileBackedReceipt(input, line, args, goal, json);
     }
     if (goal !== undefined) {
-      return formatSocietyFormPlanReceipt(line, goal, args, json, input.subagents ?? CHAT_SUBAGENTS);
+      return formatSocietyFormPlanReceipt(line, goal, args, json, teamPlanRoster(input.subagents ?? CHAT_SUBAGENTS));
     }
   }
   if (topic === "optimize" && (valueAfter(args, "--fitness") !== undefined || valueAfter(args, "--current") !== undefined)) {
@@ -1618,3 +1618,8 @@ function formatDelegateMissingArgumentError(
 
 // ---- (creation-time turn author): appended so no line above moves ----
 import { withChatTurnAuthor } from "./session-controls.js";
+
+/** A team plan has a lane for each built-in and workspace agent; the ready-made roles are for one job at a time. */
+function teamPlanRoster(roster: readonly ChatSubAgentDescriptor[]): readonly ChatSubAgentDescriptor[] {
+  return roster.filter((agent) => agent.source !== "ready-made");
+}

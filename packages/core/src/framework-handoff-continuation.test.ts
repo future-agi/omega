@@ -307,7 +307,7 @@ describe("receiptCarry belongs only to the initial resumed agent (safe-depth #27
     const out = await f.app.run("B", { input: "Do the task.", sessionId: "continuation" }, {
       ...resume, pendingToolTurn: { index: f.saved.index, messages: f.saved.messages }, receiptCarry: f.saved.receiptCarry, maxHandoffs: 1
     });
-    expect(expected !== undefined && typeof out.content === "string" && out.content.includes(expected.notice), "B's answer carries the notice derived from its restored criterion receipt").toBe(true);
+    expect(expected !== undefined && typeof out.content === "string" && out.content.includes(expected.answerNotice!), "B's answer carries the notice derived from its restored criterion receipt").toBe(true);
     expect(out.metadata?.societyAnswerQualification !== undefined && out.handoff?.toAgentId === "C", "B's qualified answer surfaces the unrouted handoff").toBe(true);
   });
 
@@ -344,7 +344,7 @@ describe("receiptCarry as the only run option", () => {
       ? await app.run("Continue the task.", { receiptCarry: carry })
       : await app.session({ userId: "resume-user" }).run("Continue the task.", { receiptCarry: carry });
     expect(seen.length === 1 && seen[0]?.agent === "B", "the lone carry option runs the default agent, not an input-named agent").toBe(true);
-    expect(expected !== undefined && typeof out.content === "string" && out.content.includes(expected.notice), "the default agent uses the forwarded receipt in answer qualification").toBe(true);
+    expect(expected !== undefined && typeof out.content === "string" && out.content.includes(expected.answerNotice!), "the default agent uses the forwarded receipt in answer qualification").toBe(true);
   });
 
   it.each(["app", "session"] as const)("%s.runJson refuses receiptCarry before dispatch, even when empty", async (surface) => {

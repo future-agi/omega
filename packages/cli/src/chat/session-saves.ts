@@ -5,6 +5,7 @@
 import type { Message } from "@omega/core";
 import { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { sessionNotSavedExitLine } from "./save-failure.js";
+import { isUnsavedSessionRecord } from "./session-record-recovery.js";
 import { opensTranscriptTurn } from "./transcript-turns.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -116,7 +117,9 @@ export function sessionExitLine(input: {
   readonly resume: string;
 }): string {
   if (input.recordId.startsWith("chat-ephemeral-")) return sessionNotSavedExitLine(input.recordId);
-  const state = savesByRecord.get(input.recordId);
+  const state =
+    savesByRecord.get(input.recordId) ??
+    (isUnsavedSessionRecord(input.recordId) ? { messages: 0 } : undefined);
   if (runningSaves.has(input.recordId) && state?.failure === undefined && state?.messages !== 0)
     return `session saved only up to an earlier message (the last save did not finish before the chat closed) — ${input.resume}\n`;
   if (state === undefined || (state.failure === undefined && state.messages > 0))
@@ -140,6 +143,7 @@ export function sessionExitForScript(input: {
   readonly resume: string;
   readonly plainResume: string;
 }): { readonly stdout: string; readonly stderr: string } {
+  if (input.recordId.startsWith("chat-ephemeral-")) return { stdout: "", stderr: "" }; // said at the start of the chat
   const line = sessionExitLine(input);
   if (line.startsWith("session not saved")) return { stdout: "", stderr: line };
   const named = input.resume === input.plainResume ? "" : `with the same model — ${input.resume}\n`;
