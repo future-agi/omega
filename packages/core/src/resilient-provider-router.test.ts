@@ -4,7 +4,7 @@ import {
   createResilientProviderRouter,
   detectSilentEffortDrop,
   type ProviderFailoverEvent,
-} from "./resilient-provider-router.js";
+} from "./autonomous-runtime.js";
 import type { ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
 function makeProvider(

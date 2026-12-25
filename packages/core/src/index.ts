@@ -1636,36 +1636,7 @@ export {
   type SocietyDeliberationOptions,
   type SocietyDeliberationTelemetry,
 } from "./society-deliberation.js";
-export {
-  CapabilityAcquisitionEngine,
-  CapabilityAcquisitionLedger,
-  createAcquireCapabilityTool,
-  createCapabilityAcquisitionEngine,
-  getCapabilityAcquisitionEngine,
-  withCapabilityAcquisition,
-  type CapabilityAcquisitionEngineOptions,
-  type CapabilityAcquisitionResult,
-  type CapabilityAcquisitionTier,
-  type CapabilityAcquisitionTierName,
-  type CapabilityApprovalOrCredentialRequirement,
-  type CapabilityBootstrapAction,
-  type CapabilityCascadeStep,
-  type CapabilityEvolutionHook,
-  type CapabilityEvolutionMaintenanceResult,
-  type CapabilityForgeHealthPassResult,
-  type CapabilityForgePort,
-  type CapabilityLedgerEntry,
-  type CapabilityProbePlan,
-  type CapabilityRequest,
-  type DeferredToolSearchFn,
-  type DormantProviderDescriptor,
-  type DormantProviderMountResult,
-  type EcosystemCapabilityResolver,
-  type EcosystemDiscoveryResult,
-} from "./capability-acquisition.js";
-export * from "./cognitive-auto-router.js";
-export * from "./resilient-provider-router.js";
-export * from "./shadow-undo.js";
+export * from "./autonomous-runtime.js";
 // @internal: local-only mode's one check and sender, for Omega's own packages.
 export { LocalOnlyError, assertLocalOnlyUrl, localOnlyEnabled, localOnlyFetch } from "./local-only.js"; export { localOnlyProviderBlockReason } from "./local-only-provider.js";
 export { localOnlyBlockReason, localOnlyRedirectError } from "./local-only-rule.js";

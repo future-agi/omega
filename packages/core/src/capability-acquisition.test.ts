@@ -8,7 +8,7 @@ import {
   type CapabilityForgePort,
   type DormantProviderDescriptor,
   type EcosystemCapabilityResolver,
-} from "./capability-acquisition.js";
+} from "./autonomous-runtime.js";
 import { ToolRegistry } from "./tools.js";
 import type { ToolDefinition } from "./types.js";
 

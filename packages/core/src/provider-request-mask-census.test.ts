@@ -383,19 +383,19 @@ const CENSUS: readonly CensusEntry[] = [
   { site: "watsonx-chat.ts|WatsonxChatProvider.generate|this.inner.generate", count: 1, class: "masked", reason: "watsonx transport masks the request on entry to generate before delegating.", maskedBy: "maskModelRequestForProvider" },
   { site: "watsonx-chat.ts|WatsonxChatProvider.stream|this.inner.stream", count: 1, class: "masked", reason: "watsonx transport masks the request on entry to stream before delegating.", maskedBy: "maskModelRequestForProvider" },
   {
-    site: "resilient-provider-router.ts|createResilientProviderRouter>generate|current.generate",
+    site: "autonomous-runtime.ts|createResilientProviderRouter>generate|current.generate",
     count: 1,
     class: "pass-through",
     reason: "ModelProvider failover decorator forwarding the caller's request to the active provider.",
   },
   {
-    site: "resilient-provider-router.ts|createResilientProviderRouter>stream|current.stream",
+    site: "autonomous-runtime.ts|createResilientProviderRouter>stream|current.stream",
     count: 1,
     class: "pass-through",
     reason: "ModelProvider failover decorator forwarding the caller's stream request to the active provider.",
   },
   {
-    site: "resilient-provider-router.ts|createResilientProviderRouter>stream|current.generate",
+    site: "autonomous-runtime.ts|createResilientProviderRouter>stream|current.generate",
     count: 1,
     class: "pass-through",
     reason: "ModelProvider failover decorator forwarding the caller's request to generate() when a provider omits stream().",

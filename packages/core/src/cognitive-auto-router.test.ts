@@ -5,7 +5,7 @@ import {
   promoteCognitiveTier,
   routeTaskCognitively,
   withCognitiveAutoRouter,
-} from "./cognitive-auto-router.js";
+} from "./autonomous-runtime.js";
 
 describe("cognitive-auto-router (Zero-Flag EVC Router)", () => {
   it("routes simple read-only questions to solo_fast in <50 ms", () => {
