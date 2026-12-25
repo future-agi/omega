@@ -97,7 +97,7 @@ reply: Booked: An aisle seat on the 7:40 train to Lisbon.
 
 ## Follow an ask in a Studio thread
 
-In **Conversations**, open the asking turn and read the ask row below its steps.
+In **Graph**, open the asking turn and read the ask row below its steps.
 
 | What you see | What to do |
 | --- | --- |

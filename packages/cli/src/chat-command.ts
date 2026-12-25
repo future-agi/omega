@@ -585,7 +585,7 @@ async function runChatCommand(
   // Only the bin, which passes no io, makes chat own SIGINT and SIGTERM. A prompt argument replaces
   // stdin below, so this is read first. An in-process caller keeps its signals and its exit: one that
   // injects stdin or stdout, and an in-process main() that passes no io.
-  const ownsProcessSignals = commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined; const toolSurfaceLaunch = parseToolSurfaceLaunchArgs(args); if (toolSurfaceLaunch.error !== undefined) { process.stderr.write(toolSurfaceLaunch.error); return 2; } args = toolSurfaceLaunch.strippedArgs; io = applyToolSurfaceLaunchEnv(io, toolSurfaceLaunch);
+  const ownsProcessSignals = commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined; const toolSurfaceLaunch = parseToolSurfaceLaunchArgs(args); if (toolSurfaceLaunch.error !== undefined) { process.stderr.write(toolSurfaceLaunch.error); return 2; } args = toolSurfaceLaunch.strippedArgs; io = applyToolSurfaceLaunchEnv(io, toolSurfaceLaunch, ownsProcessSignals);
 
   // Reserve stdout for the live protocol. Session notices, slash commands and approval
   // prompts still reach the operator without getting mixed into event records.
@@ -4346,13 +4346,21 @@ import { namedWaitMs } from "./chat/asked-wait.js";
 import { writeStderrNotice } from "./chat/backend-resolution.js";
 import { permittedBackend } from "./model-policy.js";
 import { signInAllowedCandidates } from "./sign-in-policy.js";
+import { parseTribunalLaunchArgs } from "./chat/prewrite-tribunal-wiring.js";
 
 function parseToolSurfaceLaunchArgs(args: readonly string[]): {
   readonly mode?: "core" | "lean" | "apex" | "full";
   readonly apex?: boolean;
+  readonly tribunalSpec?: string | undefined;
+  readonly fallbackModel?: string | undefined;
   readonly strippedArgs: readonly string[];
   readonly error?: string;
 } {
+  const tribunalParsed = parseTribunalLaunchArgs(args);
+  if (tribunalParsed.error !== undefined) {
+    return { strippedArgs: tribunalParsed.strippedArgs, error: tribunalParsed.error };
+  }
+  args = tribunalParsed.strippedArgs;
   const stripped: string[] = [];
   let mode: "core" | "lean" | "apex" | "full" | undefined;
   let apex = false;
@@ -4389,13 +4397,17 @@ function parseToolSurfaceLaunchArgs(args: readonly string[]): {
 
 function applyToolSurfaceLaunchEnv(
   io: ChatCommandIo,
-  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean }
+  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean; readonly tribunalSpec?: string | undefined; readonly fallbackModel?: string | undefined },
+  ownsProcessSignals = false
 ): ChatCommandIo {
-  if (launch.mode === undefined && launch.apex !== true) return io;
+  if (launch.mode === undefined && launch.apex !== true && launch.tribunalSpec === undefined && launch.fallbackModel === undefined && !ownsProcessSignals) return io;
+  const baseEnv = io.env ?? process.env;
+  const chatSessionDefault = baseEnv["OMEGA_CHAT_SESSION"] === undefined ? { OMEGA_CHAT_SESSION: "1" } : {};
   return {
     ...io,
     env: {
-      ...(io.env ?? process.env),
+      ...baseEnv,
+      ...chatSessionDefault,
       ...(launch.apex === true
         ? {
             OMEGA_CHAT_TOOL_SURFACE: launch.mode ?? "apex",
@@ -4406,7 +4418,9 @@ function applyToolSurfaceLaunchEnv(
           }
         : launch.mode !== undefined
           ? { OMEGA_CHAT_TOOL_SURFACE: launch.mode }
-          : {})
+          : {}),
+      ...(launch.tribunalSpec !== undefined ? { OMEGA_TRIBUNAL_MODELS: launch.tribunalSpec } : {}),
+      ...(launch.fallbackModel !== undefined ? { OMEGA_FALLBACK_MODEL: launch.fallbackModel } : {})
     }
   };
 }

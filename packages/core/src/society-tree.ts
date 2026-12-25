@@ -2726,7 +2726,7 @@ async function runSocietyTreeImpl(
   const deadlineController = new AbortController();
   const runController = new AbortController();
   const normalizedOptions: RunSocietyTreeOptions = {
-    ...optionsWithMesh,
+    ...attachSocietyTreeRegionLeases(optionsWithMesh, candidates, meshBus, rootId, (event) => recordTreeEvent(meshEmitOptions ?? options, event)),
     signal: runController.signal,
     runId,
     idGen,
@@ -2820,7 +2820,7 @@ async function runSocietyTreeImpl(
     && (clock() >= deadlineAtMs || deadlineController.signal.aborted)
     ? [societyWallClockDefaultDiagnostic(maxWallClockMs, "RunSocietyTreeOptions.maxWallClockMs")]
     : [];
-  return {
+  const treeResult: SocietyTreeResult = {
     protocol: OMEGA_SOCIETY_TREE_PROTOCOL,
     runId,
     events: [...runEventState.events],
@@ -2839,6 +2839,9 @@ async function runSocietyTreeImpl(
       ? { mesh: { stats: meshBus.stats(), log: meshBusLogToJson(meshBus) } }
       : {}),
   };
+  const leaseRt = getAttachedSocietyRegionLeaseRuntime(normalizedOptions.runtimeOptions);
+  if (leaseRt !== undefined) recordSocietyRegionLeaseStats(treeResult, leaseRt.stats());
+  return treeResult;
 }
 
 /** The reason runSocietyTree's run signal carries when it stops the calls still running once its result is final. */
@@ -3032,3 +3035,53 @@ import {
   hasOtherShortfall, splitUndoneParts, stoppedPartsCharterNote, stoppedPartsReason, withoutStoppedParts,
   type SocietyStoppedPart, type SocietyStoppedWork,
 } from "./society-tree-stopped-parts.js";
+
+function attachSocietyTreeRegionLeases(
+  options: RunSocietyTreeOptions,
+  candidates: readonly SocietyCandidate[],
+  meshBus: SocietySeatedMeshBus | undefined,
+  rootId: string,
+  emitEvent: (event: SocietyTreeEventDraft) => void,
+): RunSocietyTreeOptions {
+  const leaseOpts = getAttachedSocietyRegionLeaseOptions(options);
+  if (leaseOpts?.enabled === false) return options;
+  if (getAttachedSocietyRegionLeaseRuntime(options.runtimeOptions) !== undefined) return options;
+  const shouldEnable =
+    leaseOpts?.enabled === true
+    || (options.runtimeOptions?.workDirectory !== undefined && candidates.length >= 2);
+  if (!shouldEnable) return options;
+  const regionLeaseRuntime = createSocietyRegionLeaseRuntime({
+    ...(meshBus !== undefined ? { meshBus } : {}),
+    roster: candidates.map((c) => c.id),
+    ...(leaseOpts !== undefined ? { options: leaseOpts } : {}),
+    onViolation: ({ agentId, result }) => {
+      emitEvent({
+        kind: "agent.task.progress",
+        nodeId: rootId,
+        metadata: {
+          subtype: "society.region_lease.violation",
+          agentId,
+          violationCount: result.violations.length,
+          paths: [...new Set(result.violations.map((v) => v.hunk.path))],
+        } as JsonObject,
+      });
+    },
+  });
+  attachSocietyRegionLeaseRuntime(regionLeaseRuntime.meshBus, regionLeaseRuntime);
+  const nextRuntimeOptions = attachSocietyRegionLeaseRuntime(
+    { ...options.runtimeOptions, ...(options.runtimeOptions?.meshBus === undefined ? { meshBus: regionLeaseRuntime.meshBus } : {}) },
+    regionLeaseRuntime,
+  );
+  return {
+    ...options,
+    runtimeOptions: nextRuntimeOptions,
+  };
+}
+
+import {
+  attachSocietyRegionLeaseRuntime,
+  createSocietyRegionLeaseRuntime,
+  getAttachedSocietyRegionLeaseOptions,
+  getAttachedSocietyRegionLeaseRuntime,
+  recordSocietyRegionLeaseStats,
+} from "./society-region-lease-wiring.js";

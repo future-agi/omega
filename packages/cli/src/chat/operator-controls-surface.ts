@@ -128,7 +128,8 @@ export function createOperatorControlSlashCommands<Ctx>(
         const parsed = parseFreeFormOperatorArgs(input, line);
         writeOut(input.io, formatSideNoteCommand(input, parsed.value, parsed.json));
       }
-    }
+    },
+    { name: "/apex", summary: "toggle Omega-Apex adversarial verification mode - /apex [on|off|status]", acceptsArgs: true, source: "builtin", run: (line) => { const res = handleChatApexSlashCommand(line); writeOut(input.io, res?.text ?? "apex: status unchanged"); } }
   ];
 }
 
@@ -549,3 +550,4 @@ function formatOperatorArgumentError(
     ""
   ].join("\n");
 }
+import { handleChatApexSlashCommand } from "./operator-apex.js";

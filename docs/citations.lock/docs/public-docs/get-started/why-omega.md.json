@@ -34,7 +34,7 @@
       "packages/core/src/society-peer-review.ts:83-118": [{ "text": "for (let r = 0; r < input.rounds; r++) {", "sha": "5d2d13295b47" }],
       "packages/core/src/society-runtime.ts:2946-2956": [{ "text": "}", "sha": "649fe652ee54" }],
       "packages/core/src/society-runtime.ts:3122-3126": [{ "text": "const wallClockIsDefault = options.termination?.maxWallClockMs === undefined;", "sha": "df2d8ad94db8" }],
-      "packages/core/src/society-runtime.ts:3386-3431": [{ "text": "})),", "sha": "9566c9434f94" }],
+      "packages/core/src/society-runtime.ts:3386-3431": [{ "text": "})),", "sha": "27850f5ab415" }],
       "packages/core/src/society-runtime.ts:4509-4528": [{ "text": "// Real tool-using execution (e.g. a code-worker acting on the shared TB container). The", "sha": "1e45019087fa" }],
       "packages/core/src/society-runtime.ts:531-538": [{ "text": "", "sha": "87501a1121eb" }],
       "packages/core/src/society-runtime.ts:6351-6359": [{ "text": "durableLeased += 1;", "sha": "f967546201b3" }],

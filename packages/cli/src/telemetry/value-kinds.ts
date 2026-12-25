@@ -110,7 +110,7 @@ export const KNOWN_CHAT_COMMANDS: ReadonlySet<string> = new Set(
   [
     ...words(`
   ? about acceptance access accessibility actions activity add add-dir address after after-turn again agent agents
-  allowed-tools android animation answer app approve apps architect archive artifact artifacts ask attach audit auth autofix-pr autonomy backend
+  allowed-tools android animation answer apex app approve apps architect archive artifact artifacts ask attach audit auth autofix-pr autonomy backend
   background bashes batch bg billing blame blocked blockers branch browser btw bug build cancel cancel-task capabilities capability
   cd changelog channel channels cheatsheet checkpoint checkpoint-fresh chrome claims claude-api clear cloud cls cockpit code code-review color
   commands commit compact compat components compress config connect connections connectors context continue continue-task copy

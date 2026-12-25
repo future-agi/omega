@@ -60,6 +60,7 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
   private rootId: string | undefined;
   private startedAt: number | undefined;
   private final: string | undefined;
+  private regionLeases: { readonly active: number; readonly conflicts: number; readonly violations?: number } | undefined;
   private messages: SocietyMeshLine[] = [];
   private totalAgents = 0;
   private totalTools = 0;
@@ -68,6 +69,7 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
     this.rootId = initial.rootId;
     this.startedAt = initial.startedAt;
     this.final = initial.final;
+    if (initial.regionLeases !== undefined) this.regionLeases = { ...initial.regionLeases };
     this.messages = [...(initial.messages ?? [])].slice(-MESH_LINE_CAP);
     for (const [nodeId, source] of initial.nodes) {
       const node: MutableNode = {
@@ -225,6 +227,14 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
         }
         break;
       }
+      case "lease": {
+        this.regionLeases = {
+          active: event.active,
+          conflicts: event.conflicts,
+          ...(event.violations !== undefined ? { violations: event.violations } : {}),
+        };
+        break;
+      }
       case "final": {
         this.final = event.text;
         if (this.rootId !== undefined) {
@@ -265,6 +275,7 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
       ...(this.final !== undefined ? { final: this.final } : {}),
       ...(messages !== undefined ? { messages } : {}),
       ...(unverified !== undefined ? { unverified } : {}),
+      ...(this.regionLeases !== undefined ? { regionLeases: Object.freeze({ ...this.regionLeases }) } : {}),
     };
   }
 }

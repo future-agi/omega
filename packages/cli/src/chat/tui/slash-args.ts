@@ -191,6 +191,11 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   "/society-mode": SOCIETY_MODE_CHOICES,
   "/societymode": SOCIETY_MODE_CHOICES,
   "/society_mode": SOCIETY_MODE_CHOICES,
+  "/apex": [
+    { value: "on", summary: "enable Omega-Apex adversarial verification mode" },
+    { value: "off", summary: "disable Omega-Apex adversarial verification mode" },
+    { value: "status", summary: "show current Omega-Apex mode status" }
+  ],
   "/fast": [
     { value: "on", summary: "fast tier on where the model has one (else low effort)" },
     { value: "off", summary: "standard speed" },
