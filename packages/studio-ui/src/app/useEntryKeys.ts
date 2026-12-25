@@ -24,6 +24,10 @@ export interface EntryKeyActions {
   readonly subagents?: () => void;
 }
 
+/** The views of an agent that Help tells apart: its Graph, its Chat, and the screen of a task tree or a society. */
+export type Workspace = "graph" | "chat" | "tree";
+
+/** The keys of Graph. Chat and the screen of a task tree or a society have some of them (ALSO_IN). */
 export const ENTRY_SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
   ["Mod+Enter", "Run, or Continue a paused or interrupted run"],
   ["Mod+.", "Cancel a running turn, or stop a paused one"],
@@ -48,6 +52,13 @@ export const ENTRY_SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
   ["Esc", "Close the panel"],
   ["?", "Show these shortcuts"]
 ];
+
+const ALSO_IN: Readonly<Record<Exclude<Workspace, "graph">, readonly string[]>> = {
+  chat: ["Mod+.", "g", "a and r", "\\", SUBAGENTS_SHORTCUT, "Esc", "?"],
+  tree: ["Mod+Enter", "Mod+.", "[ and ]", "Home and End", "j and k", "\\", "Esc", "?"]
+};
+/** The keys that do something in this view. */
+export const shortcutsIn = (workspace: Workspace) => workspace === "graph" ? ENTRY_SHORTCUTS : ENTRY_SHORTCUTS.filter(([keys]) => ALSO_IN[workspace].includes(keys));
 
 function focusedMapNode(target: EventTarget | null): string | undefined {
   const element = target as { matches?: (selector: string) => boolean; getAttribute?: (name: string) => string | null } | null;

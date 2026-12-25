@@ -648,10 +648,8 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   };
   const stateShown = selection?.kind === "step";
   useEffect(() => {
-    if (!stateShown) return;
     // The panel shows beside the map: a narrow window has to show that one.
-    if (!wide) setMapOpen(true);
-    if (stateFrom.current !== undefined) document.querySelector<HTMLElement>('[data-testid="step-panel"] [role="tab"][aria-selected="true"]')?.focus();
+    if (stateShown && !wide) setMapOpen(true);
   }, [stateShown, wide, setMapOpen]);
   const story = useRef<HTMLDivElement>(null);
   const storyHeading = useRef<HTMLHeadingElement>(null);
@@ -698,6 +696,11 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // On a phone the map is behind "Map": the story's top says which step the shown run is at, and a tap opens the map.
   const phoneNowAt = !wide && !segmented && !mapOpen && route.focusId === undefined ? nowAt(doc, turnOverlay.statuses) : undefined;
   const showMap = wide || mapOpen || narrowDrawers.sheet;
+  // Opened from a step, State has the focus: on a narrow window it is drawn only once the map is.
+  const stateDrawn = stateShown && showMap;
+  useEffect(() => {
+    if (stateDrawn && stateFrom.current !== undefined) document.querySelector<HTMLElement>('[data-testid="step-panel"] [role="tab"][aria-selected="true"]')?.focus();
+  }, [stateDrawn]);
   // Story | Map (| History) in the header, the one switch at every width below 1280 px.
   const headerViews = !wide && live && slot !== null;
   // Below 1024 px, focus a drawer only once its previously hidden map pane is visible; keep the normal way back otherwise.

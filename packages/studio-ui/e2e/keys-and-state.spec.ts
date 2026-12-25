@@ -2,9 +2,10 @@
 // the BUILT `omega dev` with a temp HOME/XDG (harness.ts). Scripted: the fixture's keyless function models.
 //
 //   State and Diff   a step's ⋯ opens the whole state after it, its two buttons, [ ] and d move through the run, Esc brings
-//                    the step back with the focus; at 1440 and at 390, and after a reload
+//                    the step back with the focus; at 1440, 1279, 1100 and 390, and after a reload
 //   the map          m gives it the focus, + - 0 zoom, Tab reaches a node and Enter opens it as a click does
-//   Help             the keys it lists for a finished run each do what it says
+//   Help             the keys it lists for a finished run each do what it says; Chat, a task tree and a society list only
+//                    theirs; no key acts on the page behind it
 
 import { rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -104,6 +105,9 @@ describe.each(e2eEngines())(
         (at) => document.querySelector(at)?.contains(document.activeElement) === true,
         selector,
       );
+    /** Whether the list of chats is open; closed, some views draw nothing of it. */
+    const chats = async (page: Page) =>
+      (await page.locator('[data-testid="threads-rail"][data-open="true"]').count()) > 0;
     const zoom = (page: Page) =>
       page.evaluate(() =>
         Number(
@@ -113,7 +117,7 @@ describe.each(e2eEngines())(
         ),
       );
 
-    it.each([1440, 390])(
+    it.each([1440, 1279, 1100, 390])(
       "shows the whole state after a step from its ⋯, goes from step to step, and comes back (%i px)",
       async (width) => {
         const { watched, page } = await open(width, `${place}&node=route`);
@@ -160,7 +164,7 @@ describe.each(e2eEngines())(
       60_000,
     );
 
-    it.each([1440, 390])(
+    it.each([1440, 1279, 1100, 390])(
       "Esc in State and Diff brings the step back, with the focus (%i px)",
       async (width) => {
         const { watched, page } = await open(width, `${place}&node=route`);
@@ -260,5 +264,122 @@ describe.each(e2eEngines())(
       await focusIn(page, ".composer");
       await finish(watched);
     }, 60_000);
+
+    it("no key acts on the page behind Help, wherever the focus is", async () => {
+      const { watched, page } = await open(1440, `${place}&node=route`);
+      await page.waitForSelector(S.stepView);
+      await page.getByTestId("step-view-try-call").waitFor();
+      await leaveFields(page);
+      const marks = page.locator('[data-testid="canvas"] :text("before")');
+      const state = async () => ({
+        hash: await page.evaluate(() => window.location.hash),
+        step: await page.locator(S.stepView).getAttribute("data-node-id"),
+        marks: await marks.count(),
+        after: await page.locator('[data-testid="canvas"] :text("after")').count(),
+        trying: await page.getByTestId("try-call-title").count(),
+        chats: await chats(page),
+      });
+      const before = await state();
+      await page.keyboard.press("?");
+      const help = page.getByTestId("help-sheet");
+      await help.waitFor();
+      for (const place of ["in Help", "on the page"]) {
+        // A click on Help's own text takes the focus off its button.
+        if (place === "on the page") {
+          await help.locator("h3").first().click();
+          await leaveFields(page);
+        }
+        for (const key of [
+          "b",
+          "Shift+B",
+          "p",
+          "d",
+          "w",
+          "/",
+          "g",
+          "m",
+          "f",
+          "j",
+          "]",
+          "Shift+T",
+          "\\",
+          "Alt+s",
+        ])
+          await page.keyboard.press(key);
+        await page.waitForTimeout(300);
+        expect(await state(), `focus ${place}`).toEqual(before);
+        expect(await help.count()).toBe(1);
+      }
+      await page.keyboard.press("Escape");
+      await help.waitFor({ state: "detached" });
+      // And without Help the key is there again.
+      await leaveFields(page);
+      await page.keyboard.press("b");
+      await expect.poll(() => marks.count()).toBeGreaterThan(before.marks);
+      await finish(watched);
+    }, 60_000);
+
+    it.each([
+      [
+        "support",
+        '[data-testid="chat-view"]',
+        "These work in Chat.",
+        ["w", "/", "p", "[ and ]"],
+        "g",
+      ],
+      [
+        "tree",
+        '[data-entry-kind="tree"]',
+        "These work on this page.",
+        ["w", "/", "p", "g"],
+        "[ and ]",
+      ],
+      [
+        "society",
+        '[data-entry-kind="society"]',
+        "These work on this page.",
+        ["w", "/", "p", "g"],
+        "[ and ]",
+      ],
+    ] as const)(
+      "Help over %s lists only the keys that work there",
+      async (entry, view, note, absent, there) => {
+        const watched = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+        const page = await watched.context.newPage();
+        page.setDefaultTimeout(10_000);
+        await page.goto(dev.link);
+        await page.waitForSelector('[data-testid="studio"][data-gate="ready"]');
+        await page.evaluate((id) => {
+          window.location.hash = `#/e/${id}`;
+        }, entry);
+        await page.waitForSelector(view);
+        await page.waitForTimeout(400);
+        await leaveFields(page);
+        await page.keyboard.press("?");
+        const list = page.locator('[role="dialog"] dl.shortcuts').last();
+        await list.waitFor();
+        const listed = await list.locator("kbd").allTextContents();
+        expect(listed).toContain(there);
+        expect(listed).toContain("\\");
+        for (const key of absent) expect(listed).not.toContain(key);
+        await page.keyboard.press("Escape");
+        await list.waitFor({ state: "detached" });
+        // The header's Help says the same, and that there is more.
+        await page.getByTestId("header-help").click();
+        const whole = page.getByTestId("help-entry-shortcuts");
+        await whole.waitFor();
+        expect(await whole.locator("kbd").allTextContents()).toEqual(listed);
+        expect(await page.getByTestId("help-view-note").innerText()).toContain(note);
+        await page.keyboard.press("Escape");
+        await whole.waitFor({ state: "detached" });
+        await leaveFields(page);
+        // One of them, pressed.
+        const open = await chats(page);
+        await page.keyboard.press("\\");
+        await expect.poll(() => chats(page)).toBe(!open);
+        await finish(watched);
+      },
+      60_000,
+    );
   },
 );

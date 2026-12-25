@@ -1,16 +1,28 @@
 // In-product Help, quickstart orientation, glossary and keyboard shortcuts sheet.
 // Opened from the persistent Header Help button or by pressing `?` anywhere in Studio.
 
-import { useRef, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { SheetClose } from "./chunk-frame.js";
 import { HOME_SHORTCUTS, STUDIO_GLOSSARY, STUDIO_GUIDE_URL } from "./help-content.js";
-import { ENTRY_SHORTCUTS } from "./useEntryKeys.js";
+import { shortcutsIn, type Workspace } from "./useEntryKeys.js";
 import { useModalFocus } from "./useModalFocus.js";
 import { TelemetryToggle } from "../telemetry/TelemetryToggle.js";
+
+/** The view under the sheet, from the page itself. Home, Runs and Projects are none: there the list is the whole one. */
+function viewShown(): Workspace {
+  if (typeof document === "undefined" || typeof document.querySelector !== "function") return "graph";
+  if (document.querySelector('[data-testid="chat-view"]') !== null) return "chat";
+  return document.querySelector('[data-testid="entry-view"][data-entry-kind]') !== null ? "tree" : "graph";
+}
+const VIEW_NOTE: Readonly<Record<Workspace, string | undefined>> = {
+  graph: undefined, chat: "These work in Chat. An agent's Graph has more.", tree: "These work on this page. An agent's Graph has more."
+};
 
 export function HelpSheet({ close }: { readonly close: () => void }): ReactElement {
   const root = useRef<HTMLDivElement>(null);
   useModalFocus(root, close, "button");
+  const [workspace] = useState(viewShown);
+  const note = VIEW_NOTE[workspace];
   return (
     <div className="sheet-backdrop" onClick={close} data-testid="help-sheet-backdrop">
       <div
@@ -56,8 +68,9 @@ export function HelpSheet({ close }: { readonly close: () => void }): ReactEleme
             ))}
           </dl>
           <h3 className="help-section-title">Workspace shortcuts</h3>
+          {note !== undefined && <p className="quiet" data-testid="help-view-note">{note}</p>}
           <dl className="shortcuts" data-testid="help-entry-shortcuts">
-            {ENTRY_SHORTCUTS.map(([keys, action]) => (
+            {shortcutsIn(workspace).map(([keys, action]) => (
               <div key={keys} className="shortcut"><dt><kbd>{keys}</kbd></dt><dd>{action}</dd></div>
             ))}
           </dl>
