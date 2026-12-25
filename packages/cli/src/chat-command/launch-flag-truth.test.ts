@@ -402,7 +402,7 @@ describe("every flag omega chat --help prints starts a chat", () => {
     "--json": ["--json"], "--events": ["--json", "--events"], "--input-format": ["--input-format", "text"], "--output-schema": ["--output-schema", file("any.json")],
     "--atif-path": ["--atif-path", file("trajectory.json")], "--effort": ["--effort", "low"], "--reasoning-effort": ["--reasoning-effort", "low"],
     "--context-window": ["--context-window", "64000"], "--max-output-tokens": ["--max-output-tokens", "4096"], "--text-tool-calling": ["--text-tool-calling"], "--plain": ["--plain"],
-    "--lean": ["--lean"], "--organs": ["--organs", "flagship"], "--tui": ["--tui"], "--no-auto-compact": ["--no-auto-compact"], "--no-tui": ["--no-tui"], "--classic": ["--classic"],
+    "--lean": ["--lean"], "--apex": ["--apex"], "--tool-surface": ["--tool-surface", "apex"], "--organs": ["--organs", "flagship"], "--tui": ["--tui"], "--no-auto-compact": ["--no-auto-compact"], "--no-tui": ["--no-tui"], "--classic": ["--classic"],
     "--fullscreen": ["--fullscreen"], "--no-sleep-inhibitor": ["--no-sleep-inhibitor"], "--society-auto": ["--society-auto"], "--no-society-auto": ["--no-society-auto"],
     "--no-society-roster-seed": ["--no-society-roster-seed"], "--demo": ["--demo"], "--onboarding": ["--onboarding"], "--getstarted": ["--getstarted"], "--no-onboarding": ["--no-onboarding"],
     "--trust-directory": ["--trust-directory", "trusted"], "--local": ["--local"], "--in-process": ["--in-process"],
