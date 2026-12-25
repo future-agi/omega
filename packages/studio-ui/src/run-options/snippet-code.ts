@@ -18,7 +18,7 @@ export function buildRunSnippets(view: StudioRunView, baseUrl: string): Readonly
   if (view.entryId === null || input === undefined) return undefined;
   const preset = Object.hasOwn(view, "preset") ? view.preset : undefined;
   // Explicit null preserves an as-written run even if the entry now has a default preset.
-  const body = JSON.stringify({ entry: view.entryId, input, preset: preset === undefined ? null : { id: preset.id, version: preset.version } }, null, 2);
+  const body = JSON.stringify({ entry: view.entryId, input, preset: preset === undefined ? null : { id: preset.id, version: preset.version }, ...chosenModel(view) }, null, 2);
   const origin = new URL(baseUrl).origin;
   const url = origin + (view.threadId === null ? "/studio/v1/runs" : `/studio/v1/threads/${encodeURIComponent(view.threadId)}/runs`);
   const call = view.threadId === null ? "run(" : `runOnThread(${JSON.stringify(view.threadId)}, `;
@@ -30,4 +30,10 @@ export function buildRunSnippets(view: StudioRunView, baseUrl: string): Readonly
     typescript: `import { StudioClient } from "${STUDIO_CLIENT_PUBLISHED_MODULE}";\n\nconst client = new StudioClient({\n  baseUrl: ${JSON.stringify(origin)},\n  token: process.env.OMEGA_TOKEN!\n});\n\nconst run = await client.${call}${tsBody});\nconsole.log(run);`,
     python: `import json\nimport os\nimport httpx\n\nresponse = httpx.post(\n    ${JSON.stringify(url)},\n    headers={"Authorization": "Bearer " + os.environ["OMEGA_TOKEN"]},\n    json=json.loads('''${pythonBody}'''),\n    timeout=None,\n)\nresponse.raise_for_status()\nprint(response.json())`
   };
+}
+
+/** The model that the person chose for the run; none where the agent's or the assistant's ran. */
+function chosenModel(view: StudioRunView): { readonly model?: string } {
+  const model = Object.hasOwn(view, "model") ? view.model?.requested : undefined;
+  return model === undefined ? {} : { model };
 }

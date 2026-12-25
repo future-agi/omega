@@ -84,6 +84,14 @@ describe("run code builders", () => {
     expect(code).toContain(JSON.stringify({ entry: "entry-1", input: original, preset: null }, null, 2));
   });
 
+  it("asks for the model that the person chose for that run, and for none where they did not", () => {
+    const chosen = view({ model: { requested: "anthropic:claude-opus-4-6", effective: "anthropic:claude-opus-4-6", source: "run" } });
+    expect(curlBody(buildRunSnippets(chosen, origin)!.curl)).toEqual({ ...expectedBody(false), model: "anthropic:claude-opus-4-6" });
+    for (const language of languages) expect(buildRunSnippets(chosen, origin)![language]).toContain('"model": "anthropic:claude-opus-4-6"');
+    const own = view({ model: { effective: "openai:gpt-5", source: "agent" } });
+    expect(curlBody(buildRunSnippets(own, origin)!.curl)).toEqual(expectedBody(false));
+  });
+
   it("uses the earliest checkpoint without requiring input steps or mutating the record", () => {
     const run = view({ steps: [], checkpoints: [checkpoint(), {
       ...checkpoint({ input: { message: "Later resumed input" } }), id: "checkpoint-2", superstep: 1,
