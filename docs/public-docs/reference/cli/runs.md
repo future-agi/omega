@@ -69,7 +69,7 @@ acb752b9  waiting_approval  demo-workflow  2m ago   0      unknown
 dcb15801  done              demo           2m ago   0      unknown
 ```
 
-The Runs page of the server's Studio shows the same runs. It filters them by status and project and, under `More filters`, by when they started, agent, model and feedback. The filters are part of the page's address, so a link opens the same list.
+The Runs page of the server's Studio shows the same runs, and also the sessions that `omega chat` saved on that server's machine. It filters them by status and project and, under `More filters`, by when they started, agent, model and feedback. The filters are part of the page's address, so a link opens the same list.
 
 `get` prints the run's full id, status, entry and `updated <time>` on one line, then, when the server answers `GET /studio/v1/runs/<runId>/totals`, a `totals:` line with tokens, cost and call counts, and an `answer:` line with the run's output:
 

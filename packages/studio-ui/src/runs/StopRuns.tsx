@@ -41,7 +41,7 @@ export async function stopRuns(api: RunStopper, ids: readonly string[]): Promise
   let finished = 0;
   let elsewhere = 0;
   const failed = new Map<string, StudioClientError>();
-  /** `again`: a call for these runs ended at one of them before, so one that reads cancelled now was stopped by that call. */
+  /** `again`: a call for these runs stopped some of them before it ended, so one that reads cancelled now was stopped by that call. */
   const ask = async (
     runIds: readonly string[],
     again: boolean,
@@ -65,9 +65,11 @@ export async function stopRuns(api: RunStopper, ids: readonly string[]): Promise
   try {
     for (let from = 0; from < ids.length; from += AT_ONCE) {
       const part = ids.slice(from, from + AT_ONCE);
-      if ((await ask(part, false)) !== undefined) {
+      const ended = await ask(part, false);
+      if (ended !== undefined) {
         for (const id of part) {
-          const error = await ask([id], true);
+          // The server looks for every run before it stops the first: a call that ended at one that is gone stopped none.
+          const error = await ask([id], ended.status !== 404);
           if (error !== undefined) failed.set(id, error);
           settled += 1;
         }
