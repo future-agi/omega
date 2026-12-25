@@ -1,0 +1,114 @@
+"""Small LangGraph graphs without a key: straight, loop, fails, slow, asks, nested, and one whose node is called agent."""
+import time
+from typing import Annotated, TypedDict
+from operator import add
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.types import interrupt
+
+
+class State(TypedDict, total=False):
+    claim: str
+    kind: str
+    cost: int
+    round: int
+    answer: str
+    notes: Annotated[list, add]
+
+
+def model(text):
+    return GenericFakeChatModel(messages=iter([AIMessage(content=text)] * 50))
+
+
+def classify(state):
+    said = model("water damage").invoke([HumanMessage(content=f"Classify {state.get('claim')}")])
+    return {"kind": said.content, "notes": ["classified"]}
+
+
+def lookup(state):
+    time.sleep(0.2)
+    return {"notes": [f"policy for {state['kind']}"]}
+
+
+def estimate(state):
+    return {"cost": 420, "notes": ["estimated"]}
+
+
+def finish(state):
+    return {"answer": f"{state.get('claim')}: {state.get('kind')}, {state.get('cost')} euros"}
+
+
+def build(edges, **nodes):
+    graph = StateGraph(State)
+    for name, step in nodes.items():
+        graph.add_node(name, step)
+    for source, target in edges:
+        graph.add_edge(source, target)
+    return graph
+
+
+straight = build([(START, "classify"), ("classify", "lookup"), ("classify", "estimate"), ("lookup", "finish"), ("estimate", "finish"), ("finish", END)],
+                 classify=classify, lookup=lookup, estimate=estimate, finish=finish).compile()
+
+
+def draft(state):
+    return {"round": state.get("round", 0) + 1, "notes": [f"draft {state.get('round', 0) + 1}"]}
+
+
+def check(state):
+    return {"notes": [f"checked {state['round']}"]}
+
+
+_loop = build([(START, "draft"), ("draft", "check")], draft=draft, check=check, finish=finish)
+_loop.add_conditional_edges("check", lambda s: "finish" if s["round"] >= 3 else "draft", ["draft", "finish"])
+_loop.add_edge("finish", END)
+loop = _loop.compile()
+
+
+def boom(state):
+    raise ValueError("The policy service answered 503 for claim " + str(state.get("claim")))
+
+
+fails = build([(START, "classify"), ("classify", "boom"), ("boom", "finish"), ("finish", END)], classify=classify, boom=boom, finish=finish).compile()
+
+
+def wait_long(state):
+    time.sleep(25)
+    return {"notes": ["waited"]}
+
+
+slow = build([(START, "classify"), ("classify", "wait_long"), ("wait_long", "finish"), ("finish", END)], classify=classify, wait_long=wait_long, finish=finish).compile()
+
+
+def approve(state):
+    said = interrupt({"question": "Pay 420 euros?"})
+    return {"notes": [f"person said {said}"]}
+
+
+asks = build([(START, "classify"), ("classify", "approve"), ("approve", "finish"), ("finish", END)], classify=classify, approve=approve, finish=finish).compile()
+
+inner = build([(START, "lookup"), ("lookup", "estimate"), ("estimate", END)], lookup=lookup, estimate=estimate).compile()
+nested = build([(START, "classify"), ("classify", "costs"), ("costs", "finish"), ("finish", END)], classify=classify, costs=inner, finish=finish).compile()
+
+
+class Chat(TypedDict):
+    messages: Annotated[list[AnyMessage], add_messages]
+
+
+def answer(state):
+    return {"messages": [model("The refund was sent.").invoke(state["messages"])]}
+
+
+def polish(state):
+    return {"messages": [AIMessage(content="The refund was sent on Friday.")]}
+
+
+_chat = StateGraph(Chat)
+_chat.add_node("agent", answer)
+_chat.add_node("polish", polish)
+_chat.add_edge(START, "agent")
+_chat.add_edge("agent", "polish")
+_chat.add_edge("polish", END)
+named_agent = _chat.compile()

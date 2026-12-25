@@ -367,6 +367,11 @@ own.
   said; a screen with no map shows the same rows in a drawer (`TraceDrawer.tsx`). Its Whole turn row says what the
   run's header says; a step or call left open by an attempt that stopped (a crash, a reload) says Interrupted with "no
   end recorded", a wait the run went past says "Waited for you", and nothing says Running unless the run is running.
+- A graph that another framework runs in its own process (LangGraph in Python; `src/run/graph-steps.ts`): the server's
+  record of such a run holds one step for the whole graph. The page puts the graph's own steps in its place, from the
+  run's totals, and their values from LangGraph's task events in the run's stream, so the map, the story and a step's
+  page say the same after the end as during the run. A value that was not stored is said to be missing. Studio does not
+  see the model calls of such a process: the run line says "model calls not counted".
 - Chat shows one live ask headline. It names the sending call and, for an open ask after a timeout, says
   **stopped waiting, answer can be collected later**. The collapsed sending row can preview a matching answer
   collected in the same reply. For a later reply, read the collect row. **Open Travel Desk's run** appears when

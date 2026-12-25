@@ -29,6 +29,7 @@
 
 import { isStudioCancelledStep, isStudioInterruptedStep, type StudioGraphDocument, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol/client";
 import { actorWords } from "../interrupts/decision-words.js";
+import { graphStepValues } from "../run/graph-steps.js";
 import type { LiveExecution } from "../run/run-model.js";
 import { isApprovalRejection, rejectedGate, type NodeStatus, type RunPhase } from "../run/status.js";
 import { stepTotals, type TurnTotals } from "../run/run-totals.js";
@@ -471,12 +472,15 @@ export function turnRows(record: {
   });
 }
 
+/** An input or answer step that ran. The start and the end of a graph that another framework ran are places, not steps. */
+const isEnd = (step: StudioRunView["steps"][number]) => NOT_STEPS.has(step.kind) && step.status === "succeeded" && graphStepValues(step) === undefined;
+
 /**
  * The turn's input and answer steps that ran (kept out of the rows, as the turn shows them): with the rows' steps they
  * make the count the map shows ("step 3 of 3"), so a turn's line counts them too.
  */
 export function endSteps(view: StudioRunView | undefined): number {
-  return view?.steps.filter((step) => NOT_STEPS.has(step.kind) && step.status === "succeeded").length ?? 0;
+  return view?.steps.filter(isEnd).length ?? 0;
 }
 
 /** The steps a turn ran (wait rows are not steps). */
@@ -499,7 +503,7 @@ export function stepsSoFar(rows: readonly StepRow[]): number {
  */
 export function listedRows(rows: readonly StepRow[], view: StudioRunView | undefined, graph: StudioGraphDocument | undefined, totals: TurnTotals | undefined): StepRow[] {
   const seen = new Map<string, number>();
-  const ends = (view?.steps ?? []).filter((step) => NOT_STEPS.has(step.kind) && step.status === "succeeded").map((step): StepRow => {
+  const ends = (view?.steps ?? []).filter(isEnd).map((step): StepRow => {
     const occurrence = (seen.get(step.nodeId) ?? 0) + 1;
     seen.set(step.nodeId, occurrence);
     return {

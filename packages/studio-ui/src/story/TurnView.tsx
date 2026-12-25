@@ -27,7 +27,7 @@ import { WaitingLine } from "../interrupts/WaitingLine.js";
 import { declaredAttempts } from "../node-panel/node-record.js";
 import { answerShape, answerText, type AnswerShape } from "../render/answer-shape.js";
 import { awaitsBridgeAnswer, gateRejection, isRejectedRun, isRunExecuting, rejectedGate, type RunPhase } from "../run/status.js";
-import { runFromView } from "../run/run-model.js";
+import { runFromView } from "../run/run-model.js"; import { ranElsewhere } from "../run/graph-steps.js";
 import { stepTotals, type TurnTotals } from "../run/run-totals.js";
 import { AnswerView } from "./AnswerView.js";
 import { plural, runLine } from "./run-line.js";
@@ -210,7 +210,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
   // The shown run's line says the failure as its card does: a rejection by its reason, else the step's error in the card's words.
   const failure = failed === undefined ? undefined : rejected !== undefined ? rejected.reason
     : failureDisplayText(failed.error ?? undefined, failureCause(failed.error ?? undefined, failed.nodeKind, failed.model));
-  const line = runLine({ status, totals, failedAt: failed === undefined ? undefined : title(failed.nodeId), rejected, parent });
+  const line = runLine({ status, totals, failedAt: failed === undefined ? undefined : title(failed.nodeId), rejected, parent, elsewhere: ranElsewhere(view) });
   const summary = input === undefined ? undefined : inputSummary(input);
   // Who the label names: the run's own stamp when it has one, else (a run with no stamp) "You" on omega dev, which reports no caller.
   const who = view?.startedBy !== undefined ? starterWho(view.startedBy) : props.caller === undefined ? "You" : undefined;

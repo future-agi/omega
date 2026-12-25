@@ -10,6 +10,7 @@ import { listInterrupts, StudioClientError, type StudioInterrupt, type StudioRun
 import { useProject } from "../changes/ProjectProvider.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import type { RunModel } from "../run/run-model.js";
+import { graphTotals, withGraphSteps } from "../run/graph-steps.js";
 import { readRunTotals, readThreadTotals, servesRunTotals, servesThreadTotals, type ThreadTotals, type TurnTotals } from "../run/run-totals.js";
 import { isRunExecuting } from "../run/status.js";
 import type { RunPhase } from "../run/status.js";
@@ -87,7 +88,7 @@ export function useConversation(threadId: string | undefined, routeRunId: string
         const view = await connection.call((api) => api.getRun(runId));
         const settled = TERMINAL.has(view.status);
         const totals = withTotals && settled ? await connection.call((api) => readRunTotals(api, runId)).catch(() => undefined) : undefined;
-        if (alive) cache.current.set(runId, { key, view, totals });
+        if (alive) cache.current.set(runId, { key, view: withGraphSteps(view, totals), totals: graphTotals(view, totals) });
       } catch (error) {
         // Not on this server (404): never shown. Otherwise (the server is away) it is read again on the next change.
         if (alive && error instanceof StudioClientError && error.status === 404) setUnknown((set) => new Set([...set, runId]));

@@ -35,6 +35,7 @@ import { NodeAbout } from "../node-panel/NodeAbout.js";
 import { NodeGear, useHasNodeGear } from "../presets/NodeGear.js";
 import type { RunModel } from "../run/run-model.js";
 import { stepCheckpoints } from "../run/run-model.js";
+import { graphStepValues } from "../run/graph-steps.js";
 import { isRunExecuting, NODE_STATUS_LOOK } from "../run/status.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { answerShape } from "../render/answer-shape.js";
@@ -475,6 +476,9 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
         {!cancelled && record.status !== "failed" && didEdit}
         {cancelled ? <p className="quiet" data-testid="step-did-cancelled">Stopped before it finished.</p>
           : record.status === "failed" ? <p className="problem" data-testid="step-did-error">{record.error ?? "It failed."}</p>
+          : graphStepValues(record) === "reading" ? <p className="quiet">Reading what it was given and returned…</p>
+          : graphStepValues(record) === "missing" ? <p className="quiet" data-testid="step-values-missing">What it was given and returned was not kept.</p>
+          : record.status === "waiting" && graphStepValues(record) !== undefined ? <p className="quiet">It has returned nothing yet: it waits for you.</p>
           : answerShape(record.output).kind === "empty" ? <p className="quiet">It returned nothing.</p>
             : <AnswerBody output={withStepLabel(record.output, node === undefined || !DECISION_KINDS.has(node.kind) ? undefined : nodeName(node))} whole />}
       </Part>

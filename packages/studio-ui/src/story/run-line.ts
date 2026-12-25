@@ -160,9 +160,11 @@ export interface RunLineInput {
   readonly rejected?: { readonly by: string | undefined; readonly reason: string | undefined } | undefined;
   /** The version this turn came from, with its totals, for the delta. */
   readonly parent?: { readonly number: number; readonly totals: TurnTotals } | undefined;
+  /** The agent ran in another framework's process, where Studio does not see the model calls: none counted is not none made. */
+  readonly elsewhere?: boolean | undefined;
 }
 
-export function runLine({ status, totals, failedAt, rejected, parent }: RunLineInput): RunLine {
+export function runLine({ status, totals, failedAt, rejected, parent, elsewhere }: RunLineInput): RunLine {
   const word = (status === "failed" || status === "refused") && rejected !== undefined ? rejectedWords(failedAt, rejected)
     : status === "failed" && failedAt !== undefined ? `Failed at ${failedAt}` : WORDS[status];
   // A turn still under way (or queued to start) has no totals worth saying: its time grows and its calls are not all in.
@@ -172,7 +174,7 @@ export function runLine({ status, totals, failedAt, rejected, parent }: RunLineI
   // A turn that waits for a person says that as its state: the time it has waited is not a duration of work.
   const parts = [
     ...(status === "waiting" ? [] : [timeWords(totals)]),
-    totals.modelCalls === 0 ? "did not call a model" : plural(totals.modelCalls, "model call"),
+    totals.modelCalls === 0 ? elsewhere === true ? "model calls not counted" : "did not call a model" : plural(totals.modelCalls, "model call"),
     ...(tokens === undefined ? [] : [tokens]),
     ...(cost === undefined ? [] : [cost.text]),
     ...(parent === undefined || parent.totals.live ? [] : [deltaWords(totals, parent.totals, parent.number)])

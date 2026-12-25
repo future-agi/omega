@@ -1,0 +1,1 @@
+{ "dependencies": ["."], "graphs": { "straight": "./graphs.py:straight", "loop": "./graphs.py:loop", "fails": "./graphs.py:fails", "slow": "./graphs.py:slow", "asks": "./graphs.py:asks", "nested": "./graphs.py:nested", "named_agent": "./graphs.py:named_agent" } }

@@ -21,6 +21,29 @@ export type RunStreamEvent =
 
 const RUN_STATUSES: ReadonlySet<string> = new Set(["running", "succeeded", "failed", "waiting", "paused", "interrupted", "cancelled", "queued"]);
 
+/**
+ * The superstep an event names. Studio ran a graph of LangGraph's own process as one step, so every event of its nodes says 0
+ * there: its own number of the step stands in the start's task, and the other events, which have none, name the node's latest run.
+ */
+function superstepOf(data: Record<string, unknown>): number | undefined {
+  const metadata = data.metadata as { langgraphDebug?: unknown; langgraphTask?: { step?: unknown } } | undefined;
+  const step = metadata?.langgraphDebug === true ? metadata.langgraphTask?.step : data.superstep;
+  return typeof step === "number" && Number.isInteger(step) ? step : undefined;
+}
+
+/**
+ * An event of such a graph as a whole, which Studio ran as one step called `agent`. It is no node of the graph, and one of
+ * the nodes can have that name: a node's start names its task, its end says `graph_update`, and only the whole graph's
+ * failure and wait carry LangGraph's own mark.
+ */
+function ofWholeGraph(kind: string, data: Record<string, unknown>): boolean {
+  const metadata = data.metadata as { langgraphDebug?: unknown; langgraphNative?: unknown; langgraphTask?: unknown } | undefined;
+  if (metadata?.langgraphDebug !== true) return false;
+  if (kind === "workflow.step.started") return metadata.langgraphTask === undefined;
+  if (kind === "workflow.step.finished") return (data.step as { output?: { event?: unknown } | null } | undefined)?.output?.event !== "graph_update";
+  return (kind === "workflow.step.failed" || kind === "workflow.step.waiting") && metadata.langgraphNative === true;
+}
+
 export function parseRunFrame(frame: Pick<StudioSseFrame, "event" | "data">): RunStreamEvent {
   let data: Record<string, unknown>;
   try {
@@ -30,7 +53,8 @@ export function parseRunFrame(frame: Pick<StudioSseFrame, "event" | "data">): Ru
   } catch { return { kind: "ignored" }; }
   const kind = typeof data.kind === "string" ? data.kind : frame.event;
   const nodeId = typeof data.nodeId === "string" ? data.nodeId : undefined;
-  const superstep = typeof data.superstep === "number" && Number.isInteger(data.superstep) ? data.superstep : undefined;
+  const superstep = superstepOf(data);
+  if (ofWholeGraph(kind, data)) return { kind: "ignored" };
   switch (kind) {
     case "workflow.step.started": return nodeId === undefined ? { kind: "ignored" } : { kind: "step.started", nodeId, superstep };
     case "workflow.step.finished": {
