@@ -18,7 +18,7 @@
       "packages/core/src/delegate-society-tool.ts:669-676": [{ "text": "if (refused !== undefined && (refused.resent || !holdsExactly(input.children, refused.helpers))) {", "sha": "25434941f5d9" }],
       "packages/core/src/delegate-society-tool.ts:877": [{ "text": "...(memberApproval !== undefined ? { memberApproval } : {}),", "sha": "ba68ddf5f7ad" }],
       "packages/core/src/delegate-society-tool.ts:880-881": [{ "text": "...(admittedFanOut !== undefined", "sha": "391ad9876fef" }],
-      "packages/core/src/framework.ts:1909-2063": [{ "text": "if (this.threadStore !== undefined) await this.appendThreadTurn(input, routed.output, routed.threadRequest);", "sha": "15ee47fd6939" }],
+      "packages/core/src/framework.ts:1909-2063": [{ "text": "(hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));", "sha": "a080dc2705c8" }],
       "packages/core/src/framework.ts:1940-2063": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "cb84aea8490b" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
       "packages/core/src/runtime.ts:3260": [{ "text": "const hardBudgetEnabled = this.spendBudget !== undefined && (this.spendBudget.mode ?? \"block\") === \"block\";", "sha": "3ee77da4aa82" }, { "text": "const hardBudgetEnabled = this.spendBudget !== undefined && (this.spendBudget.mode ?? \"block\") === \"block\";", "sha": "3ee77da4aa82" }],

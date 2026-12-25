@@ -15047,7 +15047,7 @@ export function buildSynthesisReceipt(input: SynthesisReceiptInput): SynthesisRe
 export function buildToolPromotionSubject(input: ToolPromotionSubjectInput): PromotionSubject;
 
 // @public
-export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number): string;
+export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number, leadC?: SolverCandidateResult<TAnswer>): string;
 
 // @public
 export function buildUnderstandingPrompt(instruction: string, opts?: BuildPromptOptions): UnderstandMessage[];
@@ -29689,6 +29689,9 @@ export interface DetectKnowledgeGapsOptions {
 export function detectLoginWall(input: LoginWallInput): LoginWallResult;
 
 // @public
+export function detectReasoningEffortDrop(input: ReasoningEffortDropInput): ReasoningEffortDropSignal;
+
+// @public
 export function detectShellNetworkIsolation(result: {
     readonly exitCode: number;
     readonly stdout?: string;
@@ -30945,12 +30948,14 @@ export interface DroppedSubQuestions {
 // @public
 export interface DualFamilyTribunalOptions<TAnswer> {
     readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
-    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer>;
+    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer> | undefined;
     readonly invokeTribunalOnSingleLeadError?: boolean;
+    readonly isAbstentionAnswer?: (answer: TAnswer) => boolean;
     // (undocumented)
     readonly leadA: TribunalSolverFn<TAnswer>;
     // (undocumented)
     readonly leadB: TribunalSolverFn<TAnswer>;
+    readonly leadC?: TribunalSolverFn<TAnswer> | undefined;
     readonly maxDerivationChars?: number;
     readonly primaryTribunal: TribunalAdjudicatorFn<TAnswer>;
     readonly tribunalSystemPrompt?: string;
@@ -30965,6 +30970,7 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
 
 // @public
 export interface DualFamilyTribunalResult<TAnswer> {
+    readonly abstentionBlockedConsensus: boolean;
     // (undocumented)
     readonly elapsedMs: number;
     // (undocumented)
@@ -30974,13 +30980,15 @@ export interface DualFamilyTribunalResult<TAnswer> {
     // (undocumented)
     readonly leadB: SolverCandidateResult<TAnswer>;
     // (undocumented)
-    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | null;
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
+    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | "lead_c" | null;
     // (undocumented)
     readonly route: TribunalRoute;
     // (undocumented)
     readonly servedModels: readonly string[];
     // (undocumented)
-    readonly tribunal?: SolverCandidateResult<TAnswer>;
+    readonly tribunal?: SolverCandidateResult<TAnswer> | undefined;
     // (undocumented)
     readonly tribunalFallbackUsed: boolean;
 }
@@ -42756,6 +42764,9 @@ export interface InvestmentSelection {
 
 // @public
 export function isAbortedSpendProvenanceScope(): boolean;
+
+// @public
+export function isAbstentionOrRefusalAnswer(answer: unknown): boolean;
 
 // @public
 export function isAdmittedTurnOutcome<R, C>(outcome: WrappedTurnOutcome<R, C>): outcome is AdmittedTurnOutcome<R, C>;
@@ -59448,14 +59459,22 @@ export interface OmegaAppHandoffResume {
 // @public
 export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" | "tools"> {
     readonly agents?: readonly OmegaAgentLike[];
+    // (undocumented)
+    readonly apex?: boolean | undefined;
     readonly askAgents?: false | AskAgentAppOptions;
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
+    // (undocumented)
+    readonly fallbackModel?: string | ModelProvider | undefined;
+    // (undocumented)
+    readonly preMutationVerifier?: PolicyPreMutationVerifier | PolicyPreMutationVerifierOptions | undefined;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
     readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
+    // (undocumented)
+    readonly tribunal?: OmegaTribunalConfig | undefined;
     readonly workflowNodeCache?: WorkflowNodeCache | false;
 }
 
@@ -69754,6 +69773,13 @@ export interface OmegaTransportReadinessVerdict {
 
 // @public (undocumented)
 export function omegaTransportReadinessVerdictToJson(verdict: OmegaTransportReadinessVerdict): JsonObject;
+
+// @public
+export interface OmegaTribunalConfig {
+    readonly adjudicator?: string | ModelProvider | undefined;
+    readonly equivalence?: ((a: string, b: string) => boolean) | undefined;
+    readonly models: readonly [string | ModelProvider, string | ModelProvider] | readonly [string | ModelProvider, string | ModelProvider, string | ModelProvider];
+}
 
 // @public (undocumented)
 export interface OmegaUnifiedMind {
@@ -80538,6 +80564,24 @@ export type RealtimeWireData = string | Uint8Array;
 
 // @public
 export const REASON_OVER_MEMORIES_LINE: string;
+
+// @public
+export interface ReasoningEffortDropInput {
+    // (undocumented)
+    readonly outputTokens?: number | undefined;
+    // (undocumented)
+    readonly reasoningTokens?: number | undefined;
+    // (undocumented)
+    readonly requestedEffort?: string | undefined;
+}
+
+// @public
+export interface ReasoningEffortDropSignal {
+    // (undocumented)
+    readonly dropped: boolean;
+    // (undocumented)
+    readonly reason: string;
+}
 
 // @public
 export function rebuildWorkflowForkInput(workflow: AgentWorkflow, parent: AgentWorkflowRunInput, finished: ReadonlySet<string>): {
@@ -94812,6 +94856,7 @@ export interface SolverCandidateResult<TAnswer> {
     readonly error?: string;
     // (undocumented)
     readonly rawText: string;
+    readonly reasoningTokens?: number;
     // (undocumented)
     readonly refused?: boolean;
     // (undocumented)
@@ -103986,6 +104031,8 @@ export interface TribunalAdjudicationInput<TAnswer> {
     // (undocumented)
     readonly leadB: SolverCandidateResult<TAnswer>;
     // (undocumented)
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
     readonly task: TribunalTaskInput;
     // (undocumented)
     readonly tribunalSystemPrompt: string;
@@ -103997,7 +104044,7 @@ export interface TribunalAdjudicationInput<TAnswer> {
 export type TribunalAdjudicatorFn<TAnswer> = (input: TribunalAdjudicationInput<TAnswer>) => Promise<SolverCandidateResult<TAnswer>>;
 
 // @public
-export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
+export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "lead_c_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
 
 // @public
 export type TribunalSolverFn<TAnswer> = (task: TribunalTaskInput) => Promise<SolverCandidateResult<TAnswer>>;

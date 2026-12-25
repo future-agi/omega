@@ -21,7 +21,7 @@
       "packages/cli/src/chat/external-platform-surface.ts:1863-1866": [{ "text": "function isHiddenExternalPlatformSlashCommand(spec: ExternalPlatformCommandSpec): boolean {", "sha": "3d2e4d21f025" }],
       "packages/cli/src/chat/external-platform-surface.ts:2114-2168": [{ "text": "function buildExternalPlatformReceipt(", "sha": "baeb62106658" }],
       "packages/cli/src/chat/external-platform-surface.ts:660-1231": [{ "text": "const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [", "sha": "6395ea374372" }],
-      "packages/cli/src/chat/help-text.ts:136": [{ "text": "...helpOption(\"--local, --in-process\", \"Force the in-process controller when a managed daemon is configured.\"),", "sha": "bad1a5e45487" }],
+      "packages/cli/src/chat/help-text.ts:136": [{ "text": "\"Install: npm i -g @future-agi/omega; upgrade: npm i -g @future-agi/omega@latest.\",", "sha": "d166fb622b6c" }],
       "packages/cli/src/chat/onboarding-wizard.ts:240-264": [{ "text": "export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus, env: NodeJS.ProcessEnv = process.env): string {", "sha": "81330bcf278f" }],
       "packages/cli/src/chat/operator-state.ts:342-344": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
       "packages/cli/src/chat/slash-command-registration.ts:203-210": [{ "text": "}", "sha": "72ba34ada845" }],

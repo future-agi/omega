@@ -37,6 +37,11 @@ export function statusApexTag(status: Pick<TuiStatus, "apex">): string | undefin
   return status.apex === true ? "⚡ apex" : undefined;
 }
 
+/** The tribunal tag: `⚖ tribunal` while multi-family consensus/adjudication is active. Exported for tests. */
+export function statusTribunalTag(status: Pick<TuiStatus, "tribunal">): string | undefined {
+  return typeof status.tribunal === "string" && status.tribunal.trim().length > 0 ? "⚖ tribunal" : undefined;
+}
+
 /** Spinner cadence (ms). Fast enough to read as motion, slow enough to spare re-renders. */
 const SPINNER_TICK_MS = 90;
 

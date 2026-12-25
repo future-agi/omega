@@ -4346,13 +4346,21 @@ import { namedWaitMs } from "./chat/asked-wait.js";
 import { writeStderrNotice } from "./chat/backend-resolution.js";
 import { permittedBackend } from "./model-policy.js";
 import { signInAllowedCandidates } from "./sign-in-policy.js";
+import { parseTribunalLaunchArgs } from "./chat/prewrite-tribunal-wiring.js";
 
 function parseToolSurfaceLaunchArgs(args: readonly string[]): {
   readonly mode?: "core" | "lean" | "apex" | "full";
   readonly apex?: boolean;
+  readonly tribunalSpec?: string | undefined;
+  readonly fallbackModel?: string | undefined;
   readonly strippedArgs: readonly string[];
   readonly error?: string;
 } {
+  const tribunalParsed = parseTribunalLaunchArgs(args);
+  if (tribunalParsed.error !== undefined) {
+    return { strippedArgs: tribunalParsed.strippedArgs, error: tribunalParsed.error };
+  }
+  args = tribunalParsed.strippedArgs;
   const stripped: string[] = [];
   let mode: "core" | "lean" | "apex" | "full" | undefined;
   let apex = false;
@@ -4389,10 +4397,10 @@ function parseToolSurfaceLaunchArgs(args: readonly string[]): {
 
 function applyToolSurfaceLaunchEnv(
   io: ChatCommandIo,
-  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean },
+  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean; readonly tribunalSpec?: string | undefined; readonly fallbackModel?: string | undefined },
   ownsProcessSignals = false
 ): ChatCommandIo {
-  if (launch.mode === undefined && launch.apex !== true && !ownsProcessSignals) return io;
+  if (launch.mode === undefined && launch.apex !== true && launch.tribunalSpec === undefined && launch.fallbackModel === undefined && !ownsProcessSignals) return io;
   const baseEnv = io.env ?? process.env;
   const chatSessionDefault = baseEnv["OMEGA_CHAT_SESSION"] === undefined ? { OMEGA_CHAT_SESSION: "1" } : {};
   return {
@@ -4410,7 +4418,9 @@ function applyToolSurfaceLaunchEnv(
           }
         : launch.mode !== undefined
           ? { OMEGA_CHAT_TOOL_SURFACE: launch.mode }
-          : {})
+          : {}),
+      ...(launch.tribunalSpec !== undefined ? { OMEGA_TRIBUNAL_MODELS: launch.tribunalSpec } : {}),
+      ...(launch.fallbackModel !== undefined ? { OMEGA_FALLBACK_MODEL: launch.fallbackModel } : {})
     }
   };
 }
