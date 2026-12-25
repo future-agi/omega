@@ -64,12 +64,21 @@ class HoldingProvider implements ModelProvider {
   }
 }
 
-// A checkout that cannot be removed, as one that a child process still holds.
-const held = vi.hoisted(() => ({ checkout: "" }));
+// A checkout that cannot be removed, as one that a child process still holds, and what is waited for before one is made.
+const held = vi.hoisted(() => ({
+  checkout: "",
+  beforeCheckout: (_taskId: string): Promise<void> => Promise.resolve(),
+}));
 vi.mock("./background-worktrees.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./background-worktrees.js")>();
   return {
     ...actual,
+    prepareBackgroundWorktree: async (
+      input: Parameters<typeof actual.prepareBackgroundWorktree>[0],
+    ) => {
+      await held.beforeCheckout(input.taskId);
+      return await actual.prepareBackgroundWorktree(input);
+    },
     removeBackgroundWorktree: (input: Parameters<typeof actual.removeBackgroundWorktree>[0]) =>
       input.worktree.path === held.checkout
         ? Promise.resolve(false)
@@ -81,6 +90,7 @@ const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   gitFailures.diff = false;
   held.checkout = "";
+  held.beforeCheckout = () => Promise.resolve();
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
@@ -330,11 +340,20 @@ describe("cancelling a best-of-N background task", () => {
 
   it("does not say that it has started when the cancel lands between two attempts", async () => {
     const { runtime, written } = await bestOfFixture();
+    let makeCheckout = (): void => undefined;
+    const secondAttempt = new Promise<void>((asked) => {
+      held.beforeCheckout = (taskId) => {
+        if (taskId !== "bg-3") return Promise.resolve();
+        asked();
+        return new Promise((resolve) => (makeCheckout = resolve));
+      };
+    });
     const starting = runtime.startBackgroundTask("coder --tries 2 make it", false);
-    await vi.waitFor(() => expect(runtime.tasks).toHaveLength(3), { timeout: 10_000 });
+    await secondAttempt;
 
-    await runtime.cancelBackgroundTask("bg-1", false);
-    await starting;
+    const cancelling = runtime.cancelBackgroundTask("bg-1", false);
+    makeCheckout();
+    await Promise.all([cancelling, starting]);
 
     expect(runtime.tasks.map((entry) => entry.status)).toEqual(Array(3).fill("cancelled"));
     expect(written.join("")).not.toContain("started");
