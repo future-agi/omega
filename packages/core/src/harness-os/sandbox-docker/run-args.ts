@@ -13,6 +13,7 @@ import {
   type SandboxExecInput
 } from "./types.js"; import { types as utilTypes } from "node:util";
 import type { ValidatedSensitiveEnvironment } from "../sandbox/sensitive-environment.js";
+import { forgetFreshWorkspace } from "./container-starts.js";
 import { validateAppArmorProfile, validateSeccompProfile } from "./seccomp.js";
 import { containerRuntimeFromExecutable, containerVolumeMount } from "../../container-runtime.js";
 
@@ -135,7 +136,9 @@ export interface BuildRunArgsParams {
  * an absent one takes its secure default, and one only a Proxy's traps answer is refused (`invalid_config`).
  */
 export function buildRunArgs(policy: ResolvedContainerPolicy, params: BuildRunArgsParams): string[] {
-  policy = ownContainerPolicy(policy); params = ownIsolationFields(params, BUILD_RUN_ARGS_PARAMS_FIELDS, "buildRunArgs's params"); return [
+  policy = ownContainerPolicy(policy); params = ownIsolationFields(params, BUILD_RUN_ARGS_PARAMS_FIELDS, "buildRunArgs's params");
+  forgetFreshWorkspace(params.ownershipNonce); // from here on a container with this label may exist
+  return [
     "run",
     ...(params.removeOnExit !== false ? ["--rm"] : []),
     "--name",

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { ownCopy, ownField } from "../../own-fields.js";
 import { createContainerSandboxProvider } from "./provider.js";
+import { buildRunArgs } from "./run-args.js";
 import { ContainerSandboxError, type ContainerSandboxProviderConfig, type ContainerWorkspaceRemovalPreparation, type ContainerWorkspaceRemovalTarget, type SandboxWorkspace } from "./types.js";
 
 export interface PreparationFixture {
@@ -112,6 +113,12 @@ export function addContainer(f: PreparationFixture, workspace: SandboxWorkspace,
   const state = readRuntimeState(f), id = digit.repeat(64);
   const root = ownField(workspace, "rootDir")!;
   if (!lstatSync(root).isDirectory()) throw new Error("Runtime fixture requires a real workspace bind.");
+  // As every container with these labels, it comes from a command line that Core built.
+  buildRunArgs(createContainerSandboxProvider({ baseDir: f.baseDir, binaryPath: f.runtime }).isolationPolicy, {
+    containerName: `standing-${digit}`, workspaceId: ownField(workspace, "id")!, providerId: ownField(workspace, "providerId")!,
+    ownershipNonce: ownField(workspace, "recoveryToken")!, launchNonce: "fixture", workspaceHostRoot: root,
+    containerWorkdir: "/workspace", network: "none", envArgs: [], command: "true", commandArgs: []
+  });
   const container: FakeContainer = { id, root, labels: {
     "omega.sandbox": "1", "omega.sandbox.workspace": ownField(workspace, "id")!,
     "omega.sandbox.provider": ownField(workspace, "providerId")!, "omega.sandbox.ownership": ownField(workspace, "recoveryToken")!
