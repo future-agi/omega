@@ -15033,6 +15033,9 @@ export function buildSynthesisReceipt(input: SynthesisReceiptInput): SynthesisRe
 export function buildToolPromotionSubject(input: ToolPromotionSubjectInput): PromotionSubject;
 
 // @public
+export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number): string;
+
+// @public
 export function buildUnderstandingPrompt(instruction: string, opts?: BuildPromptOptions): UnderstandMessage[];
 
 // @public
@@ -15369,6 +15372,9 @@ export function canonicalizeFilePattern(pattern: string): string;
 
 // @public
 export function canonicalizeForPolicy(target: string): string;
+
+// @public
+export function canonicalizeGroundingText(text: string): string;
 
 // @public
 export function canonicalJson(value: unknown): string;
@@ -16991,6 +16997,9 @@ export interface ClaimBinding {
 // @public (undocumented)
 type Claims = Partial<Readonly<Record<ModelCapabilityKey, ModelCapability>>>;
 
+// @public
+export function claimsStateChange(text: string): boolean;
+
 // @public (undocumented)
 export function claimWaitingWorkflowRun(store: WorkflowRunStore, id: string, options?: WorkflowRunClaimOptions): Promise<WorkflowRunClaim>;
 
@@ -17045,6 +17054,12 @@ export interface ClassifyRejectionInput {
     // (undocumented)
     readonly status: number;
 }
+
+// @public
+export function classifyReplyAuditTrigger(proposedReply: string, options: {
+    readonly hasMutatingCallsThisTurn: boolean;
+    readonly hasToolEvidence: boolean;
+}): ReplyAuditTrigger | null;
 
 // @public
 export function classifyStepRisk(step: CommandPlanStep): RiskFinding;
@@ -18483,6 +18498,28 @@ export type CompletionAuditReason = "pending_confirmed_action" | "pending_at_end
 
 // @public
 export function completionContractReceiptToJson(receipt: OmegaCompletionContractReceipt): JsonObject;
+
+// @public
+export interface CompletionGateInput {
+    // (undocumented)
+    readonly containsCompletionCall: boolean;
+    // (undocumented)
+    readonly currentStep: number;
+    // (undocumented)
+    readonly maxSteps: number;
+    // (undocumented)
+    readonly verifiedOnce: boolean;
+}
+
+// @public
+export interface CompletionGateResult {
+    // (undocumented)
+    readonly hold: boolean;
+    // (undocumented)
+    readonly prompt?: string;
+    // (undocumented)
+    readonly reason: string;
+}
 
 // @public
 export function complexityScore(source: string, referenceChars: number): number;
@@ -22599,6 +22636,9 @@ export function createDocuSignTools(options: DocuSignToolsOptions): ToolDefiniti
 export function createDropboxTools(options: DropboxToolsOptions): ToolDefinition[];
 
 // @public
+export function createDualFamilyTribunalOrchestrator<TAnswer>(options: DualFamilyTribunalOptions<TAnswer>): DualFamilyTribunalOrchestrator<TAnswer>;
+
+// @public
 export function createDualProcessRouter(policyOverrides?: DualProcessPolicy): {
     route(signal: DualProcessSignal): DualProcessRoutingDecision;
 };
@@ -25369,6 +25409,9 @@ export function createPipedriveTools(options: PipedriveToolsOptions): ToolDefini
 
 // @public
 export function createPolicyCompletenessVerifier(options: PolicyCompletenessVerifierOptions): AdversarialVerifier;
+
+// @public
+export function createPolicyPreMutationVerifier(options?: PolicyPreMutationVerifierOptions): PolicyPreMutationVerifier;
 
 // @public
 export function createPooledContainerSandboxProvider(config: ContainerSandboxProviderConfig, pool: ContainerSandboxPoolConfig): ContainerSandboxProvider;
@@ -30868,6 +30911,49 @@ export interface DroppedSubQuestions {
 }
 
 // @public
+export interface DualFamilyTribunalOptions<TAnswer> {
+    readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
+    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer>;
+    readonly invokeTribunalOnSingleLeadError?: boolean;
+    // (undocumented)
+    readonly leadA: TribunalSolverFn<TAnswer>;
+    // (undocumented)
+    readonly leadB: TribunalSolverFn<TAnswer>;
+    readonly maxDerivationChars?: number;
+    readonly primaryTribunal: TribunalAdjudicatorFn<TAnswer>;
+    readonly tribunalSystemPrompt?: string;
+}
+
+// @public
+export class DualFamilyTribunalOrchestrator<TAnswer> {
+    constructor(options: DualFamilyTribunalOptions<TAnswer>);
+    // (undocumented)
+    solve(task: TribunalTaskInput): Promise<DualFamilyTribunalResult<TAnswer>>;
+}
+
+// @public
+export interface DualFamilyTribunalResult<TAnswer> {
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly finalAnswer: TAnswer | null;
+    // (undocumented)
+    readonly leadA: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly leadB: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | null;
+    // (undocumented)
+    readonly route: TribunalRoute;
+    // (undocumented)
+    readonly servedModels: readonly string[];
+    // (undocumented)
+    readonly tribunal?: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly tribunalFallbackUsed: boolean;
+}
+
+// @public
 export interface DualLedger {
     readonly progressLedger: {
         perSubtask: Map<string, SubtaskEntry>;
@@ -32447,6 +32533,9 @@ export interface EnsureActiveResult {
 // @public
 export function ensureParentDir(filePath: string): void;
 
+// @public
+export function ensurePendingExecutionFraming(proposalText: string): string;
+
 // @public (undocumented)
 export interface EntropyDepthPolicyOptions {
     readonly entropyThreshold?: number;
@@ -33507,6 +33596,14 @@ export interface EventWorkflowWaitOptions {
     readonly timeoutMs?: number;
     readonly waiterEvent?: AnyEvent;
     readonly waiterId?: string;
+}
+
+// @public
+export interface EvidenceGroundingResult {
+    // (undocumented)
+    readonly grounded: boolean;
+    // (undocumented)
+    readonly matchedQuotes: readonly string[];
 }
 
 // @public (undocumented)
@@ -42682,6 +42779,9 @@ export function isClaimableAgentMailboxDelivery(delivery: AgentMailboxDelivery, 
 export function isClaimableBlank(record: MachineRecord): boolean;
 
 // @public
+export function isClosingOffer(text: string): boolean;
+
+// @public
 export function isCloudMetadataAddress(address: string): boolean;
 
 // @public
@@ -42704,6 +42804,9 @@ export function isComposeDecision(value: BuildDecision): value is ComposeBuildDe
 
 // @public
 export function isCompositeToolProposal(value: unknown): value is CompositeToolProposal;
+
+// @public
+export function isConcreteConfirmationProposal(text: string): boolean;
 
 // @public
 export function isContainerRuntimeAvailable(config: {
@@ -42780,6 +42883,9 @@ export function isEvalRunRecord(value: unknown): value is EvalRunRecord;
 
 // @public (undocumented)
 export function isEvalSuiteRecord(value: unknown): value is EvalSuiteRecord;
+
+// @public
+export function isEvidenceGrounded(verdictText: string, evidenceCorpus: string, minLength?: number): EvidenceGroundingResult;
 
 // @public (undocumented)
 export function isExecutedSpecAdversarialVerify(options: AdversarialVerifyRuntimeOptions): options is ExecutedSpecAdversarialVerifyRuntimeOptions;
@@ -43199,6 +43305,9 @@ export function isProviderCredentialEnvName(name: string): boolean;
 export function isProviderMaskRefusal(error: unknown): boolean;
 
 // @public
+export function isProviderRefusalError(error: unknown): boolean;
+
+// @public
 export function isQuarantinedToolHealthRecord(r: ToolHealthRecord | undefined): boolean;
 
 // @public
@@ -43209,6 +43318,9 @@ export function isReconciliationError(value: unknown, code?: ReconciliationError
 
 // @public
 export function isRefusal(error: unknown): error is RefusalError;
+
+// @public
+export function isRefusalOrImpossibility(text: string): boolean;
 
 // @public
 export function isRefusedModelRequest(error: unknown): boolean;
@@ -54654,6 +54766,48 @@ export interface MultiVectorRetrieverOptions {
 }
 
 // @public
+export interface MutationAuditResult {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly invariantViolations: readonly MutationInvariantViolation[];
+    // (undocumented)
+    readonly matchedEvidenceQuotes: readonly string[];
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly source: "disallowed_condition_guard" | "invariant_rule" | "auditor" | "auditor_ungrounded_override" | "allow_default";
+    // (undocumented)
+    readonly ungroundedBlockOverridden: boolean;
+}
+
+// @public
+export interface MutationInvariantRule {
+    readonly check: (proposal: MutationProposal) => string | null | undefined;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+export interface MutationInvariantViolation {
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly ruleId: string;
+}
+
+// @public
+export interface MutationProposal {
+    // (undocumented)
+    readonly args: Readonly<Record<string, unknown>>;
+    readonly disallowedConditionRequested?: boolean;
+    readonly evidenceCorpus?: string;
+    readonly explicitAlternativeConsent?: boolean;
+    // (undocumented)
+    readonly toolName: string;
+}
+
+// @public
 export function namedCallerTenant(input: ManagedTaskOwnerInput): string | undefined;
 
 // @internal
@@ -55765,6 +55919,9 @@ export const OMEGA_ADAPTATION_SELECTOR_HIGH_RISK_EVIDENCE_MULTIPLIER = 2;
 // @public
 export const OMEGA_ADAPTATION_SELECTOR_PROTOCOL: "omega-adaptation-selector/v0";
 
+// @public
+export const OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT: string;
+
 // @public (undocumented)
 export const OMEGA_ADVERSARIAL_VERIFY_PROTOCOL: "omega-adversarial-verify/v0";
 
@@ -56708,6 +56865,9 @@ export const OMEGA_PLUGIN_REGISTRY_PROTOCOL: "omega-plugins/v1";
 // @public
 export const OMEGA_PLUGIN_SUPPORTED_CONTRIBUTIONS: readonly string[];
 
+// @public
+export const OMEGA_POLICY_VERIFIED_GOVERNANCE: string;
+
 // @public (undocumented)
 export const OMEGA_PORTABLE_CONFORMANCE_MATRIX_PROTOCOL: "omega-portable-conformance-matrix/v0";
 
@@ -56719,6 +56879,15 @@ export const OMEGA_PORTABLE_TRACE_REPLAY_PROTOCOL: "omega-portable-trace-replay/
 
 // @public
 export const OMEGA_PRE_ACTION_AUTHORIZATION_PROTOCOL: "omega-pre-action-authorization/v0";
+
+// @public
+export const OMEGA_PRE_COMPLETION_GATE_PROMPT: string;
+
+// @public
+export const OMEGA_PRE_REPLY_AUDITOR_PROMPT: string;
+
+// @public
+export const OMEGA_PRE_WRITE_AUDITOR_PROMPT: string;
 
 // @public
 export const OMEGA_PROCESS_CLAIM_PROTOCOL: "omega-process-claim/v1";
@@ -73326,6 +73495,12 @@ export function parseOmegaWorkerRuntimeSession(value: unknown): OmegaWorkerRunti
 export function parseOtlpHeaders(raw: string | undefined): Record<string, string>;
 
 // @public
+export function parsePreReplyVerdict(text: string): PreReplyVerdict;
+
+// @public
+export function parsePreWriteVerdict(text: string): PreWriteVerdict;
+
+// @public
 export function parseProjectCapabilities(value: unknown, source: string): ProjectCapabilities;
 
 // @public
@@ -73778,6 +73953,18 @@ export interface PeerTraceStep {
     readonly input?: JsonObject;
     readonly output?: JsonObject;
     readonly step: number;
+}
+
+// @public
+export interface PendingConfirmationCheckResult {
+    // (undocumented)
+    readonly claimsAlreadyCompleted: boolean;
+    // (undocumented)
+    readonly hasPendingExecutionStatement: boolean;
+    // (undocumented)
+    readonly valid: boolean;
+    // (undocumented)
+    readonly violations: readonly string[];
 }
 
 // @public
@@ -75008,6 +75195,25 @@ export interface PolicyCompletenessVerifierOptions {
 // @public
 export function policyFromSelection(selection: ModelSelection): ModelPolicy;
 
+// @public
+export class PolicyPreMutationVerifier {
+    constructor(options?: PolicyPreMutationVerifierOptions);
+    auditMutation(proposal: MutationProposal): Promise<MutationAuditResult>;
+    auditReply(input: ReplyAuditInput): Promise<ReplyAuditResult>;
+    evaluateCompletionGate(input: CompletionGateInput): CompletionGateResult;
+    evaluatePendingConfirmationFraming(draftProposal: string): PendingConfirmationCheckResult;
+}
+
+// @public
+export interface PolicyPreMutationVerifierOptions {
+    readonly invariantRules?: readonly MutationInvariantRule[];
+    readonly minEvidenceLength?: number;
+    readonly minRemainingStepsForCompletionGate?: number;
+    readonly preReplyAuditor?: PreReplyAuditorFn;
+    readonly preWriteAuditor?: PreWriteAuditorFn;
+    readonly requireGroundedEvidence?: boolean;
+}
+
 // @public (undocumented)
 export interface PolicySupersessionInput<T extends VersionedPolicyRecordLike> {
     readonly activeStatus?: string;
@@ -75374,6 +75580,21 @@ export function preemptProcess(kernel: AgentProcessKernel, id: string, reason: s
 
 export { PREFERENCE_CONTRACT_LINE }
 
+// @public
+export type PreReplyAuditorFn = (input: {
+    readonly proposedReply: string;
+    readonly trigger: ReplyAuditTrigger;
+    readonly evidenceCorpus: string;
+}) => Promise<string> | string;
+
+// @public
+export interface PreReplyVerdict {
+    // (undocumented)
+    readonly accepted: boolean;
+    // (undocumented)
+    readonly reason: string;
+}
+
 // @public (undocumented)
 const presets: {
     readonly markdown: readonly ["\n## ", "\n### ", "\n#### ", "\n##### ", "\n###### ", "```\n\n", "\n\n***\n\n", "\n\n---\n\n", "\n\n___\n\n", "\n\n", "\n", " ", ""];
@@ -75583,6 +75804,17 @@ export function previousPolicyVersion<T extends VersionedPolicyRecordLike>(exist
 
 // @public
 export function previousSmallOpenAiModel(now?: Date): string | undefined;
+
+// @public
+export type PreWriteAuditorFn = (proposal: MutationProposal) => Promise<string> | string;
+
+// @public
+export interface PreWriteVerdict {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly reason: string;
+}
 
 // @public
 export interface PreWriteVerifyOptions {
@@ -82157,6 +82389,35 @@ export interface ReplayOmegaDurableTaskEpochInput extends OmegaDurableTaskEpochT
     readonly metadata?: JsonObject;
     readonly taskId: string;
 }
+
+// @public
+export interface ReplyAuditInput {
+    // (undocumented)
+    readonly evidenceCorpus?: string;
+    // (undocumented)
+    readonly hasMutatingCallsThisTurn: boolean;
+    // (undocumented)
+    readonly hasToolEvidence: boolean;
+    // (undocumented)
+    readonly proposedReply: string;
+}
+
+// @public
+export interface ReplyAuditResult {
+    // (undocumented)
+    readonly accepted: boolean;
+    // (undocumented)
+    readonly matchedEvidenceQuotes: readonly string[];
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly trigger: ReplyAuditTrigger | null;
+    // (undocumented)
+    readonly ungroundedRefuteOverridden: boolean;
+}
+
+// @public
+export type ReplyAuditTrigger = "user_tool_instruction" | "refusal_or_impossibility" | "concrete_confirmation_proposal" | "post_action_or_state_claim" | "closing_claim";
 
 // @public
 export interface ReportClaim {
@@ -94381,6 +94642,20 @@ export interface SolveOutcome {
     readonly servedBy?: string;
 }
 
+// @public
+export interface SolverCandidateResult<TAnswer> {
+    // (undocumented)
+    readonly answer: TAnswer | null;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly rawText: string;
+    // (undocumented)
+    readonly refused?: boolean;
+    // (undocumented)
+    readonly servedModel?: string;
+}
+
 // @public (undocumented)
 export interface SolveResult {
     // (undocumented)
@@ -103541,6 +103816,39 @@ export interface TrelloToolsOptions {
     readonly readOnly?: boolean;
     readonly timeoutMs?: number;
     readonly token?: string;
+}
+
+// @public
+export interface TribunalAdjudicationInput<TAnswer> {
+    // (undocumented)
+    readonly leadA: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly leadB: SolverCandidateResult<TAnswer>;
+    // (undocumented)
+    readonly task: TribunalTaskInput;
+    // (undocumented)
+    readonly tribunalSystemPrompt: string;
+    // (undocumented)
+    readonly tribunalUserPrompt: string;
+}
+
+// @public
+export type TribunalAdjudicatorFn<TAnswer> = (input: TribunalAdjudicationInput<TAnswer>) => Promise<SolverCandidateResult<TAnswer>>;
+
+// @public
+export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
+
+// @public
+export type TribunalSolverFn<TAnswer> = (task: TribunalTaskInput) => Promise<SolverCandidateResult<TAnswer>>;
+
+// @public
+export interface TribunalTaskInput {
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly systemPrompt?: string;
 }
 
 // @public
