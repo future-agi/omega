@@ -2454,7 +2454,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // society/unfinished-parts.ts:215: names the first parts that were not done and counts the others; slices an array to whole items; no text is cut.
 ["society/unfinished-parts.ts", "const said = parts.slice(0, SAID_PARTS).map(({ team, part, reason }) => {", "not-display", 1, ["BC-502"]],
 // swarm-worker.ts:145: shortLine cuts text whose known credential values are masked whole first (withoutKnownValues, swarm-worker.ts:128, called at :141 and again at :140 after the folding); a mask that fails withholds the text.
-["swarm-worker.ts", "textStart(withoutKeys(", "masked-before-cut", 1, ["BC-492"]],
+["swarm-worker.ts", "textStart(", "masked-before-cut", 1, ["BC-492"]],
 // swarm-worker.ts:700: maskedHead reads the head and an edge of twice the longest known value, takes out a web token that the end cuts, then masks it; a value the edge's end cuts lies in that edge, which :701 never keeps.
 ["swarm-worker.ts", "const masked = mask(whole ? text : withoutCutToken(textStart(text, chars + edge)));", "masker-internal", 1, ["BC-493"]],
 // swarm-worker.ts:682: cuts `masked`, the text masked at swarm-worker.ts:681.
