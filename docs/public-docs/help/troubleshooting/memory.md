@@ -289,7 +289,7 @@ MemoryQueryValidationError: A memory query needs `text` as a string (got nothing
 
 <details><summary>Source</summary>
 
-`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:10776-10782`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:10844-10854`, `packages/memory/src/stores/memory.ts:10863`).
+`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:10805-10811`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:10844-10854`, `packages/memory/src/stores/memory.ts:10863`).
 
 </details>
 

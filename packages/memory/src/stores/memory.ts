@@ -10778,7 +10778,7 @@ export function planMemoryRecallSearch(text: string): Pick<MemoryQuery, "text" |
   }
 
   const candidates = uniqueStrings([
-    ...Array.from(text.matchAll(/[A-Za-z0-9]+(?:[-_.:][A-Za-z0-9]+)+/g), (match) => match[0]),
+    ...separatedRecallTokens(text),
     ...Array.from(text.matchAll(/\b[A-Za-z0-9]{16,}\b/g), (match) => match[0])
   ]).filter(isOpaqueMemoryIdentifier);
 
@@ -18670,3 +18670,7 @@ function hybridExactPhrase(queryText: string): string {
 function sharedPassContentValue<T>(memo: MemorySearchTokens, name: string, content: string, derive: (text: string) => T): T {
   return memo === memorySearchTokensSlot ? memo.derived(name, content, derive) : derive(content);
 }
+
+// ---- the joined tokens of a recall query (planMemoryRecallSearch) ----
+// Declared last so the lines above keep their numbers (docs cite them).
+import { separatedRecallTokens } from "./memory-recall-tokens.js";

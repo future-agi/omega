@@ -32,7 +32,7 @@
       "packages/memory/src/stores/memory-store-guards.ts:23-43": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "8d05fd6eb1fa" }],
       "packages/memory/src/stores/memory-tenant-gate.ts:217-223": [{ "text": "if (allTenants !== true && multiTenant) {", "sha": "fee58044c2a2" }],
       "packages/memory/src/stores/memory.ts:10218-10225": [{ "text": "*", "sha": "a43e53443e24" }],
-      "packages/memory/src/stores/memory.ts:10776-10782": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:10805-10811": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
       "packages/memory/src/stores/memory.ts:10844-10854": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "3981524c734b" }],
       "packages/memory/src/stores/memory.ts:10863": [{ "text": "/** The embedding leg's own order of the admitted results: those with a stored vector, by cosine, stable. */", "sha": "bde58a360b85" }],
       "packages/memory/src/stores/memory.ts:11984-11990": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],

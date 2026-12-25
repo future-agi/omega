@@ -16,7 +16,7 @@
       "packages/memory/src/stores/memory-file-document.ts:56-87": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "d1b96154e131" }],
       "packages/memory/src/stores/memory-file-document.ts:92-100": [{ "text": "const entries = lists[list];", "sha": "03267744946e" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-44": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "3c6ab286e6ff" }],
-      "packages/memory/src/stores/memory.ts:10776-10782": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:10805-10811": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
       "packages/memory/src/stores/memory.ts:11325": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
       "packages/memory/src/stores/memory.ts:2006-2014": [{ "text": "*", "sha": "7df1d04d5cdf" }],
       "packages/memory/src/stores/memory.ts:2503": [{ "text": "}", "sha": "d10b36aa74a5" }],

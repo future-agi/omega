@@ -934,7 +934,7 @@ A refusal includes a `detail` sentence without record content. `admittedMemoryRe
 
 <details><summary>Source</summary>
 
-The gates and their order: `packages/memory/src/stores/memory.ts:11943-11999`. Search filters with the same function: `packages/memory/src/stores/memory.ts:10776-10782`, `packages/memory/src/stores/memory.ts:2563-2571`; so does `explainMemoryRecall`: `packages/memory/src/memory-explain.ts:217`.
+The gates and their order: `packages/memory/src/stores/memory.ts:11943-11999`. Search filters with the same function: `packages/memory/src/stores/memory.ts:10805-10811`, `packages/memory/src/stores/memory.ts:2563-2571`; so does `explainMemoryRecall`: `packages/memory/src/memory-explain.ts:217`.
 
 </details>
 

@@ -54,7 +54,7 @@
       "packages/memory/src/stores/memory.ts:10391-10418": [{ "text": "if (Array.isArray(object)) {", "sha": "9549fbd2dda2" }],
       "packages/memory/src/stores/memory.ts:10436-10441": [{ "text": "? undefined", "sha": "1cfb929fe6f2" }],
       "packages/memory/src/stores/memory.ts:10594-10639": [{ "text": "...(block.metadata !== undefined ? { metadata: block.metadata } : {})", "sha": "cc7087627759" }],
-      "packages/memory/src/stores/memory.ts:10776-10782": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:10805-10811": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
       "packages/memory/src/stores/memory.ts:11943-11999": [{ "text": "", "sha": "4f3e4526dcfe" }],
       "packages/memory/src/stores/memory.ts:12153-12199": [{ "text": "): TemporalVisibility {", "sha": "99151d80bead" }],
       "packages/memory/src/stores/memory.ts:12216-12268": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
