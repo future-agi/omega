@@ -4,7 +4,7 @@
 
 import { studioPlatformLink, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio";
 import { resolveFutureAgiTracingConfig } from "@omega/core";
-import { cannotRunLine, problemLine } from "./dev-human-print.js";
+import { cannotRunLine, problemLine, pythonLines } from "./dev-human-print.js";
 import { STUDIO_KEY_FILE, type StudioKeyOrigin } from "./dev-key.js";
 
 export const STUDIO_DEV_HEADER = "Omega Studio · running on this machine · Ctrl-C stops it";
@@ -76,6 +76,7 @@ export function printStudioDevStart(
   const info = worker?.info();
   const running = info === undefined || info.pid === null ? "" : ` · worker pid ${info.pid}, ${workerReloadText(info.reload)}`;
   print(`Entries: ${ready.map((entry) => entry.id).join(", ") || "none"} (${ready.length} of ${entries.length} ready)${running}`);
+  for (const line of pythonLines(entries, server.project.root)) print(line);
   if (ready.length === 0) for (const skipped of server.project.skippedConfigs ?? []) print(`  ${skipped.file} was not loaded: ${skipped.reason} Fix: ${skipped.fix}`); // A skipped langgraph.json explains an empty list; then one line per entry that did not load or cannot run: what is wrong and the fix.
   for (const entry of entries) {
     if (entry.loadError !== undefined) print(`  ${problemLine(entry.id, entry.loadError.message, entry.loadError.hint)}`);

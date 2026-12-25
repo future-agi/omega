@@ -196,6 +196,46 @@ describe("synthetic Python registry frozen contract", () => {
     }
   });
 
+  it("runs a script beside the agent once, and again only when a Python file of the project changes", async () => {
+    const root = project();
+    put(root, "send.py", "import synthetic_framework\nwith open('sent', 'a') as log:\n    log.write('x')\n");
+    let printed = "";
+    const once = async (): Promise<string> => {
+      const child = await start(root, undefined, { output: (text) => { printed += text; } });
+      expect(child.description.entries.map((entry) => entry.id)).toEqual(["agent.alpha"]);
+      child.process.stop();
+      await child.process.exited;
+      return readFileSync(path.join(root, "sent"), "utf8");
+    };
+    expect(await once()).toBe("x");
+    expect(printed).toContain("send: this file was run to look for an agent and holds none.");
+    printed = "";
+    expect(await once(), "the second start, with the project's keys").toBe("x");
+    put(root, "notes.md", "a note\n");
+    expect(await once(), "a save of another file").toBe("x");
+    expect(printed).not.toContain("holds none");
+    put(root, "helper.py", "value = 1\n");
+    expect(await once()).toBe("xx");
+  }, 30_000);
+
+  it("runs a file that reads the environment at every start: it can make its agent only when the keys are there", async () => {
+    const root = project();
+    put(root, "later.py", "import os, synthetic_framework\nif os.environ.get('DEMO_KEY'):\n    agent = synthetic_framework.NativeAgent()\n");
+    const first = await start(root);
+    expect(first.description.entries.map((entry) => entry.id)).toEqual(["agent.alpha"]);
+    first.process.stop();
+    await first.process.exited;
+    const second = await start(root, undefined, { environment: { DEMO_KEY: "present" } });
+    expect(second.description.entries.map((entry) => entry.id)).toEqual(["agent.alpha", "later.agent"]);
+  });
+
+  it("names the Python it runs, from the project folder", async () => {
+    const root = project();
+    const found = (await start(root)).description.agent;
+    expect(found).toMatchObject({ language: "python", version: expect.stringMatching(/^3\.\d+\.\d+/) });
+    expect(found.path).toMatch(/python/);
+  });
+
   it("forwards all camelcase state fields unchanged into stable private hashed namespaces", async () => {
     const root = project("from synthetic_framework import NativeAgent\nalpha = NativeAgent(interrupts=True)\nbeta = NativeAgent()\n");
     const child = await start(root);

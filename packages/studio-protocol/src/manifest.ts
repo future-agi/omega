@@ -357,8 +357,8 @@ export interface StudioEntryDisplayMetadata {
   readonly interrupts?: boolean;
   /** The frame kinds the entry says it streams (advisory: another kind may still arrive). */
   readonly streams?: readonly ("message" | "update" | "custom")[];
-  /** The language and version the entry's process runs on, as it reports them. */
-  readonly runtime?: { readonly language: string; readonly version: string | null };
+  /** The language and version the entry's process runs on, as it reports them, and the program itself: from the project folder, or from the home folder after "~/". */
+  readonly runtime?: { readonly language: string; readonly version: string | null; readonly path?: string };
 }
 
 /** The entry field that says a LangGraph bridge entry takes a native state edit (`POST /threads/{id}/state`), and its one value. */

@@ -48,6 +48,10 @@ describe("entry display metadata", () => {
     expect(card(entry)).not.toContain("./support.ts");
   });
 
+  it("names the program an agent process runs in, when it says so", () => {
+    expect(text(card(makeEntry({ runtime: { language: "python", version: "3.12.4", path: ".venv/bin/python" } })))).toContain("Runtime: python 3.12.4 (.venv/bin/python)");
+  });
+
   it("shows what the agent process says about itself: runtime, pauses and streams", () => {
     expect(text(card(makeEntry({ ...fields, runtime: { language: "python", version: "3.12.4" }, interrupts: true, streams: ["message", "update", "custom"] })))).toBe(
       "Support Workflow Framework: Example framework Runtime: python 3.12.4 State: save Can pause to ask you: yes Streams: messages, step updates, custom events Required env: REQUIRED_ONE, REQUIRED_TWO Optional env: OPTIONAL_ONE Ask Support Never run Open"

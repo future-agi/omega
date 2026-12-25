@@ -27,9 +27,13 @@ The automatic discovery implementation does not read `.env` files during discove
 5. If values are selected, stop the probe and await its exit. Register the selected values in the same `StudioEnvironment` registry and await the existing `beforeImport` masking acknowledgement **before** starting the replacement. Non-credential-shaped values are included, not just recognizable key formats. The registry retains selected values for masking even if the replacement is subsequently refused; OS passthrough is not added as a selected-value registry.
 6. Restart the same trusted command exactly once with the selected names. Revalidate both reported name sets and compare each separately against the probe's sets. Changes to either set refuse the replacement and stop it; there is no third start. Reordering or duplicate declarations alone do not constitute a change.
 
+Looking for agents runs the top level of every candidate file, so a script beside the agent does its work then. Put such work under `if __name__ == "__main__":`. A file that was run and holds no agent is named in the terminal and is not run again until a Python file of the project changes: not at the restart with the keys, and not when another file is saved. A file that names `environ`, `getenv` or `dotenv` runs at every start, because it can make its agent only when the keys are there.
+
 A flag, marker, or generated manifest is not needed to grant automatic discovery access to credentials. This hook does not affect explicit bridge behavior or Python launcher sanitization.
 
 ## Dependencies and evidence limits
+
+Studio runs `.venv/bin/python` of the project folder when there is one, else the `python3` it finds first. `omega dev` names it at the start, for example `Python: .venv/bin/python (3.12.3)`, and says so when an active environment is not used because the folder has a `.venv`; the agent's card names it too.
 
 The Python interpreter, bridge artifacts, and adapter dependencies must already be installed. Installing them is part of the deployment's dependency stage, not an effect of discovery. Python code that needs a credential at import time can fail the first, credential-free probe before it can describe its requirements; this implementation does not bypass that probe or retry it with ambient credentials.
 
