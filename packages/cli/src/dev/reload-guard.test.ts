@@ -2,33 +2,45 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notReloadingLine, RELOADS_IN_A_ROW, withoutReloadLoops } from "./reload-guard.js";
+import { devEventLine } from "./dev-start.js";
+import {
+  notReloadingLine,
+  QUIET_MS,
+  RELOADS_IN_A_ROW,
+  withoutReloadLoops,
+} from "./reload-guard.js";
 
 describe("withoutReloadLoops", () => {
   let root: string;
   let reloads: string[][];
   let said: string[];
+  /** The file a program writes right after each reload, and what it writes there. */
+  let answering: string | undefined;
+  let text: string;
   const write = (file: string, at: number) => {
-    writeFileSync(path.join(root, file), String(at));
+    writeFileSync(path.join(root, file), `${text}${at}\n`);
     utimesSync(path.join(root, file), at / 1000, at / 1000);
   };
   /** A reload that takes a second, after which a program copies Studio's last line into `file`. */
-  const guard = (after?: string) =>
-    withoutReloadLoops(
+  const guard = (after?: string) => {
+    answering = after;
+    return withoutReloadLoops(
       root,
       async (files) => {
         reloads.push([...files]);
         vi.setSystemTime(Date.now() + 1_000);
-        if (after !== undefined) write(after, Date.now() + 5);
+        if (answering !== undefined) write(answering, Date.now() + 5);
       },
       (line) => said.push(line),
     );
+  };
 
   beforeEach(() => {
     vi.useFakeTimers({ now: 1_700_000_000_000 });
     root = mkdtempSync(path.join(tmpdir(), "omega-reload-guard-"));
     reloads = [];
     said = [];
+    text = "";
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -43,8 +55,71 @@ describe("withoutReloadLoops", () => {
       await onChange(["studio.txt"]);
     }
     expect(reloads).toHaveLength(RELOADS_IN_A_ROW);
-    expect(said).toEqual([notReloadingLine("studio.txt")]);
+    expect(said).toEqual([notReloadingLine("studio.txt", false)]);
     expect(said[0]).toContain("Studio no longer reloads for studio.txt");
+  });
+
+  it("watches a text again that an editor saved every moment for 45 seconds, after a pause", async () => {
+    write("prompt.md", Date.now());
+    const onChange = guard("prompt.md");
+    const end = Date.now() + 45_000;
+    while (Date.now() < end) {
+      vi.setSystemTime(Date.now() + 300);
+      write("prompt.md", Date.now());
+      await onChange(["prompt.md"]);
+    }
+    expect(reloads).toHaveLength(RELOADS_IN_A_ROW);
+    answering = undefined;
+    // Four seconds are no pause yet; the next change counts from there.
+    for (const [pause, more] of [
+      [4_000, 0],
+      [QUIET_MS, 1],
+      [2_000, 2],
+    ] as const) {
+      vi.setSystemTime(Date.now() + pause);
+      write("prompt.md", Date.now());
+      await onChange(["prompt.md"]);
+      expect(reloads).toHaveLength(RELOADS_IN_A_ROW + more);
+    }
+    expect(said).toEqual([notReloadingLine("prompt.md", false)]);
+    expect(said[0]).toContain("first change after 5 quiet seconds reloads again");
+  });
+
+  it("does not take the answer to a later reload for the end of the pause", async () => {
+    write("report.txt", Date.now());
+    write("agent.ts", Date.now());
+    const onChange = guard("report.txt");
+    for (let turn = 0; turn < 5; turn += 1) {
+      vi.setSystemTime(Date.now() + 200);
+      await onChange(["report.txt"]);
+    }
+    vi.setSystemTime(Date.now() + 60_000);
+    reloads = [];
+    await onChange(["agent.ts"]);
+    vi.setSystemTime(Date.now() + 200);
+    await onChange(["report.txt"]);
+    expect(reloads).toEqual([["agent.ts"]]);
+    expect(said).toHaveLength(1);
+  });
+
+  it("never reloads again for a copy of Studio's own output, whatever an agent prints into it later", async () => {
+    const event = { kind: "studio.worker.reloading", files: ["studio.txt"] };
+    text = `${devEventLine(event as Parameters<typeof devEventLine>[0])}\n`;
+    write("studio.txt", Date.now());
+    const onChange = guard("studio.txt");
+    for (let turn = 0; turn < 5; turn += 1) {
+      vi.setSystemTime(Date.now() + 200);
+      await onChange(["studio.txt"]);
+    }
+    text = "room 1\n";
+    for (let turn = 0; turn < 3; turn += 1) {
+      vi.setSystemTime(Date.now() + 60_000);
+      write("studio.txt", Date.now());
+      await onChange(["studio.txt"]);
+    }
+    expect(reloads).toHaveLength(RELOADS_IN_A_ROW);
+    expect(said).toEqual([notReloadingLine("studio.txt", true)]);
+    expect(said[0]).not.toContain("reloads again");
   });
 
   it("goes on reloading for the code that is saved with it, and for the code alone", async () => {

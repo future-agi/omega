@@ -2,16 +2,20 @@
 // watch/watcher.ts). It cannot know a file that another program fills with that output (`omega dev | tee studio.txt`), or
 // that a program writes whenever Studio has reloaded: each reload changes the file, and the change starts the next reload.
 // Such a file is changed right after a reload ends, every time. After RELOADS_IN_A_ROW of those reloads Studio no longer
-// reloads for it and says so. A module or a settings file is never left out: it is what a reload is for, and an editor
-// that saves by itself while a person types changes one as often.
+// reloads for it and says so. An editor that saves a text every moment while a person types looks the same, so the file is
+// left out only while it goes on like that: its first change after QUIET_MS without one reloads again. Only a copy of
+// Studio's own output stays left out, since what an agent prints during a run goes there too. A module or a settings file is
+// never left out: it is what a reload is for.
 
-import { statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 
 /** How many reloads in a row the same file may bring by a change right after the reload before. */
 export const RELOADS_IN_A_ROW = 3;
 /** How long after a reload ended a change still counts as an answer to it. */
 export const RIGHT_AFTER_MS = 400;
+/** How long a file that was left out must stay unchanged for its next change to reload again. */
+export const QUIET_MS = 5_000;
 /** The last line of a reload may be written just before the reload's promise settles. */
 const RIGHT_BEFORE_MS = 100;
 
@@ -27,12 +31,35 @@ function writtenAt(file: string): number | undefined {
   }
 }
 
-/** The line for a file Studio no longer reloads for. */
-export function notReloadingLine(file: string): string {
-  return (
-    `Studio no longer reloads for ${file}: it changed right after each of the last ${RELOADS_IN_A_ROW} reloads, so a program writes it ` +
-    "while Studio runs. Write it outside the project or into a file ending .log. Restart omega dev to watch it again."
-  );
+/** The line omega dev prints when a reload starts (dev-start.ts devEventLine), at the end of a line of the file. */
+const RELOADING_LINE = /\bReloading: .+ changed\r?$/m;
+/** How much of a file's end is looked at for it. */
+const END_BYTES = 65_536;
+
+/** Whether a program copies Studio's output into `file`: its end then holds the lines of the last reloads. */
+function holdsStudioOutput(file: string): boolean {
+  let descriptor: number | undefined;
+  try {
+    if (!statSync(file).isFile()) return false;
+    descriptor = openSync(file, "r");
+    const size = fstatSync(descriptor).size;
+    const end = Buffer.alloc(Math.min(size, END_BYTES));
+    readSync(descriptor, end, 0, end.length, size - end.length);
+    return RELOADING_LINE.test(end.toString("utf8"));
+  } catch {
+    return false;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
+/** The line for a file Studio no longer reloads for; `studioOutput` when Studio's own output is copied into it. */
+export function notReloadingLine(file: string, studioOutput: boolean): string {
+  const why = studioOutput
+    ? "a program writes Studio's own output into it, so each reload changes it. Write it"
+    : `it changed right after each of the last ${RELOADS_IN_A_ROW} reloads. Its first change after ${QUIET_MS / 1_000} quiet seconds ` +
+      "reloads again. If a program writes it while Studio runs, write it";
+  return `Studio no longer reloads for ${file}: ${why} outside the project or into a file ending .log.`;
 }
 
 /**
@@ -46,22 +73,33 @@ export function withoutReloadLoops(
 ): (files: readonly string[]) => Promise<void> {
   let endedAt: number | undefined;
   let answers = new Map<string, number>();
-  const leftOut = new Set<string>();
+  /** Each file left out for now, with the time of its last change. */
+  const leftOut = new Map<string, number>();
+  const studioOutput = new Set<string>();
   return async (files) => {
     const next = new Map<string, number>();
     const wanted: string[] = [];
     for (const file of files) {
-      if (leftOut.has(file)) continue;
+      if (studioOutput.has(file)) continue;
       const at = LOADED_FILE.test(file) ? undefined : writtenAt(path.join(root, file));
       const answered =
         endedAt !== undefined &&
         at !== undefined &&
         at >= endedAt - RIGHT_BEFORE_MS &&
         at <= endedAt + RIGHT_AFTER_MS;
+      const now = Date.now();
+      const changedBefore = leftOut.get(file);
+      if (changedBefore !== undefined) {
+        leftOut.set(file, now);
+        if (answered || now - changedBefore < QUIET_MS) continue;
+        leftOut.delete(file);
+      }
       const inARow = answered ? (answers.get(file) ?? 0) + 1 : 0;
       if (inARow >= RELOADS_IN_A_ROW) {
-        leftOut.add(file);
-        say(notReloadingLine(file));
+        const copied = holdsStudioOutput(path.join(root, file));
+        if (copied) studioOutput.add(file);
+        else leftOut.set(file, now);
+        say(notReloadingLine(file, copied));
         continue;
       }
       next.set(file, inARow);
