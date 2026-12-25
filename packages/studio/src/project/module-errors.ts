@@ -59,12 +59,36 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
       };
     }
   }
-  const firstLine = message.split("\n")[0] ?? message;
   return {
     code: "module_failed",
-    message: `Entry "${entry.id}": importing ${entry.module} failed: ${error instanceof Error ? `${error.name}: ` : ""}${firstLine}`,
+    message: `Entry "${entry.id}": importing ${entry.module} failed: ${error instanceof Error ? `${error.name}: ` : ""}${reasonOf(message)}`,
     hint: null
   };
+}
+
+/** How many of a list of reasons a load error gives in full; the rest are counted. */
+const REASONS_SHOWN = 5;
+/** The longest list of reasons a load error gives. */
+const REASONS_MAX_LENGTH = 1_000;
+
+/** An import error's message as one line: its first, with the reasons that line announces. */
+function reasonOf(message: string): string {
+  return withReasons(message).split("\n")[0]!;
+}
+
+/**
+ * A message whose first line only announces a list ("Invalid workflow definition:", one reason on each line after it, as
+ * Omega's own checks write it), with the reasons on that line: the terminal and the page show a load error's first line,
+ * and the reasons are what says where to look. Any other message is left as it is.
+ */
+export function withReasons(message: string): string {
+  const [first = "", ...rest] = message.split("\n").map((line) => line.trim());
+  const reasons = first.endsWith(":") ? rest.filter((line) => line !== "") : [];
+  if (reasons.length === 0) return message;
+  const more = reasons.length - REASONS_SHOWN;
+  const shown = reasons.slice(0, REASONS_SHOWN).join(" ");
+  const cut = shown.length > REASONS_MAX_LENGTH ? `${shown.slice(0, REASONS_MAX_LENGTH).trimEnd()}…` : shown;
+  return `${first} ${cut}${more > 0 ? ` (and ${more} more)` : ""}`;
 }
 
 /**

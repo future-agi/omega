@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { importLoadError } from "./module-errors.js";
+import { defineWorkflow, inputStep, outputStep, workflowEdge } from "@omega/core";
+import { importLoadError, withReasons } from "./module-errors.js";
 
 // Node's own ERR_MODULE_NOT_FOUND for a relative import that resolved to a missing file.
 function notFound(missing: string, importer: string): Error {
@@ -128,5 +129,40 @@ describe("importLoadError for invalid JSON", () => {
   it("keeps the general message for a SyntaxError that is not about a JSON file", () => {
     const error = importLoadError(new SyntaxError("Unexpected identifier 'x'"), { id: "workflow", module: "./flow.ts", root });
     expect(error.message).toBe('Entry "workflow": importing ./flow.ts failed: SyntaxError: Unexpected identifier \'x\'');
+  });
+});
+
+describe("an error that announces a list of reasons", () => {
+  const failed = (message: string) => importLoadError(new Error(message), { id: "booker", module: "./src/booker.ts", root: "/p" }).message;
+
+  it("gives the reasons of a wrong workflow definition, as the core writes them", () => {
+    const wrong = () => defineWorkflow({
+      id: "booking", name: "Booking", steps: [inputStep(), outputStep("answer")],
+      edges: [workflowEdge("input", "bok"), workflowEdge("nowhere", "answer")]
+    });
+    let error: unknown;
+    try { wrong(); } catch (caught) { error = caught; }
+    const said = importLoadError(error, { id: "booker", module: "./src/booker.ts", root: "/p" }).message;
+    expect(said).toMatch(/^Entry "booker": importing \.\/src\/booker\.ts failed: Error: Invalid workflow definition: /);
+    expect(said).toContain('"bok"');
+    expect(said).toContain('"nowhere"');
+    expect(said).not.toContain("\n");
+  });
+
+  it("counts what it leaves out, and keeps a very long list short", () => {
+    const reasons = Array.from({ length: 8 }, (_, index) => `$.edges[${index}]: wrong.`);
+    expect(failed(["Invalid workflow definition:", ...reasons].join("\n")))
+      .toBe(`Entry "booker": importing ./src/booker.ts failed: Error: Invalid workflow definition: ${reasons.slice(0, 5).join(" ")} (and 3 more)`);
+    expect(failed(`Invalid AgentSpec:\n${"x".repeat(5_000)}`).length).toBeLessThan(1_100);
+  });
+
+  it("does the same for an error thrown while an entry is set up, and leaves every other message as it is", () => {
+    expect(withReasons("Agent contract blocked:\n$.tools[0]: not registered\n$.model: unknown")).toBe("Agent contract blocked: $.tools[0]: not registered $.model: unknown");
+    expect(withReasons("The table is closed\nsince noon")).toBe("The table is closed\nsince noon");
+  });
+
+  it("still gives only the first line of any other error: what follows it may quote the project's code", () => {
+    expect(failed("The table is closed\n    const key = 1;\n    ^")).toBe('Entry "booker": importing ./src/booker.ts failed: Error: The table is closed');
+    expect(failed("Invalid workflow definition:")).toBe('Entry "booker": importing ./src/booker.ts failed: Error: Invalid workflow definition:');
   });
 });
