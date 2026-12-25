@@ -100,7 +100,10 @@ export function createShadowUndoManager(
 ): ShadowUndoManager {
   const cwd = resolve(repoRoot);
   const gitBin = options.gitBin ?? "git";
-  const refPrefix = (options.refPrefix ?? "refs/omega/shadow").replace(/\/+$/, "");
+  let refPrefix = options.refPrefix ?? "refs/omega/shadow";
+  while (refPrefix.endsWith("/")) {
+    refPrefix = refPrefix.slice(0, -1);
+  }
   const defaultKeepCount = Math.max(1, Math.floor(options.maxCheckpoints ?? 50));
 
   async function runGit(
