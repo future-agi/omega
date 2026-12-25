@@ -11,20 +11,34 @@ let modules: typeof import("./lazy-chunk.js");
 beforeEach(async () => {
   vi.useFakeTimers();
   ended = [];
-  vi.spyOn(performance, "getEntriesByType").mockImplementation(() => ended as unknown as PerformanceEntryList);
+  vi.spyOn(performance, "getEntriesByType").mockImplementation(
+    () => ended as unknown as PerformanceEntryList,
+  );
   // Each test starts with no view registered.
   vi.resetModules();
   modules = await import("./lazy-chunk.js");
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
-const sheet = (load: Loader) => modules.lazyChunk<object>(load, { label: "Sheet", whenShown: true, Shell: () => null });
+const sheet = (load: Loader) =>
+  modules.lazyChunk<object>(load, { label: "Sheet", whenShown: true, Shell: () => null });
 
 it("waits until no request has ended for three seconds, then asks for one after the other", async () => {
   const asked: string[] = [];
   let first: (view: () => null) => void = () => undefined;
-  sheet(() => { asked.push("first"); return new Promise((resolve) => { first = resolve; }); });
-  sheet(async () => { asked.push("second"); return View; });
+  sheet(() => {
+    asked.push("first");
+    return new Promise((resolve) => {
+      first = resolve;
+    });
+  });
+  sheet(async () => {
+    asked.push("second");
+    return View;
+  });
   modules.loadRest();
   await vi.advanceTimersByTimeAsync(2_000);
   // The story's last file comes two seconds after the page stood.
@@ -54,8 +68,13 @@ it("does not wait for ever on a page that keeps reading", async () => {
 
 it("goes on after a chunk that does not load, and takes in a view registered meanwhile", async () => {
   const later = vi.fn<Loader>(async () => View);
-  sheet(async () => { throw new Error("fixture chunk failure"); });
-  sheet(async () => { sheet(later); return View; });
+  sheet(async () => {
+    throw new Error("fixture chunk failure");
+  });
+  sheet(async () => {
+    sheet(later);
+    return View;
+  });
   modules.loadRest();
   await vi.advanceTimersByTimeAsync(3_100);
   expect(later).toHaveBeenCalledOnce();

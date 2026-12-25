@@ -201,9 +201,9 @@ describe.each(e2eEngines())("an agent's first view in %s", (engine) => {
       const sheet = page.getByRole("dialog", { name: "Run record", exact: true });
       const reload = sheet.getByRole("button", { name: "Reload the page", exact: true });
       await reload.waitFor();
-      expect(
-        await sheet.getByText(/^Omega was updated after you opened this page/).count(),
-      ).toBe(1);
+      expect(await sheet.getByText(/^Omega was updated after you opened this page/).count()).toBe(
+        1,
+      );
       expect(await page.getByText("Something went wrong in Omega Studio").count()).toBe(0);
 
       await page.unrouteAll({ behavior: "wait" });
