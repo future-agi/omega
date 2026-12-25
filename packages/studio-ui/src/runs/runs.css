@@ -79,11 +79,12 @@
 
 @media (max-width: 599px) {
   .runs-more-toggle, .runs-filters > [data-testid="runs-filters-clear"] { min-height: 44px; }
-  .runs-more-fields .runs-filter { flex: 1 0 100%; flex-wrap: wrap; min-width: 0; }
+  .runs-more-fields .runs-filter { flex-wrap: wrap; }
   .runs-more-fields :is(.runs-filter-control, .runs-filter-text) { flex: 1 1 160px; min-width: 0; max-width: none; height: 44px; font-size: 16px; }
-  .runs-filters { flex-direction: column; align-items: stretch; }
+  /* One column that never wraps: one that may is as wide as its longest name, and runs past the edge of the screen. */
+  .runs-filters { flex-flow: column nowrap; align-items: stretch; }
   .runs-filter { justify-content: space-between; }
-  .runs-filter-control { flex: 1 1 auto; max-width: none; height: 44px; }
+  .runs-filter-control { flex: 1 1 0; min-width: 0; max-width: none; height: 44px; }
   .runs-actions-button, .runs-chip-clear { min-width: 44px; min-height: 44px; }
   .runs-actions-item { min-height: 44px; }
   /* A row's menu stays inside the window, its words wrapping; its shadow sets it apart from the rows under it. Beside its ⋯ it

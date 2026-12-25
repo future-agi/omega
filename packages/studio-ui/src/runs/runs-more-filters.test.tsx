@@ -373,6 +373,31 @@ describe("More filters", () => {
     expect(at<HTMLInputElement>("runs-since").value).toBe("");
   });
 
+  it.each([
+    ["its chip", "runs-chip-remove-started"],
+    ["Clear all filters", "runs-filters-clear"],
+  ])("a typed time that %s took off stays off, with the fields open", async (_way, button) => {
+    await open();
+    await type("runs-started", "between");
+    await type("runs-since", "2026-12-19T09:30");
+    await settle(600);
+    expect(hash).toBe("#/runs?since=2026-12-19T04%3A00%3A00.000Z");
+    await click(button);
+    await settle(1200);
+    expect([hash, chips()]).toEqual(["#/runs", []]);
+    expect(at<HTMLInputElement>("runs-since").value).toBe("");
+  });
+
+  it("a feedback key that its chip took off does not stand in its field again", async () => {
+    await open();
+    await type("runs-feedback-key", "tone", "Enter");
+    await type("runs-feedback-value", "warm", "Enter");
+    await click("runs-chip-remove-feedback");
+    expect(at<HTMLInputElement>("runs-feedback-key").value).toBe("");
+    await type("runs-feedback-key", at<HTMLInputElement>("runs-feedback-key").value, "blur");
+    expect(hash).toBe("#/runs");
+  });
+
   it("works on the Runs sheet of an agent's page as well, which has no address", async () => {
     await mount(<RunsSheet close={() => undefined} />);
     await click("runs-more-filters");

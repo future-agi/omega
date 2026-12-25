@@ -98,8 +98,13 @@ function useAgents(): ReadonlyMap<string, string> {
 }
 
 /** The instant of a time field: the filter's own while nothing is typed, "" for an empty one, undefined for what is no time (yet), or one that this clock skips. */
-function instantOf(typed: string | undefined, iso: string, zone: string): string | undefined {
-  if (typed === undefined || typed === "") return typed ?? iso;
+function instantOf(
+  typed: string | null | undefined,
+  iso: string,
+  zone: string,
+): string | undefined {
+  if (typed === undefined) return iso;
+  if (typed === null || typed === "") return typed ?? undefined;
   const read = monitorInputToDate(typed, zone);
   return read === null || Date.parse(read) < FIRST_YEAR ? undefined : read;
 }
@@ -124,6 +129,8 @@ function TextField({
 }): ReactElement {
   const [draft, setDraft] = useState({ value, text: value });
   const text = draft.value === value ? draft.text : value;
+  // What was typed is forgotten as soon as the filter changes, or it would stand here again once the filter is taken off.
+  if (draft.value !== value) setDraft({ value, text });
   const done = () => {
     if (text.trim() !== value) take(text.trim());
   };
@@ -166,14 +173,17 @@ export function RunsMoreFilters({ filter, choose }: RunsMoreFiltersProps): React
   const [asked, setAsked] = useState(false);
   const between = since !== "" || until !== "" || (asked && started === "");
   // The two time fields hold what is typed until it is a time, and are taken half a second after the last key or when the
-  // person leaves them. A filter that changes elsewhere (its chip, Back) takes their place.
+  // person leaves them. As soon as the filter changes, by them or elsewhere (its chip, Back), what was typed is forgotten:
+  // kept, it would be taken again once the filter is what it was when it was typed.
   const base = `${since} ${until}`;
   const [draft, setDraft] = useState<{
     readonly base: string;
-    readonly since?: string;
-    readonly until?: string;
+    /** null: a time that is only half typed. */
+    readonly since?: string | null;
+    readonly until?: string | null;
   }>({ base });
   const typed = draft.base === base ? draft : { base };
+  if (typed !== draft) setDraft(typed);
   const from = instantOf(typed.since, since, zone),
     to = instantOf(typed.until, until, zone);
   const crossed =
@@ -192,7 +202,7 @@ export function RunsMoreFilters({ filter, choose }: RunsMoreFiltersProps): React
   }, [from, to, base]); // eslint-disable-line react-hooks/exhaustive-deps
   const chooseStarted = (value: string) => {
     setAsked(value === BETWEEN);
-    setDraft({ base: " " });
+    setDraft({ base });
     choose({ started: value === BETWEEN ? "" : value, since: "", until: "" });
   };
   const models = used?.models ?? [],
@@ -205,12 +215,13 @@ export function RunsMoreFilters({ filter, choose }: RunsMoreFiltersProps): React
         type="datetime-local"
         className="filter runs-filter-text"
         data-testid={`runs-${field}`}
-        value={typed[field] ?? monitorDateToInput(iso, zone)}
+        value={typed[field] === undefined ? monitorDateToInput(iso, zone) : (typed[field] ?? "")}
         aria-invalid={crossed}
         aria-describedby="runs-times-note"
         onChange={(event) => {
           setAsked(true);
-          setDraft({ ...typed, [field]: event.target.value });
+          const { value, validity } = event.target;
+          setDraft({ ...typed, [field]: validity.badInput ? null : value });
         }}
         onBlur={takeTimes}
       />
