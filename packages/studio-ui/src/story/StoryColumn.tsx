@@ -35,7 +35,7 @@ import { conversationLine } from "./run-line.js";
 import { activeDecision, isOpenDecision, storyPrimary } from "./primary.js";
 import { LEVEL_WORD, nextLevel, useReadingLevel } from "./reading-level.js";
 import { NewStepsPill } from "./NewStepsPill.js";
-import { nodeTitle, stepCount, turnRows, whyStep } from "./step-rows.js";
+import { nodeTitle, stepCount, stepsSoFar, turnRows, whyStep } from "./step-rows.js";
 import { selectedRowKey } from "./StepsGroup.js";
 import { findVersion, storyPlan, type StoryPlan, type Turn } from "./turn-model.js";
 import { repeatedTurns } from "./repeated-turns.js";
@@ -382,13 +382,17 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   }, [stepper]);
 
   // Follow new content while the reader is at the story's end (useStoryFollow): only their own scroll stops it, and the
-  // pill above the composer then counts the steps that arrived below since (a running turn's).
-  const steps = plan.shown.reduce((sum, { version }) => {
-    const record = conversation.runs.get(version.runId);
-    return record === undefined ? sum : sum + stepCount(turnRows(record, graph));
-  }, 0);
+  // pill above the composer then counts the steps that arrived below since (a running turn's). A step the newest turn is
+  // paused before is drawn already, but has not run: it is counted apart.
+  let steps = 0, held = 0;
+  for (const { version } of plan.shown) {
+    const record = conversation.runs.get(version.runId), rows = record === undefined ? [] : turnRows(record, graph);
+    held = stepCount(rows) - stepsSoFar(rows);
+    steps += stepCount(rows);
+  }
+  steps -= held;
   const shownKey = plan.shown.map(({ version }) => version.runId).join("|");
-  const { onScroll, follow, newSteps, following, holdAt } = useStoryFollow(scroller, steps, shownKey, plan.shown.length, anyRunning);
+  const { onScroll, follow, newSteps, following, holdAt } = useStoryFollow(scroller, steps, held, shownKey, plan.shown.length, anyRunning);
   // The turn picked (the route's run) is shown, and marked (TurnView); the newest one by following the end again.
   const picked = route.runId !== undefined && plan.shown.some(({ version }) => version.runId === route.runId) ? route.runId : undefined;
   useShowPicked(scroller, picked, holdAt, picked !== undefined && picked === last?.version.runId, follow);

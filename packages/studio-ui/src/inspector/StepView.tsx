@@ -126,6 +126,14 @@ export interface StepViewProps {
   readonly time?: string | undefined;
 }
 
+/** A call asked for elsewhere. The page goes to it once: from then on the person decides what the page shows. */
+interface AskedCall {
+  readonly runId: string;
+  readonly nodeId: string;
+  readonly callId: string;
+  reached: boolean;
+}
+
 export function StepView(props: StepViewProps): ReactElement {
   const { run, graph, nodeId, entryId, readOnly } = props;
   const node = graph?.nodes.find((item) => item.id === nodeId);
@@ -140,12 +148,14 @@ export function StepView(props: StepViewProps): ReactElement {
   useEffect(() => { setTrying(undefined); setTryRefusal(undefined); }, [nodeId, run?.runId]);
   // A call asked for elsewhere (Timing's Try this call, a story row's model call): taken once this step view shows it.
   const pending = usePendingCall();
-  const [scrollTo, setScrollTo] = useState<string | undefined>();
+  const [asked, setAsked] = useState<AskedCall | undefined>();
+  // Another step forgets it, so that coming back shows this step like any other.
+  useEffect(() => { setAsked((call) => call?.runId === run?.runId && call?.nodeId === nodeId ? call : undefined); }, [nodeId, run?.runId]);
   useEffect(() => {
     if (run === undefined) return;
     const request = takeOpenCall(run.runId, nodeId);
     if (request === undefined) return;
-    if (request.tryIt && tryRefused === null) setTrying(request.callId); else setScrollTo(request.callId);
+    if (request.tryIt && tryRefused === null) setTrying(request.callId); else setAsked({ runId: request.runId, nodeId, callId: request.callId, reached: false });
   }, [pending, run, nodeId]);
   // Opening a try is a change (it costs a model call), so a page that cannot run offers none (readOnly); one already open
   // stays open, with its answers, when the page becomes read-only: the person's work is never dropped.
@@ -157,7 +167,7 @@ export function StepView(props: StepViewProps): ReactElement {
   }
   const tryable = canTry && !readOnly;
   return <StepPage {...props} onTry={tryable && tryRefused === null ? (callId) => { setTryRefusal(undefined); setTrying(callId); } : undefined}
-    tryOff={tryable ? tryRefused : null} tryRefusal={tryRefusal} tryShown={props.timingShown !== true} scrollTo={scrollTo} />;
+    tryOff={tryable ? tryRefused : null} tryRefusal={tryRefusal} tryShown={props.timingShown !== true} asked={asked} />;
 }
 
 /**
@@ -214,8 +224,8 @@ function TryHost({ run, graph, nodeId, name, entryId, agent, callId, pick, close
   );
 }
 
-function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, visible = true, where, close, openFork, runAgain, callsOpen = false, openRunCalls, moreMenu = [], onTry, tryOff, tryRefusal, tryShown, scrollTo, child, time }: StepViewProps & {
-  readonly onTry: ((callId: string) => void) | undefined; readonly tryShown: boolean; readonly scrollTo: string | undefined;
+function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, visible = true, where, close, openFork, runAgain, callsOpen = false, openRunCalls, moreMenu = [], onTry, tryOff, tryRefusal, tryShown, asked, child, time }: StepViewProps & {
+  readonly onTry: ((callId: string) => void) | undefined; readonly tryShown: boolean; readonly asked: AskedCall | undefined;
   /** Why this caller may not try a call (null: it may, or the page offers no try). */
   readonly tryOff: string | null; readonly tryRefusal: string | undefined;
 }): ReactElement {
@@ -344,7 +354,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
       )}
       {run !== undefined && calling && (
         <CallingParts run={run} node={node} nodeId={nodeId} record={record} child={child} cancelled={status === "cancelled"} callsOpen={callsOpen} openRunCalls={openRunCalls}
-          verbs={verbs} raw={raw} onTry={onTry} tryOff={tryOff} tryRefusal={tryRefusal} tryShown={tryShown} scrollTo={scrollTo} edited={edited} didEdit={didEdit} />
+          verbs={verbs} raw={raw} onTry={onTry} tryOff={tryOff} tryRefusal={tryRefusal} tryShown={tryShown} asked={asked} edited={edited} didEdit={didEdit} />
       )}
       {run !== undefined && !calling && record !== undefined && (
         <StepParts node={node} record={record} rows={[]} failedState={failedStateOf(run, record)} cancelled={status === "cancelled"} verbs={verbs} raw={raw} edited={edited} didEdit={didEdit}
@@ -384,14 +394,14 @@ function useStoredChildRecord(threadId: string | null | undefined, child: ChildS
  * whole under "LLM calls (N)" (a tool step: "Calls (N)"), each open, as the trace has them. Why, What it used and the call
  * Try this call opens first are the run shown's own calls; the list is every run's, as the story's row lists them.
  */
-function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCalls, verbs, raw, onTry, tryOff, tryRefusal, tryShown, scrollTo, edited, didEdit }: {
+function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCalls, verbs, raw, onTry, tryOff, tryRefusal, tryShown, asked, edited, didEdit }: {
   readonly run: RunModel; readonly node: Node | undefined; readonly nodeId: string; readonly record: NodeStepRecord | undefined;
   /** A node of an open child graph: its calls are the child run's, made while its record ran. */
   readonly child: ChildStep | undefined;
   /** A cancel stopped the run of the step shown. */
   readonly cancelled: boolean;
   readonly callsOpen: boolean; readonly openRunCalls: ((runId: string) => void) | undefined; readonly verbs: ReactNode; readonly raw: boolean;
-  readonly onTry: ((callId: string) => void) | undefined; readonly tryShown: boolean; readonly scrollTo: string | undefined;
+  readonly onTry: ((callId: string) => void) | undefined; readonly tryShown: boolean; readonly asked: AskedCall | undefined;
   readonly tryOff: string | null; readonly tryRefusal: string | undefined;
   readonly edited: ReactNode; readonly didEdit: ReactNode;
 }): ReactElement {
@@ -404,12 +414,18 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   // The call the step's output came from is the one Try this call opens first (§6.6); its list's other calls are one select away there.
   const last = outputCall(own);
   const box = useRef<HTMLDivElement>(null);
+  // The asked call is marked in every newer list of a run that goes on; the last one asked is the only one marked.
+  const recorded = record !== undefined; // the list stands in another place of the page from then on, without its mark
   useEffect(() => {
-    if (scrollTo === undefined || calls.calls === undefined) return;
-    const target = box.current?.querySelector<HTMLElement>(`[data-call-id="${CSS.escape(scrollTo)}"]`);
-    target?.scrollIntoView({ block: "start" });
-    target?.setAttribute("data-asked", "true");
-  }, [scrollTo, calls.calls]);
+    if (calls.calls === undefined) return;
+    const target = asked === undefined ? undefined : box.current?.querySelector<HTMLElement>(`[data-call-id="${CSS.escape(asked.callId)}"]`);
+    for (const marked of box.current?.querySelectorAll("[data-asked]") ?? []) if (marked !== target) marked.removeAttribute("data-asked");
+    if (asked === undefined || target == null) return;
+    target.setAttribute("data-asked", "true");
+    if (asked.reached) return;
+    asked.reached = true;
+    target.scrollIntoView({ block: "start" });
+  }, [asked, calls.calls, recorded]);
   useEffect(() => {
     if (onTry === undefined || last === undefined) return;
     const onKey = (event: KeyboardEvent) => {
@@ -424,11 +440,11 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   }, [onTry, last]);
   const list = (
     <div className="step-view-calls" ref={box} data-testid="step-view-calls">
-      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, rows)}</h3>
+      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, calls.calls?.calls)}</h3>
       {(onTry !== undefined || tryOff !== null) && tryShown && last !== undefined && (
         <TryCallButton onTry={() => onTry?.(last.call.callId)} refused={tryOff} refusal={tryRefusal} />
       )}
-      <NodeCalls run={run} nodeId={nodeId} openParent={openRunCalls} expanded inside={inside} />
+      <NodeCalls run={run} nodeId={nodeId} state={calls} openParent={openRunCalls} expanded inside={inside} />
     </div>
   );
   // Before the step has a record (it runs now, or has not run yet) its calls are listed all the same.

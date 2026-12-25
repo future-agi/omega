@@ -66,6 +66,7 @@ export function TraceDetails({ node, tree, actions, actors }: {
 }
 
 function TurnFacts({ tree }: { readonly tree: StudioTraceTree }): ReactElement {
+  const turnCost = traceCostWords(tree.cost, tree.modelCalls, tree.tokens.reportedCalls);
   return (
     <dl className="facts">
       <Fact term="Wall-clock">{seconds(tree.wallMs)}{tree.live ? " so far" : ""}</Fact>
@@ -74,13 +75,14 @@ function TurnFacts({ tree }: { readonly tree: StudioTraceTree }): ReactElement {
       {tree.idleMs >= 100 && <Fact term="Stopped">{seconds(tree.idleMs)} (omega dev was not running the turn)</Fact>}
       <Fact term="Calls">{tree.modelCalls} model · {tree.toolCalls} tool</Fact>
       {tree.modelCalls > 0 && <Fact term="Tokens">{tokenTotals(tree.tokens)}</Fact>}
-      {tree.modelCalls > 0 && <Fact term="Cost" title={unpricedWhy(tree.cost) ?? nothingBilled(tree)}>{traceCostWords(tree.cost, tree.modelCalls, tree.tokens.reportedCalls)}{why(tree.cost)}</Fact>}
+      {tree.modelCalls > 0 && <Fact term="Cost" title={unpricedWhy(tree.cost) ?? nothingBilled(tree)}>{turnCost}{why(tree.cost, turnCost)}</Fact>}
     </dl>
   );
 }
 
 function StepFacts({ step, tree, openStep }: { readonly step: StudioTraceStep; readonly tree: StudioTraceTree; readonly openStep: TraceActions["openStep"] }): ReactElement {
   const status = stepStatus(step, tree);
+  const stepCost = traceCostWords(step.cost, step.modelCalls, step.tokens.reportedCalls);
   return (
     <>
       <dl className="facts">
@@ -90,7 +92,7 @@ function StepFacts({ step, tree, openStep }: { readonly step: StudioTraceStep; r
         {step.humanWaitMs > 0 && <Fact term={status === "waiting" ? "Waiting for you" : "A person took"}>{seconds(step.humanWaitMs)}</Fact>}
         {(step.modelCalls > 0 || step.toolCalls > 0) && <Fact term="Calls">{step.modelCalls} model · {step.toolCalls} tool</Fact>}
         {step.modelCalls > 0 && <Fact term="Tokens">{tokenTotals(step.tokens)}</Fact>}
-        {step.modelCalls > 0 && <Fact term="Cost" title={unpricedWhy(step.cost) ?? nothingBilled(step)}>{traceCostWords(step.cost, step.modelCalls, step.tokens.reportedCalls)}{why(step.cost)}</Fact>}
+        {step.modelCalls > 0 && <Fact term="Cost" title={unpricedWhy(step.cost) ?? nothingBilled(step)}>{stepCost}{why(step.cost, stepCost)}</Fact>}
       </dl>
       {step.error !== null && <Part title="Error" testId="trace-error"><pre className="value failure-error">{step.error}</pre></Part>}
       <Part title="Input" testId="trace-input"><Said value={step.input} empty="Nothing was recorded." /></Part>
@@ -106,6 +108,7 @@ function ModelFacts({ call, tree, tryCall, pricing }: {
   readonly call: StudioTraceModelCall; readonly tree: StudioTraceTree; readonly tryCall: TraceActions["tryCall"];
   readonly pricing: { readonly refresh: TraceActions["refresh"] } | undefined;
 }): ReactElement {
+  const cost = traceCostWords(call.cost, 1, call.tokens.reportedCalls);
   const work = costWorkWords(call.call);
   const content = call.call.content;
   return (
@@ -115,7 +118,7 @@ function ModelFacts({ call, tree, tryCall, pricing }: {
         <When node={call} tree={tree} />
         <Fact term="Tokens" testId="trace-tokens">{tokenWords(call.call.usage)}</Fact>
         <Fact term="Cost" testId="trace-cost" title={unpricedWhy(call.cost) ?? costHint(call.call)}>
-          {traceCostWords(call.cost, 1, call.tokens.reportedCalls)}{work !== undefined && <span className="quiet"> = {work}</span>}{why(call.cost)}
+          {cost}{work !== undefined && <span className="quiet"> = {work}</span>}{why(call.cost, cost)}
           {ranOnThisMachine(call.call) && <span className="quiet trace-why" data-testid="trace-runs-here">{call.tokens.reportedCalls === 0 ? ` · ${RUNS_HERE_WORDS}` : ` (${RUNS_HERE_WORDS})`}</span>}
         </Fact>
         {call.call.price !== undefined && <Fact term="Price">{priceWords(call.call.price)}</Fact>}
@@ -221,10 +224,10 @@ function nothingBilled({ cost, modelCalls, tokens }: Pick<StudioTraceTree, "cost
   return tokens.reportedCalls > 0 && cost.usd === 0 && cost.pricedCalls >= modelCalls ? NOTHING_BILLED_WORDS : undefined;
 }
 
-/** Why a cost is missing, said under it (not only on hover). */
-function why(cost: StudioTraceTree["cost"]): ReactNode {
+/** Why a cost is missing, said after it (not only on hover), unless the cost's own words `said` it. */
+function why(cost: StudioTraceTree["cost"], said: string | undefined): ReactNode {
   const words = unpricedWhy(cost);
-  return words === undefined ? null : <span className="quiet trace-why" data-testid="trace-unpriced"> ({words})</span>;
+  return words === undefined || words === said ? null : <span className="quiet trace-why" data-testid="trace-unpriced"> ({words})</span>;
 }
 
 /** A step's input or output by the answer rules (never the runtime's record), whole: the trace is where it is read in full. */

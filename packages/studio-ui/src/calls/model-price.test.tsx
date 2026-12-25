@@ -80,7 +80,7 @@ describe("pricing a model from its call in the trace", () => {
     };
     const refresh = vi.fn();
     const page = await show(UNPRICED, { refresh });
-    expect(page.querySelector('[data-testid="trace-unpriced"]')?.textContent).toContain(`No price set for ${MODEL_ID}`);
+    expect(page.querySelector('[data-testid="trace-cost"] dd')?.textContent).toBe(`No price set for ${MODEL_ID}`);
     await act(async () => { button(page, "Set a price")!.click(); });
     const input = field(page, "Input");
     const output = field(page, "Output");

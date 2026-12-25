@@ -169,23 +169,25 @@ describe.each(e2eEngines())("U2 the story follows, and only the reader stops it,
     expect(threadId, "the conversation's address").toBeDefined();
     // Turn 3 starts from the API and pauses before the review, so the decision comes only when the test lets it.
     const run = await send(`/studio/v1/threads/${encodeURIComponent(threadId!)}/runs`, { input: { question: "Third look" }, breakpoints: { before: ["review"] } });
-    await page.waitForSelector('[data-testid="turn"][data-turn="3"][data-status="paused"]', { timeout: 30_000 });
+    // The step it is paused before is drawn by then: the reader has seen it, and it still counts once it runs.
+    await page.waitForSelector('[data-testid="turn"][data-turn="3"][data-status="paused"] [data-testid="step-row"][data-status="paused"]', { timeout: 30_000 });
     // The reader scrolls up to turn 1 and is reading there.
     // (A reader's scroll comes with their wheel: the story stops following only for a scroll the reader made.)
     await page.evaluate(() => { const box = document.querySelector<HTMLElement>(".story-scroll")!; box.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true })); box.scrollTop = 0; });
     await expect.poll(() => place(page).then((now) => now.top), { timeout: 5_000 }).toBe(0);
     const before = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName.toLowerCase());
+    const pill = page.locator('[data-testid="new-steps"]');
+    expect(await pill.count(), "nothing is new to a reader who saw the pause").toBe(0);
     const pause = await pending(run.id, "breakpoint");
     expect(pause, "the pause before review").toBeDefined();
     await send(`/studio/v1/interrupts/${encodeURIComponent(pause!.id)}/resolve`, { decision: "continue" });
     await page.locator('[data-testid="turn"][data-turn="3"] [data-testid="decision"]').waitFor({ timeout: 30_000 });
-    const pill = page.locator('[data-testid="new-steps"]');
     await expect.poll(() => pill.count(), { timeout: 10_000 }).toBe(1);
     // The reader is where they were, and the card did not take their focus (keys act only on a card that is seen).
     const away = await place(page);
     expect(away.top).toBe(0);
     expect(away.focus).toBe(before);
-    expect(await pill.innerText()).toMatch(/^↓ \d+ new steps?$/);
+    expect(await pill.innerText()).toBe("↓ 1 new step");
     await pill.click();
     await pill.waitFor({ state: "detached", timeout: 5_000 });
     await expect.poll(() => place(page), { timeout: 5_000 }).toMatchObject({ headInView: true, focus: "decision" });

@@ -1,7 +1,7 @@
 // How the story follows what arrives (STUDIO-10X §6.4 "Running"): one concern. While the reader is where following puts
 // the story, it follows new content, whatever grew it (a step row, a card a turn draws, a group folding, a narrower
 // window, the composer folding); once the reader scrolls away it stops, and "↓ N new steps" counts the steps that arrived
-// below since. Only the reader's own scroll stops it (reader-input.ts): one that comes with their wheel, touch, scroll
+// below since, a step they saw held at a pause point once it runs. Only the reader's own scroll stops it (reader-input.ts): one that comes with their wheel, touch, scroll
 // key or scrollbar; while the story is changing, nothing else is (its own follow, a clamp as a card folds, a layout as a
 // panel opens or the composer folds), so with nobody scrolling it never stops following; once it has been still, a move
 // no change of size explains is the reader's too (assistive technology, a find in the page). The story looks at where it
@@ -53,10 +53,11 @@ export interface StoryFollow {
 }
 
 /**
- * Follows the story in `scroller`. `steps` counts the steps shown, `shownKey` names the versions shown (another one shown
- * in place is not new steps), `turnCount` the turns (a new one follows again) and `live` whether a turn runs.
+ * Follows the story in `scroller`. `steps` counts the steps shown that ran, `held` those the newest turn is paused before
+ * (drawn, but not run), `shownKey` names the versions shown (another one shown in place is not new steps), `turnCount` the
+ * turns (a new one follows again) and `live` whether a turn runs.
  */
-export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps: number, shownKey: string, turnCount: number, live: boolean): StoryFollow {
+export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps: number, held: number, shownKey: string, turnCount: number, live: boolean): StoryFollow {
   const pinned = useRef(true);
   // Whether the story follows, said on the scroller too: its scroll anchoring is off then (story.css), on once the reader
   // is away. Set where it changes, before anything else can move the story.
@@ -76,11 +77,18 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
   // Once a turn has run here, every later step counts: a run's last steps may be read after it ends.
   const read = useRef({ steps, live, ran: live, extra: 0 });
   if (live) read.current.ran = true;
+  const reading = !live && !read.current.live && !read.current.ran;
   if (steps !== read.current.steps) {
-    if (!live && !read.current.live && !read.current.ran) read.current.extra += steps - read.current.steps;
+    if (reading) read.current.extra += steps - read.current.steps;
     read.current.steps = steps;
   }
   read.current.live = live;
+  // The held steps the reader knows of: those drawn while the story follows, read with a finished turn, or shown with
+  // another version. One held since is new to them (the run waits there), and one they know of is new once it runs.
+  const heldSeen = useRef(held);
+  const shownBefore = useRef(shownKey);
+  if (pinned.current || reading || shownKey !== shownBefore.current) heldSeen.current = held;
+  shownBefore.current = shownKey;
   const arrived = steps - read.current.extra;
   const stepsRef = useRef(arrived);
   stepsRef.current = arrived;
@@ -92,7 +100,7 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
   const stillness = useRef<Stillness | undefined>(undefined);
   // A turn picked above the end holds the story where it is shown until the reader scrolls or following starts again:
   // while the turns are still short (their steps not read yet) the end is near that place, and the story would follow.
-  const held = useRef(false);
+  const holding = useRef(false);
 
   const keep = useCallback((box: HTMLElement) => {
     // Do not yank the scroller out from under an active pointer press (e.g. a retry-plan arrival resizing a card between mousedown and mouseup).
@@ -133,8 +141,8 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
     moved.current = undefined;
     // Not the reader's scroll: while following, it follows on from where the story is now; held at a picked turn, it stays.
     if (pinned.current && !theirs) { keep(box); return; }
-    if (held.current && !theirs) return;
-    held.current = false;
+    if (holding.current && !theirs) return;
+    holding.current = false;
     // The reader's scroll, or a reader already away: following again once they are back where following puts the story.
     // Near where following puts the story, or near the end; a reader inside a turn shown from its head is away.
     const top = followTop(box);
@@ -144,7 +152,7 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
   const onScroll = useCallback(() => { if (scroller.current !== null) look(scroller.current); }, [look, scroller]);
 
   const follow = useCallback(() => {
-    held.current = false;
+    holding.current = false;
     setPinned(true);
     shownCard.current = undefined;
     setAwayAt(undefined);
@@ -157,7 +165,7 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
   const holdAt = useCallback((top: number) => {
     const box = scroller.current;
     if (box === null) return;
-    held.current = true;
+    holding.current = true;
     setPinned(false);
     shownCard.current = undefined;
     setAwayAt((at) => at ?? stepsRef.current);
@@ -213,7 +221,8 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
     return () => { sizes.disconnect(); children.disconnect(); changes.disconnect(); stop(); };
   }, [keep, look, scroller]);
 
-  const newSteps = awayAt !== undefined ? arrived - awayAt : 0;
+  // Once a step ran since, the held steps they knew of are behind it: one held now is another.
+  const newSteps = awayAt === undefined ? 0 : arrived > awayAt ? arrived - awayAt + held : Math.max(0, held - heldSeen.current);
   const following = useCallback(() => pinned.current, []);
   return { onScroll, follow, newSteps, following, holdAt };
 }
