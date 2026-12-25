@@ -300,7 +300,7 @@ function sourceFormatFor(finalPath: string, contextFormat: unknown): LoadFormat 
   if (extension === ".cts") return "commonjs-typescript";
   if (extension === ".js") return packageTypeOf(path.dirname(finalPath)) === "module" ? "module" : "commonjs";
   if (extension === ".ts") return packageTypeOf(path.dirname(finalPath)) === "module" ? "module-typescript" : "commonjs-typescript";
-  fail("SOURCE_FORMAT_UNSUPPORTED", `Files ending ${extension === "" ? "without an extension" : extension} are not supported in the protected worker.`);
+  fail("SOURCE_FORMAT_UNSUPPORTED", `Files ending ${extension === "" ? "without an extension" : extension} are not supported in the protected worker.`, { unsupportedFile: finalPath });
 }
 // twin:end location
 

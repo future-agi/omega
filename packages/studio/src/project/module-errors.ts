@@ -10,7 +10,7 @@ const OMEGA_CORE_PACKAGES = new Set(["@future-agi/omega-core", "@omega/core"]);
 
 export function importLoadError(error: unknown, entry: { readonly id: string; readonly module: string; readonly root: string }): StudioEntryLoadError {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error), named = namedLoadError(error, entry); if (named !== undefined) return named;
   if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
     const pkg = message.match(/Cannot find package '([^']+)'/)?.[1];
     if (pkg !== undefined) {
@@ -104,3 +104,6 @@ function typeScriptSourceOf(missing: string): string | undefined {
   const stem = missing.slice(0, missing.length - extension.length);
   return (TYPESCRIPT_SOURCES[extension] ?? []).map((candidate) => `${stem}${candidate}`).find((candidate) => existsSync(candidate));
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { namedLoadError } from "./entry-errors.js";
