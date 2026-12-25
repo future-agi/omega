@@ -176,6 +176,7 @@ describe("slash-args (S3 — pure)", () => {
         "/society-mode",
         "/societymode",
         "/society_mode",
+        "/apex",
         "/fast",
         "/indicator",
         "/spinner",

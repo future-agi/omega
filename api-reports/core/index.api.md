@@ -12404,6 +12404,9 @@ export type AttachedToolOrigin = {
 export function attachFutureAgiTracing(sink: TraceSink, env?: Env_3): TraceSink;
 
 // @public
+export function attachSocietyRegionLeaseRuntime<T extends object>(target: T, runtime: SocietyRegionLeaseRuntime): T;
+
+// @public
 export interface AttemptOutcome {
     readonly approachSignature: string;
     readonly failure?: string;
@@ -15044,7 +15047,7 @@ export function buildSynthesisReceipt(input: SynthesisReceiptInput): SynthesisRe
 export function buildToolPromotionSubject(input: ToolPromotionSubjectInput): PromotionSubject;
 
 // @public
-export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number): string;
+export function buildTribunalUserPrompt<TAnswer>(taskPrompt: string, leadA: SolverCandidateResult<TAnswer>, leadB: SolverCandidateResult<TAnswer>, maxDerivationChars?: number, leadC?: SolverCandidateResult<TAnswer>): string;
 
 // @public
 export function buildUnderstandingPrompt(instruction: string, opts?: BuildPromptOptions): UnderstandMessage[];
@@ -25959,6 +25962,24 @@ export function createSocietyRateGovernor(options: {
 export function createSocietyReceiptCarryLedger(prior?: unknown): SocietyReceiptCarryLedger;
 
 // @public
+export function createSocietyRegionLeaseRuntime(input: CreateSocietyRegionLeaseRuntimeInput): SocietyRegionLeaseRuntime;
+
+// @public
+export interface CreateSocietyRegionLeaseRuntimeInput {
+    // (undocumented)
+    readonly meshBus?: SocietyMeshBus;
+    // (undocumented)
+    readonly onViolation?: (info: {
+        readonly agentId: string;
+        readonly result: DiffBoundaryCheckResult;
+    }) => void;
+    // (undocumented)
+    readonly options?: SocietyRegionLeaseOptions;
+    // (undocumented)
+    readonly roster: readonly string[];
+}
+
+// @public
 export function createSocietyRunLimiter(size: number, options?: SocietyRunLimiterOptions): SocietyRunLimiter;
 
 // @public
@@ -29668,6 +29689,9 @@ export interface DetectKnowledgeGapsOptions {
 export function detectLoginWall(input: LoginWallInput): LoginWallResult;
 
 // @public
+export function detectReasoningEffortDrop(input: ReasoningEffortDropInput): ReasoningEffortDropSignal;
+
+// @public
 export function detectShellNetworkIsolation(result: {
     readonly exitCode: number;
     readonly stdout?: string;
@@ -30924,12 +30948,14 @@ export interface DroppedSubQuestions {
 // @public
 export interface DualFamilyTribunalOptions<TAnswer> {
     readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
-    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer>;
+    readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer> | undefined;
     readonly invokeTribunalOnSingleLeadError?: boolean;
+    readonly isAbstentionAnswer?: (answer: TAnswer) => boolean;
     // (undocumented)
     readonly leadA: TribunalSolverFn<TAnswer>;
     // (undocumented)
     readonly leadB: TribunalSolverFn<TAnswer>;
+    readonly leadC?: TribunalSolverFn<TAnswer> | undefined;
     readonly maxDerivationChars?: number;
     readonly primaryTribunal: TribunalAdjudicatorFn<TAnswer>;
     readonly tribunalSystemPrompt?: string;
@@ -30944,6 +30970,7 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
 
 // @public
 export interface DualFamilyTribunalResult<TAnswer> {
+    readonly abstentionBlockedConsensus: boolean;
     // (undocumented)
     readonly elapsedMs: number;
     // (undocumented)
@@ -30953,13 +30980,15 @@ export interface DualFamilyTribunalResult<TAnswer> {
     // (undocumented)
     readonly leadB: SolverCandidateResult<TAnswer>;
     // (undocumented)
-    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | null;
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
+    readonly rescuedRefusalFrom: "lead_a" | "lead_b" | "lead_c" | null;
     // (undocumented)
     readonly route: TribunalRoute;
     // (undocumented)
     readonly servedModels: readonly string[];
     // (undocumented)
-    readonly tribunal?: SolverCandidateResult<TAnswer>;
+    readonly tribunal?: SolverCandidateResult<TAnswer> | undefined;
     // (undocumented)
     readonly tribunalFallbackUsed: boolean;
 }
@@ -34414,6 +34443,16 @@ interface Extracted {
 }
 
 // @public
+export interface ExtractedToolRegionClaim {
+    // (undocumented)
+    readonly endLine: number;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly startLine: number;
+}
+
+// @public
 export function extractHttpErrorStatus(error: unknown): number | undefined;
 
 // @public
@@ -34459,6 +34498,9 @@ export function extractSkillCandidate(trajectory: VerifiedTrajectoryRecord, opts
     readonly name?: string;
     readonly minExamples?: number;
 }): SkillCandidate | undefined;
+
+// @public
+export function extractToolRegionClaims(toolName: string, args: unknown): readonly ExtractedToolRegionClaim[];
 
 // @public
 export function extractTraceContext(headers: TraceContextHeaderSource): TraceContext;
@@ -37025,6 +37067,12 @@ export function formatOmegaSecretLeasePolicyEvaluation(evaluation: OmegaSecretLe
 export function formatOmegaShellArgv(argv: readonly string[]): string;
 
 // @public
+export function formatRegionLeaseConflictError(conflict: RegionConflict): string;
+
+// @public
+export function formatRegionLeaseSummary(stats: Pick<SocietyRegionLeaseStats, "active" | "conflicts" | "violations">): string;
+
+// @public
 export function formatSchemaErrors(errors: readonly SchemaValidationError[], subject?: string): string;
 
 // @public
@@ -38223,6 +38271,12 @@ export function getAgentImprovementHistory(input: AgentImprovementHistoryInput):
 // @public
 export function getAgentProcessTree(kernel: AgentProcessKernel, id: string): AgentProcessTreeNode;
 
+// @public
+export function getAttachedSocietyRegionLeaseOptions(options: object | undefined): SocietyRegionLeaseOptions | undefined;
+
+// @public
+export function getAttachedSocietyRegionLeaseRuntime(target: object | undefined): SocietyRegionLeaseRuntime | undefined;
+
 // @public (undocumented)
 export function getBuiltInPersonalTool(id: string): BuiltInPersonalToolDefinition | undefined;
 
@@ -38249,6 +38303,9 @@ export function getOmegaSchemaArtifactDefinition(kind: OmegaSchemaArtifactKind):
 
 // @public
 export function getPreviousState<State extends JsonValue = JsonValue>(): State | undefined;
+
+// @public
+export function getSocietyRegionLeaseStats(result: object | undefined): SocietyRegionLeaseStats | undefined;
 
 // @public
 export function getStreamWriter(name?: string): StreamWriter;
@@ -42707,6 +42764,9 @@ export interface InvestmentSelection {
 
 // @public
 export function isAbortedSpendProvenanceScope(): boolean;
+
+// @public
+export function isAbstentionOrRefusalAnswer(answer: unknown): boolean;
 
 // @public
 export function isAdmittedTurnOutcome<R, C>(outcome: WrappedTurnOutcome<R, C>): outcome is AdmittedTurnOutcome<R, C>;
@@ -59399,14 +59459,22 @@ export interface OmegaAppHandoffResume {
 // @public
 export interface OmegaAppOptions extends Omit<OmegaRuntimeOptions, "providers" | "tools"> {
     readonly agents?: readonly OmegaAgentLike[];
+    // (undocumented)
+    readonly apex?: boolean | undefined;
     readonly askAgents?: false | AskAgentAppOptions;
     readonly controller?: OmegaAppControllerOptions;
     readonly defaultAgent?: AgentId;
+    // (undocumented)
+    readonly fallbackModel?: string | ModelProvider | undefined;
+    // (undocumented)
+    readonly preMutationVerifier?: PolicyPreMutationVerifier | PolicyPreMutationVerifierOptions | undefined;
     readonly providers?: ProviderRegistry | readonly ModelProvider[];
     readonly threadHistoryMode?: "summary" | "full";
     readonly threadMutations?: boolean;
     readonly threadStore?: ThreadStore;
     readonly tools?: ToolRegistry | readonly ToolDefinition[] | LiveToolSource;
+    // (undocumented)
+    readonly tribunal?: OmegaTribunalConfig | undefined;
     readonly workflowNodeCache?: WorkflowNodeCache | false;
 }
 
@@ -69705,6 +69773,13 @@ export interface OmegaTransportReadinessVerdict {
 
 // @public (undocumented)
 export function omegaTransportReadinessVerdictToJson(verdict: OmegaTransportReadinessVerdict): JsonObject;
+
+// @public
+export interface OmegaTribunalConfig {
+    readonly adjudicator?: string | ModelProvider | undefined;
+    readonly equivalence?: ((a: string, b: string) => boolean) | undefined;
+    readonly models: readonly [string | ModelProvider, string | ModelProvider] | readonly [string | ModelProvider, string | ModelProvider, string | ModelProvider];
+}
 
 // @public (undocumented)
 export interface OmegaUnifiedMind {
@@ -80491,6 +80566,24 @@ export type RealtimeWireData = string | Uint8Array;
 export const REASON_OVER_MEMORIES_LINE: string;
 
 // @public
+export interface ReasoningEffortDropInput {
+    // (undocumented)
+    readonly outputTokens?: number | undefined;
+    // (undocumented)
+    readonly reasoningTokens?: number | undefined;
+    // (undocumented)
+    readonly requestedEffort?: string | undefined;
+}
+
+// @public
+export interface ReasoningEffortDropSignal {
+    // (undocumented)
+    readonly dropped: boolean;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
 export function rebuildWorkflowForkInput(workflow: AgentWorkflow, parent: AgentWorkflowRunInput, finished: ReadonlySet<string>): {
     readonly input: AgentWorkflowRunInput;
     readonly inherited: WorkflowForkDecision[];
@@ -80811,6 +80904,9 @@ export interface RecordManager {
         timeAtLeast?: number;
     }): Promise<void>;
 }
+
+// @public
+export function recordSocietyRegionLeaseStats<T extends object>(result: T, stats: SocietyRegionLeaseStats): T;
 
 // @public
 export interface RecordSpendInput {
@@ -93590,6 +93686,63 @@ export interface SocietyReceiptCarryLedger {
 export function societyReceiptCarryToJson(value: SocietyReceiptCarry): JsonObject;
 
 // @public
+export interface SocietyRegionLeaseOptions {
+    readonly coordinator?: FileRegionLeaseCoordinator;
+    readonly enabled?: boolean;
+    readonly onEvent?: (event: SocietyRegionLeaseTelemetryEvent) => void;
+    readonly protocol?: RegionLeaseProtocol;
+}
+
+// @public
+export interface SocietyRegionLeaseRuntime {
+    buildPromptForMember(agentId: string, peerIds: readonly string[]): string;
+    // (undocumented)
+    readonly coordinator: FileRegionLeaseCoordinator;
+    // (undocumented)
+    readonly meshBus: SocietyMeshBus;
+    // (undocumented)
+    readonly protocol: RegionLeaseProtocol;
+    releaseAgent(agentId: string): number;
+    stats(): SocietyRegionLeaseStats;
+    verifyUnifiedDiffBeforeMerge(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
+    wrapWorkspaceTools(agentId: string, tools: readonly ToolDefinition[]): readonly ToolDefinition[];
+}
+
+// @public
+export interface SocietyRegionLeaseStats {
+    // (undocumented)
+    readonly active: number;
+    // (undocumented)
+    readonly conflicts: number;
+    // (undocumented)
+    readonly grants: number;
+    // (undocumented)
+    readonly releases: number;
+    // (undocumented)
+    readonly violations: number;
+}
+
+// @public
+export interface SocietyRegionLeaseTelemetryEvent {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly conflict?: RegionConflict;
+    // (undocumented)
+    readonly endLine?: number;
+    // (undocumented)
+    readonly kind: "acquired" | "conflict" | "violation" | "released";
+    // (undocumented)
+    readonly path?: string;
+    // (undocumented)
+    readonly releasedCount?: number;
+    // (undocumented)
+    readonly startLine?: number;
+    // (undocumented)
+    readonly violationCount?: number;
+}
+
+// @public
 export interface SocietyRemoteControl {
     // (undocumented)
     readonly control: (request: SocietyRemoteControlRequest) => Promise<SocietyRemoteControlStatus>;
@@ -94703,6 +94856,7 @@ export interface SolverCandidateResult<TAnswer> {
     readonly error?: string;
     // (undocumented)
     readonly rawText: string;
+    readonly reasoningTokens?: number;
     // (undocumented)
     readonly refused?: boolean;
     // (undocumented)
@@ -103877,6 +104031,8 @@ export interface TribunalAdjudicationInput<TAnswer> {
     // (undocumented)
     readonly leadB: SolverCandidateResult<TAnswer>;
     // (undocumented)
+    readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
     readonly task: TribunalTaskInput;
     // (undocumented)
     readonly tribunalSystemPrompt: string;
@@ -103888,7 +104044,7 @@ export interface TribunalAdjudicationInput<TAnswer> {
 export type TribunalAdjudicatorFn<TAnswer> = (input: TribunalAdjudicationInput<TAnswer>) => Promise<SolverCandidateResult<TAnswer>>;
 
 // @public
-export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
+export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "lead_c_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
 
 // @public
 export type TribunalSolverFn<TAnswer> = (task: TribunalTaskInput) => Promise<SolverCandidateResult<TAnswer>>;
@@ -106469,6 +106625,9 @@ export function withSemanticIndex(store: WorkflowStore, options: SemanticWorkflo
 
 // @public
 export function withSemanticResponseCache(provider: ModelProvider, cache: SemanticResponseCacheStore, options: SemanticResponseCacheOptions): ModelProvider;
+
+// @public
+export function withSocietyRegionLeases<T extends object>(options: T, regionLeases: SocietyRegionLeaseOptions): T;
 
 // @public
 export function withSpecialistRoles(formation: SocietyFormationRecord, specialistRoles: readonly SocietyRole[] | undefined): SocietyFormationRecord;
