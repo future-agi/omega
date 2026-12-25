@@ -76,9 +76,11 @@ const connection = {
     return { store: { deletesRuns: true } };
   },
 };
+/** Each test is a connection of its own: what one has read is not another's. */
+let epoch = 0;
 vi.mock("../connection/ConnectionProvider.js", () => ({
-  useConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }),
-  useOptionalConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }),
+  useConnection: () => ({ connection, epoch, gate: { kind: "ready" } }),
+  useOptionalConnection: () => ({ connection, epoch, gate: { kind: "ready" } }),
 }));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
 vi.mock("../monitor/monitor-time.js", async (original) => ({
@@ -167,6 +169,7 @@ beforeEach(() => {
   lists = [];
   analytics = [];
   analyticsStatus = 200;
+  epoch += 1;
   hash = "";
   answer = { runs: [run("run_a")], total: 3, nextOffset: 1 };
 });
@@ -316,6 +319,24 @@ describe("More filters", () => {
       entry: "b",
       model: "small-model",
     });
+  });
+
+  it("asks for the models once while the page is open, and again after a read that failed", async () => {
+    analyticsStatus = 403;
+    await open();
+    expect(analytics).toHaveLength(1);
+    analyticsStatus = 200;
+    const again = async () => {
+      await click("runs-more-filters");
+      await click("runs-more-filters");
+      await settle();
+    };
+    await again();
+    expect(options("runs-model")).toContain("big-model");
+    await again();
+    await again();
+    expect(options("runs-model")).toContain("big-model");
+    expect(analytics).toHaveLength(2);
   });
 
   it("keeps a chosen agent and model that are offered no more, and says when the models cannot be read", async () => {
