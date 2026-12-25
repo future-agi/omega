@@ -57,7 +57,7 @@ Level: first steps. Uses: [Agents](../components/agents.md), [Tools](../componen
 ## When not to use
 
 - **You need to cap what a run may spend.** Start from [First real model](first-real-model.md), which adds the cap.
-- **You want your agent as files, with evals in CI.** Use [Project structure](project-structure.md), which starts from `omega init` inside your checkout.
+- **You want your agent as files, with evals in CI.** Use [Project structure](project-structure.md), which starts from `omega init`.
 - **You know the basics and want a whole app.** Pick a tutorial, such as [Build a support desk](../tutorials/support-desk.md) or [Build a web chat app](../tutorials/web-chat-app.md).
 
 ## Before you start
