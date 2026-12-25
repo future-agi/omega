@@ -107,7 +107,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const ask = (callId: string) => requestOpenCall({ runId: "run_1", nodeId: "assist", callId, tryIt: false });
+const ask = (callId: string) =>
+  requestOpenCall({ runId: "run_1", nodeId: "assist", callId, tryIt: false });
 async function show(shown: typeof run = run, nodeId = "assist"): Promise<void> {
   await act(async () => {
     root!.render(
