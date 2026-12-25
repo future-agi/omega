@@ -2,15 +2,15 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5630,
-    "variables": 704,
+    "filesScanned": 5631,
+    "variables": 705,
     "documented": 533,
-    "undocumented": 171,
+    "undocumented": 172,
     "namedOnly": 301,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
-    "readSites": 830,
+    "readSites": 832,
     "namedSites": 918
   },
   "describedButNotFound": [
@@ -2904,6 +2904,18 @@
       ],
       "literals": []
     },
+    "OMEGA_APEX": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/delegated-work-lane-runner.ts:172"
+      ],
+      "named": [],
+      "literals": []
+    },
     "OMEGA_APEX_FALSIFIER": {
       "group": "Undocumented",
       "documented": false,
@@ -2911,7 +2923,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/headless-contract-verifier.ts:23"
+        "packages/cli/src/chat/headless-contract-verifier.ts:23",
+        "packages/cli/src/delegated-work-lane-runner.ts:171"
       ],
       "named": [
         "packages/cli/src/chat/headless-contract-verifier.ts:18"
