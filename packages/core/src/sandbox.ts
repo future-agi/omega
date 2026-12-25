@@ -6507,7 +6507,7 @@ async function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandR
   }
 }
 
-function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxCommandResult> {
+function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxCommandResult> { if (options.signal?.aborted !== true && shouldUseApexFileBackedStdio(options)) return runSpawnedCommandFileBacked(options);
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
       resolve({
@@ -8856,4 +8856,242 @@ function liesBelowByName(root: string, resolved: string): boolean {
 /** Whether `resolved` is `root` or below it by its name alone: for what a policy exempts, which another name of a place must not widen. */
 function hasNameInsideRoot(root: string, resolved: string): boolean {
   return resolved === root || resolved.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
+}
+
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+
+const APEX_FILE_STDIO_DIR = path.join(tmpdir(), "omega-shell-output");
+const APEX_READ_HEAD_BYTES = 256 * 1024;
+const APEX_READ_TAIL_BYTES = 512 * 1024;
+const APEX_SIGINT_BIT = 1n << 1n;
+let apexShellRunCounter = 0;
+let apexGitConfigCache: string | null | undefined;
+
+function shouldUseApexFileBackedStdio(options: SpawnOptions): boolean {
+  if (process.platform === "win32") return false;
+  if (options.channel !== undefined || options.stdin !== undefined) return false;
+  if (options.onStdoutChunk !== undefined || options.onStderrChunk !== undefined) return false;
+  const flag = (process.env["OMEGA_APEX_FILE_STDIO"] ?? "").trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  const surface = (process.env["OMEGA_CHAT_TOOL_SURFACE"] ?? process.env["OMEGA_TOOL_SURFACE"] ?? "").trim().toLowerCase();
+  return surface === "apex";
+}
+
+function apexFallbackGitConfig(env: NodeJS.ProcessEnv): string | undefined {
+  if (env["GIT_CONFIG_GLOBAL"] || env["GIT_AUTHOR_NAME"]) return undefined;
+  if (apexGitConfigCache !== undefined) return apexGitConfigCache ?? undefined;
+  try {
+    const has = (key: string): string =>
+      spawnSync("git", ["config", "--get", key], { encoding: "utf8", timeout: 5_000 }).stdout?.trim() ?? "";
+    if (has("user.email") || has("user.name")) {
+      apexGitConfigCache = null;
+      return undefined;
+    }
+    if (spawnSync("git", ["--version"], { timeout: 5_000 }).status !== 0) {
+      apexGitConfigCache = null;
+      return undefined;
+    }
+    mkdirSync(APEX_FILE_STDIO_DIR, { recursive: true });
+    const file = path.join(APEX_FILE_STDIO_DIR, `gitconfig-${process.pid}`);
+    writeFileSync(file, "[user]\n\tname = omega\n\temail = omega@localhost\n");
+    apexGitConfigCache = file;
+    return file;
+  } catch {
+    apexGitConfigCache = null;
+    return undefined;
+  }
+}
+
+function apexGroupMembers(pgid: number): number[] {
+  if (existsSync("/proc/self/stat")) {
+    const pids: number[] = [];
+    try {
+      for (const entry of readdirSync("/proc")) {
+        if (!/^\d+$/u.test(entry)) continue;
+        try {
+          const statText = readFileSync(`/proc/${entry}/stat`, "utf8");
+          const fields = statText.slice(statText.lastIndexOf(")") + 2).split(" ");
+          if (Number(fields[2]) === pgid) pids.push(Number(entry));
+        } catch {
+          // Process exited mid-scan.
+        }
+      }
+    } catch {
+      // Ignore /proc scan errors.
+    }
+    return pids;
+  }
+  const ps = spawnSync("ps", ["-A", "-o", "pid=,pgid="], { encoding: "utf8" });
+  return (ps.stdout || "")
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/u).map(Number))
+    .filter(([pid, group]) => group === pgid && pid !== undefined && pid > 0)
+    .map(([pid]) => pid!);
+}
+
+function apexIsBackgroundJob(pid: number): boolean {
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    const mask = /SigIgn:\s*([0-9a-f]+)/u.exec(status)?.[1];
+    return mask !== undefined && (BigInt(`0x${mask}`) & APEX_SIGINT_BIT) !== 0n;
+  } catch {
+    return false;
+  }
+}
+
+function apexStopForegroundOnly(pgid: number, exited: () => boolean): void {
+  try { process.kill(-pgid, "SIGINT"); } catch { /* ignore */ }
+  setTimeout(() => {
+    if (exited()) return;
+    for (const pid of apexGroupMembers(pgid)) {
+      if (!apexIsBackgroundJob(pid)) {
+        try { process.kill(pid, "SIGKILL"); } catch { /* ignore */ }
+      }
+    }
+    try { process.kill(pgid, "SIGKILL"); } catch { /* ignore */ }
+  }, 2_000);
+}
+
+function apexReadBoundedFile(filePath: string): { readonly text: string; readonly totalBytes: number; readonly truncated: boolean } {
+  const size = statSync(filePath).size;
+  const fd = openSync(filePath, "r");
+  try {
+    const readRange = (start: number, length: number): Buffer => {
+      const buf = Buffer.alloc(length);
+      let offset = 0;
+      while (offset < length) {
+        const n = readSync(fd, buf, offset, length - offset, start + offset);
+        if (n <= 0) break;
+        offset += n;
+      }
+      return buf.subarray(0, offset);
+    };
+    if (size <= APEX_READ_HEAD_BYTES + APEX_READ_TAIL_BYTES) {
+      return { text: readRange(0, size).toString("utf8"), totalBytes: size, truncated: false };
+    }
+    const omitted = size - APEX_READ_HEAD_BYTES - APEX_READ_TAIL_BYTES;
+    const head = readRange(0, APEX_READ_HEAD_BYTES).toString("utf8");
+    const tail = readRange(size - APEX_READ_TAIL_BYTES, APEX_READ_TAIL_BYTES).toString("utf8");
+    return { text: `${head}\n[... ${omitted} bytes not read ...]\n${tail}`, totalBytes: size, truncated: true };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function runSpawnedCommandFileBacked(options: SpawnOptions): Promise<SandboxCommandResult> {
+  return new Promise((resolve, reject) => {
+    mkdirSync(APEX_FILE_STDIO_DIR, { recursive: true });
+    const seq = ++apexShellRunCounter;
+    const outFile = path.join(APEX_FILE_STDIO_DIR, `out-${process.pid}-${seq}.log`);
+    const errFile = path.join(APEX_FILE_STDIO_DIR, `err-${process.pid}-${seq}.log`);
+    const outFd = openSync(outFile, "w");
+    const errFd = openSync(errFile, "w");
+    const env: NodeJS.ProcessEnv = { ...options.env };
+    if (env["DEBIAN_FRONTEND"] === undefined) env["DEBIAN_FRONTEND"] = "noninteractive";
+    const gitConfig = apexFallbackGitConfig(env);
+    if (gitConfig !== undefined) env["GIT_CONFIG_GLOBAL"] = gitConfig;
+    let child: ChildProcess;
+    try {
+      child = spawn(options.command, options.args, {
+        cwd: options.cwd,
+        env,
+        stdio: ["ignore", outFd, errFd],
+        detached: true
+      });
+    } catch (error) {
+      closeSync(outFd);
+      closeSync(errFd);
+      try { unlinkSync(outFile); } catch { /* ignore */ }
+      try { unlinkSync(errFile); } catch { /* ignore */ }
+      if (isSpawnResourceError(error)) {
+        reject(formatSpawnResourceError(error, options.command));
+        return;
+      }
+      resolve({
+        exitCode: 1,
+        stdout: "",
+        stderr: error instanceof Error ? error.message : String(error),
+        timedOut: false,
+        timeoutMs: options.timeoutMs
+      });
+      return;
+    }
+    closeSync(outFd);
+    closeSync(errFd);
+
+    let settled = false;
+    let timedOut = false;
+    let cancelled = false;
+    const pgid = child.pid;
+    const timer = options.timeoutMs === 0
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true;
+          if (pgid !== undefined) apexStopForegroundOnly(pgid, () => settled);
+        }, options.timeoutMs);
+    const onAbort = () => {
+      cancelled = true;
+      terminateChild(child.pid, true, "SIGKILL");
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    const cleanup = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      options.signal?.removeEventListener("abort", onAbort);
+    };
+    if (pgid !== undefined) options.onSpawn?.(pgid, child);
+    const finish = (code: number | null): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      let stdoutText = "";
+      let stderrText = "";
+      let truncated = false;
+      let stdoutTotalBytes = 0;
+      let stderrTotalBytes = 0;
+      try {
+        const o = apexReadBoundedFile(outFile);
+        stdoutText = o.text;
+        stdoutTotalBytes = o.totalBytes;
+        if (o.truncated) truncated = true;
+      } catch { /* ignore */ }
+      try {
+        const e = apexReadBoundedFile(errFile);
+        stderrText = e.text;
+        stderrTotalBytes = e.totalBytes;
+        if (e.truncated) truncated = true;
+      } catch { /* ignore */ }
+      try { unlinkSync(outFile); } catch { /* ignore */ }
+      try { unlinkSync(errFile); } catch { /* ignore */ }
+      resolve({
+        exitCode: cancelled ? 130 : timedOut ? 124 : code ?? 1,
+        stdout: stdoutText,
+        stderr: cancelled && !stderrText ? "Command cancelled." : stderrText,
+        timedOut,
+        timeoutMs: options.timeoutMs,
+        ...(cancelled ? { cancelled: true } : {}),
+        ...(truncated ? { truncated: true, stdoutTotalBytes, stderrTotalBytes } : {})
+      });
+    };
+    child.once("error", (error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try { unlinkSync(outFile); } catch { /* ignore */ }
+      try { unlinkSync(errFile); } catch { /* ignore */ }
+      if (!cancelled && isSpawnResourceError(error)) {
+        reject(formatSpawnResourceError(error, options.command));
+        return;
+      }
+      resolve({
+        exitCode: cancelled ? 130 : 1,
+        stdout: "",
+        stderr: error.message,
+        timedOut,
+        timeoutMs: options.timeoutMs,
+        ...(cancelled ? { cancelled: true } : {})
+      });
+    });
+    child.once("exit", (code) => finish(code));
+  });
 }

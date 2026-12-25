@@ -582,7 +582,7 @@ async function runChatCommand(
   // Only the bin, which passes no io, makes chat own SIGINT and SIGTERM. A prompt argument replaces
   // stdin below, so this is read first. An in-process caller keeps its signals and its exit: one that
   // injects stdin or stdout, and an in-process main() that passes no io.
-  const ownsProcessSignals = commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined;
+  const ownsProcessSignals = commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined; const toolSurfaceLaunch = parseToolSurfaceLaunchArgs(args); if (toolSurfaceLaunch.error !== undefined) { process.stderr.write(toolSurfaceLaunch.error); return 2; } args = toolSurfaceLaunch.strippedArgs; io = applyToolSurfaceLaunchEnv(io, toolSurfaceLaunch);
 
   // Reserve stdout for the live protocol. Session notices, slash commands and approval
   // prompts still reach the operator without getting mixed into event records.
@@ -4267,3 +4267,67 @@ import { askedModel, refusedModelAdvice } from "./chat/refused-model-advice.js";
 import { forkEndedFold } from "./chat/compaction-fork.js";
 import { ciEnvironment } from "./chat/ci-environment.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
+
+function parseToolSurfaceLaunchArgs(args: readonly string[]): {
+  readonly mode?: "core" | "lean" | "apex" | "full";
+  readonly apex?: boolean;
+  readonly strippedArgs: readonly string[];
+  readonly error?: string;
+} {
+  const stripped: string[] = [];
+  let mode: "core" | "lean" | "apex" | "full" | undefined;
+  let apex = false;
+  let error: string | undefined;
+  const valid = (v: string | undefined): v is "core" | "lean" | "apex" | "full" =>
+    v === "core" || v === "lean" || v === "apex" || v === "full";
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (token === "--apex") {
+      apex = true;
+      continue;
+    }
+    if (token === "--tool-surface") {
+      const next = args[i + 1]?.trim().toLowerCase();
+      if (valid(next)) {
+        mode = next;
+        i += 1;
+        continue;
+      }
+      error = `omega chat: --tool-surface takes core, lean, apex, or full; got ${JSON.stringify(args[i + 1] ?? "")}.\n`;
+      if (args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) i += 1;
+      continue;
+    }
+    if (token.startsWith("--tool-surface=")) {
+      const val = token.slice("--tool-surface=".length).trim().toLowerCase();
+      if (valid(val)) mode = val;
+      else error = `omega chat: --tool-surface takes core, lean, apex, or full; got ${JSON.stringify(val)}.\n`;
+      continue;
+    }
+    stripped.push(token);
+  }
+  return { ...(mode !== undefined ? { mode } : {}), ...(apex ? { apex: true } : {}), strippedArgs: stripped, ...(error !== undefined ? { error } : {}) };
+}
+
+function applyToolSurfaceLaunchEnv(
+  io: ChatCommandIo,
+  launch: { readonly mode?: "core" | "lean" | "apex" | "full"; readonly apex?: boolean }
+): ChatCommandIo {
+  if (launch.mode === undefined && launch.apex !== true) return io;
+  return {
+    ...io,
+    env: {
+      ...(io.env ?? process.env),
+      ...(launch.apex === true
+        ? {
+            OMEGA_CHAT_TOOL_SURFACE: launch.mode ?? "apex",
+            OMEGA_APEX_FALSIFIER: "1",
+            OMEGA_APEX_PRUNER: "1",
+            OMEGA_APEX_STAGNATION_PIVOT: "1",
+            OMEGA_PREMATURE_STOP_GUARD: "1"
+          }
+        : launch.mode !== undefined
+          ? { OMEGA_CHAT_TOOL_SURFACE: launch.mode }
+          : {})
+    }
+  };
+}

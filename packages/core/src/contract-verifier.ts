@@ -139,7 +139,8 @@ const VERIFIER_SYSTEM_PROMPT = [
   "- If ANY specification postcondition fails with concrete observed evidence:",
   "  CONTRACT_VERDICT: FAIL",
   "  COUNTEREXAMPLE: <spec requirement violated> | COMMAND: <exact command run> | EXPECTED: <spec expectation> | OBSERVED: <exact actual output/exit code>",
-  "  (Add one COUNTEREXAMPLE line per distinct concrete defect.)"
+  "  (Add one COUNTEREXAMPLE line per distinct concrete defect.)",
+  "- Actively design adversarial boundary/edge-case tests in /tmp (empty/malformed/large inputs, exact CLI flags & exit codes, numeric tolerances, permissions, fresh-shell persistence, and live service reachability) to falsify the deliverable before issuing PASS."
 ].join("\n");
 
 const RO_VERIFIER_TOOLS: readonly ModelToolSchema[] = [

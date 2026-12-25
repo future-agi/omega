@@ -646,16 +646,16 @@ export class ToolRegistry {
         snapshotFailed = true;
       }
       // Only root transport metadata is excluded; every argument comes from the inert snapshot.
-      const args = Object.assign(Object.create(null), input) as JsonObject;
-      delete args.callId;
-      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, checkedInputSchema(tool));
+      const rawArgs = Object.assign(Object.create(null), input) as JsonObject; delete rawArgs.callId; const args = snapshotFailed || !isApexHeadlessMode() ? rawArgs : normalizeBuiltinToolArgs(name, rawArgs); if (!snapshotFailed && args !== rawArgs) { const ns: JsonObject = Object.assign(Object.create(null), args); if (callId !== undefined) ns.callId = callId; captured?.(ns); }
+      const schema = checkedInputSchema(tool);
+      const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, schema);
       if (!validation.valid) {
         return {
           id: inputCallId(input) ?? `${name}_invalid`,
           name,
           ok: false,
           content: null,
-          error: toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message)
+          error: (() => { const baseError = toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message); const sigHint = formatBuiltinToolParameterSignature(name, schema); return sigHint !== undefined && !baseError.includes("Expected parameters:") ? `${baseError} Expected parameters: ${sigHint}` : baseError; })()
         };
       }
     }
@@ -1117,3 +1117,5 @@ function toolMediaEvictTargets(
       ? ceilings
       : [Math.min(maxParts, lowParts + partCount), Math.min(maxEncodedBytes, lowBytes + encodedBytes)];
 }
+
+import { formatBuiltinToolParameterSignature, isApexHeadlessMode, normalizeBuiltinToolArgs } from "./omega-apex-organs.js";

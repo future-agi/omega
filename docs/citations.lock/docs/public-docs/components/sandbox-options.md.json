@@ -174,7 +174,7 @@
       "packages/core/src/sandbox.ts:6380-6393": [{ "text": "function effectiveSandboxTimeout(", "sha": "7aee28be498d" }, { "text": "function effectiveSandboxTimeout(", "sha": "7aee28be498d" }],
       "packages/core/src/sandbox.ts:6399-6403": [{ "text": "function dockerCommandLifecycleTimeout(runtimeTimeoutMs: number): number {", "sha": "ef11adc0ac2a" }],
       "packages/core/src/sandbox.ts:6434-6448": [{ "text": "}", "sha": "dc27bb443c2b" }],
-      "packages/core/src/sandbox.ts:6510-6706": [{ "text": "function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxCommandResult> {", "sha": "21edbb2ad4b3" }],
+      "packages/core/src/sandbox.ts:6510-6706": [{ "text": "function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxCommandResult> { if (options.signal?.aborted !== true && shouldUseApexFileBackedStdio(options)) return runSpawnedCommandFileBacked(options);", "sha": "82d249065775" }],
       "packages/core/src/sandbox.ts:6569-6666": [{ "text": "? { truncated: true, stdoutTotalBytes: out.totalBytes, stderrTotalBytes: err.totalBytes }", "sha": "ead5d4cb1f67" }],
       "packages/core/src/sandbox.ts:6668-6682": [{ "text": "exitCode: cancelled ? 130 : killed !== undefined ? 137 : code ?? 1,", "sha": "a37daab19d0c" }],
       "packages/core/src/sandbox.ts:6684-6714": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }],
