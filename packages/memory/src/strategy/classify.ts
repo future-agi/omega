@@ -32,7 +32,7 @@
  * puts `focused` first on purpose.
  */
 
-import { ownField, regExpTest } from "../internal/own-fields.js";
+import { ownField, regExpTest, regExpTester } from "../internal/own-fields.js";
 import { bm25Tokenize } from "../lexical/bm25.js";
 import type { MemoryRetrievalPolicy } from "../types.js";
 import {
@@ -170,7 +170,7 @@ function properNounRatio(text: string): number {
   }
   let proper = 0;
   words.forEach((word, index) => {
-    const bare = word.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "");
+    const bare = withoutEdgeNonLetters(word);
     if (bare.length >= 2 && index > 0 && /^[A-Z]/.test(bare) && !/^[A-Z]+$/.test(bare)) {
       proper += 1;
     }
@@ -261,7 +261,7 @@ function setValuedCandidateTokens(text: string): string[] {
   let sentenceStart = true;
   for (const word of text.split(/\s+/u)) {
     if (word.length === 0) continue;
-    const bare = word.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}'\u2019]+$/u, "");
+    const bare = withoutTrailingNonWordEnd(word.replace(/^[^\p{L}\p{N}]+/u, ""));
     const name = !sentenceStart && /^\p{Lu}/u.test(bare) && /\p{Ll}/u.test(bare);
     const possessive = /['\u2019]s$/iu.test(bare);
     if (!name && !possessive) tokens.push(...bm25Tokenize(word));
@@ -269,3 +269,41 @@ function setValuedCandidateTokens(text: string): string[] {
   }
   return tokens;
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/**
+ * `word` without the characters other than A-Z and a-z at its start and its end, as
+ * `word.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "")` gives it (empty when it holds no such letter), in time linear in its
+ * length: that pattern backtracks on a long run of other characters that a letter follows.
+ */
+function withoutEdgeNonLetters(word: string): string {
+  let start = 0;
+  while (start < word.length && !isAsciiLetter(word.charCodeAt(start))) start += 1;
+  let end = word.length;
+  while (end > start && !isAsciiLetter(word.charCodeAt(end - 1))) end -= 1;
+  return word.slice(start, end);
+}
+
+function isAsciiLetter(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+/**
+ * `word` without the code points at its end other than a letter, a digit, `'` and `’`, as
+ * `word.replace(/[^\p{L}\p{N}'\u2019]+$/u, "")` gives it, in time linear in its length: that pattern backtracks on a
+ * long run of such code points that one of those follows. A surrogate pair is one code point; a lone surrogate goes.
+ */
+function withoutTrailingNonWordEnd(word: string): string {
+  let end = word.length;
+  while (end > 0) {
+    const last = word.charCodeAt(end - 1);
+    const before = end >= 2 ? word.charCodeAt(end - 2) : 0;
+    const width = last >= 0xdc00 && last <= 0xdfff && before >= 0xd800 && before <= 0xdbff ? 2 : 1;
+    if (isWordEnd(word.slice(end - width, end))) break;
+    end -= width;
+  }
+  return word.slice(0, end);
+}
+
+const isWordEnd = regExpTester(/^[\p{L}\p{N}'\u2019]$/u);

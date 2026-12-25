@@ -10,7 +10,7 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/structured-output-native.ts:188-202": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "12fb85f5557b" }],
+      "packages/core/src/structured-output-native.ts:188-202": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "50f5bcf45067" }],
       "packages/core/src/structured-output-native.ts:372-384": [{ "text": "/**", "sha": "d452eef304f4" }]
     }
   }

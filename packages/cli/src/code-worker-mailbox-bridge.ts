@@ -676,7 +676,7 @@ function stringArrayFromToolInput(value: JsonValue | undefined): string[] {
 }
 
 function sanitizeCliId(value: string): string {
-  return value.trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "id";
+  return withoutEdgeRuns(value.trim().replace(/[^a-zA-Z0-9_-]+/g, "_"), "_") || "id";
 }
 
 function uniqueText(values: readonly string[]): string[] {
@@ -724,3 +724,4 @@ function valuesAfter(args: readonly string[], flag: string): string[] {
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "./display-cut.js";
+import { withoutEdgeRuns } from "./edge-runs.js";

@@ -613,6 +613,7 @@ export const ROWS: readonly Row[] = [
 ["core","display-normalise.ts","return drop === 0 ? text : text.slice(0, text.length - drop); // display-normalise.ts withoutStartAcrossKeptBreaks: drops a registered start from the end","cutForDisplay",1,"withoutStartAcrossKeptBreaks at packages/core/src/display-normalise.ts:172 drops a trailing registered start of DISPLAY_CUT_PREFIX_MIN or more characters (kept tabs and newlines ignored), the core twin of cutForDisplay's start drop (r5)."],
 ["cli","deploy-env.ts","|| args.slice(1).find((arg) => ENV_ACTIONS.includes(arg)) === \"pull\";","not-display",1,"packages/cli/src/deploy-env.ts:104 slices the args ARRAY (whole items) to find the env verb, which is only compared with \"pull\" to pick a help page; no text is cut (r11 group C, 84077485)."],
 ["cli","deploy-pasteable.ts","return at === -1 ? [...args, ...added] : [...args.slice(0, at + 1), ...added, ...args.slice(at + 1)];","not-display",1,"withSecretFlags at packages/cli/src/deploy-pasteable.ts:26 slices the args ARRAY at a --secret position and splices whole `--secret NAME` items in; no text is cut (r11 group A, ad4d3890)."],
+["cli","edge-runs.ts","return text.slice(start, end);","not-display",1,"withoutEdgeRuns at packages/cli/src/edge-runs.ts:25 takes the runs of one character (\"_\") off both ends of a sanitized id; nothing else is dropped."],
 ["cli","event-stream.ts","const word = text.slice(from, gap.index);","not-display",1,"The word cut at packages/cli/src/event-stream.ts:147 is only tested by credentialName and contextContinuation (packages/cli/src/event-stream.ts:148) to place the safe boundary; the word itself is not written (aefa2dcd)."],
 ["cli","init-wording.ts","const value = equals === -1 ? args[index + 1] : item.slice(equals + 1);","not-display",1,"initRerunArgs at packages/cli/src/init-wording.ts:83 splits an `--opt=value` argument at its first \"=\" into the option name and the whole value; the value is dropped (packages/cli/src/init-wording.ts:85) or re-joined byte for byte as `${option}=${value}` (packages/cli/src/init-wording.ts:86), so no cut piece of the argument is written alone; the terminal line that carries the re-run is masked whole by display() in initSandboxShownLine (packages/cli/src/init-wording.ts:45, called at packages/cli/src/init-command.ts:1409) (0311828c)."],
 ["cli","init-wording.ts","rest = rest.slice(cut + 1);","not-display",2,"packages/cli/src/init-wording.ts:398 and :420 wrap init --help text at a space; the text is only the compile-time constants INIT_HELP_OPTIONS (packages/cli/src/init-wording.ts:360) and INIT_HELP_REQUIREMENT (packages/cli/src/init-wording.ts:406), which hold no runtime value (1942ed28 and de2843ff)."],
@@ -933,6 +934,10 @@ export const ROWS: readonly Row[] = [
 ["core","openai-responses-adapter.ts","normalized = normalized.slice(0, -\"/responses\".length);","not-display",1,"openai-responses-adapter.ts:74 census sync (bounded/non-display slice)"],
 ["core","openai-responses-adapter.ts","return core.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);","not-display",1,"openai-responses-adapter.ts:95 census sync (bounded/non-display slice)"],
 ["core","openai-responses-adapter.ts","return `${DEFAULT_STICKY_CACHE_KEY_PREFIX}${core}`.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);","not-display",1,"openai-responses-adapter.ts:97 census sync (bounded/non-display slice)"],
+["core","chat-completions-reasoning.ts","origin = withoutTrailingSlashes(withoutQueryOrFragment(baseUrl.trim().replace(/^([a-z][a-z0-9+.-]*:\\/\\/)[^/?#@]*@/i, \"$1\")).replace(/\\/{2,}/g, (run, at: number) => (at > 0 && baseUrl.slice(Math.max(0, at - 1), at) === \":\" ? run : \"/\")));","not-display",1,"packages/core/src/chat-completions-reasoning.ts:173 cuts the one character before a run of slashes in the base URL, only to compare it with \":\" (a scheme separator keeps its run); the character is never shown, and the stored origin is the URL with the userinfo, query and fragment cut out."],
+["core","chat-completions-reasoning.ts","return text.slice(0, cut);","not-display",1,"withoutQueryOrFragment at packages/core/src/chat-completions-reasoning.ts:213 cuts the query or fragment off an unparsable base URL before it becomes a reasoning-capture key (:173); the part cut off is dropped, not shown."],
+["core","path-segment.ts","return text.slice(0, end);","not-display",1,"withoutTrailingSlashes at packages/core/src/path-segment.ts:41 takes the slashes off the end of a URL or path; nothing else is dropped."],
+["core","path-segment.ts","return text.slice(start, end);","not-display",1,"withoutEdgeRuns at packages/core/src/path-segment.ts:55 takes the runs of one character (\"_\" or \"-\") off both ends of a sanitized id; nothing else is dropped."],
 ["core","pcae-kernel.ts","while ((match = CARD_CANDIDATE_RE.exec(text)) !== null) {","not-display",1,"pcae-kernel.ts:393 census sync (bounded/non-display slice)"],
 ["core","pid-budget-controller.ts","return cleaned.length > 0 ? cleaned.slice(0, 140) : undefined;","not-display",1,"pid-budget-controller.ts:223 census sync (bounded/non-display slice)"],
 ["core","pre-write-verify.ts","lines.push(`[TOOL ${m.name ?? \"tool\"}]: ${content.slice(0, 4000)}`);","not-display",1,"pre-write-verify.ts:109 census sync (bounded/non-display slice)"],
@@ -1305,11 +1310,13 @@ export const OPEN_ALL: readonly OpenSite[] = [...OPEN_SITES, ...OPEN_BULK];
  * eval and permissions dispatch, mongodb-thread-store.ts and thread-memory.ts's message window, prebuilt-middleware.ts's
  * summary message, runtime-adversarial-evidence.ts's recent messages, runtime.ts's providerError, which masks whole before
  * its cut), each new line a ROW, and five sidecar lines found twice in their file (mcp.ts's four SSE parser lines,
- * thread-memory.ts's torn-tail truncate) move to ROWS with count 2.
+ * thread-memory.ts's torn-tail truncate) move to ROWS with count 2. Lowered from 2651 to 2650: the sidecar line of
+ * chat-completions-reasoning.ts's normalizedRequestOrigin fallback left when its query cut and trailing-slash trim became
+ * linear scans; its one cut, the character before a run of slashes compared with ":", is a not-display ROW.
  */
-const OPEN_SITES_COUNT = 2651;
+const OPEN_SITES_COUNT = 2650;
 /** sha256 of openSitesCanonical(OPEN_ALL). */
-const OPEN_SITES_SHA256 = "5300c099b65c3dfaea7be25105e4cbee8a4b6a54b51b1ec6adcfc611f0cef60d";
+const OPEN_SITES_SHA256 = "5f0b3c6b3d45a6f1269c82e7c3b0cf4a3095cb0bf2a73ec3318af01876ba511c";
 
 describe("the display-cut census rule (cli + core)", () => {
   const roots = { cli: SRC_DIR, core: CORE_SRC } as const;

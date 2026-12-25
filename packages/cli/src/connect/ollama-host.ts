@@ -14,6 +14,9 @@ export const OLLAMA_LOCAL_BASE_URL = "http://localhost:11434/v1";
 export function ollamaHostBaseUrl(env: NodeJS.ProcessEnv): string | undefined {
   const configured = env.OLLAMA_HOST?.trim();
   if (configured === undefined || configured === "") return undefined;
-  const url = (/^[a-z][a-z0-9+.-]*:\/\//i.test(configured) ? configured : `http://${configured}`).replace(/\/+$/, "");
+  const url = withoutTrailingSlashes(/^[a-z][a-z0-9+.-]*:\/\//i.test(configured) ? configured : `http://${configured}`);
   return url.endsWith("/v1") ? url : `${url}/v1`;
 }
+
+// Imported last (hoisted) so the lines above keep their numbers. edge-runs.ts imports nothing, so this stays a leaf.
+import { withoutTrailingSlashes } from "../edge-runs.js";
