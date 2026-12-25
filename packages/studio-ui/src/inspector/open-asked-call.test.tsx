@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A story row's model call opens in the step view's list: the list goes to that call and marks it, in whatever order the
-// answers to the page's questions come. When the calls cannot be read, the page says so.
+// answers to the page's questions come. When the calls cannot be read, the page says so. The page goes there once.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -15,6 +15,8 @@ vi.mock("../connection/ConnectionProvider.js", () => {
   const connection = {
     info: { capabilities: [] },
     call: () => new Promise((answer, fail) => void page.questions.push({ answer, fail })),
+    // of a run that goes on; it says nothing here
+    api: { streamRun: () => ({ done: new Promise(() => undefined) }) },
   };
   return { useConnection: () => ({ connection, epoch: 0 }) };
 });
@@ -105,16 +107,14 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function openCall(): Promise<HTMLElement> {
-  host = document.body.appendChild(document.createElement("div"));
-  root = createRoot(host);
-  requestOpenCall({ runId: "run_1", nodeId: "assist", callId: "call_2", tryIt: false });
+const ask = (callId: string) => requestOpenCall({ runId: "run_1", nodeId: "assist", callId, tryIt: false });
+async function show(shown: typeof run = run, nodeId = "assist"): Promise<void> {
   await act(async () => {
     root!.render(
       <StepView
-        run={run}
+        run={shown}
         graph={graph}
-        nodeId="assist"
+        nodeId={nodeId}
         stepIndex={undefined}
         entryId="support"
         readOnly
@@ -124,9 +124,28 @@ async function openCall(): Promise<HTMLElement> {
       />,
     );
   });
+}
+async function openCall(shown: typeof run = run): Promise<HTMLElement> {
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  ask("call_2");
+  await show(shown);
   expect(page.questions.length).toBeGreaterThan(0);
   return host;
 }
+/** Every open question gets a list of its own, as from a server. */
+async function answerAll(): Promise<void> {
+  for (const question of page.questions.splice(0))
+    await act(async () => {
+      question.answer(structuredClone(LIST));
+    });
+}
+const marked = (view: HTMLElement) =>
+  [...view.querySelectorAll<HTMLElement>("[data-asked]")].map((call) => call.dataset.callId);
+const wentTo = () =>
+  vi
+    .mocked(Element.prototype.scrollIntoView)
+    .mock.contexts.map((element) => (element as HTMLElement).dataset.callId);
 
 it.each([
   ["in the order of the questions", [0, 1]],
@@ -140,6 +159,41 @@ it.each([
   const asked = [...view.querySelectorAll<HTMLElement>('[data-testid="call"][data-asked="true"]')];
   expect(asked.map((call) => call.dataset.callId)).toEqual(["call_2"]);
   expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(asked[0]);
+});
+
+it("a newer list of a run that goes on leaves the page where the person has scrolled to", async () => {
+  const view = await openCall({ ...run, status: "running" });
+  await answerAll();
+  expect(wentTo()).toEqual(["call_2"]);
+  await show({ ...run, status: "waiting" } as typeof run);
+  expect(page.questions.length).toBeGreaterThan(0);
+  await answerAll();
+  await show(run);
+  await answerAll();
+  expect(wentTo()).toEqual(["call_2"]);
+  expect(marked(view)).toEqual(["call_2"]);
+});
+
+it("another step and back shows the step like any other", async () => {
+  const view = await openCall();
+  await answerAll();
+  await show(run, "other");
+  await answerAll();
+  await show(run);
+  await answerAll();
+  expect(view.querySelectorAll('[data-testid="call"]')).toHaveLength(2);
+  expect(wentTo()).toEqual(["call_2"]);
+  expect(marked(view)).toEqual([]);
+});
+
+it("the last of two asked calls is the only one marked, and the same call can be asked again", async () => {
+  const view = await openCall();
+  await answerAll();
+  await act(async () => ask("call_1"));
+  expect(marked(view)).toEqual(["call_1"]);
+  await act(async () => ask("call_1"));
+  expect(marked(view)).toEqual(["call_1"]);
+  expect(wentTo()).toEqual(["call_2", "call_1", "call_1"]);
 });
 
 it("says that the calls could not be read, and how to go on", async () => {
