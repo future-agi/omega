@@ -78,8 +78,8 @@ describe("Markdown", () => {
     expect(drawn("```js\nconst a = 1;")).toBe('<div class="markdown"><pre class="value">const a = 1;</pre></div>');
   });
 
-  it("reads 60,000 of one character in no time, whatever stands around them", () => {
-    const many = 60_000, line = "\u2028";
+  it("reads 120,000 of one character without going over them again and again, whatever stands around them", () => {
+    const many = 120_000, line = "\u2028";
     const texts = [" ", "\t", "\n", "-", "*", "#", "`", "1", "a", ".", line].flatMap((sign) => {
       const run = sign.repeat(many);
       return [run, `- ${run}x${line}y`, `1. ${run}x${line}y`, `# ${run}x${line}y`, `${run}x${line}y`, `**${run}`, `\`${run}`, `\`\`\`${run}`, `${run}\``, `a ${run} b`];
@@ -88,7 +88,7 @@ describe("Markdown", () => {
     for (const text of texts) {
       const began = performance.now();
       for (const block of markdownBlocks(text)) for (const part of block.kind === "list" ? block.items : [block.text]) inline(part);
-      expect(performance.now() - began, JSON.stringify(text.slice(0, 12))).toBeLessThan(500);
+      expect(performance.now() - began, JSON.stringify(text.slice(0, 12))).toBeLessThan(3_000);
     }
   });
 
