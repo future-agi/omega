@@ -1710,6 +1710,167 @@ type CanonicalResolvedRuntimeValue = null | boolean | number | string | readonly
 };
 
 // @public
+export class CapabilityAcquisitionEngine {
+    constructor(options: CapabilityAcquisitionEngineOptions);
+    acquire(request: CapabilityRequest): Promise<CapabilityAcquisitionResult>;
+    getLedger(): CapabilityAcquisitionLedger;
+    registerProvider(descriptor: DormantProviderDescriptor): this;
+    registerResolver(resolver: EcosystemCapabilityResolver): this;
+    runEvolutionMaintenance(): Promise<CapabilityEvolutionMaintenanceResult>;
+}
+
+// @public
+export interface CapabilityAcquisitionEngineOptions {
+    readonly clock?: () => number;
+    readonly forge?: CapabilityForgePort;
+    readonly onEvolutionPublish?: CapabilityEvolutionHook;
+    readonly providers?: readonly DormantProviderDescriptor[];
+    readonly registry: ToolRegistry;
+    readonly resolvers?: readonly EcosystemCapabilityResolver[];
+    readonly searchDeferredTools?: DeferredToolSearchFn;
+    readonly tier0MinScore?: number;
+}
+
+// @public
+export class CapabilityAcquisitionLedger {
+    list(): readonly CapabilityLedgerEntry[];
+    record(entry: CapabilityLedgerEntry): void;
+    summary(): {
+        readonly total: number;
+        readonly acquired: number;
+        readonly successRate: number;
+        readonly tierCounts: Readonly<Record<CapabilityAcquisitionTier, number>>;
+    };
+}
+
+// @public
+export interface CapabilityAcquisitionResult {
+    // (undocumented)
+    readonly acquired: boolean;
+    // (undocumented)
+    readonly approvalOrCredentialNeeded?: CapabilityApprovalOrCredentialRequirement;
+    // (undocumented)
+    readonly bootstrapAction?: CapabilityBootstrapAction;
+    // (undocumented)
+    readonly empowermentDelta?: EmpowermentDelta;
+    // (undocumented)
+    readonly hint?: string;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly matchedTools: readonly string[];
+    // (undocumented)
+    readonly mountedTools: readonly string[];
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+    // (undocumented)
+    readonly trace: readonly CapabilityCascadeStep[];
+}
+
+// @public
+export type CapabilityAcquisitionTier = 0 | 1 | 2 | 3 | 4;
+
+// @public
+export type CapabilityAcquisitionTierName = "active_or_deferred" | "provider_hot_attach" | "ecosystem_discovery" | "runtime_tool_forge" | "health_and_evolution";
+
+// @public
+export interface CapabilityApprovalOrCredentialRequirement {
+    // (undocumented)
+    readonly envVars?: readonly string[];
+    // (undocumented)
+    readonly kind: "approval" | "credential" | "approval_and_credential";
+    // (undocumented)
+    readonly scopes?: readonly string[];
+    // (undocumented)
+    readonly sourceId: string;
+    // (undocumented)
+    readonly summary: string;
+}
+
+// @public
+export interface CapabilityBootstrapAction {
+    // (undocumented)
+    readonly command?: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly kind: "install_binary" | "install_package" | "enable_permission" | "configure_runtime" | (string & {});
+    // (undocumented)
+    readonly prerequisite: string;
+}
+
+// @public
+export interface CapabilityCascadeStep {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly status: "hit" | "miss" | "blocked" | "rejected" | "error";
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+}
+
+// @public
+export type CapabilityEvolutionHook = (summary: CapabilityEvolutionMaintenanceResult) => Promise<void> | void;
+
+// @public
+export interface CapabilityEvolutionMaintenanceResult {
+    // (undocumented)
+    readonly failed: readonly {
+        readonly name: string;
+        readonly reason: string;
+    }[];
+    // (undocumented)
+    readonly repaired: readonly string[];
+    // (undocumented)
+    readonly retired: readonly string[];
+    // (undocumented)
+    readonly skipped: readonly string[];
+    // (undocumented)
+    readonly successRate: number;
+    // (undocumented)
+    readonly tierCounts: Readonly<Record<CapabilityAcquisitionTier, number>>;
+    // (undocumented)
+    readonly totalAcquisitions: number;
+    // (undocumented)
+    readonly unhealthyBefore: readonly string[];
+}
+
+// @public
+export interface CapabilityForgeHealthPassResult {
+    // (undocumented)
+    readonly failed: readonly {
+        readonly name: string;
+        readonly reason: string;
+    }[];
+    // (undocumented)
+    readonly repaired: readonly string[];
+    // (undocumented)
+    readonly retired: readonly string[];
+    // (undocumented)
+    readonly skipped: readonly string[];
+}
+
+// @public
+export interface CapabilityForgePort {
+    // (undocumented)
+    readonly forge: (input: ToolForgeInput) => Promise<ToolForgeResult>;
+    // (undocumented)
+    readonly getRegisteredTool: (name: string) => ToolDefinition | undefined;
+    // (undocumented)
+    readonly runHealthPass?: () => Promise<CapabilityForgeHealthPassResult>;
+    // (undocumented)
+    readonly unhealthyTools?: () => readonly {
+        readonly name: string;
+    }[];
+}
+
+// @public
 interface CapabilityGrantUsed {
     // (undocumented)
     readonly grant: ToolPermissionGrant;
@@ -1718,6 +1879,65 @@ interface CapabilityGrantUsed {
     readonly requirementId: string;
     // (undocumented)
     readonly surface: ToolPermissionSurface;
+}
+
+// @public
+export interface CapabilityLedgerEntry {
+    // (undocumented)
+    readonly acquired: boolean;
+    // (undocumented)
+    readonly capability: string;
+    // (undocumented)
+    readonly domain?: string;
+    // (undocumented)
+    readonly empowermentDelta?: EmpowermentDelta;
+    // (undocumented)
+    readonly intent: string;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly matchedTools: readonly string[];
+    // (undocumented)
+    readonly mountedTools: readonly string[];
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly target?: string;
+    // (undocumented)
+    readonly tier: CapabilityAcquisitionTier;
+    // (undocumented)
+    readonly tierName: CapabilityAcquisitionTierName;
+    // (undocumented)
+    readonly timestamp: number;
+}
+
+// @public
+export interface CapabilityProbePlan {
+    // (undocumented)
+    readonly executeWith: ExecutePort;
+    // (undocumented)
+    readonly executeWithout: ExecutePort;
+    // (undocumented)
+    readonly probes: readonly OutcomeProbe[];
+    // (undocumented)
+    readonly reliabilityThreshold?: number;
+    // (undocumented)
+    readonly timeoutMs?: number;
+    // (undocumented)
+    readonly trials?: number;
+}
+
+// @public
+export interface CapabilityRequest {
+    readonly capability: string;
+    readonly domain?: string;
+    readonly intent: string;
+    readonly maxTier?: CapabilityAcquisitionTier;
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    readonly minTier?: CapabilityAcquisitionTier;
+    readonly probePlan?: CapabilityProbePlan;
+    readonly target?: string;
+    readonly turn?: number;
 }
 
 // @public (undocumented)
@@ -1857,8 +2077,116 @@ interface ChunkerPort {
     }[], goal: string, maxTokens: number): Promise<RecodeChunk>;
 }
 
+// @public
+export function classifyProviderFailoverError(error: unknown): {
+    readonly retryable: boolean;
+    readonly reason: ProviderFailoverReason;
+    readonly statusCode?: number;
+};
+
 // @public (undocumented)
 const clearThread: unique symbol;
+
+// @public
+export interface CognitiveAutoRouter {
+    // (undocumented)
+    promote(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+        readonly availableModels?: readonly string[];
+    }): CognitiveExecutionTier;
+    // (undocumented)
+    route(input: CognitiveRoutingInput): CognitiveRoutingDecision;
+}
+
+// @public
+export interface CognitiveAutoRouterOptions {
+    // (undocumented)
+    readonly costWeight?: number;
+    // (undocumented)
+    readonly defaultWorkspaceSignals?: CognitiveWorkspaceSignals;
+    // (undocumented)
+    readonly latencyWeight?: number;
+}
+
+// @public
+export interface CognitiveEscalationSignal {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly kind: "stagnation" | "policy_violation" | "provider_refusal" | "effort_drop" | "repeated_test_failure";
+}
+
+// @public
+export type CognitiveExecutionTier = "solo_fast" | "solo_apex" | "advisor_watch" | "society_leased" | "society_deliberation";
+
+// @public
+export interface CognitiveRoutingDecision {
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly evcScore: number;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly reasons: readonly string[];
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly suggestedApex: boolean;
+    // (undocumented)
+    readonly suggestedDeliberation: boolean;
+    // (undocumented)
+    readonly tier: CognitiveExecutionTier;
+    // (undocumented)
+    readonly tierScores: Readonly<Record<CognitiveExecutionTier, number>>;
+}
+
+// @public
+export interface CognitiveRoutingInput {
+    readonly costWeight?: number;
+    readonly latencyWeight?: number;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly workspaceSignals?: CognitiveWorkspaceSignals;
+}
+
+// @public
+export interface CognitiveTaskFeatures {
+    // (undocumented)
+    readonly ambiguity: number;
+    // (undocumented)
+    readonly decomposability: number;
+    // (undocumented)
+    readonly highStakes: number;
+    // (undocumented)
+    readonly mutationRisk: number;
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly scope: number;
+}
+
+// @public
+export interface CognitiveWorkspaceSignals {
+    // (undocumented)
+    readonly availableModels?: readonly string[];
+    // (undocumented)
+    readonly changedFiles?: number;
+    // (undocumented)
+    readonly dirtyFiles?: number;
+    // (undocumented)
+    readonly fileCount?: number;
+    // (undocumented)
+    readonly hasBrowserTools?: boolean;
+    // (undocumented)
+    readonly hasComputerUseTools?: boolean;
+    // (undocumented)
+    readonly hasTests?: boolean;
+    // (undocumented)
+    readonly historicalFailRate?: number;
+    // (undocumented)
+    readonly mentionedFiles?: readonly string[];
+}
 
 // @public
 interface CollectiveEvidenceDecision {
@@ -2666,6 +2994,15 @@ interface Countermeasure {
 // @public (undocumented)
 type CountermeasureKind = "restore-controllability" | "de-arouse" | "compress-context" | "reappraise";
 
+// @public
+export function createAcquireCapabilityTool(engine: CapabilityAcquisitionEngine): ToolDefinition<JsonObject, JsonValue>;
+
+// @public
+export function createCapabilityAcquisitionEngine(options: CapabilityAcquisitionEngineOptions): CapabilityAcquisitionEngine;
+
+// @public
+export function createCognitiveAutoRouter(options?: CognitiveAutoRouterOptions): CognitiveAutoRouter;
+
 // @public (undocumented)
 export function createFrameworkBundle(options: DefineFrameworkBundleOptions): OmegaFrameworkArtifactBundle;
 
@@ -2686,6 +3023,12 @@ export function createOmegaAppFromBrief(brief: string, options?: OmegaAppFromBri
 
 // @public (undocumented)
 export function createOmegaAppProofReleaseEvidence(result: OmegaAppProofResult, options?: OmegaAppProofReleaseEvidenceOptions): OmegaAppProofReleaseEvidence;
+
+// @public
+export function createResilientProviderRouter(providers: readonly ModelProvider[], options?: ResilientProviderRouterOptions): ResilientModelProvider;
+
+// @public
+export function createShadowUndoManager(repoRoot: string, options?: ShadowUndoManagerOptions): ShadowUndoManager;
 
 // @public
 export function createSocietyDeliberationOrchestrator<TAnswer = string>(options: SocietyDeliberationOptions<TAnswer>): SocietyDeliberationOrchestrator<TAnswer>;
@@ -2781,6 +3124,9 @@ interface CuriosityObserveResult {
 
 // @public (undocumented)
 export function decisionStep(id: string, options?: OmegaWorkflowStepOptions): OmegaWorkflowStep;
+
+// @public
+export type DeferredToolSearchFn = (query: string) => readonly ToolDefinition[];
 
 // @public
 export interface DefineAgentGuardrail extends GuardrailPolicy {
@@ -3142,6 +3488,9 @@ export type DeliberationTrigger = "auto_multimodel" | "explicit" | "stagnation" 
 export function detectReasoningEffortDrop(sample: ReasoningEffortSample | undefined): boolean;
 
 // @public
+export function detectSilentEffortDrop(response: ModelResponse, request?: ModelRequest): boolean;
+
+// @public
 interface DiagnoseOutput {
     // (undocumented)
     readonly explanation: string;
@@ -3161,6 +3510,37 @@ interface DistilledLesson {
     readonly importance: number;
     readonly lesson: string;
     readonly sourceIds: readonly string[];
+}
+
+// @public
+export interface DormantProviderDescriptor {
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly domains: readonly string[];
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly keywords: readonly string[];
+    // (undocumented)
+    readonly mount: (ctx: {
+        readonly request: CapabilityRequest;
+        readonly registry: ToolRegistry;
+    }) => Promise<DormantProviderMountResult>;
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
+export interface DormantProviderMountResult {
+    // (undocumented)
+    readonly bootstrapAction?: CapabilityBootstrapAction;
+    // (undocumented)
+    readonly mounted: boolean;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly tools?: readonly ToolDefinition[];
 }
 
 // @public
@@ -3213,6 +3593,34 @@ interface DualProcessSignal {
 
 // @public
 export function echoModel(id?: string): ModelProvider;
+
+// @public
+export interface EcosystemCapabilityResolver {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "mcp" | "cli" | "capability_pack" | (string & {});
+    // (undocumented)
+    readonly resolve: (ctx: {
+        readonly request: CapabilityRequest;
+        readonly registry: ToolRegistry;
+    }) => Promise<EcosystemDiscoveryResult>;
+}
+
+// @public
+export interface EcosystemDiscoveryResult {
+    // (undocumented)
+    readonly approvalOrCredentialNeeded?: CapabilityApprovalOrCredentialRequirement;
+    // (undocumented)
+    readonly found: boolean;
+    readonly readOnly?: boolean;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly sourceId?: string;
+    // (undocumented)
+    readonly tools?: readonly ToolDefinition[];
+}
 
 // @public
 type EffectReceipt = ConsolidateReceipt | ForgettingReceipt | FreshStartReceipt | NoOpReceipt;
@@ -3669,6 +4077,9 @@ interface ExpireDueWorkflowRunsResult {
 }
 
 // @public
+export function extractCognitiveFeatures(input: CognitiveRoutingInput): CognitiveTaskFeatures;
+
+// @public
 interface FactsInInput {
     readonly facts: readonly {
         readonly id: string;
@@ -3942,6 +4353,12 @@ interface FreshStartReceipt {
 
 // @public
 export function gatewayModel(options?: OmegaGatewayModelOptions): ModelProvider;
+
+// @public
+export function getCapabilityAcquisitionEngine(options: object | undefined): CapabilityAcquisitionEngine | undefined;
+
+// @public
+export function getCognitiveAutoRouter(target: object | undefined): CognitiveAutoRouter | undefined;
 
 // @public
 export function getSocietyDeliberationConfig(options: object | undefined): SocietyDeliberationAutoOptions | undefined;
@@ -7856,6 +8273,11 @@ interface PressureSignals {
 type PreWriteAuditorFn = (proposal: MutationProposal) => Promise<string> | string;
 
 // @public
+export function promoteCognitiveTier(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+    readonly availableModels?: readonly string[];
+}): CognitiveExecutionTier;
+
+// @public
 type ProposedToolInputSchema = JsonObject & {
     readonly type: "object";
     readonly properties: JsonObject;
@@ -7882,6 +8304,27 @@ interface ProviderDefaultsOptOut {
     readonly serverTools?: false;
     readonly serviceTier?: "priority" | false;
 }
+
+// @public
+export interface ProviderFailoverEvent {
+    // (undocumented)
+    readonly cooldownUntilMs?: number;
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly fromProviderId: string;
+    // (undocumented)
+    readonly reason: ProviderFailoverReason;
+    // (undocumented)
+    readonly statusCode?: number;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly toProviderId: string;
+}
+
+// @public
+export type ProviderFailoverReason = "rate_limit_429" | "transient_403_503" | "provider_refusal" | "effort_drop" | "provider_error";
 
 // @public
 class ProviderRegistry {
@@ -8040,6 +8483,22 @@ interface ReplyAuditResult {
 type ReplyAuditTrigger = "user_tool_instruction" | "refusal_or_impossibility" | "concrete_confirmation_proposal" | "post_action_or_state_claim" | "closing_claim";
 
 // @public
+export interface ResilientModelProvider extends ModelProvider {
+    getCooldowns(): ReadonlyMap<string, number>;
+    resetCooldown(providerId: string): void;
+}
+
+// @public
+export interface ResilientProviderRouterOptions {
+    readonly cooldownMs?: number;
+    readonly detectEffortDrop?: boolean;
+    readonly id?: string;
+    readonly maxFailovers?: number;
+    readonly now?: () => number;
+    readonly onFailover?: (event: ProviderFailoverEvent) => void;
+}
+
+// @public
 interface ResolvedBiasGuardConfig {
     // (undocumented)
     readonly anchorDriftThreshold: number;
@@ -8123,6 +8582,9 @@ interface RotDetector {
     // (undocumented)
     inspect(input: ContextRotInspectionInput): OmegaContextRotSignal | undefined;
 }
+
+// @public
+export function routeTaskCognitively(input: CognitiveRoutingInput): CognitiveRoutingDecision;
 
 // @public
 export function runAgent(agentLike: OmegaAgent | DefineAgentOptions, input: OmegaRunValue, options?: RunAgentOptions): Promise<RunOutput>;
@@ -8978,6 +9440,57 @@ interface SemanticDistillerPort {
         content: string;
     }[], goal: string): Promise<DistilledLesson[]>;
     readonly id: string;
+}
+
+// @public
+export interface ShadowCheckpoint {
+    // (undocumented)
+    readonly commitSha: string;
+    // (undocumented)
+    readonly createdAtIso: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly treeSha: string;
+    // (undocumented)
+    readonly turnId: string;
+}
+
+// @public
+export interface ShadowUndoManager {
+    checkpoint(options?: {
+        readonly turnId?: string;
+        readonly label?: string;
+    }): Promise<ShadowCheckpoint>;
+    diffFromCheckpoint(turnId: string): Promise<string>;
+    listCheckpoints(): Promise<readonly ShadowCheckpoint[]>;
+    pruneOldShadows(keepCount?: number): Promise<number>;
+    undo(turnId: string): Promise<ShadowUndoResult>;
+}
+
+// @public
+export interface ShadowUndoManagerOptions {
+    readonly gitBin?: string;
+    readonly maxCheckpoints?: number;
+    readonly refPrefix?: string;
+}
+
+// @public
+export interface ShadowUndoResult {
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly removedUntrackedFiles: number;
+    // (undocumented)
+    readonly restoredFiles: number;
+    // (undocumented)
+    readonly turnId: string;
 }
 
 // @public
@@ -10548,6 +11061,12 @@ interface WebSearchResult {
     // (undocumented)
     readonly url: string;
 }
+
+// @public
+export function withCapabilityAcquisition<TOptions extends object>(options: TOptions, engine: CapabilityAcquisitionEngine): TOptions;
+
+// @public
+export function withCognitiveAutoRouter<T extends object>(target: T, router: CognitiveAutoRouter): T;
 
 // @public
 export function withSocietyDeliberation<TOptions extends object>(options: TOptions, config: SocietyDeliberationAutoOptions): TOptions;

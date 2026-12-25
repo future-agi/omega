@@ -17271,6 +17271,13 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
 export function classifyProtectedPath(entry: string, root?: string): ProtectedPathKernelClass;
 
 // @public
+export function classifyProviderFailoverError(error: unknown): {
+    readonly retryable: boolean;
+    readonly reason: ProviderFailoverReason;
+    readonly statusCode?: number;
+};
+
+// @public
 export function classifyProviderRejection(input: ClassifyRejectionInput): RejectionClassification;
 
 // @public (undocumented)
@@ -17798,6 +17805,107 @@ export const CODEX_MODEL_ALLOWLIST: readonly string[];
 
 // @public
 export function codexResponsesTransportFlags(model: string): ResponsesTransportFlags;
+
+// @public
+export interface CognitiveAutoRouter {
+    // (undocumented)
+    promote(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+        readonly availableModels?: readonly string[];
+    }): CognitiveExecutionTier;
+    // (undocumented)
+    route(input: CognitiveRoutingInput): CognitiveRoutingDecision;
+}
+
+// @public
+export interface CognitiveAutoRouterOptions {
+    // (undocumented)
+    readonly costWeight?: number;
+    // (undocumented)
+    readonly defaultWorkspaceSignals?: CognitiveWorkspaceSignals;
+    // (undocumented)
+    readonly latencyWeight?: number;
+}
+
+// @public
+export interface CognitiveEscalationSignal {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly kind: "stagnation" | "policy_violation" | "provider_refusal" | "effort_drop" | "repeated_test_failure";
+}
+
+// @public
+export type CognitiveExecutionTier = "solo_fast" | "solo_apex" | "advisor_watch" | "society_leased" | "society_deliberation";
+
+// @public
+export interface CognitiveRoutingDecision {
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly evcScore: number;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly reasons: readonly string[];
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly suggestedApex: boolean;
+    // (undocumented)
+    readonly suggestedDeliberation: boolean;
+    // (undocumented)
+    readonly tier: CognitiveExecutionTier;
+    // (undocumented)
+    readonly tierScores: Readonly<Record<CognitiveExecutionTier, number>>;
+}
+
+// @public
+export interface CognitiveRoutingInput {
+    readonly costWeight?: number;
+    readonly latencyWeight?: number;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly workspaceSignals?: CognitiveWorkspaceSignals;
+}
+
+// @public
+export interface CognitiveTaskFeatures {
+    // (undocumented)
+    readonly ambiguity: number;
+    // (undocumented)
+    readonly decomposability: number;
+    // (undocumented)
+    readonly highStakes: number;
+    // (undocumented)
+    readonly mutationRisk: number;
+    // (undocumented)
+    readonly requiredCapabilities: readonly string[];
+    // (undocumented)
+    readonly scope: number;
+}
+
+// @public
+export interface CognitiveWorkspaceSignals {
+    // (undocumented)
+    readonly availableModels?: readonly string[];
+    // (undocumented)
+    readonly changedFiles?: number;
+    // (undocumented)
+    readonly dirtyFiles?: number;
+    // (undocumented)
+    readonly fileCount?: number;
+    // (undocumented)
+    readonly hasBrowserTools?: boolean;
+    // (undocumented)
+    readonly hasComputerUseTools?: boolean;
+    // (undocumented)
+    readonly hasTests?: boolean;
+    // (undocumented)
+    readonly historicalFailRate?: number;
+    // (undocumented)
+    readonly mentionedFiles?: readonly string[];
+}
 
 // @public
 export const COHERE_API_KEY_ENV = "COHERE_API_KEY";
@@ -22543,6 +22651,9 @@ export function createCodeActTool(options: CodeActToolOptions): ToolDefinition<{
 export function createCodeInterpreterTool(options: CodeInterpreterToolOptions): ToolDefinition;
 
 // @public
+export function createCognitiveAutoRouter(options?: CognitiveAutoRouterOptions): CognitiveAutoRouter;
+
+// @public
 export function createCohereChatProvider(options: CohereChatProviderOptions): CohereChatProvider;
 
 // @public
@@ -25919,6 +26030,9 @@ export function createRequestsToolkit(options: RequestsToolkitOptions): ToolDefi
 export function createRerankCompressor(options: RerankCompressorOptions): DocumentCompressor;
 
 // @public
+export function createResilientProviderRouter(providers: readonly ModelProvider[], options?: ResilientProviderRouterOptions): ResilientModelProvider;
+
+// @public
 export function createRetrievalChatEngine(options: RetrievalChatEngineOptions): RetrievalChatEngine;
 
 // @public
@@ -26059,6 +26173,9 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options?: To
 
 // @public
 export function createServiceNowTools(options: ServiceNowToolsOptions): ToolDefinition[];
+
+// @public
+export function createShadowUndoManager(repoRoot: string, options?: ShadowUndoManagerOptions): ShadowUndoManager;
 
 // @public
 export function createSharedMemoryPlane(options: SharedMemoryPlaneOptions): SharedMemoryPlane;
@@ -30136,6 +30253,9 @@ export function detectShellNetworkIsolation(result: {
     readonly stderr?: string;
     readonly timedOut?: boolean;
 }): ShellNetworkIsolationNotice | undefined;
+
+// @public
+export function detectSilentEffortDrop(response: ModelResponse, request?: ModelRequest): boolean;
 
 // @public
 export function detectStall(signals: readonly EmbodiedProgressSignal[], config?: StallDetectorConfig): boolean;
@@ -34914,6 +35034,9 @@ export function extractAuthoredScript(text: string): string;
 export function extractCitations(report: string): Extracted[];
 
 // @public
+export function extractCognitiveFeatures(input: CognitiveRoutingInput): CognitiveTaskFeatures;
+
+// @public
 export function extractContract(options: {
     spec: string;
     generate: SpecGenerateFn;
@@ -38783,6 +38906,9 @@ export function getCatalogServer(id: string): McpCatalogServer | undefined;
 
 // @public
 export function getCategoryConfig(categories: readonly WorkCategoryConfig[], category: WorkCategory): WorkCategoryConfig;
+
+// @public
+export function getCognitiveAutoRouter(target: object | undefined): CognitiveAutoRouter | undefined;
 
 // @public
 export function getObservedDockerExecutedVerificationAttempt(attempt: SandboxExecutedVerificationAttempt): ObservedDockerExecutedVerificationAttempt | undefined;
@@ -76815,6 +76941,11 @@ export function projectTurnCoordinatorReceipt(receipt: RealtimeTurnCoordinatorRe
 };
 
 // @public
+export function promoteCognitiveTier(current: CognitiveExecutionTier, signal: CognitiveEscalationSignal, options?: {
+    readonly availableModels?: readonly string[];
+}): CognitiveExecutionTier;
+
+// @public
 export interface PromotedCandidateRouteProposal {
     readonly candidateModelId: string;
     readonly loopFingerprint: string;
@@ -77882,6 +78013,24 @@ export interface ProviderFailover extends ModelProvider {
     breakerState(providerId: string): BreakerSnapshot;
 }
 
+// @public
+export interface ProviderFailoverEvent {
+    // (undocumented)
+    readonly cooldownUntilMs?: number;
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly fromProviderId: string;
+    // (undocumented)
+    readonly reason: ProviderFailoverReason;
+    // (undocumented)
+    readonly statusCode?: number;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly toProviderId: string;
+}
+
 // @public (undocumented)
 export interface ProviderFailoverOptions {
     // (undocumented)
@@ -77893,6 +78042,9 @@ export interface ProviderFailoverOptions {
     readonly providers: readonly ModelProvider[];
     readonly registry?: DeviceRegistry;
 }
+
+// @public
+export type ProviderFailoverReason = "rate_limit_429" | "transient_403_503" | "provider_refusal" | "effort_drop" | "provider_error";
 
 // @public
 export class ProviderFileIdNotAllowedError extends Error {
@@ -83359,6 +83511,22 @@ export function resetSandboxDockerProbeForTests(): void;
 // @public
 export function resetSandboxNetworkNamespaceProbeForTests(): void;
 
+// @public
+export interface ResilientModelProvider extends ModelProvider {
+    getCooldowns(): ReadonlyMap<string, number>;
+    resetCooldown(providerId: string): void;
+}
+
+// @public
+export interface ResilientProviderRouterOptions {
+    readonly cooldownMs?: number;
+    readonly detectEffortDrop?: boolean;
+    readonly id?: string;
+    readonly maxFailovers?: number;
+    readonly now?: () => number;
+    readonly onFailover?: (event: ProviderFailoverEvent) => void;
+}
+
 // @public (undocumented)
 export function resolveA2AAgentCardTrustProviders(card: JsonObject | undefined, input?: A2AAgentCardSignatureVerificationOptions | A2AAgentCardSignaturePolicyInput): Promise<A2AAgentCardTrustProviderResolutionReport>;
 
@@ -85017,6 +85185,9 @@ export interface RouteSelectionRequest {
 export interface RouteSelector {
     select(request: RouteSelectionRequest): Promise<RouteChoice[]>;
 }
+
+// @public
+export function routeTaskCognitively(input: CognitiveRoutingInput): CognitiveRoutingDecision;
 
 // @public
 export function routeWslProcess(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, options?: {
@@ -90567,6 +90738,57 @@ export function setTracestateEntry(entries: readonly TraceStateEntry[], key: str
 
 // @public
 export type Sha256Digest = `sha256:${string}`;
+
+// @public
+export interface ShadowCheckpoint {
+    // (undocumented)
+    readonly commitSha: string;
+    // (undocumented)
+    readonly createdAtIso: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly treeSha: string;
+    // (undocumented)
+    readonly turnId: string;
+}
+
+// @public
+export interface ShadowUndoManager {
+    checkpoint(options?: {
+        readonly turnId?: string;
+        readonly label?: string;
+    }): Promise<ShadowCheckpoint>;
+    diffFromCheckpoint(turnId: string): Promise<string>;
+    listCheckpoints(): Promise<readonly ShadowCheckpoint[]>;
+    pruneOldShadows(keepCount?: number): Promise<number>;
+    undo(turnId: string): Promise<ShadowUndoResult>;
+}
+
+// @public
+export interface ShadowUndoManagerOptions {
+    readonly gitBin?: string;
+    readonly maxCheckpoints?: number;
+    readonly refPrefix?: string;
+}
+
+// @public
+export interface ShadowUndoResult {
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly refName: string;
+    // (undocumented)
+    readonly removedUntrackedFiles: number;
+    // (undocumented)
+    readonly restoredFiles: number;
+    // (undocumented)
+    readonly turnId: string;
+}
 
 // @public
 export function shannonEntropy(distribution: readonly number[]): number;
@@ -107231,6 +107453,9 @@ export function withBuiltInToolIdentity<T extends ToolAnnotations>(name: string,
 
 // @public
 export function withCapabilityAcquisition<TOptions extends object>(options: TOptions, engine: CapabilityAcquisitionEngine): TOptions;
+
+// @public
+export function withCognitiveAutoRouter<T extends object>(target: T, router: CognitiveAutoRouter): T;
 
 // @public
 export function withCustomSpan<T>(name: string, fn: () => T | Promise<T>): Promise<T>;

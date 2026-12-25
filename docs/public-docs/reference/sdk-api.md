@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6925 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6946 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -149,7 +149,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/realtime` | Realtime sessions: stream input to an agent, commit turns, interrupt responses, and record every step as a realtime event. | `packages/core/src/realtime.ts` | 34 |
 | `@omega/core/realtime-turn-signals` | The realtime turn detector on its own: `evaluateRealtimeTurnSignal` and its types, with no runtime dependency, so a browser or edge worker can decide turns locally. | `packages/core/src/realtime-turn-signals.ts` | 1 |
 | `@omega/core/realtime-replay` | Realtime replay on its own: rebuild a session's turns, signals and interruptions from recorded realtime events, and summarize transport diagnostics, with no runtime dependency. | `packages/core/src/realtime-replay.ts` | 2 |
-| `@omega/core/framework` | No module comment. Values include `FileThreadStore`, `InMemoryThreadStore`, `OMEGA_SOCIETY_DELIBERATION_SYNTHESIZER_PROMPT`, `OmegaApp`, `OmegaSession` and 56 more. | `packages/core/src/framework.ts` | 61 |
+| `@omega/core/framework` | No module comment. Values include `CapabilityAcquisitionEngine`, `CapabilityAcquisitionLedger`, `FileThreadStore`, `InMemoryThreadStore`, `OMEGA_SOCIETY_DELIBERATION_SYNTHESIZER_PROMPT` and 72 more. | `packages/core/src/framework.ts` | 77 |
 | `@omega/core/prototype-readiness` | No module comment. Values include `OMEGA_NO_UI_ARTIFACT_PRODUCER_PLAN_PROTOCOL`, `OMEGA_NO_UI_PROTOTYPE_READINESS_PROTOCOL`, `createOmegaNoUiPrototypeReadiness`, `createOmegaNoUiPrototypeReadinessFromArtifacts`, `isOmegaNoUiPrototypeReadiness` and 4 more. | `packages/core/src/prototype-readiness.ts` | 9 |
 | `@omega/core/testing` | Test doubles for agents built on Omega, with no API key and no network: scripted and function-driven models, a live-or-scripted switch with a call cap, a live model matrix across vendors, vendor wire replay, wire-format reply builders, a network guard and a fake Chat Completions server. | `packages/core/src/testing.ts` | 48 |
 | `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 21 |
