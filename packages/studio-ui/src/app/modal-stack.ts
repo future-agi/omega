@@ -95,6 +95,16 @@ export function modalOver(node: Element): HTMLElement | undefined {
     (element === dialog || shown(element))) ?? undefined;
 }
 
+/**
+ * Whether a key pressed now is for the page: no shown modal is over it. A shortcut asks this wherever focus is, since a click
+ * on a sheet's own text leaves the focus on the page behind it. `node`: something in the page that has the shortcut, which
+ * may itself be a sheet on a narrow window.
+ */
+export function keysReach(node: Element | null = null): boolean {
+  const place = node ?? globalThis.document?.body;
+  return place == null || modalOver(place) === undefined;
+}
+
 /** Whether `node` may take focus now: nothing is over it (`modalOver`). */
 export function ownsModalFocus(node: Element | null | undefined): node is Element {
   return node != null && modalOver(node) === undefined;

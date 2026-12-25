@@ -57,6 +57,15 @@
 .runs-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0 4px 0 10px; min-height: 28px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface-2); font-size: 13px; }
 .runs-chip-clear { min-width: 24px; min-height: 24px; border: 0; border-radius: 12px; background: none; color: var(--text-2); font-size: 16px; line-height: 1; cursor: pointer; }
 .runs-chip-clear:hover, .runs-chip-clear:focus-visible { background: var(--border); color: var(--text); }
+.runs-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; min-width: 0; }
+.runs-chip-words { min-width: 0; overflow-wrap: anywhere; }
+
+/* The fields behind More filters: a box of their own under the row, one line of notes across it. */
+.runs-more-toggle, .runs-filters > [data-testid="runs-filters-clear"] { min-height: 32px; }
+.runs-more-fields { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.runs-filter-text { width: 180px; height: 32px; box-sizing: border-box; font-size: 13px; }
+.runs-filter-text[type="datetime-local"] { width: 200px; }
+.runs-filter-note { flex: 1 0 100%; margin: 0; font-size: 13px; }
 
 .runs-actions { position: relative; }
 .runs-actions-button { min-width: 32px; min-height: 32px; border: 0; border-radius: 16px; background: none; color: var(--text-2); font-size: 18px; line-height: 1; cursor: pointer; }
@@ -69,9 +78,13 @@
 .runs-actions-item.menu-refused { padding-block: 4px; }
 
 @media (max-width: 599px) {
-  .runs-filters { flex-direction: column; align-items: stretch; }
+  .runs-more-toggle, .runs-count > .link-button, .runs-filters > [data-testid="runs-filters-clear"] { min-height: 44px; }
+  .runs-more-fields .runs-filter { flex-wrap: wrap; }
+  .runs-more-fields :is(.runs-filter-control, .runs-filter-text) { flex: 1 1 160px; min-width: 0; max-width: none; height: 44px; font-size: 16px; }
+  /* One column that never wraps: one that may is as wide as its longest name, and runs past the edge of the screen. */
+  .runs-filters { flex-flow: column nowrap; align-items: stretch; }
   .runs-filter { justify-content: space-between; }
-  .runs-filter-control { flex: 1 1 auto; max-width: none; height: 44px; }
+  .runs-filter-control { flex: 1 1 0; min-width: 0; max-width: none; height: 44px; }
   .runs-actions-button, .runs-chip-clear { min-width: 44px; min-height: 44px; }
   .runs-actions-item { min-height: 44px; }
   /* A row's menu stays inside the window, its words wrapping; its shadow sets it apart from the rows under it. Beside its ⋯ it
@@ -85,6 +98,10 @@
 .runs-toolbar-title:focus-visible, .runs-notice:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Why the checkboxes are off, said once above the list (RunsSheet): a line of its own, the one refused-note look. */
 .runs-select-refused { margin: 0; }
+/* How many runs are shown, and the way to pick all of them. */
+.runs-count { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.runs-count > .link-button { min-height: 32px; }
+.runs-stop { margin: 0; }
 /* Compare for two picked runs, a line of its own above the review-queue toolbar. */
 .runs-compare-picked { margin: 0 0 8px; }
 
