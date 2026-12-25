@@ -71,20 +71,25 @@ const REASONS_SHOWN = 5;
 /** The longest list of reasons a load error gives. */
 const REASONS_MAX_LENGTH = 1_000;
 
-/** An import error's message as one line: its first, with the reasons that line announces. */
-function reasonOf(message: string): string {
-  return withReasons(message).split("\n")[0]!;
-}
+/**
+ * The first lines that announce the reasons of a wrong definition. The core throws a plain Error, so these words are what
+ * tells its check from an error of the project's own code, whose further lines can hold anything.
+ */
+const DEFINITION_CHECKS: ReadonlySet<string> = new Set([
+  "Invalid workflow definition:", "Invalid AgentWorkflow:", "Invalid AgentSpec:", "Invalid AgentBlueprint:", "Agent contract blocked:"
+]);
+/** One reason of such a check: where in the definition, then what is wrong there. */
+const DEFINITION_REASON = /^\$[^\s:]*: \S/;
 
 /**
- * A message whose first line only announces a list ("Invalid workflow definition:", one reason on each line after it, as
- * Omega's own checks write it), with the reasons on that line: the terminal and the page show a load error's first line,
- * and the reasons are what says where to look. Any other message is left as it is.
+ * An error's message as one line: its first. One of Omega's own checks of a definition ("Invalid workflow definition:", then
+ * one reason on each line, as "$.edges[2].target: …") gives its reasons on that line too: they say where to look, and the
+ * terminal and the page show one line. No further line of any other error is shown: it may quote the project's code or a value.
  */
-export function withReasons(message: string): string {
+export function reasonOf(message: string): string {
   const [first = "", ...rest] = message.split("\n").map((line) => line.trim());
-  const reasons = first.endsWith(":") ? rest.filter((line) => line !== "") : [];
-  if (reasons.length === 0) return message;
+  const reasons = DEFINITION_CHECKS.has(first) ? rest.filter((line) => DEFINITION_REASON.test(line)) : [];
+  if (reasons.length === 0) return first;
   const more = reasons.length - REASONS_SHOWN;
   const shown = reasons.slice(0, REASONS_SHOWN).join(" ");
   const cut = shown.length > REASONS_MAX_LENGTH ? `${shown.slice(0, REASONS_MAX_LENGTH).trimEnd()}…` : shown;

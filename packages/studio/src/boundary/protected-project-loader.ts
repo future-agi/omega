@@ -33,7 +33,7 @@ import { isJavaScriptBridge, isNodeDiscoveryBridge, isPythonDiscoveryBridge, pyt
 import { StudioSecretValues, StudioStreamRedactor } from "../http/redaction.js";
 import { StudioEntryLoadFailure } from "../project/kinds/kind.js";
 import type { StudioEntryDeclarationSource, StudioProjectSource } from "../project/manifest.js";
-import { importLoadError, withReasons } from "../project/module-errors.js";
+import { importLoadError, reasonOf } from "../project/module-errors.js";
 import { projectEntryDisplayMetadata, type StudioEntryBody, type StudioProject, type StudioProjectEntry } from "../project/types.js";
 import type { StudioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
 import { parseStudioPythonDebug, STUDIO_PYTHON_DEBUG_VARIABLE, type StudioPythonDebug } from "../worker/python-debug.js";
@@ -679,7 +679,7 @@ function failed(declaration: StudioEntryDeclarationSource, loadError: StudioEntr
 
 function failureOf(error: unknown): StudioEntryLoadError {
   if (error instanceof StudioEntryLoadFailure) return error.loadError;
-  return { code: "module_failed", message: withReasons(error instanceof Error ? error.message : String(error)), hint: null };
+  return { code: "module_failed", message: reasonOf(error instanceof Error ? error.message : String(error)), hint: null };
 }
 
 function defaultLabel(body: StudioEntryBody, id: string): string {

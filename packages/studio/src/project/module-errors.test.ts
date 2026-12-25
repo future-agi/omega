@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineWorkflow, inputStep, outputStep, workflowEdge } from "@omega/core";
-import { importLoadError, withReasons } from "./module-errors.js";
+import { importLoadError, reasonOf } from "./module-errors.js";
 
 // Node's own ERR_MODULE_NOT_FOUND for a relative import that resolved to a missing file.
 function notFound(missing: string, importer: string): Error {
@@ -153,12 +153,28 @@ describe("an error that announces a list of reasons", () => {
     const reasons = Array.from({ length: 8 }, (_, index) => `$.edges[${index}]: wrong.`);
     expect(failed(["Invalid workflow definition:", ...reasons].join("\n")))
       .toBe(`Entry "booker": importing ./src/booker.ts failed: Error: Invalid workflow definition: ${reasons.slice(0, 5).join(" ")} (and 3 more)`);
-    expect(failed(`Invalid AgentSpec:\n${"x".repeat(5_000)}`).length).toBeLessThan(1_100);
+    expect(failed(`Invalid AgentSpec:\n$.name: ${"x".repeat(5_000)}`).length).toBeLessThan(1_100);
   });
 
-  it("does the same for an error thrown while an entry is set up, and leaves every other message as it is", () => {
-    expect(withReasons("Agent contract blocked:\n$.tools[0]: not registered\n$.model: unknown")).toBe("Agent contract blocked: $.tools[0]: not registered $.model: unknown");
-    expect(withReasons("The table is closed\nsince noon")).toBe("The table is closed\nsince noon");
+  it("does the same for an error thrown while an entry is set up", () => {
+    expect(reasonOf("Agent contract blocked:\n$.tools[0]: not registered\n$.model: unknown")).toBe("Agent contract blocked: $.tools[0]: not registered $.model: unknown");
+    expect(reasonOf("The table is closed\nsince noon")).toBe("The table is closed");
+  });
+
+  it("shows no further line of an error of the project's own code, whatever its first line announces", () => {
+    const value = "made-up-value-7f3a";
+    const own = [
+      `Invalid environment variables:\n  API_KEY: received ${value}\n  in /home/someone`,
+      `Invalid settings:\n- API_KEY: got "${value}"`,
+      `Bad config:\n$.key: ${value}`,
+      `Invalid workflow definition\n$.key: ${value}`
+    ];
+    for (const message of own) {
+      expect(failed(message)).toBe(`Entry "booker": importing ./src/booker.ts failed: Error: ${message.split("\n")[0]}`);
+      expect(reasonOf(message)).toBe(message.split("\n")[0]);
+    }
+    // A reason of Omega's own is one line; what a value with a line break puts after it is left out.
+    expect(reasonOf(`Invalid AgentSpec:\n$.name: too long\n${value}\n$.model: unknown`)).toBe("Invalid AgentSpec: $.name: too long $.model: unknown");
   });
 
   it("still gives only the first line of any other error: what follows it may quote the project's code", () => {
