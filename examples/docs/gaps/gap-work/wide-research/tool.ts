@@ -3,7 +3,7 @@
 // report, and a batch over `maxItems` is refused with advice to split it.
 import { createProviderFromModel, createWideResearchTool, runAgent } from "@omega/core";
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const provider = createProviderFromModel(model);
   const wideResearch = createWideResearchTool({
     provider, // (1)

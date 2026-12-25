@@ -93,6 +93,8 @@ export interface ShellProgramHost {
   readonly gitTargetsProtectedRepository?: ((target: GitRepositoryTarget) => Promise<boolean>) | undefined;
   /** Analyse a command line built from `words` (not static when any is undefined); always reported. */
   nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string, namesAsWritten?: boolean): Promise<void>;
+  /** Check the programs of a command line with a part that is decided only when the line runs, given as an empty `$()`, against the rules that refuse or ask. */
+  filledScript(text: string, positional?: readonly string[], namesAsWritten?: boolean): Promise<void>;
   /** The line is one for PowerShell, which starts a program by its name as written: no glob. */
   readonly namesAsWritten?: boolean;
   /**
@@ -160,14 +162,22 @@ export async function checkShellPrograms(
     }
     // `eval -- rm f` and `trap -- 'rm f' EXIT`: `--` ends their options, it is not part of the line they run.
     const operand = words[i + 1] === "--" ? i + 2 : i + 1;
-    if (name === "eval") { await host.nestedText(words.slice(operand), undefined, "eval runs its arguments as a command line"); return; }
+    if (name === "eval") {
+      await host.nestedText(words.slice(operand), undefined, "eval runs its arguments as a command line");
+      if (words.includes(undefined, operand)) await host.filledScript(fields.slice(operand).map(scriptText).join(" "));
+      return;
+    }
     if (name === "source" || name === ".") {
       host.unresolve("unresolvable_shell_construct", `${name} runs the commands in a file`);
       if (stdin !== undefined) await host.nestedText([stdin], undefined, `${name} runs the commands in a file`);
       return;
     }
     if (name === "trap" && ignoresSignals && i === start) return;
-    if (name === "trap" && words.length > operand + 1) { await host.nestedText([words[operand]], undefined, "trap runs a command line later"); return; }
+    if (name === "trap" && words.length > operand + 1) {
+      await host.nestedText([words[operand]], undefined, "trap runs a command line later");
+      if (words[operand] === undefined) await host.filledScript(scriptText(fields[operand]!));
+      return;
+    }
     if (name === "alias" || name === "enable" || (name === "hash" && words.includes("-p"))) {
       // `alias ls='rm -rf'`, `hash -p /bin/rm ls`: a later, innocent-looking name runs something else.
       host.unresolve("unresolvable_shell_construct", `${name} changes which program a later name runs`);
@@ -175,6 +185,7 @@ export async function checkShellPrograms(
       for (const word of words.slice(i + 1)) {
         if (name === "alias" && word?.includes("=") === true) await host.nestedText([word.slice(word.indexOf("=") + 1)], undefined, "an alias holds a command line");
       }
+      for (const text of name === "alias" ? fields.slice(i + 1).filter((entry) => entry.literal === undefined).map(scriptText) : []) await host.filledScript(text.slice(text.indexOf("=") + 1));
       return;
     }
     if (name === "let" && words.slice(i + 1).some((word) => word === undefined || arithmeticHasSideEffects(word))) {
@@ -255,10 +266,14 @@ async function shell(
   stdin: string | undefined,
   fed: boolean
 ): Promise<void> {
-  const scan = scanShellInvocation(words, at + 1);
+  const scan = scanShellInvocation(words, at + 1), asWritten = isPowerShell(shellProgramName(words[at]!));
   if (scan.uncertain) {
     host.unresolve("unresolvable_shell_construct", "a nested shell whose command could not be read");
     await denyAny(host, fields.slice(at + 1));
+    const texts = fields.map(scriptText);
+    const { command, inlineCommand } = scanShellInvocation(texts, at + 1);
+    const script = inlineCommand ?? (command === undefined ? undefined : texts[command]);
+    if (script !== undefined) await host.filledScript(script, command === undefined ? undefined : knownWords(words.slice(command + 1)), asWritten);
     return;
   }
   if (fed && scan.command === undefined && scan.inlineCommand === undefined && scan.fixedScript !== true) {
@@ -266,15 +281,25 @@ async function shell(
   }
   if (scan.inlineCommand !== undefined) { await host.nestedText([scan.inlineCommand], undefined, "a nested shell runs a command line"); return; }
   if (scan.command !== undefined) {
-    const rest = words.slice(scan.command + 1);
-    const positional = rest.every((word) => word !== undefined) ? (rest as string[]) : undefined;
-    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line", isPowerShell(shellProgramName(words[at]!)));
+    const positional = knownWords(words.slice(scan.command + 1));
+    await host.nestedText([words[scan.command]], positional, "a nested shell runs a command line", asWritten);
+    if (words[scan.command] === undefined) await host.filledScript(scriptText(fields[scan.command]!), positional, asWritten); // `bash -c -- "… $X"`
     return;
   }
   if ((scan.stdin && (scan.idle !== true || stdin !== undefined || at !== 0 || host.noInput !== true)) || (scan.script !== undefined && STDIN_SCRIPT.test(words[scan.script] ?? ""))) {
     host.unresolve("unresolvable_shell_construct", "a shell reading its commands from its input");
     if (stdin !== undefined) await host.nestedText([stdin], undefined, "a shell reading its commands from its input");
   }
+}
+
+/** The words when every one of them is known. */
+function knownWords(words: readonly (string | undefined)[]): readonly string[] | undefined {
+  return words.every((word) => word !== undefined) ? (words as readonly string[]) : undefined;
+}
+
+/** A field as the text of a script: what is known only when the line runs is an expansion that gives nothing here. */
+function scriptText(field: ShellFieldInfo): string {
+  return field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : piece.kind === "digits" ? "0" : "$()")).join("");
 }
 
 async function find(host: ShellProgramHost, fields: readonly ShellFieldInfo[], start: number): Promise<void> {
@@ -361,11 +386,14 @@ function denyIfNamed(host: ShellProgramHost, field: ShellFieldInfo | undefined):
   if (field?.literal !== undefined && field.literal.length > 0 && host.deniedProgram(field.literal)) host.deny(field.literal);
 }
 
+/** Why the text of such a word is read. */
+export const MAY_BE_RUN = "a word holding a command line may be run";
+
 /** When the program cannot be pinned down: any word naming a denied program, or holding a command line, counts. */
 async function denyAny(host: ShellProgramHost, fields: readonly ShellFieldInfo[]): Promise<void> {
   for (const field of fields) {
     denyIfNamed(host, field);
-    if (field.literal !== undefined && HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, "a word holding a command line may be run");
+    if (field.literal !== undefined && HOLDS_COMMAND_LINE.test(field.literal)) await host.nestedText([field.literal], undefined, MAY_BE_RUN);
   }
 }
 

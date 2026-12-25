@@ -56,7 +56,7 @@ const roles = [
   { name: "scribe", description: "write the incident summary", required: false } // (1)
 ];
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   options: RunAgentOptions = {}) { // (2)
   const bidder: RoleBiddingModel = async ({ goal, role, candidate }) => { // (3)
     const instructions = 'Score fit 0-100. Reply with JSON {"fitScore","rationale"}.';
@@ -108,7 +108,7 @@ every bid abstains: blocked, provider_failure_for_required_role:investigator; pr
 
 The highest bid wins each role. Raj's unparseable bid counted as failed, and Ana's valid bid filled the scribe role. Only a role whose bids all fail blocks the plan, and only if it is required, unless no role is filled at all. The default capability scorer found no word of either role in either candidate, so every bid scored 0 and roster order gave Ana both roles: unless you pass `distinctMembers`, nothing stops one candidate from winning several roles (`runSociety` passes it for its default bidder).
 
-Set `minimumFitScore` (0 to 100) to leave a role nobody fits unfilled instead: an optional role is skipped, and a required one blocks the plan with `no_fit_for_required_role:<role>`. A plan that fills no role is blocked too, with `no_fit_for_any_role`. A scripted model plays the bidder here. To bid with a real model, set `OMEGA_LIVE_MODEL` to a `vendor:model` id, such as `openai:gpt-4o-mini` with `OPENAI_API_KEY`. `vertex:` and `ollama:` are not model-string prefixes, so for Vertex AI or Ollama call `main(provider.id, { providers: [provider] })`.
+Set `minimumFitScore` (0 to 100) to leave a role nobody fits unfilled instead: an optional role is skipped, and a required one blocks the plan with `no_fit_for_required_role:<role>`. A plan that fills no role is blocked too, with `no_fit_for_any_role`. A scripted model plays the bidder here. To bid with a real model, set `OMEGA_LIVE_MODEL` to a `vendor:model` id, such as `openai:gpt-6-luna` with `OPENAI_API_KEY`. `vertex:` and `ollama:` are not model-string prefixes, so for Vertex AI or Ollama call `main(provider.id, { providers: [provider] })`.
 
 `seatEveryFitCandidate: { minimumFitScore, maxSeats, parallelSubtasks }` seats more members once every role has taken its best bid. First, a role left with no member takes the unseated candidate whose bid for it is highest and reaches `minimumFitScore`. Then a role gets a second member only while it holds fewer members than `parallelSubtasks[role]`, the number of your plan's subtasks for that role that run at the same time.
 
@@ -432,7 +432,7 @@ A lead that delegates can still claim the team confirmed something the team did 
 
 <!-- include: examples/docs/gaps/gap-talk/society/qualification.ts#L9-L41 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const checkRelease = tool({
     name: "check_release_with_team",
     description: "Ask the release team to verify the release.",

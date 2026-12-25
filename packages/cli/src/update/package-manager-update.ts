@@ -96,6 +96,9 @@ export const BACKGROUND_STEP_TIMEOUT_MS = 5 * 60 * 1000;
 /** The background update waits at most this long for the session that started it to exit. */
 const PARENT_WAIT_MS = 12 * 60 * 60 * 1000;
 const PARENT_POLL_MS = 5_000;
+/** `omega update` waits this long for another update. The one in the background ends itself before that. */
+const LOCK_WAIT_MS = BACKGROUND_STEP_TIMEOUT_MS + 60_000;
+const LOCK_POLL_MS = 500;
 const AUTO_UPDATE_LOG = "auto-update.log";
 
 /** The Homebrew keg an install's real entry path lives in. */
@@ -196,6 +199,7 @@ export interface StepResult {
 
 /** Test seams for {@link runPackageManagerUpdate}; production runs brew and npm for real. */
 export interface PackageManagerSeams extends StagedInstallSeams {
+  readonly lockWaitMs?: number;
   /** The latest published version (default: the tap formula, or registry.npmjs.org). */
   readonly fetchLatestVersion?: (target: {
     readonly kind: "npm-registry" | "homebrew";
@@ -798,8 +802,12 @@ async function runUpdate(
   let missing: string | undefined;
   let leftover: string | undefined;
   // The background update takes the same lock, so the two never run the package manager on one install at once.
-  const locked = await withAutoUpdateLock(env, async (): Promise<string | undefined> => {
+  let waited = false;
+  const update = async (): Promise<string | undefined> => {
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
+      const now = waited ? installedNpmVersion(method) : undefined;
+      // The update this one waited for has put it in place.
+      if (now !== undefined && now !== current && !isNewerVersion(now, latest ?? now)) return now;
       const result = await installWithNpm(method, method.prefix, env, seams, "inherit", {
         acceptMissing: true,
         beforeStep: (step) => {
@@ -847,7 +855,18 @@ async function runUpdate(
       `  ✗ Homebrew installed omega ${version}, but ${visibleText(chat)}. Free some disk space, then run \`brew reinstall ${method.kind === "homebrew" ? method.formula : "omega"}\`.\n`,
     );
     return undefined;
-  });
+  };
+  let locked = await withAutoUpdateLock(env, update);
+  // Closing a chat wakes the update that waited for it in the background, just when a person types `omega update`.
+  if (!locked.acquired && locked.writeError === undefined) {
+    waited = true;
+    writeOut(io, "  another omega update is running; waiting until it has finished\n");
+    const until = Date.now() + (seams.lockWaitMs ?? LOCK_WAIT_MS);
+    while (!locked.acquired && locked.writeError === undefined && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
+      locked = await withAutoUpdateLock(env, update);
+    }
+  }
   if (!locked.acquired) {
     const why = visibleText(lockRefusal(env, locked.writeError, lowSpaceNow));
     writeOut(

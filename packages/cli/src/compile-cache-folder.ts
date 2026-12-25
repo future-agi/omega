@@ -177,6 +177,16 @@ export function deleteCompileCache(env: Env): void {
   }
 }
 
+/** Whether something lies where the cache belongs, also a link that leads nowhere. Yes where that cannot be told. */
+function hasCompileCache(home: string): boolean {
+  try {
+    lstatSync(path.join(home, "compile-cache"));
+    return true;
+  } catch (error) {
+    return !isMissing(error);
+  }
+}
+
 /** Where core looks for the program that puts a command under Linux's file rules (sandbox-linux-landlock.ts). */
 const PYTHONS = ["/usr/bin/python3", "/bin/python3", "/usr/local/bin/python3"];
 
@@ -260,8 +270,8 @@ export interface StartCache {
   readonly home: string;
   /** Belongs before a program that may write the cache. The answer belongs after it, and says whether it could. */
   readonly started: () => (couldWrite: boolean) => void;
-  /** Belongs at the end of this process: keeps the cache for the next start, or deletes it. */
-  readonly finish: (couldWrite: boolean) => void;
+  /** Belongs at the end of this process: keeps the cache for the next start, or deletes it. Asks only where the answer counts. */
+  readonly finish: (couldWrite: () => boolean) => void;
 }
 const START_CACHE = Symbol.for("omega.start-cache");
 type WithStartCache = { [START_CACHE]?: StartCache };
@@ -322,8 +332,10 @@ export function trackPrograms(env: Env, home: string): StartCache {
     },
     finish: (couldWrite) => {
       // A chat that deleted it does not make it again: the next one would only fill it for nothing.
-      if (couldWrite || written) deleteCompileCache(env);
-      else if (!userDecides(env) && hostConfinesWrites()) makeCompileCache(env);
+      const makes = !written && !userDecides(env) && hostConfinesWrites();
+      // A cache that this chat does not use counts too: a later start may use it.
+      if (written || ((makes || hasCompileCache(home)) && couldWrite())) deleteCompileCache(env);
+      else if (makes) makeCompileCache(env);
       if (running === 0) setMark(false);
     },
   };
@@ -402,7 +414,7 @@ export function clearCompileCacheAfterCommands(env: Env, args: readonly string[]
       program.once("exit", () => ended(true));
     });
   });
-  process.once("exit", () => programs.finish(true));
+  process.once("exit", () => programs.finish(() => true));
 }
 
 /** The folder beside the program in which Windows keeps the compiled form. */

@@ -70,7 +70,7 @@ model.responded           answers
 run.finished              1 tool result(s)
 ```
 
-`openai:gpt-4o-mini` carries no provider defaults, so nothing stands under its model calls. For a model that does, a `Provider defaults` line under the call names the defaults the provider turned on. One line per default says what it costs and how to turn it off, as `omega contract` prints them. A line also says when the provider left its server tools off because the agent lists no tools. Another says when the agent's own `providerDefaults` does not apply to a provider the app registered. `show-trace.ts` reads the file you name, else `OMEGA_TRACE_FILE`, else `.omega/hello-trace.json`. When it finds no run, it says which file it read.
+`openai:gpt-6-luna` carries no provider defaults, so nothing stands under its model calls. For a model that does, a `Provider defaults` line under the call names the defaults the provider turned on. One line per default says what it costs and how to turn it off, as `omega contract` prints them. A line also says when the provider left its server tools off because the agent lists no tools. Another says when the agent's own `providerDefaults` does not apply to a provider the app registered. `show-trace.ts` reads the file you name, else `OMEGA_TRACE_FILE`, else `.omega/hello-trace.json`. When it finds no run, it says which file it read.
 
 The file appends: each run adds its events, and `show-trace.ts` prints only the newest. The sink keeps every event of the file in memory and writes each new one to the end of the file, so keep it for debugging, not as a feed.
 
@@ -111,7 +111,7 @@ export async function main() {
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?",

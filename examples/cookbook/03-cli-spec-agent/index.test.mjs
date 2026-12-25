@@ -234,7 +234,7 @@ test("live mode runs the step on the model OMEGA_LIVE_MODEL names, with no Verte
   try {
     delete process.env.OMEGA_VERTEX_CREDS;
     for (const [spec, args] of [
-      ["openai:gpt-4o-mini", ["--backend", "openai", "--model", "openai/gpt-4o-mini"]],
+      ["openai:gpt-6-luna", ["--backend", "openai", "--model", "openai/gpt-6-luna"]],
       ["anthropic:claude-haiku-4-5", ["--backend", "anthropic", "--model", "anthropic/claude-haiku-4-5"]],
       ["openrouter:qwen/qwen3-coder", ["--backend", "openrouter", "--model", "qwen/qwen3-coder"]]
     ]) {

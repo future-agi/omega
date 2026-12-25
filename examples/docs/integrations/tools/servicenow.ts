@@ -13,7 +13,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "ServiceDesk",
       instructions: "Find the incidents the user asks about. Add internal work notes only; never write a customer-visible comment.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: servicenow
     },
     "Find the open priority-1 incidents of the Service Desk group and note on the first one that we are investigating.",

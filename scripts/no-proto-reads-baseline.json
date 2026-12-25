@@ -35698,6 +35698,15 @@
       "reason": "tenancy gate file: read guarded by Object.hasOwn on the same object in the same expression (RL 1417 structurally safe; omega-memory triage); not a fix"
     },
     {
+      "file": "packages/memory/src/internal/tenant-view-tenancy.ts",
+      "fn": "tenantViewTenancy",
+      "category": "proto-read",
+      "field": "tenancy",
+      "site": "(store as { readonly tenancy?: unknown }).tenancy",
+      "inventory": null,
+      "reason": "reviewed in B2.1-B2.3: a store's or view's own tenancy option or field; an inherited value can only make it multi-tenant (it refuses more), leave the default, or make it throw"
+    },
+    {
       "file": "packages/memory/src/living/action-ledger.ts",
       "fn": "resolveLivingTenant",
       "category": "proto-read",
@@ -36549,15 +36558,6 @@
       "category": "proto-read",
       "field": "tenancy",
       "site": "legs.tenancy",
-      "inventory": null,
-      "reason": "reviewed in B2.1-B2.3: a store's or view's own tenancy option or field; an inherited value can only make it multi-tenant (it refuses more), leave the default, or make it throw"
-    },
-    {
-      "file": "packages/memory/src/memory-tenant-scoped-store.ts",
-      "fn": "tenantViewTenancy",
-      "category": "proto-read",
-      "field": "tenancy",
-      "site": "(store as { readonly tenancy?: unknown }).tenancy",
       "inventory": null,
       "reason": "reviewed in B2.1-B2.3: a store's or view's own tenancy option or field; an inherited value can only make it multi-tenant (it refuses more), leave the default, or make it throw"
     },

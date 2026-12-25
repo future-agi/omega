@@ -58,7 +58,7 @@ export async function askOnTheTerminal(parts: readonly string[]): Promise<PlanDe
 }
 
 export async function main(
-  model = "openai:gpt-4o-mini",
+  model = "openai:gpt-6-luna",
   web = liveWeb(),
   decide = askOnTheTerminal
 ) {

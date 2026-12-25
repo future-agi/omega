@@ -12,7 +12,7 @@ const lookUpOrder = tool({
 const support = {
   name: "Support",
   instructions: "Look up orders and answer briefly.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookUpOrder]
 };
 

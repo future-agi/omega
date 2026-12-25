@@ -26,7 +26,7 @@ export const textAndScans: DocumentReader = {
 };
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   folder = DOCUMENTS
 ) {
   const app = createExtractor(provider);

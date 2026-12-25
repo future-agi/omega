@@ -95,18 +95,18 @@ export async function main() {
   const historyTutor = new Agent({
     name: "History Tutor",
     instructions: "You provide assistance with historical queries. Explain events clearly.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [historyFunFact]
   });
   const mathTutor = new Agent({
     name: "Math Tutor",
     instructions: "You provide help with math problems. Explain your reasoning at each step.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const triage = Agent.create({
     name: "Triage Agent",
     instructions: "You determine which agent to use based on the user's homework question.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     handoffs: [historyTutor, mathTutor]
   });
 
@@ -122,7 +122,7 @@ export async function main() {
 import { agent, createOmega, createProviderFromModel, tool } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const historyFunFact = tool({
     name: "history_fun_fact",
     description: "Give a fun fact about a historical event.",
@@ -191,7 +191,7 @@ The output comes from three recorded OpenAI replies, served to the real OpenAI p
 Three differences from the SDK show in this port:
 
 - **Agents are data.** `agent()` returns a spec, the tool objects and an output contract. The app holds the providers and routes between agents by id.
-- **The provider comes from the model string.** `openai:gpt-4o-mini` builds OpenAI's provider and reads `OPENAI_API_KEY`. Other vendors work the same way, with their own prefix and key; see [First real model](../first-real-model.md).
+- **The provider comes from the model string.** `openai:gpt-6-luna` builds OpenAI's provider and reads `OPENAI_API_KEY`. Other vendors work the same way, with their own prefix and key; see [First real model](../first-real-model.md).
 - **Tool schemas are JSON Schema.** The shorthand `{ city: "string" }` expands to an object whose keys are all required. Zod is not used; see [`inputSchema`](../../components/tools-options.md#inputschema).
 
 ## After the port: agents that work together
@@ -272,7 +272,7 @@ export const certify: NodeCertifier = async (node) => {
 };
 
 export async function main(
-  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini",
+  model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna",
   capUsd = 0.25
 ) {
   // One ledger for every model call on the team. The rates are placeholders.
@@ -421,7 +421,7 @@ export async function main() {
   const agent = new Agent({
     name: "Order desk",
     instructions: "Cancel the orders you are asked to, then report what happened.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [cancelOrder]
   });
 
@@ -464,7 +464,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Cancel the orders you are asked to, then report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [cancelOrder]
     },
     "Cancel order A-1 (20 USD) and order B-2 (400 USD).",
@@ -508,7 +508,7 @@ export async function main() {
   const agent = new Agent({
     name: "Assistant",
     instructions: "Reply very concisely.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const session = new MemorySession();
 
@@ -526,12 +526,12 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Assistant",
         instructions: "Reply very concisely.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: []
       })
     ]
@@ -572,12 +572,12 @@ export async function main() {
   const spanishAgent = new Agent({
     name: "Spanish agent",
     instructions: "You translate the user's message to Spanish.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const orchestrator = new Agent({
     name: "Orchestrator",
     instructions: "You are a translation agent. Use the tools given to you to translate.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [
       spanishAgent.asTool({
         toolName: "translate_to_spanish",
@@ -597,7 +597,7 @@ export async function main() {
 import { agent, runAgent, tool } from "@omega/core";
 
 export async function main() {
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const spanishAgent = agent({
     name: "Spanish agent",
     instructions: "You translate the user's message to Spanish.",
@@ -646,7 +646,7 @@ To let a model split a task across several workers and check their results, use 
 >
 > - **Checkout-based examples.**
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.10.0<!-- /n --> ([Installation](../installation.md)); the examples on this page use a source checkout.
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.10.1<!-- /n --> ([Installation](../installation.md)); the examples on this page use a source checkout.
 >
 >   Build Omega from source and import its packages from the checkout ([Installation](../installation.md)).
 >

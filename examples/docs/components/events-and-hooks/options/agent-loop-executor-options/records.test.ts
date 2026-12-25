@@ -41,7 +41,7 @@ async function audited(syscall: Partial<NonNullable<AgentLoopExecutorOptions["sy
   const auditLog = new InMemoryOmegaAuditLogStore();
   try {
     const executor = () => createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: () => tools(),
       syscall: { auditLog, policy: { roles: [], defaultDecision: "deny" }, ...syscall }
     });
@@ -69,7 +69,7 @@ test("a durable finding sink that fails fails the task", async (t) => {
   const ctx = await managedTaskContext("Refund order A-1042, it is late.");
   try {
     const executor = () => createAgentLoopExecutor({
-      provider: createProviderFromModel("openai:gpt-4o-mini"),
+      provider: createProviderFromModel("openai:gpt-6-luna"),
       buildTools: (_provider, _spec, _context, nested) => [
         tool({
           name: "ask_shipping", description: "a", inputSchema: {}, annotations: { readOnly: true, approval: { mode: "never" } },

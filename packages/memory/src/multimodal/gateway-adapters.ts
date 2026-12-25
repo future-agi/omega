@@ -33,7 +33,7 @@ import type {
 /** Default OpenRouter multimodal model. */
 export const DEFAULT_OPENROUTER_MULTIMODAL_MODEL = "google/gemini-3-flash-preview";
 /** Default native Gemini multimodal model. */
-export const DEFAULT_GEMINI_MULTIMODAL_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MULTIMODAL_MODEL = "gemini-3.5-flash-lite";
 /** Default Gemini embedding model. */
 export const DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
 

@@ -14,7 +14,7 @@ const live = liveModel();
 
 test("the team plans, prices with the tool, and the verifier checks the quote", { skip: live.skip }, async () => {
   const team = defineTeam({ name: "Purchasing team", agents: [planner, solver, verifier] });
-  const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-4o-mini")], agents: [planner, solver, verifier] });
+  const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-6-luna")], agents: [planner, solver, verifier] });
   const run = await app.runWorkflow(team, "What do a widget and two gadgets cost with 8% sales tax?");
   const verdict = typeof run.output === "string" ? run.output : "";
   liveLog(`model: ${live.label}`);

@@ -75,7 +75,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Directory",
       instructions: "Find the user first. Change group membership only as asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: okta
     },
     `Add jane@example.com to the Engineering group (${ENGINEERING}).`,

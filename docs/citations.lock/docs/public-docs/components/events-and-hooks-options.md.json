@@ -91,7 +91,7 @@
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:673-683": [{ "text": "// A priced route matching the pin reports adapter model mismatches as routing failures.", "sha": "d91b6ba88ee9" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:787-819": [{ "text": "seen.add(tool.name);", "sha": "f02085cc6f49" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:821-826": [{ "text": "};", "sha": "19c68905c639" }],
-      "packages/core/src/harness-os/managed/agent-loop/executor.ts:828-874": [{ "text": "for await (const event of stream(physicalRequest)) {", "sha": "d6a1bb803796" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:828-874": [{ "text": "for await (const event of stream(physicalRequest)) {", "sha": "2e063df45642" }],
       "packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:198-232": [{ "text": "*/", "sha": "206a9403905b" }],
       "packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:64-100": [{ "text": "", "sha": "2fb0761a999c" }],
       "packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:66-72": [{ "text": "emit(\"agent.task.delegated\", input, { status: \"queued\" });", "sha": "1f568aa8a65a" }],

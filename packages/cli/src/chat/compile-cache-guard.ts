@@ -11,8 +11,8 @@ const chats: (() => boolean)[] = [];
  * process ends, the cache is deleted if the commands of one of its chats could, and otherwise the folder is made, which the
  * next start fills.
  *
- * A chat's sandbox does not change, so the question is asked once: after the first command, or at the end. It can take a
- * tenth of a second, which would delay the first screen.
+ * A chat's sandbox does not change, so the question is asked once: after the first command, or at the end if the answer
+ * counts there. It can take a tenth of a second, which would delay the first screen.
  */
 export function guardCompileCache(
   commandsCanWrite: (omegaHome: string) => boolean,
@@ -29,7 +29,7 @@ export function guardCompileCache(
     return answer;
   };
   if (chats.push(canWrite) === 1) {
-    process.once("exit", () => cache.finish(chats.some((ask) => ask())));
+    process.once("exit", () => cache.finish(() => chats.some((ask) => ask())));
   }
   return () => {
     if (answer === false) return () => {};

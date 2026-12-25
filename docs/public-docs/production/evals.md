@@ -51,12 +51,12 @@ export async function main() {
     })
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Order desk",
         instructions: "Look the order up with lookup_order before you answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookupOrder]
       })
     ]
@@ -117,7 +117,7 @@ export async function main() {
     execute: ({ orderId }: { orderId: string }) => ({ orderId, status: orderId === "A-100" ? "shipped" : "processing" })
   });
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini", // the id the agent's `model` names
+    id: "openai:gpt-6-luna", // the id the agent's `model` names
     turns: [
       { toolCalls: [{ id: "c1", name: "lookup_order", arguments: { orderId: "A-100" } }] },
       (request) => `Order A-100 is ${lastToolOutputs(request)[0]!.output.status}.`,
@@ -1111,7 +1111,7 @@ An eval registry keeps versions of your suites and the runs recorded against the
 <!-- include: examples/docs/production/evals/keep-runs.ts#L22-L59 -->
 ```ts
 const desk = (id: string, instructions: string) =>
-  agent({ id, name: "Desk", instructions, model: "openai:gpt-4o-mini", tools: [lookupOrder] });
+  agent({ id, name: "Desk", instructions, model: "openai:gpt-6-luna", tools: [lookupOrder] });
 const baselineDesk = desk("desk-v1", "Answer questions about orders.");
 const candidateDesk = desk("desk-v2", "Look the order up with lookup_order before you answer.");
 
@@ -1128,7 +1128,7 @@ export async function main(storePath: string) {
   const suiteRecord = await registry.saveSuite({ suite, authorId: "qa", tags: ["orders"] }); // (3)
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [baselineDesk, candidateDesk]
   });
   const arms = { baseline: baselineDesk, candidate: candidateDesk };
@@ -1294,7 +1294,7 @@ A value that is not a positive integer throws `Eval repeats must be a positive i
 
 <details><summary>Source</summary>
 
-Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2239`, `packages/cli/src/cli-main.ts:6282`, `packages/cli/src/cli-main.ts:2386`, `packages/cli/src/cli-main.ts:11578-11589`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
+Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2239`, `packages/cli/src/cli-main.ts:6282`, `packages/cli/src/cli-main.ts:2386`, `packages/cli/src/cli-main.ts:11579-11590`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
 
 </details>
 

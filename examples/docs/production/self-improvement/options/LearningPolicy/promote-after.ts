@@ -17,7 +17,7 @@ export async function main() {
     id: "support-bot",
     name: "Support bot",
     instructions: "Answer.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     learning: { mode: "candidate", promoteAfter: 0 } // (1)
   });
   const issues = check.issues.map((issue) => `${issue.path} ${issue.message}`);

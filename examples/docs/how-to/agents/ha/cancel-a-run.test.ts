@@ -35,7 +35,7 @@ test("check that it works: a deadline and a stop end the run, and the 5-second t
 });
 
 test("step 3: whyCancelled rethrows an error that is not a cancellation", () => {
-  const vendorError = new Error("Model provider openai:gpt-4o-mini failed: 401 Unauthorized");
+  const vendorError = new Error("Model provider openai:gpt-6-luna failed: 401 Unauthorized");
   assert.throws(() => whyCancelled(vendorError), vendorError);
   assert.equal(whyCancelled(new DOMException("late", "TimeoutError")), "the deadline passed");
   assert.equal(whyCancelled(new DOMException("stop", "AbortError")), "stopped by the user");

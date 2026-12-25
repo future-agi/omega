@@ -6,7 +6,7 @@ import { FakeRoom } from "../../fake-room.ts";
 import { main } from "./append.ts";
 
 test("source and metadata are recorded on realtime.input.appended; the source defaults to user", async () => {
-  const exchanges = [replyExchange("openai:gpt-4o-mini", { id: "01", text: "Sorry: a replacement for order 88 is on its way." })];
+  const exchanges = [replyExchange("openai:gpt-6-luna", { id: "01", text: "Sorry: a replacement for order 88 is on its way." })];
   const { result } = await withReplay({ exchanges }, main);
   assert.deepEqual(result.recorded, [
     { source: "user", metadata: undefined },
@@ -15,7 +15,7 @@ test("source and metadata are recorded on realtime.input.appended; the source de
 });
 
 test("the model sees both parts as one user message, with no source and no metadata", async () => {
-  const exchanges = [replyExchange("openai:gpt-4o-mini", { id: "01", text: "Sorry: a replacement for order 88 is on its way." })];
+  const exchanges = [replyExchange("openai:gpt-6-luna", { id: "01", text: "Sorry: a replacement for order 88 is on its way." })];
   const { requests } = await withReplay({ exchanges }, main);
   const messages = requests[0]!.view.messages;
   assert.deepEqual(messages.map((m) => [m.role, m.text]), [["user", "My order arrived broken.\nOrder 88, placed on the web shop."]]);

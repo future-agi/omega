@@ -41,23 +41,23 @@ test('streaming: "required" refuses a provider without stream() before calling i
   const pieces: string[] = [];
   await assert.rejects(
     runAgent(
-      { name: "Helper", instructions: "Answer.", model: "openai:gpt-4o-mini" },
+      { name: "Helper", instructions: "Answer.", model: "openai:gpt-6-luna" },
       "Hi",
       {
-        providers: [echoModel("openai:gpt-4o-mini")],
+        providers: [echoModel("openai:gpt-6-luna")],
         streaming: "required",
         run: { onModelStreamEvent: streamToTerminal((text) => pieces.push(text)) }
       }
     ),
-    { message: "Model provider openai:gpt-4o-mini does not support streaming." }
+    { message: "Model provider openai:gpt-6-luna does not support streaming." }
   );
   assert.equal(pieces.length, 0);
 
   const quiet = await runAgent(
-    { name: "Helper", instructions: "Answer.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer.", model: "openai:gpt-6-luna" },
     "Hi",
     {
-      providers: [echoModel("openai:gpt-4o-mini")],
+      providers: [echoModel("openai:gpt-6-luna")],
       run: { onModelStreamEvent: streamToTerminal((text) => pieces.push(text)) }
     }
   );

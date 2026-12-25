@@ -191,6 +191,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     writeOut(io, setupHelp());
     return 0;
   }
+  const names = withPlainNames([], io.env ?? process.env); // a model variable is shown in several lines below
+  if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env };
+  if (names.changed.length > 0) (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed, "setup"));
   const interactive = io.prompt !== undefined || io.isTty !== false;
   const typed = setupProviderFlag(args);
   const notUsed = setupWordNotUsed(typed, args, interactive && !isHeadlessSetupCommand(args) && !args.includes("--json"));
@@ -1317,7 +1320,7 @@ async function standaloneLiveModelSmokeCheck(input: {
     model: input.model,
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
-    ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
+    ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {}), onKeyInsteadOfSignIn: (line) => void process.stderr.write(`${line}\n`)
   }), input.env, input.backend, input.model);
   if (!resolved.ok) {
     return async () => ({
@@ -1504,7 +1507,7 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
-import { permittedBackend } from "./chat/managed-settings.js";
+import { permittedBackend } from "./model-policy.js";
 import { SETUP_ANSWER_LIMIT, SETUP_FIRST_QUESTION_NOTE, SETUP_OUTPUT_REDIRECTED_NOTE, answersFileText, inlineAnswersHint, isClaudeCodeAnswer, noSetupKeyEntered, setupKeyNote, setupAnswerVendor, setupKeyRefused, unknownSetupAnswer } from "./connect/setup-answers.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
@@ -1742,3 +1745,4 @@ import { startModel } from "./chat/start-default-model.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";
+import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";

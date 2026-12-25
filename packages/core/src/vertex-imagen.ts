@@ -19,8 +19,8 @@ export interface VertexImagenProviderOptions {
   readonly project: string;
   /** An Imagen-serving REGION (e.g. "us-central1"). Imagen is NOT served on "global". */
   readonly location: string;
-  /** e.g. "imagen-4.0-generate-001" (quality) or "imagen-4.0-fast-generate-001" (fast). The imagen-3.0* family
-   *  was discontinued 2026-06-30 — calling it returns a 404 that misreads as an access denial. */
+  /** An Imagen model id. Google ended every Imagen model on Vertex AI on 2026-06-30: a call returns a 404 that misreads
+   *  as an access denial. Its successor, "gemini-2.5-flash-image", takes another request than this provider sends. */
   readonly model: string;
   /** The Vertex AI REST API version in the endpoint path. Default: `"v1"`. */
   readonly apiVersion?: string;

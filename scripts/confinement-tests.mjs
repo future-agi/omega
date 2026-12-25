@@ -158,6 +158,11 @@ export const EXPECTED_SKIPS = {
       reason: "needs root; the CI runner is an ordinary user",
     },
     {
+      file: "packages/core/src/sandbox-linux-hidden-folders.test.ts",
+      title: "root, below another user's closed folder, with the mounts alone (real namespaces)",
+      reason: "needs root; the CI runner is an ordinary user",
+    },
+    {
       file: "packages/core/src/sandbox-linux-mount-sockgrp.test.ts",
       title: "live L4",
       reason: "--state no-id-helpers runs it; L3 needs the helpers",

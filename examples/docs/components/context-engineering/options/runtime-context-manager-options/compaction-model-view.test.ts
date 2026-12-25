@@ -6,7 +6,7 @@ import { main } from "./compaction-model-view.ts";
 
 test("after compaction the request holds the anchor, the summary and the last tool unit", async () => {
   assert.deepEqual((await main()).join("\n").split("\n"), [
-    "request 6: gpt-4o-mini",
+    "request 6: gpt-6-luna",
     "system: Read the report page by page, then summarise it.",
     "",
     "[ANCHOR:GOAL] Summarise the report.",

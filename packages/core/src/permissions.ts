@@ -1,7 +1,7 @@
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createId, nowIso } from "./id.js";
-import { withFileLock } from "./file-lock.js";
+import { withFileLock } from "./file-lock.js"; import { onceFileIsFree } from "./windows-open-file.js";
 import { encodeStoreText, readStoreText, recordStoreWrite } from "./store-encryption.js";
 import type {
   JsonObject,
@@ -610,7 +610,7 @@ export class FilePermissionStore implements PermissionStore {
     };
     const text = encodeStoreText(`${JSON.stringify(payload, null, 2)}\n`, { label: "permissions", file: this.filePath });
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
-    await rename(tmpPath, this.filePath);
+    await onceFileIsFree(() => rename(tmpPath, this.filePath)); // under the lock; on Windows a reader holds the file for a moment
     recordStoreWrite(text, { label: "permissions", file: this.filePath });
   }
 

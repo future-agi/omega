@@ -111,7 +111,7 @@ export async function resolveSocietyModel(
   env: NodeJS.ProcessEnv,
   workspace: string = process.cwd()
 ): Promise<SocietyModelResolution> {
-  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { personChatChoice, signInRuleRefusal }] = await Promise.all([
+  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { personChatChoice }] = await Promise.all([
     import("./chat/backend-resolution.js"),
     import("./chat/config.js"),
     import("./chat/unnamed-model.js")
@@ -1123,3 +1123,4 @@ function withoutSavedRetryOff(config: ChatConfig): ChatConfig {
   const { maxRetries: _chatOnly, ...rest } = config;
   return rest;
 }
+import { signInRuleRefusal } from "./sign-in-policy.js";

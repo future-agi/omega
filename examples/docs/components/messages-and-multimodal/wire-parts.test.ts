@@ -6,7 +6,7 @@ import { main } from "./wire-parts.ts";
 
 test("each vendor route's wire shape for each content part", async () => {
   assert.deepEqual(await main(), [
-    "openai:gpt-4o-mini",
+    "openai:gpt-6-luna",
     "  image url, detail high  input_image image_url=https://example.com/c.png detail=high",
     "  image data              input_image image_url=data:image/png;base6...",
     "  file data               input_file filename=file.pdf file_data=data:application/pdf...",

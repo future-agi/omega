@@ -50,7 +50,7 @@ test("step 4: a rejected quote still ends `succeeded`, so the caller reads the v
 
 test("the team carries its agents' tools, so an app without the agents runs it; a JSON copy of the graph does not", async () => {
   const graph = defineTeam({ name: "Purchasing team", agents: [planner, solver, verifier], handoff: "previous" });
-  const bare = () => createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const bare = () => createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const { result: run } = await withReplay({ exchanges: CORRECT }, () => bare().runWorkflow(graph, QUESTION));
   assert.equal(run.status, "succeeded");
   assert.match(String(run.output), /^VERIFIED/);

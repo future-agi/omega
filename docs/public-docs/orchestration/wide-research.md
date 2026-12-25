@@ -144,7 +144,7 @@ A wide sweep takes up to 100 items per call and runs up to 32 at once. Society f
 
 <!-- include: examples/docs/gaps/gap-work/wide-research/tool.ts#L6-L32 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const provider = createProviderFromModel(model);
   const wideResearch = createWideResearchTool({
     provider, // (1)
@@ -220,7 +220,7 @@ export async function main(capture: Capture = fetchPage) {
     `risky actions ${spec.approvalPolicy.riskyActions}, budget $${budget}`);
 
   // (2) Wide research: one model call per company, the file's body as the duty.
-  const model = process.env.OMEGA_LIVE_MODEL ?? definition.model ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_LIVE_MODEL ?? definition.model ?? "openai:gpt-6-luna";
   const worker = createModelWideResearchWorker({
     provider: createProviderFromModel(model),
     agent: { id: definition.name, name: definition.name, instructions: "", model },

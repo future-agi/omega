@@ -5,13 +5,13 @@ import type { GatewayBrain } from "@omega/gateway";
 
 export function createDurableBrain(file: string): GatewayBrain {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory: new FileMemoryStore(file), // (1)
     agents: [
       agent({
         name: "Support desk",
         instructions: "Answer customers in one sentence.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: "session" // (2)
       })
     ]

@@ -231,3 +231,15 @@ export async function memoryStoreProvenanceIdPseudonym(wrapper: object, orgId?: 
   const subkey = orgId === undefined || orgId === null || orgId === "" ? storeSubkey : createHmac("sha256", storeSubkey).update(`org\n${typeof orgId}\n${orgId !== null && (typeof orgId === "object" || typeof orgId === "function") ? "" : String(orgId)}`, "utf8").digest(); // the record's organization with its type ("1" and 1 are two); an object one is read for its type only
   return (field, id) => createHmac("sha256", subkey).update(`${field}\n${id}`, "utf8").digest("hex"); // the field name is part of the input: one id in two fields gives two values
 }
+
+/** @internal The store behind `store`, through any number of wrappers; `undefined` when they lead in a circle. For the folder of a store, which has to be known also where no digest is written. */
+export function memoryStoreBehind(store: object): object | undefined {
+  const seen = new Set<object>();
+  for (let current = store; !seen.has(current); ) {
+    seen.add(current);
+    const inner = erasedDigestBacking.get(current);
+    if (inner === undefined) return current;
+    current = inner;
+  }
+  return undefined;
+}

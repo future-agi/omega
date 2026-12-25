@@ -39,7 +39,7 @@ export async function main(db = createShop()) {
       name: "SQL analyst",
       instructions: "You answer questions about the shop database with SQL. " +
         "Revenue counts pending and shipped orders only. If a query fails, fix it and retry.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [describeDatabase(db), runQuery(db)]
     },
     "Which product earns the most?"

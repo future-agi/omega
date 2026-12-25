@@ -141,7 +141,8 @@ function MemberRow({
 }
 
 function elapsed(member: SocietyBoardMember): string {
-  const start = Date.parse(member.startedAt ?? member.firstEventAt);
+  if (member.startedAt === null) return "—";
+  const start = Date.parse(member.startedAt);
   const end = Date.parse(member.endedAt ?? member.lastEventAt);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "—";
   const seconds = Math.max(0, Math.round((end - start) / 1000));

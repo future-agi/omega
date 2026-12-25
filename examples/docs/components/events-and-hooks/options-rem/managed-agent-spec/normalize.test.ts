@@ -27,7 +27,7 @@ test("defaultBuildAgentSpec uses instructions, else purpose", async () => {
     id: "support-agent",
     name: "Support agent",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: ["lookup_order"],
     toolConcurrency: 4
   });

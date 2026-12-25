@@ -30,7 +30,7 @@ test("block mode refuses before any request; warn mode answers from the fast pat
 });
 
 test("the refusals say why", async () => {
-  const agent = { name: "Desk", instructions: "Answer.", model: "openai:gpt-4o-mini" };
+  const agent = { name: "Desk", instructions: "Answer.", model: "openai:gpt-6-luna" };
   await assert.rejects(
     runAgent(agent, "Hi", {
       spendBudget: { maxRunTokens: 50_000 },

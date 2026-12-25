@@ -45,7 +45,7 @@ import {
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import { chatWordsLeftFields, chatWordsLeftText, typedIn, type ChatWordsLeft } from "../chat-words-left.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 import type { ChatSessionIndexLookup } from "./session-store-v2.js";
 
@@ -65,7 +65,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>;
+  readonly afterDelete: () => Promise<void>; /** Marks the past turns of a deleted chat, so that no chat recalls them. */ readonly markTurnsDeleted?: (sessionId: string) => void; /** What `/delete` leaves of the prompts `typed` in the session that began at `since`, outside the session store. */ readonly wordsLeft?: (sessionId: string, typed: readonly string[], since: string | undefined) => ChatWordsLeft;
   readonly afterResume: (turns: number) => Promise<void>;
   readonly afterFork?: (turns: number) => Promise<void> | void;
   /**
@@ -230,15 +230,15 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
-      const removedMessages = input.history.length;
+      const removedMessages = input.history.length, typed = typedIn(input.history);
       input.history.length = 0;
       await input.afterDelete();
-      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.());
+      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true });
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
-      const left = await removeSavedTraces(input.sessionStore, targetRecordId); writeOut(input.io, formatDeleteReceipt({
+      const left = await removeSavedTraces(input.sessionStore, targetRecordId, () => input.markTurnsDeleted?.(activeSessionId)); writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
-        sessionId: activeSessionId, left,
+        sessionId: activeSessionId, left, wordsLeft: input.wordsLeft?.(activeSessionId, typed, (await input.sessionStore.get(targetRecordId).catch(() => undefined))?.createdAt),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
@@ -358,7 +358,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
-      }));
+      })); if (!parsed.json && loaded.unreadNote !== undefined) writeOut(input.io, `${loaded.unreadNote}\n`);
     }
   };
 }
@@ -1139,7 +1139,7 @@ function formatDeleteReceipt(input: {
   /** How many messages the stored transcript held before it was emptied (OMEGA-QA-045). */
   readonly removedMessages: number;
   /** The durable record the deletion was applied to. */
-  readonly sessionId: string;
+  readonly sessionId: string; readonly wordsLeft?: ChatWordsLeft | undefined;
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly workflowCleared?: true; readonly left: SavedTracesLeft;
 }): string {
@@ -1150,7 +1150,7 @@ function formatDeleteReceipt(input: {
     sessionId: input.sessionId,
     memoryPreserved: true,
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
-    ...(input.workflowCleared === true ? { workflowCleared: true } : {})
+    ...(input.workflowCleared === true ? { workflowCleared: true } : {}), ...(input.wordsLeft !== undefined ? chatWordsLeftFields(input.wordsLeft) : {})
   };
   if (input.json) {
     return `${JSON.stringify({ delete: receipt })}\n`;
@@ -1158,7 +1158,7 @@ function formatDeleteReceipt(input: {
   return [
     "",
     `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`, ...savedTracesLeftLines(input.left, input.sessionId),
-    "  /history is now empty for this session. Project memory and files were not deleted.",
+    "  /history is now empty for this session. Project memory and files were not deleted.", ...wordsLeftLine(input.wordsLeft),
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."
@@ -1793,10 +1793,12 @@ function formatLifecycleMissingArgumentError(
 interface SavedTracesLeft {
   readonly toolOutputsNotRemoved?: string;
   readonly searchIndexNotRemoved?: string;
+  /** The past turns stay, and could not be marked as those of a deleted chat. */
+  readonly pastTurnsNotMarked?: string;
 }
 
 /** Removes what the session store keeps beside the transcript: the long tool outputs, then the search index with pieces of the text. */
-async function removeSavedTraces(store: DurableRunStore, recordId: string): Promise<SavedTracesLeft> {
+async function removeSavedTraces(store: DurableRunStore, recordId: string, markTurnsDeleted: () => void): Promise<SavedTracesLeft> {
   const saved = store as { readonly removeToolOutputs?: (id: string) => Promise<void>; readonly dropSearchIndex?: () => Promise<void> };
   const failed = async (work: Promise<void> | undefined): Promise<string | undefined> => {
     try {
@@ -1808,9 +1810,11 @@ async function removeSavedTraces(store: DurableRunStore, recordId: string): Prom
   };
   const outputs = await failed(afterPendingToolOutputs(store, recordId, async () => { await saved.removeToolOutputs?.(recordId); }));
   const index = await failed(saved.dropSearchIndex?.());
+  const turns = await failed(Promise.resolve().then(markTurnsDeleted));
   return {
     ...(outputs !== undefined ? { toolOutputsNotRemoved: outputs } : {}),
-    ...(index !== undefined ? { searchIndexNotRemoved: index } : {})
+    ...(index !== undefined ? { searchIndexNotRemoved: index } : {}),
+    ...(turns !== undefined ? { pastTurnsNotMarked: turns } : {})
   };
 }
 
@@ -1821,8 +1825,17 @@ function savedTracesLeftLines(left: SavedTracesLeft, sessionId: string): string[
       : []),
     ...(left.searchIndexNotRemoved !== undefined
       ? [`  The search index of the saved chats could not be removed (${left.searchIndexNotRemoved}) and still holds pieces of the deleted text. Delete the file search-index.json in the folder of the saved chats.`]
+      : []),
+    ...(left.pastTurnsNotMarked !== undefined
+      ? [`  The records of its past turns could not be marked (${left.pastTurnsNotMarked}), so a new chat can still recall them until you delete them.`]
       : [])
   ];
+}
+
+/** The receipt's line about what the delete left, or none. */
+function wordsLeftLine(left: ChatWordsLeft | undefined): string[] {
+  const text = left === undefined ? undefined : chatWordsLeftText(left, sanitizeExternalTerminalText);
+  return text === undefined ? [] : [`  Not deleted: ${text}`];
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

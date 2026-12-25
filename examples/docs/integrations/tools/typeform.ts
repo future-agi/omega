@@ -11,7 +11,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Surveys",
       instructions: "Find the form the user names, read its latest responses, summarise them in two sentences, then create a one-question follow-up form.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: typeform
     },
     "Summarise the latest responses to the customer survey and create a follow-up form.",

@@ -27,7 +27,7 @@ const TENANT_B: LivingTenantBinding = {
 };
 
 describe("ActionEpisodeLedger", () => {
-  it("records chronological episodes, redacts secrets, deduplicates, and supports cryptographic erasure", async () => {
+  it("records chronological episodes, redacts secrets, deduplicates, and supports erasure", async () => {
     const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
     const fakeSecret = "sk_live_" + "a1B2c3D4e5F6g7H8i9J0k1L2";
 
@@ -109,7 +109,7 @@ describe("ActionEpisodeLedger", () => {
     expect(searchHits.length).toBeGreaterThanOrEqual(1);
     expect(searchHits[0]?.episode.episodeId).toBe(first.episode.episodeId);
 
-    // Cryptographic erasure removes episode and redacts audit content
+    // An erase removes episode and redacts audit content
     const erased = await ledger.eraseEpisode(first.episode.episodeId);
     expect(erased).toBe(true);
     expect(await ledger.listEpisodes()).toHaveLength(0);

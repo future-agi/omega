@@ -13,13 +13,13 @@ const lookupOrder = tool({
 const orderSupport = {
   name: "Order support",
   instructions: "Call lookup_order, then answer in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [lookupOrder]
 };
 
 // Step 1: price the model, under the id the agent names.
 const PRICES = {
-  "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } // (1)
+  "openai:gpt-6-luna": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } // (1)
 };
 
 // Step 2: put the cap on the run, and read what the run spent.

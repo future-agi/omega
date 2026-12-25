@@ -8,9 +8,10 @@
  */
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { ownField } from "../own-fields.js";
+import { waitInWords } from "./asked-wait.js";
 import { isAuthError } from "./auth-error-hint.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
-import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT } from "./cut-answer.js";
+import { CUT_ANSWER_KEPT, cutAnswerHeadline } from "./cut-answer.js";
 import { buildOneShotTurnFailure, type OneShotTurnFailureInput } from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { type RefusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";
@@ -178,11 +179,11 @@ export function writeOneShotFailureForScript(
 /** A failed turn of a piped chat: what stderr adds to the lines on stdout. */
 export function writeTurnFailureBesideOutput(
   io: ChatCommandIo,
-  input: { readonly message: string; readonly answerCut?: boolean },
+  input: { readonly message: string; readonly answerCut?: boolean; readonly askedWaitMs?: number },
   refusedModel?: RefusedModelAdvice,
 ): void {
   if (input.answerCut === true)
-    writeBesideAnswer(io, `  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}\n`);
+    writeBesideAnswer(io, `  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}\n`);
   else if (isContextWindowFullError(input.message))
     writeBesideAnswer(
       io,
@@ -192,4 +193,6 @@ export function writeTurnFailureBesideOutput(
     writeBesideAnswer(io, `  ${refusedModel.what}\n  ${refusedModel.inChat}\n`);
   else if (isAuthError(input.message))
     writeBesideAnswer(io, `  ${TURN_CREDENTIAL_REFUSED}\n  ${TURN_SIGN_IN_AGAIN}\n`);
+  else if (input.askedWaitMs)
+    writeBesideAnswer(io, `  The provider asks to wait ${waitInWords(input.askedWaitMs)}.\n`);
 }

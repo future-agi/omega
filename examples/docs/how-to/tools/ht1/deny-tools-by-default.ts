@@ -45,7 +45,7 @@ export async function main() {
     {
       name: "Help desk",
       instructions: "Help the user with the tools you have, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [searchDocs, openTicket, deleteAccount] // (1)
     },
     "I can't log in. Check the docs, open a ticket, and delete my old account A-7.",

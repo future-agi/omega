@@ -41,6 +41,7 @@
 .society-board-kicker { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 .society-board-header strong { font-size: 15px; }
 .society-board-spend { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.society-cut-off { margin: 0; color: var(--text-2); font-size: 13px; }
 .society-board-columns { display: grid; grid-template-columns: minmax(170px, 220px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .society-needs { border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 12px; background: var(--surface); }
 .society-needs h2 { display: flex; justify-content: space-between; margin: 0 0 10px; font-size: 13px; }

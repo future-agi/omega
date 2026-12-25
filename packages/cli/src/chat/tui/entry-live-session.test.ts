@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listLiveSessions, registerLiveSession } from "../live-sessions.js";
+import { chatSendCommand } from "../operator-send.js";
 import { trackTuiLiveSession } from "./entry.js";
 import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers } from "./types.js";
 
@@ -46,6 +47,32 @@ describe("full-screen chat in the live session view", () => {
     expect(listLiveSessions({ env })[0]).toMatchObject({ state: "idle", pendingApprovals: 0 });
     // The App's own handlers still receive every event.
     expect(seen).toEqual(["status", "approval", "status"]);
+  });
+
+  it("takes a prompt from another program only once the controller knows that it may, and says why not", async () => {
+    const root = mkdtempSync("/tmp/omega-tui-live-"); // short: a socket's path has little room
+    roots.push(root);
+    const env = { HOME: root, OMEGA_HOME: path.join(root, "omega") };
+    const prompts: string[] = [];
+    let why: string | null | undefined = null;
+    trackTuiLiveSession({
+      start() {}, submit() {}, interrupt() {}, stop() {}, currentSessionId: () => "chat-tui-2",
+      externalRefusal: () => why,
+      submitExternal: (text: string) => { prompts.push(text); return { accepted: true }; }
+    } as unknown as ChatTuiController, root, env);
+    const send = async (): Promise<string> => {
+      let said = "";
+      const write = (text: string): boolean => { said += text; return true; };
+      await chatSendCommand(["--session", "chat-tui-2", "hello"], { env, stdout: { write }, stderr: { write } });
+      return said;
+    };
+    await expect.poll(send).toContain("not ready for a prompt");
+    why = "a command could send prompts too";
+    expect(await send()).toContain(why);
+    expect(prompts).toEqual([]);
+    why = undefined;
+    expect(await send()).toContain("sent to chat-tui-2");
+    expect(prompts).toEqual(["hello"]);
   });
 
   it("says once, after the chat has started, that another chat can change the same files", async () => {

@@ -74,7 +74,7 @@ export const handbookQa = agent({
   name: "Handbook Q&A",
   instructions: "Answer from the memory context only. Quote the rule you used, then copy its " +
     "[mem:...] tag. If the memory context does not answer the question, say so.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["org"], topK: 3 } // (1)
 });
 ```

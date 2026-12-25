@@ -15,7 +15,7 @@ test("with both credentials set, a final audio frame is transcribed and answered
   t.after(withEnv({ ROOM_API_KEY: "room-key", ROOM_API_SECRET: "room-secret" }));
   const room = new FakeRoom();
   const mic = new FakeMicTrack("caller-mic", "caller");
-  const exchanges = [replyExchange("openai:gpt-4o-mini", { id: "01", text: "Order 91 was delivered yesterday." }, { userIncludes: ["is order 91 here yet"] })];
+  const exchanges = [replyExchange("openai:gpt-6-luna", { id: "01", text: "Order 91 was delivered yesterday." }, { userIncludes: ["is order 91 here yet"] })];
   const { result } = await withReplay({ exchanges }, () => withSpeechApi(async () => {
     const bound = await bindCaller(room, mic);
     await mic.speak("is order 91 here yet");

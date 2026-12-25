@@ -61,7 +61,7 @@ export function researchTools(mirror: string) {
   return { webSearch, webFetch };
 }
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const mirror = mkdtempSync(join(tmpdir(), "mirror-"));
   const log: string[] = [];
   const ledger = createEvidenceLedger();

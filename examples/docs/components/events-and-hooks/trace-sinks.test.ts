@@ -50,7 +50,7 @@ test("a sink that throws fails the run, after the event it refused", async () =>
   try {
     await assert.rejects(
       runAgent(
-        { name: "Support", instructions: "Look it up.", model: "openai:gpt-4o-mini", tools: [lookup] },
+        { name: "Support", instructions: "Look it up.", model: "openai:gpt-6-luna", tools: [lookup] },
         "Where is my order?",
         { trace: { record: (event) => { if (event.kind === "tool.finished") throw new Error("disk full"); } } }
       ),

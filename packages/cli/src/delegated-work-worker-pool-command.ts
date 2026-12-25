@@ -16,6 +16,8 @@ import {
   type DelegatedWorkWorkerPoolJob
 } from "./delegated-work-lane-runner.js";
 import { withDelegatedWorkArtifactStore } from "./delegated-work-artifact-store.js";
+import { idRefusal } from "./cli-arg-forwarding.js";
+import { setAsideRefusedWorkers } from "./delegated-work-refused-worker.js";
 import type { DelegatedWorkDispatchLearnedPolicy } from "./delegated-work-routing-policy.js";
 
 interface DelegatedWorkWorkerPoolServerAuth {
@@ -199,7 +201,9 @@ export async function delegatedWorkWorkerPoolCommand(
   const initialSnapshot = serverUrl !== undefined && auth !== undefined
     ? await getRemoteAgentMailboxSnapshot(serverUrl, auth, sessionId)
     : await new FileAgentMailboxStore(delegatedWorkWorkerPoolMailboxStorePath(args, config)).snapshot(sessionId);
-  const initialWorkers = delegatedWorkWorkerPoolWorkers(args, config, initialSnapshot);
+  const namedWorkers = delegatedWorkWorkerPoolWorkers(args, config, initialSnapshot);
+  const refusedWorkers = namedWorkers.filter((worker) => idRefusal(worker.workerId) !== undefined);
+  const initialWorkers = namedWorkers.filter((worker) => !refusedWorkers.includes(worker));
   const learnedWorkerPoolPolicy = await delegatedWorkWorkerPoolLearnedPolicyFromArgs(
     args,
     delegatedWorkStorePath,
@@ -216,12 +220,12 @@ export async function delegatedWorkWorkerPoolCommand(
   const learnedWorkers = learnedWorkerPoolPolicy !== undefined
     ? delegatedWorkWorkerPoolApplyLearnedPolicy(initialWorkers, learnedWorkerPoolPolicy, directWorkerAdapterRoutes, cleanCliJson)
     : initialWorkers;
-  const workers = await delegatedWorkWorkerPoolResolveRuntimeAdmissions(
+  const workers = [...refusedWorkers, ...await delegatedWorkWorkerPoolResolveRuntimeAdmissions(
     args,
     config,
     learnedWorkers,
     serverUrl !== undefined && auth !== undefined ? { serverUrl, auth } : undefined
-  );
+  )];
   if (workers.length === 0) {
     throw new Error("Delegated-work worker pool requires at least one --worker or one claimable delivery in the session.");
   }
@@ -241,13 +245,26 @@ export async function delegatedWorkWorkerPoolCommand(
       .filter((delivery) => delivery.message.to.id === worker.workerId && (delivery.status === "queued" || delivery.status === "claimed"))
       .map((delivery) => delivery.id);
     supervisedDeliveryIdsByWorker.set(worker.workerId, new Set(deliveryIds));
-    activeDeliveryIdsByWorker.set(worker.workerId, deliveryIds);
+    // The messages of a refused worker are set aside below, so a retry has none of them to send again.
+    activeDeliveryIdsByWorker.set(worker.workerId, refusedWorkers.includes(worker) ? [] : deliveryIds);
   }
+  await setAsideRefusedWorkers(
+    "worker-pool",
+    serverUrl !== undefined && auth !== undefined
+      ? { kind: "server", serverUrl, auth }
+      : { kind: "file", mailboxStorePath: delegatedWorkWorkerPoolMailboxStorePath(args, config) },
+    refusedWorkers.map(({ workerId }) => ({
+      workerId,
+      refusal: idRefusal(workerId)!,
+      deliveries: initialSnapshot.deliveries.filter((delivery) => delivery.message.to.id === workerId && delivery.status === "queued")
+    }))
+  );
   const retryDeliveryIds: string[] = [];
   const workerRuns: JsonObject[] = [], lastingFailures = new Set<string>(), failedWorkers = new Set<string>();
   let activeWorkers = workers;
   for (let attempt = 1; activeWorkers.length > 0 && attempt <= maxRetries + 1; attempt += 1) {
     const jobs = activeWorkers.map((worker) => {
+      const refusal = idRefusal(worker.workerId);
       const activeDeliveryIds = activeDeliveryIdsByWorker.get(worker.workerId) ?? [];
       const laneWorker = cleanCliJson({
         ...worker,
@@ -256,7 +273,8 @@ export async function delegatedWorkWorkerPoolCommand(
       return cleanCliJson({
         workerId: worker.workerId,
         attempt,
-        runArgs: nativeCodeWorker
+        refusal,
+        runArgs: refusal !== undefined ? [] : nativeCodeWorker
           ? delegatedWorkWorkerPoolNativeCodeWorkerMailboxArgs(args, config, laneWorker, sessionId)
           : delegatedWorkWorkerPoolMailboxArgs(args, config, laneWorker, sessionId, serverUrl),
         executor: nativeCodeWorker ? "native_code_worker" : "delegated_work_mailbox",

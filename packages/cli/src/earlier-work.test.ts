@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -67,8 +69,52 @@ describe("a folder this person worked in before", () => {
     const link = path.join(root, "link");
     symlinkSync(project, link, "junction");
     expect(workedInBefore(link, END, env)).toBe(true);
-    records(line(link));
+  });
+  it("is known by a link it was opened by, from the time on that the link was there", () => {
+    const link = path.join(root, "link");
+    symlinkSync(project, link, "junction");
+    const at = (ms: number): string => line(link, new Date(ms).toISOString());
+    const later = Date.now() + 60_000;
+    records(at(Date.now() + 1_000));
+    expect(workedInBefore(project, later, env)).toBe(true);
+    expect(workedInBefore(folderAt("disk", "other"), later, env)).toBe(false);
+    records(at(Date.now() - 60_000)); // the link may have led elsewhere then
+    expect(workedInBefore(project, later, env)).toBe(false);
+  });
+  it.runIf(process.platform === "win32")(
+    "is known by a letter of `subst` as by its own name, and by a network letter as by its network path",
+    () => {
+      const share = `\\\\localhost\\${root[0]}$${root.slice(2)}`;
+      const [own, net] = [..."ZYXWVUTSRQPONM"].filter((name) => !existsSync(`${name}:\\`));
+      expect(spawnSync("subst", [`${own}:`, root]).status).toBe(0);
+      expect(spawnSync("net", ["use", `${net}:`, share]).status).toBe(0);
+      const at = (top: string) => path.join(top, "disk", "project");
+      try {
+        for (const names of [
+          [project, at(`${own}:\\`)],
+          [at(share), at(`${net}:\\`)],
+        ])
+          for (const written of names) {
+            records(line(written));
+            for (const opened of names)
+              expect(workedInBefore(opened, END, env), `${opened} after ${written}`).toBe(true);
+          }
+      } finally {
+        spawnSync("subst", [`${own}:`, "/d"]);
+        spawnSync("net", ["use", `${net}:`, "/delete", "/y"]);
+      }
+    },
+  );
+  it("is known by a path that its line had to cut, while only one project can be meant", () => {
+    const deep = folderAt(...Array.from({ length: 4 }, () => "x".repeat(100)));
+    const long = path.join(deep, "project");
+    mkdirSync(path.join(long, ".omega"), { recursive: true });
+    records(line(`${long.slice(0, 319)}…`));
+    expect(workedInBefore(long, END, env)).toBe(true);
     expect(workedInBefore(project, END, env)).toBe(false);
+    mkdirSync(path.join(long, "vendor", "brought", ".omega"), { recursive: true });
+    expect(workedInBefore(long, END, env)).toBe(false);
+    expect(workedInBefore(path.join(long, "vendor", "brought"), END, env)).toBe(false);
   });
   it("is known also beside damaged lines and files", () => {
     records(`{\n\n[]\nnull\n{"workspace":1}\n${line(project, "?")}${line(project)}{"id":"cut`);
@@ -129,11 +175,26 @@ describe.skipIf(process.platform === "win32")("a folder in the person's own home
   it("is not mistaken for the same folder of another person", () => {
     vi.mocked(homedir).mockReturnValue(folderAt("home", "al"));
     records(line(recorded("/p")));
+    folderAt("home", "al", "p");
     expect(workedInBefore(folderAt("home", "bo", "p"), END, env)).toBe(false);
   });
-  it.each(["/", "home"])("is not known when the home is %s, above every person's", (above) => {
-    vi.mocked(homedir).mockReturnValue(above === "/" ? above : folderAt(above));
-    records(line(recorded("/p")));
-    expect(workedInBefore(folderAt("home", "al", "p"), END, env)).toBe(false);
+  it.each(["/", "/root", "al"])(
+    "in another home is known when no other has it, for a person at %s",
+    (own) => {
+      vi.mocked(homedir).mockReturnValue(own === "al" ? folderAt("home", "al") : own);
+      records(line(recorded("/p")));
+      const shared = folderAt("home", "shared", "p");
+      expect(workedInBefore(shared, END, env)).toBe(true);
+      folderAt("home", "bo", "p");
+      expect(workedInBefore(shared, END, env)).toBe(false);
+    },
+  );
+  it("in a home whose name has a space is not mistaken for the same one of another person", () => {
+    vi.mocked(homedir).mockReturnValue("/root");
+    records(line(recorded(" Müller/p")));
+    const jo = folderAt("home", "Jo Müller", "p");
+    expect(workedInBefore(jo, END, env)).toBe(true);
+    folderAt("home", "Al Müller", "p");
+    expect(workedInBefore(jo, END, env)).toBe(false);
   });
 });

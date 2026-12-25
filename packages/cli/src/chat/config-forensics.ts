@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { withFileLockSync } from "@omega/core";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { ensurePrivateOmegaDir } from "./config.js";
+import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import path from "node:path";
 import { ownField, ownJsonCopy } from "../own-fields.js";
 import type { ChatConfig } from "./config.js";

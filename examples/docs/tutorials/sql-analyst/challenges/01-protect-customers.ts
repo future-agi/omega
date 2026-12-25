@@ -16,7 +16,7 @@ export async function main(
   options: AnalystOptions = {}
 ) {
   const approveTool = protectCustomers(options.approveTool ?? terminalApproval());
-  return analyst(question, "openai:gpt-4o-mini", { ...options, approveTool });
+  return analyst(question, "openai:gpt-6-luna", { ...options, approveTool });
 }
 
 if (process.argv[1] === import.meta.filename) await main(process.argv[2]);

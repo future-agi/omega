@@ -20,7 +20,7 @@ test("omega optimize scores every candidate on a real model", { skip: "skip" in 
   const project = scratchProject(fileURLToPath(new URL("./project/", import.meta.url)));
   t.after(() => project.remove());
   const run = await project.omega(
-    ["optimize", "--plan", "omega.optimize.json", "--selected-out", "selected.agent.json", "--provider", "chat-completions", "--provider-id", "openai:gpt-4o-mini"],
+    ["optimize", "--plan", "omega.optimize.json", "--selected-out", "selected.agent.json", "--provider", "chat-completions", "--provider-id", "openai:gpt-6-luna"],
     gateway.env
   );
   liveLog(`model: ${gateway.label}`);

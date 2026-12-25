@@ -22,7 +22,7 @@ import type { MultimodalSearchResult } from "./retrieval.js";
 import { normalizeMediaVaultTenant, type MediaVault, type MediaVaultTenant } from "./vault.js";
 
 /** Default Gemini model for Stage-2 visual listwise reranking. */
-export const DEFAULT_GEMINI_VISUAL_RERANK_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_VISUAL_RERANK_MODEL = "gemini-3.5-flash-lite";
 /** Default OpenRouter model for Stage-2 visual listwise reranking. */
 export const DEFAULT_OPENROUTER_VISUAL_RERANK_MODEL = "google/gemini-3-flash-preview";
 
@@ -309,7 +309,7 @@ async function fetchJsonWithTimeout(
 }
 
 /**
- * Create a native Google Gemini Stage-2 visual listwise reranker (`gemini-2.5-flash` / `gemini-3-flash-preview`).
+ * Create a native Google Gemini Stage-2 visual listwise reranker (`gemini-3.5-flash-lite` / `gemini-3-flash-preview`).
  * Sends candidate thumbnails inline via `inline_data` alongside compact text previews.
  */
 export function createGeminiVisualListwiseScorer(options: GeminiVisualRerankerOptions): VisualListwiseScorer {

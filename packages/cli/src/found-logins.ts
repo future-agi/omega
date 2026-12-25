@@ -66,6 +66,7 @@ Get chatting in one step:
   1.  omega chat       choose it on the first screen, then Enter
 
   omega setup          connect another model (guided)
+  omega migrate        bring your setup from Claude Code, Cursor, Codex and others
   omega --help         see all commands
   omega doctor         check your environment
 `;

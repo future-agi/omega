@@ -5,7 +5,7 @@
 import { runAgent, tool, type JsonObject, type ModelResponse, type RunAgentOptions } from "@omega/core";
 import { scriptedModel, withReplay, type ReplayExchange, type ScriptedTurn } from "@omega/core/testing";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const quote = tool({
   name: "quote",
   description: "Price a number of seats.",

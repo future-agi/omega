@@ -38,7 +38,7 @@
       "packages/core/src/bedrock-provider.ts:32-33": [{ "text": "/** Same as `DEFAULT_MODEL_REQUEST_TIMEOUT_MS` in `models.ts` (a test keeps them equal). */", "sha": "11b172696ae5" }],
       "packages/core/src/bedrock-provider.ts:333-341": [{ "text": "if (!response.ok) {", "sha": "59bfe24820d8" }],
       "packages/core/src/bedrock-provider.ts:334": [{ "text": "if (response.status === 401 || response.status === 403) this.#resolvedAuth = undefined;", "sha": "880b2f26a03a" }],
-      "packages/core/src/bedrock-provider.ts:345-357": [{ "text": "private streamError(headers: Readonly<Record<string, unknown>>, payload: Uint8Array): Error {", "sha": "3b63db5eef97" }],
+      "packages/core/src/bedrock-provider.ts:345-357": [{ "text": "private streamError(response: Response, headers: Readonly<Record<string, unknown>>, payload: Uint8Array): Error {", "sha": "a2b6d27fa194" }],
       "packages/core/src/bedrock-provider.ts:366-383": [{ "text": "private region(): Promise<string> {", "sha": "108b11a83104" }],
       "packages/core/src/bedrock-provider.ts:370-374": [{ "text": "if (region === undefined) {", "sha": "10d0e0e18cd1" }],
       "packages/core/src/bedrock-provider.ts:38-133": [{ "text": "export interface BedrockProviderOptions {", "sha": "5f6d01d7e50d" }],

@@ -177,7 +177,7 @@ Run them as a team:
 <!-- include: examples/docs/tutorials/plan-and-execute/01-fixed-plan.ts#L80-L93 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const agents = releaseTeam(provider.id);
   const team = defineTeam({ name: "Release team", agents, handoff: "previous" }); // (1)
@@ -258,7 +258,7 @@ export const certify: NodeCertifier = async (node) => {
 <!-- include: examples/docs/tutorials/plan-and-execute/02-check-each-answer.ts#L46-L59 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     solve: solveOnce(provider),
@@ -313,7 +313,7 @@ Give the node a second attempt:
 <!-- include: examples/docs/tutorials/plan-and-execute/03-reflect.ts#L23-L37 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     solve: solveWithFeedback(provider),
@@ -380,7 +380,7 @@ export function releaseTree(provider: ModelProvider): VerifiedTaskTreeOptions {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, releaseTree(provider));
   printTree(tree);
@@ -429,7 +429,7 @@ Look at the #418 line in step 4's notes: "Webhooks are sent twice as fast." Chan
 <!-- include: examples/docs/tutorials/plan-and-execute/05-skeptic.ts#L19-L50 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const skeptic = createModelAdversarialVerifier({
     generate: async (prompt) => { // (1)
@@ -573,7 +573,7 @@ A live model writes its own drafts. It may list all five changes the first time,
 <!-- include: examples/docs/tutorials/plan-and-execute/challenges/01-plan-first.ts#L13-L26 -->
 ```ts
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     ...releaseTree(provider),
@@ -628,7 +628,7 @@ export function reviewer(lineage: string[] = ["release-review"]): OrganHook {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   gate: OrganHook = reviewer()
 ) {
   const tree = await runVerifiedTaskTree(GOAL, { ...releaseTree(provider), hooks: [gate] });

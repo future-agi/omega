@@ -270,7 +270,7 @@ The request and answer types: `packages/studio-protocol/src/memory-project.ts`. 
 
 ## Limits
 
-This procedure covers one store, not snapshots, exports, backups, derived records or data owned by another tenant. Read [what erasure does and does not reach](../../memory/erasure-and-retention-mechanics.md#what-erasure-does-and-does-not-reach) before promising removal.
+This procedure covers one store, not snapshots, exports, backups, upgrade copies, derived records or another tenant's data. Read [what erasure does and does not reach](../../memory/erasure-and-retention-mechanics.md#what-erasure-does-and-does-not-reach) before promising removal.
 
 ## If something goes wrong
 
@@ -296,14 +296,14 @@ See [Erase a record](../../memory/cli.md#erase-a-record) for CLI use. Disabling 
 | Erase what a user stored through an `omega chat` project: `--user` matches `ownerId` only, and chat stores the project as `workspaceId` with no owner | `omega memory erase --workspace-id <project> --sessions <a,b> --store .omega/chat-memory.json` |
 | Erase the same project's memory blocks with its records, one receipt per block (`--blocks`) | `omega memory erase --workspace-id <project> --blocks --store .omega/chat-memory.json` |
 | Erase the saved chat sessions of a user of `omega chat --user <id>` with the user's records, one receipt per session (`--transcripts`; the sessions are in `.omega/chat-sessions.json` unless `--session-store` names another store) | `omega memory erase --user dana --transcripts --store .omega/chat-memory.json` |
-| Erase a chat project's records, blocks and saved sessions as one request; the last line reads `not erased here: nothing` | `omega memory erase --workspace-id <project> --blocks --transcripts --store .omega/chat-memory.json` |
+| Erase a chat project's records, blocks and saved sessions as one request. The last line reads `not erased here: nothing`, or names the local files that still hold what was typed in those sessions: the records of past turns (`~/.omega/trajectories/trajectories.jsonl`, and one file per `--user` in `users/` beside it), the input history of the full-screen chat (`~/.omega/chat-input-history.jsonl`) and a message you typed there and did not send (`~/.omega/composer-drafts/`). The erase does not change these files. To remove such lines by hand, close every `omega chat`, then delete them from the file: a past turn has the `sessionId`, the `workspace` (its folder) and, with `--user`, the `userId` of its chat; an input has the `text` you typed and, mostly, the time (`at`), and names no chat, so the erase finds it by its text. For a line typed after an erased chat began that is not in the saved session, such as a `!` shell line or a text cleared with Esc, the last line says that it may be of these chats. An unsent message has a file of its own: delete that file | `omega memory erase --workspace-id <project> --blocks --transcripts --store .omega/chat-memory.json` |
 | Erase one block by label, with its receipt (exit 3 when it reads `verified=false`) | `omega memory block delete --label <label> --workspace-id <project> --store .omega/chat-memory.json` |
 
 A receipt with an `auditVerificationReason` names [what to run next](../../memory/erase-guard.md#when-a-receipt-reads-verified-false).
 
 <details><summary>Source</summary>
 
-The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:737-781`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
+The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:739-783`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
 
 </details>
 

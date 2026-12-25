@@ -20,18 +20,18 @@ export async function main() {
   const historyTutor = new Agent({
     name: "History Tutor",
     instructions: "You provide assistance with historical queries. Explain events clearly.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     tools: [historyFunFact]
   });
   const mathTutor = new Agent({
     name: "Math Tutor",
     instructions: "You provide help with math problems. Explain your reasoning at each step.",
-    model: "gpt-4o-mini"
+    model: "gpt-6-luna"
   });
   const triage = Agent.create({
     name: "Triage Agent",
     instructions: "You determine which agent to use based on the user's homework question.",
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     handoffs: [historyTutor, mathTutor]
   });
 

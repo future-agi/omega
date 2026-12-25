@@ -13,7 +13,7 @@ import {
   unconfirmedProjectProviders,
   type ProjectProviderEntry,
 } from "../connect/project-provider-boundary.js";
-import { modelRefusal } from "../model-policy.js";
+import { modelRuleRefusal } from "../model-policy.js";
 import { connectedAddresses } from "./custom-providers/connected-address.js";
 import { loadCustomProviders } from "./custom-providers/load.js";
 import type { CustomProviderDef } from "./custom-providers/types.js";
@@ -182,8 +182,8 @@ function policyRefusal(
   { backend, provider, model }: CdRoute,
   env: NodeJS.ProcessEnv,
 ): string | undefined {
-  const refusal = modelRefusal(env, model, provider ?? backend);
-  return refusal !== undefined && modelRefusal(env, model, backend) !== undefined
+  const refusal = modelRuleRefusal(env, model, provider ?? backend);
+  return refusal !== undefined && modelRuleRefusal(env, model, backend) !== undefined
     ? refusal
     : undefined;
 }

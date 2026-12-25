@@ -11,7 +11,7 @@ const isRateLimited = (error: Error) => /\b429\b/.test(error.message);
 
 export async function main() {
   const agent = createAgent({
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     systemPrompt: "Answer in one sentence.",
     tools: [],
     middleware: [

@@ -4,7 +4,7 @@
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./smallest-example.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 /** The model asks for both deploys in one turn, then reports. */
 export const RECORDED = [

@@ -392,4 +392,65 @@ describe("SocietyBoardModel", () => {
     // The live position of the same board is still judged at the wall clock when asked to.
     expect(replay.view({ now: weekLater }).swarmAlarm?.kind).toBe("no_progress");
   });
+
+  it("stops what was open when the run ends, and leaves only failures to look at", () => {
+    const model = new SocietyBoardModel({ clock: () => 10_000 });
+    model.ensureMember("spare", "root");
+    const open: Record<string, [string, Record<string, string | boolean>]> = {
+      working: ["agent.task.progress", { text: "reading" }],
+      paused: ["agent.control", { action: "paused" }],
+      stopping: ["agent.control", { action: "stopping" }],
+      asking: ["agent.approval.requested", { id: "a1", tool: "shell", risk: "low" }],
+      over: ["agent.budget.exceeded", {}],
+      done: ["agent.task.completed", { ok: true }],
+      broken: ["agent.task.completed", { ok: false }],
+    };
+    let sequence = 0;
+    for (const [id, [kind, metadata]] of Object.entries(open)) {
+      model.apply(event(sequence++, "agent.task.delegated", id, { objective: id }));
+      model.apply(event(sequence++, kind, id, metadata));
+    }
+    expect(model.needsYou.size).toBe(3);
+    expect(model.approvalGroups).toHaveLength(1);
+
+    const view = model.end().view({ now: 10_000_000 });
+    expect(view.rows.map((row) => [row.id, row.status])).toEqual([
+      ["spare", "running"],
+      ["working", "stopped"],
+      ["paused", "stopped"],
+      ["stopping", "stopped"],
+      ["asking", "stopped"],
+      ["over", "stopped"],
+      ["done", "ok"],
+      ["broken", "failed"],
+    ]);
+    expect(view.needsYou).toEqual(["broken"]);
+    expect(view.approvalGroups).toEqual([]);
+    expect(view.swarmAlarm).toBeNull();
+    const working = model.members.get("working")!;
+    expect(working.endedAt).toBe(working.lastEventAt);
+
+    // A run that goes on after its end takes its members up again.
+    model.apply(event(sequence, "agent.task.progress", "working", { text: "again" }));
+    expect(model.members.get("working")).toMatchObject({ status: "running", endedAt: null });
+  });
+
+  it("counts a member from its first work, never as stalled before it", () => {
+    let now = 1_000;
+    const model = new SocietyBoardModel({ clock: () => now });
+    model.ensureMember("spare", "root").ensureMember("worker", "root");
+    now = 9_000_000;
+    expect(model.view().needsYou).toEqual([]);
+    expect(model.view().swarmAlarm).toBeNull();
+
+    model.apply(event(500, "agent.task.delegated", "worker", { objective: "work" }));
+    // Seen again in a later roster, which has no time of its own: as of the newest event, not of now.
+    model.ensureMember("worker", "root");
+    expect(model.members.get("spare")?.startedAt).toBeNull();
+    expect(model.members.get("worker")).toMatchObject({
+      startedAt: new Date(1_500).toISOString(),
+      lastEventAt: new Date(1_500).toISOString(),
+    });
+    expect(model.view().needsYou).toEqual(["worker"]);
+  });
 });

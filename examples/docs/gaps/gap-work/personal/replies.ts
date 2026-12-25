@@ -2,7 +2,7 @@
 // then answer.
 import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export function responder() {
   return (view: ModelRequestView): ReplyOptions => {

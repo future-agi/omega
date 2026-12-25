@@ -56,8 +56,8 @@ function usedHome(): void {
 }
 /** A file with these dates. */
 const dates =
-  (ctimeMs: number, birthtimeMs: number, dev = 1) =>
-  () => ({ isFile: () => true, ctimeMs, birthtimeMs, dev });
+  (ctimeMs: number, birthtimeMs: number, dev = 1, mtimeMs = ctimeMs) =>
+  () => ({ isFile: () => true, ctimeMs, mtimeMs, birthtimeMs, dev });
 const realHome = (): string => realpathSync.native(home);
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -313,6 +313,16 @@ describe("a file from before that start", () => {
     noteFirstStart(env, { installedAt: Date.now() + LATER });
     for (const none of [0, -11_644_473_600_000, Number.NaN])
       expect(unchangedSinceEarlierRelease(home, env, dates(none, 1.5))).toBe(false);
+  });
+
+  it("does not count when it was written since, though the change time is old, as on FAT and exFAT", () => {
+    usedHome();
+    noteFirstStart(env, { installedAt: Date.now() + LATER });
+    const before = Date.now() - LATER;
+    const written = (mtimeMs: number) =>
+      unchangedSinceEarlierRelease(home, env, dates(before, before, 1, mtimeMs));
+    expect(written(before)).toBe(true);
+    expect(written(before + 2 * LATER)).toBe(false);
   });
 
   it("on Windows it was also created before, and on a disk that keeps a change time", () => {

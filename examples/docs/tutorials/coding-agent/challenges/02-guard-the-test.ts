@@ -40,7 +40,7 @@ export function defineGuardedCoder(harness: HarnessHandle, project: string, mode
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-")) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-")) {
   const project = await createProject(join(home, "project"));
   const harness = await startHarness(home);
   try {

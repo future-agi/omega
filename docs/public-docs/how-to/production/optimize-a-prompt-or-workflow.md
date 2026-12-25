@@ -83,7 +83,7 @@ Put the spec you run today first: it is the baseline. Each other candidate is an
         "id": "billing-desk",
         "name": "Billing desk",
         "instructions": "Answer billing questions. Refunds: within 30 days of purchase.",
-        "model": "openai:gpt-4o-mini"
+        "model": "openai:gpt-6-luna"
       }
     },
     {
@@ -92,7 +92,7 @@ Put the spec you run today first: it is the baseline. Each other candidate is an
         "id": "billing-desk",
         "name": "Billing desk",
         "instructions": "Refunds: within 30 days. Escalate to a human when asked for a person.",
-        "model": "openai:gpt-4o-mini"
+        "model": "openai:gpt-6-luna"
       }
     }
   ]
@@ -108,12 +108,12 @@ Put the spec you run today first: it is the baseline. Each other candidate is an
 
 ### Run the optimizer on your model
 
-Set `OMEGA_MODEL_BASE_URL` (for example `https://api.openai.com/v1`), `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY`. Every candidate names `openai:gpt-4o-mini` as its `model`, so pass that as the provider id:
+Set `OMEGA_MODEL_BASE_URL` (for example `https://api.openai.com/v1`), `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY`. Every candidate names `openai:gpt-6-luna` as its `model`, so pass that as the provider id:
 
 <!-- verified-by: examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.test.ts -->
 ```bash
 omega optimize --plan omega.optimize.json --selected-out selected.agent.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini
+  --provider chat-completions --provider-id openai:gpt-6-luna
 ```
 
 The winner is the highest-scoring candidate that passes and scores at least `minImprovement` above the first. `--selected-out` writes its spec. The command exits 0 when the selected candidate passed.
@@ -125,7 +125,7 @@ Run the suite on the selected spec once more, and replace your spec only when it
 <!-- verified-by: examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.test.ts -->
 ```bash
 omega eval --spec selected.agent.json --suite omega.eval.json \
-  --provider chat-completions --provider-id openai:gpt-4o-mini &&
+  --provider chat-completions --provider-id openai:gpt-6-luna &&
   cp selected.agent.json omega.agent.json
 ```
 
@@ -149,7 +149,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.ts -->
 ```text
-Provider: openai:gpt-4o-mini
+Provider: openai:gpt-6-luna
 Plan: omega.optimize.json
 Accepted: yes
 Selected: refund-and-escalation score=1.000

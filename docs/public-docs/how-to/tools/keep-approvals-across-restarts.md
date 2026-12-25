@@ -91,7 +91,7 @@ export async function main(file = ".omega/tool-permissions.json") {
       id: "release-bot", // (1)
       name: "Release bot",
       instructions: "Deploy what you are asked to, and report what happened.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [deploy]
     },
     "Deploy 2.4.0 to production.",

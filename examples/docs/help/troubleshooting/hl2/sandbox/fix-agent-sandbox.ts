@@ -16,7 +16,7 @@ export async function main(root: string) {
     {
       name: "Note taker",
       instructions: "Save the note the user gives you.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [saveNote],
       sandbox: { mode: "local", root, inheritEnv: false } // (1)
     },

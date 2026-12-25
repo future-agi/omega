@@ -1,5 +1,5 @@
 import { mkdir, readFile, readlink, rename, rmdir, stat, unlink } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto"; import { refuseReplacedRootSync, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
 import { applyBoundedLiveWindow, defineFindLiveProperty, MEMORY_FIND_LIVE_SYMBOL, validateBoundedLivePageOptions, type MemoryBoundedLiveQuery } from "./bounded-find-live.js";
@@ -8,7 +8,7 @@ import { types as nodeTypes } from "node:util";
 import { setTimeout as waitForMemoryDispatchTurn } from "node:timers/promises";
 import { readMemoryDispatchOwner, releaseMemoryDispatchTurn, removedUnlessRefused, removeMemoryDispatchLease, takeBackMemoryDispatchLease, takeMemoryDispatchLease } from "../memory-dispatch-lock.js";
 import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively } from "../memory-file-lock.js";
-import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js";
+import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js"; import { CheckedMemoryFile, isSameRecord } from "./memory-file-checked.js";
 import { indexableText, reconcileMemoryLexicalIndex } from "../memory-lexical-recall.js"; import { QUERY_MORPHOLOGY_FACTOR, queryMorphologyVariants, type QueryMorphologyVariant } from "../lexical/query-morphology.js";
 import { applyMemorySelectionRerank } from "../memory-selection-rerank.js"; import { demoteMemoryEchoCandidates, keepMemoryEchoesBelow } from "../memory-echo-demotion.js"; import { createMemorySearchTokens, type MemorySearchTokens } from "../lexical/search-tokens.js";
 import { CONVERSATION_FACT_VERSION, conversationFactData, conversationSource, readConversationFactValidity } from "../extract/conversation-facts.js";
@@ -3050,7 +3050,7 @@ function documentState(document: MemoryFileDocument, previous?: FileMemoryState)
     if (!restored) for (const [id, record] of records) {
       const held = previous.records.get(id);
       if (held !== undefined && !changed.has(id)
-        && canonicalMemoryJson(JSON.parse(JSON.stringify(held))) === canonicalMemoryJson(JSON.parse(JSON.stringify(record)))) records.set(id, held);
+        && isSameRecord(held, record)) records.set(id, held);
     }
   }
   return {
@@ -3166,7 +3166,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   // Ids erased from this store (id -> ISO time): the tombstone list persisted in the document, carried by our export bundles, refused on import.
   private erased = new Map<string, string>(); private erasedPlaces = new Map<string, ErasureIdentity>(); private erasedCounted = new Set<string>(); private erasedCounts = new Map<string, number>(); private dreamErased = new Set<string>(); // v3 F2: the places of the erased ids, written with the document and carried with every state of it; v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed, written with the document (no scrub writes their entries)
 
-  constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
+  constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); this.rootPin = storeRootPin(path.dirname(filePath)); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options); this.automaticRecordLimit = resolveAutomaticRecordLimit(options); this.automaticRecordLogText = resolveAutomaticRecordLogText(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
@@ -3507,8 +3507,8 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     if (records.length === 0 && ranked.length === 0 && this.embeddingIndex.size === 0 && this.gistEmbeddingIndex.size === 0) return [];
     // Independent authoritative reads guard dispatch and return without adopting stale file state.
     const readLive = async (): Promise<MemorySelectionLiveCheck> => {
-      const document = readMemoryDocument(await this.readDocumentJson(), this.filePath);
-      const current = documentState(document, this.fileState()).records;
+      const text = await this.readDocumentText(), derived = sidecars.used.size + this.embeddingIndex.size + this.gistEmbeddingIndex.size > 0; // the file as it is now; a text this store checked is not checked again, and of its records only the ones this search may return, unless vectors or sidecars rest on others
+      const current = this.checked.recordsOf(text, derived ? undefined : ranked.map((row) => row.record.id)) ?? documentState(readMemoryDocument(await this.cipher.parse(text), this.filePath), this.fileState()).records;
       const live = memorySelectionLiveCheck(records, current, query, this.embeddingIndex, this.gistEmbeddingIndex, this.records);
       const supported = memorySidecarsLive(sidecars, current, query);
       return (row: MemorySearchResult) => supported && live(row);
@@ -4008,7 +4008,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * another writer's records only after writing itself. The check is one `stat`; the file is re-read
    * only when its size or mtime changed.
    */
-  private async load(): Promise<void> {
+  private async load(): Promise<void> { this.refuseReplacedRoot("read");
     if (this.loaded) {
       const stamp = await this.fileStamp();
       if (stamp !== this.writtenStamp) {
@@ -4020,10 +4020,10 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const adoptions = this.adoptions;
     try {
       const stamp = await this.fileStamp();
-      const document = readMemoryDocument(await this.readDocumentJson(), this.filePath);
+      const text = await this.readDocumentText(), document = readMemoryDocument(await this.cipher.parse(text), this.filePath);
       // A write or another read adopted a newer document while this one was read: keep that one.
       if (this.adoptions === adoptions) {
-        this.adoptFileState(documentState(document));
+        this.adoptFileState(documentState(document)); this.checked.holdRead(text, this.records);
         this.adoptUnreadable(document);
         this.writtenStamp = stamp;
       }
@@ -4076,7 +4076,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       ...(replaceDocument === undefined ? {} : { replaceDocument }),
       ...(readFirst === undefined ? {} : { readFirst })
     }));
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
+    this.refuseReplacedRoot("write"); await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
     const { serialized, adoptions, publishedStamp } = await withMemoryFileDispatchTurn(this.filePath, (remainingMs) =>
       this.flushWithinDispatchTurn(apply, Object.freeze(ownCopy({ ...captured, lockTimeoutMs: remainingMs }))), captured);
     const stamp = await this.stampForContents(serialized);
@@ -4089,10 +4089,10 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     options: { readonly replaceDocument?: boolean; readonly readFirst?: boolean; readonly signal?: AbortSignal; readonly lockTimeoutMs?: number }
   ): Promise<{ readonly serialized: string | undefined; readonly adoptions: number; readonly publishedStamp: string | undefined }> {
     let staged: FileMemoryState | undefined, automatic: MemoryRecord | undefined;
-    let serialized: string | undefined;
+    let serialized: string | undefined, texts: ReadonlyMap<string, string> | undefined;
     const replaceDocument = ownField(options, "replaceDocument"), readFirst = ownField(options, "readFirst");
     const signal = ownField(options, "signal"), lockTimeoutMs = ownField(options, "lockTimeoutMs");
-    await writeFileExclusively(this.filePath, async () => {
+    await writeFileExclusively(this.filePath, async () => { this.refuseReplacedRoot("write"); // the directory is held by now
       // `restoreSnapshot` REPLACES the document: merging would resurrect the records it removed (with `readFirst` it
       // reads the document only to compare it, then replaces it). Every other mutation is additive and must merge.
       if (replaceDocument !== true || readFirst === true) {
@@ -4124,13 +4124,13 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged!.erasedPlaces.has(id) ? { place: staged!.erasedPlaces.get(id) } : {}), ...(staged!.erasedCounted.has(id) ? { counted: true } : {}), ...((staged!.erasedCounts.get(id) ?? 1) > 1 ? { count: staged!.erasedCounts.get(id) } : {}), ...(staged!.dreamErased.has(id) ? { dream: true } : {}) })) } : {})
       };
       const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, this.cipher.enabled ? 0 : 2)}\n`; // v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log
-      serialized = this.cipher.enabled ? await this.cipher.seal(clear) : clear; // sealed at rest unless the store opted out
+      texts = this.checked.written(staged.records, (records) => readMemoryDocument({ version: 2, records }).records); serialized = this.cipher.enabled ? await this.cipher.seal(clear) : clear; // sealed at rest unless the store opted out
       return serialized;
     }, Object.freeze(ownCopy({
       ...(signal === undefined ? {} : { signal }),
       ...(lockTimeoutMs === undefined ? {} : { timeoutMs: lockTimeoutMs }), pinnedRoot: true
     })));
-    this.adoptFileState(staged!); this.publications += 1; // this instance's own write: a search in flight revalidates its rows against it instead of answering []
+    this.adoptFileState(staged!); if (serialized !== undefined && texts !== undefined) this.checked.hold(serialized, staged!.records, texts); this.publications += 1; // this instance's own write: a search in flight revalidates its rows against it instead of answering []
     const adoptions = this.adoptions;
     // Direct stat inside the lease binds our bytes; a post-lease same-sized external write cannot.
     const observed = await this.fileStamp();
@@ -4140,13 +4140,13 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   /** The document as parsed JSON: a sealed file is opened with the store's key, a clear-text one read as it is. */
-  private async readDocumentJson(): Promise<unknown> {
-    refuseLinkedDocument(this.filePath); return this.cipher.parse(await readStoreDocumentNoFollow(this.filePath)); // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
+  private async readDocumentJson(): Promise<unknown> { return this.cipher.parse(await this.readDocumentText()); } private readonly checked = new CheckedMemoryFile(); private readonly rootPin: StoreDirectoryPin | undefined; private refuseReplacedRoot(operation: "read" | "write"): void { refuseReplacedRootSync(path.dirname(this.filePath), this.rootPin, operation); } private async readDocumentText(): Promise<string> {
+    refuseLinkedDocument(this.filePath); const text = await readStoreDocumentNoFollow(this.filePath); this.refuseReplacedRoot("read"); return text; // a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
   }
 
   /** The store's data key as base64, for backup (`omega memory key export`). Throws when the store has no key yet. */
   async exportEncryptionKey(): Promise<string> {
-    return this.cipher.exportKey();
+    this.refuseReplacedRoot("read"); return this.cipher.exportKey();
   }
 
   private fileState(): FileMemoryState {
@@ -4169,7 +4169,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    */
   private adoptFileState(state: FileMemoryState): void {
     const heldBefore = this.records;
-    this.swapFileState(state); this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq(state.records.values()));
+    this.checked.forget(); this.swapFileState(state); this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq(state.records.values()));
     this.adoptions += 1; boundedIndexByStore.delete(this);
     reconcileMemoryVectorIndexes(this.embeddingIndex, this.gistEmbeddingIndex, this.records, heldBefore);
     if (this.lexicalRecall !== undefined) reconcileMemoryLexicalIndex(this.lexicalRecall, this.records, heldBefore);
@@ -4193,15 +4193,15 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * cached vectors. A read (on a stamp change) yields to any adoption made while it read; the flush's merge, under the
    * lock, is `authoritative`, so a slower read of an older document can never become the base the flush writes from.
    */
-  private async mergeExternalWrites(options: { readonly authoritative?: boolean } = {}): Promise<void> {
+  private async mergeExternalWrites(options: { readonly authoritative?: boolean } = {}): Promise<void> { this.refuseReplacedRoot("read");
     const adoptions = this.adoptions;
     const stamp = await this.fileStamp();
     if (stamp !== undefined && stamp === this.writtenStamp && this.adoptions === adoptions) {
       return;
     }
-    let disk: MemoryFileDocument;
+    let disk: MemoryFileDocument, text: string | undefined;
     try {
-      disk = readMemoryDocument(await this.readDocumentJson(), this.filePath);
+      disk = readMemoryDocument(await this.cipher.parse(text = await this.readDocumentText()), this.filePath);
     } catch (error) {
       if (!isMissingFileError(error)) throw error;
       disk = readMemoryDocument({}, this.filePath);
@@ -4212,7 +4212,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     }
     this.adoptUnreadable(disk);
     const state = documentState(disk, this.fileState());
-    this.adoptFileState(state); // every committed adoption reconciles the indexes synchronously
+    this.adoptFileState(state); if (text !== undefined) this.checked.holdRead(text, state.records); // every committed adoption reconciles the indexes synchronously
     this.writtenStamp = stamp;
   }
 

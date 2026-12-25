@@ -220,7 +220,7 @@ The same guard around a real agent run. The agent has a file tool and a shell to
 
 <!-- include: examples/docs/gaps/gap-os/guards/decline-agent.ts#L18-L82 -->
 ```ts
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const root = mkdtempSync(join(tmpdir(), "omega-notes-"));
   const sandbox = new LocalSandbox({ mode: "local", root, inheritEnv: false });
   const ask = { risk: "high" as const, approval: { mode: "always" as const } }; // (1)

@@ -22,7 +22,7 @@
       "packages/core/src/models.ts:315-323": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "aff8e269fb0d" }],
       "packages/core/src/models.ts:3278-3280": [{ "text": "if (request.toolChoice === \"required\" && responsesToolList.length === 0) {", "sha": "9237677aef9c" }],
       "packages/core/src/models.ts:6969-6979": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7198-7221": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "683f7741f422" }],
+      "packages/core/src/models.ts:7198-7221": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "99eea28c0b24" }],
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],

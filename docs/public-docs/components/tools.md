@@ -52,7 +52,7 @@ export async function main() {
     {
       name: "Stock clerk",
       instructions: "Call check_stock, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [checkStock]
     },
     "Is SKU-1 in stock?"
@@ -275,7 +275,7 @@ export async function main() {
     {
       name: "Order desk",
       instructions: "Look orders up with get_order.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getOrder] // (2)
     },
     "Check orders 42, A-404 and A-1, and refund A-1.",

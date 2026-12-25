@@ -91,7 +91,7 @@ export function cleanFiles() {
     ].join("\n"),
     "examples/docs/how-to/retry.ts": RETRY.join("\n"),
     "examples/docs/how-to/retry.test.ts": 'import { main } from "./retry.ts";\nawait main();\n',
-    "examples/docs/_shared/models.ts": 'export const OPENAI = "openai:gpt-4o-mini";\n',
+    "examples/docs/_shared/models.ts": 'export const OPENAI = "openai:gpt-6-luna";\n',
     "docs/public-docs/site/build.mjs": 'export const INCLUDES = [{ from: "examples/cookbook", to: "cookbook", readmes: true }];\n',
     "docs/public-docs/site/published-slugs.json": JSON.stringify(["index", "how-to/retry", "how-to/old-retry", "cookbook/01-demo"]),
     "docs/public-docs/site/redirects.mjs": 'export const REDIRECTS = { "how-to/old-retry": "how-to/retry" };\n',
@@ -99,7 +99,7 @@ export function cleanFiles() {
       "# Home",
       "<!-- page: type=landing status=ready -->",
       "",
-      "Build agents. Start with [the how-to](how-to/retry.md) on `openai:gpt-4o-mini`.",
+      "Build agents. Start with [the how-to](how-to/retry.md) on `openai:gpt-6-luna`.",
       ""
     ].join("\n"),
     "docs/public-docs/how-to/retry.md": HOW_TO,

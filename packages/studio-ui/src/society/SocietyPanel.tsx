@@ -21,13 +21,15 @@ export interface SocietyPanelProps {
   readonly board?: SocietyBoardView;
   readonly boardMembers?: ReadonlyMap<string, SocietyBoardMember>;
   readonly position: number;
+  /** The run is past this society, whatever position is shown: nothing is left to control. */
+  readonly over?: boolean;
   readonly tab: PanelTab | undefined;
   readonly selectTab: (tab: PanelTab) => void;
   readonly close: () => void;
   readonly runId?: string;
 }
 
-export function SocietyPanel({ memberId, fold, board, boardMembers, position, tab, selectTab, close, runId }: SocietyPanelProps): ReactElement {
+export function SocietyPanel({ memberId, fold, board, boardMembers, position, over = false, tab, selectTab, close, runId }: SocietyPanelProps): ReactElement {
   const member = fold.members.find((item) => item.memberId === memberId);
   const boardMember = boardMembers?.get(memberId) ?? board?.needsYouRows.find((item) => item.id === memberId) ?? board?.rows.find((item) => item.id === memberId);
   const title = <><span className="panel-kicker">Member</span> {member?.name ?? memberId}</>;
@@ -47,7 +49,7 @@ export function SocietyPanel({ memberId, fold, board, boardMembers, position, ta
         {current === "cost" && <CostTab member={member} boardMember={boardMember} ended={fold.ended} />}
       </PanelTabs>
       {/* Keyed by society and member, so a half-typed steer note never follows the screen to someone else. */}
-      <SocietyControls key={JSON.stringify([fold.society, memberId])} {...(runId === undefined ? {} : { runId })} society={fold.society} taskId={boardMember?.taskId ?? null} ended={fold.ended} />
+      <SocietyControls key={JSON.stringify([fold.society, memberId])} {...(runId === undefined ? {} : { runId })} society={fold.society} taskId={boardMember?.taskId ?? null} ended={fold.ended || over} />
     </PanelFrame>
   );
 }
@@ -102,7 +104,7 @@ function MemberTab({ member, fold }: { readonly member: StudioSocietyMemberFold;
         <dt>Role</dt><dd data-testid="society-role">{member.role === null ? "None yet" : roleWord(member.role)}</dd>
         <dt>Now</dt>
         <dd data-testid="society-holding">
-          {member.holding.length === 0 ? memberStateWord(member, fold.ended) : member.holding
+          {member.holding.length === 0 || fold.ended ? memberStateWord(member, fold.ended) : member.holding
             .map((held) => `Holds ${held.objective ?? held.subtaskId ?? "a task"} in ${nodeWord(fold, held.nodeId)}`).join(" · ")}
         </dd>
         {member.roles.length > 0 && (

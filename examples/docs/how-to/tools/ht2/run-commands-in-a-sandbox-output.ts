@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./run-commands-in-a-sandbox.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 export const COMMANDS = ["node test.mjs", "rm -rf build", "echo token=${DEPLOY_TOKEN:-unset}"];
 

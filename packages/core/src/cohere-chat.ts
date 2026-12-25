@@ -161,7 +161,7 @@ export class CohereChatProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const names = nativeToolNames(providerRequest.tools, `cohere:${this.id}`, true);
     const response = await this.post(providerRequest, false, names, modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS));
-    return cohereResponse((await response.json()) as JsonObject, names, this.id);
+    return cohereResponse((await readModelJson(response)) as JsonObject, names, this.id);
   }
 
   /** Posts one streaming request and yields text, plan and thinking deltas, tool calls and a final event with usage. */
@@ -176,7 +176,7 @@ export class CohereChatProvider implements ModelProvider {
     const metadata = { providerId: this.id, api: "cohere.v2.chat" };
     for await (const data of readServerSentEventData(response.body, signal)) {
       if (data === "[DONE]") break;
-      const chunk = JSON.parse(data) as unknown;
+      const chunk = parseModelJson(data);
       if (!isJsonObject(chunk)) throw new Error("Expected each Cohere stream event to be a JSON object.");
       yield { kind: "model.stream.raw", raw: chunk, metadata };
       yield* state.accept(chunk);
@@ -336,3 +336,4 @@ function textOf(message: Message): string {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { refuseProviderFileReference } from "./provider-file-reference.js";
 import { keepModelFetchOnHost } from "./model-no-send.js";
+import { parseModelJson, readModelJson } from "./sent-key-mask.js";

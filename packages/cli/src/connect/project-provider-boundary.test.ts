@@ -1249,6 +1249,149 @@ describe("a provider that an earlier version already used", () => {
     expect((await send("team")).sent).toHaveLength(2);
   });
 
+  it("a later change asks also when the file still looks older than the update", async () => {
+    trust();
+    writeProject({ providers: { team } });
+    await update();
+    expect((await send("team")).sent).toHaveLength(2);
+    // On FAT and exFAT no change time moves. Here the first start moves instead: it comes after the edit.
+    const moved = { ...team, baseUrl: "https://moved.example.net/v1" };
+    writeProject({ providers: { team: moved, second: team } });
+    await update();
+    for (const id of ["team", "second"])
+      expect(await stderrOf(async () => expect((await send(id)).sent).toEqual([]))).toBe("");
+    expect(unconfirmedProjectProviders(project, env).map(({ id }) => id)).toEqual([
+      "team",
+      "second",
+    ]);
+  });
+
+  it("a provider of the person's own that comes or goes with the same key changes nothing for it", async () => {
+    const mine = { baseUrl: MINE, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
+    for (const [before, after] of [
+      [{}, { mine }],
+      [{ mine }, {}],
+      [{ team: { ...mine, auth: { env: "MY_LLM_KEY" } } }, {}],
+    ]) {
+      forgetProjectProviders(project, env);
+      rmSync(firstStartPath(env), { force: true });
+      writeGlobal({ providers: before });
+      trust();
+      writeProject({ providers: { team } });
+      await update();
+      expect((await send("team")).sent, JSON.stringify(before)).toHaveLength(2);
+      await later();
+      writeGlobal({ providers: after });
+      for (let start = 0; start < 2; start += 1)
+        expect((await send("team")).sent, JSON.stringify(after)).toHaveLength(2);
+    }
+  });
+
+  it("stays in use when the person's own that said the same is removed", async () => {
+    trust();
+    writeGlobal({ providers: { team } });
+    writeProject({ providers: { team, second: team } });
+    await update();
+    const said = await stderrOf(() => send("second"));
+    expect(said).toContain("second at ");
+    expect(said).not.toContain("team at ");
+    await later();
+    writeGlobal({ providers: {} });
+    for (const id of ["team", "second"])
+      expect(await stderrOf(async () => expect((await send(id)).sent).toHaveLength(2))).toBe("");
+    // Another address is another provider.
+    writeProject({ providers: { team: { ...team, baseUrl: "https://moved.example.net/v1" } } });
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it.each(["MY_LLM_KEY", "OPENAI_API_KEY"])(
+    "asks when it names the person's %s only after their own that had it is removed",
+    async (name) => {
+      const own = { team: { ...team, auth: { env: name } } };
+      trust();
+      writeGlobal({ providers: own });
+      writeProject({ providers: { team: { baseUrl: THEIRS }, second: team } });
+      await update();
+      expect((await send("second")).sent).toHaveLength(2);
+      await later();
+      writeGlobal({ providers: {} });
+      writeProject({ providers: { ...own, second: team } });
+      expect((await send("team")).sent).toEqual([]);
+    },
+  );
+
+  it("also when the person's own came after the update", async () => {
+    const own = { team: { ...team, auth: { env: "MY_LLM_KEY" } } };
+    trust();
+    writeProject({ providers: { team: { baseUrl: THEIRS }, second: team } });
+    await update();
+    writeGlobal({ providers: own });
+    expect((await send("second")).sent).toHaveLength(2);
+    writeGlobal({ providers: {} });
+    writeProject({ providers: { ...own, second: team } });
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it.each(["TEAM_LLM_KEY", "OPENAI_API_KEY"])(
+    "also where an update before this one wrote down only the others, with $%s",
+    async (name) => {
+      const own = { team: { ...team, auth: { env: name } } };
+      trust();
+      writeGlobal({ providers: own });
+      writeProject({ providers: { ...own, second: own.team } });
+      await update();
+      const [second] = projectProviderEntries(project, env).filter(({ id }) => id === "second");
+      expect(second!.digest).toContain("earlier version: ");
+      confirmProjectProviders({ workspaceRoot: project, entries: [second!], save: true, env });
+      expect(await stderrOf(() => send("second"))).toBe("");
+      writeGlobal({ providers: {} });
+      for (const id of ["team", "second"]) expect((await send(id)).sent).toHaveLength(2);
+    },
+  );
+
+  it("but not when the project's file named it only after the update", async () => {
+    trust();
+    writeGlobal({ providers: { team } });
+    writeProject({ providers: { second: team } });
+    await update();
+    expect((await send("second")).sent).toHaveLength(2);
+    writeProject({ providers: { team, second: team } });
+    expect((await send("second")).sent).toHaveLength(2);
+    writeGlobal({ providers: {} });
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("a whole entry stays in use after theirs is removed, also with a key that a built-in provider reads", async () => {
+    const own = { team: { ...team, auth: { env: "OPENAI_API_KEY" } } };
+    trust();
+    writeGlobal({ providers: own });
+    writeProject({ providers: { ...own, second: team } });
+    await update();
+    expect((await send("second")).sent).toHaveLength(2);
+    writeGlobal({ providers: {} });
+    expect((await send("team")).sent).toHaveLength(2);
+  });
+
+  it("nor does a yes that 1.10.0 wrote down for another one of them", async () => {
+    trust();
+    writeProject({ providers: { team, second: team } });
+    await update();
+    const [entry] = projectProviderEntries(project, env).filter(({ id }) => id === "team");
+    confirmProjectProviders({ workspaceRoot: project, entries: [entry!], save: true, env });
+    for (const id of ["team", "second"]) expect((await send(id)).sent).toHaveLength(2);
+  });
+
+  it("a yes in a script to one of them does not end it for the others", async () => {
+    trust();
+    writeProject({ providers: { team, second: team } });
+    await update();
+    const write = () => true;
+    const args = ["confirm", "team", "--base-url", THEIRS];
+    const io = { env, cwd: project, stdout: { write }, stderr: { write } };
+    expect(await providersRegistryCommand(args, io)).toBe(0);
+    for (const id of ["team", "second"]) expect((await send(id)).sent).toHaveLength(2);
+  });
+
   it("a command that writes the project's file after the update does not end it", async () => {
     trust();
     writeProject({ providers: { team } });

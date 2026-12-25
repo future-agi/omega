@@ -5,12 +5,12 @@ import type { GatewayBrain } from "@omega/gateway";
 
 export function createSupportBrain(): GatewayBrain {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [
       agent({
         name: "Support desk",
         instructions: "Answer customers in one sentence.",
-        model: "openai:gpt-4o-mini"
+        model: "openai:gpt-6-luna"
       })
     ]
   });

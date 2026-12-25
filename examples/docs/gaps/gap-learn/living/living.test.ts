@@ -111,7 +111,7 @@ test("three deploys: promote, refuse the forgetting candidate, promote; the tren
   assert.equal(result.agent.spec, `${FIRST_SPEC}\n${LOOK_IT_UP}\n${REFUND_WINDOW}`);
   assert.equal(result.lineage.get("order-desk@v2")?.parents[0], "order-desk@v1");
   assert.equal(result.lineage.get("order-desk@v3"), undefined, "the refused candidate wrote no node");
-  assert.ok(requests.every((r) => r.view.model === "gpt-4o-mini"));
+  assert.ok(requests.every((r) => r.view.model === "gpt-6-luna"));
   assert.equal(requests.length, 258, "the model calls the page counts");
   assert.ok(requests.some((r) => r.view.system.includes(ANSWER_FAST)), "the refused candidate ran");
   assert.ok(requests.some((r) => r.view.toolResults.some((x) => x.output.includes("delivered"))));
@@ -372,7 +372,7 @@ test("gate: four clean wins fall short of the robust bar; twelve promote and wri
 
 test("ticks: no-candidate and not-due, then lease-held for the same epoch", async (t) => {
   const lines = captured(t);
-  const service = await ticks("openai:gpt-4o-mini");
+  const service = await ticks("openai:gpt-6-luna");
   assert.deepEqual(lines, [
     "02:00: acme no-candidate at v0; globex not-due at v0",
     "02:00 again: acme lease-held at v0; globex lease-held at v0"

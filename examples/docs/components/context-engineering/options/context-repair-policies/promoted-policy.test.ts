@@ -7,7 +7,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./promoted-policy.ts";
 
 test("a promoted policy shapes the next run and its context record cites it", async () => {
-  const exchanges = ["01", "02"].map((id) => replyExchange("openai:gpt-4o-mini", { id, text: "Seat 14A." }));
+  const exchanges = ["01", "02"].map((id) => replyExchange("openai:gpt-6-luna", { id, text: "Seat 14A." }));
   const { result, requests } = await withReplay({ exchanges }, main);
 
   assert.equal(result.baseline.version.refs.length, 1);

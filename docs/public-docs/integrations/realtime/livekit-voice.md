@@ -76,7 +76,7 @@ The agent answers the callers you name on the data channel, and says each answer
 ```ts
 export async function startVoiceDesk(room: ConnectedRoom, callers: string[], speech: OmegaSpeechProvider, sdk: LiveKitAudioSdk = rtc) {
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
     speechProvider: speech // (1)
   });
   const voice = await createLiveKitSpeaker(sdk, room.localParticipant, { sampleRate: 16_000 }); // (2)
@@ -87,7 +87,7 @@ export async function startVoiceDesk(room: ConnectedRoom, callers: string[], spe
       id: "support-desk",
       name: "Support desk",
       instructions: "You answer callers in one short sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime,
     sessionId: "voice-call-1",

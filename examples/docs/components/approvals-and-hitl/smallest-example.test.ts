@@ -40,7 +40,7 @@ test("each call is traced as requested (argument keys only) and resolved (the de
   const trace = new InMemoryTraceSink();
   await withReplay({ exchanges: RECORDED }, () =>
     runAgent(
-      { name: "Release bot", instructions: "Deploy.", model: "openai:gpt-4o-mini", tools: [deploy] },
+      { name: "Release bot", instructions: "Deploy.", model: "openai:gpt-6-luna", tools: [deploy] },
       "Deploy 2.4.0 to staging and to prod.",
       { approveTool: changePolicy, trace }
     )

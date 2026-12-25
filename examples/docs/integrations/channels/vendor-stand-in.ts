@@ -31,7 +31,7 @@ export interface VendorStandIn {
   close(): Promise<void>;
 }
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function lastUserText(body: any): string {

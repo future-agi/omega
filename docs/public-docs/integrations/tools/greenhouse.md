@@ -69,7 +69,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Recruiting",
       instructions: "Read the application and the job's stages before you move it. Add a note, then move it, only when the user asks.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: greenhouse
     },
     "Job 4012345007 has an application in process. Add a note that the phone screen went well, then move it to the next stage.",

@@ -20,5 +20,5 @@ export function providerFromCommandLine(
 ): ModelProvider {
   const model = argv.slice(3).find(isModelId); // argv[2] is the question
   const otherwise = `pass another vendor:model id: see "Run it on a real model" on the tutorial's page`;
-  return createLiveModel(model ?? liveModelSpec(env) ?? "openai:gpt-4o-mini", { env, otherwise });
+  return createLiveModel(model ?? liveModelSpec(env) ?? "openai:gpt-6-luna", { env, otherwise });
 }

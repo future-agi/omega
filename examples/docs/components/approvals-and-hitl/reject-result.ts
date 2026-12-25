@@ -7,7 +7,7 @@ import { changePolicy, deploy } from "./smallest-example.ts";
 /** A tool call the handler refused: the run goes on, and the call's result carries the refusal. */
 export async function toolRejection() {
   const result = await runAgent(
-    { name: "Release bot", instructions: "Deploy what you are asked to.", model: "openai:gpt-4o-mini", tools: [deploy] },
+    { name: "Release bot", instructions: "Deploy what you are asked to.", model: "openai:gpt-6-luna", tools: [deploy] },
     "Deploy 2.4.0 to staging and to prod.",
     { approveTool: changePolicy } // refuses the prod deploy
   );

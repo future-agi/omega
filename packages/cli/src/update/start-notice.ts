@@ -28,7 +28,7 @@ export interface UpdateCheckState {
   readonly installedBy?: "homebrew" | "npm";
 }
 
-const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const CACHE_FILE = "update-check.json";
 
 /** Absolute path of the per-user notice cache (`~/.omega/update-check.json`; honors OMEGA_HOME). */

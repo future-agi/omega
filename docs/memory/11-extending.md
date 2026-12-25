@@ -893,8 +893,8 @@ write, not of the access."
 
 Two pullers ship — `databasePuller` (`packages/memory/src/ingest/puller-database.ts:47`) over a one-method
 `MemoryDatabaseClient` (`packages/memory/src/ingest/connector-database.ts:98`), and `crawlPuller`
-(`packages/memory/src/ingest/connector-crawl.ts:339-410`) over a `MemoryCrawlFetch` function
-(`packages/memory/src/ingest/connector-crawl.ts:57`). Both are two seams deep: you can write a whole puller,
+(`packages/memory/src/ingest/connector-crawl.ts:373-449`) over a `MemoryCrawlFetch` function
+(`packages/memory/src/ingest/connector-crawl.ts:68`). Both are two seams deep: you can write a whole puller,
 or you can reuse `databasePuller` and supply only a client. What is NOT built —
 scheduling, incremental sync, JS rendering, any driver but SQLite — is listed
 plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list).

@@ -25,7 +25,7 @@ export async function main() {
     {
       name: "Ops agent",
       instructions: "Do what you are asked, and say what is pending.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [rotateKey]
     },
     "Rotate the billing service key.",

@@ -24,7 +24,7 @@ export function supportResponder() {
 }
 
 export async function main(phase: "teach" | "recall", dir: string) {
-  const { result, requests } = await withRoutedReplay("openai:gpt-4o-mini", supportResponder(), () => example(phase, dir));
+  const { result, requests } = await withRoutedReplay("openai:gpt-6-luna", supportResponder(), () => example(phase, dir));
   console.log(JSON.stringify({ views: requests.map((r) => r.view), stored: result.stored.length }));
   return result;
 }

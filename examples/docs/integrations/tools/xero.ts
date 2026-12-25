@@ -12,7 +12,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Bookkeeper",
       instructions: "List the authorised invoices. Draft an invoice only for a contact the user names.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: xero
     },
     "List the authorised invoices, then draft an invoice for contact bbbbbbbb-0000-0000-0000-000000000002: one hour of consulting at 50.",

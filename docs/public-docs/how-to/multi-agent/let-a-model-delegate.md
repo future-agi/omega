@@ -68,7 +68,7 @@ export const lanes = [
 <!-- include: examples/docs/how-to/multi-agent/hma1/let-a-model-delegate.ts#L40-L46 -->
 ```ts
   const delegate = createDelegateSocietyTool({
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"), // (1)
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"), // (1)
     decompositionProvider: createMockDecompositionProvider(lanes), // (2)
     defaultDepth: 0, // (3)
     maxPeerRounds: 0, askMember: false,
@@ -91,11 +91,11 @@ The lead is an ordinary agent on a `createOmega` app. Whether it delegates is it
     id: "lead",
     name: "Plans lead",
     instructions: "Answer plan questions. Delegate work with independent parts to the society.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [delegate] // (1)
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [lead], approveTool: async (request) => ({ approved: request.toolName === "delegate_to_society" }) // (2)
   });
   const result = await app.run("lead", question);
@@ -168,7 +168,7 @@ Admission is on by default: lanes a call lists in `children` are admitted or ref
 ```ts
 export function admittedTool() {
   return createDelegateSocietyTool({
-    workerProvider: createProviderFromModel("openai:gpt-4o-mini"),
+    workerProvider: createProviderFromModel("openai:gpt-6-luna"),
     fanOutAdmission: true, // (1)
     memberWorkspaceIsolation: "read-only-lanes", // (2)
     termination: { maxWallClockMs: 300_000 }

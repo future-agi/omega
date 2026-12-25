@@ -3,7 +3,7 @@
 // on a second site and answers again. Each turn is chosen from what the request shows.
 import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 const QUERY = { query: "Aster X2 maximum payload" };
 
 export function responder(answer = "2.4") {

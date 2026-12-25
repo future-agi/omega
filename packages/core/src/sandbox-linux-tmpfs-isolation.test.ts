@@ -15,6 +15,7 @@ import {
   linuxSocketCensusRefusal,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
+  setLinuxProcNetUnixPathForTests,
   setLinuxMountProbeForTests,
   setLinuxSocketCensusTmpPrefixForTests,
 } from "./sandbox-linux-mount-confinement.js";
@@ -576,6 +577,41 @@ describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
       });
       const ran = spawnSync(wrapped.command, wrapped.args, { cwd: root, encoding: "utf8", timeout: 15_000 });
       expect(ran.stdout, ran.stderr).toBe("number 1\n");
+    }
+  });
+
+  it("leaves a command its Unix sockets with a shared temp folder and nothing to protect or hide", async (context) => {
+    const probe = probeLinuxMountConfinement();
+    if (!probe.ok) return context.skip();
+
+    const tables = await scratch("omega-tmpfs-socket-tables-");
+    const table = (name: string, rows: string): string => {
+      writeFileSync(path.join(tables, name), `Num       RefCount Protocol Flags    Type St Inode Path\n${rows}`);
+      return path.join(tables, name);
+    };
+    const nobody = table("nobody", "");
+    const runtime = table("runtime", "0000000000000000: 00000002 00000000 00010000 0001 01 4242 @/containerd-shim/x.sock\n");
+    const script = `require("node:net").createServer().on("error", (error) => console.log(error.code)).listen("own.sock", function () { console.log("listens"); this.close(); })`;
+    const root = await scratch("omega-tmpfs-shared-sockets-");
+    for (const [unattended, sockets, answer] of [
+      [false, nobody, "listens\n"],
+      [false, runtime, "EACCES\n"],
+      [true, nobody, "EACCES\n"],
+    ] as const) {
+      const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", tempDirectory: "shared", unattended });
+      // Most hosts have a socket under /run to hide, so the plan of a host without one stands in here.
+      Object.defineProperty(sandbox, "linuxMount", {
+        value: () => ({ report: {}, plan: { readOnly: [], hidden: [], skipped: [] }, tools: probe }),
+      });
+      setLinuxProcNetUnixPathForTests(sockets);
+      try {
+        if (sandbox.describeConfinement().shell.mechanism !== "linux-landlock") return context.skip();
+        const ran = await sandbox.run({ command: process.execPath, args: ["-e", script] });
+        expect(ran.stdout, ran.stderr).toBe(answer);
+      } finally {
+        setLinuxProcNetUnixPathForTests(undefined);
+        await sandbox.dispose();
+      }
     }
   });
 

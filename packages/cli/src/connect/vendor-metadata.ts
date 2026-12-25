@@ -316,7 +316,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   apertis: {
     label: "Apertis",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
     apiKeyEnv: "APERTIS_API_KEY",
     modelEnv: "OMEGA_APERTIS_MODEL",
     kind: "openai-compatible",

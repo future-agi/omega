@@ -66,7 +66,7 @@ export function maskEmails(inner: ModelProvider): ModelProvider {
 }
 
 export async function main() {
-  const openai = maskEmails(createProviderFromModel("openai:gpt-4o-mini"));
+  const openai = maskEmails(createProviderFromModel("openai:gpt-6-luna"));
   const result = await runAgent(
     { name: "Support", instructions: "Help with account problems.", model: openai.id },
     "My login ada@example.com is locked. Can you help?",
@@ -341,7 +341,7 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order A-1042?",
@@ -405,7 +405,7 @@ export async function main() {
     {
       name: "Order support",
       instructions: "Call lookup_order, then answer.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [lookupOrder]
     },
     "Where is order a-1042?",
@@ -470,7 +470,7 @@ const retryOn503 = (provider: ModelProvider) =>
   });
 
 export async function main(order: "retry-then-fallback" | "fallback-first") {
-  const openai = createProviderFromModel("openai:gpt-4o-mini", { retry: false });
+  const openai = createProviderFromModel("openai:gpt-6-luna", { retry: false });
   const anthropic = createProviderFromModel("anthropic:claude-sonnet-4-6", { retry: false });
   const model = order === "retry-then-fallback"
     ? modelRouter({ id: "support-model", providers: [retryOn503(openai), anthropic] }) // (2)
@@ -529,7 +529,7 @@ export function perCustomer(standard: ModelProvider, premium: ModelProvider): Mo
 
 export async function main(metadata: { plan: string; language: string }) {
   const model = perCustomer(
-    createProviderFromModel("openai:gpt-4o-mini"),
+    createProviderFromModel("openai:gpt-6-luna"),
     createProviderFromModel("anthropic:claude-sonnet-4-6")
   );
   const result = await runAgent(
@@ -621,7 +621,7 @@ export async function main() {
     {
       name: "Support",
       instructions: "Answer briefly.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: "session"
     },
     "My order number is A-1042.",

@@ -9,7 +9,7 @@ const TASKS = [ // (1)
   { id: "t3", level: 2, question: "Which element has the symbol W?", gold: "Tungsten" }
 ];
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const solver = { name: "Solver", instructions: "Answer with only the final answer.", model };
   const summary = await runHeldOutEval({
     tasks: TASKS,

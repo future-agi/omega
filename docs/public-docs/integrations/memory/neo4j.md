@@ -134,7 +134,7 @@ import { agent, runAgent, type MemoryStore } from "@omega/core";
 const financeDesk = agent({
   name: "Finance desk",
   instructions: "Answer in one sentence, from memory.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
 });
 
@@ -250,7 +250,7 @@ export async function main() {
     {
       name: "Org chart",
       instructions: "Answer from the company graph, in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [projectsLedBy(neo4j)]
     },
     "Which projects does Priya Raman lead?"

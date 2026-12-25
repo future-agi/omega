@@ -8,7 +8,7 @@ import { withStandInModel } from "../shared/stand-in-model.ts";
 import type { ModelRequestView } from "@omega/core/testing";
 import { main as client, serveOrderDesk } from "./duplex-room.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 export function orderDeskModel(view: ModelRequestView) {
   if (view.toolResults.length === 0) {

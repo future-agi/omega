@@ -28,7 +28,7 @@ import { namedToolChoiceName } from "./named-tool-choice.js";
 import type { ModelTokenCount } from "./model-token-count.js";
 import { maskRequestWithReasoning, readRequestReasoning } from "./model-request-reasoning.js";
 import { defaultModelFetch } from "./model-http-fetch.js";
-import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js";
+import { keepModelFetchOnHost, singlePostModelFetch } from "./model-no-send.js"; import { parseModelJson, readModelJson } from "./sent-key-mask.js";
 import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/active-embedding-recorder.js";
 import { modelCall } from "./model-call-deadline.js";
 import { ownField } from "./own-fields.js";
@@ -280,7 +280,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     if (!response.ok) {
       throw await modelProviderHttpError(this.id, response);
     }
-    const raw = (await response.json()) as JsonObject;
+    const raw = (await readModelJson(response)) as JsonObject;
     const state = new NativeGeminiStreamState(names.reverse);
     state.acceptChunk(raw);
     return state.toResponse();
@@ -310,7 +310,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
       if (data === "[DONE]") {
         break;
       }
-      const chunk = JSON.parse(data) as JsonObject;
+      const chunk = parseModelJson(data) as JsonObject;
       // Gemini fails mid-stream with an `{ error: { code, message, status } }` chunk and no candidates: an error with
       // the status in `code` (a 503 or a 429 is sent again when nothing had been shown), never the text so far.
       if (isObject(chunk) && isObject(chunk.error)) {

@@ -42,7 +42,7 @@ test("vertex-output.ts", async (t) => {
 
 test("model-parameters-output.ts", async () => {
   assert.deepEqual(await modelParameters(), [
-    'openai: {"temperature":0.2} -> Crumb & Co.',
+    'anthropic: {"temperature":0.2} -> Crumb & Co.',
     'gemini: {"reasoning_effort":"low"} -> Rise Up.'
   ]);
 });
@@ -56,7 +56,7 @@ test("retry-output.ts", async (t) => {
 test("router-output.ts", async () => {
   const lines = await router();
   assert.deepEqual(lines.slice(0, 3), ['routerId: "support-model"', 'providerId: "anthropic:claude-sonnet-4-6"', "attempt: 2"]);
-  assert.match(lines.find((line) => line.startsWith("fallbackFailures:"))!, /openai:gpt-4o-mini failed: 500/);
+  assert.match(lines.find((line) => line.startsWith("fallbackFailures:"))!, /openai:gpt-6-luna failed: 500/);
   assert.equal(lines.at(-1), "answer: Lisbon is the capital of Portugal.");
 });
 

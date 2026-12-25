@@ -96,9 +96,9 @@ test("the output script prints the answer and what Future AGI received", async (
       "  AGENT  invoke_agent order-desk",
       "  CHAIN  agent.contract.evaluated",
       "  CHAIN  run.checkpointed",
-      "  LLM    chat gpt-4o-mini, 60 tokens",
+      "  LLM    chat gpt-6-luna, 60 tokens",
       "  TOOL   execute_tool lookup_order",
-      "  LLM    chat gpt-4o-mini, 60 tokens"
+      "  LLM    chat gpt-6-luna, 60 tokens"
     ]
   );
 });

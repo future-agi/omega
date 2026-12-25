@@ -9,7 +9,7 @@
       "packages/core/src/permissions.ts:1166": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }, { "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }],
       "packages/core/src/permissions.ts:1232": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "7b85e39fda1c" }],
       "packages/core/src/permissions.ts:441": [{ "text": "export class FilePermissionStore implements PermissionStore {", "sha": "f47b6d8dc987" }],
-      "packages/core/src/permissions.ts:604-628": [{ "text": "private async flush(state: { readonly requests: ReadonlyMap<string, PermissionRequestRecord>; readonly grants: ReadonlyMap<string, PermissionGrantRecord> }): Promise<void> {", "sha": "2e4942eb2070" }],
+      "packages/core/src/permissions.ts:604-628": [{ "text": "private async flush(state: { readonly requests: ReadonlyMap<string, PermissionRequestRecord>; readonly grants: ReadonlyMap<string, PermissionGrantRecord> }): Promise<void> {", "sha": "79d1535bc6be" }],
       "packages/core/src/permissions.ts:649": [{ "text": "async requestFromToolApproval(", "sha": "1bdf536c6f41" }],
       "packages/core/src/permissions.ts:677": [{ "text": "async decide(id: string, input: PermissionDecisionInput): Promise<PermissionDecisionResult> {", "sha": "5de3497b90bb" }],
       "packages/core/src/permissions.ts:719": [{ "text": "", "sha": "e3b0c44298fc" }],

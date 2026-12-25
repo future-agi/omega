@@ -170,6 +170,9 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
   let browser: Browser;
   let runId = "";
   let live: SocietyOnPage | undefined;
+  let elapsed: string[] = [];
+  /** The Elapsed column, top to bottom. */
+  const elapsedOnPage = (page: Page) => page.locator(`${S.memberRow} td:nth-child(5)`).allInnerTexts();
 
   beforeAll(async () => {
     ws = await workspace(`society-${engine}`);
@@ -226,6 +229,8 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
       ["ada", "No task yet", "implementer"], ["ben", "ok", "critic"], ["cy", "ok", "researcher"], ["dee", "Not chosen", "Unassigned"]
     ]);
     expect(await page.locator(S.canvas).innerText()).not.toMatch(/running/iu);
+    elapsed = await elapsedOnPage(page);
+    expect(elapsed).toEqual(["—", expect.stringMatching(/^[1-9]\d*s$/u), expect.stringMatching(/^[1-9]\d*s$/u), "—"]);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 800 });
       for (const { memberId, name } of live.members) {
@@ -291,8 +296,9 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
     await page.locator(S.tab("cost")).click();
     expect(await page.locator('[data-testid="society-tasks"]').textContent()).toMatch(/^\d+ given · \d+ done$/);
     expect(new URL(page.url()).hash).toContain("tab=cost");
-    // Steer waits for a note, so it is the one disabled control.
-    expect(await calmViolations(page)).toEqual(["disabled controls on screen: Steer"]);
+    // The run is over: an earlier event offers nothing to steer or stop.
+    expect(await page.locator('[data-testid="society-controls"]').count()).toBe(0);
+    expect(await calmViolations(page)).toEqual([]);
     for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
       expect(await axeSerious(page), `axe on the society with a member's panel (${theme})`).toEqual([]);
@@ -339,6 +345,49 @@ describe.each(e2eEngines())("Society view in %s (built omega dev; scripted biddi
     await page.waitForSelector(S.view);
     await settled(page, dev, runId);
     expect(await societyOnPage(page)).toEqual(live);
+    expect(await elapsedOnPage(page)).toEqual(elapsed);
+    expectClean(watched);
+    await watched.context.close();
+  }, 120_000);
+
+  it("a run cut off with its process says that it stopped without an end, and nobody needs you", async () => {
+    let watched = await watchedContext(browser);
+    let page = await watched.context.newPage();
+    await page.goto(dev.link);
+    await page.locator(STUDIO_SELECTORS.entryRow("society")).click();
+    await page.locator(STUDIO_SELECTORS.inputEditor).waitFor();
+    await startRun(page, INPUT);
+    await page.locator(S.member, { hasText: "running" }).first().waitFor();
+    const cutRunId = runIdOf(page);
+    dev.child.kill("SIGKILL");
+    await dev.exited;
+    await watched.context.close();
+
+    dev = await startDev(ws.project, ws.env);
+    watched = await watchedContext(browser);
+    page = await watched.context.newPage();
+    await page.goto(`${dev.url}/#/e/society?run=${encodeURIComponent(cutRunId)}&t=${dev.token}`);
+    await page.locator('[data-testid="society-cut-off"]').waitFor();
+    const frames = await settled(page, dev, cutRunId);
+    expect(frames.some((frame) => frame.type === "end")).toBe(false);
+    const statuses = (await societyOnPage(page)).members.map((item) => item.status);
+    expect(statuses).toContain("stopped");
+    expect(statuses).not.toContain("running");
+    expect(statuses).not.toContain("stalled");
+    expect(await page.locator(S.needsYou).innerText()).toContain("Nothing needs attention.");
+    expect(await calmViolations(page)).toEqual([]);
+    expectClean(watched);
+    await page.screenshot({ path: path.join(artifactsDir(), `society-${engine}-cut-off.png`), caret: "initial" });
+
+    // Continue runs the society again, as one of its own: nobody stays stopped, and the note goes.
+    await page.locator("button", { hasText: /^Continue/ }).first().click();
+    await page.locator('[data-testid="society-cut-off"]').waitFor({ state: "detached" });
+    await expect.poll(async () => (await serverFrames(dev, cutRunId)).at(-1)?.frame.type, { timeout: 60_000 }).toBe("end");
+    const again = await settled(page, dev, cutRunId);
+    expect(new Set(again.map((frame) => frame.society)).size).toBe(2);
+    const second = again.filter((frame) => frame.society !== frames[0]!.society);
+    expect(await societyOnPage(page)).toEqual(foldFirst(second, second.length));
+    expect(await page.locator(S.needsYou).innerText()).toContain("Nothing needs attention.");
     expectClean(watched);
     await watched.context.close();
   }, 120_000);

@@ -5,7 +5,8 @@ import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { refusedDefaultModels } from "./default-model-notice.js";
 import { OPENAI_SMALL_MODEL } from "./openai-small-model.js";
 
-type Line = readonly [models: RegExp, newest: string];
+/** `atAnyPrice`: the older one ends, and nothing of its size costs as little. */
+type Line = readonly [models: RegExp, newest: string, atAnyPrice?: true];
 
 /** The newest Sonnet. The short name `sonnet` stays on the one before it in this version. */
 const SONNET = "claude-sonnet-5-6";
@@ -30,6 +31,7 @@ const NEWEST: ReadonlyMap<string, readonly Line[]> = new Map([
   ],
   ["openai", OPENAI],
   ["openai-chatgpt", OPENAI],
+  ["qwen", [[/^qwen3-vl-plus$/u, "qwen3.7-plus", true]]], // ends on 1 March 2027
 ]);
 
 /**
@@ -75,6 +77,7 @@ export function newestOfLine(
   const newest = offered.find((id) => dashed(id) === dashed(`${prefix}${target}`));
   if (newest === undefined) return undefined;
   if (replacement === undefined && version(newest) <= version(model)) return undefined;
+  if (line?.[2] === true) return newest;
   const rates = catalogRatesForVendor(vendor === "openai-chatgpt" ? "openai" : vendor);
   const [now, before] = [rates[newest], rates[model]];
   return now !== undefined &&

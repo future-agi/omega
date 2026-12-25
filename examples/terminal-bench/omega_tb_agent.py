@@ -143,7 +143,7 @@ class _BridgeRun:
 def _normalize_model_name(model_name: str | None, bridge_env_overrides: Mapping[str, str] | None = None) -> str:
     overrides = bridge_env_overrides or {}
     raw = model_name or overrides.get("OMEGA_TB_MODEL") or os.environ.get("OMEGA_TB_MODEL") or "gpt-6-luna"
-    # Accept provider-prefixed ids (e.g. "openai/gpt-4o-mini") and bare ids.
+    # Accept provider-prefixed ids (e.g. "openai/gpt-6-luna") and bare ids.
     # Strip the provider prefix only for OpenAI-direct. Gateways such as
     # OpenRouter require the full provider/model value.
     return raw if overrides.get("OMEGA_TB_BASE_URL") or os.environ.get("OMEGA_TB_BASE_URL") else raw.split("/")[-1]

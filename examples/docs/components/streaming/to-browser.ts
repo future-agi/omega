@@ -16,7 +16,7 @@ export function chatServer(): Server {
     res.on("close", () => stop.abort()); // (3)
     try {
       const result = await runAgent(
-        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
         question,
         {
           run: {

@@ -43,7 +43,7 @@ export const forgePolicy: ToolApprovalHandler = (request) => { // (1)
     : { approved: false, reason: "Only read-only analysis tools may be forged.", reviewerId };
 };
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const dir = await mkdtemp(join(tmpdir(), "omega-team-tools-"));
   try {
     const writer = createProviderFromModel(model); // (2)

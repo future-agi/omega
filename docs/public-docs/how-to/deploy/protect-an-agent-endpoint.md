@@ -63,7 +63,7 @@ export function callerFor(authorization: string | undefined, callers: ReadonlyMa
 export const assistant = agent({
   name: "Account assistant",
   instructions: "Answer in one sentence, using what the user told you earlier when it helps.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   memory: {
     enabled: true,
     scopes: ["session"], // (1)

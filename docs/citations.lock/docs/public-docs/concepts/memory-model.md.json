@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/memory-model.md": {
-      "examples/docs/concepts/a/memory-model.test.ts:75-99": [{ "text": "test(\"short-term meets long-term in the session scope: a later run in the same session recalls an earlier turn\", async (t) => {", "sha": "731267d69f47" }],
+      "examples/docs/concepts/a/memory-model.test.ts:75-99": [{ "text": "test(\"short-term meets long-term in the session scope: a later run in the same session recalls an earlier turn\", async (t) => {", "sha": "e849a09f5dbf" }],
       "packages/cli/src/cli-main.ts:853": [{ "text": "// instead of failing. See `installDefaultMemoryEmbedder` for why core cannot do this itself.", "sha": "e9527eb2799c" }],
-      "packages/cli/src/memory-embedder-selection.ts:141-182": [{ "text": "export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): BatchMemoryEmbedder | undefined {", "sha": "8177236a55de" }],
-      "packages/cli/src/model-resolver.ts:170-187": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
+      "packages/cli/src/memory-embedder-selection.ts:152-200": [{ "text": "export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): BatchMemoryEmbedder | undefined {", "sha": "2c26c3444e6a" }],
+      "packages/cli/src/model-resolver.ts:173-190": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/core/src/contexts.ts:181-353": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "3b36fc4b5346" }],
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/framework.ts:2749-2761": [{ "text": "readonly workspaceId: string | undefined;", "sha": "bba4f49e432e" }],

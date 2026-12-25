@@ -24,7 +24,7 @@ const lookupOrder = tool({
   execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped", arrives: "Friday" })
 });
 
-export function serveOrderDesk(socket: WebSocketLike, model = "openai:gpt-4o-mini") {
+export function serveOrderDesk(socket: WebSocketLike, model = "openai:gpt-6-luna") {
   const channel = createWebSocketDuplexChannel(socket); // (1)
   const room = createRealtimeDuplexRoom(channel, { remoteIdentity: "caller" }); // (2)
   const adapter = createRealtimeRoomDataChannelAdapter({

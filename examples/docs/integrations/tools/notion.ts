@@ -22,7 +22,7 @@ export async function main(question: string, fetch?: NotionFetch) {
     {
       name: "Notes keeper",
       instructions: "Find pages with notion_search, then make the change the user asks for.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools
     },
     question,

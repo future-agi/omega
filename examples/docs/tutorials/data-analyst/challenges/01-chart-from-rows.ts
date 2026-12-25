@@ -22,7 +22,7 @@ export function specFromRows({ title, type }: ChartRequest, rows: readonly Row[]
 }
 
 export async function main(sales = loadSales(), charts = ".omega/data-analyst/charts") {
-  const store = chartStore(createProviderFromModel("openai:gpt-4o-mini"), charts); // (1)
+  const store = chartStore(createProviderFromModel("openai:gpt-6-luna"), charts); // (1)
   const request: ChartRequest = {
     title: "Monthly revenue by region",
     type: "line",

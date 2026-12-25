@@ -42,7 +42,7 @@ export function defineRetryingCoder(
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-coder-"), maxTokens = 20_000) {
+export async function main(model = "openai:gpt-6-luna", home = tempDir("omega-coder-"), maxTokens = 20_000) {
   const project = await createProject(join(home, "project"));
   const harness = await startHarness(home);
   try {

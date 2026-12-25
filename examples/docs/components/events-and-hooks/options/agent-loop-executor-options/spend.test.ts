@@ -18,15 +18,15 @@ test("the fuse, the price table and the route receipt", async (t) => {
   assert.deepEqual(result, [
     "maxUnreservedTaskTokens 100 failed: Managed unreserved model usage reached 120 task tokens, exceeding the 100-token observed safety fuse.",
     "budget, no price            failed: Paid model provider mistral:mistral-large-latest has no valid positive price-table entry; managed route refused before dispatch.",
-    "budget, modelPriceTable     completed: 120 tokens, $0.000027",
-    "modelRoute, routing         completed: 120 tokens, $0.000027; route receipt openai/gpt-4o-mini"
+    "budget, modelPriceTable     completed: 120 tokens, $0.000020",
+    "modelRoute, routing         completed: 120 tokens, $0.000020; route receipt openai/gpt-6-luna"
   ]);
 });
 
-const MODEL = "openai:gpt-4o-mini";
-const price = { inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 };
+const MODEL = "openai:gpt-6-luna";
+const price = { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.5 };
 const perTask = { maxTokens: 20_000, maxCostUsd: 0.05, maxWallMs: 60_000 };
-const routing = { backend: "openai-responses", provider: "openai", model: "gpt-4o-mini", providerId: MODEL, priceTable: { [MODEL]: price } };
+const routing = { backend: "openai-responses", provider: "openai", model: "gpt-6-luna", providerId: MODEL, priceTable: { [MODEL]: price } };
 const ports = { reserveModelSpend: async () => "created", settleModelSpend: async () => "created" };
 
 async function drive(spec: Record<string, unknown>, options: Partial<AgentLoopExecutorOptions>, replies = 1, spent = 0) {
@@ -57,7 +57,7 @@ test("routing is ignored without a modelRoute, and refused on a mismatch or with
   assert.equal(mismatch.failureReason, "Authored managed model route does not match the daemon's effective model route.");
 
   const withFallback = await drive(
-    { budget: { perTask }, metadata: { modelRoute: "gpt-4o-mini" } },
+    { budget: { perTask }, metadata: { modelRoute: "gpt-6-luna" } },
     { modelPriceTable: { [MODEL]: price }, routing, fallbackProviders: [createProviderFromModel("anthropic:claude-sonnet-4-6")] },
     0
   );
@@ -66,7 +66,7 @@ test("routing is ignored without a modelRoute, and refused on a mismatch or with
 
 test("routing needs all three perTask limits", async () => {
   const result = await drive(
-    { budget: { perTask: { maxCostUsd: 0.05 } }, metadata: { modelRoute: "gpt-4o-mini" } },
+    { budget: { perTask: { maxCostUsd: 0.05 } }, metadata: { modelRoute: "gpt-6-luna" } },
     { modelPriceTable: { [MODEL]: price }, routing },
     0
   );

@@ -69,7 +69,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Editor",
       instructions: "Create the post as a draft first. Publish it only when the user asks.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: webflow
     },
     "Draft a post titled Release notes, then publish it.",

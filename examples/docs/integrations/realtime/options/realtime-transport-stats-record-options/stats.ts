@@ -4,7 +4,7 @@ import { OmegaRealtimeSession } from "@omega/core";
 
 export async function main() {
   const session = new OmegaRealtimeSession({
-    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-4o-mini" }
+    agent: { id: "desk", name: "Desk", instructions: "Be brief.", model: "openai:gpt-6-luna" }
   });
   const polled = await session.recordTransportStats({ latencyMs: 90, jitterMs: 3 }); // (1)
   const reported = await session.recordTransportStats(

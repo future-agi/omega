@@ -42,7 +42,7 @@ export async function main() {
       {
         name: "Notes",
         instructions: "Read the notes, then add eggs to them.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [readNote, saveNote]
       },
       "Add eggs to my notes.",

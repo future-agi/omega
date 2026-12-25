@@ -28,6 +28,10 @@
  * `OMEGA_EMBEDDING_BASE_URL` points the provider `OMEGA_EMBEDDER` names at another server. Set without
  * `OMEGA_EMBEDDER`, it keeps recall lexical, so no key is sent to a server meant for another provider.
  *
+ * The managed settings are asked about the provider that was chosen, and again before each request: when they do not
+ * allow it, recall stays lexical and one line says which rule. The next provider of the order is not taken in its place,
+ * because that would bill another account without a word.
+ *
  * Only the caller's `env` is read. Nothing is sent until a store embeds a non-empty text; the first
  * request of a non-Vertex embedder, and its first failure, are each announced once through `notice`
  * (the Vertex AI embedder keeps its own announcement in `model-resolver.ts`).
@@ -77,6 +81,13 @@ export interface MemoryEmbedderSelectionOptions {
   readonly vertexModel?: string;
   /** Receives each one-line notice, ending in a newline. When absent, nothing is said. */
   readonly notice?: (line: string) => void;
+  /**
+   * Why the managed settings, as they are now, do not allow `provider` at `address` (absent: its own), or undefined when
+   * they do. When absent, every provider is allowed.
+   */
+  readonly refusal?: (provider: MemoryEmbedderProvider, address: string | undefined) => string | undefined;
+  /** Gets why the chosen provider is refused, in place of the line for memory recall. */
+  readonly onRefused?: ((why: string) => void) | undefined;
   /** The `fetch` every embedder but Vertex AI's calls. When absent, the global `fetch` at call time. */
   readonly fetch?: typeof fetch;
 }
@@ -148,6 +159,13 @@ export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): B
       // A closed stderr must never break recall.
     }
   };
+  const permitted = (provider: MemoryEmbedderProvider, settings: Settings, chosen: BatchMemoryEmbedder, wayOut = ""): BatchMemoryEmbedder | undefined => {
+    const refusal = options.refusal?.(provider, addressOf(provider, settings, env));
+    if (refusal === undefined) return chosen;
+    if (options.onRefused === undefined) throw new SelectionProblem(`memory recall may not use ${provider}: ${refusal}${wayOut}`);
+    options.onRefused(refusal);
+    return undefined;
+  };
   try {
     const settings = readSettings(env);
     const named = value(env.OMEGA_EMBEDDER);
@@ -160,7 +178,7 @@ export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): B
       if (chosen === undefined) {
         throw new SelectionProblem(`OMEGA_EMBEDDER=${provider} needs ${REQUIREMENTS[provider as MemoryEmbedderProvider]}`);
       }
-      return chosen;
+      return permitted(provider as MemoryEmbedderProvider, settings, chosen);
     }
     // A base URL with no provider named could hand whichever hosted key the order picks to a server
     // meant for another provider, even over plain HTTP. It is honoured only for a named provider.
@@ -171,7 +189,7 @@ export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): B
     }
     for (const provider of MEMORY_EMBEDDER_AUTO_ORDER) {
       const chosen = build(provider, settings, options, false, say);
-      if (chosen !== undefined) return chosen;
+      if (chosen !== undefined) return permitted(provider, settings, chosen, ". Name a provider that is allowed in OMEGA_EMBEDDER");
     }
     return undefined;
   } catch (error) {
@@ -179,6 +197,12 @@ export function selectMemoryEmbedder(options: MemoryEmbedderSelectionOptions): B
     say(`omega: ${error.message}; memory recall stays lexical.\n`);
     return undefined;
   }
+}
+
+/** The server set for `provider` in place of its own, or `undefined`. An Azure OpenAI endpoint is always the person's. */
+function addressOf(provider: MemoryEmbedderProvider, settings: Settings, env: MemoryEmbedderSelectionOptions["env"]): string | undefined {
+  if (provider === "vertex" || provider === "azure") return undefined;
+  return settings.baseUrl ?? (provider === "openai" ? value(env.OPENAI_BASE_URL) : undefined);
 }
 
 /** One provider's embedder, or `undefined` when its settings are not present. */
@@ -216,12 +240,14 @@ function build(
   let fellBack = false;
   let announced: Announced | undefined;
   // Read at call time, so a fetch stubbed after the embedder is built is still the one used.
-  const fetchImpl: typeof fetch = (input, init) => {
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const refusal = options.refusal?.(provider, addressOf(provider, settings, env));
+    if (refusal !== undefined) throw new Error(refusal); // the rules were changed after the choice
     if (!told && announced !== undefined) {
       told = true;
       say(announced.disclosure);
     }
-    return (options.fetch ?? globalThis.fetch)(input, init);
+    return await (options.fetch ?? globalThis.fetch)(input, init);
   };
   const onFallback = (reason: string): void => {
     if (fellBack || announced === undefined) return;

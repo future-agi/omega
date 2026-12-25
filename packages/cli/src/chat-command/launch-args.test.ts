@@ -18,6 +18,15 @@ describe("expandBackendModelArgument: the glued form and the echo model", () => 
     expect(expandBackendModelArgument(["--", "--model=echo"])).toEqual(["--", "--model=echo"]);
   });
 
+  it("reads a local model's tag as part of its name, not as a provider and a model", () => {
+    for (const model of ["mistral:7b", "mistral:latest", "qwen:0.5b", "mistral:7b-instruct-q4_K_M", "qwen2.5:3b"]) {
+      expect(expandBackendModelArgument(["--model", model])).toEqual(["--model", model]);
+    }
+    expect(expandBackendModelArgument(["--model", "ollama:qwen2.5:3b"])).toEqual(["--backend", "ollama", "--model", "qwen2.5:3b"]);
+    expect(expandBackendModelArgument(["--model", "ollama:mistral:7b"])).toEqual(["--backend", "ollama", "--model", "mistral:7b"]);
+    expect(expandBackendModelArgument(["--model", "mistral:mistral-large-latest"])).toEqual(["--backend", "mistral", "--model", "mistral-large-latest"]);
+  });
+
   it("--model echo names the echo backend, so a saved backend does not answer for it", () => {
     expect(expandBackendModelArgument(["--model", "echo"])).toEqual(["--backend", "echo", "--model", "echo"]);
     expect(expandBackendModelArgument(["--backend", "groq", "--model", "echo"])).toEqual(["--backend", "groq", "--model", "echo"]);

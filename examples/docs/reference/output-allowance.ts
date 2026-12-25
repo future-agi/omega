@@ -1,7 +1,7 @@
 import { createProviderFromModel, runAgent, type ModelProvider } from "@omega/core";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const agent = { name: "Designer", instructions: "Explain clearly.", model: provider.id };
   const result = await runAgent(agent, "Explain the design", {

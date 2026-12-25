@@ -79,7 +79,7 @@ export interface ApprovalRulesSnapshot {
   /** Prior stores that failed verification and were quarantined (only ones still on disk). */
   readonly quarantined?: readonly ApprovalRulesQuarantine[];
   /** Present for an intact store of a release before 1.10: its answers that do not count, not in `rules`, and why. `countOnceTrusted`: see `readEarlierStore`. */
-  readonly askedAgain?: { readonly rules: readonly ApprovalRule[]; readonly because: "tracked-by-git" | "older-than-trust" | "not-trusted-now" | "never-trusted"; readonly countOnceTrusted?: number };
+  readonly askedAgain?: { readonly rules: readonly ApprovalRule[]; readonly because: "tracked-by-git" | "git-cannot-tell" | "older-than-trust" | "not-trusted-now" | "never-trusted"; readonly countOnceTrusted?: number };
 }
 
 /** Absolute path of the rules store for `workspaceRoot`. */
@@ -167,12 +167,12 @@ export function verifyApprovalRuleChain(rules: readonly ApprovalRule[], workspac
  * file's integrity, so the survivors are re-anchored rather than left dangling from a removed
  * hash. Never reached for an unverified store — revoke fails closed before re-chaining.
  */
-function chainApprovalRules(key: Buffer, workspaceRoot: string, entries: readonly Omit<ApprovalRule, "prevHash" | "hash">[]): ApprovalRule[] {
+function chainApprovalRules(key: Buffer, workspaceRoot: string, entries: readonly Omit<ApprovalRule, "prevHash" | "hash">[], protocol = APPROVAL_RULES_PROTOCOL): ApprovalRule[] {
   const chained: ApprovalRule[] = [];
   let prev = GENESIS_HASH;
   for (const entry of entries) {
     const unhashed = { ...entry, prevHash: prev };
-    const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, workspaceRoot, unhashed) };
+    const rule: ApprovalRule = { ...unhashed, hash: ruleHash(key, workspaceRoot, unhashed, protocol) };
     chained.push(rule);
     prev = rule.hash;
   }
@@ -241,9 +241,9 @@ function readEarlierStore(rules: readonly ApprovalRule[], workspaceRoot: string,
   const trustedSince = directoryFirstTrustedAt({ workspaceRoot, env });
   const givenHere = rules.filter((rule) => trustedSince !== undefined && trustedSince <= rule.createdAt);
   if (!trusted) return { rules: [], askedAgain: { rules, because: givenHere.length > 0 ? "not-trusted-now" : "never-trusted", countOnceTrusted: givenHere.length } };
-  const tracked = givenHere.length > 0 && gitMayTrack(approvalRulesPath(workspaceRoot), env);
-  return tracked
-    ? { rules: [], askedAgain: { rules, because: "tracked-by-git" } }
+  const held = givenHere.length > 0 ? gitMayTrack(approvalRulesPath(workspaceRoot), env) : undefined;
+  return held !== undefined
+    ? { rules: [], askedAgain: { rules, because: held } }
     : { rules: givenHere, askedAgain: { rules: rules.filter((rule) => !givenHere.includes(rule)), because: "older-than-trust" } };
 }
 
@@ -263,6 +263,8 @@ export function earlierRulesNotCounted(snapshot: ApprovalRulesSnapshot): string 
   const { rules, because } = asked;
   const [why, wayOut] = because === "tracked-by-git"
     ? ["git tracks the file, so it may have come with the project", `"git rm --cached ${APPROVAL_RULES_STORE_RELATIVE_PATH}" lets it count again`]
+    : because === "git-cannot-tell"
+    ? ["git could not be asked whether the file came with the project", `"git status" here shows why; saving them again with "always" works too`]
     : because === "not-trusted-now"
     ? ["this folder is not trusted now", `after "/trust", answers saved while it was trusted can count again; do that before you save one with "always", which puts the earlier ones aside`]
     : because === "never-trusted"
@@ -345,7 +347,7 @@ export function saveApprovalRule(input: SaveApprovalRuleInput): SaveApprovalRule
   const notices = [...(snapshot.quarantined ?? [])];
   let quarantinedTo: string | undefined;
   if (!snapshot.chainOk && existsSync(approvalRulesPath(input.workspaceRoot))) {
-    quarantinedTo = moveApprovalRulesStore(input.workspaceRoot, now(), "corrupt");
+    quarantinedTo = setStoreAside(input.workspaceRoot, now(), "corrupt");
     notices.push({ file: quarantinedTo, at: now().toISOString() });
   }
   const earlierKeptAt = keepEarlierStore(input.workspaceRoot, snapshot, now());
@@ -374,13 +376,13 @@ export function savedApprovalRuleLine(id: number, folderTrusted: boolean): strin
   return `✓ saved rule #${id} — ${effect} (sandbox still applies) · /permissions rules to review`;
 }
 
-/** Before an earlier store is written anew: keep the file when it holds answers that are asked for again. */
+/** Before an earlier store is written anew: keep a copy when it holds answers that are asked for again. The store stays in place until the new one replaces it. */
 function keepEarlierStore(workspaceRoot: string, snapshot: ApprovalRulesSnapshot, at: Date): string | undefined {
-  return (snapshot.askedAgain?.rules ?? []).length > 0 ? moveApprovalRulesStore(workspaceRoot, at, "before-1.10") : undefined;
+  return (snapshot.askedAgain?.rules ?? []).length > 0 ? setStoreAside(workspaceRoot, at, "before-1.10") : undefined;
 }
 
-/** Move the store aside (never over an earlier one); workspace-relative result. */
-function moveApprovalRulesStore(workspaceRoot: string, at: Date, why: "corrupt" | "before-1.10"): string {
+/** Move a store that failed verification aside, or copy an intact one (never over an earlier file); workspace-relative result. */
+function setStoreAside(workspaceRoot: string, at: Date, why: "corrupt" | "before-1.10"): string {
   const file = approvalRulesPath(workspaceRoot);
   const stamp = at.toISOString().replace(/[:.]/g, "-");
   let target = `${file}.${why}-${stamp}`;
@@ -389,7 +391,8 @@ function moveApprovalRulesStore(workspaceRoot: string, at: Date, why: "corrupt" 
     target = `${file}.${why}-${stamp}-${attempt}`;
     attempt += 1;
   }
-  renameSync(file, target);
+  if (why === "corrupt") renameSync(file, target);
+  else writeFileAtomic(target, readFileSync(file, "utf8"));
   return path.relative(workspaceRoot, target);
 }
 
@@ -409,6 +412,7 @@ export interface RevokeApprovalRuleResult {
  * so a revoked id is never reused within the surviving set; new saves continue from max+1).
  * FAIL-CLOSED on tamper: a store whose chain does not verify is returned untouched with
  * `chainOk: false` — removing one id must never bless the unverified survivors as valid.
+ * An answer from before 1.10 that is asked for again can be removed too; see `revokeAskedAgain`.
  */
 export function revokeApprovalRule(workspaceRoot: string, id: number, env: NodeJS.ProcessEnv = process.env): RevokeApprovalRuleResult {
   const snapshot = loadApprovalRules(workspaceRoot, env);
@@ -417,7 +421,7 @@ export function revokeApprovalRule(workspaceRoot: string, id: number, env: NodeJ
   }
   const removed = snapshot.rules.find((rule) => rule.id === id);
   if (removed === undefined) {
-    return { removed: undefined, remaining: snapshot.rules.length, chainOk: true };
+    return revokeAskedAgain(workspaceRoot, snapshot, id, env);
   }
   const survivors = snapshot.rules.filter((rule) => rule.id !== id);
   const key = loadOrCreateApprovalRulesKey(env);
@@ -427,15 +431,28 @@ export function revokeApprovalRule(workspaceRoot: string, id: number, env: NodeJ
   return { removed, remaining: rechained.length, chainOk: true };
 }
 
+/** The store stays one of the earlier version, so removing one answer never makes another one count. */
+function revokeAskedAgain(workspaceRoot: string, snapshot: ApprovalRulesSnapshot, id: number, env: NodeJS.ProcessEnv): RevokeApprovalRuleResult {
+  const stored = [...snapshot.rules, ...(snapshot.askedAgain?.rules ?? [])].sort((a, b) => a.id - b.id);
+  const removed = snapshot.askedAgain?.rules.find((rule) => rule.id === id);
+  if (removed === undefined) {
+    return { removed, remaining: snapshot.rules.length, chainOk: true };
+  }
+  const left = chainApprovalRules(loadOrCreateApprovalRulesKey(env), workspaceRoot, stored.filter((rule) => rule !== removed), EARLIER_APPROVAL_RULES_PROTOCOL);
+  writeApprovalRules(workspaceRoot, left, snapshot.quarantined ?? [], EARLIER_APPROVAL_RULES_PROTOCOL);
+  return { removed, remaining: left.length, chainOk: true };
+}
+
 function writeApprovalRules(
   workspaceRoot: string,
   rules: readonly ApprovalRule[],
-  quarantined: readonly ApprovalRulesQuarantine[]
+  quarantined: readonly ApprovalRulesQuarantine[],
+  protocol = APPROVAL_RULES_PROTOCOL
 ): void {
   const file = approvalRulesPath(workspaceRoot);
   ensurePrivateOmegaDir(path.dirname(file));
   writeFileAtomic(file, `${JSON.stringify({
-    protocol: APPROVAL_RULES_PROTOCOL,
+    protocol,
     ...(quarantined.length > 0 ? { quarantined } : {}),
     rules
   }, null, 2)}\n`);

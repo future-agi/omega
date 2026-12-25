@@ -6,7 +6,7 @@
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 import { ANSWER_FAST, LOOK_IT_UP, REFUND_WINDOW } from "./desk.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 /** Answers one request of the order desk from its system prompt, question and tool results. */
 export function deskResponder() {

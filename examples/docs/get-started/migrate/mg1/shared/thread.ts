@@ -4,8 +4,8 @@ import { agent, createOmega, createProviderFromModel, type Message } from "@omeg
 
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
-    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-4o-mini" })]
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
+    agents: [agent({ name: "Assistant", instructions: "Be brief.", model: "openai:gpt-6-luna" })]
   });
   const threads = new Map<string, Message[]>(); // (1)
 

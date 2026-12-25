@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { SocietyBoardMember, SocietyBoardView, StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
-import { boardMemberWord, memberStateWord, neverHadTask, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
+import { boardMemberWord, memberStateWord, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
 import { SocietyMemberTable } from "./SocietyMemberTable.js";
 import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
 
@@ -11,12 +11,14 @@ export interface SocietyCanvasProps {
   readonly fold: StudioSocietyFold;
   readonly board: SocietyBoardView;
   readonly boardMembers: ReadonlyMap<string, SocietyBoardMember>;
+  /** The run is over and its log has no end for this society: it was cut off. */
+  readonly cutOff?: boolean;
   readonly selectedMemberId: string | undefined;
   readonly onSelect: (memberId: string) => void;
   readonly empty: string;
 }
 
-export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onSelect, empty }: SocietyCanvasProps): ReactElement {
+export function SocietyCanvas({ fold, board, boardMembers, cutOff = false, selectedMemberId, onSelect, empty }: SocietyCanvasProps): ReactElement {
   const [offset, setOffset] = useState(0);
   // A new society starts at its first page; a live frame of the same one keeps the page the reader chose.
   useEffect(() => setOffset(0), [fold.society]);
@@ -48,8 +50,9 @@ export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onS
               </div>
               <span className="society-board-spend" data-testid="society-board-spend">{spendWords(board)}</span>
             </header>
+            {cutOff && <p className="society-cut-off" data-testid="society-cut-off">This run stopped without an end. The board shows what it recorded until then.</p>}
             <div className="society-board-columns">
-              <NeedsYouRail board={board} folded={folded} selectedMemberId={selectedMemberId} onSelect={onSelect} />
+              <NeedsYouRail board={board} selectedMemberId={selectedMemberId} onSelect={onSelect} />
               <main className="society-board-main">
                 <RoleRollups board={board} members={allMembers} folded={folded} ended={fold.ended} />
                 <SocietyMemberTable board={visibleBoard} folded={folded} ended={fold.ended} selectedMemberId={selectedMemberId} onSelect={onSelect}
@@ -63,7 +66,8 @@ export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onS
             )}
           </div>
         )}
-      <SocietyReviewQueue fold={fold} />
+      {/* A society that was cut off left no results to review. */}
+      {!cutOff && <SocietyReviewQueue fold={fold} />}
     </div>
   );
 }
@@ -78,8 +82,8 @@ export function laneMembers(fold: StudioSocietyFold): Array<{ readonly role: str
 /** The most Needs-you rows the rail draws; the rest are counted in one "+N more" line (the member table pages them all). */
 export const NEEDS_YOU_RAIL_ROWS = 20;
 
-function NeedsYouRail({ board, folded, selectedMemberId, onSelect }: { readonly board: SocietyBoardView; readonly folded: ReadonlyMap<string, StudioSocietyMemberFold>; readonly selectedMemberId: string | undefined; readonly onSelect: (id: string) => void }): ReactElement {
-  const rows = board.needsYouRows.filter((member) => !neverHadTask(member, folded.get(member.id)));
+function NeedsYouRail({ board, selectedMemberId, onSelect }: { readonly board: SocietyBoardView; readonly selectedMemberId: string | undefined; readonly onSelect: (id: string) => void }): ReactElement {
+  const rows = board.needsYouRows;
   const more = rows.length - NEEDS_YOU_RAIL_ROWS;
   return (
     <aside className="society-needs" data-testid="society-needs-you" aria-label="Needs you">

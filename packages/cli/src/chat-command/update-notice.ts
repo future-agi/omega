@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import type { ChatCommandIo } from "../chat/types.js";
-import { hasFlag } from "../chat/utils.js";
+import type { UpdateWatch } from "../chat/update-watch.js";
+import { hasFlag, writeOut } from "../chat/utils.js";
 
 function userTelemetryEnabledForNotice(env: NodeJS.ProcessEnv): boolean {
   const file = path.join(connectHomeDir(env), "config.json");
@@ -28,13 +29,19 @@ function userTelemetryEnabledForNotice(env: NodeJS.ProcessEnv): boolean {
   return true;
 }
 
+/** Whether a person reads this chat, as its launch saw it: line mode wraps the output later. */
+let launchTells = false;
+/** The version the launch notice named. */
+let announced: string | undefined;
+
 export async function maybeShowChatUpdateNotice(
   args: readonly string[],
   io: ChatCommandIo,
   /** Prints above the screen that is up. The next repaint would cover a notice written straight to the terminal. */
   writeAboveScreen?: (text: string) => void,
 ): Promise<void> {
-  if (hasFlag(args, "--json") || io.stdout !== undefined) {
+  launchTells = !hasFlag(args, "--json") && io.stdout === undefined;
+  if (!launchTells) {
     return;
   }
   const env = io.env ?? process.env;
@@ -43,7 +50,7 @@ export async function maybeShowChatUpdateNotice(
   }
   try {
     const { maybeShowUpdateNotice } = await import("../update/update-command.js");
-    maybeShowUpdateNotice(
+    announced = maybeShowUpdateNotice(
       writeAboveScreen === undefined
         ? io
         : { ...io, stdout: { write: (text) => (writeAboveScreen(String(text)), true) } },
@@ -53,4 +60,33 @@ export async function maybeShowChatUpdateNotice(
   } catch {
     /* the update check must never block or break chat startup */
   }
+}
+
+/** What this open chat says about updates; undefined where nobody reads it or the person turned it off. */
+export async function openChatUpdateWatch(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): Promise<UpdateWatch | undefined> {
+  if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) return undefined;
+  if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) return undefined;
+  if (!userTelemetryEnabledForNotice(env)) return undefined;
+  // Loaded here, because the first screen of the chat loads this file.
+  const { isCiEnvironment } = await import("../telemetry/config.js");
+  if (isCiEnvironment(env)) return undefined;
+  const { createUpdateWatch } = await import("../chat/update-watch.js");
+  return createUpdateWatch({ cwd, env, announced });
+}
+
+/** Line mode: says it before the prompt, never inside an answer. A one-shot run has no next prompt. */
+export function lineModeUpdates(
+  io: ChatCommandIo,
+  cwd: string,
+  savedChat: () => string | undefined,
+): (() => Promise<void>) | undefined {
+  if (io.oneShot === true || !launchTells) return undefined;
+  const opened = openChatUpdateWatch(cwd, io.env ?? process.env).catch(() => undefined);
+  return async () => {
+    const line = (await opened)?.poll();
+    if (line !== undefined) writeOut(io, `\n  ${line(savedChat())}\n`);
+  };
 }

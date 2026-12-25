@@ -50,8 +50,8 @@ test("an env map without the variable sends no key, and a key set after the buil
   delete process.env.OPENAI_API_KEY;
   t.after(() => { delete process.env.OPENAI_API_KEY; });
 
-  const emptyMap = createProviderFromModel("openai:gpt-4o-mini", { env: {}, fetch: recording });
-  const builtEarly = createProviderFromModel("openai:gpt-4o-mini", { fetch: recording });
+  const emptyMap = createProviderFromModel("openai:gpt-6-luna", { env: {}, fetch: recording });
+  const builtEarly = createProviderFromModel("openai:gpt-6-luna", { fetch: recording });
   process.env.OPENAI_API_KEY = "set-after-the-build";
   for (const provider of [emptyMap, builtEarly]) {
     await assert.rejects(

@@ -7,7 +7,7 @@ export async function main() {
     id: "triage",
     name: "Triage desk",
     instructions: "Hand billing questions to billing. Answer anything else yourself.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [], // (1)
     handoffs: ["billing"] // (2)
   });
@@ -15,11 +15,11 @@ export async function main() {
     id: "billing",
     name: "Billing",
     instructions: "Answer billing questions in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     agents: [triage, billing]
   });
 

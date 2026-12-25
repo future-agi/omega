@@ -6,7 +6,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./durable-tool-journal.ts";
 import { RECORDED, main as output } from "./durable-tool-journal-output.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 
 test("the second run's charge is answered from the journal, so the card is charged once", async (t) => {
   const log = t.mock.method(console, "log", () => {});

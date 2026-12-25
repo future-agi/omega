@@ -26,7 +26,7 @@ export const refundOrder = tool({
 export const supportAgent = agent({
   name: "Support agent",
   instructions: "Refund an order when the customer asks, then confirm in one sentence.",
-  model: "openai:gpt-4o-mini",
+  model: "openai:gpt-6-luna",
   tools: [refundOrder]
 });
 

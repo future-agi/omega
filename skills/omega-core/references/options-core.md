@@ -3292,12 +3292,6 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/query-trans
 
 Fields: `vectorStore`, `k`, `fetchK`, `hypotheses`, `includeQuery`, `merge`, `maxCalls`, `provider (from QueryTransformModelOptions)`, `model (from QueryTransformModelOptions)`, `template (from QueryTransformModelOptions)`, `signal (from QueryTransformModelOptions)`.
 
-## ImageGenerateOptions
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/vertex-imagen.ts`; reached from `createVertexImagenProvider().generateImages(options) (@future-agi/omega-core API imported by a docs example)`.
-
-Fields: `aspectRatio`, `negativePrompt`, `sampleCount`.
-
 ## ImagineOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/imagination.ts`; reached from `imagine(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -8421,12 +8415,6 @@ Fields: `project (from VertexGeminiProviderRouteOptions)`, `location (from Verte
 Import from `@future-agi/omega-core`; declared in `packages/core/src/vertex-gemini-stream.ts`; reached from `createVertexGeminiStreamingProvider(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `project (from VertexGeminiStreamingProviderRouteOptions)`, `location (from VertexGeminiStreamingProviderRouteOptions)`, `model (from VertexGeminiStreamingProviderRouteOptions)`, `apiVersion (from VertexGeminiStreamingProviderRouteOptions)`, `reasoningEffort (from VertexGeminiStreamingProviderRouteOptions)`, `id (from VertexGeminiStreamingProviderRouteOptions)`, `timeoutMs (from VertexGeminiStreamingProviderRouteOptions)`, `totalTimeoutMs (from VertexGeminiStreamingProviderRouteOptions)`, `fetch (from VertexGeminiStreamingProviderRouteOptions)`, `thoughtSignatureFallback (from VertexGeminiStreamingProviderRouteOptions)`, `limits (from VertexGeminiStreamingProviderRouteOptions)`, `serverTools (from VertexGeminiStreamingProviderRouteOptions)`, `serviceAccount`, `tokenSource`.
-
-## VertexImagenProviderOptions
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/vertex-imagen.ts`; reached from `createVertexImagenProvider(options) (@future-agi/omega-core API imported by a docs example)`.
-
-Fields: `serviceAccount`, `project`, `location`, `model`, `apiVersion`, `fetch`, `tokenSource`.
 
 ## VertexTtsProviderOptions
 

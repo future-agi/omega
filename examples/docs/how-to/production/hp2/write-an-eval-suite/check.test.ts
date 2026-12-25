@@ -14,7 +14,7 @@ test("check that it works: one case fails and says why; the fix makes the script
   assert.deepEqual(lines, [
     "$ bash ci-eval.sh",
     "Eval suite: returns-desk",
-    "Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)",
+    "Provider: chat-completions (model gpt-6-luna, provider id openai:gpt-6-luna)",
     "Spec: omega.agent.json",
     "Suite: omega.eval.json",
     "Result: failed (2/3 cases, score 0.889)",
@@ -29,7 +29,7 @@ test("check that it works: one case fails and says why; the fix makes the script
     'why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".',
     "$ bash ci-eval.sh   # after adding the photo rule to the instructions",
     "Eval suite: returns-desk",
-    "Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)",
+    "Provider: chat-completions (model gpt-6-luna, provider id openai:gpt-6-luna)",
     "Spec: omega.agent.json",
     "Suite: omega.eval.json",
     "Result: passed (3/3 cases, score 1.000)",
@@ -47,7 +47,7 @@ test("step 3: the CI script runs the exact command the page shows", () => {
   assert.match(script, /^set -euo pipefail$/m);
   assert.ok(
     script.includes(
-      "omega eval --spec omega.agent.json --suite omega.eval.json \\\n  --provider chat-completions --provider-id openai:gpt-4o-mini\n"
+      "omega eval --spec omega.agent.json --suite omega.eval.json \\\n  --provider chat-completions --provider-id openai:gpt-6-luna\n"
     )
   );
 });
@@ -84,7 +84,7 @@ test("step 3: each case is one run on your model, with the spec's instructions a
       "Where does my refund go, and when?"
     ]);
     for (const request of requests) {
-      assert.equal(request.model, "gpt-4o-mini", "OMEGA_MODEL is the name sent to the endpoint");
+      assert.equal(request.model, "gpt-6-luna", "OMEGA_MODEL is the name sent to the endpoint");
       assert.equal(request.authorization, "Bearer from-a-secret", "the key comes from OMEGA_MODEL_API_KEY");
       assert.match(request.system, /Returns are accepted within 30 days of delivery\./);
     }
@@ -96,7 +96,7 @@ test("if something goes wrong: without --provider-id the spec's model has no pro
     const run = await project.omega(["eval", "--spec", "omega.agent.json", "--suite", "omega.eval.json",
       "--provider", "chat-completions"], env);
     assert.equal(run.exit, 1);
-    assert.match(run.stdout + run.stderr, /No provider is registered for model 'openai:gpt-4o-mini'/);
+    assert.match(run.stdout + run.stderr, /No provider is registered for model 'openai:gpt-6-luna'/);
     assert.equal(requests.length, 0, "nothing reaches the model");
   });
 });

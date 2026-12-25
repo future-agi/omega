@@ -30,7 +30,7 @@ test("with no poller or sink in the binding the gates are skipped, unless one is
   const { createOmegaRoomRealtimeProvider } = await import("@omega/realtime-room-provider");
   const { createRealtimeRoomDataChannelAdapter } = await import("@omega/core");
   const provider = createOmegaRoomRealtimeProvider({ id: "bare-room" });
-  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
   const binding = provider.createBinding({ adapter: createRealtimeRoomDataChannelAdapter({ room: quietRoom(), allowedParticipantIdentities: ["caller"], agent }) });
   const gate = async (options: object, id: string) => (await runOmegaRealtimeProviderConformanceKit({
     provider: provider.adapter, binding, ...options
@@ -47,7 +47,7 @@ test("a sink with no id is called but not counted, so the interrupt gate fails",
   const { createRealtimeRoomDataChannelAdapter } = await import("@omega/core");
   const provider = createOmegaRoomRealtimeProvider({ id: "anonymous-sink" });
   let called = 0;
-  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" };
+  const agent = { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" };
   const binding = provider.createBinding({
     adapter: createRealtimeRoomDataChannelAdapter({ room: quietRoom(), allowedParticipantIdentities: ["caller"], agent }),
     interruptControllers: [{ interrupt: () => { called += 1; } }]

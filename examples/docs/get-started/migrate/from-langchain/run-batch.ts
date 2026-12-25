@@ -2,8 +2,8 @@
 import { agent, createOmega, createProviderFromModel } from "@omega/core";
 
 const app = createOmega({
-  providers: [createProviderFromModel("openai:gpt-4o-mini")],
-  agents: [agent({ name: "Explainer", instructions: "You are a helpful assistant.", model: "openai:gpt-4o-mini", tools: [] })]
+  providers: [createProviderFromModel("openai:gpt-6-luna")],
+  agents: [agent({ name: "Explainer", instructions: "You are a helpful assistant.", model: "openai:gpt-6-luna", tools: [] })]
 });
 
 import { runBatch } from "@omega/core";

@@ -21,7 +21,7 @@ test("stamped cycles are identical, and fingerprints ignore the stamps", async (
 test("omitted, proposedAt and the gate's at are the current time", () => {
   const before = Date.now();
   const outcome = selfImproveAgentSpec({
-    spec: { id: "b", name: "B", instructions: "x", model: "openai:gpt-4o-mini", tools: ["search_kb"] },
+    spec: { id: "b", name: "B", instructions: "x", model: "openai:gpt-6-luna", tools: ["search_kb"] },
     signals: { toolFailures: { search_kb: 2 } },
     criteria: { toolFailureThreshold: 2, fallbackTools: { search_kb: "faq" } },
     gateInput: { baseline: { q1: { passed: false } }, candidate: { q1: { passed: true } } }

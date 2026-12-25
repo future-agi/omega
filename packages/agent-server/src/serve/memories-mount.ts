@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { JsonObject, MemoryRecord, MemoryScope, MemoryScopeIdentity, MemoryStore } from "@omega/core";
+import { eraseOwnedMemories, isMemoryConnector, type JsonObject, type MemoryRecord, type MemoryScope, type MemoryScopeIdentity, type MemoryStore } from "@omega/core";
 import type { StudioDevStore } from "@omega/studio";
 import { refuseProviderFileId, StudioProtocolError } from "@omega/studio-protocol";
 import type { ServePrincipal } from "./auth/actions.js";
@@ -9,7 +9,10 @@ import type { ServeMount, ServeMountContext } from "./mounts/types.js";
 type Entry = {
   id: string; memoryId: string; namespace: string[]; identity: MemoryScopeIdentity; scope: MemoryScope;
   metadata: JsonObject; created_at: string; updated_at: string; history: JsonObject[];
+  /** Set once a DELETE removed the memory and its texts, and while the row waits for the rest of the erase. */
+  erasing?: true;
 };
+const LOG_NOT_CLEARED = "Another connection still reads the server's database, so its write-ahead log could not be cleared.";
 const ROUTE = /^\/v1\/memories(?:\/([^/]+)(\/history)?)?$/;
 const ownField = (value: unknown, key: string): unknown => value !== null && typeof value === "object"
   ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
@@ -114,9 +117,53 @@ export function serveMemories(devStore: StudioDevStore, store: MemoryStore, poli
   let tail = Promise.resolve();
   const db = devStore.sqlite;
   const load = async (entry: Entry) => (await store.list(entry.scope, { identity: entry.identity })).find(row => row.id === entry.memoryId);
-  const save = (owner: string, entry: Entry) => db.prepare("INSERT INTO serve_mem0_items (id, owner, entry) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET entry=excluded.entry")
-    .run(entry.id, owner, JSON.stringify(entry));
+  const save = (owner: string, entry: Entry) => scrubbed(() => db.prepare("INSERT INTO serve_mem0_items (id, owner, entry) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET entry=excluded.entry")
+    .run(entry.id, owner, JSON.stringify(entry)));
   const remove = (id: string) => db.prepare("DELETE FROM serve_mem0_items WHERE id=?").run(id);
+  /** Runs a write whose freed bytes are overwritten, so that a text a row no longer holds does not stay in the file. */
+  function scrubbed(run: () => void): void {
+    const before = Number(Object.values((db.prepare("PRAGMA secure_delete").all()[0] ?? {}) as Record<string, unknown>)[0] ?? 0);
+    db.exec("PRAGMA secure_delete = ON");
+    try { run(); } finally { if (before !== 1) db.exec(`PRAGMA secure_delete = ${before === 2 ? "FAST" : "OFF"}`); }
+  }
+  /** Empties the write-ahead log, which holds rows as they were. `false` when another connection still needs it; it is not waited for. */
+  function logCleared(): boolean {
+    const wait = Number(Object.values((db.prepare("PRAGMA busy_timeout").all()[0] ?? {}) as Record<string, unknown>)[0] ?? 0);
+    db.exec("PRAGMA busy_timeout = 50");
+    try {
+      const row = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").all()[0] as { busy?: unknown; log?: unknown; checkpointed?: unknown } | undefined;
+      return row !== undefined && Number(row.busy) === 0 && Number(row.log) === Number(row.checkpointed);
+    } catch { return false; } finally { db.exec(`PRAGMA busy_timeout = ${Math.trunc(wait)}`); }
+  }
+  /**
+   * Erases the memories of `items`, which have one identity, with the texts they had before their updates (those records carry the
+   * item's id as a tag). Answers per item whether the memory is gone, and why the erase is not confirmed.
+   */
+  const erase = async (items: readonly Entry[]): Promise<ReadonlyMap<string, { readonly deleted: boolean; readonly reason?: string }>> => {
+    const byMemory = new Map(items.map(item => [item.memoryId, item])), byId = new Map(items.map(item => [item.id, item]));
+    const records = new Map<string, Entry>(); // which item a record belongs to
+    const erasures = await eraseOwnedMemories(store, items[0]!.identity, record => {
+      const item = byMemory.get(record.id) ?? record.tags.map(tag => byId.get(tag)).find(found => found !== undefined);
+      if (item !== undefined) records.set(record.id, item);
+      return item !== undefined;
+    });
+    const logged = new Set((isMemoryConnector(store) ? await store.listOperations() : []).flatMap(({ before, after }) => [before, after])
+      .flatMap(copy => { const tags = ownField(copy, "tags"); return Array.isArray(tags) ? tags as unknown[] : []; }));
+    return new Map(items.map(item => {
+      const own = erasures.filter(entry => records.get(entry.recordId) === item), left = own.find(entry => !entry.erased);
+      const deleted = item.erasing === true || own.some(entry => entry.recordId === item.memoryId && entry.recordDeleted);
+      const reason = left !== undefined ? left.reason ?? "The store could not confirm the erase."
+        : logged.has(item.id) ? "The store's change history still holds an earlier text of this memory." : undefined;
+      return [item.id, { deleted, ...(reason !== undefined ? { reason } : {}) }];
+    }));
+  };
+  // Whatever order the fields were written in (a request may or may not name user_id).
+  const identityKey = ({ identity }: Entry) => Object.keys(identity).sort().map(field => `${field}=${JSON.stringify(String(ownField(identity, field)))}`).join("&");
+  const byIdentity = (items: readonly Entry[]) => {
+    const groups = new Map<string, Entry[]>();
+    for (const item of items) { const key = identityKey(item); groups.set(key, [...(groups.get(key) ?? []), item]); }
+    return groups;
+  };
   return {
     name: "memories", matches: ({ pathname }) => ROUTE.test(pathname), access: () => "token",
     handle: async context => {
@@ -198,7 +245,8 @@ export function serveMemories(devStore: StudioDevStore, store: MemoryStore, poli
           .all(owner, ...(id === undefined ? [] : [id])) as Array<{ entry: string }>).map(row => JSON.parse(row.entry) as Entry)
           .filter(entry => namespace.every((part, index) => entry.namespace[index] === part)
             && Object.entries(filters).every(([key, expected]) => ownField(entry.identity, key) === expected)
-            && metadataFilters.every(([key, expected]) => ownField(entry.metadata, key) === expected));
+            && metadataFilters.every(([key, expected]) => ownField(entry.metadata, key) === expected)
+            && (method === "DELETE" || ownField(entry, "erasing") !== true));
         const entry = entries[0];
         if (id !== undefined && entry === undefined) return missing();
         if (writing) {
@@ -220,7 +268,7 @@ export function serveMemories(devStore: StudioDevStore, store: MemoryStore, poli
               old_memory: before?.content ?? null, new_memory: saved.content, created_at: saved.updatedAt }] };
           try {
             save(owner, next);
-            if (old !== undefined && saved.id !== old.memoryId && !await store.delete(old.memoryId, { identity: old.identity })) throw new Error("Replacement refused.");
+            if (old !== undefined && saved.id !== old.memoryId && !await store.delete(old.memoryId, { identity: old.identity, redactContent: true })) throw new Error("Replacement refused.");
           } catch (error) {
             if (old === undefined) remove(publicId); else save(owner, old);
             if (saved.id !== old?.memoryId) await store.delete(saved.id, { identity });
@@ -230,23 +278,27 @@ export function serveMemories(devStore: StudioDevStore, store: MemoryStore, poli
         }
         if (method === "DELETE") {
           let deleted = 0;
-          for (const item of entries) {
-            if (await store.delete(item.memoryId, { identity: item.identity })) deleted++;
-            remove(item.id);
+          const unfinished: Array<{ id: string; reason: string }> = [], finished: string[] = [];
+          for (const group of byIdentity(entries).values()) {
+            const done = await erase(group);
+            for (const item of group) {
+              const { deleted: gone, reason } = done.get(item.id)!;
+              if (gone) deleted++;
+              if (reason === undefined) finished.push(item.id); else unfinished.push({ id: item.id, reason });
+              // The row keeps its id, with no text, until the erase is confirmed, so that the same DELETE can finish it.
+              if (gone || reason === undefined) scrubbed(() => save(owner, { ...item, metadata: {}, history: [], erasing: true }));
+            }
           }
-          if (id !== undefined && deleted === 0) return missing();
-          return context.sendJson(200, { deleted: id === undefined ? deleted : true }, false, context.cors);
+          if (finished.length > 0 && !logCleared()) unfinished.push(...finished.splice(0).map(item => ({ id: item, reason: LOG_NOT_CLEARED })));
+          for (const item of finished) remove(item);
+          if (id !== undefined && deleted === 0 && unfinished.length === 0) return missing();
+          return context.sendJson(200, { deleted: id === undefined ? deleted : deleted > 0,
+            ...(unfinished.length > 0 ? { erased: false, unfinished } : {}) }, false, context.cors);
         }
         if (search) {
           // Only authorized index entries reach retrieval, including its embedding/ranking hooks.
           if (entries.length === 0) return context.sendJson(200, { results: [] }, false, context.cors);
-          const groups = new Map<string, Entry[]>();
-          for (const item of entries) {
-            // One group per identity, whatever order its fields were written in (a request may or may not name user_id).
-            const key = JSON.stringify(Object.keys(item.identity).sort().map(field => [field, ownField(item.identity, field)]));
-            const group = groups.get(key) ?? [];
-            group.push(item); groups.set(key, group);
-          }
+          const groups = byIdentity(entries);
           const results: Array<ReturnType<typeof view> & { score: number }> = [];
           // Merge by lexicographic serialized identity, concatenating each native ranked sequence.
           // Native scores need not be monotonic; preserve row order and apply the global limit last.

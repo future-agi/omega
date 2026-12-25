@@ -339,7 +339,7 @@ function activityAttemptHint(input: Pick<ChatActivityDescriptorInput, "attempt" 
     return undefined;
   }
   if (input.maxAttempts !== undefined) {
-    return `attempt=${input.attempt}/${input.maxAttempts}`;
+    return `attempt=${input.attempt}/${Math.max(input.attempt ?? 1, input.maxAttempts)}`;
   }
   return `attempt=${input.attempt}`;
 }

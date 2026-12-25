@@ -63,7 +63,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?",
@@ -160,7 +160,7 @@ Hold and projections: `packages/core/src/runtime-stream-hold.ts:7-75`. Runtime s
 ```ts
 import { runAgent, type RuntimeStreamingMode } from "@omega/core";
 
-export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-4o-mini") {
+export async function main(streaming: RuntimeStreamingMode, model = "openai:gpt-6-luna") {
   const kinds: string[] = [];
   const result = await runAgent(
     { name: "Helper", instructions: "Answer in one sentence.", model },
@@ -337,7 +337,7 @@ import {
 } from "@omega/core";
 
 export async function main(log: (line: string) => void = console.log) {
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const request: ModelRequest = {
     agent: { id: "writer", name: "Writer", instructions: "", model: provider.id },
     messages: [
@@ -479,7 +479,7 @@ export function chatServer(): Server {
     res.on("close", () => stop.abort()); // (3)
     try {
       const result = await runAgent(
-        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+        { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
         question,
         {
           run: {
@@ -571,7 +571,7 @@ import { runAgent, type ModelStreamEvent } from "@omega/core";
 
 export async function main(render: (event: ModelStreamEvent) => void) {
   return runAgent(
-    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-6-luna" },
     "What is the capital of Portugal?",
     {
       run: {
@@ -607,7 +607,7 @@ answer: Lisbon is the capital of Portugal.
 
 <details><summary>Source</summary>
 
-Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:536-591`. Required streaming support: `packages/core/src/runtime.ts:10542-10544`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1468-1471`, `packages/core/src/models.ts:4770-4773`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:271`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:154-262`.
+Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:536-591`. Required streaming support: `packages/core/src/runtime.ts:10542-10544`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-87`, `packages/core/src/models.ts:1468-1471`, `packages/core/src/models.ts:4770-4773`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:302`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:271`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:165-285`.
 
 </details>
 

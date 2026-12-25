@@ -86,6 +86,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "use-shown-at.ts",
   // Non-animation: looks for a sign-in finished in another window while the start screen is open, also with motion off.
   "use-found-logins.ts",
+  // Non-animation: looks for a new version, and for a moment in which nobody types, to say so once. Also with motion off.
+  "use-update-line.ts",
   // Non-animation: a digit or Enter in the login menu acts when nothing follows it (TYPING_PAUSE_MS), also with motion off.
   "components/AuthOverlay.tsx",
   "components/ActivityLane.tsx",

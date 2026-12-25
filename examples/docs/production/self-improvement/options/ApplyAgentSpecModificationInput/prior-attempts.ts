@@ -12,7 +12,7 @@ export async function main() {
     id: "billing-bot",
     name: "Billing bot",
     instructions: "Answer billing questions.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: ["search_kb"],
     learning: { mode: "automatic", promoteAfter: 3 }
   };

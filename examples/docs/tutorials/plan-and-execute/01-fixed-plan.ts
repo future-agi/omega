@@ -78,7 +78,7 @@ export function releaseTeam(model: string) {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const agents = releaseTeam(provider.id);
   const team = defineTeam({ name: "Release team", agents, handoff: "previous" }); // (1)

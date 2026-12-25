@@ -32,7 +32,7 @@ runAgent(agentLike: OmegaAgent | DefineAgentOptions, input: OmegaRunValue, optio
 
 ### Throws
 
-The provider's error when a model call fails, for example `Model provider openai:gpt-4o-mini failed: 401 …`. See [Model provider errors](../help/troubleshooting/model-provider-errors.md).
+The provider's error when a model call fails, for example `Model provider openai:gpt-6-luna failed: 401 …`. See [Model provider errors](../help/troubleshooting/model-provider-errors.md).
 
 ### Example
 
@@ -51,7 +51,7 @@ export async function main() {
   const math = {
     name: "Math",
     instructions: "Use the add tool.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [add]
   };
   const result = await runAgent(math, "What is 27 + 15?");

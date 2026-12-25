@@ -14,7 +14,8 @@
  *  - WITH it: the choice memory recall makes (`resolveDefaultEmbedder`: the first provider whose keys are set, or the
  *    one `OMEGA_EMBEDDER` names), which says once on stderr where text goes when it first sends some.
  *  - WITH it, but no provider usable (no key, a relative or unreadable key path, no project, a named provider missing
- *    a setting, or a builder that throws): the character embedder, and ONE line on the forge's stderr saying so
+ *    a setting, one the managed settings refuse, or a builder that throws): the character embedder, and ONE line on
+ *    the forge's stderr saying so
  *    ({@link FORGE_NO_EMBEDDER_LINE}, {@link forgeEmbedderFailedLine}), so the opt-in never silently does nothing.
  *
  * Nothing here sends anything: an embedder built here first sends text when the forge embeds a description or a gap.
@@ -55,13 +56,15 @@ export function resolveForgeEmbedder(input: ForgeEmbedderInput): BatchMemoryEmbe
   // OMEGA_OFFLINE=1 keeps every recall path off the network, opted in or not, and is not a failure to report.
   if (input.env.OMEGA_OFFLINE === "1") return undefined;
   let embedder: BatchMemoryEmbedder | undefined;
+  let refused: string | undefined;
   try {
-    embedder = resolveDefaultEmbedder({ env: input.env });
+    embedder = resolveDefaultEmbedder({ env: input.env, onRefused: (why) => (refused = why) });
   } catch (error) {
     sayOnce(input.stderr, forgeEmbedderFailedLine(oneLine(error)));
     return undefined;
   }
-  if (embedder === undefined) sayOnce(input.stderr, FORGE_NO_EMBEDDER_LINE);
+  if (embedder === undefined)
+    sayOnce(input.stderr, refused === undefined ? FORGE_NO_EMBEDDER_LINE : forgeEmbedderFailedLine(refused));
   return embedder;
 }
 

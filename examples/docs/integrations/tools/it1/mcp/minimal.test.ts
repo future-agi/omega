@@ -36,7 +36,7 @@ test("without an approveTool handler the runtime refuses the untrusted MCP call"
     const { result } = await withReplay({ exchanges: SAVE_NOTE.map((exchange, index) => index === 1
       ? { ...exchange, request: { ...exchange.request, expect: { toolResultIncludes: ["approval"] } } }
       : exchange) }, () =>
-      runAgent({ name: "Note taker", instructions: "Save notes.", model: "openai:gpt-4o-mini", tools }, "Save it.")
+      runAgent({ name: "Note taker", instructions: "Save notes.", model: "openai:gpt-6-luna", tools }, "Save it.")
     );
     assert.equal(result.toolResults[0]!.ok, false);
     assert.equal(result.toolResults[0]!.error, "Tool approval is required, but no approval handler is configured.");
@@ -74,7 +74,7 @@ test("a dotted tool name such as notes.add_note reaches OpenAI as notes_add_note
     assert.deepEqual(mounted.toolNames, ["notes.add_note", "notes.list_notes", "notes.server_env"]);
     const { result, requests } = await withReplay({ exchanges: SAVE_NOTE }, () =>
       runAgent(
-        { name: "Note taker", instructions: "Save notes.", model: "openai:gpt-4o-mini", tools: registry.list() },
+        { name: "Note taker", instructions: "Save notes.", model: "openai:gpt-6-luna", tools: registry.list() },
         "Save it.",
         { approveTool: () => ({ approved: true }) }
       )

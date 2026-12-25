@@ -3,6 +3,7 @@ import { isTransientModelError, createRetryingModelProvider } from "./model-retr
 import { ModelProviderHttpError, isRefusedModelRequest, modelProviderHttpError, modelProviderRateLimitFromHeaders, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
 import { isModelHttpAnswerBodyCut } from "./model-gateway-error-resend.js";
 import { AnthropicMessagesProvider, StructuredResponsesProvider } from "./models.js";
+import { notingSentHeaders } from "./sent-key-mask.js";
 import type { ModelProvider } from "./types.js";
 
 const reply = (status: number, headers: Record<string, string> = {}, body = '{"error":{"message":"slow down"}}') =>
@@ -260,6 +261,24 @@ describe("the vendor's reply in the message, when it is long", () => {
         const said = `${(error as Error).message}${(error as Error).stack}`;
         expect(said, name).toContain("…");
         for (const piece of pieces(value)) expect(said, name).not.toContain(piece);
+      }
+    }
+  });
+
+  it("leaves no part of a value that only the sent headers or the route's own mask know", async () => {
+    const secret = "zebra quilt \"jumps\" vexing", spelled = JSON.stringify(secret).slice(1, -1);
+    const asked = async (body: string, headers: Record<string, string>) =>
+      notingSentHeaders((async () => reply(400, {}, body)) as typeof fetch)("https://v.example/v1", { method: "POST", headers });
+    const failures: Record<string, (body: string) => Promise<ModelProviderHttpError>> = {
+      "sent header": async (body) => modelProviderHttpError("x", await asked(body, { "x-pass": secret })),
+      "mask of the route": async (body) => modelProviderHttpError("x", await asked(body, {}), "", (text) => text.split(spelled).join("[redacted]").split(secret).join("[redacted]"))
+    };
+    for (const [name, call] of Object.entries(failures)) {
+      for (const body of [...around(secret, LIMIT, plain), ...around(secret, 8_000, json)]) {
+        const error = await call(body);
+        const said = `${error.message}${error.stack}`;
+        expect(said, name).toContain("…");
+        for (const piece of pieces(secret)) expect(said, name).not.toContain(piece);
       }
     }
   });

@@ -64,13 +64,13 @@ export async function main() {
   });
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     agents: [
       agent({
         name: "Seat picker",
         instructions: "Pick one free seat for the traveller.", // (2)
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [findSeats], // (3)
         memory: { enabled: true, scopes: ["user"], topK: 3 }
       })
@@ -182,7 +182,7 @@ The rewrite is kept only when smaller than the transcript it replaces. A summari
         {
           name: "Summarizer",
           instructions: "Say in one sentence what was done so far.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         },
         `Goal: ${goal}\n\nTurns to summarise:\n${transcript}`
       );
@@ -652,7 +652,7 @@ async function run(escalateRotSeverity?: ContextRotDisposition) {
   });
   const trace = new InMemoryTraceSink();
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     trace,
     contextManager,
     rotDetector: createContextRotDetector({ // (3)
@@ -662,7 +662,7 @@ async function run(escalateRotSeverity?: ContextRotDisposition) {
       agent({
         name: "Searcher",
         instructions: "Search the report, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [search]
       })
     ]
@@ -948,7 +948,7 @@ async function runWith(contextCapture: "summary" | "rendered" | "off") {
   await memory.put({ scope: "global", content: "Seat 14A is free.", tags: [], importance: 0.5 });
   const contextVersions = new InMemoryContextVersionRegistry(); // (1)
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextCapture, // (2)
@@ -956,7 +956,7 @@ async function runWith(contextCapture: "summary" | "rendered" | "off") {
       agent({
         name: "Seats",
         instructions: "Pick a free seat.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: { enabled: true, scopes: ["global"], topK: 3 }
       })
     ]
@@ -986,7 +986,7 @@ For comparing two context versions after a repair, see [`ContextVersionRepairCom
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/context-engineering/seats-model-view.ts -->
 ```text
-request 1: gpt-4o-mini
+request 1: gpt-6-luna
 system: Pick one free seat for the traveller.
 
 Memory context:
@@ -1010,7 +1010,7 @@ user: I fly TP123 tomorrow.
 assistant: Noted: TP123 tomorrow.
 user: Pick a seat on TP123 for me.
 
-request 2: gpt-4o-mini
+request 2: gpt-6-luna
 system: Pick one free seat for the traveller.
 
 Memory context:
@@ -1063,13 +1063,13 @@ Where the first two go depends on the route. The `openai:` route, and Anthropic 
 ```ts
 export async function main() {
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     maxTurns: 3, // (1)
     agents: [
       agent({
         name: "Researcher",
         instructions: "Look things up, then answer.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         tools: [lookUp]
       })
     ]
@@ -1121,7 +1121,7 @@ A skill is a named block of instructions in a `SkillRegistry`. The system prompt
       instructions: "Name the source of every figure you give."
     }));
 
-  const model = "openai:gpt-4o-mini";
+  const model = "openai:gpt-6-luna";
   const travel = { instructions: "You answer travel questions.", model };
   const app = createOmega({
     providers: [createProviderFromModel(model)],
@@ -1286,7 +1286,7 @@ After the fourth page, the prompt is over 35% of the 1,000-token window. The sum
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/context-engineering/options/runtime-context-manager-options/compaction-model-view.ts -->
 ```text
-request 6: gpt-4o-mini
+request 6: gpt-6-luna
 system: Read the report page by page, then summarise it.
 
 [ANCHOR:GOAL] Summarise the report.
@@ -1314,7 +1314,7 @@ export async function main() {
   const contextVersions = new FileContextVersionRegistry(join(dir, "contexts.json")); // (1)
 
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextCapture: "rendered", // (2)
@@ -1322,7 +1322,7 @@ export async function main() {
       agent({
         name: "Seats",
         instructions: "Pick a seat for the traveller.",
-        model: "openai:gpt-4o-mini",
+        model: "openai:gpt-6-luna",
         memory: { enabled: true, scopes: ["user"], topK: 3 }
       })
     ]
@@ -1455,11 +1455,11 @@ export async function main() {
     id: "seats",
     name: "Seats",
     instructions: "Pick a free seat.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     memory: { enabled: true, scopes: ["global"], topK: 1 }
   });
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel("openai:gpt-6-luna")],
     memory,
     contextVersions,
     contextRepairPolicies,

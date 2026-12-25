@@ -61,7 +61,7 @@ export function researchWorkflow(researchers: readonly OmegaAgent[]) {
   });
 }
 
-export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
+export async function main(model = "openai:gpt-6-luna", web = liveWeb()) {
   const tools = researchTools(web);
   const researchers = Object.entries(PARTS).map(([id, part]) => researcher(id, part, model, tools));
   const app = createOmega({ providers: [createProviderFromModel(model)], toolConcurrency: 4 });

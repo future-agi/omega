@@ -2,7 +2,7 @@
   "id": "order-desk",
   "name": "Order desk",
   "instructions": "Answer questions about orders in one sentence. Name the order you are talking about.",
-  "model": "openai:gpt-4o-mini",
+  "model": "openai:gpt-6-luna",
   "memory": {
     "enabled": true,
     "scopes": ["session"],

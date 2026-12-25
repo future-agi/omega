@@ -13,7 +13,7 @@ import { approveDelegation, delegateTool, GOAL, leadAgent } from "./02-delegate-
 const PRICE = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 }; // placeholder rates
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   capUsd = 0.25
 ) {
   const policy = { maxRunUsd: capUsd, priceTable: { [provider.id]: PRICE } };

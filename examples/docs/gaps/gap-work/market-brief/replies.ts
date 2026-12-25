@@ -3,7 +3,7 @@
 // the vendor, and Ember's source page cannot be fetched. Everything else is the real runtime.
 import { type ErrorReply, lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 
 const REVENUE: Record<string, number> = { Acme: 12, Bolt: 30, Cobalt: 7, Ember: 19 };
 

@@ -354,7 +354,7 @@ export function projectProviderEntry(
   let digest = projectProviderDigest(id, provider);
   // A yes to it in place of the person's own holds for their own as it was then, and says nothing about it alone.
   if (replaced !== undefined)
-    digest = `in place of ${projectProviderDigest(id, replaced)}: ${digest}`;
+    digest = `${IN_PLACE_OF}${projectProviderDigest(id, replaced)}: ${digest}`;
   // A provider of theirs in providers.json is the one used, whatever the project's file says.
   let conflict =
     ownFileProblem(registry, env) ?? (isInProvidersFile(id, env) ? ownIdConflict(id) : undefined);
@@ -365,7 +365,7 @@ export function projectProviderEntry(
         : keyConflict(provider, registry, env);
     // One that sends a key which is not the project's own stays in use where an earlier version already used exactly it.
     // Its digest says so, so no other answer about the provider allows it.
-    const earlier = `earlier version: ${digest}`;
+    const earlier = `${EARLIER_VERSION}${digest}`;
     if (
       conflict !== undefined &&
       !providerVariables(provider).some((name) => OMEGA_SECRET_VARIABLES.has(name.toUpperCase())) &&
@@ -374,7 +374,7 @@ export function projectProviderEntry(
         { id, digest: earlier, covered: false },
         env,
       ) ||
-        usedByEarlierRelease(registry.projectRoot, replaces !== undefined, env))
+        usedByEarlierRelease(registry.projectRoot, { id, digest, replaces }, env))
     ) {
       digest = earlier;
       conflict = undefined;
@@ -433,6 +433,25 @@ function readConfirmed(env: NodeJS.ProcessEnv): Confirmed {
   return out;
 }
 
+/** What {@link keepProvidersOfEarlierRelease} puts before a digest: an earlier version sent exactly this, whoever else reads the key. */
+const EARLIER_VERSION = "earlier version: ";
+const IN_PLACE_OF = "in place of ";
+
+/** Whether the answer `saved` is about the entry with this `digest`. One of an earlier version also holds after the person removed their own provider that the entry had replaced. */
+function answers(saved: string | undefined, digest: string): boolean {
+  if (saved === digest) return true;
+  if (saved?.startsWith(EARLIER_VERSION) !== true) return false;
+  const used = saved.slice(EARLIER_VERSION.length);
+  const now = digest.startsWith(EARLIER_VERSION) ? digest.slice(EARLIER_VERSION.length) : digest;
+  return (
+    used === now ||
+    (used.startsWith(IN_PLACE_OF) && !now.startsWith(IN_PLACE_OF) && used.endsWith(`: ${now}`))
+  );
+}
+
+/** The part of an answer or a digest that stands for the entry itself, without what it replaced or who used it. */
+const contentOf = (answer: string): string => answer.slice(answer.lastIndexOf(" ") + 1);
+
 /** Whether the folder's trust covers this provider, or the person confirmed it as it is now. */
 export function isProjectProviderConfirmed(
   workspaceRoot: string,
@@ -441,8 +460,9 @@ export function isProjectProviderConfirmed(
 ): boolean {
   if (covered) return true;
   const dir = resolveDirectoryKey(workspaceRoot);
-  if (inHand.get(`${projectProvidersStorePath(env)}\u0000${dir}`)?.get(id) === digest) return true;
-  return readConfirmed(env)[dir]?.[id] === digest;
+  if (answers(inHand.get(`${projectProvidersStorePath(env)}\u0000${dir}`)?.get(id), digest))
+    return true;
+  return answers(readConfirmed(env)[dir]?.[id], digest);
 }
 
 /** The entries that would be used but for a confirmation: new, or changed, since the folder was trusted. */
@@ -451,7 +471,7 @@ export function unconfirmedProjectProviders(
   env: NodeJS.ProcessEnv = process.env,
 ): readonly ProjectProviderEntry[] {
   return notConfirmed(workspaceRoot, env).filter(
-    ({ replaces }) => !usedByEarlierRelease(workspaceRoot, replaces !== undefined, env),
+    (entry) => !usedByEarlierRelease(workspaceRoot, entry, env),
   );
 }
 
@@ -485,9 +505,28 @@ function readByEarlierRelease({ path: file, format, doc }: OverlayFileState): bo
  * Whether the folder's models.json is one that an earlier version of Omega used here as it is now: that version asked
  * nothing about a provider in a trusted folder. So the folder was trusted, and the file last written, before this
  * release first started on this Omega home. What came or changed later, or cannot be told, does not count. An entry that
- * takes the place of the person's own provider also depends on their file (`withOwn`), so that one is unchanged too.
+ * takes the place of the person's own provider also depends on their file (`replaces`), so that one is unchanged too.
  */
 function usedByEarlierRelease(
+  workspaceRoot: string,
+  {
+    id,
+    digest,
+    replaces,
+  }: { readonly id: string; readonly digest: string; readonly replaces?: string | undefined },
+  env: NodeJS.ProcessEnv,
+): boolean {
+  // An answer about this provider holds what it was then. And once those of an earlier version are written down here, one without an answer came later.
+  const saved = readConfirmed(env)[resolveDirectoryKey(workspaceRoot)] ?? {};
+  const known = saved[id];
+  if (known !== undefined && contentOf(known) !== contentOf(digest)) return false;
+  if (known === undefined && Object.values(saved).some((one) => one.startsWith(EARLIER_VERSION)))
+    return false;
+  return isFileOfEarlierRelease(workspaceRoot, replaces !== undefined, env);
+}
+
+/** The part of {@link usedByEarlierRelease} that looks at the trust and the files, not at the answers. */
+function isFileOfEarlierRelease(
   workspaceRoot: string,
   withOwn: boolean,
   env: NodeJS.ProcessEnv,
@@ -517,6 +556,28 @@ function usedByEarlierRelease(
 }
 
 /**
+ * The project's providers that repeat the connection of the person's own. Theirs is the one used, so nothing is asked or said about these.
+ * When theirs is gone, the project's takes over.
+ */
+function repeatsOfOwn(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+): readonly ProjectProviderEntry[] {
+  const registry = loadModelRegistry({ env, projectRoot: workspaceRoot });
+  const own = ownFile(registry)?.doc?.providers ?? {};
+  const theirs = registry.files.find(({ layer }) => layer === "project")?.doc?.providers ?? {};
+  return Object.entries(theirs).flatMap(([id, provider]) => {
+    const mine = Object.hasOwn(own, id) ? own[id] : undefined;
+    if (mine === undefined || !keepsConnection(mine, provider)) return [];
+    const both = { ...mine, ...provider };
+    // One that takes a part from theirs is another connection without it.
+    if (projectProviderDigest(id, provider) !== projectProviderDigest(id, both)) return [];
+    const { conflict: _, ...entry } = projectProviderEntry(id, both, registry, env);
+    return [entry];
+  });
+}
+
+/**
  * Confirm, once, the folder's providers that an earlier version of Omega already used here. Returns the one line to say
  * then, with each address and what is sent there; undefined when there is nothing new to say. Later changes ask as always.
  */
@@ -525,11 +586,24 @@ export function keepProvidersOfEarlierRelease(
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
   if (earlierReleaseEnd(env) === undefined) return undefined;
-  const entries = notConfirmed(workspaceRoot, env).filter(({ replaces }) =>
-    usedByEarlierRelease(workspaceRoot, replaces !== undefined, env),
+  const entries = notConfirmed(workspaceRoot, env).filter((entry) =>
+    usedByEarlierRelease(workspaceRoot, entry, env),
   );
+  // These get theirs at any start, for the day the person's own is gone: an update before this one may have written down the others alone.
+  const saved = readConfirmed(env)[resolveDirectoryKey(workspaceRoot)] ?? {};
+  const repeats = repeatsOfOwn(workspaceRoot, env).filter(({ id }) => saved[id] === undefined);
+  if (
+    entries.length === 0 &&
+    (repeats.length === 0 || !isFileOfEarlierRelease(workspaceRoot, false, env))
+  )
+    return undefined;
+  const kept = [...entries, ...repeats].map((entry) =>
+    entry.digest.startsWith(EARLIER_VERSION)
+      ? entry
+      : { ...entry, digest: `${EARLIER_VERSION}${entry.digest}` },
+  );
+  confirmProjectProviders({ workspaceRoot, entries: kept, save: true, env });
   if (entries.length === 0) return undefined;
-  confirmProjectProviders({ workspaceRoot, entries, save: true, env });
   return `still in use from this project's .omega/models.json, as before the update: ${entries.map(keptProviderLine).join("; ")}`;
 }
 
@@ -566,8 +640,9 @@ export function confirmProjectProviders(input: {
   const next = new Map(inHand.get(held) ?? []);
   const settle = (confirmed: Map<string, string>): void => {
     for (const { id, digest, conflict } of input.entries)
-      if (conflict === undefined) confirmed.set(id, digest);
-      else confirmed.delete(id);
+      if (conflict !== undefined) confirmed.delete(id);
+      // What an earlier version used says more than a yes to the same entry.
+      else if (!answers(confirmed.get(id), digest)) confirmed.set(id, digest);
   };
   settle(next);
   inHand.set(held, next);

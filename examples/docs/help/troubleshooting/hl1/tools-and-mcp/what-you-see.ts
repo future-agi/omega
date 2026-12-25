@@ -60,7 +60,7 @@ export async function main(name = "failed-calls"): Promise<string> {
         execute: () => ({ status: "shipped" })
       } as unknown as ToolDefinition;
       return messageOf(() =>
-        runAgent({ name: "Order desk", instructions: "Answer.", model: "openai:gpt-4o-mini", tools: [openAiStyle] }, "Order 42?")
+        runAgent({ name: "Order desk", instructions: "Answer.", model: "openai:gpt-6-luna", tools: [openAiStyle] }, "Order 42?")
       );
     }
     case "duplicate": {

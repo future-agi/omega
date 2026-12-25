@@ -41,7 +41,7 @@ export const TRAFFIC: Visit[] = [
   { day: 4, question: "Is there a refund window?", truth: "within 30 days" }
 ];
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   const lines: string[] = [];
   let agent: DeployedAgent = deployAgent({ // (1)
     agentId: "order-desk",

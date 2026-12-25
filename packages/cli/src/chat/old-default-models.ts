@@ -29,6 +29,7 @@ const OLD_DEFAULT_MODELS: readonly (readonly [backend: string, model: string, en
     ["sarvam", "sarvam-30b", "2026-12-23"],
     ["sambanova", "Meta-Llama-3.3-70B-Instruct", "2026-11-17"],
     ["doubleword", "openai/gpt-oss-20b", "2026-10-30"],
+    ["apertis", "gpt-4o-mini", "2027-01-14"],
   ];
 
 /** Whether `model` is what Omega uses for `backend` when nobody names a model, signed in with a key or an account. */

@@ -76,7 +76,7 @@ function advance(
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   dir = ".omega/inbox-assistant",
   clock: readonly string[] = [new Date().toISOString()]
 ) {

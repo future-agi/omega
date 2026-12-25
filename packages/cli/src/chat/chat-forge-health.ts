@@ -1,9 +1,9 @@
 /** Chat repairs select one named tool, never the rest of a store's unhealthy inventory. */
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import { ToolHealthLedger, createImproveTool, toToolName, type RuntimeToolForge, type ToolDefinition } from "@omega/core";
 
 export class ChatForgeHealthLedger extends ToolHealthLedger {
-  private readonly target = new AsyncLocalStorage<string>();
+  private readonly target = new AsyncScope<string>();
   selectedTool(): string | undefined { return this.target.getStore(); }
   forTool<T>(name: string, run: () => T): T { return this.target.run(name, run); }
   override unhealthy(...args: Parameters<ToolHealthLedger["unhealthy"]>): ReturnType<ToolHealthLedger["unhealthy"]> {

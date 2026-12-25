@@ -27,7 +27,7 @@ const CLEAN_RULES = [
   "- Run one agent once with `runAgent`, capped by `RunAgentOptions.maxTurns` or `maxTurns` ([how-to](../how-to/retry.md), [test](../../../examples/docs/how-to/retry.test.ts)).",
   "- Diagnose a checkout with `omega doctor` (or `omega dr`), offline with `OMEGA_OFFLINE` ([recipe](../../../examples/cookbook/01-demo/README.md)).",
   "- Import sandboxes from `@omega/core/harness-os-sandbox`; `createOmega` apps return a `RunOutput` in a `Promise` ([how-to](../how-to/retry.md), `examples/docs/how-to/retry.test.ts`).",
-  "- Leave `app.run`, `--trace-out`, `openai:gpt-4o-mini` and `tools` to other gates ([how-to](../how-to/retry.md), [test](../../../examples/docs/how-to/retry.test.ts)).",
+  "- Leave `app.run`, `--trace-out`, `openai:gpt-6-luna` and `tools` to other gates ([how-to](../how-to/retry.md), [test](../../../examples/docs/how-to/retry.test.ts)).",
   ""
 ].join("\n");
 

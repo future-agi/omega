@@ -27,11 +27,11 @@ export async function main(turnMetadata: JsonObject = { ticketId: "T-512", queue
       id: "desk",
       name: "Desk",
       instructions: "Look up the ticket, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: ["ticket_context"]
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini")),
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna")),
       tools: new ToolRegistry().register(ticketContext)
     }),
     metadata: { queue: "billing" } // (1)

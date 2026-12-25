@@ -8,7 +8,7 @@ export async function main(databasePath = ".omega/memory.db") {
     const helper = agent({
       name: "Trip helper",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       memory: {
         enabled: true,
         scopes: ["session"],

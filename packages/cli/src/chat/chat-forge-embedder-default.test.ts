@@ -32,7 +32,7 @@ describe("chat forge's undefined embedder requires explicit consent", () => {
     vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const env = { OMEGA_SEMANTIC_RECALL: "1" };
     createChatForgeWiring({ args: [], env, provider, codegenAgent });
-    expect(resolveDefaultEmbedder).toHaveBeenCalledExactlyOnceWith({ env });
+    expect(resolveDefaultEmbedder).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ env }));
   });
   it("preserves explicit null as the core stub even with opt-in", () => {
     createChatForgeWiring({ args: [], env: { OMEGA_SEMANTIC_RECALL: "1" }, provider, codegenAgent, embedder: null });

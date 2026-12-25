@@ -6,7 +6,7 @@ import type { ToolExecutionContext } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { lookupAccount, main } from "./execute.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const RECORDED = [
   replyExchange(MODEL, { id: "01", toolCalls: [{ id: "call_01", name: "lookup_account", arguments: { field: "plan" } }] }),
   replyExchange(MODEL, { id: "02", text: "You are on the team plan." })

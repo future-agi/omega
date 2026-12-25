@@ -14,7 +14,7 @@ export async function main(approveTool?: ToolApprovalHandler) {
     {
       name: "Accounts agent",
       instructions: "Close accounts when asked.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [closeAccount]
     },
     "Close account ACC-3.",

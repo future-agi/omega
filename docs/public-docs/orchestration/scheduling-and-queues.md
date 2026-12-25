@@ -41,7 +41,7 @@ import {
 } from "@omega/core";
 
 export async function main() {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const controller = new DurableRunController({
     runtime: app.runtime,
     store: new InMemoryDurableRunStore()
@@ -50,7 +50,7 @@ export async function main() {
     id: "nightly-digest",
     name: "Nightly digest",
     instructions: "Summarize last night's alerts in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   };
   const queue = new DurableRunDueTaskScheduler({ // (1)

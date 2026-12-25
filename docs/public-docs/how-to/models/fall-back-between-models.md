@@ -52,7 +52,7 @@ const isRateLimited = (error: unknown) => {
 
 // Step 1: build the routes, the one you prefer first.
 export function supportRoutes() {
-  const primary = createRetryingModelProvider(createProviderFromModel("openai:gpt-4o-mini"), {
+  const primary = createRetryingModelProvider(createProviderFromModel("openai:gpt-6-luna"), {
     isAdditionalReplaySafe: isRateLimited // (1)
   });
   const backup = createProviderFromModel("anthropic:claude-sonnet-4-6"); // (2)
@@ -147,7 +147,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 ```text
 answer: Open Settings, choose Security, then Reset password.
 answered by: anthropic:claude-sonnet-4-6 (route 2 of 2)
-fell back from: openai:gpt-4o-mini: Model provider openai:gpt-4o-mini failed: 503 {"error":{"message":"Service unavailable."}}
+fell back from: openai:gpt-6-luna: Model provider openai:gpt-6-luna failed: 503 {"error":{"message":"Service unavailable."}}
 requests: api.openai.com, api.anthropic.com
 ```
 
@@ -178,7 +178,7 @@ export function selfHostedBackup() {
   });
   return modelRouter({
     id: "support-model",
-    providers: [createProviderFromModel("openai:gpt-4o-mini"), backup]
+    providers: [createProviderFromModel("openai:gpt-6-luna"), backup]
   });
 }
 ```
@@ -202,7 +202,7 @@ export function cheapestFirst() {
   return modelRouter({
     id: "support-model",
     providers: [
-      { provider: createProviderFromModel("openai:gpt-4o-mini"), cost: 3 }, // (1)
+      { provider: createProviderFromModel("openai:gpt-6-luna"), cost: 3 }, // (1)
       { provider: createProviderFromModel("anthropic:claude-sonnet-4-6"), cost: 1 }
     ],
     policy: "prefer-low-cost" // (2)
@@ -237,7 +237,7 @@ By default the stream is collected into a list before any event is yielded (`pac
 ## If something goes wrong
 
 - **`Model router support-model exhausted 2 route(s): …`** Every route failed. The message lists each failure as `<provider id>: <error>`; fix the first, or add a route.
-- **`Model provider openai:gpt-4o-mini failed: 401 …` or `429 … insufficient_quota` in `fallbackFailures`, on every run.** The router hides a bad key or a spent quota by falling back each time. Read the failures in the trace, and see [the 401 entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-401) or [the quota entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-429-insufficient_quota).
+- **`Model provider openai:gpt-6-luna failed: 401 …` or `429 … insufficient_quota` in `fallbackFailures`, on every run.** The router hides a bad key or a spent quota by falling back each time. Read the failures in the trace, and see [the 401 entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-401) or [the quota entry](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-429-insufficient_quota).
 - **`Paid model provider <id> has no valid positive price-table entry …`** Under a spend budget, add a `priceTable` entry for each route's id. See [Cap spend](cap-spend.md).
 
 ## Related

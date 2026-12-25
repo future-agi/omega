@@ -70,7 +70,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Support",
       instructions: "Find the tickets the user asks about. Add notes as private notes only.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: freshdesk
     },
     "Find the open urgent tickets and note on the first one that support is looking into it.",

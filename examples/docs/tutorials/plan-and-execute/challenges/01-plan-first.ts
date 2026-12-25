@@ -11,7 +11,7 @@ import { logRelease } from "../02-check-each-answer.ts";
 import { printTree, releaseTree } from "../04-split-the-work.ts";
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const tree = await runVerifiedTaskTree(GOAL, {
     ...releaseTree(provider),

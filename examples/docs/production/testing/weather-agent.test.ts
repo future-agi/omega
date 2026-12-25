@@ -7,7 +7,7 @@ import { main } from "./weather-agent.ts";
 
 test("calls get_weather for Lisbon, then answers from what it returned", async () => {
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       { toolCalls: [{ id: "call_1", name: "get_weather", arguments: { city: "Lisbon" } }] }, // (1)
       (request) => {

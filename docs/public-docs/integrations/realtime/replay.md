@@ -52,10 +52,10 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     }),
     sessionId: "call-12",
     transport: describeRealtimeTransport("websocket"),
@@ -137,7 +137,7 @@ const agent: AgentSpec = {
   id: "order-desk",
   name: "Order desk",
   instructions: "Answer questions about orders in one sentence.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 };
 const runtime = () =>
   new OmegaRuntime({
@@ -287,10 +287,10 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     runtime: new OmegaRuntime({
-      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+      providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
     }),
     turnHandling: { turnDetection: { mode: "stt" } }, // (1)
     steps: [
@@ -454,7 +454,7 @@ export async function main() {
       id: "desk",
       name: "Order desk",
       instructions: "Answer order questions in one sentence.",
-      model: "openai:gpt-4o-mini"
+      model: "openai:gpt-6-luna"
     },
     sessionId: "call-31",
     recordingMode: "content",

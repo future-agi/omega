@@ -161,25 +161,32 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
 export class LinkedChatSessionStoreError extends Error {}
 
 /**
- * Throws when a folder of the store at `root` is a symbolic link the person did not make. A checked-in `.omega` can carry one, and the store would
+ * Throws when a folder of the store at `root`, or the file an earlier release kept the chats in, is a symbolic link the person did not make. A checked-in `.omega` can carry one, and the store would
  * then read, quarantine (rename), chmod and erase files elsewhere. A person's own link (chats kept on another drive) is followed, as in 1.9.0: git
- * does not track it. The tool-output folder is newer than 1.9.0 and may never be one: nothing is saved in it or erased from it through a link.
+ * does not track it. So is a link to that file that stays in the repository. The tool-output folder is newer than 1.9.0 and may never be one: nothing is saved in it or erased from it through a link.
  */
 export async function refuseLinkedChatSessionStore(root: string): Promise<void> {
   const outputs = path.join(root, TOOL_OUTPUT_DIRECTORY);
-  for (const dir of [root, path.join(root, "records"), outputs]) {
+  if (omegaLinkCameWithProject(root)) throw linkedByProject(".omega");
+  // The single file of an earlier release, whose chats the store copies: `chat-sessions.json` beside `chat-sessions.v2`.
+  const legacy = root.replace(/\.v2$/u, "");
+  for (const dir of [root, path.join(root, "records"), outputs, `${legacy}.json`, legacy]) {
     const linked = await lstat(dir).then((info) => info.isSymbolicLink(), (error: unknown) => {
       if (isMissingFileError(error)) return false;
       throw error;
     });
-    if (!linked || (dir !== outputs && !cameWithUntrustedFolder(dir))) continue;
+    if (!linked || (dir !== outputs && !cameWithUntrustedFolder(dir, process.env, true)) || ([legacy, `${legacy}.json`].includes(dir) && !leadsOutOfRepository(dir))) continue;
     // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
     const name = path.relative(path.dirname(root), dir);
-    throw new LinkedChatSessionStoreError(dir === outputs
-      ? `chat session store folder ${name} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`
-      // A chat shows the first 120 characters (background-runtime.ts), so both ways out come first.
-      : `chat folder ${name} is a symbolic link. Remove it, or run \`omega permissions trust-directory trusted\`. It may have come with this project, so nothing is read or saved through it.`);
+    throw dir === outputs
+      ? new LinkedChatSessionStoreError(`chat session store folder ${name} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`)
+      : linkedByProject(name);
   }
+}
+
+function linkedByProject(name: string): LinkedChatSessionStoreError {
+  // A chat shows the first 120 characters (background-runtime.ts), so both ways out come first.
+  return new LinkedChatSessionStoreError(`chat ${name.endsWith(".json") ? "file" : "folder"} ${name} is a symbolic link. Remove it, or run \`omega permissions trust-directory trusted\`. It may have come with this project, so nothing is read or saved through it.`);
 }
 
 export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup {
@@ -381,6 +388,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     if (this.ready) {
       return;
     }
+    await refuseLinkedChatSessionStore(this.root); // before the lock, which makes a folder and a file behind such a link
     await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
       await this.ensureDirsLocked();
       await this.migrateLegacyLocked();
@@ -1042,4 +1050,4 @@ function isMissingFileError(error: unknown): boolean {
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { CHAT_TOOL_OUTPUTS_METADATA_KEY, TOOL_OUTPUT_DIRECTORY, restoreToolOutputArtifacts, savedToolOutputFiles, toolOutputSessionDirectory } from "./tui/tool-output-artifacts.js";
-import { cameWithUntrustedFolder } from "../project-data-gate.js";
+import { cameWithUntrustedFolder, leadsOutOfRepository, omegaLinkCameWithProject } from "../project-data-gate.js";

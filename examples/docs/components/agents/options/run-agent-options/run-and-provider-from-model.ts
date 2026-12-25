@@ -5,7 +5,7 @@ import { createProviderFromModel, runAgent } from "@omega/core";
 export async function main(keyFromYourVault: string) {
   const built: string[] = [];
   const result = await runAgent(
-    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-4o-mini" },
+    { name: "Support", instructions: "Answer briefly.", model: "openai:gpt-6-luna" },
     "Where is order A-1042?",
     {
       run: { sessionId: "chat-7", userId: "user-42" }, // (1)

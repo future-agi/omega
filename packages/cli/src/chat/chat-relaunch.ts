@@ -9,6 +9,7 @@
  * terminal handed straight to it, and this process exits with the new chat's exit code.
  */
 import { spawnSync } from "node:child_process";
+import { withCarriedSettings, type CarriedSettings } from "./carried-settings.js"; import { withKeptBackend } from "./kept-backend.js";
 
 export interface ChatRelaunchRequest {
   /** The `omega chat` arguments (without `chat`). */
@@ -17,6 +18,10 @@ export interface ChatRelaunchRequest {
   readonly cwd: string;
   /** Its environment, when it is not the one of this chat: the profile of a project stays behind with that project. */
   readonly env?: NodeJS.ProcessEnv;
+  /** Whether `--backend` in `args` names a provider that the person did not name (kept-backend.ts). */
+  readonly keptBackend?: boolean;
+  /** What the person set in this chat and no argument says (cd-settings.ts). */
+  readonly carried?: CarriedSettings | undefined;
   /** One line for the terminal, before the new chat opens. */
   readonly note?: string;
 }
@@ -63,7 +68,7 @@ export function runChatRelaunchSync(
   const spawn = options.spawn ?? spawnSync;
   try {
     if (request.note !== undefined) process.stderr.write(`  ${request.note}\n`);
-    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: request.env ?? options.env ?? process.env });
+    const result = spawn(command, [...args], { cwd: request.cwd, stdio: "inherit", env: withCarriedSettings(withKeptBackend(request.env ?? options.env ?? process.env, request.keptBackend), request.carried) });
     if (result.error !== undefined) {
       process.stderr.write(`omega chat could not start in ${request.cwd}: ${result.error.message}\n`);
       return 1;

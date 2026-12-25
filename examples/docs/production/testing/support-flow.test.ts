@@ -10,7 +10,7 @@ const userText = (request: ModelRequest) =>
   request.messages.filter((m) => m.role === "user").map(messageToText).join("\n");
 
 test("triage runs first, and the writer is sent its class", async () => {
-  const triage = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["billing"] }); // (1)
+  const triage = scriptedModel({ id: "openai:gpt-6-luna", turns: ["billing"] }); // (1)
   const writer = scriptedModel({
     id: "anthropic:claude-sonnet-4-6",
     turns: ["Sorry for the double charge on A-100: we have refunded one of them."]
@@ -32,7 +32,7 @@ test("triage runs first, and the writer is sent its class", async () => {
 
 test("a failed model call fails the run, and the writer never runs", async () => {
   const triage = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [new Error("upstream returned 503")]
   });
   const writer = scriptedModel({ id: "anthropic:claude-sonnet-4-6", turns: ["Never sent."] });

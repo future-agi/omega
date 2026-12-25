@@ -982,3 +982,8 @@ export async function recheckMemoryDeletionReceipt(store: MemoryStore, receipt: 
     verified: !idPresent && heldBy.length === 0 && operationsHolding === 0 && digestCompared && !physicalResidual && !parkedUnread && !receiptUnverified
   };
 }
+
+/** How many remote mirrors an erase in `store` also asks. @internal */
+export function remoteMemoryMirrorCount(store: MemoryStore): number {
+  return collectRemoteMirrors(store).length;
+}

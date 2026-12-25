@@ -5,7 +5,7 @@
 import { lastUserText, type ModelRequestView, type ReplyOptions } from "@omega/core/testing";
 import { CHARGES_GOAL, ORDER_GOAL, TICKET } from "./refund-team.ts";
 
-export const MODEL = "openai:gpt-4o-mini";
+export const MODEL = "openai:gpt-6-luna";
 export const REJECTED = "YOUR PREVIOUS ATTEMPT WAS REJECTED";
 export const ANSWER = "Ada, we refunded the duplicate 42 USD charge on order A-1001.";
 export const HELD = "Ada, a person will review your refund for order A-1001 today.";

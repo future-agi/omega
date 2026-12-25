@@ -179,7 +179,7 @@ export async function main() {
   const triage = agent({
     name: "Triage",
     instructions: "Classify the ticket as billing, bug or other. Answer with one word.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
   const steps = (options = {}) => [
@@ -190,7 +190,7 @@ export async function main() {
   const byId = defineWorkflow({ name: "By id", steps: steps() });
   const inline = defineWorkflow({ name: "Inline", steps: steps({ inline: true }) }); // (1)
 
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const unknown = await app.runWorkflow(byId.workflow, "I was charged twice."); // (2)
   const carried = await app.runWorkflow(inline.workflow, "I was charged twice.");
   return { byId, inline, unknown, carried };
@@ -1033,7 +1033,7 @@ An asked run can finish after the workflow returns. If the observer throws, the 
 
 <!-- include: examples/docs/orchestration/workflows/options/omega-workflow-run-options/agents.ts#L40-L46 -->
 ```ts
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-6-luna")] });
   const missing = await app.runWorkflow(graph, "I was charged twice.");
   const withAgent = await app.runWorkflow(graph, "I was charged twice.", {
     agents: [classifier] // (1)
@@ -1199,12 +1199,12 @@ export async function main() {
     id,
     name: id,
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: []
   });
 
   const runtime = new OmegaRuntime({ // (2)
-    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-4o-mini"))
+    providers: new ProviderRegistry().register(createProviderFromModel("openai:gpt-6-luna"))
   });
   const one = new AgentWorkflowRunner({ runtime, agents: [spec("helper")] });
   const two = new AgentWorkflowRunner({ runtime, agents: [spec("helper"), spec("expert")] });

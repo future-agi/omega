@@ -151,7 +151,7 @@ export async function grantScopes() {
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   storePath = ".omega/refund-permissions.json"
 ) {
   // The two routes are two ways to pay the same refund, so each starts from an unpaid order. Step 5's

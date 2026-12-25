@@ -66,8 +66,8 @@ export function canonicalizeModelAlias(vendor: ConnectVendor, model: string): st
   if (table === undefined) {
     return model;
   }
-  const hit = table[model.trim().toLowerCase()];
-  return hit ?? model;
+  const name = model.trim().toLowerCase();
+  return Object.hasOwn(table, name) ? table[name]! : model;
 }
 
 /** The known model-name shorthands for a vendor (for help/discovery surfaces). */

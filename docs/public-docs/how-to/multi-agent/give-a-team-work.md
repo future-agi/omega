@@ -144,7 +144,7 @@ Read `status` before accepting `output`: non-empty text can accompany `partial` 
 ```ts
 /** Uses OPENAI_API_KEY; tests replay the provider's responses without making network requests. */
 export async function main() {
-  const provider = createProviderFromModel("openai:gpt-4o-mini");
+  const provider = createProviderFromModel("openai:gpt-6-luna");
   const { options, recorded } = createExample({ planner: provider, members: provider });
   const result = await runNamedTeam("release-team", task, options);
   console.log(`status: ${result.status}`);

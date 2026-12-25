@@ -5,7 +5,7 @@
 import { type RecordedRequest, type ReplayExchange, replyExchange, withReplay } from "@omega/core/testing";
 import { main as team, planner, solver, verifier } from "./plan-solve-verify.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 export const QUESTION = "What do a widget and two gadgets cost with 8% sales tax?";
 export const PLAN = "Plan: price widget x1 and gadget x2, then add 8% sales tax.";
 const LINES = [{ item: "widget", quantity: 1 }, { item: "gadget", quantity: 2 }];

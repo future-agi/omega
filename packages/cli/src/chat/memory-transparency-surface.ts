@@ -555,7 +555,7 @@ async function handleForget(
       return;
     }
   }
-  const { erased, failed, snapshots } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope);
+  const { erased, failed, snapshots, fileLines } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope);
   if (snapshots !== undefined && snapshots.length > 0) {
     forgetState.lastSnapshots = [...snapshots];
   }
@@ -564,7 +564,7 @@ async function handleForget(
     input,
     ctx,
     query: effectiveQuery,
-    erased,
+    erased, ...(fileLines !== undefined ? { fileLines } : {}),
     failed
   }));
 }
@@ -1602,7 +1602,7 @@ function formatForgetReceipt(input: {
   readonly input: string;
   readonly ctx: TransparencyContext;
   readonly query: string;
-  readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[];
+  readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]; readonly fileLines?: readonly string[];
   readonly failed: readonly ForgetFailure[];
 }): string {
   const workflow = memoryWorkflowCockpit(input.ctx);
@@ -1612,7 +1612,7 @@ function formatForgetReceipt(input: {
       ok: input.failed.length === 0,
       query: input.query,
       count: input.erased.length,
-      erased: input.erased,
+      erased: input.erased, ...(input.fileLines !== undefined ? { backupCopies: input.fileLines } : {}),
       ...(input.failed.length > 0 ? { failed: input.failed.map((item) => ({ id: item.id, content: item.content, reason: item.reason })) } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: ["/memory --json", "/remember <fact>", "/recall"]
@@ -1638,6 +1638,7 @@ function formatForgetReceipt(input: {
       return `    • ${truncateText(item.content, 120)}${verified}${proof}`;
     }),
     ...(failedLines.length > 0 ? [`  ${input.failed.length} fact(s) could NOT be forgotten:`, ...failedLines] : []),
+    ...(input.fileLines ?? []).map((line) => `  ${line}`),
     "  Use /memory to see what remains.",
     ""
   ].join("\n");

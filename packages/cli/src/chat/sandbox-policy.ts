@@ -541,7 +541,8 @@ function resolveEffectiveChatNetworkFields(
 ): Partial<Pick<LocalSandboxPolicy, "network" | "egressAllowlist">> {
   const env = options.env ?? process.env;
   const network = resolveChatSandboxNetworkPolicy(env, ownField(options, "network"));
-  const egressAllowlist = resolveChatSandboxEgressAllowlist(env, options.egressAllowlist);
+  const noHosts = network === "none" && options.egressAllowlist?.length === 0; // a launch that is off whatever list is set
+  const egressAllowlist = noHosts ? undefined : resolveChatSandboxEgressAllowlist(env, options.egressAllowlist);
   return {
     ...(network !== undefined ? { network } : {}),
     ...(egressAllowlist !== undefined ? { egressAllowlist } : {})

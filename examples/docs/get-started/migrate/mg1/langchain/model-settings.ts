@@ -19,7 +19,7 @@ export async function main() {
   const openai = structuredResponsesModel({
     id: "openai-tuned", // (3)
     baseUrl: process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1", // (4)
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     apiKey: process.env.OPENAI_API_KEY ?? "",
     timeoutMs: 30_000, // (5)
     maxOutputTokens: 512, // (6)
@@ -36,11 +36,9 @@ export async function main() {
     model: model.id,
     tools: [getWeather]
   });
-  const result = await runAgent(
-    { ...weatherAgent, spec: { ...weatherAgent.spec, temperature: 0 } }, // (9)
-    "What's the weather in San Francisco?",
-    { providers: [model] }
-  );
+  const result = await runAgent(weatherAgent, "What's the weather in San Francisco?", {
+    providers: [model]
+  });
   console.log(result.content);
   return result;
 }

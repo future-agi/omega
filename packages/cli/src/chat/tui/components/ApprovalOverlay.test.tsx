@@ -3,6 +3,7 @@ import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import {
   APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS,
+  APPROVAL_SESSION_NEEDS_TRUST_GLOSS,
   APPROVAL_ARRIVAL_BARRIER_MS,
   APPROVAL_OPTION_GLOSS,
   APPROVAL_PERMISSION_RANK,
@@ -256,15 +257,18 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     }
   });
 
-  it("says on the 'always' row that a folder without trust can ask again", async () => {
-    const rowIn = async (request: TuiApprovalRequest): Promise<string> => {
+  it("says on the 'session' and 'always' rows that a folder without trust can ask again", async () => {
+    const rowIn = async (request: TuiApprovalRequest, steps = 3): Promise<string> => {
       const { lastFrame, stdin } = render(
         <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={120} rows={40} />
       );
       await sleep(SETTLE);
-      for (let step = 0; step < 3; step += 1) { stdin.write(RIGHT); await sleep(SETTLE); }
+      for (let step = 0; step < steps; step += 1) { stdin.write(RIGHT); await sleep(SETTLE); }
       return plain(lastFrame() ?? "");
     };
+    expect(await rowIn({ ...baseRequest, permanentNeedsTrust: true }, 2)).toContain(APPROVAL_SESSION_NEEDS_TRUST_GLOSS.slice(0, 60));
+    expect(await rowIn({ ...baseRequest, kind: "tool-call", permanentNeedsTrust: true }, 2)).toContain("allow this exact call");
+    expect(await rowIn(baseRequest, 2)).toContain("allow this exact command until you close Omega");
     expect(await rowIn({ ...baseRequest, permanentNeedsTrust: true })).toContain(APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS.slice(0, 60));
     expect(await rowIn(baseRequest)).toContain("always allow this exact command in this project");
     expect(APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS).toMatch(/not trusted.*can ask again.*"\/trust" makes it last.*takes two enters/i);

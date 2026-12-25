@@ -8,7 +8,11 @@
 # No clone, no Node/pnpm build, no registry: the bundle is self-contained JavaScript.
 # You DO need Node.js 22+ on your PATH to RUN omega afterwards (the installer warns if
 # it is missing). The install has install.sh's layout and receipts and records the source
-# it came from, so `omega update --yes` (and background auto-updates) updates it in place.
+# it came from, so `omega update --yes` updates it in place. It also switches on the daily
+# check: when a chat opens, Omega asks that source at most once a day for a newer version and
+# says so in the chat. It installs one by itself only with OMEGA_AUTO_UPDATE=1 (or
+# "autoUpdate": true in ~/.omega/config.json), after the last window is closed.
+# Without the check: --no-daily-check here, or `omega update --daily-check off` later.
 #
 # Usage (env or flags; flags win):
 #   curl -fsSL <release server>/install.sh | sh
@@ -31,6 +35,7 @@
 #   --base-url <url>      release base URL (default: the one the release build stamped, if any)
 #   --bin-dir <dir>       where to link `omega` (default: ~/.local/bin; or $OMEGA_BIN_DIR)
 #   --install-dir <dir>   where to place the bundle (default: ~/.local/share/omega; or $OMEGA_INSTALL_DIR)
+#   --no-daily-check      do not switch on the daily check for a newer version
 #   --uninstall           remove an existing omega install and its command link (add --purge to remove ~/.omega)
 #   --purge               with --uninstall, also remove ~/.omega (or $OMEGA_HOME)
 #   -h | --help           show this help
@@ -75,6 +80,7 @@ Flags:
   --base-url <url>      release base URL (default: the one the release build stamped, if any)
   --bin-dir <dir>       where to link `omega` (default: ~/.local/bin; or $OMEGA_BIN_DIR)
   --install-dir <dir>   where to place the bundle (default: ~/.local/share/omega; or $OMEGA_INSTALL_DIR)
+  --no-daily-check      do not switch on the daily check for a newer version
   --uninstall           remove an existing omega install and its command link (add --purge to remove ~/.omega)
   --purge               with --uninstall, also remove ~/.omega (or $OMEGA_HOME)
   -h | --help           show this help
@@ -140,11 +146,13 @@ INSTALL_DIR="${OMEGA_INSTALL_DIR:-${HOME}/.local/share/omega}"
 PIN_VERSION=""
 ACTION="install"
 PURGE_USER_DATA="false"
+DAILY_CHECK="on"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     uninstall|--uninstall) ACTION="uninstall"; shift 1 ;;
     --purge)       PURGE_USER_DATA="true"; shift 1 ;;
+    --no-daily-check) DAILY_CHECK="off"; shift 1 ;;
     --github)      INSTALL_SOURCE="github"; shift 1 ;;
     --source)      [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"; INSTALL_SOURCE="$2"; shift 2 ;;
     --github-repo) [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"; GITHUB_REPO="$2"; shift 2 ;;
@@ -497,6 +505,7 @@ ok "verified sha256 ${WANT}"
 #   <install dir>/node_modules/.bin/omega     POSIX `exec node --` launcher for ../@omega/cli/omega-launch.cjs
 #   <install dir>/.omega-install-owner        the ownership receipt (five lines, install.sh's format)
 #   <install dir>/.omega-release-source       the release source and channel this copy came from
+#   <install dir>/.omega-daily-check          is the daily check for a newer version on or off
 #   <bin dir>/omega -> <install dir>/node_modules/.bin/omega, beside <bin dir>/.omega-install-link-owner
 mkdir -p "$(dirname "${INSTALL_DIR}")" "${BIN_DIR}"
 # Receipts name real paths: the update checks compare them with realpath (macOS /var is /private/var).
@@ -584,6 +593,36 @@ else
   die "Node.js was not found. omega requires Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ to run. Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry."
 fi
 
+# The daily check (packages/cli/src/update/daily-check.ts) is on for a new copy. It stays off when the person said no
+# here or to the copy this one replaces, or set one of the switches against updates (auto-update.ts reads the same ones).
+# A version that does not have the check gets no file, and nothing is said about it.
+if grep -rq 'omega-daily-check-v1' "${PACKAGE}" 2>/dev/null; then
+  OLD_CHOICE="${INSTALL_DIR}/.omega-daily-check"
+  if [ -f "${OLD_CHOICE}" ] && [ "$(sed -n '2p' "${OLD_CHOICE}")" = "off" ]; then DAILY_CHECK="off"; fi
+  if [ "${DAILY_CHECK}" = "on" ]; then
+    # shellcheck disable=SC2016 # JavaScript, not shell
+    DAILY_CHECK="$(node -e '
+      const env = process.env;
+      const value = (name) => (env[name] ?? "").trim().toLowerCase();
+      const no = ["0", "false", "no", "off"];
+      const yes = ["1", "true", "yes", "on"];
+      let config = {};
+      try {
+        const home = env.OMEGA_HOME || require("node:path").join(require("node:os").homedir(), ".omega");
+        config = JSON.parse(require("node:fs").readFileSync(require("node:path").join(home, "config.json"), "utf8")) ?? {};
+      } catch {}
+      const auto = value("OMEGA_AUTO_UPDATE");
+      const off = value("OMEGA_NO_UPDATE_CHECK") !== "" || yes.includes(value("OMEGA_OFFLINE")) ||
+        (value("OMEGA_NO_AUTO_UPDATE") !== "" && !no.includes(value("OMEGA_NO_AUTO_UPDATE"))) ||
+        no.includes(auto) || (!yes.includes(auto) && config.autoUpdate === false);
+      console.log(off ? "off" : "on");
+    ' 2>/dev/null)" || DAILY_CHECK="off"
+  fi
+  printf 'omega-daily-check-v1\n%s\n' "${DAILY_CHECK}" > "${STAGE}/.omega-daily-check"
+else
+  DAILY_CHECK=""
+fi
+
 # Stage inside a non-predictable mktemp directory beside INSTALL_DIR so every rename is same-filesystem (atomic).
 SWAP_TMP="$(mktemp -d "${PARENT}/.omega-swap.XXXXXX")" || die "could not create staging dir in ${PARENT}"
 NEWDIR="${SWAP_TMP}/new"
@@ -609,6 +648,10 @@ printf 'omega-cli-link-owner-v1\nid=%s\ninstall=%s\ncommand=%s\ntarget=%s\n' \
   "${INSTALL_ID}" "${INSTALL_DIR}" "${LINK}" "${TARGET}" > "${LINK_OWNER}" || die "could not write ${LINK_OWNER}"
 
 ok "installed omega ${VERSION}: ${LINK} -> ${TARGET}"
+case "${DAILY_CHECK}" in
+  on)  say "  when a chat opens, omega asks ${RECORDED_BASE_URL} at most once a day for a newer version. Turn it off: omega update --daily-check off" ;;
+  off) say "  the daily check for a newer version is off. Turn it on: omega update --daily-check on" ;;
+esac
 case ":${PATH}:" in
   *":${BIN_DIR}:"*) ;;
   *)

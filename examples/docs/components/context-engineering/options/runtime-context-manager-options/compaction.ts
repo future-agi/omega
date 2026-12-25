@@ -19,7 +19,7 @@ export async function main() {
         {
           name: "Summarizer",
           instructions: "Say in one sentence what was done so far.",
-          model: "openai:gpt-4o-mini"
+          model: "openai:gpt-6-luna"
         },
         `Goal: ${goal}\n\nTurns to summarise:\n${transcript}`
       );

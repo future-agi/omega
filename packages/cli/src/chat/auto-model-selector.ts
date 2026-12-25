@@ -421,7 +421,7 @@ export function selectAutoModelForTurn(input: {
   readonly candidates: readonly AutoModelCandidate[];
   readonly currentVendor?: string;
   readonly currentModel: string;
-  /** The provider in use by its route, for a chat whose `currentVendor` is not a provider's name yet. */
+  /** The provider in use, where a chat knows it better than `currentVendor` does. */
   readonly providerInUse?: string | undefined;
   readonly pinnedVendor?: string;
   /** Minimum tier requested by closed-loop feedback from the previous turn. */
@@ -472,7 +472,7 @@ export function selectAutoModelForTurn(input: {
   }
 
   // The chat so far goes along with every question, so a short one stays with the provider in use.
-  const inUse = (tier === "fast" ? [input.currentVendor, input.providerInUse] : [])
+  const inUse = (tier === "fast" ? [input.providerInUse, input.currentVendor] : [])
     .map((name) => pool.filter((candidate) => candidate.vendor.toLowerCase() === name?.toLowerCase()))
     .find((found) => found.length > 0);
   /** Whether this account can take `model`, and it is not the one that just failed. */
@@ -530,6 +530,13 @@ export function selectAutoModelForTurn(input: {
   // First the provider, by the default models of 1.9.2, then the model inside it.
   const provider = choose(inUse ?? pool, inUse === undefined)?.candidate;
   let best = provider === undefined ? undefined : choose([provider], false);
+  // Where the company's rules forbid today's default, the one before it has its place, as at a start.
+  if (best !== undefined && best.model === best.candidate.defaultModel && input.isAllowed?.(best.vendor, best.model) === false) {
+    const { candidate } = best;
+    // A ChatGPT sign-in goes on as after a refusal: the default before today's has ended there.
+    const older = candidate === signIn ? NEXT_CHATGPT_MODELS.find((id) => isUsable(candidate, id)) : olderDefault(candidate);
+    if (older !== undefined && isUsable(candidate, older)) best = { ...best, model: older };
+  }
   // The account was refused it. The next one costs at most what this question cost before, so that nobody pays more unasked.
   let noneLeft = false;
   if (
@@ -653,7 +660,7 @@ export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): s
 
 /** The providers that got a newer default model after 1.9.2. */
 const NEW_DEFAULT_SINCE_192: ReadonlySet<string> = new Set([
-  "anthropic", "doubleword", "openai", "openai-chatgpt", "openrouter", "poe", "qwen", "zai",
+  "anthropic", "apertis", "doubleword", "openai", "openai-chatgpt", "openrouter", "poe", "qwen", "zai",
 ]);
 
 /**
@@ -669,7 +676,7 @@ function defaultAmongProviders(candidate: AutoModelCandidate): string {
 function defaultIn192({ vendor, authMode, defaultModel }: AutoModelCandidate, model = defaultModel): string {
   const backends = isCodexBackend(vendor as ConnectVendor, authMode) ? ["openai-chatgpt", vendor] : [vendor];
   const known = backends.find((id) => NEW_DEFAULT_SINCE_192.has(id) && isOmegaDefaultModel(id, model));
-  return (known === undefined ? undefined : defaultModelIn190(known)) ?? model; // these eight had the same default in both
+  return (known === undefined ? undefined : defaultModelIn190(known)) ?? model; // these nine had the same default in both
 }
 
 /** The default model before today's, while the provider still has it. */

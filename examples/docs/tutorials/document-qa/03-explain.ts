@@ -32,7 +32,7 @@ export async function printExplanation(store: MemoryStore, explanation: MemoryRe
 }
 
 export async function main(
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini"),
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna"),
   file = join(mkdtempSync(join(tmpdir(), "document-qa-")), "memory.json")
 ) {
   const store = openStore(file);

@@ -10,7 +10,7 @@ export async function main(room: RealtimeRoomLike) {
     adapter: createRealtimeRoomDataChannelAdapter({
       room,
       allowedParticipantIdentities: ["caller"],
-      agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-4o-mini" }
+      agent: { id: "desk", name: "Desk", instructions: "x", model: "openai:gpt-6-luna" }
     }),
     statsPollers: [{ id: "webrtc-stats", sample: () => [{ latencyMs: 30 }, { latencyMs: 35 }] }],
     interruptControllers: [{ id: "player", interrupt: () => {} }]

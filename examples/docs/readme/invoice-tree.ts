@@ -17,7 +17,7 @@ import { IDS, PRICES, invoiceTotal, readInvoice, sumOfLines, usd } from "./invoi
 export const GOAL = "Line items of INV-1, INV-2 and INV-3";
 export const MAX_RUN_TOKENS = 20_000;
 
-export async function main(modelId = "openai:gpt-4o-mini") {
+export async function main(modelId = "openai:gpt-6-luna") {
   const budget = createSpendBudgetLedger({ policy: { maxRunTokens: 20_000, priceTable: PRICES } });
   const model = createSpendBudgetedModelProvider(createProviderFromModel(modelId), budget); // (1)
   const extractor = agent({ name: "Invoice extractor", model: model.id, tools: [readInvoice],

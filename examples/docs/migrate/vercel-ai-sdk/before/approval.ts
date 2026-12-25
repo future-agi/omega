@@ -26,7 +26,7 @@ export async function main() {
   ];
   for (;;) {
     const result = await generateText({
-      model: openai("gpt-4o-mini"),
+      model: openai("gpt-6-luna"),
       instructions: "Answer questions about orders with execute_sql.",
       tools: { execute_sql: executeSql },
       toolApproval: { execute_sql: "user-approval" },

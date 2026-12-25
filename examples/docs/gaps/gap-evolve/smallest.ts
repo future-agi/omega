@@ -12,7 +12,7 @@ const SPEC = [
 const PROBES: unknown[] = ["", "Café Crème", "a b ".repeat(2_000), 42, null];
 const code = (reply: unknown) => String(reply).replace(/^```\w*\n|\n?```\s*$/g, "").trim();
 
-export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-4o-mini") {
+export async function main(model = process.env.OMEGA_LIVE_MODEL ?? "openai:gpt-6-luna") {
   let source = "(title) => title.toLowerCase().replace(/ /g, '-')";
   let proposed = source; // the coder's latest proposal, kept or not
   const evaluator = createQualityGatedEvaluator({

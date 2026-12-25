@@ -6,7 +6,7 @@ export async function main() {
   const support = {
     name: "Support",
     instructions: "Answer in one sentence.",
-    model: "openai:gpt-4o-mini"
+    model: "openai:gpt-6-luna"
   };
   const deltas: string[] = [];
   const onModelStreamEvent = (event: ModelStreamEvent) => {

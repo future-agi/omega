@@ -7,9 +7,11 @@ import {
   type AgentMailboxDelivery,
   type JsonObject,
   type JsonValue,
-  type OmegaDelegatedWorkArtifactRecord
+  type OmegaDelegatedWorkArtifactRecord,
+  type OmegaDelegatedWorkDispatchPlan
 } from "@omega/core";
-import { appendBooleanFlags, appendRepeatedValueFlags, appendSingleValueFlags, forwardedId } from "./cli-arg-forwarding.js";
+import { appendBooleanFlags, appendRepeatedValueFlags, appendSingleValueFlags, forwardedId, idRefusal } from "./cli-arg-forwarding.js";
+import type { RefusedWorker } from "./delegated-work-refused-worker.js";
 import type {
   DelegatedWorkDispatchLearnedPolicy,
   DelegatedWorkDispatchPlanPrintInput,
@@ -231,6 +233,44 @@ export function delegatedWorkDispatchRunWorkerAdapterId(
     throw new Error(`Worker ${workerId} has multiple adapter routes in dispatch deliveries: ${deliveryAdapterIds.join(", ")}`);
   }
   return deliveryAdapterIds[0];
+}
+
+/**
+ * Refuses a plan whose own ids no worker can be started for, or which gives one worker two adapters. dispatch-run asks
+ * before it saves anything, so the corrected plan can use the same session id.
+ */
+export function assertDelegatedWorkDispatchPlanRuns(
+  plan: OmegaDelegatedWorkDispatchPlan,
+  routes: ReadonlyMap<string, string>,
+  nativeCodeWorker: boolean
+): void {
+  forwardedId(plan.planId);
+  forwardedId(plan.sessionId);
+  const deliveries = omegaDelegatedWorkDispatchPlanToMailboxInputs(plan).deliveries as unknown as AgentMailboxDelivery[];
+  for (const { refusal } of delegatedWorkDispatchRunRefusedWorkers(deliveries, routes, nativeCodeWorker).values()) {
+    throw new Error(refusal);
+  }
+  for (const workerId of uniqueStrings(deliveries.map((delivery) => delivery.message.to.id))) {
+    delegatedWorkDispatchRunWorkerAdapterId(workerId, deliveries.filter((delivery) => delivery.message.to.id === workerId), routes);
+  }
+}
+
+/** The workers that cannot be started for their own id, or for the adapter id a message gives them. */
+export function delegatedWorkDispatchRunRefusedWorkers(
+  deliveries: readonly AgentMailboxDelivery[],
+  routes: ReadonlyMap<string, string>,
+  nativeCodeWorker: boolean
+): Map<string, RefusedWorker> {
+  const refused = new Map<string, RefusedWorker>();
+  for (const delivery of deliveries) {
+    const workerId = delivery.message.to.id;
+    const adapterIds = nativeCodeWorker || routes.has(workerId) ? [] : delegatedWorkDeliveryWorkerAdapterIds(delivery);
+    const refusal = [workerId, ...adapterIds].map(idRefusal).find((reason) => reason !== undefined);
+    if (refusal === undefined) continue;
+    const earlier = refused.get(workerId);
+    refused.set(workerId, { workerId, refusal: earlier?.refusal ?? refusal, deliveries: [...(earlier?.deliveries ?? []), delivery] });
+  }
+  return refused;
 }
 
 export function delegatedWorkDispatchString(value: JsonValue | undefined): string | undefined {

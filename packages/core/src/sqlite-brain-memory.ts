@@ -314,7 +314,7 @@ async function openDatabase(databasePath: string, timeoutMs: number): Promise<Sq
   }
   const sqlite = await importNodeSqlite();
   const db = new sqlite.DatabaseSync(databasePath, { timeout: timeoutMs, defensive: true });
-  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;"); // a removed memory's bytes are overwritten, not only unlinked
   if (databasePath !== ":memory:") {
     // The WAL switch is where a concurrent COLD init collides (SQLITE_BUSY,
     // bypassing busy_timeout). Retry-on-lock so N simultaneous cold opens
@@ -800,17 +800,20 @@ export class SqliteBrainMemoryBackend implements OmegaMemoryBackend {
   /**
    * Forget (hard-prune) an item or every item matching a predicate. Tears down its
    * tags, association edges, and use-log so spreading stays clean. Returns false
-   * if nothing was removed.
+   * if nothing was removed. The removed bytes are overwritten and the write-ahead
+   * log is emptied; {@link physicalErasureResidual} says when a reader kept the log.
    */
   async forget(target: string | ((record: MemoryRecord) => boolean)): Promise<boolean> {
     if (typeof target === "string") {
       if (!this.exists(target)) {
+        if (this.logResidual) this.clearLog();
         return false;
       }
       this.transaction(() => {
         this.removeInTx(target);
         this.bumpCounter("total_forgotten", 1);
       });
+      this.clearLog();
       return true;
     }
     const ids: string[] = [];
@@ -820,6 +823,7 @@ export class SqliteBrainMemoryBackend implements OmegaMemoryBackend {
       }
     }
     if (ids.length === 0) {
+      if (this.logResidual) this.clearLog();
       return false;
     }
     this.transaction(() => {
@@ -828,6 +832,7 @@ export class SqliteBrainMemoryBackend implements OmegaMemoryBackend {
       }
       this.bumpCounter("total_forgotten", ids.length);
     });
+    this.clearLog();
     return true;
   }
 
@@ -867,6 +872,7 @@ export class SqliteBrainMemoryBackend implements OmegaMemoryBackend {
         this.bumpCounter("total_forgotten", pruned.length);
       }
     });
+    if (pruned.length > 0) this.clearLog();
     return pruned;
   }
 
@@ -999,6 +1005,20 @@ export class SqliteBrainMemoryBackend implements OmegaMemoryBackend {
       this.inTransaction = false;
     }
   }
+
+  private logResidual = false;
+
+  /**
+   * True when another connection kept the last removal's log from being emptied, so the removed text may still be in
+   * the `-wal` file next to the database. The next `forget` or `decay` tries again, and so does closing the last connection.
+   */
+  physicalErasureResidual(): boolean {
+    return this.logResidual;
+  }
+
+  private clearLog(): void {
+    this.logResidual = !checkpointSqliteWal(this.db, 100);
+  }
 }
 
 function stripUndefined<T extends object>(obj: T | undefined): Partial<T> {
@@ -1075,3 +1095,6 @@ function cachedStatement(db: SqliteDatabase, sql: string): SqliteStatement {
   }
   return statement;
 }
+
+// Imported last (imports are hoisted): docs name lines of this file by number.
+import { checkpointSqliteWal } from "./sqlite-wal-checkpoint.js";

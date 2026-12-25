@@ -19,7 +19,7 @@
  * A prefix assignment on a command (`PATH=x tsc`) changes only that command's environment, not the
  * shell's variables — except before a special builtin, which POSIX mode keeps: that one is unknown.
  */
-import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
+import { parseShellEvents, withFilesOfRedirects, type ShellEvent } from "./shell-line-commands.js";
 import { arithmeticHasSideEffects } from "./shell-line-expand.js";
 import type { ShellPart, ShellToken, ShellWord } from "./shell-line-lexer.js";
 import { complexParamName } from "./shell-line-params.js";
@@ -194,20 +194,20 @@ export function assignmentTargets(event: ShellCommandEvent, functions: boolean):
 /**
  * The whole-line pre-pass: merge into `facts` what the line (and every substitution body in it) can
  * do to variables. `env`: the exact environment, for `${X:=w}` (which assigns only when X is unset or
- * empty). `functions`: the line defines functions.
+ * empty). `functions`: the line defines functions. `files`: `tokens` are of a script ({@link withFilesOfRedirects}).
  */
 export function collectShellVariableFacts(
   tokens: readonly ShellToken[],
   env: Readonly<Record<string, string | undefined>>,
   functions: boolean,
-  facts: ShellVariableFacts
+  facts: ShellVariableFacts, files = false
 ): void {
   const assigned = new Set<string>();
   const defaulted: string[] = [];
   const unknown = (name: string): void => { facts.unknown.add(name); };
   /** After an assignment to a read-only name bash leaves the rest of the input line too. */
   const set = (name: string): void => { if (facts.fixed.has(name)) facts.doubtful.add("*"); else if (LIVE_VARIABLES.has(name)) facts.doubtful.add(name); };
-  const visitTokens = (list: readonly ShellToken[]): void => { for (const event of parseShellEvents(list)) visitEvent(event); };
+  const visitTokens = (list: readonly ShellToken[]): void => { for (const event of parseShellEvents(files ? withFilesOfRedirects(list) : list)) visitEvent(event); };
   const arithmetic = (body: string): void => {
     if (arithmeticHasSideEffects(body)) for (const name of body.match(IDENTIFIERS) ?? []) { assigned.add(name); unknown(name); }
   };

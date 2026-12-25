@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -178,6 +178,52 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
       path.join(dir, "providers.json")
     ].sort());
     expect(formatFastAuthStatus(report)).toContain("unreadable credential store");
+  });
+
+  it("lists every stored sign-in, after the rows that were always there", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-stored-"));
+    dirs.push(dir);
+    const plain = inspectFastAuthStatus({ OMEGA_HOME: dir }).vendors.map((entry) => entry.vendor);
+    const stored = (vendor: string, secret = "placeholder-token") => [vendor, { vendor, authMode: "oauth", secret, source: "login" }];
+    const names = [...CONNECT_VENDORS, "openai-chatgpt", "vertex", "team-login"].filter((vendor) => vendor !== "anthropic");
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({
+        version: 1,
+        credentials: Object.fromEntries([...names.map((vendor) => stored(vendor)), stored("empty-login", " "), stored("bad\u001bname")])
+      }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    const text = formatFastAuthStatus(report);
+    for (const vendor of names) expect(text).toContain(`  ${vendor}: oauth (login)`);
+    expect(text).not.toMatch(/placeholder-token|empty-login|bad/u);
+    expect(report.vendors.map((entry) => entry.vendor).slice(0, plain.length)).toEqual(plain);
+  });
+
+  it("does not offer the Codex sign-in again once a ChatGPT account is stored", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-chatgpt-"));
+    dirs.push(dir);
+    mkdirSync(path.join(dir, ".codex"));
+    writeFileSync(path.join(dir, ".codex", "auth.json"), "{}");
+    const status = (): string => {
+      let out = "";
+      tryRunStartupFastPath(["auth", "status"], {
+        stdout: { write(chunk) { out += chunk; return true; } },
+        stderr: { write() { return true; } },
+        env: { OMEGA_HOME: dir, HOME: dir },
+        homeDir: dir
+      }, { harden: false, execArgv: [] });
+      return out;
+    };
+    expect(status()).toContain("found, not used yet: ChatGPT (Codex)");
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({ version: 1, credentials: { "openai-chatgpt": { vendor: "openai-chatgpt", authMode: "oauth", secret: "placeholder-token", source: "login" } } }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    expect(status()).toContain("  openai-chatgpt: oauth (login)");
+    expect(status()).not.toContain("found, not used yet");
   });
 
   it("skips an empty entry in the providers file", () => {

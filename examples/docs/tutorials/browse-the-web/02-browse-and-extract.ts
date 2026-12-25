@@ -5,7 +5,7 @@ import { createShopBrowser, outcome } from "./01-allow-one-site.ts";
 
 export async function main(
   shop: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const browserAgent = createShopBrowser(shop, provider.id);
   try {

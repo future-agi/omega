@@ -70,7 +70,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Oncall",
       instructions: "Search the logs before you post. Post one event that states what you found.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: datadog
     },
     "Search the last 15 minutes of error logs for the checkout service and post an event with what you find.",

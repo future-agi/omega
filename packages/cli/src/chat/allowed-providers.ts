@@ -1,34 +1,15 @@
-import { loadManagedSettings, matchesPolicyPattern } from "./managed-settings.js";
+import { matchesPolicyPattern } from "./managed-settings.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 
 /** The names a list can use for the Future AGI gateway. */
 const GATEWAY_NAMES: readonly string[] = ["gateway", "future-agi", "futureagi"];
 
-/** The providers that the managed settings name in `auth.allowedProviders`, or undefined when they have no such list. */
-export function allowedProviderList(env: NodeJS.ProcessEnv): readonly string[] | undefined {
-  return loadManagedSettings(env).settings.auth?.allowedProviders;
-}
-
 /** Whether `list` names the provider, as it is asked about a `--backend`. */
 function permits(list: readonly string[], vendor: string): boolean {
   const backend = chatProviderBackendId(vendor);
   const names = backend === "gateway" ? GATEWAY_NAMES : [vendor, backend];
   return names.some((name) => list.some((rule) => matchesPolicyPattern(rule, name)));
-}
-
-/** The part of `candidates` that an automatic choice may take: without a list all of them. */
-export function allowedCandidates<T extends { readonly vendor: string }>(
-  candidates: readonly T[],
-  env: NodeJS.ProcessEnv,
-): readonly T[] {
-  const list = allowedProviderList(env);
-  return list === undefined ? candidates : candidates.filter(({ vendor }) => permits(list, vendor));
-}
-
-/** Whether a chat that names no provider may start on Vertex AI, whose credential is set. */
-export function vertexAllowed(env: NodeJS.ProcessEnv): boolean {
-  return allowedCandidates([{ vendor: "vertex" }], env).length > 0;
 }
 
 /**

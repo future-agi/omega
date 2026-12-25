@@ -23,7 +23,7 @@ export const AGENTS = [
 
 export async function main(
   shop: string,
-  provider: ModelProvider = createProviderFromModel("openai:gpt-4o-mini")
+  provider: ModelProvider = createProviderFromModel("openai:gpt-6-luna")
 ) {
   const task = `Open ${shop}, follow its Price match link and apply it to the desk lamp.`;
   const results = [];

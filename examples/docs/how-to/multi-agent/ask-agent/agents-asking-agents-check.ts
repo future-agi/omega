@@ -10,7 +10,7 @@ const text = (request: ModelRequest): string =>
 
 export function responder() {
   return functionModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     respond: (request) => {
       const tool = request.messages.filter((message) => message.role === "tool").at(-1);
       if (request.agent.id === "trip-planner") {

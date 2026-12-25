@@ -102,7 +102,7 @@ export async function main(write: (text: string) => void = (text) => process.std
     {
       name: "Weather helper",
       instructions: "Call get_weather, then answer in one sentence.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: [getWeather]
     },
     "What's the weather in Lisbon today?",
@@ -184,7 +184,7 @@ Providers yield each tool call after the vendor's stream has ended: `packages/co
 
 - `Model provider <id> does not support streaming.`: the provider has no `stream()`, and `streaming` is `"required"`. Use a provider that streams, or drop `"required"` to accept an answer in one piece.
 - An error thrown inside your handler fails the run. Catch it in the handler when a display problem must not stop the agent; see [How it behaves under failure](../../components/streaming.md#how-it-behaves-under-failure).
-- A vendor error such as `Model provider openai:gpt-4o-mini failed: 401 …` ends the stream and the run. See [Model provider openai:gpt-4o-mini failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-401).
+- A vendor error such as `Model provider openai:gpt-6-luna failed: 401 …` ends the stream and the run. See [Model provider openai:gpt-6-luna failed: 401](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-401).
 
 ## Related
 

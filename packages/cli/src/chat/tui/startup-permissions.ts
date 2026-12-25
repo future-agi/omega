@@ -10,6 +10,7 @@
  * A choice that is not in force afterwards is said, and nothing is sent under another one.
  */
 
+import { carriedSettings } from "../carried-settings.js";
 import { launchArgValue } from "../managed-launch-policy.js";
 import { checkManagedModePolicy, type ManagedSettings } from "../managed-settings.js";
 import {
@@ -72,7 +73,8 @@ export function createStartupPermissions(
   giveBack: () => ((text: string) => void) | undefined,
 ): StartupPermissions {
   const asked = launchArgValue(args, "--mode");
-  const launchMode = CHAT_PERMISSION_MODES.find((mode) => mode === asked);
+  // The mode of the chat that `/cd` moved here counts before the flag that chat was started with.
+  const launchMode = carriedSettings().mode ?? CHAT_PERMISSION_MODES.find((mode) => mode === asked);
   let fault =
     launchMode !== undefined || !args.some((arg) => arg === "--mode" || arg.startsWith("--mode="))
       ? undefined

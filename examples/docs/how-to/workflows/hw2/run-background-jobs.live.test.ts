@@ -1,6 +1,6 @@
 // Run background jobs, live: the page's enqueueTicket() queues two tickets in a SQLite store, then a
 // worker drains them on a real model and readJob() reads each outcome back. The triage agent names
-// openai:gpt-4o-mini, so the real model is registered under that id.
+// openai:gpt-6-luna, so the real model is registered under that id.
 //
 //   OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=/abs/key.json \
 //     node --import tsx --test examples/docs/how-to/workflows/hw2/run-background-jobs.live.test.ts
@@ -24,7 +24,7 @@ test("queued tickets run on a real model in a worker, and their outcomes are sto
   ];
   const store = await SqliteDurableRunStore.open(storePath);
   try {
-    const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-4o-mini")], tools: [lookupOrder] });
+    const app = createOmega({ providers: [aliasProvider(live.provider!, "openai:gpt-6-luna")], tools: [lookupOrder] });
     const controller = new DurableRunController({ runtime: app.runtime, store });
     const drained = await new DurableRunWorker({ controller, workerId: "jobs-1" }).run();
     liveLog(`model: ${live.label}`);

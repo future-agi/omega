@@ -184,8 +184,8 @@ The provider's only output-length option is `defaultMaxOutputTokens` (`packages/
 ## If something goes wrong
 
 - `fetch failed`: nothing is listening at `baseUrl`. Start the server, and check the port and the `/v1` suffix. See [TypeError: fetch failed](../../help/troubleshooting/model-provider-errors.md#typeerror-fetch-failed).
-- `Model provider local failed: <status> <body>`: the server answered with an error, such as a model it does not have ([failed: 404](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-4o-mini-failed-404)). The run fails on the first error and nothing is retried; see [Retry failed model calls](retry-failed-model-calls.md).
-- `Paid model provider local has no valid positive price-table entry`: a spend budget treats every built-in provider as paid, a local one included. Give it a small positive `priceTable` entry under its id. See [No valid positive price-table entry](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-4o-mini-has-no-valid-positive-price-table-entry).
+- `Model provider local failed: <status> <body>`: the server answered with an error, such as a model it does not have ([failed: 404](../../help/troubleshooting/model-provider-errors.md#model-provider-openaigpt-6-luna-failed-404)). The run fails on the first error and nothing is retried; see [Retry failed model calls](retry-failed-model-calls.md).
+- `Paid model provider local has no valid positive price-table entry`: a spend budget treats every built-in provider as paid, a local one included. Give it a small positive `priceTable` entry under its id. See [No valid positive price-table entry](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-6-luna-has-no-valid-positive-price-table-entry).
 
 <details><summary>Source</summary>
 

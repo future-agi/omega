@@ -114,7 +114,7 @@ import { agent, runAgent } from "@omega/sdk";
 export const support = agent({
   name: "Support",
   instructions: "Answer questions about the refund policy in one or two sentences.",
-  model: "openai:gpt-4o-mini"
+  model: "openai:gpt-6-luna"
 });
 ```
 

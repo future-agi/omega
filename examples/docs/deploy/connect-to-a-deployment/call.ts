@@ -27,7 +27,7 @@ export function triage(support: RemoteAgentClient) {
   return agent({
     name: "Triage",
     instructions: "Ask support_agent about any order, then pass its answer on.",
-    model: "openai:gpt-4o-mini",
+    model: "openai:gpt-6-luna",
     tools: [supportTool]
   });
 }

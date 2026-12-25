@@ -75,7 +75,7 @@ export async function main(env: Record<string, string | undefined> = process.env
     {
       name: "Welcomer",
       instructions: "Pick the welcome template from the list, then send one email with it. Send nothing else.",
-      model: "openai:gpt-4o-mini",
+      model: "openai:gpt-6-luna",
       tools: sendgrid
     },
     `Send the welcome email to ${to} from ${from}, using the template named Welcome.`,

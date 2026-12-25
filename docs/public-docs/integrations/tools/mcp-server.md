@@ -205,7 +205,7 @@ The line loop, the cancellation and `done` are `packages/core/src/mcp-server-tra
 
 The agent runs as `omega run --spec` runs it; without `--backend` only `echo` is registered. For a real model, add `--backend <vendor>` and `--model <id>` to `args` ([Pick a backend](../../chat/setup-and-login.md#pick-a-backend)). Project tools come from `omega.capabilities.json` or `--capabilities`. No promoted route policy, contract policy or context store applies.
 
-A spec the runtime would refuse exits 1 instead of serving a tool that fails on every call: `omega mcp serve: no provider for model openai:gpt-4o-mini; pass --backend <vendor> [--model <id>].` The agent's own tools that need approval are refused. Here a client starts it on `agent.json`, an `echo` spec:
+A spec the runtime would refuse exits 1 instead of serving a tool that fails on every call: `omega mcp serve: no provider for model openai:gpt-6-luna; pass --backend <vendor> [--model <id>].` The agent's own tools that need approval are refused. Here a client starts it on `agent.json`, an `echo` spec:
 
 <!-- verified-by: examples/docs/integrations/tools/it1/mcp/serve/serve.test.ts -->
 ```bash

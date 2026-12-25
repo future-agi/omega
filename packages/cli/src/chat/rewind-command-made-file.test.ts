@@ -291,6 +291,39 @@ describe.skipIf(process.platform === "win32").each(["git", "plain"])(
       expect(w.files()).toEqual({ "b.txt": "two\n" });
     });
 
+    it("puts a removed file back with /redo that was there before the chat, and leaves it the person's", async () => {
+      const w = setUp(kind);
+      writeFileSync(path.join(w.dir, "notes.txt"), "mine\n");
+      await w.turn();
+      await w.shell("rm notes.txt");
+      await w.turn();
+      await w.shell("echo new > notes.txt");
+      const before = w.files();
+      expect((await w.store.restoreRewind(1, { includeUnscoped: true })).applied).toBe(true);
+      expect(w.files()["notes.txt"]).toBeUndefined();
+      expect((await w.store.redoLastRestore?.())?.applied).toBe(true);
+      expect(w.files()).toEqual(before);
+
+      await w.turn();
+      await w.edit("b.txt");
+      writeFileSync(path.join(w.dir, "notes.txt"), "written by the person\n");
+      await w.store.restoreRewind(1);
+      expect(w.files()["notes.txt"]).toBe("written by the person\n");
+    });
+
+    it.skipIf(process.getuid?.() === 0)(
+      "keeps a moved file that could not be read when a tool named it",
+      async () => {
+        const w = setUp(kind);
+        await w.turn();
+        await w.shell("mv a.txt c.txt && chmod 000 c.txt");
+        await expect(w.edit("c.txt")).rejects.toThrow("EACCES");
+        await w.shell("chmod 644 c.txt");
+        await w.rewind(1);
+        expect(w.read("c.txt")).toBe("one\n");
+      },
+    );
+
     it("names /redo, and the option after --files, which keeps the checkpoint", async () => {
       const redo = "/redo puts back the files this /rewind modified or removed.";
       for (const isPerson of [true, false]) {

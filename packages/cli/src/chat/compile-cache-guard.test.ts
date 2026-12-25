@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -6,6 +7,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -88,6 +90,57 @@ describe.skipIf(process.platform === "win32")(
       expect(exits).toHaveLength(1);
       for (const exit of exits) exit();
       expect(existsSync(cache)).toBe(false);
+    });
+
+    it("nobody is asked at the end where nothing lies and none would be made", async () => {
+      const answer = vi.fn(() => true);
+      own[KEY] = trackPrograms({ OMEGA_HOME: home, NODE_DISABLE_COMPILE_CACHE: "1" }, home);
+      rmSync(cache, { recursive: true });
+      await guard(answer);
+      for (const exit of exits) exit();
+      expect([answer.mock.calls, there()]).toEqual([[], []]);
+    });
+
+    it.each<[string, () => void]>([
+      ["a cache of an earlier chat", () => mkdirSync(cache)],
+      ["a link that leads nowhere", () => symlinkSync(path.join(root, "gone"), cache)],
+    ])("a chat with the cache turned off asks at the end where %s lies", async (_name, make) => {
+      own[KEY] = trackPrograms({ OMEGA_HOME: home, NODE_DISABLE_COMPILE_CACHE: "1" }, home);
+      rmSync(cache, { recursive: true });
+      make();
+      const answer = vi.fn(() => false);
+      await guard(answer);
+      for (const exit of exits.splice(0)) exit();
+      expect([answer.mock.calls.length, there()]).toEqual([1, ["compile-cache"]]);
+      answer.mockReturnValue(true);
+      vi.resetModules();
+      await guard(answer);
+      for (const exit of exits) exit();
+      expect([answer.mock.calls.length, there()]).toEqual([2, []]);
+    });
+
+    it.skipIf(process.getuid?.() === 0)(
+      "a chat with the cache turned off asks at the end where Omega's home cannot be read",
+      async () => {
+        own[KEY] = trackPrograms({ OMEGA_HOME: home, NODE_DISABLE_COMPILE_CACHE: "1" }, home);
+        const answer = vi.fn(() => false);
+        await guard(answer);
+        chmodSync(home, 0);
+        try {
+          for (const exit of exits) exit();
+        } finally {
+          chmodSync(home, 0o700);
+        }
+        expect(answer).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("a chat that would make the cache asks first", async () => {
+      rmSync(cache, { recursive: true });
+      const answer = vi.fn(() => true);
+      await guard(answer);
+      for (const exit of exits) exit();
+      expect([answer.mock.calls.length, there()]).toEqual([1, []]);
     });
 
     it("a mark lies beside the cache while a command runs that could write it, or that nobody has asked about yet", async () => {

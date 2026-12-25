@@ -12,7 +12,7 @@
  * - `--route elastic`: the runner omega chat's elastic route uses (`createToolCapableElasticMemberRunner`), so each
  *   member can read and search the workspace. It gets only the read-only tools (`memberSafeTools`): no write, no shell.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncScope } from "../async-scope.js";
 import {
   LocalSandbox,
   OmegaRuntime,
@@ -215,7 +215,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
       return decision;
     };
   };
-  const memberGate = new AsyncLocalStorage<ToolApprovalHandler>();
+  const memberGate = new AsyncScope<ToolApprovalHandler>();
   const workspaceGate = gateFor(workspaceRoot);
   const { runtime, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS, sessionId,
     (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context));

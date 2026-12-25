@@ -122,20 +122,24 @@ export function earlierReleaseEnd(
 
 /**
  * Whether `file`, in a project's `.omega/`, is a regular file of this person that nobody replaced or changed since an earlier release ran here. It reads
- * the change time (ctime), which the system sets itself; the modification time comes out of an archive as its maker wrote it. A disk that is only
- * attached brings its old times too, so they say enough on the disk of the Omega home; on another one the person must also have worked in that project.
+ * the change time (ctime), which the system sets itself; the modification time comes out of an archive as its maker wrote it, so it only speaks against
+ * a file: on FAT and exFAT, where the change time never moves, it is what an edit leaves behind. A disk that is only attached brings its old times too,
+ * so they say enough on the disk of the Omega home; on another one the person must also have worked in that project.
  */
 export function unchangedSinceEarlierRelease(
   file: string,
   env: NodeJS.ProcessEnv = process.env,
-  stat: (file: string) => Pick<Stats, "isFile" | "ctimeMs" | "birthtimeMs" | "dev"> = lstatSync,
+  stat: (
+    file: string,
+  ) => Pick<Stats, "isFile" | "ctimeMs" | "mtimeMs" | "birthtimeMs" | "dev"> = lstatSync,
 ): boolean {
   const end = earlierReleaseEnd(env);
   if (end === undefined) return false;
   try {
     const real = path.join(realpathSync.native(path.dirname(file)), path.basename(file));
     const info = stat(real);
-    if (!info.isFile() || !(info.ctimeMs > 0 && info.ctimeMs < end)) return false;
+    if (!info.isFile() || !(info.ctimeMs > 0 && info.ctimeMs < end) || !(info.mtimeMs < end))
+      return false;
     // On Windows a copy keeps the change time of its source.
     if (process.platform === "win32" && !(info.birthtimeMs < end)) return false;
     // A copy can keep the creation time of a file too, but not that of the folder it lies in (0 where the file system does not keep it).
@@ -150,7 +154,10 @@ export function unchangedSinceEarlierRelease(
     return false;
   }
 }
-/** Whether this person worked, before this release first ran, in the project whose `.omega/` really holds `file`. */
+/**
+ * Whether this person worked, before this release first ran, in the project whose `.omega/` really holds `file`, or in the one it is named in, whose
+ * `.omega` can be a link of theirs.
+ */
 export function workedInItsProjectBefore(
   file: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -158,8 +165,11 @@ export function workedInItsProjectBefore(
   const end = earlierReleaseEnd(env);
   if (end === undefined) return false;
   try {
-    const project = projectOf(path.join(realpathSync.native(path.dirname(file)), "file"));
-    return project !== undefined && workedInBefore(project, end, env);
+    const real = path.join(realpathSync.native(path.dirname(file)), "file");
+    return [real, path.resolve(file)].some((at) => {
+      const project = projectOf(at);
+      return project !== undefined && workedInBefore(project, end, env);
+    });
   } catch {
     return false;
   }

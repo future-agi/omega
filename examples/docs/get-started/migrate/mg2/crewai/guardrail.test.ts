@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main, underFortyWords } from "./guardrail.ts";
 
-const MODEL = "openai:gpt-4o-mini";
+const MODEL = "openai:gpt-6-luna";
 const LONG = Array.from({ length: 45 }, (_, i) => `word${i}`).join(" ");
 const SHORT = "Version 2.4 fixes the upload retry loop and adds CSV export.";
 

@@ -642,8 +642,8 @@ function makeChatApproveToolBase(
   /**
    * Directory-trust posture gate (makes "run reduced" BITE): `directoryTrustAutoApprovalGate`, `true` only for a
    * verified `trusted` decision. Anything else (reduced, undecided, a trust log that does not verify, or the getter
-   * left out) reads as untrusted: the two REMEMBERED terminal auto-approvals — a `/approve <prefix>` session entry
-   * and a saved durable rule — are skipped and the command re-prompts, so a prompt-injected agent can't
+   * left out) reads as untrusted: the REMEMBERED auto-approvals — a `/approve <prefix>` session entry, a "session" on
+   * a tool's card and a saved durable rule — are skipped and the call re-prompts, so a prompt-injected agent can't
    * silently reuse an approval you granted in a different (trusted) context; a low-risk command, a read-only browser
    * action and a network tool ask too. It does not lift the risk floors or the loud `full-access` mode.
    */
@@ -1315,7 +1315,7 @@ async function approveNonShellTool(
   sessionAllowedFetchHosts?: Set<string>,
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: SessionToolApprovals, durableApprovalRules?: () => readonly ApprovalRule[]
 ): Promise<ToolApprovalDecision> {
-  const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
+  const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals), trustedFolder = trustAllowsAutoApprovals?.() === true;
   const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX);
   const toolName = String(request.toolName);
   const isOwnWebFetch = isWebFetchToolName(toolName) && toolHintsCount(request);
@@ -1365,15 +1365,15 @@ async function approveNonShellTool(
           }
         })
       }
-      : nonShellApprovalRuleFields(request, asksEachCall);
+      : trustedFolder ? nonShellApprovalRuleFields(request, asksEachCall) : withoutRememberedAnswers(nonShellApprovalRuleFields(request, asksEachCall), sessionApprovedNonShellCommands !== undefined);
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
   const rememberedNonShell = trifectaEgress
     ? undefined
-    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, !asksEachCall && sessionApprovedNonShellCommands?.allows(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true) === true, durableApprovalRules);
-  if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, asksEachCall ? undefined : sessionApprovedNonShellCommands?.onCard(canonicalRuleKey, request, trustAllowsAutoApprovals?.() === true));
+    : matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, !asksEachCall && sessionApprovedNonShellCommands?.allows(canonicalRuleKey, request, trustedFolder) === true, durableApprovalRules);
+  if (trustedFolder && rememberedNonShell !== undefined) return rememberedNonShell; // elsewhere it only tells a script what it lacks
+  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true || trifectaEgress, asksEachCall ? undefined : sessionApprovedNonShellCommands?.onCard(canonicalRuleKey, request, trustedFolder));
   const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const detail = [fullArgsDetail, ...(trifectaEgress ? [trifectaEgressDetail(request.reason)] : [])].filter((entry): entry is string => entry !== undefined).join("\n");
   const confirmRequest: ChatConfirmRequest = {
@@ -1407,7 +1407,7 @@ async function approveNonShellTool(
     reason: approvalDeclineReason(
       `this ${effectiveLevel}-risk tool request${factorNote}`,
       cause,
-      `Declined: ${effectiveLevel}-risk tool request not confirmed${factorNote}.`
+      `Declined: ${effectiveLevel}-risk tool request not confirmed${factorNote}.`, false, cause === "no_interactive_channel" && !trustedFolder && rememberedNonShell !== undefined ? SAVED_ANSWER_NEEDS_TRUST : false
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
@@ -2518,7 +2518,7 @@ export function renderConfirmGate(
   let maskedSpans = request.maskedSpanCount ?? 0;
   const redactField = request.kind !== "orchestration-script";
   const rows = [
-    ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
+    ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []), ...(request.askedForLackOfTrust === true ? renderSafetyCardField("trust", ASKED_FOR_LACK_OF_TRUST) : []),
     ...renderSafetyCardField("command", request.command, redactField ? (n) => { maskedSpans += n; } : undefined),
     ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...(request.detail !== undefined && request.detail.length > 0 ? renderSafetyCardField(request.kind === "orchestration-script" ? "script" : "change", request.detail, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
@@ -2910,7 +2910,7 @@ async function fullAccessScriptRefusal(
   if (notRun !== undefined) return refuseNetworkScriptBeforeLaunch(request, io, isTty, sandbox, script, notRun);
   return undefined;
 }
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage } from "node:async_hooks"; import { AsyncScope } from "../async-scope.js";
 import { raceOrchestrationScriptApproval, safeRemoteReason, type OrchestrationScriptRemoteApprovals } from "./orchestration-script-remote-approval.js";
 
 /** Carries the session's server approvals connection from the gate wrapper to the script approval. */
@@ -3224,7 +3224,7 @@ export function createUntrustedTurnReadTracker(
   for (const tool of tools) {
     toolByName.set(tool.name, tool);
   }
-  const activeToolRootRun = new AsyncLocalStorage<string>();
+  const activeToolRootRun = new AsyncScope<string>();
   const taintedRuns = new Set<string>();
   const sensitiveRuns = new Set<string>();
   const untrustedSources = new Map<string, string>();
@@ -3475,3 +3475,18 @@ export function trifectaEgressGate(permissionMode: () => string, reads: TurnRead
   };
 }
 import { firstOfBothNames, withPlainProgramNames } from "./program-names.js"; // last, so the lines above keep their numbers
+
+/**
+ * The card of a tool call in a folder that is not trusted: once or deny, as for a command line, because no answer given
+ * there is remembered. `ruleKey` stays, so the card still says what kind of call it is. The card names `/trust` when a
+ * trusted folder would offer more; a lane remembers nothing in any folder, so its card does not.
+ */
+function withoutRememberedAnswers(
+  offered: Pick<ChatConfirmRequest, "ruleKey" | "grants">,
+  remembersWhenTrusted: boolean
+): Pick<ChatConfirmRequest, "ruleKey" | "grants" | "askedForLackOfTrust"> {
+  const offersMore = remembersWhenTrusted && ownField(offered, "grants")?.length !== 0;
+  return { ...offered, grants: [], ...(offersMore ? { askedForLackOfTrust: true } : {}) };
+}
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { ASKED_FOR_LACK_OF_TRUST, SAVED_ANSWER_NEEDS_TRUST } from "./approval-decline-copy.js";

@@ -12,9 +12,10 @@
  * `shell-line-commands.ts`), which over-approximate: a word that might be a program is treated as
  * one. Pure and synchronous: nothing is expanded against a filesystem or an environment.
  */
-import { parseShellEvents } from "./shell-line-commands.js";
-import { EARLY_ENDS, type EarlyEnd, NOT_FOLLOWED, READS_PARTLY, isSum, joinedLines, lexShellLine, type ShellLexResult, type ShellPart, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { parseShellEvents, withFilesOfRedirects } from "./shell-line-commands.js";
+import { EARLY_ENDS, type EarlyEnd, NOT_FOLLOWED, READS_PARTLY, SUBSTITUTION_AS_FILE, isSpent, isSum, joinedLines, lexShellLine, searchOfScripts, type ShellLexResult, type ShellPart, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { COMMAND_WRAPPERS, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { withPlainProgramNames } from "./program-names.js";
 
 /** The simple commands of a line, split two ways. */
 export interface OmegaShellCommandSegments {
@@ -78,7 +79,7 @@ function segmentsOf(line: string): OmegaShellCommandSegments & { readonly ruled:
  * too, with none, so the count is every command of the line.
  */
 export function omegaShellCommandWords(line: string): readonly OmegaShellCommandWords[] {
-  const lexed = lexShellLine(line, false, false, undefined, activeBudget?.search);
+  const lexed = lexShellLine(line, false, false, undefined, searchNow());
   const all: OmegaShellCommandWords[] = [];
   collect(lexed.tokens, 0, { all, leaves: [] });
   if (lexed.differs) simplerReading(line, 0, { all, leaves: [] });
@@ -137,6 +138,8 @@ export interface OmegaShellCommandWordDetails {
    * `for NAME in …` loop is a command of one `NAME=word` per word of its list.
    */
   readonly assignments: readonly string[];
+  /** What the words may be that a word with braces makes, by the index of that word: only of one that is not written out. */
+  readonly made?: ReadonlyMap<number, MadeNames>;
 }
 
 /**
@@ -214,6 +217,8 @@ interface Into {
   readonly outside?: OmegaShellCommandWords[] | undefined;
   /** Each simple command with where its wrappers' commands start ({@link shellCommandChains}). */
   readonly chains?: ShellCommandChain[];
+  /** The scripts with expansions in them ({@link readFilledScripts}). */
+  readonly filled?: Map<string, string>;
 }
 
 const PAST_A_BACKTICK: ReadonlySet<string> = new Set(["unterminated backquote", "unterminated double quote", "unterminated single quote"]);
@@ -221,14 +226,14 @@ const PAST_A_BACKTICK: ReadonlySet<string> = new Set(["unterminated backquote", 
 /** Where the commands go that only another shell reads: to the deny and ask rules, and to the words a deployment is looked for in. */
 function ofOthers(into: Into): Into | undefined {
   if (into.ruled === undefined && into.others === undefined) return undefined;
-  return { leaves: [], ...(into.ruled === undefined ? {} : { all: into.ruled }), ...(into.others === undefined ? {} : { details: into.others }), ...(into.names === undefined ? {} : { names: into.names }) };
+  return { leaves: [], ...(into.ruled === undefined ? {} : { all: into.ruled }), ...(into.others === undefined ? {} : { details: into.others }), ...(into.names === undefined ? {} : { names: into.names }), ...(into.filled === undefined ? {} : { filled: into.filled }) };
 }
 
 /** {@link lexShellLine}, read and spent once in a judgement for each way to read `text`. */
 function lexOnce(text: string, plainSh = false, simple: true | "partly" | false = false, early?: EarlyEnd): ShellLexResult {
   return readOnce(`tokens ${plainSh} ${simple} ${early}`, text, () => {
     spendShellReading(text.length);
-    return lexShellLine(text, plainSh, simple, early, activeBudget?.search);
+    return lexShellLine(text, plainSh, simple, early, searchNow());
   });
 }
 
@@ -236,13 +241,13 @@ function lexOnce(text: string, plainSh = false, simple: true | "partly" | false 
 function tokensOf(text: string, into: Into, depth = 0): readonly ShellToken[] {
   const lexed = lexOnce(text, into.plainSh, into.simple, into.early);
   const others = ofOthers(into);
-  if (into.found !== undefined && into.simple === undefined && depth === 0) into.found.anomalies ||= lexed.anomalies.length > 0;
+  if (into.found !== undefined && into.simple === undefined && depth === 0) into.found.anomalies ||= lexed.anomalies.some((anomaly) => into.filled === undefined || anomaly !== SUBSTITUTION_AS_FILE);
   if (lexed.anomalies.includes(NOT_FOLLOWED)) tooDeep(into);
   if (lexed.unread) notCertain(into);
   if (lexed.unread || lexed.differs) simplerReading(text, depth, into);
   // Where the lexer is not sure of an end, a shell may go on: a deployment is looked for at each place where a command may start.
   if (lexed.unread && into.others !== undefined && into.simple === undefined) {
-    for (const piece of piecesOf(text)) collect(lexShellLine(piece, false, false, undefined, activeBudget?.search).tokens, depth, { leaves: [], details: into.others, ...(into.names === undefined ? {} : { names: into.names }) });
+    for (const piece of piecesOf(text)) collect(lexShellLine(piece, false, false, undefined, searchNow()).tokens, depth, { leaves: [], details: into.others, ...(into.names === undefined ? {} : { names: into.names }) });
   }
   // Bash 3.2 ends a here-document of the text before its end word. An allow list does not see that: every other shell takes it as text.
   if (lexed.early && into.early === undefined && others !== undefined) {
@@ -324,7 +329,7 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     tooDeep(into);
     return;
   }
-  for (const event of parseShellEvents(tokens, into.plainSh === true, (behind) => openPart(tokens, depth, into, behind))) {
+  for (const event of parseShellEvents(into.filled === undefined ? tokens : withFilesOfRedirects(tokens), into.plainSh === true, (behind) => openPart(tokens, depth, into, behind))) {
     if (event.kind === "arith") {
       for (const body of event.nested) collect(body, depth + 1, into);
       continue;
@@ -390,7 +395,7 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
   let start = 0;
   let replaced = false;
   for (;;) {
-    const program = baseName(literals[start]);
+    const program = into.filled === undefined ? baseName(literals[start]) : plainName(literals[start]);
     if (program === undefined) break;
     if (isShellProgram(program)) {
       const scan = scanShellInvocation(literals, start + 1);
@@ -399,9 +404,12 @@ function collectInvocation(shellWords: readonly ShellWord[], command: OmegaShell
         replaced = start === 0 && scriptStandsForLine(program);
         const inner = replaced ? into : { ...into, leaves: [] };
         collect(tokensOf(script, inner, depth + 1), depth + 1, inner);
-      }
+      } else if (into.filled !== undefined) addFilledScript(shellWords, start, into.filled);
       break;
     }
+    const operand = start + (literals[start + 1] === "--" ? 2 : 1);
+    if (program === "eval" && into.filled !== undefined) addScript(shellWords.slice(operand), into.filled);
+    if (program === "trap" && into.filled !== undefined && shellWords.length > operand + 1) addScript([shellWords[operand]!], into.filled);
     const wrapper = COMMAND_WRAPPERS[program];
     if (wrapper === undefined) break;
     followed.add(program);
@@ -466,14 +474,17 @@ type Atom = { readonly kind: "char"; readonly char: string; readonly special: bo
 const FEW_BRACE_WORDS = 32, MAX_BRACE_WORDS = 256, MAX_BRACE_CHARACTERS = 65_536;
 const BRACE_SEQUENCE = /^(?:-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(?:\.\.-?\d+)?$/;
 
-/** Four letters in a row of `omega` or `deploy`, or the start of `index.js`: each as it is, or as a `?`. */
-const PART_OF_A_NAME = /[o?][m?][e?][g?]|[m?][e?][g?][a?]|[d?][e?][p?][l?]|[e?][p?][l?][o?]|[p?][l?][o?][y?]|[i?][n?][d?][e?][x?][.?]/i;
-/** A `*` or a bracket expression beside a sign of a name, and a brace beside one, in front of its `{` or behind its `}`. */
-const PATTERN_IN_A_NAME = /[\w?/-][*[]|[*\]](?:[\w?@-]|\.[a-z?])/i;
+/** Four letters in a row of `omega` or `deploy`, or the start of `index.js`. */
+const PART_OF_A_NAME = /omeg|mega|depl|eplo|ploy|index\./i;
+/** The names a line is looked through for, a folder that a runtime starts among them. */
+const NAMES_LOOKED_FOR = ["omega", "omega.js", "omega.mjs", "omega.cjs", "index", "index.js", "index.mjs", "index.cjs", "index.ts", "index.mts", "index.cts", "dist", "src", "deploy"];
+/** A brace beside a sign of a name, in front of its `{` or behind its `}`. */
 const BRACE_IN_A_NAME = /[\w?*\]@/.-]\{|\}(?:[\w?*[{@/-]|\.[a-z?])/i;
+/** A parameter such as `$1` or `$@` beside a sign of a name: it may be empty. The price `$5.00` has none. */
+const PARAMETER_IN_A_NAME = /[A-Za-z?*\]}]\$[\d@*#?!$-]|\$[\d@*#?!$-]+(?:[A-Za-z?*[{$]|\.[A-Za-z?])/;
 /** A runtime, and what it may start by the name of a folder. */
 const RUNTIME_NAME = /(?<![\w-])(?:node(?:js)?|bun|deno|tsx|ts-node)(?![\w-])/i;
-const RUNTIME_ENTRY = /(?<![\w-])(?:[i?][n?][d?][e?][x?]|[d?][i?][s?][t?]|[s?][r?][c?])(?![\w-])/i;
+const RUNTIME_ENTRY = /(?<![\w-])(?:index|dist|src)(?![\w-])/i;
 
 /**
  * Whether the words that a shell makes of `line`, or of a script in it, may name a deployment, or a setting that decides which program
@@ -483,21 +494,60 @@ const RUNTIME_ENTRY = /(?<![\w-])(?:[i?][n?][d?][e?][x?]|[d?][i?][s?][t?]|[s?][r
 function mayNameDeployment(line: string): boolean {
   const joined = joinedLines(line);
   spendShellReading(line.length * 4);
-  if (regExpTest(/\$[\\'"\w{(@*#?!$-]/, joined)) return true;
+  if (regExpTest(/\$[\\'"A-Za-z_{(]/, joined)) return true;
   const texts = joined.includes("`") ? [joined, joined.replace(/`[^]?/g, ""), joined.replaceAll("`", "")] : [joined];
   return texts.some((text) => {
     const plain = text.replace(/["'\\]/g, "");
     const has = (pattern: RegExp): boolean => regExpTest(pattern, plain);
-    return has(PART_OF_A_NAME) || has(PATTERN_IN_A_NAME) || has(BRACE_IN_A_NAME) || has(/PATH/) || has(/\$[\w{(@*#?!$-]/)
-      || (has(RUNTIME_NAME) && has(RUNTIME_ENTRY) && has(/[*?[]/))
-      || plain.split(/\s+/).some(isOptionWithPattern);
+    return has(PART_OF_A_NAME) || has(BRACE_IN_A_NAME) || has(/PATH/) || has(/\$[A-Za-z_{(]/) || has(PARAMETER_IN_A_NAME)
+      || (has(RUNTIME_NAME) && has(RUNTIME_ENTRY) && has(/[*?[$]/)) || hasNamePattern(plain.split(BETWEEN_WORDS)) || hasNamePattern(plain.split(BETWEEN_SCRIPTS)) || hasCommandInWord(plain);
   });
 }
 
-/** Whether a word holds one that starts with `-` or `?` and has a pattern in it: it may stand before a subcommand. */
-function isOptionWithPattern(word: string): boolean {
-  const at = word.search(/(?:^|[,{;&|(=!])[-?]/);
-  return at >= 0 && regExpTest(/[*[]|\?[^]/, word.slice(at));
+/** What ends a word; a script may also start behind a `=` or a `!`. */
+const BETWEEN_WORDS = /[\s;|&()<>{},`]+/, BETWEEN_SCRIPTS = /[\s;|&()<>{},`=!]+/;
+
+/** Whether one of these words is a pattern that may be one of the {@link NAMES_LOOKED_FOR}, by more than a `*` alone, or an option with one behind such a `*`. */
+function hasNamePattern(words: readonly string[]): boolean {
+  let anything = false; // whether the word before may be any name
+  for (const each of words) {
+    const word = each.toLowerCase();
+    const start = word.search(/[[\]]/), end = word.lastIndexOf("]");
+    const glob = start < 0 ? word : `${word[start] === "[" ? word.slice(0, start) : ""}*${end >= start ? word.slice(end + 1) : ""}`; // from the first `[`, which may stand in an earlier word, to the last `]`
+    if (!/[*?]/.test(glob)) {
+      if (word !== "") anything = false;
+      continue;
+    }
+    const named = /[a-z\d]/.test(glob);
+    if (named && anything && /^[-*?[]/.test(word)) return true;
+    const file = glob.replace(/\/$/, "").split("/").at(-1)!;
+    const version = file.indexOf("@", 1);
+    const matches = NAMES_LOOKED_FOR.some((name) => mayBe(version > 0 ? file.slice(0, version) : file, name));
+    if (matches && named) return true;
+    anything = matches;
+  }
+  return false;
+}
+
+/** Whether a command in backticks stands beside a sign of a name: what it prints is a part of that word. */
+function hasCommandInWord(text: string): boolean {
+  return text.split("`").some((part, index, parts) => index + 1 < parts.length
+    && regExpTest(index % 2 === 0 ? /[a-z?*\]}]$/i : /^[a-z?*[{.]/i, index % 2 === 0 ? part : parts[index + 1]!));
+}
+
+/** Whether a pattern of signs, `*` and `?` may be `name`. */
+function mayBe(glob: string, name: string): boolean {
+  let read = 1; // bit `n`: the first `n` signs of the name are read
+  for (const sign of glob) {
+    if (sign === "*") read = (2 << name.length) - (read & -read);
+    else {
+      let next = 0;
+      for (let at = 0; at < name.length; at += 1) if ((read & (1 << at)) !== 0 && (sign === "?" || sign === name[at])) next |= 2 << at;
+      read = next;
+    }
+    if (read === 0) return false;
+  }
+  return (read & (1 << name.length)) !== 0;
 }
 
 /**
@@ -509,6 +559,7 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
   const texts: string[] = [];
   const literals: (string | undefined)[] = [];
   const splits: boolean[] = [];
+  const made = new Map<number, MadeNames>();
   for (const word of words) {
     if (word.parts.length > 0 && word.parts.every((part) => part.kind === "text" && (part.quoted || !/[*?[{]/.test(part.text)))) {
       const text = word.parts.map(renderPart).join("");
@@ -522,6 +573,7 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
       : [...part.text].map((char) => ({ kind: "char", char, special: !part.quoted })));
     const expanded: Atom[][] = [];
     const exact = isWrittenOut(bracedSize(atoms), names) && expandBraces(atoms, expanded);
+    if (!exact && names?.() !== false) made.set(texts.length, namesMadeOf(atoms));
     for (const result of exact ? expanded : [atoms]) {
       // An unquoted empty alternative is no word at all: `{omega,} deploy` is `omega deploy`.
       if (result.length === 0) continue;
@@ -531,7 +583,7 @@ function commandWords(words: readonly ShellWord[], assignments: readonly ShellWo
       splits.push(result.some(splitsWord));
     }
   }
-  return { texts, literals, splits, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")) };
+  return { texts, literals, splits, assignments: assignments.map((word) => word.parts.map(bracedPart).join("")), ...(made.size > 0 ? { made } : {}) };
 }
 
 /** A part as {@link renderPart} shows it, but a parameter keeps its braces: `$a'eploy'` is `${a}eploy`, not `$aeploy`. */
@@ -600,21 +652,7 @@ function bracedSize(atoms: readonly Atom[]): BracedSize {
  * one of them holds a sequence (`{a..z}`), also one that the expansion itself makes (`{a..{y,z}}`).
  */
 function expandBraces(atoms: readonly Atom[], out: Atom[][]): boolean {
-  spendShellReading(atoms.length);
-  const groups = new Map<number, readonly number[]>(); // from the place of a `{`: that place, its commas and its `}`
-  const open: number[][] = [];
-  let plain = false; // whether a `{` ends without a comma of its own: it is text, or a sequence
-  for (const [index, atom] of atoms.entries()) {
-    if (atom.kind !== "char" || !atom.special) continue;
-    if (atom.char === "{") open.push([index]);
-    else if (atom.char === ",") open.at(-1)?.push(index);
-    else if (atom.char === "}") {
-      const bounds = open.pop();
-      if (bounds === undefined) continue;
-      if (bounds.length === 1) plain = true;
-      else groups.set(bounds[0]!, [...bounds, index]);
-    }
-  }
+  const { groups, plain } = braceGroups(atoms);
   if (plain && holdsSequence(atoms)) return false;
   if (groups.size === 0) return out.push([...atoms]) > 0;
   const next: number[] = [];
@@ -635,6 +673,26 @@ function expandBraces(atoms: readonly Atom[], out: Atom[][]): boolean {
     out.push(word);
   }
   return true;
+}
+
+/** From the place of each `{` of a word with commas of its own: that place, its commas and its `}`. `plain`: whether another `{` has an end too, and is text or a sequence. */
+function braceGroups(atoms: readonly Atom[]): { readonly groups: ReadonlyMap<number, readonly number[]>; readonly plain: boolean } {
+  spendShellReading(atoms.length);
+  const groups = new Map<number, readonly number[]>();
+  const open: number[][] = [];
+  let plain = false;
+  for (const [index, atom] of atoms.entries()) {
+    if (atom.kind !== "char" || !atom.special) continue;
+    if (atom.char === "{") open.push([index]);
+    else if (atom.char === ",") open.at(-1)?.push(index);
+    else if (atom.char === "}") {
+      const bounds = open.pop();
+      if (bounds === undefined) continue;
+      if (bounds.length === 1) plain = true;
+      else groups.set(bounds[0]!, [...bounds, index]);
+    }
+  }
+  return { groups, plain };
 }
 
 /** Whether a word has a brace sequence in it. No sequence holds a brace, so only the pairs without one inside are looked at. */
@@ -673,6 +731,11 @@ function baseName(program: string | undefined): string | undefined {
   if (program === undefined) return undefined;
   const slash = program.lastIndexOf("/");
   return slash >= 0 ? program.slice(slash + 1) : program;
+}
+
+/** The name of a program in the one spelling the rules know: `BASH` and `bash.exe` are `bash` where the system starts that. */
+function plainName(program: string | undefined): string | undefined {
+  return program === undefined ? undefined : baseName(withPlainProgramNames(program));
 }
 
 function joinWords(command: OmegaShellCommandWords): string {
@@ -787,7 +850,64 @@ export function spendShellReading(characters: number): void {
 export function readOnce<T>(question: string, text: string, read: () => T): T {
   return activeBudget === undefined ? read() : activeBudget.once(question, text, read);
 }
+
+/** The count of a check that is made on its own ({@link withOneSearch}). */
+let ownSearch: ShellSearch | undefined;
+const searchNow = (): ShellSearch | undefined => activeBudget?.search ?? ownSearch;
+
+/**
+ * `check()`, for one that is also made on its own, outside any judgement: there, all that it reads of a line shares one count, too. When
+ * that is spent, part of the line may not have been read, and `notRead` makes the answer out of the one that was found. Internal.
+ */
+export function withOneSearch<T>(check: () => T, notRead: (found: T) => T): T {
+  if (activeBudget !== undefined || ownSearch !== undefined) return check();
+  const search: ShellSearch = { signs: 0 };
+  ownSearch = search;
+  try {
+    const found = check();
+    return isSpent(search) || isSpent(searchOfScripts(search)) ? notRead(found) : found;
+  } finally {
+    ownSearch = undefined;
+  }
+}
+
+/**
+ * The tokens of a line, or of a script in it (`bash -c SCRIPT`), for a check that reads the scripts of a line one by one beside the
+ * main reading. In one judgement all these scripts share one count of what the lexer searches; past it this gives undefined, and the
+ * check answers as for what it cannot read. Internal.
+ */
+export function scriptTokens(line: string): readonly ShellToken[] | undefined {
+  return readOnce("the tokens of a script", line, () => {
+    const search = searchOfScripts(searchNow() ?? { signs: 0 });
+    const { tokens } = lexShellLine(line, false, false, undefined, search);
+    return isSpent(search) ? undefined : tokens;
+  });
+}
 import { regExpTest } from "./own-fields.js";
+
+/** {@link withinShellReadBudget} for a second reading inside a judgement: what it spends is not missing there. Internal. */
+export function withinSecondShellReadBudget<T>(budget: ShellReadBudget, judge: () => T): T {
+  const first = activeBudget;
+  activeBudget = undefined;
+  try {
+    return withinShellReadBudget(budget, judge);
+  } finally {
+    activeBudget = first;
+  }
+}
+
+let scriptsAreRead = false;
+
+/** For one program (`isProgram`) of a line that a walk went through: the walk has read the scripts in it, and their programs are graded on their own. Internal. */
+export function withScriptsRead<T>(isProgram: boolean, grade: () => T): T {
+  const before = scriptsAreRead;
+  scriptsAreRead = isProgram;
+  try {
+    return grade();
+  } finally {
+    scriptsAreRead = before;
+  }
+}
 /** One simple command's words, and where in them it and each command its wrappers start begins: `env nice ls` is 0, 1, 2. Internal. */
 export interface ShellCommandChain {
   readonly words: readonly string[];
@@ -801,4 +921,183 @@ export function shellCommandChains(line: string): readonly ShellCommandChain[] {
   const into: Into = { leaves: [], chains: [] };
   collect(tokensOf(line, into), 0, into);
   return into.chains!;
+}
+
+/** What {@link readFilledScripts} finds. Internal. */
+export interface FilledScripts {
+  /** Each script as a whole, and its commands as {@link OmegaShellCommandSegments.all} shows them. */
+  readonly commands: readonly string[];
+  /** A script, or the line around it, was not read with certainty, so a command of it may be missing. */
+  readonly unread: boolean;
+}
+
+/**
+ * The scripts that the line gives to `eval` or `trap`, or to a shell (`bash -c "make $TARGET"`) in a word with expansions. The shell of the line takes the
+ * quotes away and fills the expansions in before the script is read. So the text without those quotes is read here, with each expansion
+ * in it as an expansion: as if it stood on the line itself. Internal: only the deny and require-approval rules read it.
+ */
+export function readFilledScripts(line: string): FilledScripts {
+  if (scriptsAreRead) return { commands: [], unread: false };
+  const filled = new Map<string, string>();
+  const all: OmegaShellCommandWords[] = [];
+  const around: OmegaShellCommandWords[] = [];
+  const isCertain = (text: string, commands: OmegaShellCommandWords[], isScript: boolean): boolean => {
+    const reading: ShellLineReading = { redirects: [], tooDeep: false, commands: [] };
+    const found = { early: false, anomalies: false };
+    const into: Into = { leaves: [], all: commands, ruled: commands, reading, filled, found };
+    collect(tokensOf(text, into), 0, into);
+    // The word that ends a here-document of a script is filled in as well, so where that ends is not known.
+    return !found.anomalies && !reading.tooDeep && reading.notCertain !== true && (!isScript || !reading.redirects.some(({ op, target }) => /^<<-?$/.test(op) && /[$`]/.test(target)));
+  };
+  let unread = !isCertain(line, around, false) && filled.size > 0;
+  for (const [script, shown] of filled) { // a Map also visits what is added while it is walked: a script in a script
+    all.push({ words: [shown], exact: [false] });
+    if (!isCertain(script, all, true)) unread = true;
+  }
+  return { commands: unique((filled.size > 0 ? [...around, ...all] : []).map(joinWords)), unread };
+}
+
+/** Add the script of the shell at `shell`, if its words give it one. */
+function addFilledScript(words: readonly ShellWord[], shell: number, filled: Map<string, string>): void {
+  const texts = words.map(scriptText);
+  const { command, inlineCommand } = scanShellInvocation(texts, shell + 1);
+  if (inlineCommand !== undefined) filled.set(inlineCommand, inlineCommand);
+  else if (command !== undefined) addScript([words[command]!], filled);
+}
+
+/** Add the script that `words` are together, with a blank between them as `eval` puts it. */
+function addScript(words: readonly ShellWord[], filled: Map<string, string>): void {
+  if (words.length > 0) filled.set(words.map(scriptText).join(" "), words.map(renderWord).join(" "));
+}
+
+/**
+ * A word as the text of a script: without its quotes, and with each expansion written so that nothing of it is read as part of the script
+ * around it. One that holds a quote or a bracket is written as an empty `$()`; the commands in it are read where the word stands.
+ */
+function scriptText(word: ShellWord): string {
+  return word.parts.map((part) => {
+    if (part.kind === "text") return part.text;
+    if (part.kind === "param") return `\${${part.name}}`;
+    const inside = part.kind === "complex-param" ? part.text : part.kind === "arith" ? part.body : undefined;
+    return inside === undefined || /["'\\`$(){}]/.test(inside) ? "$()" : renderPart(part);
+  }).join("");
+}
+
+/** The names a deployment is started by, and those of the programs that may stand in front of one. */
+const LAUNCHER_FILES = ["omega", "omega.js", "omega.mjs", "omega.cjs", "index.js", "index.mjs", "index.cjs", "index.ts", "index.mts", "index.cts"];
+const MADE_NAMES = {
+  launcher: LAUNCHER_FILES,
+  entry: ["index", "dist", "src"],
+  deploy: ["deploy"],
+  runtime: ["node", "nodejs", "bun", "deno", "tsx", "ts-node"],
+  runner: ["xargs", "parallel"]
+} as const;
+type MadeName = keyof typeof MADE_NAMES;
+
+/** What the words that the braces of a word make may be. */
+export interface MadeNames {
+  /** The names among them: `true` as written, `false` where an expansion or a pattern would have to give a part of the name. */
+  readonly names: ReadonlyMap<MadeName, boolean>;
+  /** Texts among them that may be a script with such a name in it. */
+  readonly scripts: readonly string[];
+}
+
+/** How far a word has come in each name: bit `n` of a number says that its first `n` signs are read. `open`: the same from inside a `[`. */
+interface NamesRead {
+  readonly sure: readonly number[];
+  readonly perhaps: readonly number[];
+  readonly open: readonly number[];
+}
+
+const NAME_LIST = Object.entries(MADE_NAMES).flatMap(([kind, names]) => names.map((name) => ({ kind: kind as MadeName, name, end: 1 << name.length })));
+const NOTHING_READ = NAME_LIST.map(() => 0);
+const NAME_START = NAME_LIST.map(() => 1);
+const NAMED_FOLDER = NAME_LIST.map(({ kind }) => (kind === "deploy" ? 0 : 1));
+
+/** The {@link MadeNames} of one word, read in one pass: after a group of braces a name goes on from any of its alternatives. */
+function namesMadeOf(atoms: readonly Atom[]): MadeNames {
+  const { groups } = braceGroups(atoms);
+  spendShellReading(atoms.length * 8);
+  const places = new Map<number, "{" | "," | "}">();
+  for (const bounds of groups.values()) for (const [index, place] of bounds.entries()) places.set(place, index === 0 ? "{" : index === bounds.length - 1 ? "}" : ",");
+  const either = (a: readonly number[], b: readonly number[]): readonly number[] => a.map((bits, index) => bits | b[index]!);
+  const both = (a: NamesRead, b: NamesRead): NamesRead => ({ sure: either(a.sure, b.sure), perhaps: either(a.perhaps, b.perhaps), open: either(a.open, b.open) });
+  const none: NamesRead = { sure: NOTHING_READ, perhaps: NOTHING_READ, open: NOTHING_READ };
+  // `omega@latest` is `omega`: what follows the `@` changes nothing.
+  const sign = (bits: readonly number[], char: string): readonly number[] => bits.map((read, index) => {
+    if (read === 0) return 0;
+    const { name, end } = NAME_LIST[index]!;
+    if (char === "@" && name === "omega" && (read & end) !== 0) return VERSIONED;
+    let next = read & VERSIONED;
+    for (let at = 0; at < name.length; at += 1) if ((read & (1 << at)) !== 0 && (char === "?" || name[at] === char)) next |= 1 << (at + 1);
+    return next;
+  });
+  /** A name starts again behind a `/`, or it ends with one. */
+  const folder = (bits: readonly number[]): readonly number[] => bits.map((read, index) => NAMED_FOLDER[index]! | ((read & (NAME_LIST[index]!.end | WITH_SLASH)) !== 0 && NAMED_FOLDER[index] === 1 ? WITH_SLASH : 0));
+  const anyText = (bits: readonly number[]): readonly number[] => bits.map((read, index) => {
+    const signs = read & ~(VERSIONED | WITH_SLASH);
+    return signs === 0 ? read & VERSIONED : (read & VERSIONED) | ((NAME_LIST[index]!.end << 1) - (signs & -signs)); // from the fewest signs read to all of them
+  });
+  const after = (read: NamesRead, atom: Atom): NamesRead => {
+    if (atom.kind !== "char") return { ...none, perhaps: anyText(read.perhaps), open: read.open };
+    const char = atom.char.toLowerCase();
+    if (char === "") return read; // quotes with nothing in them
+    if (char === "/") return { sure: folder(read.sure), perhaps: folder(read.perhaps), open: NOTHING_READ };
+    if (atom.special && char === "*") return { ...none, perhaps: anyText(read.perhaps), open: read.open };
+    if (atom.special && char === "?") return { ...none, perhaps: sign(read.perhaps, "?"), open: read.open };
+    if (atom.special && char === "[") return { ...read, sure: sign(read.sure, char), perhaps: NOTHING_READ, open: either(read.open, anyText(read.perhaps)) };
+    if (atom.special && char === "]") return { ...read, sure: sign(read.sure, char), perhaps: read.open };
+    return { sure: sign(read.sure, char), perhaps: sign(read.perhaps, char), open: read.open };
+  };
+  let read: NamesRead = { sure: NAME_START, perhaps: NAME_START, open: NOTHING_READ };
+  const before: { readonly start: NamesRead; ended: NamesRead }[] = [];
+  const scripts: string[] = [];
+  let text = "";
+  const endText = (): void => {
+    if (/\s/.test(text.trim()) && regExpTest(PART_OF_A_NAME, text.replace(/["'\\]/g, ""))) scripts.push(text);
+    text = "";
+  };
+  for (let index = 0; index < atoms.length; index += 1) {
+    const atom = atoms[index]!;
+    const place = places.get(index);
+    const group = before.at(-1);
+    if (place !== undefined) endText();
+    if (place === "{") before.push({ start: read, ended: none });
+    else if (place === "," && group !== undefined) {
+      group.ended = both(group.ended, read);
+      read = group.start;
+    } else if (place === "}" && group !== undefined) {
+      read = both(group.ended, read);
+      before.pop();
+    } else {
+      const letters = place === undefined && atom.kind === "char" && atom.special && atom.char === "{" ? sequenceAt(atoms, index) : undefined;
+      if (letters !== undefined) {
+        read = letters.signs.map((char) => after(read, { kind: "char", char, special: false })).reduce(both, none);
+        index = letters.end;
+      } else read = after(read, atom);
+      text += atom.kind === "char" ? atom.char : bracedPart(atom);
+    }
+  }
+  endText();
+  const names = new Map<MadeName, boolean>();
+  for (const [index, { kind, end }] of NAME_LIST.entries()) {
+    if ((read.sure[index]! & (end | VERSIONED | WITH_SLASH)) !== 0) names.set(kind, true);
+    else if (((read.perhaps[index]! | read.open[index]!) & (end | VERSIONED | WITH_SLASH)) !== 0 && !names.has(kind)) names.set(kind, false);
+  }
+  return { names, scripts };
+}
+
+/** Beside the bits of a name: it is read to its end, and a version follows, or only a `/`. */
+const VERSIONED = 1 << 20, WITH_SLASH = 1 << 21;
+
+/** The signs a sequence of letters makes (`{a..e}`) that starts at `index`, and where it ends. Of one of numbers one sign stands for all: no name has a number. */
+function sequenceAt(atoms: readonly Atom[], index: number): { readonly signs: readonly string[]; readonly end: number } | undefined {
+  const text = atoms.slice(index, index + 48).map((atom) => (atom.kind === "char" && atom.special ? atom.char : "\n")).join("");
+  const inside = /^\{([^{},\n]*)\}/.exec(text)?.[1];
+  if (inside === undefined || !BRACE_SEQUENCE.test(inside)) return undefined;
+  const end = index + inside.length + 1;
+  const letters = /^([A-Za-z])\.\.([A-Za-z])/.exec(inside);
+  if (letters === null) return { signs: ["0"], end };
+  const [from, to] = [letters[1]!.charCodeAt(0), letters[2]!.charCodeAt(0)].sort((a, b) => a - b) as [number, number];
+  return { signs: Array.from({ length: to - from + 1 }, (_, step) => String.fromCharCode(from + step)), end };
 }

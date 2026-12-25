@@ -483,8 +483,7 @@ export function validateJsonAgainstOutputSchema(
   try {
     parsed = JSON.parse(trimmed);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : "invalid JSON";
-    return { ok: false, errors: [`Output is not valid JSON (${detail}).`] };
+    return { ok: false, errors: [`Output is not valid JSON (${jsonProblem(trimmed, err)}).`] };
   }
   const errors: string[] = [];
   validateNode(parsed, schema, schema, "$", errors, 0);
@@ -493,3 +492,21 @@ export function validateJsonAgainstOutputSchema(
   }
   return { ok: true, value: parsed };
 }
+
+/** What JSON.parse says of `text`. It quotes a few characters, so it reads the text with known values hidden. */
+function jsonProblem(text: string, error: unknown): string {
+  const masked = maskKnownValues(text);
+  let problem = error;
+  if (masked !== text) {
+    try {
+      JSON.parse(masked);
+      problem = undefined;
+    } catch (again) {
+      problem = again;
+    }
+  }
+  return problem instanceof Error ? problem.message : "invalid JSON";
+}
+
+// Declared last so the lines above keep their numbers (docs cite them). Imports are hoisted.
+import { maskKnownValues } from "../environment-variable-name.js";

@@ -41,6 +41,7 @@ const SHUT_DOWN: Readonly<Record<string, readonly string[]>> = {
   // OpenAI's deprecations page: shut down on 2027-01-14.
   openai: ["gpt-4o"],
   openrouter: ["openai/gpt-4o-mini"],
+  apertis: ["gpt-4o-mini"],
   // Alibaba's retirement page: planned for 2027-03-01.
   qwen: ["qwen-max"],
   // Anthropic retired Claude Sonnet 4.5 on 2026-11-30.
@@ -57,7 +58,7 @@ describe("built-in default models", () => {
   it("the first-party defaults are the vendors' newest models, and Omega knows their price and what they refuse", () => {
     const defaults = Object.fromEntries(BUILTIN_ENDPOINTS.map((endpoint) => [`${endpoint.providerId}/${endpoint.id}`, endpoint.defaultModel]));
     expect(defaults).toMatchObject({
-      "openai/api": "gpt-6.2-sol", "openai/codex": "gpt-6-luna", "anthropic/api": "claude-opus-5-6", "openrouter/api": "openai/gpt-6-luna",
+      "openai/api": "gpt-6.2-sol", "openai/codex": "gpt-6-luna", "anthropic/api": "claude-opus-5-6", "openrouter/api": "openai/gpt-6-luna", "apertis/api": "gpt-6-luna",
       "qwen/api": "qwen4-max", "zai/api": "glm-5.3-flashx", "poe/api": "claude-sonnet-5.5"
     });
     expect(modelListPrice("openai:gpt-6.2-sol")).toMatchObject({ inputPerMillionUsd: 2, outputPerMillionUsd: 10 });

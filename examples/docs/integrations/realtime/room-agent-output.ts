@@ -5,7 +5,7 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { main as client } from "./room-agent-client.ts";
 
 export const RECORDED = [
-  replyExchange("openai:gpt-4o-mini", { id: "01", text: "Order 88 is packed and ships tomorrow." }, { userIncludes: ["Where is order 88?"] })
+  replyExchange("openai:gpt-6-luna", { id: "01", text: "Order 88 is packed and ships tomorrow." }, { userIncludes: ["Where is order 88?"] })
 ];
 
 export async function main() {

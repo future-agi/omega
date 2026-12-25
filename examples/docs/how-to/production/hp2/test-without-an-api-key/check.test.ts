@@ -68,7 +68,7 @@ test("the page's command is the test file in this directory", () => {
 test("step 2: the snapshots keep what the model was shown at each call; each call gets its own list", async () => {
   const kept: ModelRequest[] = [];
   const uncopied: ModelProvider = {
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     supports: ["text"],
     async generate(request) {
       kept.push(request);
@@ -82,7 +82,7 @@ test("step 2: the snapshots keep what the model was shown at each call; each cal
   assert.deepEqual(kept[0]!.messages.map((m) => m.role), ["system", "user"], "call 1's list is what call 1 was shown");
 
   const model = scriptedModel({
-    id: "openai:gpt-4o-mini",
+    id: "openai:gpt-6-luna",
     turns: [
       { toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "A-100" } }] },
       "Order A-100 was delivered 12 days ago."
@@ -94,16 +94,16 @@ test("step 2: the snapshots keep what the model was shown at each call; each cal
 });
 
 test("limits: the scripted model cannot stream, so a run that requires streaming throws before calling it", async () => {
-  const model = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["Order A-100 is refunded."] });
+  const model = scriptedModel({ id: "openai:gpt-6-luna", turns: ["Order A-100 is refunded."] });
   await assert.rejects(
     main("Refund order A-100.", { providerFromModel: () => model, streaming: "required" }),
-    /^Error: Model provider openai:gpt-4o-mini does not support streaming\.$/
+    /^Error: Model provider openai:gpt-6-luna does not support streaming\.$/
   );
   assert.equal(model.requests.length, 0);
 });
 
 test("limits: with stream: true the scripted model streams, so the same run works", async () => {
-  const model = scriptedModel({ id: "openai:gpt-4o-mini", turns: ["Order A-100 is refunded."], stream: true });
+  const model = scriptedModel({ id: "openai:gpt-6-luna", turns: ["Order A-100 is refunded."], stream: true });
   const { result } = await main("Refund order A-100.", { providerFromModel: () => model, streaming: "required" });
   assert.equal(result.content, "Order A-100 is refunded.");
   assert.equal(model.calls, 1);
