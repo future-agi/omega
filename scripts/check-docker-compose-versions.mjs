@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { publishedInsteadOf } from "./release/lib/published-version.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -32,7 +33,6 @@ const PUBLISHED_COMPOSE_SERVICES = [
 ];
 
 const README_FILE = "README.md";
-const RECEIPTS_FILE = "release/npm-publish-receipts.json";
 
 const RELEASE_DOCKERFILES = [
   "Dockerfile",
@@ -151,16 +151,8 @@ export function resolveDockerComposeVersion({
 
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const pkgVersion = String(pkg.version ?? "");
-  const receiptsPath = join(root, RECEIPTS_FILE);
-  if (existsSync(receiptsPath)) {
-    const { latestRelease, unpublishedReleases } = JSON.parse(readFileSync(receiptsPath, "utf8"));
-    if (unpublishedReleases?.some((release) => release.version === pkgVersion)) {
-      if (!SEMVER_RE.test(String(latestRelease))) {
-        throw new Error(`${RECEIPTS_FILE} names no published release (latestRelease "${latestRelease}")`);
-      }
-      return { version: latestRelease, source: "published" };
-    }
-  }
+  const published = publishedInsteadOf(pkgVersion, root);
+  if (published !== undefined) return { version: published, source: "published" };
   return {
     version: pkgVersion,
     source: "package.json",

@@ -10,6 +10,9 @@
 // A starter fails the release gate if its first documented request OR second-revision deploy
 // (or post-cutover health/request) fails, even when `/health` returns 200 OK.
 //
+// `omega init` pins the generated project to the CLI's own version. When that version was tagged but never
+// published, npm cannot install it, and the gate pins the newest published release instead.
+//
 //   node scripts/release/starter-release-gate.mjs --release <build-release out> --bundle packages/cli/dist-bundle [--work <dir>] [--registry <url>] [--starters a,b] [--base-image <ref>] [--json]
 
 import { createHash, randomUUID } from "node:crypto";
@@ -19,7 +22,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { npmCommand, run as defaultRun, runChecked as defaultRunChecked } from "./lib/npm.mjs";
+import { publishedInsteadOf } from "./lib/published-version.mjs";
 import { releaseServer as defaultReleaseServer } from "./installer-update-proof.mjs";
+
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Source template for the Studio guide Tab 1 `order-support` starter. */
 export function tab1AgentSource({ offlineStub = true } = {}) {
@@ -629,6 +635,7 @@ async function installReleaseCli({
  * its setup, rev-1 deploy/health/documented-request, or rev-2 deploy/health/documented-request.
  */
 export async function runStarterReleaseGate({
+  root = REPO_ROOT,
   releaseDir,
   bundle,
   work,
@@ -683,6 +690,11 @@ export async function runStarterReleaseGate({
           releaseServerImpl,
         });
     log(`ok   starter release gate using omega ${installed.cliVersion}`);
+    const published = publishedInsteadOf(installed.cliVersion, root);
+    if (published !== undefined) {
+      env.OMEGA_INIT_CORE_DEPENDENCY = published;
+      log(`ok   omega ${installed.cliVersion} was never published: omega init pins ${published}`);
+    }
 
     const results = [];
     const failures = [];
