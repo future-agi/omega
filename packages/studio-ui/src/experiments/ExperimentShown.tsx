@@ -40,7 +40,7 @@ function StopTests({ experiment }: { readonly experiment: StudioExperiment }): R
   if (!running && !stopped) return null;
   return <>
     {stopping || stopped
-      ? <p className="quiet" role="status" tabIndex={-1} ref={said} data-testid="experiment-stopping">{stopped ? "Stopped. The tests that had ended keep their results." : "Stopping…"}</p>
+      ? <p className="quiet" role="status" tabIndex={-1} ref={said} data-testid="experiment-stopping">{stopped ? "Stopped. The tests that had ended keep their results. A step that was running may still end." : "Stopping…"}</p>
       : <button type="button" className="link-button" ref={button} data-testid="experiment-stop" onClick={stop}>Stop this test run</button>}
     {write.problem !== undefined && <p className="form-problem" role="alert">{write.problem}</p>}
   </>;

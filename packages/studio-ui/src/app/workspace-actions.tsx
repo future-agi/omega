@@ -9,7 +9,7 @@ import type { StudioEntrySchemas, StudioGraphDocument } from "@omega/studio-prot
 import type { Loaded } from "./hooks.js";
 import type { InputSchema } from "../input/composer-shape.js";
 import { LazyEvaluatorsSheet, LazyKeyedStoreSheet } from "./lazy-sheets.js";
-import { agentDatasets } from "../datasets/test-words.js";
+import { agentDatasets, openDatasets } from "../datasets/test-words.js";
 import { useDatasetList } from "../datasets/useDatasets.js";
 import { loadProblemFile, type EntryLoadProblem } from "../failure/load-problem.js";
 import { takesConfigurable } from "../presets/preset-form.js";
@@ -129,7 +129,8 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
   // Tests… shows once this agent has a test (kept from it, or written by hand: another agent's never count), and before
   // that to somebody who may write or import the first ones here.
   const refusedTests = useCallerRefusal("datasets:update");
-  const kept = datasets.state === "ready" && agentDatasets(datasets.value.datasets, entryId).length > 0;
+  // A set that names no agent counts too: the sheet asks whose it is.
+  const kept = datasets.state === "ready" && agentDatasets(datasets.value.datasets, entryId).length + openDatasets(datasets.value.datasets, []).length > 0;
   const tests = kept || (datasets.state === "ready" && !readOnly && refusedTests === null);
   const refusedRun = useCallerRefusal("run");
   const refusedCreate = useCallerRefusal("threads:create");

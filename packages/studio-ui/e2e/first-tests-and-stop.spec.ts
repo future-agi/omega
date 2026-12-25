@@ -84,7 +84,7 @@ describe.each(e2eEngines())(
     it("an agent without a test set offers Tests…, and a file of tests can be its first ones", async () => {
       await turnAction(page, "tests");
       await page.locator(at("tests-first")).waitFor();
-      expect(await page.locator(at("tests-first-name")).inputValue()).toBe("router");
+      expect(await page.locator(at("tests-first-name")).innerText()).toContain("router.jsonl");
       await page.locator(at("dataset-import-open")).click();
       await page.locator(at("dataset-import-text")).fill(ROWS);
       await shot("import");
@@ -97,6 +97,47 @@ describe.each(e2eEngines())(
       await page.locator(at("dataset-row")).nth(2).waitFor();
       expect(await page.locator(at("dataset-row")).count()).toBe(3);
       expect((await dev.api("/studio/v1/datasets/router")).rows).toHaveLength(3);
+    }, 90_000);
+
+    it("the first tests of one agent are not another one's, and a file that names no agent asks whose it is", async () => {
+      await page.locator(at("experiment-repetitions")).fill("10");
+      await expect
+        .poll(() => page.locator(at("experiment-about")).innerText())
+        .toContain("each of the 3 tests to the agent 10 times: 30 runs");
+      await page.locator(at("datasets-sheet-close")).click();
+      await dev.api("/studio/v1/datasets/by-hand/rows", { input: { question: "Whose am I?" } });
+      const other = await watched.context.newPage();
+      await other.goto(dev.link);
+      await other.waitForSelector(at("studio"));
+      await other.evaluate(() => {
+        window.location.hash = "#/e/slow-steps";
+      });
+      await other.locator(at("story-action-tests")).click();
+      await other.locator(at("tests-first")).waitFor();
+      await other.locator(at("dataset-choice")).first().waitFor();
+      expect(await other.locator(at("dataset-choice")).allInnerTexts()).toEqual([
+        expect.stringContaining("by-hand"),
+      ]);
+      expect(await other.locator(at("tests-first-name")).innerText()).toContain("slow-steps.jsonl");
+      expect(await other.locator(at("experiment-start")).count()).toBe(0);
+      await other.locator(at("dataset-choice")).click();
+      await other.locator(at("dataset-claim")).waitFor();
+      // Asked before the tests, where it is seen without scrolling.
+      expect((await other.locator(at("dataset-claim")).boundingBox())!.y).toBeLessThan(
+        (await other.locator(at("dataset-rows")).boundingBox())!.y,
+      );
+      expect(await other.locator(at("experiment-start")).count()).toBe(0);
+      if (engine !== "webkit")
+        await other.screenshot({
+          path: path.join(artifactsDir(), `first-tests-nobodys-${engine}.png`),
+        });
+      await other.locator(at("dataset-claim")).click();
+      await other.locator(at("experiment-start")).waitFor();
+      await other.locator(at("tests-own")).click();
+      await other.locator(at("tests-first")).waitFor();
+      await other.close();
+      await turnAction(page, "tests");
+      await page.locator(at("dataset-row")).nth(2).waitFor();
     }, 90_000);
 
     it("a test run that goes on can be stopped, and nothing of it runs on", async () => {

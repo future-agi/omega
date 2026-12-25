@@ -52,11 +52,11 @@ import { Transcript } from "./Transcript.js";
 import { useChat } from "./useChat.js";
 import { useGraphRuns } from "./useGraphRuns.js";
 import { isDecidedRequestOf, useDecidedRequests } from "./decided-requests.js";
-import { assistantModel } from "../presets/assistant-words.js";
+import { assistantConfig, assistantModel } from "../presets/assistant-words.js";
 import { RunSettingsBar } from "../presets/RunSettingsBar.js";
 import { runBlocked } from "../presets/required-context.js";
 import { ReasoningEffortPicker } from "../run-options/ReasoningEffortPicker.js";
-import { sendsReasoningEffort } from "../run-options/run-options.js";
+import { runningModels, sendsReasoningEffort } from "../run-options/run-options.js";
 import { useChatProject } from "../projects/project-choice-store.js";
 import { LazyRunProjectLink } from "../projects/ProjectScreens.js";
 import { RanWith } from "../presets/RanWith.js";
@@ -88,10 +88,8 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   const open = useCallback((thread: string, runId: string) => navigate({ kind: "thread", threadId: thread, runId, xray: 0 }), [navigate]);
   const presets = usePresets(entryId);
   const model = useModelChoice(entryId);
-  // The reasoning effort, as Graph's Run settings offer it: only where the run's model takes one.
-  const reasoning = sendsReasoningEffort(model.chosen,
-    presets.catalog?.options.agents.filter((option) => !option.inline).map((option) => option.model) ?? [],
-    presets.catalog?.options.agents.filter((option) => option.inline).map((option) => option.model) ?? []);
+  // The reasoning effort, as Graph's Run settings offer it: only where every model the run's agents run on takes one.
+  const reasoning = sendsReasoningEffort(undefined, runningModels(presets.catalog?.options.agents, assistantConfig(presets.chosen, presets.version), model.chosen));
   const [effort, setEffort] = useState<StudioReasoningEffort | undefined>();
   // Opening a conversation shows the project its latest run went to (the reply it opens at); a new one starts with the kept choice.
   const [openedAt, setOpenedAt] = useState<string>();

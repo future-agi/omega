@@ -62,7 +62,7 @@ describe("Run settings: Reasoning effort", () => {
     openRunSettings({ reasoning: true });
     expect(html()).toContain('data-testid="option-reasoning-effort"');
     expect(text()).toContain("Reasoning effort");
-    expect(text()).toContain("Sent as the run's reasoning effort. It overrides the agent's and the provider's.");
+    expect(text()).toContain("Sent as the run's reasoning effort. It overrides the agent's and the provider's. On Claude it turns thinking on: the answer may be longer, and a set temperature is not sent.");
     const options = [...html().matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
     expect(options).toEqual(expect.arrayContaining([["", "Not set (agent or provider decides)"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]));
   });

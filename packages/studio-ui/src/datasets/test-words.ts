@@ -1,8 +1,9 @@
 // What the Tests sheet says about a kept test (STUDIO-10X §4 and §6.15; verdict S1-r9 #3): one concern, pure. A test
 // is what a turn was given and the answer it gave, said as the story says them (the message, then how many earlier
 // messages came with it; the answer by the answer rules, never a runtime record), and where it was kept from (the
-// step's name on the map, never a node id or a run id, calm rule 9). An agent's tests are the ones kept from it, plus
-// the ones written by hand; a test kept from another agent is never offered to this one.
+// step's name on the map, never a node id or a run id, calm rule 9). An agent's tests are the ones kept from it, and the
+// written or imported ones in a file with its name; another agent's are never offered to this one, and a file that names no
+// agent is given to one only when somebody says so.
 
 import { STUDIO_DATASET_NAME_PATTERN, type StudioDatasetRowSource, type StudioDatasetSummary, type StudioGraphDocument } from "@omega/studio-protocol/client";
 import { nodeName } from "../graph/node-words.js";
@@ -41,13 +42,38 @@ export function keptFromWords(source: StudioDatasetRowSource | null, graph: Stud
   return node === undefined ? "Kept from a turn" : `Kept from ${nodeName(node)}`;
 }
 
-/** This agent's tests: kept from it, or written by hand (kept from no agent). */
-export function agentDatasets(datasets: readonly StudioDatasetSummary[], entryId: string): StudioDatasetSummary[] {
-  return datasets.filter((item) => (item.entries ?? []).length === 0 || (item.entries ?? []).includes(entryId));
+/** What a new test set of this agent is called until somebody names it: its id, as a file name. */
+export function newSetName(entryId: string): string {
+  const name = entryId.replace(/[^A-Za-z0-9_-]/g, "-");
+  return STUDIO_DATASET_NAME_PATTERN.test(name) ? name : "dataset";
 }
 
-/** What a new test set of this agent is called until somebody names it. */
-export const newSetName = (entryId: string): string => (STUDIO_DATASET_NAME_PATTERN.test(entryId) ? entryId : "dataset");
+/** The name of this agent's first test set: its own, or the next one ("support--2") where another file has that name. */
+export function firstSetName(datasets: readonly StudioDatasetSummary[], entryId: string): string {
+  const own = newSetName(entryId);
+  const taken = (name: string) => datasets.some((item) => item.name === name);
+  for (let at = 1; ; at += 1) {
+    const name = at === 1 ? own : `${own.slice(0, 58)}--${at}`;
+    if (!taken(name)) return name;
+  }
+}
+
+/** Whether a set has the name that firstSetName gives this agent's. */
+const isNamedFor = (name: string, entryId: string): boolean => {
+  const own = newSetName(entryId);
+  return own !== "dataset" && (name === own || (name.startsWith(`${own.slice(0, 58)}--`) && /^\d+$/.test(name.slice(Math.min(own.length, 58) + 2))));
+};
+const namesNoAgent = (item: StudioDatasetSummary): boolean => (item.entries ?? []).length === 0;
+
+/** This agent's tests: kept from it, or written or imported in a file with its name. */
+export function agentDatasets(datasets: readonly StudioDatasetSummary[], entryId: string): StudioDatasetSummary[] {
+  return datasets.filter((item) => (namesNoAgent(item) ? isNamedFor(item.name, entryId) : item.entries.includes(entryId)));
+}
+
+/** The sets that nobody can tell an agent for: no test in them was kept from one, and no agent of the project (`agents`: their ids) has their name. */
+export function openDatasets(datasets: readonly StudioDatasetSummary[], agents: readonly string[]): StudioDatasetSummary[] {
+  return datasets.filter((item) => namesNoAgent(item) && !agents.some((entryId) => isNamedFor(item.name, entryId)));
+}
 
 /** Said wherever a set's name is typed that cannot be one. */
 export const NAME_PROBLEM = "Letters, digits, _ and - only (it is the file name).";
