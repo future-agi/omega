@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runSocietyTree, type Charter } from "./society-tree.js";
 import {
@@ -5,6 +8,8 @@ import {
   extractToolRegionClaims,
   formatRegionLeaseConflictError,
   formatRegionLeaseSummary,
+  getSocietyRegionLeaseStats,
+  withSocietyRegionLeases,
   type SocietyRegionLeaseTelemetryEvent,
 } from "./society-region-lease-wiring.js";
 import { verifySocietyWorkDirectoryDiffWithLeases } from "./society-work-directory.js";
@@ -42,27 +47,30 @@ describe("society-region-lease-wiring integration", () => {
       { id: "agent-b", capabilities: ["coding"] },
     ];
 
+    const workDir = mkdtempSync(join(tmpdir(), "omega-lease-it-"));
+    try {
     const result = await runSocietyTree(
       charter,
       candidates,
       { quorum: 1 },
-      {
-        regionLeases: {
-          onEvent: (event) => events.push(event),
-        },
-        runtimeOptions: {
-          maxConcurrentSubtasks: 2,
-          workerExecutor: async (lane) => {
-            receivedInboxes.push(lane.meshInbox ?? "");
-            observedActiveDuringRun.push(events.length);
-            return `Completed ${lane.subtaskId} by ${lane.assignee}`;
+      withSocietyRegionLeases(
+        {
+          runtimeOptions: {
+            workDirectory: workDir,
+            maxConcurrentSubtasks: 2,
+            workerExecutor: async (lane) => {
+              receivedInboxes.push(lane.meshInbox ?? "");
+              observedActiveDuringRun.push(events.length);
+              return `Completed ${lane.subtaskId} by ${lane.assignee}`;
+            },
           },
         },
-      },
+        { onEvent: (event) => events.push(event) },
+      ),
     );
 
-    expect(result.regionLeaseStats).toBeDefined();
-    expect(result.regionLeaseStats?.active).toBe(0);
+    expect(getSocietyRegionLeaseStats(result)).toBeDefined();
+    expect(getSocietyRegionLeaseStats(result)?.active).toBe(0);
     expect(receivedInboxes.length).toBeGreaterThanOrEqual(1);
     expect(receivedInboxes.some((inbox) => inbox.includes("File-Region Lease Handshake"))).toBe(
       true,
@@ -156,14 +164,16 @@ describe("society-region-lease-wiring integration", () => {
         { id: "agent-b", capabilities: ["coding"] },
       ],
       { quorum: 1 },
-      {
-        regionLeases: { enabled: false },
-        runtimeOptions: {
-          workerExecutor: async (lane) => `ok ${lane.subtaskId}`,
+      withSocietyRegionLeases(
+        {
+          runtimeOptions: {
+            workerExecutor: async (lane) => `ok ${lane.subtaskId}`,
+          },
         },
-      },
+        { enabled: false },
+      ),
     );
-    expect(result.regionLeaseStats).toBeUndefined();
+    expect(getSocietyRegionLeaseStats(result)).toBeUndefined();
 
     const claims = extractToolRegionClaims("apply_patch", {
       patch:

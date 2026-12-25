@@ -2214,28 +2214,6 @@ interface DiagnoseOutput {
 type DiagnosePort = (attempt: ForgeAttempt) => DiagnoseOutput | Promise<DiagnoseOutput>;
 
 // @public
-interface DiffBoundaryCheckResult {
-    // (undocumented)
-    readonly hunks: readonly ParsedDiffHunk[];
-    // (undocumented)
-    readonly ok: boolean;
-    // (undocumented)
-    readonly violations: readonly DiffBoundaryViolation[];
-}
-
-// @public
-interface DiffBoundaryViolation {
-    // (undocumented)
-    readonly conflictingLease?: FileRegionLease;
-    // (undocumented)
-    readonly hunk: ParsedDiffHunk;
-    // (undocumented)
-    readonly message: string;
-    // (undocumented)
-    readonly reason: "unleased_file" | "outside_leased_range" | "overlaps_peer_lease";
-}
-
-// @public
 interface DissentContradiction {
     // (undocumented)
     readonly a: DissentRecord;
@@ -2700,69 +2678,6 @@ interface Experiment {
 
 // @public
 export function fanOutNestedRunObservers(observers: readonly (ManagedNestedRunLifecycleObserver | undefined)[]): ManagedNestedRunLifecycleObserver | undefined;
-
-// @public
-interface FileLineRange {
-    // (undocumented)
-    readonly endLine: number;
-    // (undocumented)
-    readonly startLine: number;
-}
-
-// @public
-interface FileRegionClaim {
-    // (undocumented)
-    readonly note?: string;
-    // (undocumented)
-    readonly path: string;
-    // (undocumented)
-    readonly placement?: RegionPlacementHint;
-    // (undocumented)
-    readonly range?: FileLineRange;
-    // (undocumented)
-    readonly symbols?: readonly string[];
-}
-
-// @public
-interface FileRegionLease {
-    // (undocumented)
-    readonly acquiredAtMs: number;
-    // (undocumented)
-    readonly agentId: string;
-    // (undocumented)
-    readonly claim: NormalizedFileRegionClaim;
-    // (undocumented)
-    readonly expiresAtMs: number;
-    // (undocumented)
-    readonly leaseId: string;
-    // (undocumented)
-    readonly renewedCount: number;
-}
-
-// @public
-class FileRegionLeaseCoordinator {
-    constructor(options?: FileRegionLeaseCoordinatorOptions);
-    acquire(agentId: string, claims: readonly FileRegionClaim[], options?: {
-        readonly ttlMs?: number;
-    }): LeaseAcquireResult;
-    activeLeases(filter?: {
-        readonly agentId?: string;
-        readonly path?: string;
-    }): readonly FileRegionLease[];
-    checkConflicts(agentId: string, claims: readonly FileRegionClaim[]): readonly RegionConflict[];
-    release(agentId: string, leaseIds?: readonly string[]): number;
-    renew(agentId: string, leaseIds?: readonly string[], ttlMs?: number): readonly FileRegionLease[];
-    sweepExpired(): number;
-    verifyDiffBoundaries(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
-}
-
-// @public
-interface FileRegionLeaseCoordinatorOptions {
-    readonly contextMarginLines?: number;
-    readonly defaultTtlMs?: number;
-    readonly idFactory?: () => string;
-    readonly now?: () => number;
-}
 
 // @public (undocumented)
 interface ForageFinding {
@@ -3428,16 +3343,6 @@ interface LearningStore {
     // (undocumented)
     update(item: LearningItem): Promise<LearningItem>;
 }
-
-// @public
-type LeaseAcquireResult = {
-    readonly ok: true;
-    readonly leases: readonly FileRegionLease[];
-} | {
-    readonly ok: false;
-    readonly conflicts: readonly RegionConflict[];
-    readonly suggestion: string;
-};
 
 // @public
 interface LifecycleActivateReceipt {
@@ -5947,22 +5852,6 @@ interface NoOpReceipt {
 }
 
 // @public
-interface NormalizedFileRegionClaim {
-    // (undocumented)
-    readonly note?: string;
-    // (undocumented)
-    readonly path: string;
-    // (undocumented)
-    readonly placement: RegionPlacementHint;
-    // (undocumented)
-    readonly range?: FileLineRange;
-    // (undocumented)
-    readonly symbols: readonly string[];
-    // (undocumented)
-    readonly wholeFile: boolean;
-}
-
-// @public
 export function observationErrorChain(error: unknown, maxDepth?: number): JsonObject;
 
 // @public (undocumented)
@@ -6123,9 +6012,6 @@ const OMEGA_SOCIETY_MESH_BUS_PROTOCOL: "omega-society-mesh-bus/v0";
 
 // @public (undocumented)
 const OMEGA_SOCIETY_RECEIPT_CARRY_PROTOCOL: "omega-society-receipt-carry/v0";
-
-// @public
-const OMEGA_SOCIETY_REGION_LEASE_PROTOCOL: "omega-society-region-lease/v1";
 
 // @public (undocumented)
 const OMEGA_SURFACE_PARITY_PROTOCOL: "omega-surface-parity-attestation/v1";
@@ -6861,18 +6747,6 @@ type OutputTruncation = {
 };
 
 // @public
-interface ParsedDiffHunk {
-    // (undocumented)
-    readonly endLine: number;
-    // (undocumented)
-    readonly isNewFile: boolean;
-    // (undocumented)
-    readonly path: string;
-    // (undocumented)
-    readonly startLine: number;
-}
-
-// @public
 export function parseTransferableActionLesson(value: unknown): TransferableActionLesson | undefined;
 
 // @public (undocumented)
@@ -7315,76 +7189,6 @@ interface RecoverManagedSandboxOptions {
     // (undocumented)
     readonly approvedBaseDir: string;
 }
-
-// @public
-interface RegionConflict {
-    // (undocumented)
-    readonly conflictingLease: FileRegionLease;
-    // (undocumented)
-    readonly reason: RegionConflictReason;
-    // (undocumented)
-    readonly requested: NormalizedFileRegionClaim;
-    // (undocumented)
-    readonly suggestedPlacement: RegionPlacementHint;
-    // (undocumented)
-    readonly suggestedRange?: FileLineRange;
-}
-
-// @public
-type RegionConflictReason = "whole_file" | "line_overlap" | "adjacent_context_overlap" | "symbol_overlap";
-
-// @public
-interface RegionLeaseEnvelope {
-    // (undocumented)
-    readonly claims: readonly NormalizedFileRegionClaim[];
-    // (undocumented)
-    readonly conflicts?: readonly RegionConflict[];
-    // (undocumented)
-    readonly diffHunks?: readonly ParsedDiffHunk[];
-    // (undocumented)
-    readonly from: string;
-    // (undocumented)
-    readonly phase: RegionLeasePhase;
-    // (undocumented)
-    readonly protocol: typeof OMEGA_SOCIETY_REGION_LEASE_PROTOCOL;
-    // (undocumented)
-    readonly summary: string;
-    // (undocumented)
-    readonly timestampMs: number;
-    // (undocumented)
-    readonly to: string;
-}
-
-// @public
-type RegionLeasePhase = "plan" | "lease" | "negotiate" | "done" | "release";
-
-// @public
-class RegionLeaseProtocol {
-    constructor(coordinator: FileRegionLeaseCoordinator, transport: RegionLeaseTransport, options?: {
-        readonly now?: () => number;
-    });
-    completeAndVerify(agentId: string, peers: readonly string[], unifiedDiff: string, options?: {
-        readonly releaseOnSuccess?: boolean;
-    }): Promise<DiffBoundaryCheckResult>;
-    negotiateAndAcquire(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], options?: {
-        readonly ttlMs?: number;
-    }): Promise<{
-        readonly inbox: readonly RegionLeaseEnvelope[];
-        readonly result: LeaseAcquireResult;
-    }>;
-    publishPlan(agentId: string, peers: readonly string[], claims: readonly FileRegionClaim[], summary?: string): Promise<readonly RegionLeaseEnvelope[]>;
-}
-
-// @public
-interface RegionLeaseTransport {
-    // (undocumented)
-    receive(agentId: string): Promise<readonly RegionLeaseEnvelope[]> | readonly RegionLeaseEnvelope[];
-    // (undocumented)
-    send(envelope: RegionLeaseEnvelope): Promise<void> | void;
-}
-
-// @public
-type RegionPlacementHint = "top" | "bottom" | "helper_module" | "inline";
 
 // @public (undocumented)
 interface RelevanceJudgePort {
@@ -9035,63 +8839,6 @@ interface SocietyReceiptCarryEvidence {
 }
 
 // @public
-interface SocietyRegionLeaseOptions {
-    readonly coordinator?: FileRegionLeaseCoordinator;
-    readonly enabled?: boolean;
-    readonly onEvent?: (event: SocietyRegionLeaseTelemetryEvent) => void;
-    readonly protocol?: RegionLeaseProtocol;
-}
-
-// @public
-interface SocietyRegionLeaseRuntime {
-    buildPromptForMember(agentId: string, peerIds: readonly string[]): string;
-    // (undocumented)
-    readonly coordinator: FileRegionLeaseCoordinator;
-    // (undocumented)
-    readonly meshBus: SocietyMeshBus;
-    // (undocumented)
-    readonly protocol: RegionLeaseProtocol;
-    releaseAgent(agentId: string): number;
-    stats(): SocietyRegionLeaseStats;
-    verifyUnifiedDiffBeforeMerge(agentId: string, unifiedDiff: string): DiffBoundaryCheckResult;
-    wrapWorkspaceTools(agentId: string, tools: readonly ToolDefinition[]): readonly ToolDefinition[];
-}
-
-// @public
-interface SocietyRegionLeaseStats {
-    // (undocumented)
-    readonly active: number;
-    // (undocumented)
-    readonly conflicts: number;
-    // (undocumented)
-    readonly grants: number;
-    // (undocumented)
-    readonly releases: number;
-    // (undocumented)
-    readonly violations: number;
-}
-
-// @public
-interface SocietyRegionLeaseTelemetryEvent {
-    // (undocumented)
-    readonly agentId: string;
-    // (undocumented)
-    readonly conflict?: RegionConflict;
-    // (undocumented)
-    readonly endLine?: number;
-    // (undocumented)
-    readonly kind: "acquired" | "conflict" | "violation" | "released";
-    // (undocumented)
-    readonly path?: string;
-    // (undocumented)
-    readonly releasedCount?: number;
-    // (undocumented)
-    readonly startLine?: number;
-    // (undocumented)
-    readonly violationCount?: number;
-}
-
-// @public
 interface SocietyRole {
     readonly description: string;
     readonly name: string;
@@ -9248,12 +8995,6 @@ interface SocietyRuntimeOptions {
 // @public
 interface SocietyRuntimeOptions {
     readonly runLimiter?: SocietyRunLimiter;
-}
-
-// @public
-interface SocietyRuntimeOptions {
-    readonly regionLeaseRuntime?: SocietyRegionLeaseRuntime;
-    readonly regionLeases?: SocietyRegionLeaseOptions;
 }
 
 // @public

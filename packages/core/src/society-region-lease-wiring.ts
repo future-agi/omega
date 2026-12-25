@@ -350,3 +350,62 @@ export function createSocietyRegionLeaseRuntime(
     },
   };
 }
+
+const attachedLeaseOptions = new WeakMap<object, SocietyRegionLeaseOptions>();
+const attachedLeaseRuntimes = new WeakMap<object, SocietyRegionLeaseRuntime>();
+const attachedLeaseStats = new WeakMap<object, SocietyRegionLeaseStats>();
+
+/**
+ * Attach optional file-region lease overrides (e.g., `{ enabled: false }` or telemetry `onEvent`) to a
+ * `RunSocietyTreeOptions` or `SocietyRuntimeOptions` object without altering existing option shapes.
+ */
+export function withSocietyRegionLeases<T extends object>(
+  options: T,
+  regionLeases: SocietyRegionLeaseOptions,
+): T {
+  const copy = { ...options };
+  attachedLeaseOptions.set(copy, regionLeases);
+  return copy;
+}
+
+/** Read any file-region lease options attached to an options object via `withSocietyRegionLeases`. */
+export function getAttachedSocietyRegionLeaseOptions(
+  options: object | undefined,
+): SocietyRegionLeaseOptions | undefined {
+  return options !== undefined ? attachedLeaseOptions.get(options) : undefined;
+}
+
+/** Attach a live `SocietyRegionLeaseRuntime` to an internal runtime options carrier. */
+export function attachSocietyRegionLeaseRuntime<T extends object>(
+  target: T,
+  runtime: SocietyRegionLeaseRuntime,
+): T {
+  attachedLeaseRuntimes.set(target, runtime);
+  return target;
+}
+
+/** Retrieve a live `SocietyRegionLeaseRuntime` attached to a runtime options object. */
+export function getAttachedSocietyRegionLeaseRuntime(
+  target: object | undefined,
+): SocietyRegionLeaseRuntime | undefined {
+  return target !== undefined ? attachedLeaseRuntimes.get(target) : undefined;
+}
+
+/** Record final `SocietyRegionLeaseStats` on a `SocietyTreeResult` or `SocietyRunResult`. */
+export function recordSocietyRegionLeaseStats<T extends object>(
+  result: T,
+  stats: SocietyRegionLeaseStats,
+): T {
+  attachedLeaseStats.set(result, stats);
+  return result;
+}
+
+/**
+ * Read the file-region lease telemetry (`active`, `grants`, `conflicts`, `violations`, `releases`) from a
+ * completed `SocietyTreeResult` or `SocietyRunResult` when automatic multi-agent workspace leasing ran.
+ */
+export function getSocietyRegionLeaseStats(
+  result: object | undefined,
+): SocietyRegionLeaseStats | undefined {
+  return result !== undefined ? attachedLeaseStats.get(result) : undefined;
+}

@@ -7570,7 +7570,7 @@ export async function runSociety(
     ...(from !== undefined ? { continues: { societyId: from.societyId, subtaskIds: [...from.finished.keys()] } } : {}),
     waves: waves.map((subtaskIds, index) => ({ index, subtaskIds: [...subtaskIds] })),
     ...(planShape !== undefined ? { planShape: { ...planShape } } : {}),
-    ...(planReview !== undefined ? { planReview } : {}), ...(regionLeaseRuntime !== undefined ? { regionLeaseStats: regionLeaseRuntime.stats() } : {}),
+    ...(planReview !== undefined ? { planReview } : {}),
     subtaskExecution: subtasks.flatMap((subtask) => {
       const progress = progressLedger.perSubtask.get(subtask.id);
       const spend = societySpendOf(spendRun.parts.get(subtask.id));
@@ -7660,7 +7660,7 @@ export async function runSociety(
     keepSocietyContinuation(result, { societyId, goal, roles: formation.roles, subtasks, parts: progressLedger.perSubtask, notAccepted, fixedPlan: decompositionIsFixed, isFailure: isSocietyFailureArtifact, from, earlier: continued?.earlier,
       ...(options.childHandoffs !== undefined ? { childHandoffs: options.childHandoffs } : {}) });
   }
-  return result;
+  if (regionLeaseRuntime !== undefined) recordSocietyRegionLeaseStats(result, regionLeaseRuntime.stats()); return result;
   } catch (error) {
     if (!planningDeadline.isTimeout(error)) throw error;
     // With what the society's own calls spent before planning ran out of time (societySpend), as any result has it.
@@ -8986,34 +8986,24 @@ async function settleOnClock(promise: Promise<void>, clock: WorkClock): Promise<
 // Imported last (imports are hoisted) so the lines above do not move.
 import { memberForPart } from "./society-tree-stopped-parts.js";
 
-/** Automatic file-region lease options merged into `SocietyRuntimeOptions` at EOF to preserve citation line numbers. */
-export interface SocietyRuntimeOptions {
-  /** Pre-created region-lease runtime threaded from `runSocietyTree` or the caller. */
-  readonly regionLeaseRuntime?: SocietyRegionLeaseRuntime;
-  /** Automatic file-region lease configuration for shared-workspace multi-agent runs. */
-  readonly regionLeases?: SocietyRegionLeaseOptions;
-}
-
-/** File-region lease telemetry merged into `SocietyRunResult` at EOF to preserve citation line numbers. */
-export interface SocietyRunResult {
-  /** Lease grants, conflicts, violations, and active count when region-lease coordination was active. */
-  readonly regionLeaseStats?: SocietyRegionLeaseStats;
-}
-
 function resolveSocietyRegionLeaseRuntime(
   options: SocietyRuntimeOptions,
   candidates: readonly SocietyCandidate[],
 ): SocietyRegionLeaseRuntime | undefined {
-  if (options.regionLeases?.enabled === false) return undefined;
-  if (options.regionLeaseRuntime !== undefined) return options.regionLeaseRuntime;
+  const leaseOpts = getAttachedSocietyRegionLeaseOptions(options);
+  if (leaseOpts?.enabled === false) return undefined;
+  const attached =
+    getAttachedSocietyRegionLeaseRuntime(options)
+    ?? getAttachedSocietyRegionLeaseRuntime(options.meshBus);
+  if (attached !== undefined) return attached;
   const shouldEnable =
-    options.regionLeases?.enabled === true
+    leaseOpts?.enabled === true
     || (options.workDirectory !== undefined && candidates.length >= 2);
   if (!shouldEnable) return undefined;
   return createSocietyRegionLeaseRuntime({
     ...(options.meshBus !== undefined ? { meshBus: options.meshBus } : {}),
     roster: candidates.map((c) => c.id),
-    ...(options.regionLeases !== undefined ? { options: options.regionLeases } : {}),
+    ...(leaseOpts !== undefined ? { options: leaseOpts } : {}),
   });
 }
 
@@ -9081,7 +9071,8 @@ function wrapExecutorWithRegionLease(
 
 import {
   createSocietyRegionLeaseRuntime,
-  type SocietyRegionLeaseOptions,
+  getAttachedSocietyRegionLeaseOptions,
+  getAttachedSocietyRegionLeaseRuntime,
+  recordSocietyRegionLeaseStats,
   type SocietyRegionLeaseRuntime,
-  type SocietyRegionLeaseStats,
 } from "./society-region-lease-wiring.js";

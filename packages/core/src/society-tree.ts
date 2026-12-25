@@ -145,7 +145,7 @@ export type SocietyTreeEventKind =
   | "agent.society.contracted"
   | "agent.task.progress"
   | "agent.control"
-  | "agent.mesh.message" | "society.region_lease.violation";
+  | "agent.mesh.message";
 
 /** Actions the in-process control seam emits. */
 export type SocietyTreeControlAction = SocietyControlAction;
@@ -2820,7 +2820,7 @@ async function runSocietyTreeImpl(
     && (clock() >= deadlineAtMs || deadlineController.signal.aborted)
     ? [societyWallClockDefaultDiagnostic(maxWallClockMs, "RunSocietyTreeOptions.maxWallClockMs")]
     : [];
-  return {
+  const treeResult: SocietyTreeResult = {
     protocol: OMEGA_SOCIETY_TREE_PROTOCOL,
     runId,
     events: [...runEventState.events],
@@ -2838,10 +2838,10 @@ async function runSocietyTreeImpl(
     ...(meshBus !== undefined
       ? { mesh: { stats: meshBus.stats(), log: meshBusLogToJson(meshBus) } }
       : {}),
-    ...(normalizedOptions.runtimeOptions?.regionLeaseRuntime !== undefined
-      ? { regionLeaseStats: normalizedOptions.runtimeOptions.regionLeaseRuntime.stats() }
-      : {}),
   };
+  const leaseRt = getAttachedSocietyRegionLeaseRuntime(normalizedOptions.runtimeOptions);
+  if (leaseRt !== undefined) recordSocietyRegionLeaseStats(treeResult, leaseRt.stats());
+  return treeResult;
 }
 
 /** The reason runSocietyTree's run signal carries when it stops the calls still running once its result is final. */
@@ -3036,18 +3036,6 @@ import {
   type SocietyStoppedPart, type SocietyStoppedWork,
 } from "./society-tree-stopped-parts.js";
 
-/** Automatic file-region lease options merged into `RunSocietyTreeOptions` at EOF to preserve citation line numbers. */
-export interface RunSocietyTreeOptions {
-  /** Automatic file-region lease coordination when >= 2 candidates share a workspace (default enabled). */
-  readonly regionLeases?: SocietyRegionLeaseOptions;
-}
-
-/** File-region lease telemetry merged into `SocietyTreeResult` at EOF to preserve citation line numbers. */
-export interface SocietyTreeResult {
-  /** Lease grants, conflicts, violations, and active count when region-lease coordination was active. */
-  readonly regionLeaseStats?: SocietyRegionLeaseStats;
-}
-
 function attachSocietyTreeRegionLeases(
   options: RunSocietyTreeOptions,
   candidates: readonly SocietyCandidate[],
@@ -3055,22 +3043,23 @@ function attachSocietyTreeRegionLeases(
   rootId: string,
   emitEvent: (event: SocietyTreeEventDraft) => void,
 ): RunSocietyTreeOptions {
-  if (options.regionLeases?.enabled === false) return options;
-  if (options.runtimeOptions?.regionLeaseRuntime !== undefined) return options;
+  const leaseOpts = getAttachedSocietyRegionLeaseOptions(options);
+  if (leaseOpts?.enabled === false) return options;
+  if (getAttachedSocietyRegionLeaseRuntime(options.runtimeOptions) !== undefined) return options;
   const shouldEnable =
-    options.regionLeases?.enabled === true
-    || candidates.length >= 2
-    || options.runtimeOptions?.workDirectory !== undefined;
+    leaseOpts?.enabled === true
+    || (options.runtimeOptions?.workDirectory !== undefined && candidates.length >= 2);
   if (!shouldEnable) return options;
   const regionLeaseRuntime = createSocietyRegionLeaseRuntime({
     ...(meshBus !== undefined ? { meshBus } : {}),
     roster: candidates.map((c) => c.id),
-    ...(options.regionLeases !== undefined ? { options: options.regionLeases } : {}),
+    ...(leaseOpts !== undefined ? { options: leaseOpts } : {}),
     onViolation: ({ agentId, result }) => {
       emitEvent({
-        kind: "society.region_lease.violation",
+        kind: "agent.task.progress",
         nodeId: rootId,
         metadata: {
+          subtype: "society.region_lease.violation",
           agentId,
           violationCount: result.violations.length,
           paths: [...new Set(result.violations.map((v) => v.hunk.path))],
@@ -3078,18 +3067,21 @@ function attachSocietyTreeRegionLeases(
       });
     },
   });
+  attachSocietyRegionLeaseRuntime(regionLeaseRuntime.meshBus, regionLeaseRuntime);
+  const nextRuntimeOptions = attachSocietyRegionLeaseRuntime(
+    { ...options.runtimeOptions, ...(options.runtimeOptions?.meshBus === undefined ? { meshBus: regionLeaseRuntime.meshBus } : {}) },
+    regionLeaseRuntime,
+  );
   return {
     ...options,
-    runtimeOptions: {
-      ...options.runtimeOptions,
-      regionLeaseRuntime,
-    },
+    runtimeOptions: nextRuntimeOptions,
   };
 }
 
 import {
+  attachSocietyRegionLeaseRuntime,
   createSocietyRegionLeaseRuntime,
-  type SocietyRegionLeaseOptions,
-  type SocietyRegionLeaseRuntime,
-  type SocietyRegionLeaseStats,
+  getAttachedSocietyRegionLeaseOptions,
+  getAttachedSocietyRegionLeaseRuntime,
+  recordSocietyRegionLeaseStats,
 } from "./society-region-lease-wiring.js";

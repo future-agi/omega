@@ -12393,6 +12393,9 @@ export type AttachedToolOrigin = {
 export function attachFutureAgiTracing(sink: TraceSink, env?: Env_2): TraceSink;
 
 // @public
+export function attachSocietyRegionLeaseRuntime<T extends object>(target: T, runtime: SocietyRegionLeaseRuntime): T;
+
+// @public
 export interface AttemptOutcome {
     readonly approachSignature: string;
     readonly failure?: string;
@@ -38220,6 +38223,12 @@ export function getAgentImprovementHistory(input: AgentImprovementHistoryInput):
 // @public
 export function getAgentProcessTree(kernel: AgentProcessKernel, id: string): AgentProcessTreeNode;
 
+// @public
+export function getAttachedSocietyRegionLeaseOptions(options: object | undefined): SocietyRegionLeaseOptions | undefined;
+
+// @public
+export function getAttachedSocietyRegionLeaseRuntime(target: object | undefined): SocietyRegionLeaseRuntime | undefined;
+
 // @public (undocumented)
 export function getBuiltInPersonalTool(id: string): BuiltInPersonalToolDefinition | undefined;
 
@@ -38246,6 +38255,9 @@ export function getOmegaSchemaArtifactDefinition(kind: OmegaSchemaArtifactKind):
 
 // @public
 export function getPreviousState<State extends JsonValue = JsonValue>(): State | undefined;
+
+// @public
+export function getSocietyRegionLeaseStats(result: object | undefined): SocietyRegionLeaseStats | undefined;
 
 // @public
 export function getStreamWriter(name?: string): StreamWriter;
@@ -80764,6 +80776,9 @@ export interface RecordManager {
 }
 
 // @public
+export function recordSocietyRegionLeaseStats<T extends object>(result: T, stats: SocietyRegionLeaseStats): T;
+
+// @public
 export interface RecordSpendInput {
     readonly costUsd?: number;
     readonly realtimeMinutes?: number;
@@ -85719,11 +85734,6 @@ export interface RunSocietyTreeOptions {
 // @public
 export interface RunSocietyTreeOptions {
     readonly nodeWorkDirectory?: (input: SocietyNodeLifecycleInput) => SocietyNodeWorkDirectory | undefined | Promise<SocietyNodeWorkDirectory | undefined>;
-}
-
-// @public
-export interface RunSocietyTreeOptions {
-    readonly regionLeases?: SocietyRegionLeaseOptions;
 }
 
 // @public
@@ -93675,11 +93685,6 @@ export interface SocietyRunResult {
 }
 
 // @public
-export interface SocietyRunResult {
-    readonly regionLeaseStats?: SocietyRegionLeaseStats;
-}
-
-// @public
 export interface SocietyRunTelemetry {
     readonly coordination: SocietyTelemetrySpend;
     readonly integrator?: SocietyIntegratorTelemetry;
@@ -93868,12 +93873,6 @@ export interface SocietyRuntimeOptions {
 // @public
 export interface SocietyRuntimeOptions {
     readonly runLimiter?: SocietyRunLimiter;
-}
-
-// @public
-export interface SocietyRuntimeOptions {
-    readonly regionLeaseRuntime?: SocietyRegionLeaseRuntime;
-    readonly regionLeases?: SocietyRegionLeaseOptions;
 }
 
 // @public
@@ -94293,7 +94292,7 @@ export interface SocietyTreeEventJournal {
 }
 
 // @public
-export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.control" | "agent.mesh.message" | "society.region_lease.violation";
+export type SocietyTreeEventKind = AgentInteractionEventKind | "agent.society.expanded" | "agent.society.contracted" | "agent.task.progress" | "agent.control" | "agent.mesh.message";
 
 // @public
 export interface SocietyTreeFailedChild {
@@ -94346,11 +94345,6 @@ export interface SocietyTreeResult {
     readonly terminationDiagnostics?: readonly SocietyTerminationDiagnostic[];
     readonly trace: SocietyRunResult["trace"];
     readonly usage: SocietyTreeNodeUsage;
-}
-
-// @public
-export interface SocietyTreeResult {
-    readonly regionLeaseStats?: SocietyRegionLeaseStats;
 }
 
 // @public
@@ -106424,6 +106418,9 @@ export function withSemanticIndex(store: WorkflowStore, options: SemanticWorkflo
 
 // @public
 export function withSemanticResponseCache(provider: ModelProvider, cache: SemanticResponseCacheStore, options: SemanticResponseCacheOptions): ModelProvider;
+
+// @public
+export function withSocietyRegionLeases<T extends object>(options: T, regionLeases: SocietyRegionLeaseOptions): T;
 
 // @public
 export function withSpecialistRoles(formation: SocietyFormationRecord, specialistRoles: readonly SocietyRole[] | undefined): SocietyFormationRecord;
