@@ -45,6 +45,15 @@ describe("what waits, on a shared link", () => {
     expect(badge() + home()).not.toMatch(/for you|Review/);
   });
 
+  it("reads the same with one that waits, of every kind", () => {
+    page.info = { sharedLink: true };
+    expect(home([item])).toContain("Desk needs an approval<");
+    for (const kind of ["approval", "wait", "breakpoint", "tool"] as const)
+      expect(home([{ ...item, kind }]), kind).not.toMatch(/\byou\b|\byour\b|Review/i);
+    page.info = {};
+    expect(home([item])).toContain("Desk needs your approval<");
+  });
+
   it("waits for the person at the machine as before", () => {
     expect(badge()).toContain('aria-label="1 waiting for you in all conversations"');
     expect(home()).toContain("Waiting for you");

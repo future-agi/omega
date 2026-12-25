@@ -39,7 +39,7 @@ export function WaitingSection({ items, agentOf, titleOfThread, now, live = true
           const words = (
             <>
               <Icon name="hand" />
-              <span className="wait-row-what">{count > 1 ? (shared ? `${agentOf(item.entryId)} has ${count} questions waiting` : `${agentOf(item.entryId)} has ${count} questions waiting for you`) : waitingWhat(item, agentOf(item.entryId))}</span>
+              <span className="wait-row-what">{count > 1 ? (shared ? `${agentOf(item.entryId)} has ${count} questions waiting` : `${agentOf(item.entryId)} has ${count} questions waiting for you`) : waitingWhat(item, agentOf(item.entryId), shared)}</span>
               {title !== undefined && (
                 // The quotes sit outside the cut words, so a title cut to fit still closes its quote.
                 <span className="wait-row-title" title={title}>“<span className="wait-row-words">{titleOf(title, 48)}</span>”</span>
