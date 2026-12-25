@@ -98,7 +98,8 @@ describe("sbqc s2: the script card is compact", () => {
     try {
       expect(card.frame()).not.toContain(FOOTER);
       await armed();
-      expect(card.frame()).toContain(FOOTER);
+      // The arm timer's redraw lands on its own tick; on a busy runner it came after the 150 ms margin.
+      await vi.waitFor(() => expect(card.frame()).toContain(FOOTER));
     } finally {
       card.unmount();
     }

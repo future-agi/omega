@@ -16,6 +16,12 @@ const lines = (server: Partial<Server>): string =>
 
 afterEach(() => vi.unstubAllEnvs());
 
+/**
+ * What "soon" allows for the largest commands. The harness timeout stays above it, so a slow run fails on this budget
+ * and not on vitest's 5 s default first: 1000 variables take 1.1 s on an idle machine and took 5.7 s in a busy CI shard.
+ */
+const SOON_MS = 20_000;
+const SOON_TIMEOUT_MS = SOON_MS + 5_000;
 const NOTE = "\n      Uses the value of ACME_TOKEN, which is not shown here.";
 const WARNING = "a value that is not shown can be part of what the command runs: ACME_TOKEN";
 
@@ -370,8 +376,8 @@ describe("the command a person approves", () => {
       expect(lines({ command: "zsh", args, env: { A_TOKEN: long, [long]: "x" } })).toContain(
         "sets A_TOKEN",
       );
-    expect(performance.now() - start).toBeLessThan(20_000);
-  });
+    expect(performance.now() - start).toBeLessThan(SOON_MS);
+  }, SOON_TIMEOUT_MS);
   it("is written soon for a long option before a variable", () => {
     const start = performance.now();
     for (const part of ["_", "a.", "a-", "token"])
@@ -395,18 +401,18 @@ describe("the command a person approves", () => {
       args: names,
       env: Object.fromEntries(names.map((name) => [name, "x"])),
     });
-    expect(performance.now() - start).toBeLessThan(20_000);
+    expect(performance.now() - start).toBeLessThan(SOON_MS);
     expect(shown).toContain("sets NAME_999: x");
-  });
+  }, SOON_TIMEOUT_MS);
   it("is written soon for many variables that name each other", () => {
     const start = performance.now();
     const env = Object.fromEntries(
       Array.from({ length: 1_000 }, (_, at) => [`N${at}`, `$N${at + 1} ${"x ".repeat(500)}`]),
     );
     const shown = lines({ command: "bash", args: ["s.sh"], env });
-    expect(performance.now() - start).toBeLessThan(20_000);
+    expect(performance.now() - start).toBeLessThan(SOON_MS);
     expect(shown).toContain("sets N999");
-  });
+  }, SOON_TIMEOUT_MS);
   it("keeps the letters of a description and shows what a terminal would obey", () => {
     expect(visibleText("Notizen für Zürich \u2764\ufe0f")).toBe("Notizen für Zürich \u2764\ufe0f");
     expect(visibleText("a\u001b[1A\u009b2K\nb\u202ec\u2028\u3164")).toBe(
