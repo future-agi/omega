@@ -96,11 +96,16 @@ export function runsFilterChips(
 export function RunsFiltersInUse({
   chips,
   choose,
+  clear,
 }: {
   readonly chips: readonly RunsFilterChip[];
   readonly choose: (change: Partial<RunsFilter>) => void;
+  readonly clear: () => void;
 }): ReactElement | null {
   if (chips.length === 0) return null;
+  // The press does not take the focus from a field that still holds typed text: leaving it would take the text, move the chips
+  // and let the press end beside the button.
+  const stay = (event: { preventDefault: () => void }) => event.preventDefault();
   return (
     <div className="runs-filters">
       <ul className="runs-chips" aria-label="Filters in use" data-testid="runs-filter-chips">
@@ -113,6 +118,7 @@ export function RunsFiltersInUse({
               data-testid={`runs-chip-remove-${id}`}
               aria-label={`Remove filter ${label}`}
               title="Remove this filter"
+              onMouseDown={stay}
               onClick={() => choose(off)}
             >
               ×
@@ -124,7 +130,8 @@ export function RunsFiltersInUse({
         type="button"
         className="link-button"
         data-testid="runs-filters-clear"
-        onClick={() => choose(runsFilterOf({}))}
+        onMouseDown={stay}
+        onClick={clear}
       >
         Clear all filters
       </button>
