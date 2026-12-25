@@ -242,7 +242,7 @@ function releaseServerUrlFromArgs(args: readonly string[]): string | undefined {
   const serverUrl = valueAfter(args, "--release-server") ??
     valueAfter(args, "--release-api-server") ??
     valueAfter(args, "--release-control-plane");
-  return serverUrl !== undefined ? serverUrl.replace(/\/+$/, "") : undefined;
+  return serverUrl !== undefined ? withoutTrailingSlashes(serverUrl) : undefined;
 }
 
 function releaseServerApiKeyEnvFromArgs(args: readonly string[]): string | undefined {
@@ -261,3 +261,6 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 function hasFlag(args: readonly string[], flag: string): boolean {
   return args.includes(flag);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers (docs cite them).
+import { withoutTrailingSlashes } from "./edge-runs.js";

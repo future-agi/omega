@@ -9232,15 +9232,6 @@
       "fn": "sanitizeCliId",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value.trim().replace(/[^a-zA-Z0-9_-]+/g, \"_\").replace(/^_+|_+$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/code-worker-mailbox-bridge.ts",
-      "fn": "sanitizeCliId",
-      "category": "regexp-decision",
-      "field": "redaction",
       "site": "value.trim().replace(/[^a-zA-Z0-9_-]+/g, \"_\")",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
@@ -17434,25 +17425,7 @@
       "fn": "sanitizeId",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "value.replace(/[^a-zA-Z0-9_-]+/g, \"_\").replace(/^_+|_+$/g, \"\")",
-      "inventory": null,
-      "reason": "run-identity gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/core/src/delegated-work.ts",
-      "fn": "sanitizeId",
-      "category": "regexp-decision",
-      "field": "redaction",
       "site": "value.replace(/[^a-zA-Z0-9_-]+/g, \"_\")",
-      "inventory": null,
-      "reason": "run-identity gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/core/src/delegated-work.ts",
-      "fn": "sanitizeDispatchId",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "value.replace(/[^a-zA-Z0-9_]+/g, \"_\").replace(/^_+|_+$/g, \"\")",
       "inventory": null,
       "reason": "run-identity gate file: R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },

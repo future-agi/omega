@@ -170,7 +170,7 @@ export function normalizedRequestOrigin(baseUrl: string, model: string): string 
     const path = url.pathname.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
     origin = `${url.protocol}//${url.host}${path}`;
   } catch {
-    origin = baseUrl.trim().replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, "$1").replace(/[?#].*$/, "").replace(/\/{2,}/g, (run, at: number) => (at > 0 && baseUrl.slice(Math.max(0, at - 1), at) === ":" ? run : "/")).replace(/\/+$/, "");
+    origin = withoutTrailingSlashes(withoutQueryOrFragment(baseUrl.trim().replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, "$1")).replace(/\/{2,}/g, (run, at: number) => (at > 0 && baseUrl.slice(Math.max(0, at - 1), at) === ":" ? run : "/")));
   }
   return `${origin}|${model}`;
 }
@@ -195,3 +195,22 @@ function isDeepSeekApi(baseUrl: string): boolean {
     return false;
   }
 }
+
+// Declared last so the lines above keep their numbers.
+
+/**
+ * `text` cut at its first `?` or `#` after its last line break, as `text.replace(/[?#].*$/, "")` gives it (`.` does not
+ * match \n, \r, U+2028 or U+2029, so `$` is reached only from a `?` or `#` after the last of them), in time linear in its
+ * length: that pattern backtracks on a long run of `?` or `#` that a line break follows.
+ */
+function withoutQueryOrFragment(text: string): string {
+  let cut = text.length;
+  for (let at = text.length - 1; at >= 0; at -= 1) {
+    const code = text.charCodeAt(at);
+    if (code === 10 || code === 13 || code === 0x2028 || code === 0x2029) break;
+    if (code === 63 || code === 35) cut = at;
+  }
+  return text.slice(0, cut);
+}
+
+import { withoutTrailingSlashes } from "./path-segment.js";
