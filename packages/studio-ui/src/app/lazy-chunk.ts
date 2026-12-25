@@ -48,13 +48,14 @@ export function importChunk<M>(retry: boolean, name: string, load: () => Promise
   ) as Promise<M>;
 }
 
-export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<ComponentType<P>>, options?: ChunkShell<P> | ComponentType<P>, focus?: Pick<ChunkShellState, "takeFocus">): ((props: P) => ReactElement | null) & { readonly shell?: ChunkShell<P>; readonly load: () => void } {
+export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<ComponentType<P>>, options?: ChunkShell<P> | ComponentType<P>, focus?: Pick<ChunkShellState, "takeFocus">): ((props: P) => ReactElement | null) & { readonly shell?: ChunkShell<P>; readonly load: () => Promise<void> } {
   // A shell (its label and loading view), or the view shown in its place when the chunk does not load.
   const shell = typeof options === "object" && "Shell" in options ? options : undefined;
   const failure = shell === undefined ? options as ComponentType<P> | undefined : undefined;
   // The view, or why its last attempt failed (a new text each attempt, so the shell shows each one), or undefined while loading.
   // `again`: the failed view's automatic attempt is scheduled or running, so the shell offers no Try again.
   let view: ComponentType<P> | string | undefined, pending = false, again = false, tries = 0, timer: ReturnType<typeof setTimeout> | undefined;
+  let attempt: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
   const snapshot = () => view;
   const subscribe = (changed: () => void) => { listeners.add(changed); return () => { listeners.delete(changed); }; };
@@ -76,7 +77,7 @@ export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<Co
     tries++;
     if (auto !== true) view = undefined;
     pending = true;
-    void Promise.resolve().then(() => { notify(); return load(retry); }).then(finish, fail);
+    attempt = Promise.resolve().then(() => { notify(); return load(retry); }).then(finish, fail);
   };
   if (shell?.whenShown !== true) start();
   return Object.assign(function ChunkComponent(props: P): ReactElement | null {
@@ -88,7 +89,7 @@ export function lazyChunk<P extends object>(load: (retry: boolean) => Promise<Co
     const shown = View && !failed ? createElement(View, props as P & Attributes) : shell === undefined ? (failed && failure !== undefined ? createElement(failure, props as P & Attributes) : null) : createElement(ChunkNote.Provider, { value: View },
       createElement(shell.Shell, { ...props, ...focus, failed, retry: failed && !again ? start : undefined } as P & ChunkShellState & Attributes));
     return shown === null ? null : createElement(ModalSlot.Provider, { value: slot }, shown);
-  }, { /** Asks for the chunk before the view is shown. */ load: () => start(), ...(shell === undefined ? {} : { shell }) });
+  }, { /** Asks for the chunk before the view is shown; settles when that attempt has ended, whether it loaded or not. */ load: () => { start(); return attempt; }, ...(shell === undefined ? {} : { shell }) });
 }
 
 /**

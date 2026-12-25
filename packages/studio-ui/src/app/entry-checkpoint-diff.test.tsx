@@ -2,7 +2,7 @@
 // Probe calls EntryView directly, retaining the existing hook-safe entry test pattern.
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioCheckpoint, StudioClient, StudioEntry, StudioRunView, StudioStreamMode } from "@omega/studio-protocol/client";
 import { useEventRead } from "../events/useEventRead.js";
 import { ActionHost, click, controls } from "../presets/actions.test-helpers.js";
@@ -12,6 +12,7 @@ import { TurnView, type TurnViewProps } from "../story/TurnView.js";
 import { EntryView } from "./EntryView.js";
 import { MapHead, type MapHeadProps } from "./MapHead.js";
 import { RunDrawerHost, type RunDrawerHostProps } from "./run-drawer.js";
+import { loadDrawer } from "./drawer-load.test-helpers.js";
 
 const h = vi.hoisted(() => ({ width: 1440, lastRunId: "run-1", navigate: vi.fn(), send: vi.fn(),
   start: vi.fn(), cancel: vi.fn(), continueRun: vi.fn(), refresh: vi.fn() }));
@@ -139,6 +140,7 @@ function openMenu() { click(host!, "turn-menu"); expect(comparison()).toHaveLeng
 function expectNoRunAction() {
   for (const action of [h.send, h.start, h.cancel, h.continueRun, h.refresh, h.navigate]) expect(action).not.toHaveBeenCalled();
 }
+beforeAll(() => loadDrawer("thread-history"));
 beforeEach(() => {
   vi.clearAllMocks(); h.width = 1440; h.lastRunId = "run-1"; selected = view; menuRunId = view.id;
   mapHidden = true; focused = undefined; timingHasControls = true; surface.tabIndex = 0;
