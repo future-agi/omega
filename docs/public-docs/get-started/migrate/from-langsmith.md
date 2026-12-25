@@ -21,7 +21,7 @@ Omega: **Available** — `omega init` creates project files; `omega dev` starts 
 | `langgraph dev`, to work in Studio with reload on save | `omega dev` |
 | `langgraph dev`, as the server that a LangGraph client calls | `omega serve` |
 
-`omega dev` does not answer LangGraph clients: `client.threads.create()` of `@langchain/langgraph-sdk` or `langgraph_sdk` gets HTTP 404 `not_found` from it. Run `omega serve --token-file .omega/serve/token --create-token-file` in the same project and point the client at its base URL ([Stream an Omega agent with the LangGraph SDK](../../deploy/frameworks/langgraph.md#stream-an-omega-agent-with-the-langgraph-sdk)).
+`omega dev` does not answer LangGraph clients: `client.threads.create()` of `@langchain/langgraph-sdk` or `langgraph_sdk` gets HTTP 401 `unauthorized` from it, with or without the project's key. Run `omega serve --token-file .omega/serve/token --create-token-file` in the same project and point the client at its base URL ([Stream an Omega agent with the LangGraph SDK](../../deploy/frameworks/langgraph.md#stream-an-omega-agent-with-the-langgraph-sdk)).
 
 See [Deployment overview](../../deploy/overview.md#choose-your-path).
 

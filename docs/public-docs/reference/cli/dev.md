@@ -53,6 +53,8 @@ Studio listens on loopback, and it keeps runs, threads and their content in the 
 | Anonymous usage data, and crash reports without the text of the error. They hold no prompts, file contents, paths or keys: see [Product telemetry](../telemetry.md) | By default, from the `omega` command, the Studio server and, through that server, the Studio page. The first `omega` command you run in a terminal prints a notice, once; output that is not a terminal gets no notice | `omega telemetry off`, `OMEGA_TELEMETRY=0` or `DO_NOT_TRACK=1` |
 | What your project calls: model vendors, tools, MCP servers | When a run calls them | Run on the `echo` model, without such tools |
 | Traces to Future AGI | With both `FI_API_KEY` and `FI_SECRET_KEY` set | `OMEGA_FI_TRACING=off` |
+| Traces to your own collector | With `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set | Leave both unset |
+| A model key you paste in Studio, to its provider, to check it | When you save the key | Set the key's variable before you start `omega dev` |
 | A run's callback | When the run names a webhook ([below](#run-webhooks-under-omega-dev)) | Name no webhook |
 | Studio's traffic, through Cloudflare | With `--tunnel` | Leave `--tunnel` off |
 
@@ -62,6 +64,8 @@ Studio listens on loopback, and it keeps runs, threads and their content in the 
 - `packages/studio/src/telemetry/routes.ts:220-234`: The usage event of a Studio start.
 - `packages/cli/src/telemetry/config.ts:308-311`: The one-time notice.
 - `packages/core/src/futureagi-tracing.ts:68-83`: Tracing to Future AGI needs both keys.
+- `packages/core/src/default-trace-sink.ts:266-300`: Traces to a collector named in the environment.
+- `packages/studio/src/keys/key-check.ts:45-64`: The check of a pasted key at its provider.
 
 </details>
 
