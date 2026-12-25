@@ -141,7 +141,7 @@ tool get_weather ok=true -> {"city":"Lisbon","forecast":"sunny, 24 degrees"}
 answer: In Lisbon today it is sunny and 24 degrees.
 ```
 
-Continue to the [Quickstart](quickstart.md).
+Continue: [Quickstart](quickstart.md), [Quickstart from npm](quickstart-npm.md).
 
 ## Variations
 

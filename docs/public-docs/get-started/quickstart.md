@@ -3,6 +3,8 @@
 
 Clone the repository, build it, and run an agent with one tool: first with no API key, then on your own model. You finish by reading the trace of the run.
 
+To start from npm, with no clone and no build, follow [Quickstart from npm](quickstart-npm.md).
+
 <!-- tabs sync=reader -->
 <!-- tab: By hand -->
 Follow the steps below from a terminal. Every command runs from the repository root.
