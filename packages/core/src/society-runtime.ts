@@ -3237,11 +3237,11 @@ export async function runSociety(
     },
       (error: unknown) => { end(memberSignal?.aborted ? "abort" : "failure"); throw error; });
   };
-  const runMemberAgent: typeof runPhaseAgent = (partId, memberId, ...args) => memberTaskPin === undefined
-    ? runPhaseAgent(partId, memberId, ...args)
-    : memberTaskPin.runMember(memberId, () => runPhaseAgent(partId, memberId, ...args));
-  const executor = options.workerExecutor;
-  if (executor !== undefined && (memberTaskPin !== undefined || options.phaseTrace !== undefined)) options = { ...options, workerExecutor: async (input) => {
+  const regionLeaseRuntime = resolveSocietyRegionLeaseRuntime(options, candidates);
+  const runMemberAgent: typeof runPhaseAgent = (partId, memberId, agent, ...rest) => runMemberWithRegionLease(regionLeaseRuntime, candidates, memberId, () => memberTaskPin === undefined ? runPhaseAgent(partId, memberId, withMemberRegionLeaseAgent(regionLeaseRuntime, candidates, memberId, agent), ...rest) : memberTaskPin.runMember(memberId, () => runPhaseAgent(partId, memberId, withMemberRegionLeaseAgent(regionLeaseRuntime, candidates, memberId, agent), ...rest)));
+  // Automatic file-region lease wrapping preserves exact citation line numbers above.
+  const executor = wrapExecutorWithRegionLease(options.workerExecutor, regionLeaseRuntime, candidates);
+  if (executor !== undefined && (regionLeaseRuntime !== undefined || memberTaskPin !== undefined || options.phaseTrace !== undefined)) options = { ...options, workerExecutor: async (input) => {
     const invoke: typeof executor = memberTaskPin === undefined ? executor
       : (lane) => memberTaskPin.runMember(lane.assignee, () => executor(lane));
     if (options.phaseTrace === undefined) return invoke(input);
@@ -3272,9 +3272,9 @@ export async function runSociety(
     }
   }; const memberStream = (callKind: NonNullable<Extract<SocietyMemberEvent, { kind: "member.delta" }>["callKind"]>, memberId: string, subtaskId: string, delta = true) => memberStreamSink(options.onMemberEvent !== undefined && delta ? emitMemberEvent : undefined, callKind, memberId, subtaskId);
 
-  // ==========================================================================
+  // ===================================================================
   // STEP 1: FORM the society
-  // ==========================================================================
+  // ===================================================================
 
   // Roles from the goal (EMG-01): the caller's, else one bounded model call proposes them, else the fixed set.
   // A createMockDecompositionProvider answers every request with its plan, so it is not a model that can.
@@ -3394,9 +3394,9 @@ export async function runSociety(
   planningSnapshot.society = society;
   endFormation("success");
   const namedTeam = namedTeamPlanOf(options);
-  // ==========================================================================
+  // ===================================================================
   // STEP 2: DECOMPOSE + ASSIGN
-  // ==========================================================================
+  // ===================================================================
 
   // The advertised vocabulary MUST be the validated vocabulary. Advertising the
   // society's own role names (manager/researcher/implementer/critic) while the
@@ -3898,9 +3898,9 @@ export async function runSociety(
     });
   }
 
-  // ==========================================================================
+  // ===================================================================
   // STEP 3: STAND UP room + memory plane
-  // ==========================================================================
+  // ===================================================================
 
   // Mailbox for Linda atomic claim (exactly one owner per subtask)
   const mailboxStore = new InMemoryAgentMailboxStore();
@@ -5932,9 +5932,9 @@ export async function runSociety(
     }
   }
 
-  // ==========================================================================
+  // ===================================================================
   // STEP 4: EXECUTE WAVES
-  // ==========================================================================
+  // ===================================================================
 
   const taskLedger: TaskLedger = { facts: [goal], plan: subtasks };
   // What an earlier run finished stands as done, with its answer: the parts below build on it and nobody runs it again.
@@ -6953,9 +6953,9 @@ export async function runSociety(
     meshBus?.seat?.(societyId, []); await takeTurnBack().catch(() => undefined); // the member canceled while it waits: no turn
   }
 
-  // ==========================================================================
+  // ===================================================================
   // STEP 5: MERGE + GATE
-  // ==========================================================================
+  // ===================================================================
   if (signal?.aborted === true) {
     abortFailure ??= { error: societyAbortError(signal) };
     terminatedBy = societyAbortError(signal).message;
@@ -7751,7 +7751,7 @@ export async function runSociety(
     keepSocietyContinuation(result, { societyId, goal, roles: formation.roles, subtasks, parts: progressLedger.perSubtask, notAccepted, fixedPlan: decompositionIsFixed, isFailure: isSocietyFailureArtifact, from, earlier: continued?.earlier,
       ...(options.childHandoffs !== undefined ? { childHandoffs: options.childHandoffs } : {}) });
   }
-  return result;
+  if (regionLeaseRuntime !== undefined) recordSocietyRegionLeaseStats(result, regionLeaseRuntime.stats()); return result;
   } catch (error) {
     if (!planningDeadline.isTimeout(error)) throw error;
     // With what the society's own calls spent before planning ran out of time (societySpend), as any result has it.
@@ -9076,6 +9076,98 @@ async function settleOnClock(promise: Promise<void>, clock: WorkClock): Promise<
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import { memberForPart } from "./society-tree-stopped-parts.js";
+
+function resolveSocietyRegionLeaseRuntime(
+  options: SocietyRuntimeOptions,
+  candidates: readonly SocietyCandidate[],
+): SocietyRegionLeaseRuntime | undefined {
+  const leaseOpts = getAttachedSocietyRegionLeaseOptions(options);
+  if (leaseOpts?.enabled === false) return undefined;
+  const attached =
+    getAttachedSocietyRegionLeaseRuntime(options)
+    ?? getAttachedSocietyRegionLeaseRuntime(options.meshBus);
+  if (attached !== undefined) return attached;
+  const shouldEnable =
+    leaseOpts?.enabled === true
+    || (options.workDirectory !== undefined && candidates.length >= 2);
+  if (!shouldEnable) return undefined;
+  return createSocietyRegionLeaseRuntime({
+    ...(options.meshBus !== undefined ? { meshBus: options.meshBus } : {}),
+    roster: candidates.map((c) => c.id),
+    ...(leaseOpts !== undefined ? { options: leaseOpts } : {}),
+  });
+}
+
+function withMemberRegionLeaseAgent<T extends object>(
+  leaseRuntime: SocietyRegionLeaseRuntime | undefined,
+  candidates: readonly SocietyCandidate[],
+  memberId: string,
+  agent: T,
+): T {
+  if (leaseRuntime === undefined || !("instructions" in agent)) return agent;
+  const peerIds = candidates.map((c) => c.id).filter((id) => id !== memberId);
+  const leasePrompt = leaseRuntime.buildPromptForMember(memberId, peerIds);
+  const baseInstructions = typeof agent.instructions === "string" ? agent.instructions : "";
+  const instructions = baseInstructions.length > 0 ? `${baseInstructions}\n\n${leasePrompt}` : leasePrompt;
+  const rawTools = "tools" in agent ? (agent as { readonly tools?: unknown }).tools : undefined;
+  const wrappedTools = Array.isArray(rawTools)
+    ? rawTools.map((entry: unknown) =>
+        typeof entry === "object" && entry !== null && "execute" in entry && typeof entry.execute === "function"
+          ? leaseRuntime.wrapWorkspaceTools(memberId, [entry as ToolDefinition])[0] ?? entry
+          : entry
+      )
+    : undefined;
+  return {
+    ...agent,
+    instructions,
+    ...(wrappedTools !== undefined ? { tools: wrappedTools } : {}),
+  } as T;
+}
+
+async function runMemberWithRegionLease<T>(
+  leaseRuntime: SocietyRegionLeaseRuntime | undefined,
+  _candidates: readonly SocietyCandidate[],
+  memberId: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (leaseRuntime === undefined) return run();
+  try {
+    return await run();
+  } finally {
+    leaseRuntime.releaseAgent(memberId);
+  }
+}
+
+type SocietyWorkerExecutorFn = NonNullable<SocietyRuntimeOptions["workerExecutor"]>;
+
+function wrapExecutorWithRegionLease(
+  executor: SocietyWorkerExecutorFn | undefined,
+  leaseRuntime: SocietyRegionLeaseRuntime | undefined,
+  candidates: readonly SocietyCandidate[],
+): SocietyWorkerExecutorFn | undefined {
+  if (executor === undefined || leaseRuntime === undefined) return executor;
+  const allPeerIds = candidates.map((c) => c.id);
+  return async (input) => {
+    const leasePrompt = leaseRuntime.buildPromptForMember(input.assignee, allPeerIds);
+    const meshInbox = input.meshInbox !== undefined && input.meshInbox.length > 0
+      ? `${input.meshInbox}\n\n${leasePrompt}`
+      : leasePrompt;
+    try {
+      return await executor({ ...input, meshInbox });
+    } finally {
+      leaseRuntime.releaseAgent(input.assignee);
+    }
+  };
+}
+
+import {
+  createSocietyRegionLeaseRuntime,
+  getAttachedSocietyRegionLeaseOptions,
+  getAttachedSocietyRegionLeaseRuntime,
+  recordSocietyRegionLeaseStats,
+  type SocietyRegionLeaseRuntime,
+} from "./society-region-lease-wiring.js";
+
 import { namedTeamPlanOf, withNamedTeamPlan } from "./named-team-plan.js";
 import {
   composeTeamAnswer, finishedTeamParts, planTeamJoin, societyTeamJoinOf, teamPartReason, type SocietyTeamJoin,

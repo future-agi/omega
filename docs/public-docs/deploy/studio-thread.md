@@ -1,7 +1,7 @@
 # Inspect a Studio thread
 <!-- page: type=reference status=ready applies-to=web -->
 
-In Studio, choose the entry and open its thread from **Conversations**, rather than **Chat**. Select the turn whose answer or agent ask you want to inspect.
+In Studio, open the entry, select its thread in the **Chats** list and choose **Graph**, not **Chat**. Where the list is hidden, **Show chats** opens it. Select the turn whose answer or agent ask you want to inspect.
 
 ## Open or download a file an agent sent
 

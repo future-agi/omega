@@ -26,7 +26,9 @@ it("opens the map's node with the focus on Enter and Space, and leaves both to e
           <summary>Stop at a step</summary>
           <p>Pause after every step</p>
         </details>
-        <div className="react-flow__node" data-id="route" tabIndex={0}><button type="button">Show all</button></div>
+        <div className="react-flow__node" data-id="route" tabIndex={0}>
+          <button type="button">Show all</button>
+        </div>
       </>
     );
   }
