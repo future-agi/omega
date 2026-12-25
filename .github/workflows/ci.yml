@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: omega-oss-ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }} # a push to main runs to the end; a pull request's newer run replaces its older one
+  group: omega-oss-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # only pull request runs cancel superseded runs; merge_group, push to main, and manual runs complete
 
 permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
 

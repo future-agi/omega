@@ -38,7 +38,7 @@ permissions: {} # the workflow-level token has no scope; each job names its own 
 
 concurrency:
   group: security-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }} # a push to main runs to the end; a pull request's newer run replaces its older one
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # only pull request runs cancel superseded runs; merge_group, push to main, scheduled, and manual runs complete
 
 jobs:
   workflow-policy:
