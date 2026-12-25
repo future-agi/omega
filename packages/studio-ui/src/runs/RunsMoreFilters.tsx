@@ -31,12 +31,12 @@ function useUsed(): Used | undefined {
   const [used, setUsed] = useState<Used>();
   useEffect(() => {
     let live = true;
-    const until = Date.now();
+    const today = Date.now();
     connection
       .call((api) =>
         api.getRunAnalytics({
-          since: new Date(until - MONTH).toISOString(),
-          until: new Date(until).toISOString(),
+          since: new Date(today - MONTH).toISOString(),
+          until: new Date(today).toISOString(),
           bucket: "day",
           by: "model",
         }),
@@ -175,7 +175,7 @@ export function RunsMoreFilters({ filter, choose }: RunsMoreFiltersProps): React
   // The two time fields hold what is typed until it is a time, and are taken half a second after the last key or when the
   // person leaves them. As soon as the filter changes, by them or elsewhere (its chip, Back), what was typed is forgotten:
   // kept, it would be taken again once the filter is what it was when it was typed.
-  const base = `${since} ${until}`;
+  const base = JSON.stringify([since, until]);
   const [draft, setDraft] = useState<{
     readonly base: string;
     /** null: a time that is only half typed. */
@@ -193,7 +193,7 @@ export function RunsMoreFilters({ filter, choose }: RunsMoreFiltersProps): React
     to !== "" &&
     Date.parse(from) >= Date.parse(to);
   const takeTimes = () => {
-    if (from !== undefined && to !== undefined && !crossed && `${from} ${to}` !== base)
+    if (from !== undefined && to !== undefined && !crossed && JSON.stringify([from, to]) !== base)
       choose({ started: "", since: from, until: to });
   };
   useEffect(() => {
