@@ -9,7 +9,7 @@
 // says only that it shows once connected: no skeleton, and no word of a worker it cannot see. Every state has the
 // page's one heading.
 
-import { refusedOnAttempt } from "../connection/caller-may.js";
+import { refusedOnAttempt, onSharedLink } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
 import { carryText } from "../input/carried-text.js";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
@@ -331,7 +331,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
             {agents.length > 0 && !orientationDismissed && (
               <section className="home-orientation" data-testid="home-orientation" aria-label="Getting started">
                 <p className="home-orientation-copy">
-                  {connection.info?.sharedLink === true ? "Look at the agents and runs of this project."
+                  {onSharedLink(connection.info) ? "Look at the agents and runs of this project."
                     : <>New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> anytime for help and shortcuts.</>}
                 </p>
                 {live && (
