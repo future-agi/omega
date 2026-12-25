@@ -5,6 +5,7 @@
 // message box says the deployment is stopped and how to resume it (deployment/DeploymentStopNotice.tsx).
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import { STUDIO_CHAT_IMAGES_LIMIT_BYTES, STUDIO_CHAT_IMAGES_MAX, STUDIO_CHAT_IMAGE_TYPES, type StudioChatImage } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
@@ -136,7 +137,7 @@ export const Composer = forwardRef<ComposerDraft, ComposerProps>(function Compos
   stop.current = answering ? onStop : () => undefined;
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === ".") { event.preventDefault(); stop.current(); }
+      if ((event.metaKey || event.ctrlKey) && event.key === "." && keysReach()) { event.preventDefault(); stop.current(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

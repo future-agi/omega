@@ -1,7 +1,8 @@
 // How the story follows what arrives (STUDIO-10X §6.4 "Running"): one concern. While the reader is where following puts
 // the story, it follows new content, whatever grew it (a step row, a card a turn draws, a group folding, a narrower
 // window, the composer folding); once the reader scrolls away it stops, and "↓ N new steps" counts the steps that arrived
-// below since. Only the reader's own scroll stops it (reader-input.ts): one that comes with their wheel, touch, scroll
+// below since, a step they saw held at a pause point once it runs. A decision that waits below them is said before any
+// count ("↓ Waiting for you"). Only the reader's own scroll stops it (reader-input.ts): one that comes with their wheel, touch, scroll
 // key or scrollbar; while the story is changing, nothing else is (its own follow, a clamp as a card folds, a layout as a
 // panel opens or the composer folds), so with nobody scrolling it never stops following; once it has been still, a move
 // no change of size explains is the reader's too (assistive technology, a find in the page). The story looks at where it
@@ -39,6 +40,11 @@ export function followTop(box: HTMLElement): number {
   return card.dataset.atRest === "true" && shape.height + ROOM > box.clientHeight ? end : top;
 }
 
+/** Whether a decision waits below what the reader sees: less of its card shows than its question takes. */
+export function waitsBelow(box: HTMLElement): boolean {
+  const card = waitingCard(box);
+  return card !== null && card.getBoundingClientRect().top > box.getBoundingClientRect().bottom - NEAR;
+}
 
 export interface StoryFollow {
   readonly onScroll: () => void;
@@ -46,6 +52,8 @@ export interface StoryFollow {
   readonly follow: () => void;
   /** Steps that arrived below while the reader was scrolled away (they stay counted once the turn ends). */
   readonly newSteps: number;
+  /** A decision waits below a reader who scrolled away, also one asked inside a step that ran already or that they saw before. */
+  readonly waiting: boolean;
   /** The story follows now: a card that appears takes focus only then, never one the reader cannot see. */
   readonly following: () => boolean;
   /** Shows the story from `top` and stops following there, as the reader's own scroll would (a turn picked above the end). */
@@ -53,10 +61,11 @@ export interface StoryFollow {
 }
 
 /**
- * Follows the story in `scroller`. `steps` counts the steps shown, `shownKey` names the versions shown (another one shown
- * in place is not new steps), `turnCount` the turns (a new one follows again) and `live` whether a turn runs.
+ * Follows the story in `scroller`. `steps` counts the steps shown that ran, `held` those the newest turn is paused before
+ * (drawn, but not run), `shownKey` names the versions shown (another one shown in place is not new steps), `turnCount` the
+ * turns (a new one follows again) and `live` whether a turn runs.
  */
-export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps: number, shownKey: string, turnCount: number, live: boolean): StoryFollow {
+export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps: number, held: number, shownKey: string, turnCount: number, live: boolean): StoryFollow {
   const pinned = useRef(true);
   // Whether the story follows, said on the scroller too: its scroll anchoring is off then (story.css), on once the reader
   // is away. Set where it changes, before anything else can move the story.
@@ -71,16 +80,25 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
   const shownCard = useRef<string | undefined>(undefined);
   const cardAt = useRef<number | undefined>(undefined);
   const [awayAt, setAwayAt] = useState<number | undefined>(undefined);
+  const [waiting, setWaiting] = useState(false);
+  const noteWaiting = useCallback((box: HTMLElement) => { setWaiting(!pinned.current && waitsBelow(box)); }, []);
   // Only steps a running turn brings are new: those of finished turns being read (as Graph opens on a turn picked in
   // Chat) are left out of the count. A turn's last steps may come as it ends, so a draw right after it ran still counts.
   // Once a turn has run here, every later step counts: a run's last steps may be read after it ends.
   const read = useRef({ steps, live, ran: live, extra: 0 });
   if (live) read.current.ran = true;
+  const reading = !live && !read.current.live && !read.current.ran;
   if (steps !== read.current.steps) {
-    if (!live && !read.current.live && !read.current.ran) read.current.extra += steps - read.current.steps;
+    if (reading) read.current.extra += steps - read.current.steps;
     read.current.steps = steps;
   }
   read.current.live = live;
+  // The held steps the reader knows of: those drawn while the story follows, read with a finished turn, or shown with
+  // another version. One held since is new to them (the run waits there), and one they know of is new once it runs.
+  const heldSeen = useRef(held);
+  const shownBefore = useRef(shownKey);
+  if (pinned.current || reading || shownKey !== shownBefore.current) heldSeen.current = held;
+  shownBefore.current = shownKey;
   const arrived = steps - read.current.extra;
   const stepsRef = useRef(arrived);
   stepsRef.current = arrived;
@@ -92,7 +110,7 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
   const stillness = useRef<Stillness | undefined>(undefined);
   // A turn picked above the end holds the story where it is shown until the reader scrolls or following starts again:
   // while the turns are still short (their steps not read yet) the end is near that place, and the story would follow.
-  const held = useRef(false);
+  const holding = useRef(false);
 
   const keep = useCallback((box: HTMLElement) => {
     // Do not yank the scroller out from under an active pointer press (e.g. a retry-plan arrival resizing a card between mousedown and mouseup).
@@ -133,21 +151,23 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
     moved.current = undefined;
     // Not the reader's scroll: while following, it follows on from where the story is now; held at a picked turn, it stays.
     if (pinned.current && !theirs) { keep(box); return; }
-    if (held.current && !theirs) return;
-    held.current = false;
+    if (holding.current && !theirs) { noteWaiting(box); return; }
+    holding.current = false;
     // The reader's scroll, or a reader already away: following again once they are back where following puts the story.
     // Near where following puts the story, or near the end; a reader inside a turn shown from its head is away.
     const top = followTop(box);
     setPinned(Math.abs(box.scrollTop - top) <= NEAR || box.scrollTop >= Math.max(0, box.scrollHeight - box.clientHeight) - NEAR);
     setAwayAt((at) => (pinned.current ? undefined : at ?? stepsRef.current));
-  }, [keep, setPinned]);
+    noteWaiting(box);
+  }, [keep, noteWaiting, setPinned]);
   const onScroll = useCallback(() => { if (scroller.current !== null) look(scroller.current); }, [look, scroller]);
 
   const follow = useCallback(() => {
-    held.current = false;
+    holding.current = false;
     setPinned(true);
     shownCard.current = undefined;
     setAwayAt(undefined);
+    setWaiting(false);
     // Out of sight (no size: a turn sent from the map on a narrow window) there is no place to keep; following resumes
     // when the story shows again and its box is measured.
     const box = scroller.current;
@@ -157,7 +177,7 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
   const holdAt = useCallback((top: number) => {
     const box = scroller.current;
     if (box === null) return;
-    held.current = true;
+    holding.current = true;
     setPinned(false);
     shownCard.current = undefined;
     setAwayAt((at) => at ?? stepsRef.current);
@@ -165,7 +185,8 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
     box.scrollTop = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight));
     if (box.scrollTop !== before) moved.current = box.scrollTop;
     seen.current = { top: box.scrollTop, height: box.scrollHeight, view: box.clientHeight };
-  }, [scroller, setPinned]);
+    noteWaiting(box);
+  }, [noteWaiting, scroller, setPinned]);
 
   // Another version shown in place (◂ ▸) is not new steps: the count starts again from what it shows.
   useEffect(() => { setAwayAt((at) => (at === undefined ? undefined : stepsRef.current)); }, [shownKey]);
@@ -192,7 +213,8 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
     if (typeof ResizeObserver === "undefined") return stop;
     const sizes = new ResizeObserver(() => {
       still.changed();
-      if (box.clientHeight > 0 && pinned.current) keep(box);
+      if (box.clientHeight === 0) return;
+      if (pinned.current) keep(box); else noteWaiting(box);
     });
     const watch = () => {
       sizes.observe(box);
@@ -211,9 +233,10 @@ export function useStoryFollow(scroller: RefObject<HTMLDivElement | null>, steps
     });
     changes.observe(box.closest('[data-testid="story"]') ?? box, { childList: true, subtree: true, characterData: true, attributes: true });
     return () => { sizes.disconnect(); children.disconnect(); changes.disconnect(); stop(); };
-  }, [keep, look, scroller]);
+  }, [keep, look, noteWaiting, scroller]);
 
-  const newSteps = awayAt !== undefined ? arrived - awayAt : 0;
+  // Once a step ran since, the held steps they knew of are behind it: one held now is another.
+  const newSteps = awayAt === undefined ? 0 : arrived > awayAt ? arrived - awayAt + held : Math.max(0, held - heldSeen.current);
   const following = useCallback(() => pinned.current, []);
-  return { onScroll, follow, newSteps, following, holdAt };
+  return { onScroll, follow, newSteps, waiting, following, holdAt };
 }
