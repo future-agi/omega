@@ -19,7 +19,7 @@ export function turnHintText(text: string): string {
   return text.replace(BLOCK_END, "\\u003c");
 }
 
-const TAG = /<(?=\s*\/?\s*system-reminder\b)/giu;
+const TAG = /<(?=\s*(?:\/\s*)?system-reminder\b)/giu;
 
 /**
  * A tool result's text on a route that adds the runtime's reminders to such text: a reminder tag that a file or a
