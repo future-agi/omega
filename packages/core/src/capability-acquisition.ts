@@ -266,7 +266,14 @@ function scoreToolMatch(tool: ToolDefinition, queryTokens: readonly string[]): n
   const haystackTokens = new Set([
     ...tokenize(tool.name),
     ...tokenize(tool.description),
-    ...tokenize(tool.annotations?.title ?? ""),
+    ...tokenize(
+      Object.hasOwn(tool, "annotations") &&
+        tool.annotations &&
+        Object.hasOwn(tool.annotations, "title") &&
+        typeof tool.annotations.title === "string"
+        ? tool.annotations.title
+        : "",
+    ),
   ]);
   if (haystackTokens.size === 0) {
     return 0;
@@ -632,7 +639,12 @@ export class CapabilityAcquisitionEngine {
                 `Capability discovered via ${resolver.id} requires ${pendingApprovalOrCred.kind}.`,
             });
           }
-          if (disc.readOnly === true && disc.tools && disc.tools.length > 0) {
+          if (
+            Object.hasOwn(disc, "readOnly") &&
+            disc.readOnly === true &&
+            disc.tools &&
+            disc.tools.length > 0
+          ) {
             const mountedTools = registerToolsIdempotently(this.registry, disc.tools);
             trace.push({
               tier: 2,
