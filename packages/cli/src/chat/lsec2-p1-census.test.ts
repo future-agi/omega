@@ -204,7 +204,7 @@ const permitted: readonly string[] = [
   ...routes(
     `${cli}chat-command.ts`,
     "module | lineSource | ImportSpecifier lineSource",
-    "runChatCommand | lineSource | lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, { history: restoredInputHistory, multiline: false, onBufferedLine: activeTurnCommands.onBufferedLine, onInterrupt: interruptRunningWork, bufferedLineQueue, deferBufferedLines: true, onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission })",
+    "runChatCommand | lineSource | lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, { history: restoredInputHistory, multiline: false, onBufferedLine: activeTurnCommands.onBufferedLine, onInterrupt: interruptRunningWork, bufferedLineQueue, deferBufferedLines: true, onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission, takeDraft })",
     "runChatCommand | onPhysicalSubmission | PropertyAssignment onPhysicalSubmission",
     "runChatCommand | stampPhysicalSubmission | PropertyAssignment inputCoordinator.stampPhysicalSubmission",
   ),

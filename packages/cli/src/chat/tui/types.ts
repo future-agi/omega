@@ -592,8 +592,8 @@ export interface ChatTuiController {
    * paste (F-L04-03: Omega has no Claude plan sign-in). Returns the page's address.
    */
   openAnthropicConsole?(): Promise<{ readonly url: string }>;
-  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is; with `keyRefused` the field opens again. `notInUse` says which key is used before the saved one. */
-  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; notInUse?: string }>;
+  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is; with `keyRefused` the field opens again. `notInUse` says which key is used before the saved one, `notChecked` that the provider could not be asked about it. */
+  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; notInUse?: string; notChecked?: string }>;
   /**
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
@@ -671,6 +671,8 @@ export interface ChatTuiController {
   listScheduledTasks?(): readonly ScheduledTask[];
   /** Phase V — cancel a scheduled task by id. */
   cancelScheduledTask?(id: string): boolean;
+  /** The person closes the chat: the running scheduled task is over, not cut off. One that asks or waits its turn is left to the next window. */
+  endScheduledRuns?(): void;
   /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). */
   cancelBackgroundTask?(id: string): void;
   /** W2-05 — kill ONE governed shell child (a `/processes` shell row, id `pid-<n>`) SIGTERM→SIGKILL; resolves an honest receipt. */
@@ -792,6 +794,8 @@ export interface ChatTuiController {
   keyHomeInUse?(vendor: string): string | undefined;
   /** The key or sign-in of this chat is gone and another one is left: the model in use has to be chosen again to use that one. */
   awaitsModelChoice?(): boolean;
+  /** What to tell the person when the managed settings, as they are now, do not allow the model in use: no message is sent to it. */
+  modelRuleRefusal?(): string | undefined;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
   retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
   /**

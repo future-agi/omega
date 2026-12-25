@@ -38,6 +38,7 @@ import {
   type SessionHandoffTarget
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
+import { placeFinder, replaceEach } from "../forward-match.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { answeredTurns, countTranscriptTurns, failedTurnsFields, failedTurnsSuffix, isCompactionSummaryMessage, opensTranscriptTurn, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { textAndBytes, writeOut } from "./utils.js";
 import {
@@ -1469,14 +1470,27 @@ function historyScreenExcerpt(message: Message | undefined, query: string | unde
 const MARKDOWN_EMPHASIS = /(?<=^|[\s([{"'])(\*\*|__)(?=[^\s*_])([^\n]*?[^\s*_])\1(?=$|[\s)\]}"'.,;:!?])/gu;
 const MARKDOWN_CODE_SPAN = /(?<!`)`([^`\n]+)`(?!`)/gu;
 
+/** Whether the emphasis marker at a place has a closing one on its line. */
+function emphasisCheck(text: string): (start: number) => boolean {
+  const stars = placeFinder(text, /(?<=[^\s*_])\*\*(?=$|[\s)\]}"'.,;:!?])/gu);
+  const underscores = placeFinder(text, /(?<=[^\s*_])__(?=$|[\s)\]}"'.,;:!?])/gu);
+  const lineEnd = placeFinder(text, /\n/g);
+  return (start) => (text[start] === "*" ? stars : underscores)(start + 3) < lineEnd(start + 2);
+}
+
+function withoutEmphasis(text: string): string {
+  if (!text.includes("**") && !text.includes("__")) return text;
+  return replaceEach(text, MARKDOWN_EMPHASIS, /\*\*|__/g, emphasisCheck, "$2");
+}
+
 function plainMarkdownText(text: string): string {
   let plain = "";
   let last = 0;
   for (const match of text.matchAll(MARKDOWN_CODE_SPAN)) {
-    plain += text.slice(last, match.index).replace(MARKDOWN_EMPHASIS, "$2") + match[1]!;
+    plain += withoutEmphasis(text.slice(last, match.index)) + match[1]!;
     last = match.index + match[0].length;
   }
-  return plain + text.slice(last).replace(MARKDOWN_EMPHASIS, "$2");
+  return plain + withoutEmphasis(text.slice(last));
 }
 
 function historyRowLabel(entry: HistoryEntry): string {

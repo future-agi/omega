@@ -33,9 +33,15 @@ function sameTenant(by: MemoryRecord, target: MemoryRecord): boolean {
  * replaces, so no tenant and no stale write can hide another's facts.
  */
 export function supersededMemoryIds(visible: readonly MemoryRecord[]): Set<string> {
-  const byId = new Map(visible.map((record) => [record.id, record] as const));
+  return atOnce(supersededMemoryIdsInPieces(visible));
+}
+
+/** {@link supersededMemoryIds}, for many records. */
+export function* supersededMemoryIdsInPieces(visible: readonly MemoryRecord[]): Pieces<Set<string>> {
+  const byId = new Map(yield* mapped(visible, (record) => [record.id, record] as const));
   const hidden = new Set<string>();
-  for (const record of visible) {
+  for (const [index, record] of visible.entries()) {
+    if (index % 50 === 0) yield;
     for (const id of memorySupersedesIds(record)) {
       const target = byId.get(id);
       if (target !== undefined && target.id !== record.id && sameTenant(record, target) && record.createdAt >= target.createdAt) {
@@ -61,6 +67,7 @@ export function newestMemoryFirst(a: Pick<MemoryRecord, "updatedAt">, b: Pick<Me
 }
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
+import { atOnce, mapped, type Pieces } from "./internal/in-pieces.js";
 import { ownField } from "./internal/own-fields.js";
 
 /** what a records view shows of a correction, with no value: the id that replaces a record, and the id a record replaces. */

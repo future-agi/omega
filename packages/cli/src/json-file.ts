@@ -156,3 +156,12 @@ export function byteOrderMark(bytes: Buffer): "utf8" | "utf16" | undefined {
     ? "utf16"
     : undefined;
 }
+
+/** {@link parseJsonText} of the text of `file`, for a caller that shows the error as it is: a fault names the file too. */
+export function parseJsonOfFile(text: string, file: string): unknown {
+  try {
+    return parseJsonText(text);
+  } catch (error) {
+    throw new SyntaxError(`${file} is not valid JSON: ${(error as Error).message}`);
+  }
+}

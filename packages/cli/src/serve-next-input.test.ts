@@ -76,6 +76,6 @@ describe("omega serve's Next line sends an input the entry accepts", () => {
   it("quotes an example with an apostrophe so the shell reads it back as printed", () => {
     const entry = { id: "faq", kind: "workflow", inputSchema: { type: "object", properties: { q: { type: "string", examples: ["What's new?"] } }, required: ["q"] } };
     const lines = serveStartLines(handle([runnable(entry)]), created);
-    expect(lines).toContain(`Next: omega runs create --entry faq --input '{"q":"What'\\''s new?"}' --server http://127.0.0.1:4100 --token-file /data/serve-token`);
+    expect(lines).toContain(`Next: omega runs create --entry faq --input '{"q":"What\\u0027s new?"}' --server http://127.0.0.1:4100 --token-file /data/serve-token`);
   });
 });

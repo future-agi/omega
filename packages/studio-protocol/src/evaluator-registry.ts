@@ -24,6 +24,8 @@ export class StudioEvaluatorError extends Error {
   toJSON(): { error: { code: StudioEvaluatorErrorCode; message: string } } { return { error: { code: this.code, message: this.message } }; }
 }
 const invalid = (path: string, message: string) => new StudioEvaluatorError("invalid_evaluator", path, message);
+/** A longer `output.regex` pattern is read by the server that stores it, not here. */
+const PATTERN_READ_HERE_CHARS = 500;
 const REQUEST_KEYS = ["name", "judge", "description"];
 const nameExec = RegExp.prototype.exec.bind(STUDIO_EVALUATOR_NAME_PATTERN);
 const controlExec = RegExp.prototype.exec.bind(/[\p{C}\p{Zl}\p{Zp}]/u);
@@ -82,7 +84,7 @@ export function parseStudioEvaluatorCreateRequest(value: unknown, path = "$"): S
     if (typeof flags === "string") {
       try { new RegExp("", flags); } catch { throw invalid(`${path}.judge.params.flags`, "must be valid regular expression flags"); }
     }
-    if (typeof pattern === "string") {
+    if (typeof pattern === "string" && pattern.length <= PATTERN_READ_HERE_CHARS) {
       try { new RegExp(pattern, typeof flags === "string" ? flags : undefined); } catch { throw invalid(`${path}.judge.params.pattern`, "must be a valid regular expression"); }
     }
   }

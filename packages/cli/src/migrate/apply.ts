@@ -535,7 +535,7 @@ export function rollbackMigration(
 
     let manifest: MigrationBackupManifest;
     try {
-      const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const parsed: unknown = readJsonFileSync(manifestPath);
       if (
         parsed === null ||
         typeof parsed !== "object" ||

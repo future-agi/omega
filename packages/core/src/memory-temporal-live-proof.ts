@@ -44,7 +44,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-
+import { parseJsonOfFile } from "@omega/memory/json-fault";
 import { StructuredResponsesProvider } from "./models.js";
 import { codexResponsesTransportFlags } from "./model-registry/transport-flags.js";
 import {
@@ -425,7 +425,7 @@ function prompt(arm: Arm, question: Question, retrieval: Retrieval): string {
 
 async function codexProvider(): Promise<ModelProvider> {
   const file = path.join(process.env.CODEX_HOME?.trim() || path.join(homedir(), ".codex"), "auth.json");
-  const parsed = JSON.parse(await readFile(file, "utf8")) as {
+  const parsed = parseJsonOfFile(await readFile(file, "utf8"), file) as {
     auth_mode?: string;
     tokens?: { access_token?: string; account_id?: string };
   };

@@ -113,9 +113,13 @@ it("goes by the saved backend's key when that answers for a typed `ollama/<model
 
 it("lets the gateway's one key answer for a typed provider where the list permits the gateway, as in 1.9.0", async () => {
   const oneKey = { AGENTCC_API_KEY: "sk-agentcc-test-fixture-12345678" };
-  for (const name of ["future-agi", "futureagi", "gateway", "openai"])
+  for (const name of ["future-agi", "futureagi", "gateway"])
     expect(await refusal({ allowedProviders: [name] }, LUNA, oneKey), name).toBeUndefined();
-  expect(await refusal(ANTHROPIC, LUNA, oneKey)).toContain('Provider "openai" is not permitted');
+  // The request goes to Future AGI, so a list with another name does not permit it, also not the typed one.
+  for (const name of ["anthropic", "openai"])
+    expect(await refusal({ allowedProviders: [name] }, LUNA, oneKey), name).toContain(
+      'Provider "gateway" is not permitted',
+    );
   // A key of the provider's own is the one sent, so the list has to permit that provider.
   const only = { allowedProviders: ["future-agi"] };
   const clova = ["--model", "clova/HCX-005"];

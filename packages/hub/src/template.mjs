@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { walk } from "./files.mjs";
+import { readManifest } from "./manifest.mjs";
 import { KINDS, MANIFEST_FILE, PLACEHOLDER_AUTHOR, todayUtc } from "./schema.mjs";
 
 export const TEMPLATE_ROOT = fileURLToPath(new URL("../template/", import.meta.url));
@@ -46,7 +47,8 @@ export function scaffoldFiles({ id, kind = "agent", author = PLACEHOLDER_AUTHOR,
 export function remixFiles(sourceDir, { id, author = PLACEHOLDER_AUTHOR, added = todayUtc(), remixOf, fields = {} }) {
   const manifestPath = path.join(sourceDir, MANIFEST_FILE);
   if (!existsSync(manifestPath)) throw new Error(`${sourceDir} has no ${MANIFEST_FILE}`);
-  const source = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const { manifest: source, findings } = readManifest(sourceDir);
+  if (source === null) throw new Error(`${manifestPath}: ${findings[0].message}`);
   const { featured, hidden, source: sourceFolder, ...rest } = source;
   if (typeof sourceFolder === "string") throw new Error(sourceBackedRefusal(typeof source.id === "string" ? source.id : path.basename(sourceDir), sourceFolder));
   const manifest = { ...rest, id, remix_of: remixOf ?? source.id, added, author: { github: author, kind: "community" }, ...fields };

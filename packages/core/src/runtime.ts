@@ -2010,9 +2010,9 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    * `OMEGA_TOOL_JOURNAL_DIR`); with none, nothing is journaled. `false` turns the default off.
    *
    * Before a tool runs, the runtime records a `started` step under a key derived from the call and the
-   * run input's `orgId`, `userId`, `workspaceId` and `sessionId`, and `succeeded` when it finishes. A run
-   * with the same `journal.runId` and the same four ids (set or unset alike) replays a succeeded step's
-   * result, emitting `tool.replayed`; runs with other ids never read each other's steps, and an entry under
+   * run input's `orgId`, `userId`, `workspaceId` and `sessionId`, and its outcome when it returns. A run
+   * with the same `journal.runId` and the same four ids (set or unset alike) replays the result or the
+   * failure a step returned, emitting `tool.replayed`; runs with other ids never read each other's steps, and an entry under
    * a call's key that records other ids is refused with `OmegaDurableTaskEpochTenancyError`. Every run
    * without a `journal` of its own uses this one's `runId`: give each task its own. Keep the `runId` and the
    * ids the same across restarts. Use an `InMemoryOmegaDurableTaskJournalStore` or a `FileOmegaDurableTaskJournalStore`.
@@ -5126,9 +5126,9 @@ export class OmegaRuntime {
         const cmPendingHintTokens = Math.ceil(cmPendingHintChars / 4);
         const cmPromptOverheadTokens = cmStaticOverheadTokens + cmPendingHintTokens;
         if (this.contextManager !== undefined) {
-          const assembled = await this.contextManager.assemble({
+          noteGuardedWindow(messages, contextOverflowGuard.windowTokens(provider.id, provider.limits)); const assembled = await this.contextManager.assemble({
             turn,
-            anchor: { systemPrompt: initial.systemPrompt, goal: conversationAnchorGoal(messages) ?? semanticGoal, constraints: [] },
+            anchor: { systemPrompt: initial.systemPrompt, goal: conversationGoal(messages) ?? semanticGoal, constraints: [] },
             messages,
             promptOverheadTokens: cmPromptOverheadTokens
           });
@@ -6796,7 +6796,7 @@ export class OmegaRuntime {
               ? Math.min(rawTimeoutMs, Math.max(10_000, Math.floor(liveContractRemainingWallMs * 0.45)))
               : rawTimeoutMs;
             const contractOutcome = await runExecutableContractVerification({
-              specification: conversationAnchorGoal(messages) ?? semanticGoal,
+              specification: conversationGoal(messages) ?? semanticGoal,
               claimedSummary,
               ...(epistemicLedger !== undefined ? { modifiedFiles: epistemicLedger.snapshot().modifiedFiles } : {}),
               provider: contractVerifier.provider,
@@ -7683,7 +7683,7 @@ export class OmegaRuntime {
               toolResult: result
             };
           } const writeRepeatArgument = repeatGuardEnabled ? undefined : writeRepeatCallKeyArgument(toolDefinition, call.arguments); const writeRepeatMemoryKey = writeRepeatArgument !== undefined ? repeatGuardKey : !repeatGuardEnabled && ownField(options, "dedupeIdenticalMutations") === true ? identicalMutationKey(toolDefinition, call.arguments) : undefined; const writeRepeatPriorCallId = writeRepeatMemoryKey === undefined ? undefined : writeRepeatResults.get(writeRepeatMemoryKey); if (writeRepeatMemoryKey !== undefined && writeRepeatPriorCallId !== undefined) { const suppressed = writeRepeatReceipt(call, writeRepeatArgument, writeRepeatPriorCallId); await this.trace.record(traceEvent(traceId, runId, "tool.repeat_suppressed", suppressed.trace)); return { message: { role: "tool", name: call.name, toolCallId: call.id, content: JSON.stringify(suppressed.result.content) }, toolResult: suppressed.result }; } // a write tool's exact repeat, idempotency key included, of a call that succeeded in this run: not run, no approval asked, and the model is told so (tool-guards.ts writeRepeatReceipt); with the dedupeIdenticalMutations run option, the same for a mutating tool's exact repeat (identicalMutationKey)
-          // A succeeded journal entry records this call's execution or reviewer response. Replay it
+          // A finished journal entry records this call's outcome, good or bad, or a reviewer response. Replay it
           // before asking for approval again; otherwise a multi-action turn can execute A, suspend on B,
           // then repeatedly ask for A even though the journal would have prevented A from re-running.
           // Non-terminal journal entries remain fail-closed because their external effect is indeterminate.
@@ -7958,11 +7958,11 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
-                if (existing !== undefined && isReplayableMiddlewareFailureRecord(existing)) { return await replayMiddlewareSuppliedFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenUntrustedToolResults: this.screenUntrustedToolResults, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
+                if (existing !== undefined && (isReplayableMiddlewareFailureRecord(existing) || returnedToolFailure(existing) !== undefined)) { return await replayJournaledFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenUntrustedToolResults: this.screenUntrustedToolResults, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
                 if (existing !== undefined && !retryablePreExecution && resumedSuspension === undefined) { if (existing.status === "started" && isJournalStepOwnedByOtherActiveRun(journalStore, journalTaskId, activeJournalRunToken, existing.metadata)) { throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId }); }
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
-                    "its external effect is indeterminate, so Omega will not execute it again.";
+                    `its external effect is indeterminate, so Omega will not execute it again. ${indeterminateStepAdvice(call.name)}`;
                   await this.trace.record(
                     traceEvent(traceId, runId, "tool.finished", {
                       name: call.name,
@@ -8966,8 +8966,8 @@ export class OmegaRuntime {
             });
           } else if (writeRepeatMemoryKey !== undefined && result.ok && runCall === call) writeRepeatResults.set(writeRepeatMemoryKey, call.id); // the write ran (approved as asked) and succeeded
 
-          // Journal the succeeded result so a resume can replay it without re-firing.
-          if (activeJournal !== undefined && journalIdentity !== undefined && result.ok && !journalMediaBypass) {
+          // Journal the outcome the tool returned, good or bad, so a resume can replay it without re-firing. A failure of a canceled run may be the cancel's, not the tool's: it stays started.
+          if (activeJournal !== undefined && journalIdentity !== undefined && (result.ok || runSignal?.aborted !== true) && !journalMediaBypass) {
             const journalStore = activeJournal.store as OmegaDurableTaskJournalStore;
             const journalTaskId = activeJournal.runId;
             const journalEpochId = journalEpochFor(activeJournal);
@@ -8982,11 +8982,11 @@ export class OmegaRuntime {
               stepId: journalIdentity.stepId,
               idempotencyKey,
               stepKind: "activity",
-              status: "succeeded",
+              status: result.ok ? "succeeded" : "failed",
               input: journalIdentity.input,
-              result: result.content as JsonValue,
+              ...(result.ok ? { result: result.content as JsonValue } : returnedFailureRecord(result, this.screenUntrustedToolResults ? raisedToolResultError(result) : result.error)), // as raised: a replay screens it as the first read did
               metadata: {
-                ...journalIdentity.metadata,
+                ...journalIdentity.metadata, ...(result.ok ? {} : { toolReturnedFailure: true }), // never the result's own metadata: it can hold marks that let a step run again
                 ...(resultEditedBy.length > 0 ? { resultEditedBy: [...resultEditedBy] } : {}), ...(editedForModel !== undefined ? approvalEditJournalMetadata(editedForModel, declaredField(approval, "reason"), result) : {}),
                 ...(heldMetadataField(result, "toolExecuted") === false ? { toolExecuted: false } : {}),
                 ...(heldMetadataField(result, "wrapAnswered") === true ? { wrapAnswered: true } : {}),
@@ -8995,7 +8995,7 @@ export class OmegaRuntime {
                   : {})
               }
             });
-            result = {
+            if (result.ok) result = { // a failure stays the object that knows what the tool threw
               ...result,
               metadata: {
                 ...(result.metadata ?? {}),
@@ -9655,7 +9655,7 @@ export class OmegaRuntime {
             lastOutcome: outcomes.flatMap((outcome) => outcome.toolResult === undefined ? []
               : [`${outcome.toolResult.name}: ${outcome.toolResult.ok ? "ok" : "failed"}`]).join("; ")
               || "No tool result was produced.",
-            anchor: { systemPrompt: agent.instructions, goal: conversationAnchorGoal(messages) ?? semanticGoal, constraints: [] },
+            anchor: { systemPrompt: agent.instructions, goal: conversationGoal(messages) ?? semanticGoal, constraints: [] },
             messages,
             estTokens: estimateContextTokens(messages),
             promptOverheadTokens: cmStaticOverheadTokens + cmTransientTokens,
@@ -9694,8 +9694,8 @@ export class OmegaRuntime {
             // The attempt's receipts do NOT die with it: an abandoned attempt whose delegation failed
             // is still a failed delegation this run must not claim it confirmed.
             receiptCarry.harvest(messages, review.freshStartMessages);
-            messages.length = 0;
-            messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));
+            // The reseed reads the messages it replaces, so it is built before they go.
+            messages.splice(0, messages.length, ...freshStartReseedMessages(messages, review.freshStartMessages));
             // The brief is the fresh attempt's starting point, never the context-overflow guard's to cut.
             contextOverflowRunStart = messages.length;
             // Reset run-level turn trackers so the fresh attempt starts clean.
@@ -11208,8 +11208,8 @@ export class OmegaRuntime {
   }
 }
 
-/** The reserved `omegaInputContinuation` values; each marks a runtime- or agent-authored run input. */
-const RUN_INPUT_CONTINUATIONS: ReadonlySet<unknown> = new Set(["handoff", "task_check", "structured_output_repair", "delegation", "orchestration"]);
+// RUN_INPUT_CONTINUATIONS (conversation-request.ts) holds the reserved `omegaInputContinuation` values; each marks a
+// runtime- or agent-authored run input.
 
 /**
  * Attribute an orchestrator's input to its source without copying run metadata onto ordinary user turns. A `runJson`
@@ -11220,7 +11220,7 @@ function runInputMessage(input: RunInput): Message {
   const origin = metadata === undefined ? undefined
     : isStructuredOutputRepairInput({ metadata }) ? "structured_output_repair" : ownField(metadata, "omegaInputContinuation");
   return { role: "user", content: input.input,
-    ...(RUN_INPUT_CONTINUATIONS.has(origin) ? { metadata: { runtimeContinuation: origin as string } } : {}) };
+    ...(RUN_INPUT_CONTINUATIONS.has(origin) ? { metadata: { runtimeContinuation: origin as string } } : conversationTurnMarks(metadata)) };
 }
 
 /**
@@ -13378,74 +13378,21 @@ async function recordConversationFactScreen(trace: TraceSink, traceId: string, r
   }));
 }
 
-import { isUserTurn } from "./context-dropped-digest.js";
-import { isPinnedSummaryMessage } from "./context-budget.js";
-
-/** The user's own turns of a multi-turn run, keyed by the run's transcript array. */
-const conversationUserTurnsByTranscript = new WeakMap<readonly Message[], readonly Message[]>();
-
-/**
- * Records the user's own turns of a multi-turn run from its starting transcript `[system, ...history,
- * input]`, after audio transcription: each `user` message the runtime or the context manager did not
- * write (a continuation, a fresh start's brief, a dropped-context digest or a pinned progress summary),
- * the run's own input last. A run whose history holds none of the user's turns records nothing, and so
- * does a run resumed from a pending tool turn, whose transcript comes from its checkpoint.
- */
-function isConversationTurn(message: Message): boolean {
-  if (!isUserTurn(message) || isPinnedSummaryMessage(message)) return false;
-  if (message.metadata?.delegationThread === true) return false;
-  if (typeof message.metadata?.omegaSyntheticTurn === "string") return false;
-  return true;
-}
-
-function conversationTurnText(content: Message["content"]): string {
-  return typeof content === "string"
-    ? content
-    : content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
-}
-
-function rememberConversationUserTurns(messages: readonly Message[], startingTranscript: boolean): void {
-  let turns: Message[];
-  if (startingTranscript) {
-    const last = messages.at(-1);
-    const lastIsTurn = last !== undefined && isConversationTurn(last);
-    const currentText = lastIsTurn ? conversationTurnText(last.content) : "";
-    const prior = messages.slice(1, -1).filter((message) =>
-      isConversationTurn(message) && (currentText.length === 0 || conversationTurnText(message.content) !== currentText)
-    );
-    turns = lastIsTurn ? [...prior, last] : prior;
-  } else {
-    turns = messages.slice(1).filter(isConversationTurn);
-  }
-  if (turns.length < 2) return;
-  conversationUserTurnsByTranscript.set(messages, turns);
-}
-
-/**
- * The context manager's goal anchor for a multi-turn run: the conversation's first request, projected
- * like the run's own goal, so a short follow-up ("Yes, proceed") does not replace the task the
- * conversation is about. Undefined for a single-shot run, which keeps its own input as the goal.
- */
-function conversationAnchorGoal(messages: readonly Message[]): string | undefined {
-  const first = conversationUserTurnsByTranscript.get(messages)?.[0];
-  if (first === undefined) return undefined;
-  const text = conversationTurnText(first.content);
-  return text.trim().length === 0 ? undefined : projectSemanticGoal(text);
-}
+import { RUN_INPUT_CONTINUATIONS, conversationGoal, conversationSummary, conversationTurnMarks, conversationTurnText, isConversationTurn, marksOfTurn, noteGuardedWindow, rememberConversationUserTurns, requestTurns, rewriteRecordedTurns, textAfterRecalledMemoryBlock, withoutRecalledMemoryBlock } from "./conversation-request.js";
 
 const MAX_FRESH_START_CONVERSATION_CHARS = 32_000;
 const MIN_CLIPPED_TURN_CHARS = 64;
 
 /**
  * What a fresh start keeps of a multi-turn conversation before the brief: the user turns of the
- * history and the run's own input, text only and in order, bounded to 32,000 characters total.
+ * history and the run's own input (also one the program wrote), text only and in order, bounded to 32,000 characters total.
  * The first turn is kept first; older subsequent turns drop first; a single oversized turn clips
  * head and tail via projectSemanticGoal. Empty for a single-shot run.
  */
 function freshStartConversationTurns(messages: readonly Message[]): Message[] {
-  const texts = (conversationUserTurnsByTranscript.get(messages) ?? [])
-    .map(({ content }) => conversationTurnText(content))
-    .filter((text) => text.trim().length > 0);
+  const turns = requestTurns(messages);
+  if (turns.length < 2) return [];
+  const said = turns.filter(({ content }) => conversationTurnText(content).trim().length > 0), texts = said.map(({ content }) => conversationTurnText(content));
   if (texts.length === 0) return [];
   const firstRaw = texts[0]!;
   const first = firstRaw.length <= MAX_FRESH_START_CONVERSATION_CHARS
@@ -13467,11 +13414,13 @@ function freshStartConversationTurns(messages: readonly Message[]): Message[] {
     }
   }
   tail.reverse();
-  return [first, ...tail].map((content) => ({ role: "user" as const, content }));
+  const kept = [said[0]!, ...said.slice(said.length - tail.length)]; // the first turn and the newest ones
+  return [first, ...tail].map((content, index) => ({ role: "user" as const, content, ...marksOfTurn(kept[index]!, content) }));
 }
 
 function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[]): Message[] {
-  const kept = withTurnRecallBlock(messages, freshStartConversationTurns(messages));
+  const summary = conversationSummary(messages); // what is left of the turns before those it keeps
+  const kept = [...(summary === undefined ? [] : [summary]), ...withTurnRecallBlock(messages, freshStartConversationTurns(messages))];
   if (kept.length === 0 || freshStartMessages.length === 0) return [...freshStartMessages];
   return [...freshStartMessages.slice(0, -1), ...kept, freshStartMessages.at(-1)!];
 }
@@ -13823,7 +13772,7 @@ function isReplayableMiddlewareFailureRecord(existing: RuntimeJournalRecord): bo
   );
 }
 
-async function replayMiddlewareSuppliedFailure(params: {
+async function replayJournaledFailure(params: {
   readonly existing: RuntimeJournalRecord;
   readonly call: ToolCall;
   readonly toolDefinition: ToolDefinition | undefined;
@@ -13869,9 +13818,12 @@ async function replayMiddlewareSuppliedFailure(params: {
     cmAdmissionGate,
     turn
   } = params;
-  const rawResult = ownField(existing, "result");
+  const returned = returnedToolFailure(existing);
+  const rawResult = returned === undefined ? ownField(existing, "result") : ownField(returned, "content");
   const replayedContent: JsonValue = rawResult !== undefined ? (rawResult as JsonValue) : null;
-  const rawError = ownField(existing, "error");
+  const rawError = returned === undefined ? ownField(existing, "error") : ownField(returned, "error");
+  const answeredBy: JsonObject = returned === undefined ? { suppliedByMiddleware: true, toolExecuted: false }
+    : heldMetadataField(existing, "toolExecuted") === false ? { wrapAnswered: true, toolExecuted: false } : {};
   const replayedError = typeof rawError === "string" ? rawError : undefined;
   const replayedSuppliedBy = heldMetadataField(existing, "resultSuppliedBy");
   const replayedResult: ToolResult = {
@@ -13882,8 +13834,7 @@ async function replayMiddlewareSuppliedFailure(params: {
     ...(replayedError !== undefined ? { error: replayedError } : {}),
     metadata: {
       replayed: true,
-      suppliedByMiddleware: true,
-      toolExecuted: false,
+      ...answeredBy,
       ...(Array.isArray(replayedSuppliedBy) &&
       replayedSuppliedBy.length > 0 &&
       replayedSuppliedBy.every((name) => typeof name === "string")
@@ -13909,8 +13860,7 @@ async function replayMiddlewareSuppliedFailure(params: {
       journalStepId: existing.stepId,
       toolFingerprint,
       occurrence: journalIdentity.occurrence,
-      suppliedByMiddleware: true,
-      toolExecuted: false,
+      ...answeredBy,
       ...journaledMiddlewareEdits(existing.metadata),
       ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})
     })
@@ -14100,8 +14050,7 @@ function placeRecalledMemoryInTurn(
   startingTranscript: boolean
 ): void {
   if (!recallPlacementIsTurn(agent) || turnRecallBlockByTranscript.has(prepared.messages)) return; // placed once per transcript
-  const recordedTurns = conversationUserTurnsByTranscript.get(prepared.messages);
-  if (recordedTurns !== undefined) conversationUserTurnsByTranscript.set(prepared.messages, recordedTurns.map(withoutRecalledMemoryBlock));
+  rewriteRecordedTurns(prepared.messages, withoutRecalledMemoryBlock);
   if (!startingTranscript) {
     const resumedInput = [...prepared.messages].reverse().find(isConversationTurn);
     const resumedBlock = resumedInput === undefined ? undefined : leadingRecalledMemoryBlock(resumedInput);
@@ -14119,31 +14068,7 @@ function placeRecalledMemoryInTurn(
     ...input,
     content: typeof input.content === "string" ? `${block}\n\n${input.content}` : [blockPart, ...input.content]
   };
-}
-
-/** A user turn without the leading `<recalled-memory>` block the turn placement gave it; any other turn as it is. */
-function withoutRecalledMemoryBlock(message: Message): Message {
-  const { content } = message;
-  if (typeof content === "string") {
-    const rest = textAfterRecalledMemoryBlock(content);
-    return rest === undefined ? message : { ...message, content: rest };
-  }
-  const head = content[0];
-  return head !== undefined && head.type === "text" && textAfterRecalledMemoryBlock(head.text) === "" ? { ...message, content: content.slice(1) } : message;
-}
-
-/**
- * The text after a leading `<recalled-memory>` block: `""` for the block alone (the leading part of a parts input),
- * the rest for `<block>\n\n<text>`, and `undefined` for any other text. The first closing tag ends the block, since
- * the block escapes any closing tag inside it.
- */
-function textAfterRecalledMemoryBlock(text: string): string | undefined {
-  const opening = "<recalled-memory>\n", closing = "\n</recalled-memory>";
-  if (!text.startsWith(opening)) return undefined;
-  const end = text.indexOf(closing);
-  if (end < 0) return undefined;
-  const after = text.slice(end + closing.length);
-  return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
+  rewriteRecordedTurns(prepared.messages, (turn) => turn, prepared.messages[index]);
 }
 
 /** The `<recalled-memory>` block the turn placement gave a run, keyed by the run's transcript array. */
@@ -14376,4 +14301,29 @@ function toolCallConcurrencySafe(tool: ToolDefinition | undefined, call: ToolCal
   }
   concurrencySafeAnswers.set(call, safe);
   return safe;
+}
+
+/** The journal fields of a failure the tool returned: the exact failure as the result, and a short text for people who read the journal. */
+function returnedFailureRecord(result: ToolResult, text: string | undefined): { readonly result: JsonObject; readonly error: string } {
+  const error = text === undefined ? undefined : maskedEventErrorText(text);
+  return {
+    result: { content: result.content ?? null, ...(error !== undefined ? { error } : {}) },
+    error: toolErrorForTrace(error) ?? "Tool returned an error."
+  };
+}
+
+/**
+ * The failure `returnedFailureRecord` saved, or undefined for every other record. The tool returned, so its outcome is
+ * known: a resume gives the model that failure again and does not run the tool.
+ */
+function returnedToolFailure(existing: RuntimeJournalRecord): JsonObject | undefined {
+  if (existing.status !== "failed" || heldMetadataField(existing, "toolReturnedFailure") !== true) return undefined;
+  const saved = ownField(existing, "result");
+  return typeof saved === "object" && saved !== null && !Array.isArray(saved) ? saved : undefined;
+}
+
+/** What a person can do about a step nobody knows the end of. */
+function indeterminateStepAdvice(toolName: string): string {
+  return `The step is a call of ${toolName}, and no saved result says how it ended. ` +
+    "Check whether it took effect, then start a new run and tell the agent what you found.";
 }

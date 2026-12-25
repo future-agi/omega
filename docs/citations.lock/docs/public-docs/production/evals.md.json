@@ -41,7 +41,7 @@
       "packages/core/src/eval-registry.ts:649-701": [{ "text": "/**", "sha": "ae18f47edd1f" }],
       "packages/core/src/eval-registry.ts:655-701": [{ "text": "export interface EvalRegistry {", "sha": "34b18e042f37" }],
       "packages/core/src/eval-registry.ts:70-128": [{ "text": "/** Input for recording one eval run. */", "sha": "650e75a90880" }],
-      "packages/core/src/eval-registry.ts:846-1038": [{ "text": "/**", "sha": "abf0597d1576" }],
+      "packages/core/src/eval-registry.ts:846-1038": [{ "text": "/**", "sha": "df5df97b8f8b" }],
       "packages/core/src/eval-repeats.ts:115-130": [{ "text": "export function repeatStats(samples: readonly RepeatedRun[]): EvalCaseRepeatStats {", "sha": "4b6dfd21d3bd" }],
       "packages/core/src/eval-repeats.ts:150-162": [{ "text": "export function aggregateRepeatedRuns<T extends RepeatedRun & { readonly repeat?: number }>(", "sha": "82bf02ae675a" }],
       "packages/core/src/eval-repeats.ts:168-195": [{ "text": "export function repeatedCasesToJson(", "sha": "8d40a369e8ed" }],

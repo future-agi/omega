@@ -167,7 +167,7 @@ export async function publishCommand(options: PublishOptions, io: PublishIo): Pr
   const created = await io.client.post<{ id: string; status: string; url?: string }>("/submissions", form);
   out(`Submitted ${publisher}/${manifest.id}@${manifest.version} for review: submission ${created.id} (${created.status}).\n`);
   if (created.url) out(`Status page: ${created.url}\n`);
-  out(`Follow it here: omega hub status ${created.id}\nNothing is public until a Future AGI maintainer approves it.\n`);
+  out(`Follow it here: omega hub status ${wordToCopy(created.id, "ID")}\nNothing is public until a Future AGI maintainer approves it.\n`);
   if (!options.wait) return 0;
 
   out("Waiting for the automated checks:\n");
@@ -182,3 +182,4 @@ import { maskCaughtErrorText, maskEchoedValue } from "../../environment-variable
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE } from "../../display-cut.js";
+import { wordToCopy } from "../../copy-line.js";

@@ -99,7 +99,7 @@ memory
             │                   └─ studio-adapter-omega-agents (+ agent-harness)
             ├─ studio .......................... (+ studio-protocol, studio-adapter-*, studio-ui)
             ├─ agent-server .................... (+ studio, studio-protocol, studio-adapter-bridge, gateway)
-            ├─ agent-harness ................... (+ bench, browser-tools-provider)
+            ├─ agent-harness ................... (+ bench, browser-tools-provider, memory)
             ├─ bench, browser-tools-provider, computer-use-provider,
             │  sandbox-hosted-provider, code-worker-adapter
             ├─ model-provider-adapter ─┬─ model-chat-provider
@@ -123,9 +123,9 @@ Start reading at the entry file; each package's `README.md` has its own guide.
 
 | Package (`packages/…`) | What it is | Depends on (workspace) | Start at |
 | --- | --- | --- | --- |
-| `agent-harness` | Configurable agent profiles and benchmark runners (`omega-agents`, `agent-harness` bins) | core, bench, browser-tools-provider | `src/index.ts` |
+| `agent-harness` | Configurable agent profiles and benchmark runners (`omega-agents`, `agent-harness` bins) | core, bench, browser-tools-provider, memory | `src/index.ts` |
 | `agent-server` | The production agent server behind `omega serve`, and the project bundle, local Docker and control-plane deploy behind `omega deploy` | core, gateway, studio, studio-protocol, studio-adapter-bridge | `src/index.ts` |
-| `bench` | Benchmark harnesses (Terminal-Bench style tasks, memory and orchestration evals) | core | `src/index.ts` |
+| `bench` | Benchmark harnesses (Terminal-Bench style tasks, memory and orchestration evals) | core, memory | `src/index.ts` |
 | `bridge-runtime-node` | Trusted Node adapters and callables over the `omega-bridge/1` protocol | none | `src/registry.mjs` |
 | `browser-tools-provider` | Playwright-backed browser and computer-use tools | core | `src/index.ts` |
 | `cli` | The `omega` command: CLI and TUI | see the graph above | `src/index.ts`, then `src/cli-main.ts` |

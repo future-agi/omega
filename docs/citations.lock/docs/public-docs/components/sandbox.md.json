@@ -40,7 +40,7 @@
       "packages/core/src/sandbox.ts:1827-1868": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "58c4297e3c90" }],
       "packages/core/src/sandbox.ts:1884-1912": [{ "text": "if (!this.antiLeak) {", "sha": "5a05a36493d5" }],
       "packages/core/src/sandbox.ts:1930": [{ "text": "return undefined;", "sha": "4fb378f2ec55" }],
-      "packages/core/src/sandbox.ts:1940-1955": [{ "text": "const refuse = (outcome: string): Error =>", "sha": "4b1af9e223de" }],
+      "packages/core/src/sandbox.ts:1940-1955": [{ "text": "const refuse = (outcome: string): Error =>", "sha": "9637a9c672c0" }],
       "packages/core/src/sandbox.ts:2356-2376": [{ "text": "/**", "sha": "0b78b90d0279" }],
       "packages/core/src/sandbox.ts:2410-2458": [{ "text": "const dockerEnvironment = dockerHostValues(verifierPreparation?.kind === \"ready\"", "sha": "76cd56ac1fa4" }],
       "packages/core/src/sandbox.ts:2587-2599": [{ "text": "if (sourceRun !== undefined && sourceContainers !== undefined && !this.workspaceMountVerified) {", "sha": "70e3c2535028" }],

@@ -321,7 +321,7 @@ async function addAccount(input: {
   const provider = input.registry.provider(requested);
   if (provider === undefined) {
     const closest = closestProviderNames(requested, input.registry.listProviders().map((candidate) => ({ name: candidate.id, aliases: candidate.aliases })));
-    input.warn(
+    input.warn(goneProviderMessage(requested, input.io.env ?? process.env, "nothing was stored") ??
       `Unknown provider "${maskEchoedSpan(requested)}".${closest.length > 0 ? ` Closest: ${closest.join(", ")}.` : ""} See: omega provider catalog. Known: ${maskEchoedSpan(input.registry
         .listProviders()
         .map((candidate) => candidate.id)
@@ -694,7 +694,7 @@ async function check(input: {
     endpointIds: (providerId) => input.registry.endpointIds(providerId)
   });
   if (parsed.kind !== "ref") {
-    input.warn(`"${maskEchoedSpan(raw)}" is not a qualified model reference.${exampleReference(raw, input.registry, "check")}`);
+    input.warn(goneProviderMessage(vendorOfModel(raw), input.env, "nothing was checked") ?? `"${maskEchoedSpan(raw)}" is not a qualified model reference.${exampleReference(raw, input.registry, "check")}`);
     return 1;
   }
   const resolution = await resolveModelSelection({
@@ -749,6 +749,10 @@ async function check(input: {
     input.write(maskEchoedSpan(mismatch));
     return 1;
   }
+  const checkedAt = typeof target.baseUrl === "string" ? target.baseUrl : undefined; // where the key goes
+  requirePermittedProvider(input.env, vendor, checkedAt);
+  const denied = modelRuleRefusal(input.env, route.modelId, vendor, undefined, checkedAt);
+  if (denied !== undefined) throw new ModelPolicyRefusedError(denied);
   const key = await boundApiKeyForLiveCheck({ selection: { ref: withWholeModelId(parsed.ref, input.registry) }, ...(input.store !== undefined ? { store: input.store } : {}), registry: input.registry, env: input.env });
   if (key === undefined) {
     input.warn(`--live checks API keys; the credential for ${maskEchoedSpan(name)} (${maskEchoedSpan(resolution.credentialSource)}) is not one.`);
@@ -777,7 +781,7 @@ import { withWholeModelId } from "./typed-model-id.js";
 import type { ProcessEntry } from "../chat/tool-call-ancestry.js";
 import { removalRefusal } from "../models-registry-command.js";
 import { customProvidersListJson, customProvidersListLines, isProvidersRegistryInvocation, providersRegistryCommand } from "../models-registry-command.js";
-import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-actions.js"; import { pastedApiKey } from "../auth/pasted-api-key.js";
+import { goneProviderMessage, vendorOfModel } from "../gone-provider.js"; import { apiKeyRefusalNotice, incompleteApiKeyNotice } from "../chat/auth-actions.js"; import { pastedApiKey } from "../auth/pasted-api-key.js";
 
 /** `omega providers add --openai-compatible …`, `discover <id>` and `remove <custom id>`: the model registry overlay's providers. */
 async function customProviderCommand(args: readonly string[], io: ProvidersCommandIo): Promise<number | undefined> {
@@ -827,7 +831,7 @@ function subcommandHint(sub: string, name: string | undefined, registry: ModelRe
 function exampleReference(raw: string, registry: ModelRegistry, command: "check" | "capabilities"): string {
   const provider = registry.provider(raw);
   const model = provider === undefined ? undefined : registry.listEndpoints(provider.id)[0]?.defaultModel;
-  return provider === undefined || model === undefined ? "" : ` For example: omega provider ${command} ${provider.id}/${model}`;
+  return provider === undefined || model === undefined ? "" : ` For example: omega provider ${command} ${wordToCopy(`${provider.id}/${model}`, "PROVIDER/MODEL")}`;
 }
 
 /** When `name` is a provider and not an account: the command for the first account that can be changed here; else "". */
@@ -839,3 +843,5 @@ import { accountStore, defaultNotUsed, noteAccountHome, noteSavedProfileHome } f
 import { type KeysBefore, keysBeforeAccount, keysBeforeAdvice, keysBeforeText, neverUsed, signInNotUsedText } from "./keys-before-accounts.js";
 
 type KeysBeforeOf = (account: ProviderAccount) => Promise<KeysBefore>;
+import { ModelPolicyRefusedError, modelRuleRefusal, requirePermittedProvider } from "../model-policy.js";
+import { wordToCopy } from "../copy-line.js";

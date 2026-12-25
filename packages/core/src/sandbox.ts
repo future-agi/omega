@@ -1092,7 +1092,7 @@ export class LocalSandbox implements Sandbox {
       return { refusal: error instanceof Error ? error.message : String(error), unresolved: [] };
     }
   }
-
+  /** The variables that `command` gets. `run` adds its own to them: those of the proxy and of its folder for temporary files. */ environmentOf(command: Pick<SandboxRunCommand, "env">): NodeJS.ProcessEnv { return buildSandboxEnvironment(this.policy, ownField(command, "env"), { defaultInheritEnv: false, includeMinimalEnv: true }); }
   /**
    * Every check `run` makes before it spawns, in order; throws the refusal. `notify` is false only
    * for {@link inspectCommand}. The shell-line guard sees the exact argv, working directory and
@@ -1387,7 +1387,7 @@ export class LocalSandbox implements Sandbox {
       }
     }
     const stdin = ownField(where.command, "stdin");
-    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin, () => this.confinesShell())); // inspectCommand grades the line without asking
+    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin, () => this.confinesShell(), somebodyAnswers(this.policy))); // inspectCommand grades the line without asking
     if (own === undefined && held?.decision !== "denied" && commandApprovalOptsIn(this.policy) && (linePending !== undefined || heldAll.length > 0)) {
       // The opt-in alone picks this branch, not whether the gate is open now (it closes when the tool call ends): then `gate === undefined` refuses. Asks the gate once for the line and every held program.
       const items = [...(linePending !== undefined ? [{ approval: linePending }] : []), ...heldAll];
@@ -1932,13 +1932,13 @@ export class LocalSandbox implements Sandbox {
     // Grade the full command line (binary + args) plus any stdin payload, quoted so `bash -lc '<line>'`
     // is read back as one script whose simple commands are graded too.
     const line = formatOmegaShellArgv([command.command, ...(command.args ?? [])]);
-    const stdin = ownField(command, "stdin");
-    const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval }, () => this.confinesShell());
+    const stdin = ownField(command, "stdin"), isAsked = somebodyAnswers(this.policy);
+    const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval }, () => this.confinesShell(), isAsked);
     if (approval.decision === "allowed") {
       return { line, approved: false };
     }
     const refuse = (outcome: string): Error =>
-      new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}${outcome === "requires_approval" ? riskLimitWayOut(approval, (autoApproveMaxRisk) => gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: { ...this.commandApproval, autoApproveMaxRisk } }, () => this.confinesShell())) : ""}${tooLargeWayOut(approval)}`);
+      new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}${outcome === "requires_approval" ? riskLimitWayOut(approval, (autoApproveMaxRisk) => gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: { ...this.commandApproval, autoApproveMaxRisk } }, () => this.confinesShell(), isAsked)) : ""}${tooLargeWayOut(approval)}`);
     const own = approval.decision === "denied" ? undefined : ownField(this.policy, "commandApprover");
     if (approval.decision === "denied" || (own === undefined && !commandApprovalAsksGate(this.policy))) {
       throw refuse(approval.decision);
@@ -6923,14 +6923,14 @@ async function assertDockerCommandLineNotDenied(
   if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && approvalPolicy === undefined && names.length === 0) {
     return { unresolved: [] };
   }
-  const root = path.resolve(ownField(policy, "root") ?? ".");
+  const root = path.resolve(ownField(policy, "root") ?? "."), cwdOnHost = path.resolve(root, command.cwd ?? ".");
   const programs: AllowlistProgram[] = [], scriptPrograms: AllowlistProgram["words"][] = [];
   const constructs: string[] = [], otherFiles = new Map<string, string>();
   let requiresApproval: string | undefined, askedUnread = false;
   const stdin = ownField(command, "stdin");
   const verdict = await guardShellCommandReading([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
     root, elsewhere: true,
-    cwd: path.resolve(root, command.cwd ?? "."),
+    cwd: containerRoot === undefined ? cwdOnHost : folderInContainer(cwdOnHost, root, containerRoot), cwdOnHost,
     env: Object.assign(childEnvironment(), command.env, containerHome !== undefined ? { HOME: containerHome } : {}),
     denylist,
     deniedProgram: (program) => denylist.some((rule) => programRuleMatches(rule, program)),
@@ -7964,7 +7964,7 @@ async function commandBinding(input: { readonly cwd: string; readonly envNames: 
 }
 import { mergeCommandApprovals, sandboxCommandApprovalGate, type SandboxCommandGateContext } from "./sandbox-command-approval-gate.js";
 import { gradeSandboxCommandApproval, rateConfinedLine, sandboxStdinDigest, type GradeSandboxCommandApprovalInput } from "./sandbox-command-risk.js";
-import { ShellReadBudget, TOO_LARGE_TO_GRADE, withScriptsRead, withinShellReadBudget } from "./worker-command-segments.js"; import { judgeByRulesAlone, rateProgramOfLine } from "./confined-line.js";
+import { ShellReadBudget, TOO_LARGE_TO_GRADE, withScriptsRead, withinShellReadBudget } from "./worker-command-segments.js"; import { judgeByRulesAlone, rateAskedCommand, rateProgramOfLine } from "./confined-line.js";
 import { UNFOLLOWED_PROGRAMS, UNREAD_PROGRAMS } from "./shell-line-programs.js";
 
 /** Whether a deny or require-approval rule may name a command that was not read. An allow list has judged the whole line. */
@@ -7978,14 +7978,14 @@ function commandApprovalOptsIn(policy: object): boolean {
 }
 
 /** The line's grade when `commandApproval` holds it for approval (what the line grade returns unasked, for `inspectCommand`), else undefined. */
-function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin: string | undefined, isConfined: () => boolean): OmegaWorkerCommandApproval | undefined {
-  const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy }, isConfined);
+function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin: string | undefined, isConfined: () => boolean, isAsked: boolean): OmegaWorkerCommandApproval | undefined {
+  const approval = gradeWhereItRuns({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy }, isConfined, isAsked);
   return approval.decision === "requires_approval" ? approval : undefined;
 }
 
-/** The grade of a line, as one that runs in a kernel sandbox where it does (`isConfined`, asked only when it matters). */
-function gradeWhereItRuns(input: GradeSandboxCommandApprovalInput, isConfined: () => boolean): OmegaWorkerCommandApproval {
-  const approval = gradeSandboxCommandApproval(input);
+/** The grade of a line, as one that runs in a kernel sandbox where it does (`isConfined`, asked only when it matters). `isAsked`: somebody answers for it. */
+function gradeWhereItRuns(input: GradeSandboxCommandApprovalInput, isConfined: () => boolean, isAsked = false): OmegaWorkerCommandApproval {
+  const approval = isAsked ? rateAskedCommand(() => gradeSandboxCommandApproval(input)) : gradeSandboxCommandApproval(input);
   const mayDiffer = approval.decision === "requires_approval" && approval.riskFactors.includes("env_command_injection");
   return mayDiffer && isConfined() ? rateConfinedLine(() => gradeSandboxCommandApproval(input)) : approval;
 }
@@ -8114,11 +8114,12 @@ function containerPathsOnHost(
   rules: CommandPathRules,
   root: string,
   containerRoot: string | undefined, reads: PathReads, otherFiles: Map<string, string>
-): Pick<ShellLineGuardPolicy, "protectedPathOf" | "mayRead" | "directoryOnHost"> {
+): Pick<ShellLineReadingPolicy, "protectedPathOf" | "mayRead" | "directoryOnHost" | "nameTowardsWorkspace"> {
   if (containerRoot === undefined) return rules;
   const { protectedPathOf: matcher, mayRead } = rules;
   const linkTarget = reads.lookup((link) => readlink(link), MISSING);
   const directoryOnHost = (directory: string) => containerPathOnHost(directory, root, containerRoot, linkTarget), both = holdsContainerPath(root, containerRoot);
+  const listing = { directoryOnHost, nameTowardsWorkspace: (directory: string) => nameTowardsWorkspace(directory, root, containerRoot, linkTarget) };
   const placesOnHost = async (resolved: string): Promise<string[]> => [await directoryOnHost(resolved), both ? await otherContainerPathOnHost(resolved, root, containerRoot, linkTarget) : undefined].filter((place) => place !== undefined);
   const protectedPathOf = async (resolved: string) => {
     const asWritten = await matcher(resolved), onHost = asWritten === undefined ? await directoryOnHost(resolved) : undefined, matched = asWritten ?? (onHost === undefined ? undefined : await matcher(onHost));
@@ -8129,14 +8130,14 @@ function containerPathsOnHost(
     if (inOther !== undefined && !/[\p{C}`]/u.test(file) && (await realpathIfExists(resolved)) !== undefined) otherFiles.set(inOther, `That path can mean two files here. The other one is named by its full path in the container: \`${file}\``);
     return inOther;
   };
-  if (mayRead === undefined) return { protectedPathOf, directoryOnHost };
+  if (mayRead === undefined) return { protectedPathOf, ...listing };
   return {
     protectedPathOf,
     mayRead: async (resolved) => {
       for (const place of [resolved, ...await placesOnHost(resolved)]) if (!(await mayRead(place))) return false;
       return true;
     },
-    directoryOnHost
+    ...listing
   };
 }
 
@@ -8217,7 +8218,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 import { PODMAN_STEERING_ENVIRONMENT } from "./container-runtime-trust.js"; // Podman's own names steer it the same way.
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
-import { cannotBeResolved, checkComparing, checkReadingOnce, PathReads, UNRESOLVED, type PathLookup } from "./path-lookups.js"; import { containerPathOnHost, holdsContainerPath, MISSING, otherContainerPathOnHost } from "./docker-container-paths.js";
+import { cannotBeResolved, checkComparing, checkReadingOnce, PathReads, UNRESOLVED, type PathLookup } from "./path-lookups.js"; import { containerPathOnHost, folderInContainer, nameTowardsWorkspace, holdsContainerPath, MISSING, otherContainerPathOnHost } from "./docker-container-paths.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
 async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {
@@ -8590,9 +8591,16 @@ export interface SandboxAttendancePolicy {
   /**
    * `true` when nobody approves this sandbox's commands one by one. A local sandbox reads it on Linux under `confineShell: "auto"`
    * where the host cannot make the mount namespace that hides its Unix sockets: a confined command then cannot open a Unix socket,
-   * and one that fails on it says so on stderr. Without it, it can. @default false
+   * and one that fails on it says so on stderr. Without it, it can. With it, `commandApproval` also asks nobody about a line that,
+   * through a variable, makes a program start something else. @default false
    */
   readonly unattended?: boolean;
+}
+
+/** Whether somebody answers for a command this policy holds: its `commandApprover` or the run's open approval gate, unless it says nobody does (`unattended`). */
+function somebodyAnswers(policy: LocalSandboxPolicy): boolean {
+  const own = ownField(policy, "commandApprover");
+  return ownField(policy, "unattended") !== true && (own === undefined ? commandApprovalAsksGate(policy) : typeof own === "function");
 }
 
 /** Whether the policy names a path to protect. */

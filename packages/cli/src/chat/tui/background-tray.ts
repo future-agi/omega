@@ -41,6 +41,8 @@ export interface TrayEntry {
   readonly endedAt?: number;
   /** Why a finished row failed, when known. */
   readonly reason?: string;
+  /** A `!` line that ended without a result: the word the row shows instead of a time. */
+  readonly noResult?: string;
   /** Background-lane attention; activity/shell/MCP rows leave this absent. */
   readonly attention?: LaneAttention;
 }
@@ -88,14 +90,15 @@ export function trayEntriesFromProcesses(
         status: p.status,
         ...(p.attention !== undefined ? { attention: p.attention } : {}),
       });
-    } else if (p.kind === "shell" && p.status === "running") {
+    } else if (p.kind === "shell" && (p.status === "running" || p.noResult !== undefined)) {
       out.push({
         id: `shell:${p.id}`,
         kind: "shell",
         label: p.label,
         ...(p.output !== undefined && p.output.trim().length > 0 ? { detail: p.output } : {}),
         since: startedAt(p.startedAt, now),
-        status: "running",
+        status: p.status,
+        ...(p.noResult !== undefined ? { noResult: p.noResult } : {}),
       });
     } else if (p.kind === "mcp" && p.status === "running" && MCP_CONNECTING.test(p.detail ?? "")) {
       out.push({
@@ -256,7 +259,7 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
     const time =
       e.status === "running"
         ? formatActivityElapsed(now - e.since)
-        : `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
+        : e.noResult ?? `${e.status === "done" ? "done" : e.status === "stale" ? "stopped, resumable" : "failed"} after ${formatActivityElapsed((e.endedAt ?? now) - e.since)}`;
     const tag = TAGS[e.kind];
     const reason = e.status === "failed" && e.reason !== undefined ? ` — ${e.reason}` : "";
     const free = width - 2 - (tag.trim().length > 0 ? tag.length + 1 : 0) - time.length - 3;

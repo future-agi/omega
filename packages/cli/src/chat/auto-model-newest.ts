@@ -2,6 +2,8 @@ import { codexOfferedModels, readCodexListedModels } from "../connect/codex-mode
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { catalogRatesForVendor } from "../connect/models-dev.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { catalogBackedRegistry } from "../providers/catalog-registry.js";
+import { routeReadsPictures } from "../providers/resolve-selection.js";
 import { refusedDefaultModels } from "./default-model-notice.js";
 import { OPENAI_SMALL_MODEL } from "./openai-small-model.js";
 
@@ -96,6 +98,27 @@ export function isDearer(vendor: string, model: string, others: readonly string[
     known.length > 0 &&
     (own === undefined || own.some((rate, at) => known.every((other) => rate > (other[at] ?? 0))))
   );
+}
+
+/** The one of `models` whose input and output cost least together, by the price list. */
+export function cheapestOf(vendor: string, models: readonly string[]): string | undefined {
+  const rates = catalogRatesForVendor(vendor === "openai-chatgpt" ? "openai" : vendor);
+  const price = (id: string): number => (rates[id]?.[0] ?? Infinity) + (rates[id]?.[1] ?? Infinity);
+  return models.filter((id) => price(id) < Infinity).sort((a, b) => price(a) - price(b))[0];
+}
+
+/** Tells which models a chat sends pictures to, by the model list that it asks before it does. A provider without one is left alone. */
+export async function pictureReaders(
+  env: NodeJS.ProcessEnv,
+): Promise<(vendor: string, model: string) => boolean> {
+  const { registry } = await catalogBackedRegistry({ env });
+  return (vendor, model) => {
+    const providerId = registry.providerId(vendor === "openai-chatgpt" ? "openai" : vendor);
+    if (providerId === undefined) return true;
+    const ref = { providerId, modelId: model };
+    const found = registry.resolveRoute({ ref, allowUnlistedModel: true, allowDeprecated: true });
+    return found.ok && routeReadsPictures(found.route);
+  };
 }
 
 /** The model that 1.9.2 chose for a hard question on a ChatGPT sign-in. It has ended there. */

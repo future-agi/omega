@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1083-1112`, `packages/cli/src/connect/backend.ts:1253`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1525-1532`).
+The order and the message: `packages/cli/src/connect/backend.ts:1094-1123`, `packages/cli/src/connect/backend.ts:1267`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1525-1532`).
 
 </details>
 
@@ -258,7 +258,7 @@ ran helper (agent.json, model gateway) · to run it in Studio and see each step:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/backend-resolution.ts:123-125`, `packages/cli/src/chat/backend-resolution.ts:436-451`.
+`packages/cli/src/chat/backend-resolution.ts:120-122`, `packages/cli/src/chat/backend-resolution.ts:435-450`.
 
 </details>
 
@@ -311,7 +311,7 @@ omega chat: this directory is running REDUCED (directory trust), so commands and
 
 <details><summary>Source</summary>
 
-The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:404-433`, `packages/cli/src/chat/backend-resolution.ts:176-184`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:173-190`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:202-212`, `packages/cli/src/model-resolver.ts:274-296`.
+The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:403-432`, `packages/cli/src/chat/backend-resolution.ts:173-181`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:173-190`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:202-212`, `packages/cli/src/model-resolver.ts:274-296`.
 
 </details>
 
@@ -339,7 +339,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:51-57`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-76`; exit code 2: `packages/cli/src/cli-main.ts:1520-1521`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:52-58`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-76`; exit code 2: `packages/cli/src/cli-main.ts:1520-1521`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
 
 </details>
 

@@ -226,7 +226,7 @@ function loadAstraBundleFiles(bundlePath: string): AstraBundleFiles {
       "cassandra: secureConnectBundle must contain config.json, ca.crt, cert, and key",
     );
   }
-  const parsed = JSON.parse(configBuf.toString("utf8")) as Record<string, unknown>;
+  const parsed = bundleConfig(configBuf.toString("utf8"), bundlePath);
   const rawHost = ownField(parsed, "host");
   const host = typeof rawHost === "string" ? rawHost.trim() : "";
   const rawPort = ownField(parsed, "port");
@@ -555,4 +555,12 @@ export function createCassandraCqlClient(options: CassandraClientOptions = {}): 
       socket = undefined;
     },
   };
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "../json-fault.js";
+
+function bundleConfig(text: string, bundlePath: string): Record<string, unknown> {
+  const file = `cassandra: config.json of ${bundlePath}`;
+  return parseJsonOfFile(text, file) as Record<string, unknown>;
 }

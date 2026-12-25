@@ -209,7 +209,7 @@ export function classifyMcpFailure(
     const first = auth.missingEnv[0] ?? "";
     // REVIEW-33 — `/mcp key` is interactive-UI-only; the line surface gets the shell path instead.
     const fastest = line
-      ? `fastest: export ${first}=… in the shell that runs omega chat, then restart chat`
+      ? `fastest: export ${variableToCopy(first)}=… in the shell that runs omega chat, then restart chat`
       : `fastest: /mcp key ${first} (input masked; saved locally for MCP authentication)`;
     return buildHint(
       "needs-key",
@@ -237,7 +237,7 @@ export function classifyMcpFailure(
     return buildHint(
       "needs-oauth",
       `  ⚠ MCP "${server.name}" needs you to sign in — run: ${mcpSignInCommand(server.name)}, ${line ? "then start the chat again" : `then /mcp reconnect ${server.name}`}` +
-        ` · it takes an API key instead? omega mcp add ${server.name} --url <URL> --auth-token-env <VARIABLE>`,
+        ` · it takes an API key instead? omega mcp add ${wordToCopy(server.name, "NAME")} --url <URL> --auth-token-env <VARIABLE>`,
       server.name,
       shownError
     );
@@ -246,7 +246,7 @@ export function classifyMcpFailure(
     const keyName = auth.requiresEnv[0];
     const fix = keyName !== undefined
       ? (line
-        ? `${keyName} may be wrong or expired · update it: export ${keyName}=… in your shell, then restart chat`
+        ? `${keyName} may be wrong or expired · update it: export ${variableToCopy(keyName)}=… in your shell, then restart chat`
         : `${keyName} may be wrong or expired · update it: /mcp key ${keyName} (input masked; saved locally for MCP authentication)`)
       : `update the key it uses, ${thenRetry}`;
     return buildHint("needs-key", `  ⚠ MCP "${server.name}" rejected its credential — ${fix}`, server.name, shownError);
@@ -254,7 +254,7 @@ export function classifyMcpFailure(
   if (isTimeoutShape(m)) {
     return buildHint(
       "timeout",
-      `  ⚠ MCP "${server.name}" timed out before answering — ${transport === "stdio" && m.includes("startup timed out") ? `a first start can still be downloading: omega mcp test ${server.name} waits longer` : "check it is up and reachable"} · ${retries}`,
+      `  ⚠ MCP "${server.name}" timed out before answering — ${transport === "stdio" && m.includes("startup timed out") ? `a first start can still be downloading: omega mcp test ${wordToCopy(server.name, "NAME")} waits longer` : "check it is up and reachable"} · ${retries}`,
       server.name,
       shownError
     );
@@ -262,7 +262,7 @@ export function classifyMcpFailure(
   if (transport === "http" && isNotMcpShape(m)) {
     return buildHint(
       "not-mcp",
-      `  ⚠ MCP "${server.name}" — ${addressOrigin(server.url)} answered, but not with MCP (wrong endpoint path?) · check its address (omega mcp get ${server.name}) and fix it, ${thenRetry}`,
+      `  ⚠ MCP "${server.name}" — ${addressOrigin(server.url)} answered, but not with MCP (wrong endpoint path?) · check its address (omega mcp get ${wordToCopy(server.name, "NAME")}) and fix it, ${thenRetry}`,
       server.name,
       shownError
     );
@@ -283,10 +283,10 @@ function buildHint(kind: McpFailureKind, headline: string, name: string, rawErro
 /** Why a remote server could not be used, in words, for the answers that no key, sign-in or other path fixes. */
 function remoteFailureReason(m: string, name: string): string | undefined {
   const status = /\bstatus (\d{3})\b/.exec(m)?.[1];
-  if (status === "410") return "is no longer at this address (410) — look up its current one, then: omega mcp remove " + name + " and omega mcp add " + name + " --url <URL>";
+  if (status === "410") return "is no longer at this address (410) — look up its current one, then: omega mcp remove " + wordToCopy(name, "NAME") + " and omega mcp add " + wordToCopy(name, "NAME") + " --url <URL>";
   if (status === "429") return "gets too many requests right now (429) — wait a minute";
   if (status?.startsWith("5") === true) return `has a problem of its own right now (${status}) — wait a little`;
-  if (status === undefined && m.startsWith("mcp http request failed") || m.includes("redirects are disabled")) return `could not be reached — check its address (omega mcp get ${name}) and your network`;
+  if (status === undefined && m.startsWith("mcp http request failed") || m.includes("redirects are disabled")) return `could not be reached — check its address (omega mcp get ${wordToCopy(name, "NAME")}) and your network`;
   return undefined;
 }
 
@@ -294,3 +294,4 @@ function remoteFailureReason(m: string, name: string): string | undefined {
 function addressOrigin(url: string | undefined): string {
   return url !== undefined && URL.canParse(url) ? new URL(url).origin : "its address";
 }
+import { variableToCopy, wordToCopy } from "../copy-line.js";

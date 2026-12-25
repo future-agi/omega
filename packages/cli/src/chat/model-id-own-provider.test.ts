@@ -208,14 +208,11 @@ it("a key you said no to does not pay in a header of your own provider either", 
   });
 });
 
-it("a provider whose name has a space is named, and in a command that a shell takes", async () => {
+it("a provider whose name has a space is named beside the command, where a word stands for it", async () => {
   const listed = { "my proxy": ["small"], other: ["small"] };
   writeFileSync(path.join(home, "providers.json"), JSON.stringify(FILES["providers.json"](listed)));
   expect(await start("small")).toEqual({
     summary: "--model small names no backend, and none is selected",
-    card: [
-      "next: start again with --backend 'my proxy' --model small",
-      "listed by: my proxy, other",
-    ],
+    card: ["next: start again with --backend BACKEND --model small", "listed by: my proxy, other"],
   });
 });

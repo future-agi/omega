@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   decorateTurnError,
   isAuthError,
+  isBareForbidden,
   isEntitlementError,
   isModelUnavailableError,
   isNetworkError,
@@ -443,3 +444,49 @@ describe("withoutQuotedText", () => {
     expect(withoutQuotedText('400 {"error":{"message":"Too long","param":"input"}}')).toBe('400 {"error":{"message":"Too long","param":"input"}}');
   });
 });
+
+describe("isBareForbidden", () => {
+  it.each("message msg error error_message error_description detail details reason description title hint info cause".split(" "))("finds the reason in the field %s", (field) => {
+    expect(isBareForbidden(`Model provider m failed: 403 {"problem":{"${field}":"region_blocked"},"message":"Forbidden"}`)).toBe(false);
+  });
+
+  it.each([
+    "403 Forbidden",
+    'Model provider m failed: 403 {"error":{"message":"Forbidden","type":"invalid_request_error","param":null,"code":null}}',
+    'Model provider m failed: 403 {"error":"access_denied","message":"Forbidden."}',
+    'Model provider m failed: 403 {"reason":"permission denied","message":"Forbidden"}',
+    'Model provider m failed: 403 {"title":"403 Forbidden","detail":""}',
+    // A time or an id with a space in it is no reason.
+    'Model provider m failed: 403 {"message":"Forbidden","timestamp":"2026-12-24 10:00:00"}',
+    // As withoutQuotedText leaves it.
+    'Model provider m failed: 403 {"message":"Forbidden",}'
+  ])("is true when nothing else is said: %s", (message) => {
+    expect(isBareForbidden(message)).toBe(true);
+  });
+
+  it.each([
+    'Model provider m failed: 403 {"error":"Forbidden","message":"Your organization blocked this region"}',
+    'Model provider m failed: 403 {"message":"Forbidden","reason":"region_blocked"}',
+    'Model provider m failed: 403 {"error":"Forbidden","detail":"\u3053\u306e\u5730\u57df\u3067\u306f\u5229\u7528\u3067\u304d\u307e\u305b\u3093"}',
+    'Model provider m failed: 403 {"error":"Forbidden","detail":"cut in the middle of a rea',
+    'Model provider m failed: 403 {"error":{"message":"Access denied"}}',
+    "Model provider m failed: 403 {}",
+    `Model provider m failed: 403 {"message":"Forbidden","trace":"${"x".repeat(5_000)}"}`,
+    'Model provider m failed: 400 {"message":"Forbidden"}'
+  ])("is false when a reason is given, or it is no such reply: %s", (message) => {
+    expect(isBareForbidden(message)).toBe(false);
+  });
+});
+
+/** The body of a provider's error is not cut. A search that starts again at each character took minutes, and Ctrl-C had to wait. */
+it.each([
+  ["a string that never ends", `{"a":"${"x ".repeat(100_000)}`],
+  ["the same after a name that never ends", `{"a:"${" a".repeat(100_000)}`],
+  ["many strings that never end", `{${'"message":"'.repeat(20_000)}`],
+  ["a long run of backslashes", `{"a":"${"\\".repeat(200_000)}`]
+])("a large damaged reply is read at once: %s", (_shape, body) => {
+  const started = performance.now();
+  expect(decorateTurnError(withoutQuotedText(`Model provider m failed: 400 ${body}`))).toBe("Message failed.\nUse /model to choose another model.\nDetails withheld.");
+  expect(decorateTurnError(withoutQuotedText(`Model provider m failed: 403 ${body}`))).toContain("the provider did not include a readable reason");
+  expect(performance.now() - started).toBeLessThan(5_000);
+}, 120_000);

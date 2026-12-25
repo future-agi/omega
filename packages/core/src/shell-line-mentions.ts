@@ -632,3 +632,141 @@ function gitChanges(args: readonly string[]): boolean {
     (named.length > 1 && !rest.some((word) => GIT_CONFIG_READS.test(word)))
   );
 }
+
+/** What a command without a shell does with its words, where that is known, by their places in it. */
+export interface PlainWords {
+  /** Code for an interpreter, as in `python3 -c CODE` or `awk CODE`: a path quoted inside it counts. */
+  readonly code: ReadonlySet<number>;
+  /** They name a path only to leave it out. */
+  readonly leftOut: ReadonlySet<number>;
+  /** The P of `--exclude P` for a program that has this option: written as two words, some read P as a file. */
+  readonly detached: ReadonlySet<number>;
+  /** The program is an agent: a longer text is its task, which may quote a path that it is to leave alone. */
+  readonly agent: boolean;
+}
+
+const INTERPRETER =
+  /^(?:bun|deno|elixir|groovy|julia|lua|node|nodejs|osascript|perl|php|pwsh|pypy|python|R|Rscript|ruby|ts-node|tsx)[\d.]*(?:\.exe)?$/;
+const CODE_OPTION = /^(?:-[A-Za-z]*[ceEpr]|-[Cc]ommand|--(?:eval|print)|eval)$/;
+const CODE_IN_OPTION = /^(?:-[ceEr]\S|--(?:eval|print)=)/;
+
+/** The options a program may read before `--exclude P`. Behind any other word, P counts as a path. */
+const optionsBefore = (flags: string, values: string, longValues: string): SearchOptions => ({
+  flags,
+  values,
+  longFlags:
+    /^--(?:[\w-]+=.*|archive|brief|bzip2|checksum|compress|create|delete(?:-(?:after|before|during|excluded))?|dry-run|extract|gzip|human-readable|partial|progress|quiet|recursive|stats|summarize|update|verbose|xz)$/s,
+  longValues: new RegExp(`^--(?:exclude|${longValues})$`),
+});
+const TAR = optionsBefore("acdhjJkmoOpPrStuUvwxzZ", "bCfITX", "directory|file");
+/** The programs that are believed when they are told to leave a path out. */
+const LEAVES_OUT: ReadonlyMap<string, SearchOptions> = new Map([
+  ["tar", TAR],
+  ["gtar", TAR],
+  ["bsdtar", TAR],
+  ["grep", GREP],
+  ["egrep", GREP],
+  ["fgrep", GREP],
+  ["rsync", optionsBefore("0aAbcdDEghHiIklLmnoOpPqrRStuvWxXz", "BefT", "include|rsh")],
+  ["du", optionsBefore("0abchklmPsSxL", "BdtX", "max-depth")],
+  ["diff", optionsBefore("abBcdeEinNpqrstTuwyZ", "CDFILSUWxX", "label")],
+]);
+/** The same for programs of which only the form in one word is known, `--exclude=P`: it opens nothing. */
+const LEAVES_OUT_IN_ONE_WORD = /^(?:ack|ag|black|eslint|flake8|mypy|pytest|ruff|vitest)$/;
+const EXCLUDE_IN_ONE_WORD = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)=/;
+const EXCLUDE = /^--exclude(?:-dir)?$/;
+/** What runs a program of a package, which may only have the name of one listed here. */
+const PACKAGE_RUNNER = /^(?:bun|bunx|npm|npx|pnpm|poetry|uv|uvx|yarn)$/;
+/** Programs that are given a task in words. */
+const AGENTS =
+  /^(?:aider|amp|claude|claude-code|codex|copilot|crush|cursor-agent|droid|gemini|gemini-cli|goose|omega|opencode|qwen|qwen-code)(?:@[\w.-]+)?(?:\.(?:cmd|exe))?$/;
+
+/**
+ * Reads the words of a command that no shell takes apart. Only the programs listed here are believed when a word is to be left
+ * out: `awk 1 --exclude P` prints P, `tar -cf --exclude P` puts it into an archive of that name, and some systems read it in
+ * `grep x . --exclude P`, since they take no option after a file. `named`: the places {@link exclusionOperands} finds, for `find`
+ * and `zip`, which have ways of their own to leave a path out.
+ */
+export function plainWords(words: readonly (string | undefined)[], named: (index: number) => boolean): PlainWords {
+  const program = startedProgram(words);
+  const name = words[program]?.replace(/^(?:\/usr)?(?:\/local)?\/bin\//, "") ?? "";
+  const options = LEAVES_OUT.get(name);
+  const leftOut = new Set<number>();
+  const detached = new Set<number>();
+  if (options !== undefined || regExpTest(LEAVES_OUT_IN_ONE_WORD, name))
+    words.forEach((word, index) => {
+      if (regExpTest(EXCLUDE_IN_ONE_WORD, word ?? "")) leftOut.add(index);
+      else if (options !== undefined && regExpTest(EXCLUDE, words[index - 1] ?? "")) detached.add(index);
+    });
+  // `env TAR_OPTIONS=-f tar …` puts options before the words that are read here.
+  const given = words.slice(0, program).some((word) => word === undefined || word.includes("=") || PACKAGE_RUNNER.test(word));
+  if (options !== undefined && !given) excludedByOption(words, program + 1, name, options, leftOut);
+  if (name === "find") {
+    for (let index = program + 1; index < words.length; index += 1) {
+      const before = words[index - 1];
+      if (before === undefined || /^-(?:exec|ok)(?:dir)?$/.test(before)) break;
+      if (/^-i?(?:path|name|wholename|regex)$/.test(before) && named(index)) leftOut.add(index);
+    }
+  }
+  if (name === "zip") excludedByZip(words, program + 1, named, leftOut);
+  return {
+    code: codeWords(words, program, name),
+    leftOut,
+    detached,
+    agent: regExpTest(AGENTS, name.split(/[\\/]/).at(-1)!),
+  };
+}
+
+/** `--exclude P` where the program reads options: nothing but options it is known to have stands before it. */
+function excludedByOption(words: readonly (string | undefined)[], from: number, name: string, options: SearchOptions, out: Set<number>): void {
+  const short = new RegExp(`^-[${options.flags}]*(?:([${options.values}])(.*))?$`, "s");
+  const old = words[from] ?? "";
+  let at = from;
+  // The old way to write the options of tar, `tar czf A`: each letter that takes a value takes one of the next words.
+  if (name.endsWith("tar") && regExpTest(new RegExp(`^[${options.flags}${options.values}]+$`), old))
+    at += 1 + old.replace(new RegExp(`[${options.flags}]`, "g"), "").length;
+  while (at < words.length) {
+    const word = words[at] ?? "";
+    if (regExpTest(EXCLUDE, word)) out.add(at + 1);
+    if (regExpTest(options.longFlags, word)) at += 1;
+    else if (regExpTest(options.longValues, word)) at += 2;
+    else {
+      const letters = word === "-" || word.startsWith("--") ? null : short.exec(word);
+      if (letters === null) return;
+      at += letters[1] !== undefined && letters[2] === "" ? 2 : 1;
+    }
+  }
+}
+
+/** `zip -r A . -x P Q`: the list ends at the next option or at a `@`. */
+function excludedByZip(words: readonly (string | undefined)[], from: number, named: (index: number) => boolean, out: Set<number>): void {
+  let at = from;
+  while (words[at] !== undefined && /^(?:[^-].*|-[rqjmyvuDX\d]+)$/s.test(words[at]!)) at += 1;
+  if (words[at] !== "-x") return;
+  for (at += 1; words[at] !== undefined && /^[^-@]/.test(words[at]!) && named(at); at += 1) out.add(at);
+}
+
+function codeWords(words: readonly (string | undefined)[], program: number, name: string): ReadonlySet<number> {
+  const code = new Set<number>();
+  const awk = /^[gmn]?awk$/.test(name);
+  // Behind a script or a module, `-c` and `-p` are its own options: `node agent.js -p TASK`.
+  let options = false; // an interpreter was named, and since then only options and their values
+  let earlier = false; // the same before the last word
+  let last = "";
+  words.forEach((each, index) => {
+    const word = each ?? "";
+    if ((awk && index > program) || (options && regExpTest(CODE_IN_OPTION, word)) || (earlier && regExpTest(CODE_OPTION, last)))
+      code.add(index);
+    earlier = options;
+    if (regExpTest(INTERPRETER, word.split(/[\\/]/).at(-1)!)) options = true;
+    else if (word === "-m" || !(word.startsWith("-") || last.startsWith("-"))) options = false;
+    last = word;
+  });
+  return code;
+}
+
+/** Whether a word is a sentence or data and no path. A list such as `type=bind,source=P` is a word like others. */
+export function isLongerText(word: string | undefined): boolean {
+  if (word === undefined) return false;
+  return /^[[{]/.test(word) || (/\s/.test(word) && !/^[\w-]+=[^,\s]*,/.test(word));
+}

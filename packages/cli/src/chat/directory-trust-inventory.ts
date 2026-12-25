@@ -353,6 +353,7 @@ function earlierRulesNote({ rules, askedAgain }: ApprovalRulesSnapshot): string 
   const some = (count: number): string => (count < all ? `${count} of them` : all === 1 ? "it" : "all of them");
   const rest = (count: number): string => (count < all ? "; Omega asks once more about the others" : "");
   const again = askedAgain.countOnceTrusted;
+  if (askedAgain.because === "another-project") return 'not used here, also after you trust this folder: ".omega" is a link to another project';
   if (again !== undefined && again > 0) {
     return `once you trust this folder, ${some(again)} can count again, and Omega then does not ask first, unless git tracks the file${rest(again)}`;
   }

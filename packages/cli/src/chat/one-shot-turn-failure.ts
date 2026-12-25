@@ -11,7 +11,7 @@
  * resume command carries the launch's own --backend and --model. The caller exits 1.
  */
 import { VENDOR_PROFILES } from "../connect/backend.js"; import { inspectFastAuthStatus } from "../startup-fast-path.js";
-import { TOOL_CALLS_ON_FIX, isAuthError, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
+import { TOOL_CALLS_ON_FIX, isAuthError, isBareForbidden, isModelUnavailableError, isNetworkError, isQuotaError, isRateLimitError, isUsageLimitError, isWithoutCopilotPlan, moreTimeSetting, toolsRefusal, withoutQuotedText } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js"; import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js"; import { waitInWords } from "./asked-wait.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
@@ -34,7 +34,7 @@ export interface OneShotTurnFailureInput {
   /** True when the connection dropped after part of the answer arrived. */
   readonly answerCut?: boolean;
   /** The command that renews the stored account sign-in of that backend; undefined when it runs on an API key. */
-  readonly signIn?: string;
+  readonly signIn?: string; /** Set for the record of `--json`: a script reads it, so it keeps the cause and the fix it had. stderr has the better one. */ readonly record?: true;
 }
 
 export interface OneShotTurnFailure {
@@ -85,8 +85,8 @@ export function oneShotFailureDetail(message: string): string {
   return truncateText(safeTuiDetailText(stripped.length > 0 ? stripped : "the provider returned an empty error", Number.MAX_SAFE_INTEGER), 300);
 }
 
-export function classifyOneShotTurnFailure(reply: string): OneShotTurnFailureCause {
-  const message = withoutQuotedText(reply); if (isAuthError(message)) return "credential";
+export function classifyOneShotTurnFailure(reply: string, record?: true): OneShotTurnFailureCause {
+  const message = withoutQuotedText(reply); if (isAuthError(message, record !== true)) return "credential";
   if (isQuotaError(message)) return "quota";
   if (isRateLimitError(message)) return "rate-limit";
   if (isNetworkError(message)) return "unreachable";
@@ -95,8 +95,8 @@ export function classifyOneShotTurnFailure(reply: string): OneShotTurnFailureCau
 }
 
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
-  const kind = input.answerCut === true ? "connection-dropped" : classifyOneShotTurnFailure(input.message);
-  const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${input.sessionId}`;
+  const kind = input.answerCut === true ? "connection-dropped" : classifyOneShotTurnFailure(input.message, input.record);
+  const resume = input.sessionId === undefined ? undefined : input.resume ?? `omega chat --session ${wordToCopy(input.sessionId, "ID")}`;
   const refusal = kind === "model-not-found" ? modelRequestRefusal(input.message) : undefined;
   const refused = refusal === undefined ? undefined : modelRequestRefusalAdvice(refusal, input.model);
   const detail = refused?.detail ?? oneShotFailureDetail(input.message);
@@ -104,12 +104,15 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
   const backend = entry?.backend ?? input.backend?.trim().toLowerCase();
   const name = backend ?? "the model backend";
   const again = "then run this command again";
+  const moreTime = moreTimeSetting(input.message);
   const fixes: { fix: string; next: string[] } = (() => {
+    if (moreTime !== undefined) return { fix: `The model took longer than Omega waits. Set ${moreTime} to more milliseconds, or to 0 for no limit, ${again}.`, next: [] };
     switch (kind) {
       case "credential":
         if (input.signIn !== undefined) {
           return { fix: `${name} no longer accepts your sign-in. Sign in again with \`${input.signIn}\`, ${again}.`, next: [input.signIn] };
         }
+        if (input.record !== true && entry?.vendor === "github-copilot") return { fix: `${name} refused this token (${entry.apiKeyEnv}, or a stored one). Sign in with \`omega login github-copilot --oauth\`, or use a token that Copilot takes, ${again}.`, next: ["omega login github-copilot --oauth"] };
         return entry?.credential === "omega-connect"
           ? { fix: `${name} refused the key. Store a working one with \`omega login ${entry.backend} --api-key\`${entry.apiKeyEnv !== undefined ? ` (or set ${entry.apiKeyEnv})` : ""}, ${again}.`, next: [`omega login ${entry.backend} --api-key`] }
           : entry?.credential === "service-account" && entry.apiKeyEnv !== undefined
@@ -118,7 +121,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       case "model-not-found":
         if (refused !== undefined) return { fix: refused.fix, next: [...refused.next] };
         return backend === "ollama"
-          ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${input.model}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${input.model}`, "ollama list"] }
+          ? { fix: `Ollama has no model named "${input.model}". Download it with \`ollama pull ${wordToCopy(input.model, "MODEL")}\`, or pick one that \`ollama list\` shows, ${again}.`, next: [`ollama pull ${wordToCopy(input.model, "MODEL")}`, "ollama list"] }
           : isModelUnavailableError(input.message)
             ? { fix: `${name} says "${input.model}" is not available on this account. Pick another model (\`omega models\` lists them) or check that the account's plan includes it, ${again}.`, next: ["omega models"] }
             : { fix: `${name} has no model named "${input.model}". \`omega models\` lists the model ids this install knows; run this command again with one of them.`, next: ["omega models"] };
@@ -129,6 +132,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       case "rate-limit":
         return { fix: `${name} is rate-limiting or overloaded. ${input.askedWaitMs ? `The provider asks to wait ${waitInWords(input.askedWaitMs)}. Wait that long` : "Wait a minute"}, ${again}.`, next: [] };
       case "quota":
+        if (input.record !== true && isUsageLimitError(input.message)) return { fix: `The plan of the ${name} account has reached its usage limit. Wait until it resets, or use another provider with --backend, ${again}.`, next: [] };
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
       case "connection-dropped":
         return resume !== undefined
@@ -137,6 +141,11 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       default: {
         const message = withoutQuotedText(input.message);
         if (isContextWindowFullError(message)) return { fix: "The chat, or this message, is longer than the model can read at once. Reopen the chat and type /compact, or /rewind until the long message is gone. Or send a shorter message in a new chat.", next: [] };
+        if (input.record !== true && isWithoutCopilotPlan(message)) return { fix: `Start a Copilot plan for this GitHub account, or sign in with one that has it: \`omega login github-copilot --oauth\`, ${again}.`, next: ["omega login github-copilot --oauth"] };
+        if (input.record !== true && isBareForbidden(message) && entry?.credential === "omega-connect") {
+          const renew = input.signIn ?? `omega login ${entry.backend} --api-key`;
+          return { fix: `${name} gives no reason. The ${input.signIn === undefined ? "key" : "sign-in"} may be wrong, or it may not use "${input.model}". Renew it with \`${renew}\`, or choose another model with --model, ${again}.`, next: [renew] };
+        }
         const refusedTools = toolsRefusal(message); // Scripts read these words: the other wordings of "no tools" are named beside them (known-turn-cause.ts).
         const tools = refusedTools === "model" && !/\bdoes not support tools\b/iu.test(message) ? undefined : refusedTools;
         if (tools === "server") return { fix: `S${TOOL_CALLS_ON_FIX.slice(1)}, ${again}.`, next: [] };
@@ -197,7 +206,7 @@ export function oneShotFailureContext(
   const saved = !sessionRecordId.startsWith("chat-ephemeral-");
   const flags = (["--backend", "--model"] as const).flatMap((flag) => {
     const value = valueAfter(args, flag);
-    return value === undefined ? [] : [flag, shellWord(value)];
+    return value === undefined ? [] : [flag, quotedToCopy(value) ?? (flag === "--model" ? "MODEL" : "BACKEND")];
   });
   return {
     ...(backend !== undefined ? { backend } : {}),
@@ -219,7 +228,7 @@ function accountSignInCommand(args: readonly string[], backend: string | undefin
   if (entry.vendor === "openai" && ["openai/", "gpt/", "codex/"].some((prefix) => model.startsWith(prefix) && !model.startsWith("codex/", prefix.length))) {
     return undefined;
   }
-  const stored = inspectFastAuthStatus(env, undefined, [entry.vendor]).vendors.find((status) => status.vendor === entry.vendor);
+  const stored = inspectFastAuthStatus(env, undefined, [entry.vendor], keysForbidden(env)).vendors.find((status) => status.vendor === entry.vendor);
   if (stored?.source !== "store" || stored.authMode !== "oauth") return undefined;
   return `omega login ${entry.backend} ${stored.credentialSource === "reuse" ? "--reuse" : "--oauth"}`;
 }
@@ -236,10 +245,6 @@ function modelOnBackend(args: readonly string[], model: string): string {
   return entry === undefined ? model : wholeModelId(entry.vendor ?? entry.backend, model.slice(slash + 1)) ?? model.slice(slash + 1);
 }
 
-/** A flag value as a shell word: bare when it is plain, single-quoted otherwise. */
-function shellWord(value: string): string {
-  return /^[A-Za-z0-9_./:@+=-]+$/u.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`;
-}
 import { cutAnswerHeadline } from "./cut-answer.js";
 
 /** The next step for a failure without a class of its own: its status or wording says whether waiting, another model or the network can help. */
@@ -259,3 +264,5 @@ function errorPage(flat: string): string | undefined {
 }
 
 import { modelRequestRefusal, modelRequestRefusalAdvice } from "./model-request-refusal.js"; import { wholeModelId } from "../providers/typed-model-id.js"; import { vendorReplyMessage } from "../model-network-error.js"; // last, so the documented line numbers above stay right
+import { keysForbidden } from "../connect/own-address.js";
+import { quotedToCopy, wordToCopy } from "../copy-line.js";

@@ -5,8 +5,8 @@
     "docs/public-docs/get-started/installation.md": {
       "install.sh:1-12": [{ "text": "#!/usr/bin/env bash", "sha": "3180f9d2c960" }],
       "install.sh:44-49": [{ "text": "--sha256 <hex>           Required 64-hex SHA-256 checksum for --tarball (or set OMEGA_RELEASE_SHA256)", "sha": "a555fc9af5e3" }],
-      "packages/cli/src/chat/backend-resolution.ts:176-183": [{ "text": "*/", "sha": "92b827c4a979" }],
-      "packages/cli/src/chat/backend-resolution.ts:442-456": [{ "text": "const houseFallback = vertexSetUp && vertexPermitted(io.env ?? process.env);", "sha": "42021f35fcd2" }],
+      "packages/cli/src/chat/backend-resolution.ts:173-180": [{ "text": "*/", "sha": "92b827c4a979" }],
+      "packages/cli/src/chat/backend-resolution.ts:441-455": [{ "text": "const houseFallback = vertexSetUp && vertexPermitted(io.env ?? process.env);", "sha": "42021f35fcd2" }],
       "packages/cli/src/chat/directory-trust.ts:115-126": [{ "text": "/** Absolute path of the trust decision store (honors OMEGA_HOME/OMEGA_PROFILE). */", "sha": "0d41eff49643" }],
       "packages/cli/src/chat/privacy-surface.ts:132-141": [{ "text": "const tracing = futureAgiTracing(input);", "sha": "0f6475b4020b" }],
       "packages/cli/src/chat/vertex-backend.ts:107": [{ "text": "const project = env.GOOGLE_CLOUD_PROJECT?.trim() || parsed.projectId;", "sha": "2e8f00ec1749" }],

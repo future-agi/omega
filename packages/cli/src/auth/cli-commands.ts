@@ -5,7 +5,7 @@ import { fetchGatewayCredits } from "../gateway-client.js";
 import { gatewayLoginCommand } from "../gateway-cli-commands.js";
 import { savedKeyStore } from "../chat/key-stores.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
-import { UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage } from "../connect/vendor-argument.js";
+import { twoVendorsRefusal, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage } from "../connect/vendor-argument.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import {
   ALL_AUTH_PROVIDERS,
@@ -280,7 +280,7 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
 
-  const profile = MULTI_PROVIDER_PROFILES[provider];
+  const profile = MULTI_PROVIDER_PROFILES[provider]; if (refusesTwoNames(args, io, env, json)) return UNKNOWN_VENDOR_EXIT_CODE;
   const apiKeyFlag = valueAfter(args, "--api-key") ?? valueAfter(args, "--key");
   const tokenFlag = valueAfter(args, "--token");
   const useDevice = args.includes("--device");
@@ -734,3 +734,12 @@ export function checkManagedProviderSwitchPolicy(
 // Imported last (imports are hoisted) so cited line numbers above stay put.
 import { checkManagedProviderHasPermittedModel, inferActiveManagedLoginMethod } from "../chat/managed-settings.js";
 import type { StoredProviderCredential } from "./keyring.js";
+
+/** `--vendor` beside `--provider` names somebody else, or nobody: says so, before a key is read, sent or stored. */
+function refusesTwoNames(args: readonly string[], io: MultiProviderCliIo, env: NodeJS.ProcessEnv, json: boolean): boolean {
+  const msg = twoVendorsRefusal(args, env)?.trimEnd();
+  if (msg === undefined) return false;
+  if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+  else writeErr(io, `${msg}\n`);
+  return true;
+}

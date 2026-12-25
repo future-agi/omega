@@ -875,6 +875,8 @@ describe("request paths in the source", () => {
       '/channels/telegram/${shown(field(entry, "entryId"))}',
     ],
     "chat/forged-tools.ts": ["encodeURIComponent(FORGE_TEST_NETWORK_DENY)"],
+    // The name and secret of a client in a Basic header (RFC 6749, 2.3.1).
+    "chat/mcp-oauth.ts": ["encodeURIComponent(body.get", "encodeURIComponent(secret)"],
     "chat/share-surface.ts": ["http://127.0.0.1:${port}/s/${token}"],
     "chat/tui/red-green-shell.ts": ["${base}/${target}"],
     "connect/token-error-body.ts": ["encodeURIComponent(value)"],

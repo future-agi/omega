@@ -244,7 +244,7 @@ export class MemoryFileCipher {
       await this.warnIfTruncated();
       return {};
     }
-    return JSON.parse(await this.open(raw));
+    return parseJsonOfFile(await this.open(raw), this.filePath);
   }
 
   /**
@@ -684,3 +684,4 @@ async function rightsAreFixed(keyFile: string): Promise<boolean> {
     if (probe !== undefined) await rm(probe, { force: true }).catch(() => undefined);
   }
 }
+import { parseJsonOfFile } from "../json-fault.js";

@@ -4,7 +4,7 @@ import { AGENT_CONTROL_PROTOCOL, formatAgentControlStatus } from "./status-forma
 import type { ChatSubAgentDescriptor } from "./subagents.js";
 import { draftWorkspaceSubagent, writeWorkspaceSubagent, type WorkspaceSubagentDraft } from "./workspace-subagents.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js";
+import { writePlainOut as writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,

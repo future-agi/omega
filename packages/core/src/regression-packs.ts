@@ -178,7 +178,7 @@ export class FileRegressionPackStore implements RegressionPackStore {
   private async readRecords(): Promise<Map<string, RegressionPackRecord>> {
     // Each caller owns this snapshot; unlocked readers cannot replace a writer's records.
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const payload = isJsonObject(raw) ? raw as { readonly packs?: unknown } : {};
       const packs = Array.isArray(payload.packs) ? payload.packs : [];
       return new Map(packs.filter(isRegressionPackRecord).map((record) => [record.id, record]));
@@ -477,3 +477,6 @@ function isJsonObject(value: unknown): value is JsonObject {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

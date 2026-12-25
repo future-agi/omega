@@ -754,7 +754,11 @@ describe("omega web — gateway model options", () => {
       ...(environmentModel === undefined ? {} : { OMEGA_MODEL: environmentModel })
     });
     const options = await captureGatewayOptions({ backend: "gateway", model: "requested-model", env });
-    expect(options).toEqual({ env, model: "requested-model" });
+    expect(options).toEqual({ env, model: "requested-model", retry: { isTransient: expect.any(Function) } });
+    // An account whose plan is used up is asked once, and a rate limit again.
+    const { isTransient } = options?.retry as core.ModelRetryOptions;
+    expect(isTransient?.(new core.ModelProviderHttpError("429 The usage limit has been reached", 429))).toBe(false);
+    expect(isTransient?.(new core.ModelProviderHttpError("429 Rate limit reached for requests", 429))).toBe(true);
     expect(options?.env).toBe(env);
     expect(env.OMEGA_MODEL).toBe(environmentModel);
   });
@@ -765,7 +769,7 @@ describe("omega web — gateway model options", () => {
       ...(environmentModel === undefined ? {} : { OMEGA_MODEL: environmentModel })
     });
     const options = await captureGatewayOptions({ backend: "gateway", env });
-    expect(options).toEqual({ env });
+    expect(options).toEqual({ env, retry: { isTransient: expect.any(Function) } });
     expect(options?.env).toBe(env);
     expect(options).not.toHaveProperty("model");
   });

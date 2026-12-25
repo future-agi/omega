@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { FileWorkflowRunStore, type WorkflowRunRecord, type WorkflowRunStore } from "@omega/core";
+import { withoutFolder } from "../file-error.js";
 
 /** Where the legacy file was, relative to the project directory. */
 export const LEGACY_STUDIO_RUNS_PATH = path.join(".omega", "studio-runs.json");
@@ -23,11 +24,11 @@ export class LegacyStudioRuns {
   }
 
   get(id: string): Promise<WorkflowRunRecord | undefined> {
-    return this.file.get(id);
+    return withoutFolder(this.location, () => this.file.get(id));
   }
 
   list(): Promise<WorkflowRunRecord[]> {
-    return this.file.list();
+    return withoutFolder(this.location, () => this.file.list());
   }
 }
 

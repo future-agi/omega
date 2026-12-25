@@ -16,7 +16,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 /** The functions that apply the managed model policy, and the local ones that call them. */
 const GATES =
-  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|namedBackendRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch)\(/u;
+  /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|namedBackendRefusal|permittedBackend|managedModelRefusal|permittedRebind|rebindCheck|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch)\(/u;
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
 const FACTORY =
@@ -70,7 +70,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "web-agent-spec.ts > resolveWebVertexProvider": [1, "passes"],
   // Chat: the launch and each switch are checked, by the functions that call these resolvers.
   "chat-command.ts > runChatCommand": [3, "checked"], // the third, after a sign-out, asks in rebindLineProvider
-  "chat-command/startup.ts > resolveChatCommandStartup": [2, "passes"],
+  "chat-command/startup.ts > resolveChatCommandStartup": [3, "passes"], // the third, for a local server the person said yes to
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [6, "passes"],
@@ -83,7 +83,8 @@ const PLACES: Readonly<Record<string, Place>> = {
     "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
   ],
   // What those resolvers are made of.
-  "chat/backend-resolution.ts > resolveChatBackend": [13, "passes"],
+  "chat/backend-resolution.ts > resolveChatBackend": [14, "passes"],
+  "chat/backend-resolution.ts > insteadOfGatewayLogin": [1, "passes"],
   "chat/backend-resolution.ts > typedSignIn": [1, "passes"],
   "chat/typed-sign-in.ts > resolveTypedSignIn": [1, "passes"], // `openai/<model>` with a ChatGPT sign-in
   "chat/previous-default-model.ts > resolveAutoModelBackend": [3, "passes"], // the pick of /model auto, the model before it, and the default
@@ -92,7 +93,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
   "chat/backend-resolution.ts > tryCreateOneKeyGatewayProvider": [1, "passes"],
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],
-  "chat/custom-providers/resolve.ts > resolveCustomProviderBackend": [3, "passes"],
+  "chat/custom-providers/resolve.ts > resolveCustomProviderBackend": [5, "passes"], // the last two only ask which kind was built
   "chat/gateway-billed-cost.ts > createGatewayChatProvider": [3, "passes"],
   "chat/previous-default-model.ts > resolveDefaultConnectBackend": [3, "passes"],
   "chat/previous-default-model.ts > withNextChatGptModels": [1, "passes"], // it asks about each of its own models too
@@ -101,6 +102,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   "connect/backend.ts > resolveConnectBackend": [3, "passes"],
   "connect/configured-endpoint.ts > azureApiKeyProvider": [1, "passes"],
   "providers/resolve-selection.ts > buildTransport": [3, "passes"],
+  "providers/resolve-selection.ts > responsesTransport": [2, "passes"],
   "providers/resolve-selection.ts > resolveModelSelection": [2, "passes"],
   // Sends the same, already checked model to another address of the same server.
   "connect/ollama-context.ts > withOllamaContextWindow": [
@@ -309,6 +311,8 @@ describe("every place that turns a model choice into a provider", () => {
     const naming = FILES.filter(({ source }) => /\bOMEGA_LIVE_MODEL: /u.test(source.text));
     expect(naming.map(({ file }) => file).sort()).toEqual(["hub/hub-check.ts", "hub/hub-run.ts"]);
     for (const { file, source } of naming)
-      expect(source.text, file).toMatch(/modelRefusal\(io\.env, model\)/u);
+      expect(source.text, file).toMatch(
+        /modelRefusal\(io\.env, model, undefined, \{ oneKey: "none" \}\)/u,
+      );
   });
 });

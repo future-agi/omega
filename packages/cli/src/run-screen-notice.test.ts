@@ -86,6 +86,7 @@ describe("omega run: what the untrusted-result screen changed", { timeout: 60_00
     expect(await mcpCommand(["add", "orders", process.execPath, server, "--trusted"], { env: { ...process.env }, cwd: tmp, stdout: () => {} })).toBe(0);
     seen = [];
     const model = createServer(async (request, response) => {
+      if (request.method !== "POST") return void response.writeHead(404).end();
       const body = JSON.parse(await readBody(request)) as { stream?: boolean; messages: { role: string; content?: unknown }[] };
       seen.push(body);
       const toolTurn = body.messages.some((message) => message.role === "tool");

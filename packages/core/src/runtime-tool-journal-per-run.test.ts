@@ -104,12 +104,23 @@ describe("a default tool journal is scoped to one run", () => {
     expect(f.counts().charges).toBe(2);
   });
 
-  it("a resumed run refuses a call that started and never succeeded, as an indeterminate effect", async () => {
+  it("a resumed run gets the failure of a call that failed before the interruption, and does not charge again", async () => {
     setDefaultToolJournal({ store: new InMemoryOmegaDurableTaskJournalStore(), runId: "host-default" });
     const f = fixture({ chargeFailsOnce: true });
     const saved = await f.pause([plan(charge(), ship())]);
-    const resumed = await f.run([done()], undefined, { pendingToolTurn: saved }).then((out) => JSON.stringify(out.toolResults), (error: Error) => error.message);
-    expect(resumed).toContain("its external effect is indeterminate, so Omega will not execute it again");
+    const resumed = await f.run([done()], undefined, { pendingToolTurn: saved });
+    expect(resumed.toolResults[0]).toMatchObject({ ok: false, error: "connection lost after the charge", metadata: { replayed: true } });
+    expect(f.counts()).toEqual({ charges: 1, shipments: 1 });
+  });
+
+  it("a resumed run refuses a call that started and never saved an outcome, as an indeterminate effect", async () => {
+    const store = new InMemoryOmegaDurableTaskJournalStore();
+    setDefaultToolJournal({ store, runId: "host-default" });
+    const f = fixture();
+    const saved = await f.pause([plan(charge(), ship())]);
+    const [record] = await store.list();
+    store.get = async () => ({ ...record!, status: "started" });
+    await expect(f.run([done()], undefined, { pendingToolTurn: saved })).rejects.toThrow("its external effect is indeterminate, so Omega will not execute it again");
     expect(f.counts().charges).toBe(1);
   });
 

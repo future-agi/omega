@@ -135,6 +135,7 @@ describe("plan slash surface", () => {
     });
     expect(JSON.stringify(h.persisted[0])).toContain("[plan step 1] Inspect plan route evidence");
     expect(JSON.stringify(h.persisted[0])).toContain("[plan step 2] Wire task distribution planner");
+    expect(h.persisted[0]!.filter((row) => row.role === "user").map((row) => row.metadata)).toEqual([{ omegaSyntheticTurn: "plan-step" }, { omegaSyntheticTurn: "plan-step" }]);
   });
 
   it("prints workflow cockpit evidence in human plan output", async () => {

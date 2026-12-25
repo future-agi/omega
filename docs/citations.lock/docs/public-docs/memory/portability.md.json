@@ -8,7 +8,7 @@
       "packages/memory/src/memory-portability-import-state.ts:104-114": [{ "text": "function rewriteIds(value: unknown, rewrite: ReadonlyMap<string, string>): unknown {", "sha": "9fb6662ff45d" }],
       "packages/memory/src/memory-portability-import-state.ts:43-95": [{ "text": "export function planPortableMemoryImport(", "sha": "2c906b9b6405" }],
       "packages/memory/src/memory-portability-transfer.ts:127-203": [{ "text": "export async function importPortableMemoryBundle(", "sha": "5c69242ecc9a" }],
-      "packages/memory/src/memory-portability-transfer.ts:21-37": [{ "text": "export function serializePortableMemoryBundle(bundle: PortableMemoryBundle): string {", "sha": "623fe74167e7" }],
+      "packages/memory/src/memory-portability-transfer.ts:21-37": [{ "text": "export function serializePortableMemoryBundle(bundle: PortableMemoryBundle): string {", "sha": "d232cf45e04e" }],
       "packages/memory/src/memory-portability-transfer.ts:239-292": [{ "text": "export async function captureMemoryRecallProbes(", "sha": "e3405ee64a31" }],
       "packages/memory/src/memory-portability.test.ts:187-198": [{ "text": "it(\"REFUSES to import a tampered bundle rather than partially applying it\", async () => {", "sha": "341c71b17d42" }],
       "packages/memory/src/memory-portability.test.ts:212-227": [{ "text": "it(\"detects a store that imported the records but ranks them DIFFERENTLY\", async () => {", "sha": "4eec2dc4a1c4" }],

@@ -14,6 +14,7 @@ import {
   withProbedLocalServers,
   type LocalServerProbeResult
 } from "./local-server-probe.js";
+import { suggestedOllamaModel } from "./ollama-model-suggestion.js";
 
 /**
  * TUI-B06 (audit FR-02, FR-04): a keyless local model server is asked, not assumed. These run against a real
@@ -134,9 +135,13 @@ describe("the model to bind", () => {
   });
 
   it("refuses a server with nothing installed, and one that is not running", () => {
+    const { model, note } = suggestedOllamaModel("http://127.0.0.1:11434");
     expect(chooseLocalServerModel(running([]), undefined, "pick it again")).toEqual({
       ok: false,
-      reason: "Ollama (local) is running at http://127.0.0.1:11434 but has no models installed: run `ollama pull llama3.3`, then pick it again."
+      reason: `Ollama (local) is running at http://127.0.0.1:11434 but has no models installed: run \`ollama pull ${model}\` (${note}), then pick it again.`
+    });
+    expect(chooseLocalServerModel(running([]), "gemma3:1b", "pick it again")).toMatchObject({
+      reason: "Ollama (local) is running at http://127.0.0.1:11434 but has no models installed: run `ollama pull gemma3:1b`, then pick it again."
     });
     expect(chooseLocalServerModel({ ...running([]), running: false, listed: false }, undefined, "run `omega setup` again")).toEqual({
       ok: false,

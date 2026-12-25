@@ -50,7 +50,8 @@ async function createController(
     fast: "route-local-fast",
   },
 ) {
-  const root = await mkdtemp(path.join(tmpdir(), "omega-tui-compaction-route-"));
+  // The name says nothing of /compact: a line of the chat may show it, and compact() below waits for its answer.
+  const root = await mkdtemp(path.join(tmpdir(), "omega-tui-fold-route-"));
   const workspaceRoot = path.join(root, "ws");
   const home = path.join(root, "omega-home");
   execFileSync("mkdir", ["-p", workspaceRoot]);
@@ -268,6 +269,17 @@ describe("/compact on a configured fast tier", () => {
     const out = await compact(controller, c);
     expect(out).not.toMatch(/exceed the estimated model window/u);
     expect(models.slice(turnCalls), out).toEqual(["route-local-model"]);
+  }, 120_000);
+
+  it("/compact sends nothing, also not to the fast model, once the list of providers leaves out the one in use", async () => {
+    const session = await createController();
+    const sent = session.models.length;
+    const policy = path.join(session.root, "managed-settings.json");
+    await writeFile(policy, JSON.stringify({ auth: { allowedProviders: ["mistral"] } }));
+    setManagedSettingsSystemPathForTests(policy);
+    const out = await compact(session.controller, session.c);
+    expect(session.models.slice(sent), out).toEqual([]);
+    expect(out).toContain('Provider "route-local" is not permitted');
   }, 120_000);
 
   describe.each(["/compact", "the automatic fold"])("%s", (how) => {

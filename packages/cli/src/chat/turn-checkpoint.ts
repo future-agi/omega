@@ -33,6 +33,8 @@ export interface InterruptedTurnCheckpointInput {
   readonly assistantContent: string; readonly userId?: string;
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
+  /** What wrote the user row when the user did not (`withTurnOrigin`). */
+  readonly rowTag?: string | undefined;
 }
 
 export interface ChatFailedTurnOutput {
@@ -70,6 +72,8 @@ export interface FailedTurnCheckpointInput {
   readonly userId?: string;
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
+  /** What wrote the user row when the user did not (`withTurnOrigin`). */
+  readonly rowTag?: string | undefined;
 }
 
 export interface CompletedTurnCheckpointInput {
@@ -86,6 +90,8 @@ export interface CompletedTurnCheckpointInput {
   readonly assistantContent: string;
   /** The user row is already present when replacing an assistant response. */
   readonly reuseExistingUser?: boolean;
+  /** What wrote the user row when the user did not (`withTurnOrigin`). */
+  readonly rowTag?: string | undefined;
   readonly correction?: unknown;
   /**
    * the chat's `--user`. With it the owner-less workspace project note is skipped: other users of the
@@ -121,7 +127,7 @@ function hasReusableUserRow(history: readonly Message[], content: string): boole
 
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
   if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
-    input.history.push(withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")));
+    input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.userContent }, ownField(input, "rowTag")), ownField(input, "userId")));
   }
   input.history.push({ role: "assistant", content: input.assistantContent });
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
@@ -130,7 +136,7 @@ export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpoint
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
   const failedTurn = await createFailedTurnRecord(input);
   if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
-    input.history.push(withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")));
+    input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.userContent }, ownField(input, "rowTag")), ownField(input, "userId")));
   }
   input.history.push(failedTurnMessage(failedTurn));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
@@ -285,7 +291,7 @@ function trimFailedTurnRecord(record: ChatFailedTurnRecord): ChatFailedTurnRecor
 
 export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {
   if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.transcriptUserContent)) {
-    input.history.push(withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")));
+    input.history.push(withChatTurnAuthor(withTurnOrigin({ role: "user", content: input.transcriptUserContent }, ownField(input, "rowTag")), ownField(input, "userId")));
   }
   input.history.push({ role: "assistant", content: input.assistantContent });
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
@@ -424,3 +430,4 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
 import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
 import { memoryFolderRefused } from "../memory-file-problem.js";
+import { withTurnOrigin } from "./transcript-turns.js";

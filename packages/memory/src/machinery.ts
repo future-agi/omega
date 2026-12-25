@@ -37,7 +37,18 @@ export * from "./memory-provenance.js";
 export * from "./memory-portability.js";
 export * from "./memory-portability-transfer.js";
 export * from "./memory-consolidation-apply.js";
-export * from "./memory-reconciliation.js";
+export {
+  OMEGA_MEMORY_RECONCILIATION_PROTOCOL,
+  reconcileMemory,
+  type AbstractionProposal,
+  type ContradictionResolutionProposal,
+  type MemoryClusterer,
+  type ReconcileMemoryOptions,
+  type ReconciliationProposal,
+  type ReconciliationResult,
+  type ReconciliationSignal,
+  type ReweightingProposal
+} from "./memory-reconciliation.js";
 export * from "./memory-promotion-queue.js";
 export { assertApprovalMatchesReceipt } from "./memory-promotion-write-check.js";
 export { memorySupersessionMarks, supersededMemoryIds, type MemorySupersessionMark } from "./memory-supersession.js";

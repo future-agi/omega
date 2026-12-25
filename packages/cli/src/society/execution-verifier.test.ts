@@ -22,6 +22,10 @@ describe("extractRunnableBlock", () => {
     expect(extractRunnableBlock("```python\nprint(1)\n```")).toEqual({ lang: "python", code: "print(1)" });
     expect(extractRunnableBlock("```js\nconsole.log(1)\n```")).toEqual({ lang: "node", code: "console.log(1)" });
   });
+  it("finds the block of an answer with CRLF line ends, and gives its code with LF", () => {
+    expect(extractRunnableBlock("text\r\n```bash\r\ncd app\r\nls\r\n```\r\nmore\r\n")).toEqual({ lang: "bash", code: "cd app\nls" });
+    expect(extractRunnableBlock("```json\r\n{}\r\n```\r\n")).toBeUndefined();
+  });
   it("ignores non-runnable / prose blocks → undefined (nothing to execute)", () => {
     expect(extractRunnableBlock("just prose, no code")).toBeUndefined();
     expect(extractRunnableBlock("```json\n{}\n```")).toBeUndefined(); // json isn't runnable
@@ -54,6 +58,13 @@ describe("createExecutionVerifier (fake sandbox — proves the verdict is from E
     expect(verdict.ok).toBe(false);
     expect(verdict.reason).toMatch(/exit 1/);
     expect(sb.calls).toBe(1); // the sandbox WAS run (execution-grounded)
+  });
+
+  it("a failing block of an answer with CRLF line ends is run and fails, it is not taken for prose", async () => {
+    const sb = fakeSandbox(1);
+    const verdict = await createExecutionVerifier(sb, OPT_IN)(node("Done:\r\n```bash\r\nexit 1\r\n```\r\n"));
+    expect(verdict).toMatchObject({ ok: false, reason: expect.stringMatching(/exit 1/) });
+    expect(sb.calls).toBe(1);
   });
 
   it("a runnable block that exits 0 → ok:true", async () => {

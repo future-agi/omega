@@ -44,7 +44,7 @@
       "packages/core/src/release-alerts.ts:124-133": [{ "text": "export interface AgentReleaseScorecardAlertDispatcherOptions {", "sha": "4d82784688e3" }],
       "packages/core/src/release-alerts.ts:1415-1529": [{ "text": "async function sendAlertDelivery(", "sha": "51e0607ff6b9" }],
       "packages/core/src/release-alerts.ts:1443-1513": [{ "text": "async function sendHttpOrOutboxAlert(", "sha": "8d450c1b137c" }],
-      "packages/core/src/release-alerts.ts:436-510": [{ "text": "export class InMemoryAgentReleaseScorecardAlertDispatchStore implements AgentReleaseScorecardAlertDispatchStore {", "sha": "ffdae511ea75" }],
+      "packages/core/src/release-alerts.ts:436-510": [{ "text": "export class InMemoryAgentReleaseScorecardAlertDispatchStore implements AgentReleaseScorecardAlertDispatchStore {", "sha": "cbdb4ba70e43" }],
       "packages/core/src/release-alerts.ts:733-743": [{ "text": "export async function dispatchAgentReleaseScorecardAlertDeliveryPlan(", "sha": "8f03f8c0ab6a" }],
       "packages/core/src/release-alerts.ts:733-796": [{ "text": "export async function dispatchAgentReleaseScorecardAlertDeliveryPlan(", "sha": "52fd0b364422" }],
       "packages/core/src/releases.ts:15401-15437": [{ "text": "function normalizeAlertSinks(options: AgentReleaseScorecardAlertDeliveryPlanOptions): AgentReleaseScorecardAlertSink[] {", "sha": "1fbfe5a735a8" }],

@@ -86,6 +86,18 @@ function isGeneration(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
+/** The ways Omega can send a client secret to a token endpoint (RFC 6749 section 2.3.1). */
+export const MCP_CLIENT_SECRET_METHODS = ["client_secret_basic", "client_secret_post"] as const;
+export type McpClientSecretMethod = (typeof MCP_CLIENT_SECRET_METHODS)[number];
+
+/** The secret an authorization server gave this installation when it registered (RFC 7591). Kept with the token only. */
+export interface McpClientSecret {
+  readonly method: McpClientSecretMethod;
+  readonly value: RedactedSecret;
+  /** Absolute expiry (ms epoch), when the server set one. */
+  readonly expiresAt?: number;
+}
+
 /** One server's persisted OAuth credential. `tokenUrl`+`clientId` are captured at login so a refresh needs no config. */
 export interface McpTokenRecord {
   readonly server: string;
@@ -102,6 +114,8 @@ export interface McpTokenRecord {
   readonly tokenUrl: string;
   /** The OAuth client id (captured at login) for the refresh grant. */
   readonly clientId: string;
+  /** Only for a client that was registered with a secret; the refresh grant needs it again. */
+  readonly clientSecret?: McpClientSecret;
   readonly updatedAt: string;
   readonly source: "login" | "refresh";
 }
@@ -160,8 +174,21 @@ interface RawTokenRecord {
   readonly scopes?: unknown;
   readonly tokenUrl?: unknown;
   readonly clientId?: unknown;
+  readonly clientSecret?: unknown;
   readonly updatedAt?: unknown;
   readonly source?: unknown;
+}
+
+function parseClientSecret(value: unknown, server: string): McpClientSecret | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const raw = ownCopy(value) as { method?: unknown; value?: unknown; expiresAt?: unknown };
+  const method = MCP_CLIENT_SECRET_METHODS.find((known) => known === raw.method);
+  if (method === undefined || typeof raw.value !== "string") return undefined;
+  return {
+    method,
+    value: new RedactedSecret(raw.value, `mcp-oauth-client:${server}`),
+    ...(typeof raw.expiresAt === "number" ? { expiresAt: raw.expiresAt } : {})
+  };
 }
 
 function parseTokenRecord(value: RawTokenRecord): McpTokenRecord | undefined {
@@ -174,6 +201,7 @@ function parseTokenRecord(value: RawTokenRecord): McpTokenRecord | undefined {
   if (server === undefined || access === undefined || tokenUrl === undefined || clientId === undefined) {
     return undefined;
   }
+  const clientSecret = parseClientSecret(value.clientSecret, server);
   return {
     server,
     ...(parseBinding(value.binding) !== undefined ? { binding: parseBinding(value.binding)! } : {}),
@@ -186,6 +214,7 @@ function parseTokenRecord(value: RawTokenRecord): McpTokenRecord | undefined {
     ...(Array.isArray(value.scopes) ? { scopes: value.scopes.filter((s): s is string => typeof s === "string") } : {}),
     tokenUrl,
     clientId,
+    ...(clientSecret !== undefined ? { clientSecret } : {}),
     updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date(0).toISOString(),
     source: value.source === "refresh" ? "refresh" : "login"
   };
@@ -193,6 +222,7 @@ function parseTokenRecord(value: RawTokenRecord): McpTokenRecord | undefined {
 
 function serializeTokenRecord(record: McpTokenRecord): Record<string, unknown> {
   const binding = ownField(record, "binding");
+  const clientSecret = ownField(record, "clientSecret");
   return {
     server: record.server,
     ...(binding !== undefined ? { binding } : {}),
@@ -203,6 +233,7 @@ function serializeTokenRecord(record: McpTokenRecord): Record<string, unknown> {
     ...(record.scopes !== undefined ? { scopes: record.scopes } : {}),
     tokenUrl: record.tokenUrl,
     clientId: record.clientId,
+    ...(clientSecret !== undefined ? { clientSecret: { ...clientSecret, value: clientSecret.value.reveal() } } : {}),
     updatedAt: record.updatedAt,
     source: record.source
   };

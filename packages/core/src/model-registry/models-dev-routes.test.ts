@@ -63,8 +63,8 @@ function expectedUrl(provider: ModelsDevProvider): string {
   return `${root}/chat/completions`;
 }
 
-/** Catalog providers refused although their package is one Omega speaks. */
-const REFUSED_DESPITE_PROTOCOL = new Set(["github-copilot"]);
+/** Catalog providers refused although their package is one Omega speaks: Copilot's token exchange, and services that closed or moved. */
+const REFUSED_DESPITE_PROTOCOL = new Set(["github-copilot", "clarifai", "crof", "iflowcn", "inference", "lilac", "llmtech"]);
 
 const routable = MODELS_DEV_PROVIDERS.filter((provider) =>
   !isHandRoutedModelVendor(provider.id) && !RESERVED.has(provider.id) && !REFUSED_DESPITE_PROTOCOL.has(provider.id) &&
@@ -77,7 +77,7 @@ describe("models.dev catalog routes", () => {
     const ids = MODELS_DEV_PROVIDERS.map((provider) => provider.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual(ids);
-    expect(routable.length).toBe(199);
+    expect(routable.length).toBe(193);
   });
 
   it("pins which catalog ids are refused and how many route, independently of the classifier", () => {
@@ -85,8 +85,8 @@ describe("models.dev catalog routes", () => {
     // (or a route that silently starts working) changes this list, and a snapshot refresh must update it.
     const routes = modelsDevPrefixRoutes();
     expect(routes.filter((entry) => entry.route === "none").map((entry) => entry.id)).toEqual([
-      "aihubmix", "amazon-bedrock", "azure-cognitive-services", "cloudflare-ai-gateway", "cohere",
-      "github-copilot", "gitlab", "google-vertex", "google-vertex-anthropic", "merge-gateway", "qvac", "salad-cloud",
+      "aihubmix", "amazon-bedrock", "azure-cognitive-services", "clarifai", "cloudflare-ai-gateway", "cohere", "crof",
+      "github-copilot", "gitlab", "google-vertex", "google-vertex-anthropic", "iflowcn", "inference", "lilac", "llmtech", "merge-gateway", "qvac", "salad-cloud",
       "sap-ai-core", "v0", "venice", "vercel", "watsonx"
     ]);
     expect(routes.filter((entry) => entry.route === "models.dev").map((entry) => entry.id)).toEqual(routable.map((provider) => provider.id));
@@ -204,6 +204,32 @@ describe("models.dev routes: precedence, refusals and variables", () => {
       "Model vendor 'azure-cognitive-services' (Azure Cognitive Services) in 'azure-cognitive-services:gpt-4o' has no route in Omega: speaks the protocol of @ai-sdk/azure, which Omega has no provider for. Pass an explicit provider."
     );
     expect(() => createProviderFromModel("v0:x", { env: {} })).toThrow(/has no route in Omega: models.dev lists no base URL/);
+  });
+
+  it.each(["clarifai", "crof", "iflowcn", "lilac", "llmtech"])("%s: is refused because the service has closed, and no key is sent", (vendor) => {
+    const { seen, fetch } = recorder();
+    const name = findModelsDevProvider(vendor)!.name;
+    expect(() => createProviderFromModel(`${vendor}:example`, { apiKey: "test-key", env: {}, fetch })).toThrow(
+      `Model vendor '${vendor}' (${name}) in '${vendor}:example' has no route in Omega: the service has closed. Name a model of another vendor.`
+    );
+    expect(seen).toHaveLength(0);
+  });
+
+  it("inference: is refused with the address the service moved to", () => {
+    expect(() => createProviderFromModel("inference:example", { env: { INFERENCE_API_KEY: "test-key" } })).toThrow(
+      "Model vendor 'inference' (Inference) in 'inference:example' has no route in Omega: its API moved to https://api.inference.net/v1. Pass an explicit provider."
+    );
+  });
+
+  it("a closed or moved name still goes to the gateway when only the gateway key is set, as before", () => {
+    const env = { AGENTCC_API_KEY: ["sk", "agentcc", "0".repeat(32)].join("-"), AGENTCC_BASE_URL: "https://gateway.example.invalid/v1" };
+    for (const vendor of ["inference", "lilac"]) {
+      expect(createProviderFromModel(`${vendor}:example`, { env })).toMatchObject({ billingSource: "managed" });
+    }
+  });
+
+  it("opencode-go: keeps its route, whose old address still answers", () => {
+    expect(createProviderFromModel("opencode-go:example", { env: { OPENCODE_API_KEY: "test-key" } }).id).toBe("opencode-go:example");
   });
 
   it("github-copilot is refused although it lists Chat Completions: GITHUB_TOKEN is never sent to it", async () => {

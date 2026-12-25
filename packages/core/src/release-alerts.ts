@@ -478,7 +478,7 @@ export class FileAgentReleaseScorecardAlertDispatchStore implements AgentRelease
     // Each call owns its map, including reads that overlap a pending write.
     const records = new Map<string, AgentReleaseScorecardAlertDispatchResult>();
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       if (isJsonObject(parsed) && Array.isArray(parsed.dispatches)) {
         for (const dispatch of parsed.dispatches) {
           if (isAlertDispatchResult(dispatch)) {
@@ -554,7 +554,7 @@ export class FileAgentReleaseDeploymentDriftAlertDispatchStore implements AgentR
     // Each call owns its map, including reads that overlap a pending write.
     const records = new Map<string, AgentReleaseDeploymentDriftAlertDispatchResult>();
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const dispatches = isJsonObject(parsed) && Array.isArray(parsed.dispatches)
         ? parsed.dispatches
         : Array.isArray(parsed) ? parsed : [];
@@ -625,7 +625,7 @@ export class FileAppProofBundleDriftAlertDispatchStore implements AppProofBundle
     // Each call owns its map, including reads that overlap a pending write.
     const records = new Map<string, AppProofBundleDriftAlertDispatchResult>();
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const dispatches = isJsonObject(parsed) && Array.isArray(parsed.dispatches)
         ? parsed.dispatches
         : Array.isArray(parsed) ? parsed : [];
@@ -704,7 +704,7 @@ export class FileA2AAgentCardTrustProviderRotationAlertDispatchStore implements 
     // Each call owns its map, including reads that overlap a pending write.
     const records = new Map<string, A2AAgentCardTrustProviderRotationAlertDispatchResult>();
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const dispatches = isJsonObject(parsed) && Array.isArray(parsed.dispatches)
         ? parsed.dispatches
         : Array.isArray(parsed) ? parsed : [];
@@ -2599,3 +2599,6 @@ export async function replayAgentReleaseScorecardAlertOutboxEntry(
   }) as unknown as AgentReleaseScorecardAlertDeliveryPlan;
   return dispatchAgentReleaseScorecardAlertDeliveryPlan(plan, { ...options, dryRun: ownField(options, "dryRun") ?? false });
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

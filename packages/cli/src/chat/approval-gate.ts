@@ -62,7 +62,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "./types.js";
 import { asksAsLane, currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { commandsOfCall, commandsWrittenInCall } from "./tool-rule-commands.js"; import { UNFINISHED_LINE_FACTOR, unfinishedLine, unfinishedLineRefusal, yesToUnfinishedLine } from "./unfinished-line.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -696,8 +696,8 @@ function makeChatApproveToolBase(
     }
     const managedSettings = loadedManaged.settings;
     const commandTargetLine = commandLineFromArgs(request.arguments), toolTargetLine = commandTargetLine ?? stringField(request.arguments, "path") ?? undefined;
-    const plainTargetLine = commandTargetLine === undefined ? undefined : withPlainProgramNames(commandTargetLine);
-    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, plainTargetLine);
+    const plainTargetLine = commandTargetLine === undefined ? undefined : withPlainProgramNames(commandTargetLine), commands = await commandsOfCall(request, [managedSettings.tools, io.getPermissionProfile?.()?.tools], sandbox, sandboxScopeFromSandbox(sandbox));
+    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine, plainTargetLine, commands);
     if (managedToolDecision.decision === "deny") {
       return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
     }
@@ -707,13 +707,13 @@ function makeChatApproveToolBase(
       : (checkManagedModePolicy(managedSettings, "default").allowed ? "default" : "plan");
     const activeProfile = io.getPermissionProfile?.();
     const profileToolDecision = activeProfile?.tools !== undefined
-      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine, plainTargetLine)
+      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine, plainTargetLine, commands)
       : undefined;
     const profileToolEffect = profileToolDecision?.decision === "deny" || profileToolDecision?.decision === "ask"
       ? profileToolDecision.decision
       : undefined;
     if (profileToolEffect === "deny") {
-      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
+      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"${profileToolDecision?.decision === "deny" && profileToolDecision.unread === true ? `: ${profileToolDecision.reason}` : ""}` };
     }
     const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
     if (mode === "plan" && planModeRefuses(request)) {
@@ -1128,7 +1128,7 @@ async function approveTerminalCommand(
   sandbox: LocalSandbox,
   addApprovedCommandPrefix?: (prefix: string) => void,
   durableApprovalRules?: () => readonly ApprovalRule[],
-  directoryTrustAllowsAutoApprovals?: () => boolean,
+  directoryTrustAllowsAutoApprovals?: TrustOrRefusal,
   options: TerminalCommandApprovalOptions = {}
 ): Promise<ToolApprovalDecision> {
   // where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
@@ -1226,7 +1226,7 @@ async function approveTerminalCommand(
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
   // The card has the data-out rule as a line of its own, so a line nobody read to its end keeps its name here.
-  const factor = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : trifectaEgress ? TRIFECTA_EGRESS_FACTOR : escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : gitStarts.length > 0 && assessment.level === "high" && PLAIN_GIT_FACTORS.has(assessment.factors[0] ?? "") ? "git_command_hook" : assessment.factors[0]);
+  const factor = unfinished !== undefined ? UNFINISHED_LINE_FACTOR : trifectaEgress ? TRIFECTA_EGRESS_FACTOR : escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : directoryTrustAllowsAutoApprovals?.heldBack?.() === true ? REFUSED_TEAM_CHANGES_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : gitStarts.length > 0 && assessment.level === "high" && PLAIN_GIT_FACTORS.has(assessment.factors[0] ?? "") ? "git_command_hook" : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
@@ -1284,7 +1284,7 @@ async function approveTerminalCommand(
     // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
     // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
     // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
-    ...(confinedDelete !== undefined || unfinished !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
+    ...(confinedDelete !== undefined || unfinished !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || shellUnconfined || directoryTrustAllowsAutoApprovals?.heldBack?.() === true ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) { sayYes?.();
@@ -1311,7 +1311,7 @@ async function approveNonShellTool(
   io: ChatCommandIo,
   isTty: boolean,
   sandbox: LocalSandbox,
-  trustAllowsAutoApprovals?: () => boolean,
+  trustAllowsAutoApprovals?: TrustOrRefusal,
   sessionAllowedFetchHosts?: Set<string>,
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: SessionToolApprovals, durableApprovalRules?: () => readonly ApprovalRule[]
 ): Promise<ToolApprovalDecision> {
@@ -1365,7 +1365,7 @@ async function approveNonShellTool(
           }
         })
       }
-      : trustedFolder ? nonShellApprovalRuleFields(request, asksEachCall) : withoutRememberedAnswers(nonShellApprovalRuleFields(request, asksEachCall), sessionApprovedNonShellCommands !== undefined);
+      : trustedFolder ? nonShellApprovalRuleFields(request, asksEachCall) : withoutRememberedAnswers(nonShellApprovalRuleFields(request, asksEachCall), sessionApprovedNonShellCommands !== undefined && trustAllowsAutoApprovals?.heldBack?.() !== true);
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
@@ -2428,7 +2428,7 @@ export async function requestChatConfirmationOutcome(io: ChatCommandIo, isTty: b
     }
     // Non-interactive with no handler: fail-closed deny. A high/critical command never runs unattended.
     // This is a missing approval channel, not an operator denial; surfaces must offer the TTY recovery.
-    return { approved: false, cause: "no_interactive_channel" };
+    request.reportDecline?.("no_interactive_channel"); return { approved: false, cause: "no_interactive_channel" };
   } finally {
     resumeActivity();
   }
@@ -2736,7 +2736,7 @@ export function chatApprovalRequirement(
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
-const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory";
+const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory"; /** In a trusted one: the person refused a team's changes in this turn (declined-write-gate.ts). */ const REFUSED_TEAM_CHANGES_FACTOR = "refused_team_changes";
 /** a low-risk command asked only because this host gives chat's shell no filesystem isolation. */
 const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell"; const STARTS_POWERSHELL = /(?:^|[\s;&|(/\\"'])(?:powershell|pwsh)(?:\.exe)?(?=["'\s;&|)]|$)/iu;
 
@@ -3449,8 +3449,8 @@ export function trifectaEgressGate(permissionMode: () => string, reads: TurnRead
   let said = false;
   const policyNames = (call: ToolCall): boolean => {
     const line = commandLineFromArgs(call.arguments), target = line || stringField(call.arguments, "path"), plain = line ? withPlainProgramNames(line) : undefined;
-    return [loadManagedSettings(unattended.env ?? process.env).settings.tools, unattended.getPermissionProfile?.()?.tools]
-      .some((tools) => tools !== undefined && ["ask", "deny"].includes(evaluateManagedToolPolicy(tools, call.name, target, plain).decision));
+    const policies = [loadManagedSettings(unattended.env ?? process.env).settings.tools, unattended.getPermissionProfile?.()?.tools], commands = commandsWrittenInCall(line, policies);
+    return policies.some((tools) => tools !== undefined && ["ask", "deny"].includes(evaluateManagedToolPolicy(tools, call.name, target, plain, commands).decision));
   };
   const goesOn = (call: ToolCall): void => {
     if (said) return;
@@ -3479,7 +3479,8 @@ import { firstOfBothNames, withPlainProgramNames } from "./program-names.js"; //
 /**
  * The card of a tool call in a folder that is not trusted: once or deny, as for a command line, because no answer given
  * there is remembered. `ruleKey` stays, so the card still says what kind of call it is. The card names `/trust` when a
- * trusted folder would offer more; a lane remembers nothing in any folder, so its card does not.
+ * trusted folder would offer more; a lane remembers nothing in any folder, so its card does not. Nor does a card in a
+ * trusted folder after the person refused a team's changes: `/trust` changes nothing there.
  */
 function withoutRememberedAnswers(
   offered: Pick<ChatConfirmRequest, "ruleKey" | "grants">,
@@ -3489,4 +3490,4 @@ function withoutRememberedAnswers(
   return { ...offered, grants: [], ...(offersMore ? { askedForLackOfTrust: true } : {}) };
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { ASKED_FOR_LACK_OF_TRUST, SAVED_ANSWER_NEEDS_TRUST } from "./approval-decline-copy.js";
+import { ASKED_FOR_LACK_OF_TRUST, SAVED_ANSWER_NEEDS_TRUST } from "./approval-decline-copy.js"; import type { TrustOrRefusal } from "./declined-write-gate.js";

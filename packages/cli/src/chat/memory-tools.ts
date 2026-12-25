@@ -27,7 +27,7 @@ import {
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
 import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
-import type { SocietyBrain } from "../society/brain.js";
+import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { playbooksFirst, playbooksMadeOf } from "../playbooks-of-users.js";
 import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
 export interface ChatMemoryToolsDeps {
   readonly memory: MemoryStore;
@@ -399,29 +399,44 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         // Cap at the top matches so a fuzzy query can't wipe the whole store in one call.
         const ids = (hits as unknown[]).map(resultId).filter((id): id is string => id !== undefined).slice(0, 5);
         let forgotten: { hash: string; verified: boolean }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
-        const failed: { id: string; reason: string }[] = [], erased: ErasedMemory[] = [];
-        for (const id of ids) {
+        const failed: { id: string; reason: string }[] = [], erased: ErasedMemory[] = [], playbooks: MemoryRecord[] = [];
+        const store = unfilteredChatMemory(deps.memory);
+        let stored: readonly MemoryRecord[];
+        try {
+          stored = await store.list();
+        } catch (error) {
+          return { ok: false, forgotten: 0, proof: [], note: memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten" };
+        }
+        const matched = ids.flatMap((id) => stored.filter((record) => record.id === id));
+        for (const id of new Set([...playbooksFirst(matched).map((record) => record.id), ...ids])) {
           try {
-            const receipt = await verifiablyDeleteMemory(deps.memory, id, { reason: `user 'forget' request: ${query}` });
+            // First: a task hides the playbook that is made of it from the chats that may not read the task.
+            for (const made of playbooksMadeOf(stored, matched.filter((record) => record.id === id))) {
+              if ([...playbooks, ...erased].some((gone) => gone.id === made.id)) continue;
+              const receipt = await verifiablyDeleteMemory(store, made.id, { reason: `user 'forget' request: ${query}` });
+              if (!receipt.deleted && (await store.list()).some((record) => record.id === made.id)) throw new Error("a playbook made of it could not be erased, so both are still stored");
+              if (receipt.deleted) { playbooks.push(made); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
+            }
+            const receipt = await verifiablyDeleteMemory(store, id, { reason: `user 'forget' request: ${query}` });
             if (receipt.deleted) { erased.push({ id, content: resultContent(hits.find((hit) => resultId(hit) === id)) }); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
             else failed.push({ id, reason: "the store did not delete the record" });
           } catch (error) {
             failed.push({ id, reason: error instanceof Error ? error.message : String(error) });
           }
         }
-        const backups = backupCopiesLeft(erased), rest = backups.lines.length > 0 ? ` Tell them this too: ${backups.lines.join("; ")}` : "";
+        const backups = backupCopiesLeft([...playbooks, ...erased]), more = playbooks.length > 0 ? { playbooksErased: playbooks.length } : {}, rest = backups.lines.length > 0 ? ` Tell them this too: ${backups.lines.join("; ")}` : "";
         if (backups.lines.length > 0) unverified.add("upgrade backup kept");
         forgotten = forgotten.map((item, index) => ({ ...item, verified: item.verified && !backups.kept.has(erased[index]!.id) }));
         if (failed.length > 0) {
           return {
             ok: false,
             forgotten: forgotten.length,
-            proof: forgotten,
+            proof: forgotten, ...more,
             failed,
             note: `${failed.length} matching fact(s) are STILL STORED: the delete failed. Do not say they were forgotten.${rest}`
           };
         }
-        return { ok: true, forgotten: forgotten.length, proof: forgotten, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${rest}` : "nothing matched" };
+        return { ok: true, forgotten: forgotten.length, proof: forgotten, ...more, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${rest}` : "nothing matched" };
       }
     })
   ];

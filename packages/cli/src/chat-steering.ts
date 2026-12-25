@@ -22,6 +22,9 @@
  * it is unit-testable in isolation and adds zero behavior when no interrupt occurred.
  */
 
+import type { Message } from "@omega/core";
+import { isRowInChat } from "./chat/folded-rows.js";
+
 /** Marker that the immediately-preceding turn was interrupted by a user barge-in. */
 export interface SteerContext {
   /** The turn index that was interrupted — surfaced in the frame for legibility. */
@@ -32,6 +35,47 @@ export interface SteerContext {
    * partial work above worth re-evaluating rather than discarding.
    */
   readonly partialChars: number;
+}
+
+/** A frame that waits for the next message, with what the interrupted turn left in the chat: its question and every row after it. */
+export interface ArmedSteer extends SteerContext {
+  readonly rows: readonly Pick<Message, "role" | "content">[];
+}
+
+/** The last question of the chat and every row after it. */
+export function lastTurnRows(history: readonly Message[]): readonly Message[] {
+  const at = history.map(({ role }) => role).lastIndexOf("user");
+  return at < 0 ? [] : history.slice(at);
+}
+
+/** The frame for the next message; none when the chat did not keep the interrupted turn. */
+export function armSteer(steer: SteerContext, history: readonly Message[], question: string): ArmedSteer | undefined {
+  const rows = lastTurnRows(history);
+  return rows[0]?.content === question ? { ...steer, rows } : undefined;
+}
+
+/**
+ * Whether the chat still ends with the interrupted turn. `/rewind`, `/clear`, `/new` and the resume of another session
+ * take it away; then nothing in the conversation was interrupted, and the frame would tell the model otherwise.
+ */
+export function endsWithInterruptedTurn(history: readonly Message[], steer: Pick<ArmedSteer, "rows">): boolean {
+  const start = history.length - steer.rows.length;
+  return steer.rows.every(({ role, content }, at) => {
+    const row = history[start + at];
+    return row?.role === role && row.content === content;
+  });
+}
+
+/** The rows a saved session gives back when it is opened again. */
+const savedRows = (rows: readonly Message[]): readonly Message[] => rows.filter(({ role }) => role === "user" || role === "assistant");
+
+/**
+ * Whether the full-screen chat still has the turn that `/continue` would run again, also in a `/compact` summary. After
+ * `/rewind`, or in another session, it has not: running it there would do work the user took back. `/resume` of the same
+ * session reads its rows anew.
+ */
+export function keepsInterruptedTurn(history: readonly Message[], rows: readonly Message[]): boolean {
+  return rows.some((row) => isRowInChat(history, row)) || (rows.length > 0 && endsWithInterruptedTurn(savedRows(history), { rows: savedRows(rows) }));
 }
 
 /**

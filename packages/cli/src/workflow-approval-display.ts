@@ -3,7 +3,7 @@ export function workflowApprovalCommand(runId: string | undefined, approvalId: s
   const values = [runId, approvalId, runStorePath];
   const masked = values.map((value) => value === undefined ? undefined : workflowApprovalDisplayText(value));
   const needsRealValues = values.some((value, index) => value !== masked[index]);
-  if (workflowApprovalHasHiddenCharacters([...values, ...displayContext])) return WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION; const run = masked[0] === undefined ? "<runId>" : quoteApprovalArgument(masked[0]);
+  if (workflowApprovalHasHiddenCharacters([...values, ...displayContext]) || !allToCopy(masked) || masked[0]?.startsWith("-") === true) return WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION; const run = masked[0] === undefined ? "<runId>" : quoteApprovalArgument(masked[0]);
   const store = masked[2] === undefined ? "" : ` --run-store ${quoteApprovalArgument(masked[2])}`;
   const command = `omega workflow approve ${run} --approval ${quoteApprovalArgument(masked[1]!)}${store}`;
   return `${needsRealValues ? "(replace [redacted] with the real values) " : ""}${command}`;
@@ -17,19 +17,25 @@ export function workflowApprovalCommand(runId: string | undefined, approvalId: s
 export function workflowResumeCommand(runId: string, resumeKey: string, runStorePath?: string, valueFields?: readonly string[]): string {
   const values = [runId, resumeKey, runStorePath];
   const masked = values.map((value) => value === undefined ? undefined : workflowApprovalDisplayText(value));
-  if (workflowApprovalHasHiddenCharacters(values)) return WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION;
+  const answer = jsonToCopy(JSON.stringify(Object.fromEntries((valueFields ?? []).map((field) => [field, "<answer>"]))));
+  if (workflowApprovalHasHiddenCharacters(values) || !allToCopy(masked) || masked.slice(0, 2).some((value) => value?.startsWith("-"))) return WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION;
   const needsRealValues = values.some((value, index) => value !== masked[index]);
   const store = masked[2] === undefined ? "" : ` --run-store ${quoteApprovalArgument(masked[2])}`;
   const valueArg = valueFields !== undefined && valueFields.length > 0
-    ? `--value-json ${quoteApprovalArgument(JSON.stringify(Object.fromEntries(valueFields.map((field) => [field, "<answer>"]))))}`
+    ? `--value-json ${answer}`
     : "--value <answer>";
   const command = `omega workflow resume ${quoteApprovalArgument(masked[0]!)} --resume-key ${quoteApprovalArgument(masked[1]!)} ${valueArg}${store}`;
   return `${needsRealValues ? "(replace [redacted] with the real values) " : ""}${command}`;
 }
 
-/** Single quotes suppress expansion; only the portable literal token alphabet can go unquoted. */
+/** An id or a path of a workflow as one word that the shell reads back; a caller first asks whether there is one. */
 export function quoteApprovalArgument(value: string): string {
-  return regExpTest(/^[A-Za-z0-9_@%+=:,./-]+$/u, value) ? value : `'${regExpReplace(value, /'/g, `'"'"'`)}'`;
+  return argumentToCopy(value) ?? "FILE";
+}
+
+/** Whether a line to copy can hold all of them. */
+function allToCopy(values: readonly (string | undefined)[]): boolean {
+  return values.every((value) => value === undefined || argumentToCopy(value) !== undefined);
 }
 
 /**
@@ -67,7 +73,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { workflowRunBreakpointPause, type AgentWorkflowRunOutput } from "@omega/core";
 import { maskWorkflowOutput as maskEchoedValue } from "./workflow-output.js";
-import { ownField, regExpReplace, regExpTest } from "./own-fields.js"; // Own JSON fields and captured quoting decisions, including in library embedders.
+import { ownField, regExpTest } from "./own-fields.js"; // Own JSON fields and captured quoting decisions, including in library embedders.
 
 /** Fixed, value-free warning; wording is provisional until the site review lands. */
 export const WORKFLOW_APPROVAL_HIDDEN_CONTROL_WARNING = "this request contains hidden control characters";
@@ -104,3 +110,4 @@ export function workflowApprovalJsonField(value: string): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskWorkflowOutput } from "./workflow-output.js";
+import { argumentToCopy, jsonToCopy } from "./copy-line.js";

@@ -207,6 +207,7 @@ describe("tool-capable elastic member runner", () => {
     expect(seen[0]?.suppressEmbodimentEpisodeWrites).toBe(true);
     expect(seen[0]?.suppressAdaptiveToolObservations).toBe(true);
     expect(seen[0]?.input.sessionId).toBe("sess-A:elastic:u0");
+    expect(seen[0]?.input.metadata?.omegaSyntheticTurn).toBe("society-member"); // the member's prompt is not the user's word
     expect(String(seen[0]?.input.input)).toContain("read the files");
     expect(String(seen[0]?.input.input)).toContain("Runtime-owned sandbox artifacts");
     expect(String(seen[0]?.input.input)).toContain("mark the candidate unresolved");
@@ -370,6 +371,7 @@ describe("tool-capable fixed society member runner", () => {
     expect(seen[0]?.suppressEmbodimentEpisodeWrites).toBe(true);
     expect(seen[0]?.suppressAdaptiveToolObservations).toBe(true);
     expect(seen[0]?.input.sessionId).toBe("sess-B:society:soc-1:inspect:agent-1-researcher");
+    expect(seen[0]?.input.metadata?.omegaSyntheticTurn).toBe("society-member");
     expect(String(seen[0]?.input.input)).toContain("inspect the shared marker");
     expect(String(seen[0]?.input.input)).toContain("SHARED BRAIN PRIORS");
     expect(String(seen[0]?.input.input)).toContain("prior runtime memory");

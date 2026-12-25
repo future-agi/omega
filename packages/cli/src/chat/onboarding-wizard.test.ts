@@ -72,6 +72,16 @@ describe("onboarding provider detection", () => {
     expect(openaiKey.authMode).toBe("apiKey");
   });
 
+  it("offers no Google account in the quick setup, because the chat cannot run on it; a Gemini key it offers", () => {
+    const providers = (authMode: string) => {
+      const env = {} as NodeJS.ProcessEnv;
+      const read = () => JSON.stringify({ credentials: { google: { authMode } } });
+      return detectProviders(env, connectConfiguredVendors(env, read), connectConfiguredVendorAuthModes(env, read)).filter((entry) => entry.configured).map((entry) => entry.vendor);
+    };
+    expect(providers("oauth")).toEqual([]);
+    expect(providers("apiKey")).toEqual(["google"]);
+  });
+
   it("connectConfiguredVendorAuthModes reads per-vendor auth mode, fail-soft", () => {
     const modes = connectConfiguredVendorAuthModes(
       {} as NodeJS.ProcessEnv,

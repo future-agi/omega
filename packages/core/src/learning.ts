@@ -152,13 +152,13 @@ export class FileLearningStore implements LearningStore {
   }
 
   private async read(): Promise<{ items: Map<string, LearningItem>; foreign: unknown[] }> {
-    let raw: unknown;
+    let raw: unknown, text = "";
     try {
-      raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      raw = JSON.parse((text = await readFile(this.filePath, "utf8"))) as unknown;
     } catch (error) {
       if (isMissingFileError(error)) return { items: new Map(), foreign: [] };
       if (error instanceof SyntaxError) {
-        throw new Error(`learning store file ${this.filePath} is not valid JSON (${error.message}); it was left untouched`);
+        throw new Error(`learning store file ${this.filePath} is not valid JSON${jsonFaultPlace(text)}; it was left untouched`);
       }
       throw error;
     }
@@ -1122,7 +1122,7 @@ export class FileLearningArtifactReviewStore implements LearningArtifactReviewSt
       return this.records;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const payload = isJsonObject(raw) ? raw as { readonly reviews?: unknown } : {};
       const reviews = Array.isArray(payload.reviews) ? payload.reviews : [];
       this.records = new Map(reviews.filter(isLearningArtifactReviewRecord).map((record) => [record.id, record]));
@@ -1212,7 +1212,7 @@ export class FileLearningRunbookStore implements LearningRunbookStore {
       return this.records;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const payload = isJsonObject(raw) ? raw as { readonly runbooks?: unknown } : {};
       const runbooks = Array.isArray(payload.runbooks) ? payload.runbooks : Array.isArray(raw) ? raw : [];
       this.records = new Map(runbooks.filter(isLearningRunbookEntryRecord).map((record) => [record.id, record]));
@@ -1302,7 +1302,7 @@ export class FileLearningReleaseChecklistStore implements LearningReleaseCheckli
       return this.records;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const payload = isJsonObject(raw) ? raw as { readonly checklistItems?: unknown } : {};
       const checklistItems = Array.isArray(payload.checklistItems) ? payload.checklistItems : Array.isArray(raw) ? raw : [];
       this.records = new Map(checklistItems.filter(isLearningReleaseChecklistItemRecord).map((record) => [record.id, record]));
@@ -1392,7 +1392,7 @@ export class FileLearningSkillStore implements LearningSkillStore {
       return this.records;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const payload = isJsonObject(raw) ? raw as { readonly skills?: unknown } : {};
       const skills = Array.isArray(payload.skills) ? payload.skills : Array.isArray(raw) ? raw : [];
       this.records = new Map(skills.filter(isLearningSkillRecord).map((record) => [record.id, record]));
@@ -7589,3 +7589,4 @@ function skipRefusedMemoryWrite(error: unknown): undefined {
 import { ownField } from "./own-fields.js";
 // The model-bound text of a kept raised error (tool-result-failure.ts), for the lessons above.
 import { modelBoundToolError } from "./tool-result-failure.js";
+import { jsonFaultPlace, parseJsonOfFile } from "@omega/memory/json-fault";

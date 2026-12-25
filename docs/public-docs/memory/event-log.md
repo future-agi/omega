@@ -113,6 +113,8 @@ The first log wrote two lines and stamped each event with a `seq`, a timestamp a
 
 With neither option the log keeps events in memory, and they are gone when the process exits. `filePath` names a JSONL file: the log creates it on the first append and replays it when you open the log again. A missing directory is created on the first append, readable only by its owner (mode 0700, the file 0600). `eventStore` takes any `MemoryEventStore`, such as the SQLite or Postgres store below, or [your own](#custom-event-stores).
 
+A log is read and rewritten in pieces, so its file may grow to any size the disk holds. An open log keeps its events in memory, which takes about twice the size of the file: 1.2 GB for a file of 600 MB. A process that may not use that much runs out of memory, and Node ends it. The open of a file above 512 MB stops before that, while a tenth of the limit and up to 130 MB more are still free, with `MEV_INVALID_PERSISTENCE` and says so. From Node 24.13.1 and 25.5 on it does so for valid UTF-8 only above about 512 million letters: earlier versions of Omega open such a log with fewer there, so this one never refuses it. It looks between two events, so a single event of tens of megabytes can still fill the memory. So can long texts with `--max-semi-space-size` above 64. Start the process with a larger limit, for example `NODE_OPTIONS=--max-old-space-size=4096`. [A repair](event-log-integrity.md#repairing-a-failed-log) needs less: it does not keep the content.
+
 The two are exclusive. Passing both throws `MEV_INVALID_PERSISTENCE` rather than choosing one, so there is no question of which store holds the events.
 
 <!-- include: examples/docs/memory/event-log/options/memory-event-log-options/storage.ts#L19-L45 -->
@@ -890,7 +892,7 @@ export async function main() {
 4. Five events, `seq` 0 to 4, and the chain still verifies.
 
 > [!CAUTION]
-> **Pitfall.** Redaction and deletion hide content from reads; they do not erase it. The original line stays in the file, and `list()` and `getEvent(id)` still return the full event. To remove the bytes, call `log.erase(eventId, { reason, producer })`: it rewrites the file with a content-free tombstone in place of the event, re-chains the log from there, appends an erasure anchor event and rewrites the stored chain-head anchor, so `verifyChain()` still passes. If the log does not verify, `erase` throws `MEV_CHAIN_UNVERIFIED` and changes nothing. If the file holds a line that does not load as an event, `erase` throws `MEV_ERASE_UNPARSEABLE_LINE` (a count only) and changes nothing; repair or remove that line and retry. See [Erasing an event-log entry](erasure-and-retention-mechanics.md#erasing-an-event-log-entry).
+> **Pitfall.** Redaction and deletion hide content from reads; they do not erase it. The original line stays in the file, and `list()` and `getEvent(id)` still return the full event. To remove the bytes, call `log.erase(eventId, { reason, producer })`: it rewrites the file with a content-free tombstone in place of the event, re-chains the log from there, appends an erasure anchor event and rewrites the stored chain-head anchor, so `verifyChain()` still passes. If the log does not verify, `erase` throws `MEV_CHAIN_UNVERIFIED` and changes nothing. If the file holds a line that does not load as an event, `erase` throws `MEV_ERASE_UNPARSEABLE_LINE` (a count only) and changes nothing; repair or remove that line and retry. If another process added to the file since this log was opened, `erase` throws `MEV_CORRUPT_PERSISTENCE` and changes nothing; open the log again and retry. See [Erasing an event-log entry](erasure-and-retention-mechanics.md#erasing-an-event-log-entry).
 
 <details><summary>Source</summary>
 
@@ -1092,7 +1094,7 @@ Every rule the log enforces throws a `MemoryEventLogError` with a stable `code` 
 | `MEV_MISSING_DECISION`, `MEV_PROMOTION_SUBJECT_MISMATCH`, `MEV_DECISION_NOT_PROMOTING`, `MEV_DECISION_NOT_EFFECTIVE` | A `promote` with no decision, one about another event, one that does not allow promotion, or one that has ceased to be effective |
 | `MEV_DUPLICATE_ID` | An `id` already in the log, on append or on load |
 | `MEV_INVALID_PERSISTENCE` | Both `filePath` and `eventStore`, an invalid store option, a missing `node:sqlite`, a failed `psql` call, or an append after an unconfirmed or failed JSONL rollback. The open log refuses further appends. Reopening reloads complete events; with `strictLoad`, any quarantined line blocks reopening. Recover a torn tail by removing its fragment or reopening once with `strictLoad: false` and `readOnly: false`. |
-| `MEV_CORRUPT_PERSISTENCE` | A line or row that does not load, under `strictLoad` |
+| `MEV_CORRUPT_PERSISTENCE` | A line or row that does not load, under `strictLoad`; a file that another process changed while an `erase` or a repair ran |
 | `MEV_CHAIN_UNVERIFIED` | An append to a `filePath` or SQLite or Postgres log whose chain or anchor failed verification on load, unless it was opened with `acknowledgeFailedVerification: true` (repair it with `repairMemoryEventLog`); an `erase` on a log whose chain or anchor does not verify when it runs, whatever the options |
 | `MEV_INVALID_TRANSLATOR_CONFIG`, `MEV_INVALID_SCOPE_LIST` | A view without `id` or `version`; a `listScope` limit below 0 |
 

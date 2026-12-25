@@ -1536,3 +1536,5 @@ export {
   type ToolRateLimitsOptions
 } from "./tool-rate-limits.js";
 export { inModelCallResends } from "./model-call-resends.js";
+// @internal: the tool rules of @omega/cli are compared with every command of a line.
+export { commandsStartedBy, commandsWrittenIn, type CommandsForRules, type CommandToRead } from "./commands-for-rules.js";

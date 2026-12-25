@@ -296,7 +296,7 @@ export class FileWeakTaskDatasetStore implements WeakTaskDatasetStore {
   private async readRows(): Promise<Map<string, OmegaWeakTaskDatasetRow>> {
     const next = new Map<string, OmegaWeakTaskDatasetRow>();
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const rows = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.rows)
@@ -671,3 +671,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+import { parseJsonOfFile } from "@omega/memory/json-fault";

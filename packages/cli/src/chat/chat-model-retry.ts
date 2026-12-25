@@ -21,7 +21,12 @@ import {
 } from "@omega/core";
 import { askedWaitMs } from "./asked-wait.js";
 import { readWithin } from "./model-call-account.js";
-import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, retryDelayMs } from "./retry-policy.js";
+import {
+  DEFAULT_CHAT_MAX_RETRIES,
+  exceptUsedUpPlan,
+  isTransientChatError,
+  retryDelayMs,
+} from "./retry-policy.js";
 import { contentToText } from "./utils.js";
 
 /** One model call of a line chat, or of a script: `-p`, a question as an argument, piped input or `--json`. */
@@ -366,6 +371,7 @@ const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
  * What the retry around a chat's provider sends again, in full screen, line mode and `--json`, on every provider: a
  * refused request, a 5xx, a dropped connection, a timeout, and an answer that ended before any of it arrived. The
  * wrapper asks this only while nothing of the answer was shown.
+ * An account whose plan is used up is asked once.
  *
  * `waits` says who chooses the waits: `"fixed"` is the caller, for every failure. Otherwise it is the provider the retry
  * goes around, and a closed connection gets the long waits, see {@link isSentAgainByChat}.
@@ -374,7 +380,7 @@ export function chatModelRetryOptions(
   options: ModelRetryOptions,
   waits: "fixed" | ModelProvider,
 ): ModelRetryOptions {
-  return withRefusedRetry({
+  return exceptUsedUpPlan(withRefusedRetry({
     ...options,
     resendStreamCutBeforeOutput: true,
     resendGatewayErrorStatus: true,
@@ -384,7 +390,7 @@ export function chatModelRetryOptions(
       waits === "fixed"
         ? isTransientChatError
         : (error) => isSentAgainByChat(error, !runsVendorTools(waits)),
-  });
+  }));
 }
 
 /**

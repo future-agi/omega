@@ -2,6 +2,7 @@ import path from "node:path";
 import type { ModelRegistry } from "@omega/core";
 import { keyStoreFor, providerStoreFor } from "../chat/key-stores.js";
 import { providerKeyFiles } from "../connect/key-file.js";
+import { keyGoesToOtherServer } from "../connect/own-address.js";
 import { isConnectVendor, isUnusedClaudeToken, OmegaConnectStore } from "../connect/store.js";
 import { vendorApiKeyEnvNames, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { oneLine } from "../profile-name.js";
@@ -62,7 +63,10 @@ export async function keysBeforeAccount(input: {
     ...(await fileIn(accountsDir, provider?.aliases)),
   ];
   const signedIn = account.authMethod.startsWith("oauth");
-  const named = signedIn ? [] : keys;
+  // A key in the environment goes to another server named there, before a sign-in that was not made for it.
+  const elsewhere = (meta: Readonly<Record<string, string>> | undefined): boolean =>
+    vendor !== undefined && keyGoesToOtherServer(vendor, env, meta);
+  const named = signedIn && !elsewhere(account.meta) ? [] : keys;
   const keyNotSignIn =
     signedIn && providerId === "openai"
       ? keys[0] !== undefined
@@ -79,9 +83,11 @@ export async function keysBeforeAccount(input: {
     account.provenance === "connect-v1"
       ? []
       : [{ source: "login", signIn, home: connect.dir }];
-  // With its own address and key in the environment, OpenAI's sign-in is not used.
+  // With an address and a key in the environment, a sign-in made for the provider itself is not used.
   const ownAddress =
-    vendor === "openai" && env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim();
+    vendor === "openai"
+      ? Boolean(env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim())
+      : elsewhere(saved?.meta);
   if (signIn && !ownAddress) return { providerId, named, other: login, keyNotSignIn };
   const others = [
     ...variables(...vendorApiKeyEnvNames(vendor)),

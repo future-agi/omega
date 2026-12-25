@@ -144,6 +144,20 @@ describe("live TUI browser login: visible, cancellable, and honest about a timeo
     controller.stop();
   }, 30_000);
 
+  it("a sign-in refused in the browser is one plain line, not a connection problem", async () => {
+    const { controller, messages } = await startController();
+    const pending = controller.loginOAuth!("openrouter", { confirmTerms: async () => true });
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    await fetch(`${new URL(opened[0]!).searchParams.get("callback_url")!}&error=access_denied`);
+    expect(await pending).toEqual({
+      ok: false,
+      reason:
+        "OpenRouter sign-in failed: the sign-in was cancelled or declined in the browser. Nothing was stored.",
+    });
+    expect(messages.map((m) => m.text).join("\n")).not.toMatch(/OAuth login failed/);
+    controller.stop();
+  }, 30_000);
+
   it("a callback that never comes ends as timedOut with one line saying so; the slot is freed", async () => {
     callbackTimeoutMs = 60;
     const { controller, messages } = await startController();

@@ -135,7 +135,7 @@ export class FileOmegaWorkerRecoverySessionStore implements OmegaWorkerRecoveryS
 
   private async readUnlocked(): Promise<OmegaWorkerRecoverySessionStorePayload> {
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       if (isJsonObject(parsed)) {
         const transitions: OmegaWorkerRecoveryTransition[] = [];
         if (Array.isArray(parsed.transitions)) {
@@ -502,3 +502,6 @@ function isJsonObject(value: unknown): value is JsonObject {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

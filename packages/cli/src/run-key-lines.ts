@@ -2,6 +2,7 @@ import { chatProviderCatalogEntryForBackend, chatProviderVendor } from "./chat/p
 import { startModel } from "./chat/start-default-model.js";
 import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 import { omegaDocsUrl } from "./docs-urls.js";
+import { wordToCopy } from "./copy-line.js";
 
 /** The page section for a call that sent no key. */
 export const NO_KEY_DOCS = omegaDocsUrl("help/troubleshooting/models-and-keys#no-api-key");
@@ -15,7 +16,7 @@ export function providerCheckSentence(backend: string | undefined, model: string
   const vendor = chatProviderVendor(backend);
   if (vendor === undefined) return undefined;
   const used = canonicalizeModelAlias(vendor, model ?? startModel(vendor, undefined, env));
-  return `Check it: \`omega provider check ${vendor}/${used} --live\`.`;
+  return `Check it: \`omega provider check ${vendor}/${wordToCopy(used, "MODEL")} --live\`.`;
 }
 
 /**

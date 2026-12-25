@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@omega/core": "workspace:*",
+    "@omega/memory": "workspace:*",
     "yaml": "^2.8.1"
   },
   "devDependencies": {},

@@ -19,6 +19,7 @@ import type {
   MigrationPlan,
   MigrationRollbackResult,
 } from "./types.js";
+import { wordToCopy } from "../copy-line.js";
 
 /** The server as the other tool holds it, keys included. Kept beside the plan, which is printed and serialized. */
 const carried = new WeakMap<DetectedMcpServer, ImportedMcpServer>();
@@ -278,7 +279,7 @@ async function serversIntoChat(
       : []),
     ...(fromFolder.length > 0
       ? [
-          `Added but switched off, because a file in this folder names ${fromFolder.length === 1 ? "it" : "them"}: ${list(fromFolder)}. Look at what ${fromFolder.length === 1 ? "it runs, then turn it" : "they run, then turn one"} on with: omega mcp enable ${quoted(fromFolder[0]!)}`,
+          `Added but switched off, because a file in this folder names ${fromFolder.length === 1 ? "it" : "them"}: ${list(fromFolder)}. Look at what ${fromFolder.length === 1 ? "it runs, then turn it" : "they run, then turn one"} on with: omega mcp enable ${wordToCopy(fromFolder[0]!, "NAME")}`,
         ]
       : []),
     ...(kept.length > 0
@@ -300,7 +301,6 @@ function withoutOff({ enabled: _off, ...server }: ImportedMcpServer): ImportedMc
   return server;
 }
 
-const quoted = (name: string): string => (/^[\w.-]+$/.test(name) ? name : `"${name}"`);
 
 function folderNotes(plan: MigrationPlan, applied: MigrationApplyResult): string[] {
   const notes: string[] = [];

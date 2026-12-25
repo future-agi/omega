@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/event-log-integrity.md": {
       "packages/cli/src/memory-event-log-command.ts:18-63": [{ "text": "export function memoryEventLogCommand(args: readonly string[], io: MemoryEventLogCommandIo): number {", "sha": "498baed79767" }],
-      "packages/memory/src/event-log/hash-chain.ts:14-93": [{ "text": "export const OMEGA_MEMORY_EVENT_GENESIS_HASH = sha256(`${OMEGA_MEMORY_EVENT_PROTOCOL}:genesis`);", "sha": "fdd9015e4693" }],
+      "packages/memory/src/event-log/hash-chain.ts:14-93": [{ "text": "export const OMEGA_MEMORY_EVENT_GENESIS_HASH = sha256(`${OMEGA_MEMORY_EVENT_PROTOCOL}:genesis`);", "sha": "286387bb211d" }],
       "packages/memory/src/event-log/hash-chain.ts:40": [{ "text": "const ordered = [...events].sort((a, b) => a.seq - b.seq);", "sha": "6d59231ad43e" }]
     }
   }

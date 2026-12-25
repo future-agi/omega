@@ -347,7 +347,7 @@ export async function experimentCommand(
 
   if (!json && studioExperiment !== undefined) {
     const sid = String(studioExperiment["id"] ?? "");
-    out.write(`\n  studio: imported as ${sid} (compare with: omega experiment compare ${sid} --baseline <baseline-id>)\n`);
+    out.write(`\n  studio: imported as ${sid} (compare with: omega experiment compare ${wordToCopy(sid, "ID")} --baseline <baseline-id>)\n`);
   }
 
   // Exit 1 when blocked; 0 otherwise (winner always present when not blocked)
@@ -365,3 +365,4 @@ import {
 } from "./experiment-import.js";
 import { experimentStartCommand, EXPERIMENT_START_USAGE } from "./experiment-start.js";
 import { repeatsFromArgs } from "./repeats-arg.js";
+import { wordToCopy } from "./copy-line.js";

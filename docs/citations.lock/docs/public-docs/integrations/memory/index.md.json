@@ -62,7 +62,7 @@
       "packages/memory/src/memory-store-conformance.ts:605-645": [{ "text": "const real = worlds.find((world) => world.world === \"REAL\");", "sha": "3246e4b08e5b" }],
       "packages/memory/src/memory-vector-capability.ts:120-126": [{ "text": "export interface MemoryVectorSource {", "sha": "c39074ea346f" }],
       "packages/memory/src/memory-vector-capability.ts:224-287": [{ "text": "export async function resolveMemoryVectorSearchOptions(", "sha": "34d82f0f9ebe" }],
-      "packages/memory/src/stores/memory.ts:10802-10808": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
+      "packages/memory/src/stores/memory.ts:10802-10808": [{ "text": "export function admittedMemoryRecords(", "sha": "7b9cdd0189c6" }],
       "packages/memory/src/stores/memory.ts:12213-12265": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
       "packages/memory/src/stores/memory.ts:14392-14424": [{ "text": "export async function searchAdmittedMemory(", "sha": "0da8cfacfb43" }],
       "packages/memory/src/stores/memory.ts:2112-2115": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "48793780b9e0" }],

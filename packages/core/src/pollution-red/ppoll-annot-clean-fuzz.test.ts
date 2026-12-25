@@ -50,7 +50,9 @@ const DIGESTS: Record<string, string> = {
   // receipt (or, once every callable tool is used up, the finalization turn), so its events shrink. Before: 2a5a594c.
   // Re-pinned after runtime.tool_guidance was added to the repeat-guard path on identical repeats. Before: afc08e4a.
   repeatAndConcurrency: "efff52618cc891da99137b65d2bcf5f4645a3b5f4f1f129c913c9c71aeddbcf8",
-  mediaBypass: "d73f2df497fce60d1ea978b08dd6a630c62b66edff8204af5a9b4097466c9168",
+  // Re-pinned after the refusal of a step without a saved outcome named the tool and what to do: 23 of 156 lines differ, each
+  // by exactly those two sentences; with them removed again the dump equals the one before. Before: d73f2df4.
+  mediaBypass: "1b92d055f7458ca890683918df92bdbab57ded4c776d9179d5c1dba47059d328",
   metadataAndVerifier: "ab5e5e7f5b65b101fd2008e0d698daca6e864db0fb684fb637c43b41f830be5d",
   // Re-recorded at port round 4b: 8 of 40 lines differ from the 706c56c75 dump, each by exactly one more
   // tool.approval.requested, for a tool whose annotations are a get-trap Proxy declaring approval "always" or destructive:

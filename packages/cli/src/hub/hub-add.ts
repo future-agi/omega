@@ -59,7 +59,7 @@ export function unresolvedPackages(target: string, imports: readonly string[]): 
 /** Read the lock, or a new one. */
 function readLock(lockPath: string): { schema: string; entries: Record<string, unknown> } {
   if (!existsSync(lockPath)) return { schema: LOCK_SCHEMA, entries: {} };
-  const parsed = JSON.parse(readFileSync(lockPath, "utf8"));
+  const parsed = parseJsonOfFile(readFileSync(lockPath, "utf8"), lockPath) as { entries?: Record<string, unknown> | null } | null;
   return { schema: LOCK_SCHEMA, entries: typeof parsed?.entries === "object" && parsed.entries !== null ? parsed.entries : {} };
 }
 
@@ -106,10 +106,10 @@ export async function addCommand(
   out(`Copied ${files.length} file${files.length === 1 ? "" : "s"} of ${entry.id} to ${shown} (recorded in .omega/hub.lock.json).\n`);
   const missing = unresolvedPackages(target, entry.imports);
   if (missing.length > 0) {
-    if (checkout) out(`It imports ${missing.join(", ")}. omega hub run ${entry.id} resolves these from your Omega checkout; plain node in ${shown} cannot resolve them until you link the workspace packages into this project.\n`);
+    if (checkout) out(`It imports ${missing.join(", ")}. omega hub run ${wordToCopy(entry.id, "ID")} resolves these from your Omega checkout; plain node in ${shown} cannot resolve them until you link the workspace packages into this project.\n`);
     else out(`It imports ${missing.length === 1 ? "a package" : "packages"} this project cannot resolve yet (${missing.join(", ")}). The installation page names the published packages to use; or run it with omega hub run from an Omega checkout's CLI.\n`);
   }
-  const runHint = options.runHint ?? `omega hub run ${entry.id}${shown === entry.id ? "" : ` (checks ./${entry.id} first, then the copy recorded at ./${shown} in .omega/hub.lock.json)`}`;
+  const runHint = options.runHint ?? `omega hub run ${wordToCopy(entry.id, "ID")}${shown === entry.id ? "" : ` (checks ./${wordToCopy(entry.id, "ID")} first, then the copy recorded at ./${shown} in .omega/hub.lock.json)`}`;
   if (!options.install) {
     out(`Next: ${runHint}\n`);
     return 0;
@@ -130,7 +130,7 @@ export async function addCommand(
     if (inspected !== 0) return inspected;
     const planned = await io.delegates.capabilityPacks(["plan", pack]);
     if (planned !== 0) return planned;
-    out(`Planned, not installed. Installing a skill pack is a reviewed step: read the plan, then run omega capability-packs install ${path.relative(io.cwd, pack) || "."} with the --source-version, --expected-fingerprint and review flags it lists.\n`);
+    out(`Planned, not installed. Installing a skill pack is a reviewed step: read the plan, then run omega capability-packs install ${quotedToCopy(path.relative(io.cwd, pack) || ".") ?? "FOLDER"} with the --source-version, --expected-fingerprint and review flags it lists.\n`);
     return 0;
   }
   if (install.mcp) {
@@ -141,7 +141,7 @@ export async function addCommand(
     // The server is started later by `omega chat`, from any project: point tsx and the workspace resolver at this checkout.
     const absolute = absoluteArgs(install.mcp.command, target);
     const code = await io.delegates.mcp(["add", install.mcp.name, absolute[0] ?? "node", "--", ...runnerArgv(absolute, checkout, "live")]);
-    if (code === 0) out(`Registered the MCP server ${install.mcp.name}. Check it with omega mcp get ${install.mcp.name}.\n`);
+    if (code === 0) out(`Registered the MCP server ${install.mcp.name}. Check it with omega mcp get ${wordToCopy(install.mcp.name, "NAME")}.\n`);
     return code;
   }
   return 0;
@@ -149,3 +149,5 @@ export async function addCommand(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { printableName } from "../consent-text.js";
+import { parseJsonOfFile } from "../json-file.js";
+import { quotedToCopy, wordToCopy } from "../copy-line.js";

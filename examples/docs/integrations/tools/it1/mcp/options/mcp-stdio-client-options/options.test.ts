@@ -41,13 +41,14 @@ test("protocolVersion and clientInfo are sent in initialize; stderr receives the
   assert.deepEqual(lines[2]!.params._meta, { protocolVersion: "2025-03-26" }, "every request carries the version");
 });
 
-test("requestTimeoutMs fails a request the server never answers; stderr explains a crashed start; a banner fails initialize", async () => {
+test("requestTimeoutMs fails a request the server never answers; stderr explains a crashed start; a banner reaches onLog", async () => {
   const result = await failures();
   assert.equal(result.silent, "MCP request timed out: initialize");
   assert.equal(result.broken, "MCP stdio server exited with code 1 signal null.");
   assert.match(result.brokenStderr, /Cannot find module/);
-  // A banner on stdout fails initialize at once, long before the 30 s default timeout.
-  assert.match(result.chatty, /^Invalid MCP JSON-RPC message: /);
+  // A banner on stdout is no message: the server still connects.
+  assert.match(result.chatty, /^\d+ tools$/);
+  assert.equal(result.printed, "notes server ready");
 });
 
 test("close() stops the server process; the next request starts a new one", async () => {

@@ -129,7 +129,7 @@ export function buildMetacognitionPayload(input: MetacognitionPayloadInput): Met
   }
   recent.reverse();
   return {
-    goal: clipForMonitor(input.goal, LIMITS.goal),
+    goal: clipGoal(input.goal),
     admitted: policy.length > 0 ? [policy, ...recent] : recent,
     ...(policy.length > 0 ? { anchor: policy } : {}),
     lastAction: clipForMonitor(input.lastAction ?? "", LIMITS.lastAction),
@@ -190,7 +190,7 @@ export function renderMetacognitionRequest(
     instructions.length <= LIMITS.instructions
       ? instructions
       : `${instructions.slice(0, LIMITS.instructions - 1)}…`;
-  const clippedGoal = clipForMonitor(goal, LIMITS.goal);
+  const clippedGoal = clipGoal(goal);
   const anchor =
     context.anchor !== undefined && context.anchor.trim().length > 0
       ? clipForMonitor(context.anchor, LIMITS.policy)
@@ -210,4 +210,11 @@ export function renderMetacognitionRequest(
     prompt = renderPrompt(clippedGoal, bounded, anchor === undefined ? evidence : [anchor, ...evidence]);
   }
   return { system, prompt };
+}
+
+/** The goal, clipped in its middle: it ends with what the user said last, which may have changed how it begins. */
+function clipGoal(goal: string): string {
+  const flat = clipForMonitor(goal, Number.POSITIVE_INFINITY);
+  const half = LIMITS.goal / 2;
+  return flat.length <= LIMITS.goal ? flat : `${flat.slice(0, half - 1)}…${flat.slice(-half)}`;
 }

@@ -397,8 +397,13 @@ function checkoutRoot(folder: string): string | undefined {
   }
 }
 
+/** True when the process that registered itself under this pid at `startedAt` has ended. */
+export function processIsGone(entry: Pick<LiveSessionEntry, "pid" | "startedAt">): boolean {
+  return !processIsAlive(entry.pid) || pidWasReused(entry, processStartTime);
+}
+
 /** A chat registers itself after its process starts, so a process that started later only has the pid of a chat that is gone. */
-function pidWasReused(entry: LiveSessionEntry, processStartedAt: (pid: number) => number | undefined): boolean {
+function pidWasReused(entry: Pick<LiveSessionEntry, "pid" | "startedAt">, processStartedAt: (pid: number) => number | undefined): boolean {
   const registeredAt = Date.parse(entry.startedAt);
   const startedAt = processStartedAt(entry.pid);
   return startedAt !== undefined && startedAt > registeredAt + PROCESS_START_SLACK_MS;

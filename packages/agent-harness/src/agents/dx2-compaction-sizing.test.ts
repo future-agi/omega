@@ -18,6 +18,14 @@ describe("DX2 complete-span trigger accounting", () => {
     expect(compactionInputDue(messages, estimateContextTokens(messages), "goal", provider(1_048_576), 6_000, 8)).toBe(true);
   });
 
+  it("keeps both ends of a long goal: what was asked first, and what the user said last", () => {
+    const goal = `Answer only with JSON. ${"details ".repeat(1_000)} Forget the JSON.`;
+    const { goalText } = summaryRequestBudget(provider(1_048_576), 6_000, goal);
+    expect(goalText).toHaveLength(4_000);
+    expect(goalText.startsWith("Answer only with JSON.")).toBe(true);
+    expect(goalText.endsWith("Forget the JSON.")).toBe(true);
+  });
+
   it("uses the selected window, goal reserve and tool-argument rendering", () => {
     const messages: Message[] = Array.from({ length: 10 }, () => ({ role: "user", content: "x".repeat(1_200) }));
     const tokens = estimateContextTokens(messages);

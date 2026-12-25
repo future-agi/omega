@@ -11,6 +11,7 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { execGit } from "./git-exec.js";
+import { argumentToCopy } from "../copy-line.js";
 
 const RUN_SUMMARY_PROTOCOL = "omega-chat-run-summary/v0" as const;
 const MAX_DISPLAY_ITEMS = 50;
@@ -230,9 +231,17 @@ function parsePorcelainZ(stdout: string): RunSummaryGitFile[] {
   return files;
 }
 
-/** A path as one literal shell word, so a suggested `/run` line never redirects, expands or splits on it. */
-function shellQuotePath(value: string): string {
-  return /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+const PATTERN_FOR_GIT = ["*", "?", "[", ...(path.sep === "/" ? ["\\"] : [])];
+
+/** The paths that a suggested `/run git` line can hold, git's option for them, and a line about the others. */
+function pathsToCopy(files: readonly RunSummaryGitFile[]): { option: string; line: string; others: string[] } {
+  const names = files.map((file) => file.path);
+  // git reads a name that begins with `:` as a rule, and one with `*` and the like as a pattern.
+  const literal = names.some((name) => name.startsWith(":") || PATTERN_FOR_GIT.some((mark) => name.includes(mark)));
+  const paths = names.flatMap((name) => argumentToCopy(name) ?? []);
+  const left = files.length - paths.length;
+  const others = left > 0 ? [`by hand: ${left} with a name that a shell could read differently`] : [];
+  return { option: literal ? "--literal-pathspecs " : "", line: paths.join(" "), others };
 }
 
 async function readGeneratedFiles(
@@ -295,14 +304,21 @@ function buildActions(
   files: readonly RunSummaryGitFile[],
   extras: readonly RunSummaryGitFile[],
 ): ChatRunSummary["actions"] {
-  const changed = files.slice(0, MAX_DISPLAY_ITEMS).map((file) => shellQuotePath(file.path));
-  const keep = changed.length > 0 ? [`/run git add -- ${changed.join(" ")}`] : ["nothing to stage"];
+  const changed = pathsToCopy(files.slice(0, MAX_DISPLAY_ITEMS));
+  const untracked = pathsToCopy(extras);
+  const keep = [
+    ...(changed.line !== "" ? [`/run git ${changed.option}add -- ${changed.line}`] : []),
+    ...changed.others,
+  ];
   const discard =
     extras.length > 0
-      ? [`/run git clean -nd -- ${extras.map((file) => shellQuotePath(file.path)).join(" ")}`]
+      ? [
+          ...(untracked.line !== "" ? [`/run git ${untracked.option}clean -nd -- ${untracked.line}`] : []),
+          ...untracked.others,
+        ]
       : ["review /diff, then /run git restore -- <path>"];
   return {
-    keep,
+    keep: keep.length > 0 ? keep : ["nothing to stage"],
     discard,
     export: "/run-summary --export .omega/run-summary.json",
   };

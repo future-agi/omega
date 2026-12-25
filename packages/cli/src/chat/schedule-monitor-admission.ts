@@ -46,7 +46,7 @@ export interface MonitorAdmissionDeps {
   /** The sandbox's `inspectCommand`; undefined while the sandbox is not ready. */
   readonly inspect: ((command: SandboxRunCommand) => Promise<SandboxCommandInspection>) | undefined;
   /** Ask the operator; undefined when this surface cannot ask. */
-  readonly confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined; /** Whether commands run in a kernel sandbox. */ readonly isConfined?: boolean;
+  readonly confirm: ((request: ChatConfirmRequest) => Promise<boolean>) | undefined; /** Whether commands run in a kernel sandbox. */ readonly isConfined?: boolean; /** What the tool rules say of the command, as of one of the `shell` tool: `tools.deny` is final, `tools.ask` needs a confirmation. */ readonly toolRules?: ToolRules;
 }
 
 type CommandCheck = Extract<MonitorCheck, { kind: "command" }>;
@@ -97,16 +97,16 @@ export async function admitScheduleTrigger(trigger: ScheduleTrigger, deps: Monit
   if (deps.inspect === undefined) {
     throw new ScheduleRefusedError("not scheduled: the sandbox is not ready, so the monitor command could not be checked.");
   }
-  const inspection = await deps.inspect(monitorCommandSpawn(command));
+  const inspection = await deps.inspect(monitorCommandSpawn(command)), rules = await deps.toolRules?.(command);
   // A line that was not checked to its end is refused too: nobody is there to be asked when it runs.
-  const refusal = inspection.refusal ?? unfinishedLine(inspection);
+  const refusal = inspection.refusal ?? unfinishedLine(inspection) ?? rules?.denied;
   if (refusal !== undefined) throw new ScheduleRefusedError(`not scheduled: ${refusal}`);
   // `rm` under kernel confinement is asked EVERY time; a monitor runs unattended on every tick, so one
   // confirmation here would become many unasked deletes. Refused, never confirmable.
   if (inspection.unresolved.some((entry) => entry.factor === "confined_file_delete")) {
     throw new ScheduleRefusedError("not scheduled: the monitor command deletes files (rm), which is asked every time — a monitor runs unattended on every tick, so it cannot carry one.");
   }
-  const base = monitorCommandFactors(command, inspection, origin); // what a tick, with nobody there, grades again
+  const base = [...monitorCommandFactors(command, inspection, origin), ...askedByRule(rules)]; // what a tick, with nobody there, grades again
   const factors = deps.confirm === undefined ? base : [...new Set([...base, ...rateLineWhereItRuns(deps.isConfined === true, () => monitorCommandFactors(command, inspection, origin))])];
   if (factors.length > 0) {
     const factor = factors[0]!;
@@ -140,16 +140,17 @@ export type MonitorTickVerdict = { readonly run: true } | { readonly run: false;
  */
 export async function checkMonitorTick(
   check: CommandCheck,
-  inspect: (command: SandboxRunCommand) => Promise<SandboxCommandInspection>
+  inspect: (command: SandboxRunCommand) => Promise<SandboxCommandInspection>,
+  toolRules?: ToolRules
 ): Promise<MonitorTickVerdict> {
-  const inspection = await inspect(monitorCommandSpawn(check.command));
-  const refusal = inspection.refusal ?? unfinishedLine(inspection);
+  const inspection = await inspect(monitorCommandSpawn(check.command)), rules = await toolRules?.(check.command);
+  const refusal = inspection.refusal ?? unfinishedLine(inspection) ?? rules?.denied;
   if (refusal !== undefined) return { run: false, stop: refusal };
   if (inspection.unresolved.some((entry) => entry.factor === "confined_file_delete")) {
     return { run: false, stop: "the command deletes files (rm), which is asked every time — a monitor runs unattended, so it stops here." };
   }
   const local = localMonitorConfirmations.get(check);
-  const needed = monitorCommandFactors(check.command, inspection, local?.origin ?? "model");
+  const needed = [...monitorCommandFactors(check.command, inspection, local?.origin ?? "model"), ...askedByRule(rules)];
   const unconfirmed = needed.find((factor) => !(local?.confirmed ?? []).includes(factor));
   if (unconfirmed !== undefined) {
     const part = inspection.unresolved.find((entry) => entry.factor === unconfirmed)?.detail;
@@ -164,4 +165,12 @@ export async function checkMonitorTick(
     };
   }
   return { run: true };
+}
+
+// Last, so that the lines above keep their numbers.
+import type { ToolRuleAnswer } from "./tool-rule-commands.js";
+type ToolRules = (command: string) => Promise<ToolRuleAnswer>;
+/** The factor of a command that a `tools.ask` rule names. */
+function askedByRule(rules: ToolRuleAnswer | undefined): string[] {
+  return rules?.asked === undefined ? [] : ["tool_rule_asks"];
 }

@@ -28,6 +28,8 @@ import {
 import { isQuestionOnlyUserInput } from "./chat/question-only.js";
 
 export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
+/** The brief stands in the instructions, above the user's messages, and repeats words of theirs that they may have taken back since. */
+const LIVING_BRIEF_RANK = "Saved from earlier messages and runs. What the user says in this conversation wins over anything saved here.";
 
 /**
  * an answer that says the memory holds no such fact. Such a turn did not succeed, and recording it as
@@ -104,7 +106,7 @@ export async function hydrateAgentWithLivingBrief(
       return { agent: options.agent, injected: false, estimatedTokens: 0 };
     }
     const baseInstructions = options.agent.instructions ?? "";
-    const injectedBlock = `${LIVING_BRIEF_MARKER}\n${brief.markdown.trim()}\n`;
+    const injectedBlock = `${LIVING_BRIEF_MARKER}\n${LIVING_BRIEF_RANK}\n${brief.markdown.trim()}\n`;
     const nextInstructions = baseInstructions.trim().length > 0 ? `${baseInstructions}\n\n${injectedBlock}` : injectedBlock;
     return {
       agent: { ...options.agent, instructions: nextInstructions },

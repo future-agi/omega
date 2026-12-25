@@ -28,7 +28,7 @@
       "packages/core/src/runtime.ts:2122-2130": [{ "text": "readonly contextManager?: RuntimeContextManager;", "sha": "98af6a4968ee" }],
       "packages/core/src/runtime.ts:4024-4038": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "bf67c6e23f09" }],
       "packages/core/src/runtime.ts:9348-9360": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
-      "packages/core/src/runtime.ts:9654-9692": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "a631f957f97e" }],
+      "packages/core/src/runtime.ts:9654-9692": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "37fc4a71ed40" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:2044-2053": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2904-2908": [{ "text": "for (const provider of providers) {", "sha": "3c3b3e785382" }],

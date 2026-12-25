@@ -1,10 +1,11 @@
 /**
- * What a local MCP server wrote to standard error before it failed, for the failure note on the person's own terminal.
+ * What a local MCP server wrote before it failed, to standard error or as plain text to its output, for the failure note
+ * on the person's own terminal.
  * A server that stops at start says why there ("DATABASE_PATH is not set"), and without it the note only has an exit code.
  * One line is shown, without terminal codes. Masked in it: every environment value Omega gave the server, the
  * credentials in its start line ({@link credentialsGiven}) and every known secret.
  */
-import { isSensitiveSecretFieldName, type McpClient } from "@omega/core";
+import { isSensitiveSecretFieldName, type McpClient, type McpLogEntry } from "@omega/core";
 import {
   cutMasked,
   hasSecretShape,
@@ -104,21 +105,26 @@ function spellingsToMask(env: Readonly<Record<string, string>>, args: readonly s
     .sort((a, b) => b.length - a.length);
 }
 
-/** Collects the end of one server's standard error; pass `stderr` to the client, then `attach` the client. */
+/** Collects the end of what one server wrote; pass `stderr` and `onLog` to the client, then `attach` the client. */
 export function mcpServerWords(
   env: Readonly<Record<string, string>> = {},
   args: readonly string[] = [],
 ): {
   readonly stderr: (chunk: string) => void;
+  readonly onLog: (entry: McpLogEntry) => void;
   readonly attach: <T extends McpClient>(client: T) => T;
 } {
   let tail = "";
   let cut = false;
+  const add = (chunk: string): void => {
+    tail += chunk;
+    cut ||= tail.length > TAIL_CHARS;
+    tail = tail.slice(-TAIL_CHARS);
+  };
   return {
-    stderr: (chunk) => {
-      tail += chunk;
-      cut ||= tail.length > TAIL_CHARS;
-      tail = tail.slice(-TAIL_CHARS);
+    stderr: add,
+    onLog: ({ logger, data }) => {
+      if (logger === "stdout" && typeof data === "string") add(`${data}\n`);
     },
     attach: (client) => {
       tails.set(client, () => {

@@ -13,7 +13,7 @@ import {
 } from "./auto-model-selector.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { defaultModelForVendor } from "../connect/backend.js";
-import type { ConnectVendor } from "../connect/store.js";
+import { canChatOn, type ConnectVendor } from "../connect/store.js";
 import { catalogModelsForVendor } from "./tui/model-catalog.js";
 import type { PersonAutoChoice } from "./unnamed-model.js";
 
@@ -69,7 +69,7 @@ describe("the providers line mode chooses from", () => {
       const openai = buildLineModeAutoModelCandidates({
         storeCreds: { openai: { authMode } },
         env: {},
-        isUnusedClaudeToken: () => false,
+        canChatOn: () => true,
         catalogModelsForVendor: () => [],
       }).find((candidate) => candidate.vendor === "openai");
       expect(openai?.defaultModel).toBe(defaultModelForVendor("openai", authMode));
@@ -82,7 +82,7 @@ describe("the providers line mode chooses from", () => {
       storeCreds,
       env: { OPENAI_API_KEY: "fake-env", GROQ_API_KEY: "fake-env" },
       ...(own !== undefined ? { own } : {}),
-      isUnusedClaudeToken: () => false,
+      canChatOn: () => true,
       catalogModelsForVendor: () => [],
     })
       .filter((candidate) => candidate.configured)
@@ -173,7 +173,7 @@ describe("an ordinary question when more than one provider is set up", () => {
         storeCreds: { openai: { authMode: "oauth" }, [other]: { authMode: "apiKey" } },
         env: {},
         activeVendor: "openai",
-        isUnusedClaudeToken: () => false,
+        canChatOn: () => true,
         catalogModelsForVendor,
       });
       const picked = selectAutoModelForTurn({ prompt, candidates, currentVendor: "openai", currentModel: "" });
@@ -237,6 +237,61 @@ describe("an ordinary question when more than one provider is set up", () => {
   });
 });
 
+describe("a chat that only started at a provider", () => {
+  const saved = (vendor: ConnectVendor, authMode: "apiKey" | "oauth"): AutoModelCandidate => ({
+    vendor,
+    configured: true,
+    authMode,
+    defaultModel: defaultModelForVendor(vendor, authMode),
+    models: catalogModelsForVendor(vendor, authMode),
+  });
+  const HARD = "prove that this has no race condition";
+  const ORDINARY = "please write a short note about the change we made to the parser yesterday";
+  const MENTIONED = "look at shot.png and tell me what is wrong with the layout";
+  const ask = (
+    [started, other]: readonly [AutoModelCandidate, AutoModelCandidate],
+    prompt: string,
+    more: Partial<Parameters<typeof selectAutoModelForTurn>[0]> = {},
+  ) =>
+    selectAutoModelForTurn({
+      prompt,
+      candidates: [started, other],
+      currentVendor: started.vendor,
+      currentModel: started.defaultModel,
+      onlyStarted: true,
+      ...more,
+    }).vendor;
+  const google = saved("google", "apiKey");
+  const copilot = saved("github-copilot", "oauth");
+
+  it("takes no question from a sign-in for its key, and does once the chat is in use there", () => {
+    expect(ask([google, copilot], MENTIONED)).toBe("github-copilot");
+    expect(ask([google, copilot], MENTIONED, { onlyStarted: false })).toBe("google");
+  });
+
+  it("keeps a picture that the sign-in can not get", () => {
+    const readsPictures = (vendor: string) => vendor !== "github-copilot";
+    expect(ask([google, copilot], MENTIONED, { hasImages: true, readsPictures })).toBe("google");
+  });
+
+  it("comes first as before beside another key, and as a sign-in beside a key", () => {
+    expect(ask([saved("moonshot", "apiKey"), saved("deepseek", "apiKey")], ORDINARY)).toBe("moonshot");
+    expect(ask([saved("openai", "oauth"), saved("anthropic", "apiKey")], HARD)).toBe("openai");
+  });
+
+  it("never sends a question to a key that would go to a sign-in without it", () => {
+    const ids = (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).filter((id) => VENDOR_PROFILES[id].keyless !== true && id !== "openai-chatgpt");
+    const signIns = (["anthropic", "openai", "github-copilot", "xai", "google", "moonshot", "qwen", "gitlab"] as const).map((id) => saved(id, "oauth"));
+    for (const id of ids)
+      for (const signIn of signIns.filter(({ vendor }) => vendor !== id))
+        for (const prompt of [ORDINARY, HARD, MENTIONED]) {
+          const pair = [saved(id, "apiKey"), signIn] as const;
+          if (ask(pair, prompt, { currentVendor: "echo" }) === signIn.vendor)
+            expect(ask(pair, prompt), `${id} beside ${signIn.vendor}: ${prompt}`).toBe(signIn.vendor);
+        }
+  });
+});
+
 describe("auto-model-selector (item 3)", () => {
   const configuredCandidates: readonly AutoModelCandidate[] = [
     {
@@ -258,6 +313,23 @@ describe("auto-model-selector (item 3)", () => {
       models: ["gemini-2.5-flash", "gemini-2.5-pro"],
     },
   ];
+
+  it("offers no provider whose stored account the chat cannot run on, also with its key in the environment", () => {
+    const configured = (
+      storeCreds: Partial<Record<ConnectVendor, { readonly authMode?: "oauth" | "apiKey" }>>,
+      env: NodeJS.ProcessEnv = {},
+    ) =>
+      buildLineModeAutoModelCandidates({ storeCreds, env, canChatOn: (vendor, credential) => canChatOn(vendor, credential, env), catalogModelsForVendor: () => [] })
+        .filter((candidate) => candidate.configured && ["google", "groq", "openai"].includes(candidate.vendor))
+        .map((candidate) => candidate.vendor);
+    expect(configured({ google: { authMode: "apiKey" }, groq: { authMode: "apiKey" } })).toEqual(
+      expect.arrayContaining(["google", "groq"]),
+    );
+    expect(configured({ google: { authMode: "oauth" }, groq: { authMode: "apiKey" } })).toEqual(["groq"]);
+    expect(configured({ openai: { authMode: "oauth" } })).toEqual(["openai"]);
+    expect(configured({ google: { authMode: "oauth" } }, { GEMINI_API_KEY: "placeholder", GOOGLE_API_KEY: "placeholder" })).toEqual([]);
+    expect(configured({}, { GEMINI_API_KEY: "placeholder", GOOGLE_API_KEY: "placeholder" })).toEqual(["google"]);
+  });
 
   it("parses /model auto on/off/status commands cleanly", () => {
     expect(parseAutoModelArgument("auto")).toEqual({ action: "on" });

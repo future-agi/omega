@@ -93,7 +93,8 @@ import {
   unconfirmedProjectProviders,
   providerVariables,
 } from "./connect/project-provider-boundary.js";
-import { classifyAncestor, omegaToolCallContext, type ProcessEntry, processAncestry } from "./chat/tool-call-ancestry.js";
+import { omegaToolCallContext, type ProcessEntry, processAncestry } from "./chat/tool-call-ancestry.js";
+import { insideOmega } from "./connect/inside-omega.js";
 
 export interface ModelRegistryCommandIo {
   readonly stdout?: { write(chunk: string): unknown };
@@ -409,7 +410,7 @@ function resolveProviderFor(
     }
     if (!knownProviderIds(registry, env).has(provider)) {
       throw new UsageError(
-        `Unknown provider "${provider}". Built-in: ${CONNECT_VENDORS.join(", ")}; or add one: omega providers add --openai-compatible <base-url> --id ${provider}`,
+        `Unknown provider "${provider}". Built-in: ${CONNECT_VENDORS.join(", ")}; or add one: omega providers add --openai-compatible <base-url> --id ${wordToCopy(provider, "ID")}`,
       );
     }
     return { provider, id };
@@ -720,7 +721,7 @@ async function addOrEdit(
   const env = io.env ?? process.env;
   if (sub === "add" && flagValue(args, "--provider") === undefined && !raw.includes("/")) {
     throw new UsageError(
-      `Usage: omega models add ${raw} --provider <id>: name the provider (openai, anthropic, … or a custom provider id).`,
+      `Usage: omega models add ${wordToCopy(raw, "MODEL")} --provider <id>: name the provider (openai, anthropic, … or a custom provider id).`,
     );
   }
   const layer = layerOf(args);
@@ -733,7 +734,7 @@ async function addOrEdit(
     );
     if (sub === "add" && index >= 0)
       throw new UsageError(
-        `${provider}/${id} is already in ${overlay.path}; change it with omega models edit ${id} --provider ${provider}.`,
+        `${provider}/${id} is already in ${overlay.path}; change it with omega models edit ${wordToCopy(id, "MODEL")} --provider ${wordToCopy(provider, "PROVIDER")}.`,
       );
     const base: OverlayModel = index >= 0 ? models[index]! : { id, provider };
     const next = applyModelFlags(base, args);
@@ -753,7 +754,7 @@ async function addOrEdit(
     out.line(`${verb} ${provider}/${id} in ${saved.path}`);
     out.line(`  ${describeOverlayModel(next)}`);
     if (sub === "add" && !isConnectVendor(provider))
-      out.line(`  Use it: omega chat --backend ${provider} --model ${id}  (or /model in the TUI)`);
+      out.line(`  Use it: omega chat --backend ${wordToCopy(provider, "PROVIDER")} --model ${wordToCopy(id, "MODEL")}  (or /model in the TUI)`);
   }
   noteUntrustedProject(layer, io, out);
   return 0;
@@ -809,7 +810,7 @@ async function removeModel(
     );
   else
     out.line(
-      `${pattern} is a catalog model, so it is now hidden (${saved.path}). omega models unhide ${pattern} shows it again.`,
+      `${pattern} is a catalog model, so it is now hidden (${saved.path}). omega models unhide ${wordToCopy(pattern, "MODEL")} shows it again.`,
     );
   return 0;
 }
@@ -889,7 +890,7 @@ async function importModels(
   const registry = loadModelRegistry(locationOf(io));
   if (!knownProviderIds(registry, env).has(mapped.provider.toLowerCase())) {
     out.warn(
-      `Import failed: the models would go under "${mapped.provider}", which is not a built-in or custom provider. Pass --provider <id>, or add it first: omega providers add --openai-compatible <base-url> --id ${mapped.provider}`,
+      `Import failed: the models would go under "${mapped.provider}", which is not a built-in or custom provider. Pass --provider <id>, or add it first: omega providers add --openai-compatible <base-url> --id ${wordToCopy(mapped.provider, "ID")}`,
     );
     return 1;
   }
@@ -1623,14 +1624,6 @@ function refuseMovedByModel(
   );
 }
 
-/** Whether a model may have written this command: the marker of a tool call, or an Omega above this process. */
-function insideOmega(io: Pick<ModelRegistryCommandIo, "env" | "ancestry">): boolean {
-  const env = io.env ?? process.env;
-  // A hook is the person's own command: Omega starts it, without the marker of a tool call.
-  const above = env.OMEGA_HOOK_EVENT ? [] : ((io.ancestry ?? processAncestry)() ?? []);
-  return omegaToolCallContext(env, above.filter(({ command }) => classifyAncestor(command) === "omega")) !== undefined;
-}
-
 /** Why a provider or an account of the person stays: a model could set it up again with another address. Undefined where they typed it. */
 export function removalRefusal(id: string, io: Pick<ModelRegistryCommandIo, "env" | "ancestry">): string | undefined {
   if (!insideOmega(io)) return undefined;
@@ -1787,6 +1780,12 @@ async function discover(
   const refusal = overlayProviderRefusal(provider, registry, env);
   if (refusal !== undefined) {
     out.warn(`Not discovering ${id}: it is ${refusal}.`);
+    return undefined;
+  }
+  // The key goes to that server: to Future AGI only when the managed list of providers names it.
+  const rule = vendorAtAddress(provider.baseUrl) === "gateway" ? providerRefusal(env, id, provider.baseUrl) : undefined;
+  if (rule !== undefined) {
+    out.warn(`Not discovering ${id}: ${rule}`);
     return undefined;
   }
   const headers: Record<string, string> = {};
@@ -2019,3 +2018,6 @@ export function customProvidersListJson(
     };
   });
 }
+import { providerRefusal } from "./model-policy.js";
+import { vendorAtAddress } from "./connect/vendor-metadata.js";
+import { wordToCopy } from "./copy-line.js";

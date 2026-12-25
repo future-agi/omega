@@ -27,11 +27,11 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 
 import type { JsonObject } from "../../types.js";
 import { withJsonlLogLock } from "../runtime/jsonl-log-lock.js";
-import { appendJsonlSync, parseJsonl } from "../runtime/persistence.js";
+import { appendJsonlSync, parseJsonl, parseJsonlLines } from "../runtime/persistence.js";
 import { WorkQueueError, WorkQueueLeaseExpiredError, WorkQueueStaleLeaseError, WorkQueueUnknownLeaseError } from "./errors.js";
 import { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent, type WorkQueueEvent, type WorkQueueEventType } from "./events.js";
 import { createTenantLeaseWindow } from "./lease-window.js";
@@ -835,9 +835,17 @@ function readWholeLog(filePath: string): { readonly records: readonly unknown[];
   }
   try {
     const { ino } = fstatSync(fd, { bigint: true });
-    const bytes = readFileSync(fd);
-    return { records: parseJsonl<unknown>(bytes.toString("utf8")).records, offset: bytes.lastIndexOf(0x0a) + 1, ino };
+    let offset = 0;
+    const lines = function* (): Generator<FileLine, void> {
+      for (const line of fileLinesSync(fd)) {
+        if (line.terminated) offset = line.start + line.bytes.length + 1;
+        yield line;
+      }
+    };
+    const { records } = parseJsonlLines<unknown>(lines());
+    return { records, offset, ino };
   } finally {
     closeSync(fd);
   }
 }
+import { fileLinesSync, type FileLine } from "../../file-lines.js"; // at the end so that no line above moves: documents cite this file by line

@@ -157,8 +157,8 @@ export type VendorApiKeyVerification =
   | { readonly status: "offline"; readonly reason: string; readonly url?: string }
   | { readonly status: "unsupported"; readonly reason: string; readonly note?: string };
 
-/** Verification endpoint for a vendor's API key (OpenRouter uses /api/v1/key; others use their models endpoint). */
-export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url: string; readonly authHeader: "anthropic" | "bearer" } | undefined {
+/** Verification endpoint for a vendor's API key (OpenRouter uses /api/v1/key, {@link ACCOUNT_KEY_CHECKS} an account address; others use their models endpoint). */
+export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url: string; readonly authHeader: "anthropic" | "bearer" | "sarvam" } | undefined {
   if (vendor === "openrouter") {
     return { url: "https://openrouter.ai/api/v1/key", authHeader: "bearer" };
   }
@@ -174,6 +174,7 @@ export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url
   }
   // `https://{resource}.openai.azure.com` names no host: the key is not sent until the user's own address is known.
   if (hasUnfilledPart(profile.baseUrl)) return undefined;
+  const accountCheck = ACCOUNT_KEY_CHECKS[vendor]; if (accountCheck !== undefined) return { url: accountCheck, authHeader: vendor === "sarvam" ? "sarvam" : "bearer" };
   return { url: `${normalizeOpenAIBaseUrl(profile.baseUrl)}/models`, authHeader: "bearer" };
 }
 
@@ -200,7 +201,7 @@ function vendorBaseUrlOverride(vendor: ConnectVendor, env: NodeJS.ProcessEnv | u
  * Validate a vendor API key with one lightweight authenticated GET request. Never logs or echoes the key.
  * Honors `OMEGA_OFFLINE=1` by returning `{ status: "offline" }` without making a network request, and skips the
  * request (`{ status: "unsupported" }`) when `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` points the vendor at another
- * host. A 401 is a rejected key, and so is a 400 or 403 whose reply says the key is wrong (Google, xAI, Sarvam); any
+ * host. A 401 is a rejected key, and so is a 400 or 403 whose reply says the key is wrong (AI21, Google, xAI, Sarvam); any
  * other 403 is not verified (`offline`), since a valid restricted key can get one.
  */
 export async function verifyVendorApiKey(
@@ -224,7 +225,7 @@ export async function verifyVendorApiKey(
   const key = rawKey.trim();
   const headers: Record<string, string> = endpoint.authHeader === "anthropic"
     ? { "x-api-key": key, "anthropic-version": ANTHROPIC_MESSAGES_VERSION }
-    : { authorization: `Bearer ${key}` };
+    : endpoint.authHeader === "sarvam" ? { "api-subscription-key": key } : { authorization: `Bearer ${key}` };
   const doFetch = options.fetch ?? globalModelFetch();
   let response: Response;
   try {
@@ -242,14 +243,14 @@ export async function verifyVendorApiKey(
   }
   if (response.status >= 200 && response.status < 300) {
     await response.body?.cancel().catch(() => undefined);
-    if (PUBLIC_MODEL_LIST_VENDORS.has(vendor)) {
-      return { status: "unsupported", reason: `${vendor} shows its model list without a key, so this check cannot tell whether the key is right` };
+    const note = keyNotCheckedNote(vendor); if (note !== undefined) {
+      return { status: "unsupported", reason: `${vendor} shows its model list without a key, so this check cannot tell whether the key is right`, note };
     }
     return { status: "verified", httpStatus: response.status, url: endpoint.url };
   }
   const reply = withoutKey(await replyText(response), key);
   const reason = vendorReplyReason(reply);
-  if (response.status === 401 || ((response.status === 400 || response.status === 403) && saysKeyRefused(reply))) {
+  if (response.status === 401 || ((response.status === 400 || response.status === 403) && (saysKeyRefused(reply) || reply.includes(AI21_KEY_REFUSED)))) {
     return { status: "rejected", httpStatus: response.status, ...(reason !== undefined ? { reason } : {}), url: endpoint.url };
   }
   if (response.status === 403) {
@@ -265,7 +266,30 @@ export async function verifyVendorApiKey(
   };
 }
 
-/** Vendors whose `/models` answers 200 to a request without any key: there a 2xx says nothing about the key. */
-export const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>([
-  "ai21", "aimlapi", "deepinfra", "featherless", "huggingface", "nvidia", "opencode", "poe", "sambanova", "sarvam"
-]);
+/** Vendors whose `/models` answers 200 without any key, and where Omega knows no free request that needs one: the key is not checked. */
+export const PUBLIC_MODEL_LIST_VENDORS: ReadonlySet<ConnectVendor> = new Set<ConnectVendor>(["nvidia", "sambanova"]);
+
+/** What to say after saving a key that {@link verifyVendorApiKey} cannot check, or `undefined` for every other vendor. */
+export function keyNotCheckedNote(vendor: string): string | undefined {
+  return PUBLIC_MODEL_LIST_VENDORS.has(vendor as ConnectVendor)
+    ? `The ${vendor} API key is saved, not checked: Omega knows no free way to check it. Your first question will show whether it works.`
+    : undefined;
+}
+
+/**
+ * Vendors whose `/models` also answers without a key, each with a documented GET that costs nothing and needs a valid
+ * one: who the key belongs to, the account's plan or balance, or a list of the account's own files.
+ */
+const ACCOUNT_KEY_CHECKS: Partial<Record<ConnectVendor, string>> = {
+  ai21: "https://api.ai21.com/studio/v1/library/files?limit=1",
+  aimlapi: "https://api.aimlapi.com/v2/billing",
+  deepinfra: "https://api.deepinfra.com/v1/me",
+  featherless: "https://api.featherless.ai/v1/plan",
+  huggingface: "https://huggingface.co/api/whoami-v2",
+  opencode: "https://opencode.ai/console/api/v2/me",
+  poe: "https://api.poe.com/usage/current_balance",
+  sarvam: "https://api.sarvam.ai/text-to-speech/pronunciation-dictionary"
+};
+
+/** AI21's answer (HTTP 400) to a request whose key is wrong or missing. */
+const AI21_KEY_REFUSED = "bad or missing authentication";

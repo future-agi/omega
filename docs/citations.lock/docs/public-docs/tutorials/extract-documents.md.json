@@ -18,7 +18,7 @@
       "packages/core/src/framework.ts:7941-7951": [{ "text": "", "sha": "2b6a6545315f" }],
       "packages/core/src/harness-os/wide-research/wide-research.ts:57-63": [{ "text": "function clampConcurrency(value: number | undefined): number {", "sha": "09f5d5c54cca" }],
       "packages/core/src/harness-os/wide-research/wide-research.ts:77-168": [{ "text": "export async function runWideResearch<T, R>(input: {", "sha": "3d9849e4b878" }],
-      "packages/core/src/json-reply.ts:33-70": [{ "text": "export function extractJsonFromReply(reply: string, options: JsonReplyExtractionOptions = {}): JsonReplyExtraction {", "sha": "b8eca50f75e5" }],
+      "packages/core/src/json-reply.ts:33-70": [{ "text": "export function extractJsonFromReply(reply: string, options: JsonReplyExtractionOptions = {}): JsonReplyExtraction {", "sha": "50beccf2ccf5" }],
       "packages/core/src/models.ts:5847-5856": [{ "text": "// tools it used, only its text is sent, and a turn with no text is left out.", "sha": "38e744615f7c" }],
       "packages/core/src/models.ts:7882-7891": [{ "text": "* The block is emitted in `messageToAnthropicContent`, `messageToChatCompletionsContent`, and", "sha": "462832dfe083" }],
       "packages/core/src/models.ts:8482-8491": [{ "text": ")", "sha": "48b4287cf499" }],

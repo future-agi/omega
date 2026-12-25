@@ -14,7 +14,7 @@
  *    as an answer, so the live text is discarded and history is left alone.
  */
 import { isModelStreamInterruptedError, modelStreamStalledEnvelopeOf } from "@omega/core";
-import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
+import { isStreamStallError, moreTimeLines, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
 import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
@@ -22,6 +22,7 @@ import { isTurnRetryWindowExpiredError } from "./turn-retry.js";
 import { safeTuiDetailText } from "./error-safety.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, isAnswerCutError } from "../cut-answer.js";
 import { signedOutErrorIn } from "./signed-out.js";
+import { rulesRefusedErrorIn } from "../rules-in-use.js";
 import { type AskedModel, refusedModelAdvice } from "../refused-model-advice.js";
 
 export const HOST_REJECTED_ANSWER_HEADLINE =
@@ -106,6 +107,8 @@ export function turnFailureDisposition(input: {
 export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }, partKept = false, asked?: AskedModel): string {
   const signedOut = signedOutErrorIn(error);
   if (signedOut !== undefined) return `${signedOut.message}\n[${TUI_TURN_CODE}]`;
+  const rules = rulesRefusedErrorIn(error);
+  if (rules !== undefined) return `${safeTuiDetailText(rules.message)}\n[${TUI_TURN_CODE}]`;
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,
@@ -134,7 +137,7 @@ export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: numbe
     return [
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
       `Elapsed: ${(Math.max(0, timing.elapsedMs) / 1000).toFixed(1)}s · stream retries: ${timing.retries}`,
-      partKept ? CUT_ANSWER_KEPT : "Use /retry to try again.",
+      partKept ? CUT_ANSWER_KEPT : "Use /retry to try again.", ...moreTimeLines(error instanceof Error ? error.message : String(error)),
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }

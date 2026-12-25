@@ -162,6 +162,7 @@ function writeProject(a: ReturnType<typeof definition>, target: string, options:
   if (!existing) mkdirSync(out);
   for (const [name, content] of Object.entries(artifacts)) writeFileSync(path.join(out, name), content, { flag: "wx", mode: 0o600 });
   const files = Object.keys(artifacts).map((name) => path.join(out, name));
-  io.print(options.has("--json") ? JSON.stringify({ out, files, model: echoFallback ? "echo" : a.model, echoFallback }) : `Wrote:\n${files.join("\n")}\nNext: cd ${JSON.stringify(out)} then run omega dev`);
+  io.print(options.has("--json") ? JSON.stringify({ out, files, model: echoFallback ? "echo" : a.model, echoFallback }) : `Wrote:\n${files.join("\n")}\nNext: cd ${quotedToCopy(out) ?? "FOLDER"} then run omega dev`);
   return 0;
 }
+import { quotedToCopy } from "./copy-line.js";

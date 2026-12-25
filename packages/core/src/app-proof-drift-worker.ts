@@ -157,7 +157,7 @@ export class FileAppProofBundleDriftWorkerRunStore implements AppProofBundleDrif
   private async readRuns(): Promise<Map<string, AppProofBundleDriftWorkerRunRecord>> {
     const records = new Map<string, AppProofBundleDriftWorkerRunRecord>();
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const parsed = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const runs = isJsonObject(parsed) && Array.isArray(parsed.runs)
         ? parsed.runs
         : Array.isArray(parsed) ? parsed : [];
@@ -609,3 +609,6 @@ function storedAppProofDriftWorkerRun(run: AppProofBundleDriftWorkerRunRecord): 
     : run.dispatchResult;
   return cleanObject({ ...run, deliveryPlan, dispatchResult }) as unknown as AppProofBundleDriftWorkerRunRecord;
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

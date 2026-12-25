@@ -6,9 +6,21 @@
  * source for every place that builds a provider, and fails for one that neither asks here nor gives a reason not to.
  */
 import type { ModelProvider } from "@omega/core";
-import { loadManagedSettings, managedModelRefusal } from "./chat/managed-settings.js";
+import {
+  checkManagedLoginPolicy,
+  loadManagedSettings,
+  managedModelRefusal,
+  providerAtSetAddress,
+} from "./chat/managed-settings.js";
 import { OmegaCliUsageError } from "./cli-strict-flags.js";
-import { commandSignInRefusal, signInRuleRefusal, type CommandSignIn } from "./sign-in-policy.js";
+import {
+  commandSignInRefusal,
+  coreAddress,
+  ONE_KEY_NAMES,
+  permittingFutureAgi,
+  signInRuleRefusal,
+  type CommandSignIn,
+} from "./sign-in-policy.js";
 
 /** Values as a command holds them: its own copy of the environment, or `process.env`. */
 type PolicyEnv = Readonly<Record<string, string | undefined>>;
@@ -23,8 +35,8 @@ export class ModelPolicyRefusedError extends OmegaCliUsageError {
 
 /**
  * Why the managed policy refuses `model`, or undefined when it may be used. `provider` is the backend or vendor it
- * runs on; without one, a `vendor:model` id names its own. `typed` is the name it was chosen by, when that differs. The
- * echo model sends nothing, so no policy refuses it.
+ * runs on; without one, a `vendor:model` id names its own. `typed` is the name it was chosen by, when that differs.
+ * `address` is where a command was told to send. The echo model sends nothing, so no policy refuses it.
  * Where the settings could not be read, it names the file and the error, as `omega chat` does.
  */
 export function modelRuleRefusal(
@@ -32,10 +44,11 @@ export function modelRuleRefusal(
   model: string,
   provider?: string,
   typed?: string,
+  address?: string,
 ): string | undefined {
   const named = provider ?? vendorNamedIn(model);
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
-  const refusal = managedModelRefusal(env as NodeJS.ProcessEnv, model, named, undefined, typed);
+  const refusal = managedModelRefusal(env as NodeJS.ProcessEnv, model, named, undefined, typed, address ?? coreAddress(env, named));
   if (refusal === undefined) return undefined;
   const { errors, failClosed } = loadManagedSettings(env as NodeJS.ProcessEnv);
   return failClosed && errors.length > 0
@@ -67,7 +80,10 @@ export function modelRefusal(
 ): string | undefined {
   const named = provider ?? vendorNamedIn(model);
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
-  return modelRuleRefusal(env, model, named) ?? commandSignInRefusal(env, named, signIn);
+  return (
+    modelRuleRefusal(env, model, named, undefined, signIn?.address) ??
+    commandSignInRefusal(env, named, signIn)
+  );
 }
 
 /** Throws {@link ModelPolicyRefusedError} when the managed policy refuses `model`, its vendor or how it is signed in. */
@@ -101,11 +117,42 @@ export function embedderRefusal(
     .replace(/\.$/u, "");
 }
 
+/**
+ * Why the managed policy (`auth.allowedProviders`) does not permit a request that only checks a key or lists models of
+ * `provider`, at `address` when one is set: such a request signs nobody in, so no other rule counts.
+ */
+export function providerRefusal(
+  env: PolicyEnv,
+  provider: string,
+  address?: string,
+): string | undefined {
+  const managed = loadManagedSettings(env as NodeJS.ProcessEnv);
+  if (managed.failClosed) return `Provider "${provider}" is blocked because managed settings failed closed.`;
+  const allowedProviders = managed.settings.auth?.allowedProviders;
+  if (allowedProviders === undefined) return undefined;
+  const at = providerAtSetAddress(env, provider, address);
+  const names = at === "gateway" ? ONE_KEY_NAMES : [provider];
+  const verdicts = names.map((name) =>
+    checkManagedLoginPolicy({ auth: { allowedProviders } }, { provider: name }),
+  );
+  if (verdicts.some(({ allowed }) => allowed)) return undefined;
+  const refused = permittingFutureAgi(verdicts[0]!, env, provider, address);
+  return refused.allowed ? undefined : refused.reason;
+}
+
+/** Throws {@link ModelPolicyRefusedError} for {@link providerRefusal}. */
+export function requirePermittedProvider(env: PolicyEnv, provider: string, address?: string): void {
+  const refusal = providerRefusal(env, provider, address);
+  if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
+}
+
 /** What a resolver returns for a backend: its provider, the model it chose, and the backend it chose when none was named. */
 export interface ResolvedModelChoice {
   readonly provider: Pick<ModelProvider, "id" | "requestModel" | "route">;
   readonly model?: string;
   readonly impliedBackend?: string;
+  /** `model` is one Omega chose in place of the saved one, so the saved name is not judged again. */
+  readonly savedModelReplaced?: true;
 }
 
 /**
@@ -127,7 +174,8 @@ export function resolvedModelRefusal(
     route?.modelId ??
     resolved.provider.requestModel ??
     resolved.provider.id;
-  return modelRuleRefusal(env, sent, provider, asked.model);
+  const typed = resolved.savedModelReplaced === true ? undefined : asked.model;
+  return modelRuleRefusal(env, sent, provider, typed);
 }
 
 /** {@link resolvedModelRefusal} for a backend named on the command line, and why the managed sign-in rules refuse it. */
@@ -168,6 +216,27 @@ export function permittedBackend<
   return reason === undefined ? resolution : { ok: false, reason };
 }
 
+/** {@link permittedBackend}'s question about a backend it let in, to ask once more while a chat goes on with it. */
+export function backendRulesCheck(
+  resolved: { readonly model: string; readonly provider: Pick<ModelProvider, "id" | "route"> },
+  env: PolicyEnv,
+  backend: string,
+  typed?: string,
+  named = false,
+): () => string | undefined {
+  const { model, provider } = resolved;
+  return () => {
+    const now = permittedBackend(
+      { ok: true as const, model, provider },
+      env,
+      backend,
+      typed,
+      named,
+    );
+    return "reason" in now ? now.reason : undefined;
+  };
+}
+
 /**
  * The check `omega acp` makes at each prompt, so a rule that changes applies while it runs. An id that names its vendor
  * (`openai:gpt-5`) is judged as `omega run` judges it, and also by the model and vendor its provider says it requests.
@@ -182,13 +251,23 @@ export function servedModelRefusal(
     model: string,
     provider = /^\s*([^/:\s]+):/u.exec(model)?.[1],
   ) =>
-    managedModelRefusal(env as NodeJS.ProcessEnv, model, provider) ??
+    managedModelRefusal(
+      env as NodeJS.ProcessEnv,
+      model,
+      provider,
+      undefined,
+      undefined,
+      coreAddress(env, provider),
+    ) ??
     commandSignInRefusal(env, provider, {
       address: provider === "gateway" ? env["OMEGA_MODEL_BASE_URL"] : undefined,
       oneKey: paid,
     });
   return ({ id, requestModel, route, billingSource }) => {
-    const paid = billingSource === "managed" ? "provider" : undefined;
+    // The key may be one this process does not see: from the project's code, or its file with variables.
+    const paid = ({ managed: "provider", caller: "none", unknown: undefined } as const)[
+      billingSource ?? "unknown"
+    ];
     const sent = route?.modelId ?? requestModel;
     const vendor = /^\s*([^/:\s]+):/u.exec(id)?.[1];
     // `omega acp` gives the endpoint in OMEGA_MODEL_BASE_URL this name; a rule calls it the gateway.

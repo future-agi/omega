@@ -20,7 +20,7 @@
       "packages/core/src/framework.ts:5472": [{ "text": "*/", "sha": "ed9623369ff0" }],
       "packages/core/src/framework.ts:7799-7808": [{ "text": "", "sha": "b26b56b7d898" }],
       "packages/core/src/framework.ts:7925-7937": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "51275399d1bb" }],
-      "packages/core/src/json-reply.ts:33-70": [{ "text": "export function extractJsonFromReply(reply: string, options: JsonReplyExtractionOptions = {}): JsonReplyExtraction {", "sha": "b8eca50f75e5" }]
+      "packages/core/src/json-reply.ts:33-70": [{ "text": "export function extractJsonFromReply(reply: string, options: JsonReplyExtractionOptions = {}): JsonReplyExtraction {", "sha": "50beccf2ccf5" }]
     }
   }
 }

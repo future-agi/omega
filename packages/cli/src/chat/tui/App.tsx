@@ -1,7 +1,7 @@
 import { useComposerDraft, type ComposerDraft } from "./composer-draft.js";
 import { fileComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
-import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
+import { resolveVendorArgument, unknownVendorMessage, withVendorIds } from "../../connect/vendor-argument.js";
 import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue, waitingCommandsNotRun, type TuiExitSave } from "./exit-epilogue.js";
@@ -253,7 +253,7 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, pastesIn, samePastes, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastesIn, renumberPastes, samePastes, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -311,6 +311,9 @@ export const PAGER_RECORD_TIMEOUT_MS = 2_500;
 export const SESSION_LIST_TIMEOUT_MS = 6_000;
 /** A load that finishes sooner than this shows no "loading…" line at all. */
 const OVERLAY_LOADING_NOTE_MS = 300;
+/** Under the message box, while it holds a message that the managed rules did not let out. */
+const REFUSED_MESSAGE_NOTE =
+  "not sent: this model is not permitted · /model chooses another, and the message comes back";
 /** How many collapsed pastes one draft's ledger keeps (a draft can't reasonably hold more). */
 const PASTE_LEDGER_MAX = 32;
 /** How many recent lines keep their paste payloads for ↑ recall in token form. */
@@ -818,6 +821,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const setInput = composerDraft.replace;
   const liveInput = composerDraft.read;
+  const refusedMessage = useRefusedMessage({
+    read: () => liveInput(),
+    permitted: () => controller.modelRuleRefusal?.() === undefined,
+    restore: (line, refused) => {
+      keepUnsent(line);
+      if (refused) holdRefused();
+    },
+  });
+  /** The message in the box was not sent. */
+  const holdRefused = (): void => {
+    const text = liveInput();
+    refusedMessage.hold({ text, pastes: pastesIn(text, composerDraft.pastes()) });
+    setMessageDraft(text);
+  };
   const liveStreamStoreRef = useRef<LiveStreamStore | undefined>(undefined);
   if (liveStreamStoreRef.current === undefined) {
     liveStreamStoreRef.current = createLiveStreamStore();
@@ -1806,8 +1823,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     };
     if (action === "delete") {
       if (tab === "schedules" && controller.cancelScheduledTask !== undefined) {
-        const cancelled = controller.cancelScheduledTask(item.id);
-        dispatch({ type: "system", text: cancelled ? `cancelled ${item.id}.` : `no scheduled task "${item.id}".` });
+        cancelSchedule(item.id);
       } else if (tab === "sessions" && item.canDelete !== false) {
         commandFor("/delete confirm");
       } else if (tab === "sessions") {
@@ -2495,7 +2511,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: refusal });
         return;
       }
-      if (busyRef.current) {
+      if (busyRef.current || controllerBusyRef.current) { // the second task of one tick: the first is not painted yet, and a second submit would stop it
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
@@ -2512,6 +2528,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       controller.submit(prompt);
     });
   }, [controller, turnQueue]);
+
+  const cancelSchedule = (id: string, kind = ""): void => {
+    let text: string;
+    try { text = controller.cancelScheduledTask?.(id) === true ? `cancelled ${kind}${id}.` : `no scheduled task "${id}".`; } catch (error) { text = `⚠ ${(error as Error).message}`; }
+    dispatch({ type: "system", text });
+  };
 
   const decideApproval = (request: TuiApprovalRequest, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void => {
     approvalSubmission.decide(request, decision, cause);
@@ -2607,7 +2629,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const exitSession = (): void => {
     cancelBridgedCommands();
-    preserveDraftOnExit();
+    preserveDraftOnExit(); controller.endScheduledRuns?.();
     controller.stop();
     dispatch({ type: "exit" });
   };
@@ -3417,7 +3439,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const authPath = resolveGatewayAuthPath(env);
 
         const [
-          { connectHomeDir, isUnusedClaudeToken, scrubConnectStoreBackup },
+          { canChatOn, connectHomeDir, scrubConnectStoreBackup },
           { keyStores },
           { repairDefaultUserChatBackendOnLogout, repairProjectChatBackendOnLogout },
           { CONNECT_VENDORS, DEFAULT_MODELS },
@@ -3555,7 +3577,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 credentials: {} as Record<string, { authMode: string }>
               }));
               let fallbackVendor = CONNECT_VENDORS.find(
-                (v) => v !== lowerVendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode as "oauth" | "apiKey")
+                (v) => v !== lowerVendor && canChatOn(v, remaining.credentials[v], env ?? process.env)
               );
               if (fallbackVendor === undefined) {
                 const remainingProviderAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
@@ -3563,13 +3585,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 );
                 for (const candidate of CONNECT_VENDORS) {
                   if (candidate === lowerVendor) continue;
-                  if (remainingProviderAccounts.some((a) => a.providerId.toLowerCase() === candidate)) {
+                  if (remainingProviderAccounts.some((a) => a.providerId.toLowerCase() === candidate && canChatOn(candidate, { authMode: a.authMethod }, env ?? process.env))) {
                     fallbackVendor = candidate;
                     break;
                   }
                   const cAuthId = normalizeProviderId(candidate);
                   const cKey = cAuthId !== undefined ? getProviderCredential(cAuthId, env) : undefined;
-                  if (cKey !== undefined && !isUnusedClaudeToken(candidate, cKey.authMethod === "oauth_pkce" || cKey.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+                  if (cKey !== undefined && canChatOn(candidate, { authMode: cKey.authMethod }, env ?? process.env)) {
                     fallbackVendor = candidate;
                     break;
                   }
@@ -3792,6 +3814,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
+  /** Put a line that was not sent back into the message box, after what is there, with the pastes in it. */
+  const keepUnsent = (line: HeldLine): void => {
+    const draft = liveInput();
+    const kept = renumberPastes(line.text, line.pastes, draft);
+    setInput(draft.length > 0 ? `${draft}\n${kept.text}` : kept.text);
+    for (const paste of kept.pastes) addPaste(paste);
+  };
   const submit = (text: string, options: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
@@ -3808,6 +3837,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       unknownSlashRestoreConsumedRef.current = false;
     }
     setMessageDraft(undefined);
+    if (options.asMessage !== true && /^[/!]/u.test(line)) refusedMessage.commandSent();
     fsTranscript.toLatest(); // a new turn jumps the full-screen transcript back to the bottom (newest)
     if (line === "/attach" || line.startsWith("/attach ")) {
       dispatch({ type: "localEcho", text: line });
@@ -3874,6 +3904,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (line.length === 0) {
       return;
     }
+    const reachesModel = options.asMessage === true || !/^[/!]/u.test(line);
+    const ruleRefusal = reachesModel ? controller.modelRuleRefusal?.() : undefined;
+    if (ruleRefusal !== undefined) {
+      const before = refusedMessage.take();
+      const refused = { text: submittedDraft, pastes: pastesIn(submittedDraft, composerDraft.pastes()) };
+      rememberInputLine(line);
+      setInput("");
+      if (before !== undefined) keepUnsent(before);
+      keepUnsent(refused);
+      holdRefused();
+      dispatch({ type: "system", text: safeTuiText(ruleRefusal) });
+      return;
+    }
+    if (reachesModel) refusedMessage.sent();
     // W1-13 — swap the composer's atomic paste tokens back to their real payloads: what RUNS and
     // what the durable history REMEMBERS is the full paste (so the token's "sent in full" is true and
     // recall works across sessions); the transcript echo and this session's ↑ keep the short token so
@@ -4882,7 +4926,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // claude→anthropic, gpt/codex→openai, grok→xai) and rejecting unknown names before opening any menu.
         if (requested !== undefined && requested.trim().length > 0) {
           const requestedToken = requested.trim().split(/\s+/u)[0]!;
-          const resolvedArg = resolveVendorArgument([requestedToken]);
+          const resolvedArg = resolveVendorArgument(withVendorIds([requestedToken]));
           dispatch({ type: "localEcho", text: line });
           if (resolvedArg.kind === "unknown") {
             dispatch({ type: "system", text: unknownVendorMessage(resolvedArg.token, "login").trim() });
@@ -5367,7 +5411,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (cmd.kind === "cancel") {
-          dispatch({ type: "system", text: controller.cancelScheduledTask(cmd.id) ? `cancelled ${cmd.id}.` : `no scheduled task "${cmd.id}".` });
+          cancelSchedule(cmd.id);
           return;
         }
         if (cmd.kind === "fireEvent") {
@@ -5556,6 +5600,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setSlashAnswer({ ...live, draft: next });
     } else {
       composerDraft.edit(next);
+      refusedMessage.edited(next);
     }
   }, [composerDraft]);
   const stableComposerSubmit = useCallback((text: string, options?: ComposerSubmitOptions) => {
@@ -5773,7 +5818,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         frames={spinnerFrames}
         motion={motionLevel}
         columns={cols}
-        buildActivity={(input) => liveActivity.handle.source(input)}
+        buildActivity={(input) => liveActivity.handle.source({ ...input, waitingFor: localModelWait(state.status.model) })}
       />
 
       {approvalHeldBehind && activeApproval !== undefined ? (
@@ -6662,10 +6707,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) openLoginMenuUnasked(); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`; if (r.ok) sayKeyHome("stored");
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding); const notInUse = r.notInUse === undefined ? "" : ` ${r.notInUse}`, notChecked = r.notChecked === undefined ? "" : ` ${r.notChecked}`; if (r.ok) sayKeyHome("stored");
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
-                dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.${notInUse}` });
+                dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.${notInUse}${notChecked}` });
                 return;
               }
               if (!r.ok && completed === undefined) {
@@ -6687,7 +6732,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // BUG-015: updating the API key for the CURRENT active vendor preserves the user's selected
               // model instead of resetting it back to the vendor default.
               if (controller.hasStartupFailure?.()) {
-                dispatch({ type: "system", text: `✓ ${vendor} API key saved.${notInUse} Starting session…` });
+                dispatch({ type: "system", text: `✓ ${vendor} API key saved.${notInUse}${notChecked} Starting session…` });
                 try {
                   const restarted = await controller.retryStart?.(vendor);
                   if (restarted?.ok) {
@@ -6703,7 +6748,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               const activeVendorId = (state.status.vendor ?? state.status.providerId ?? "").toLowerCase();
               // Another provider is in use: it stays. With no model yet, or a new key for the provider in use, go on below.
               if (pick?.source === "login" && state.status.keylessFallback !== true && activeVendorId !== vendor.toLowerCase()) {
-                dispatch({ type: "system", text: `✓ ${vendor} API key saved. Your project model is unchanged (use /model ${vendor} to switch).${notInUse}` });
+                dispatch({ type: "system", text: `✓ ${vendor} API key saved. Your project model is unchanged (use /model ${vendor} to switch).${notInUse}${notChecked}` });
                 return;
               }
               const preserveActiveModel =
@@ -6715,10 +6760,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               const targetModelId = pick?.modelId ?? (preserveActiveModel ? state.status.model : undefined);
               const targetRequested = pick?.requestedName ?? (preserveActiveModel ? state.status.requestedModel?.name : undefined);
               dispatch({ type: "system", text: pick?.modelId !== undefined
-                ? `✓ ${vendor} API key saved. Switching to ${pick.modelId}…`
-                : notInUse !== "" ? `✓ ${vendor} API key saved.${notInUse}` : preserveActiveModel
-                  ? `✓ ${vendor} API key saved. Keeping ${targetModelId}…`
-                  : `✓ ${vendor} API key saved. Switching to it…` });
+                ? `✓ ${vendor} API key saved.${notChecked} Switching to ${pick.modelId}…`
+                : notInUse !== "" ? `✓ ${vendor} API key saved.${notInUse}${notChecked}` : preserveActiveModel
+                  ? `✓ ${vendor} API key saved.${notChecked} Keeping ${targetModelId}…`
+                  : `✓ ${vendor} API key saved.${notChecked} Switching to it…` });
               if (notInUse === "" || !preserveActiveModel) switchModelFromPicker(vendor, targetModelId, targetRequested);
             }).catch(() => {
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
@@ -6854,6 +6899,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             answersCommand,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
+            ...(messageDraft !== undefined && refusedMessage.shows(messageDraft)
+              ? { messageDraftNote: REFUSED_MESSAGE_NOTE, onMessageDraftReplaced: refusedMessage.setAside }
+              : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             ...(controller.previewInputCost !== undefined ? { previewInputCost: controller.previewInputCost } : {}),
             skillMentionNames: controller.listSkillMentionNames?.() ?? [],
@@ -7032,3 +7080,5 @@ function chatSecretReceipt(name: string, shell: "given" | "waiting" | "refused")
     ? `✓ stored ${name}, but the shell of this chat takes no secrets.`
     : `✓ stored ${name} for this chat's shell. Only this named secret is passed; the rest of your environment stays scrubbed.`;
 }
+import { useRefusedMessage, type HeldLine } from "./refused-message.js";
+import { localModelWait } from "../../connect/local-model-wait.js";

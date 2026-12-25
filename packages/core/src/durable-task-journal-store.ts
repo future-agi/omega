@@ -466,7 +466,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     } else {
       let raw: unknown;
       try {
-        raw = JSON.parse(content) as unknown;
+        raw = parseJsonOfFile(content, this.filePath);
       } catch (error) {
         if (error instanceof SyntaxError && trimmed.startsWith("{") && !trimmed.includes("\n")) {
           this.hasTornTail = true; // only part of a first line: `loaded` stays false, so the next sync reads the file again
@@ -939,3 +939,4 @@ function holdsJournalLines(trimmed: string): boolean {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "./own-fields.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";

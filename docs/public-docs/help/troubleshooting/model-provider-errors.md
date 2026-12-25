@@ -198,6 +198,8 @@ Model provider openai:gpt-6-luna failed: 429 {"error":{"message":"You exceeded y
 
 **Fix.** Add credit or raise the limit in the vendor's billing settings. The default retry already leaves a spent quota alone; keep `insufficient_quota` out of any retry check of your own. To stop a run before it spends too much, set a [spend budget](../../production/cost-and-budgets.md).
 
+An account sign-in, such as ChatGPT, answers `usage_limit_reached` when the plan's limit is used up. Credit does not help there: wait until it resets, or use another provider. `omega chat` asks again only when the limit resets within a minute, or for as long as `--retry-window <seconds>` says.
+
 **Related:** [Cost and budgets](../../production/cost-and-budgets.md)
 
 ## Model provider anthropic:claude-sonnet-4-6 failed: 529

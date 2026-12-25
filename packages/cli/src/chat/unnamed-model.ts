@@ -1,16 +1,16 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveVertexCredentialsPath, type ModelProvider } from "@omega/core";
 import { getProviderCredential, normalizeProviderId } from "../auth/keyring.js";
 import {
   DEFAULT_PROFILE_NAME,
-  isUnusedClaudeToken,
+  canChatOn,
   OMEGA_PROFILE_ENV,
   type ConnectAuthMode,
   type ConnectVendor,
 } from "../connect/store.js";
 import {
   CONNECT_VENDORS,
+  NATIVE_CONNECT_VENDORS,
   VENDOR_PROFILES,
   vendorApiKeyEnvNames,
   vendorEnvApiKey,
@@ -18,25 +18,44 @@ import {
   vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
-import { providerCredential } from "../connect/provider-credential.js";
+import { providerCredential, withProviderCredential } from "../connect/provider-credential.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { savedProfileHomes, savedProviderStore } from "./key-stores.js";
+import {
+  CHAT_MODEL_MEMORY_FILE,
+  readChatModelMemory,
+  withoutRefusedEnvKeys,
+  type ChatModelMemory,
+} from "./chat-model-memory.js";
 import { writeChatConfigFileAtomically } from "./config.js";
+import { keyGoesToOtherServer } from "../connect/own-address.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
+import type { CustomProviderDef } from "./custom-providers/types.js";
+import { overlayProviderConfigured } from "../connect/model-registry-providers.js";
+import { loadModelRegistry } from "../connect/model-registry-overlay.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
 import { ciEnvironment } from "./directory-trust-line-card.js";
-import { keyInsteadOfSignIn, vertexPermitted } from "../sign-in-policy.js";
+import { checkSignIn, keyInsteadOfSignIn, vertexPermitted } from "../sign-in-policy.js";
+import { loadManagedSettings, managedModelRefusal } from "./managed-settings.js";
 import { takeEnvKey } from "./taken-env-keys.js";
 import type { ChatCommandIo } from "./types.js";
 import { valueAfter } from "./utils.js";
+
+export { readChatModelMemory, withoutRefusedEnvKeys };
+export type { ChatModelMemory };
 
 /**
  * Which model a plain `omega chat` runs on when nothing names one: no `--backend`, no `--model` and no saved
  * choice. A provider the person signed in to, or whose key they saved, is used without a flag, in the full screen and
  * in line mode, and one line says which. With several, the one used last wins, else the first in the order `omega
- * setup` lists them. A key that is only in the environment is not a choice and never decides here.
+ * setup` lists them. A key that is only in the environment is not a choice and never decides here. With no saved
+ * provider, an endpoint the person added (`omega provider add`) is used in the same way ({@link addedEndpointChoice}).
  */
-export interface StoredChatChoice {
+export type StoredChatChoice = StoredVendorChoice | AddedEndpointChoice;
+
+export interface StoredVendorChoice {
   readonly vendor: ConnectVendor;
   /** How the saved credential signs in; it decides the default model. */
   readonly authMode: ConnectAuthMode;
@@ -48,6 +67,15 @@ export interface StoredChatChoice {
   readonly other?: ConnectVendor;
 }
 
+export interface AddedEndpointChoice {
+  /** The endpoint's id, as `--backend` takes it. */
+  readonly vendor: string;
+  readonly endpointModel: string;
+  readonly usedLast: boolean;
+  /** Another added endpoint. */
+  readonly other?: string;
+}
+
 /** The value in `--backend=openai`, also one that starts with `--`, which `valueAfter` leaves out. */
 function gluedFlagValue(args: readonly string[], flag: string): string | undefined {
   return args
@@ -57,12 +85,16 @@ function gluedFlagValue(args: readonly string[], flag: string): string | undefin
 }
 
 /** Whether the launch arguments, a saved gateway login or the environment already name where the chat goes. */
-export function chatRouteNamed(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
+export function chatRouteNamed(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  gatewayLogin = loadGatewayAuth(env) !== undefined,
+): boolean {
   if (valueAfter(args, "--backend") !== undefined || valueAfter(args, "--model") !== undefined)
     return true;
   // `--demo` is the offline show, also without a full screen.
   if (args.includes("--demo") || gluedFlagValue(args, "--model") === "echo") return true;
-  if (loadGatewayAuth(env) !== undefined || env["OMEGA_CHAT_LIVE"]?.trim()) return true;
+  if (gatewayLogin || env["OMEGA_CHAT_LIVE"]?.trim()) return true;
   // Only a readable Vertex key that the company allows routes the chat; another one does not hide a saved provider.
   const vertexKey = resolveVertexCredentialsPath(env);
   return vertexKey !== undefined && resolveVertexServiceAccount(vertexKey).ok && vertexPermitted(env);
@@ -73,7 +105,8 @@ export async function storedChatVendors(
   env: NodeJS.ProcessEnv,
 ): Promise<ReadonlyMap<ConnectVendor, ConnectAuthMode>> {
   const found = new Map<ConnectVendor, ConnectAuthMode>();
-  const connect = await profileConnectStore(env)
+  const store = profileConnectStore(env);
+  const connect = await store
     .load()
     .then((config) => config.credentials)
     .catch(() => undefined);
@@ -81,28 +114,36 @@ export async function storedChatVendors(
     .list()
     .then((view) => view.accounts)
     .catch(() => []);
-  for (const vendor of CONNECT_VENDORS) {
+  for (const vendor of [...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS]) {
     const credential = connect?.[vendor];
     if (credential !== undefined) {
-      if (!isUnusedClaudeToken(vendor, credential.authMode)) found.set(vendor, credential.authMode);
+      if (canChatOn(vendor, credential, env)) found.set(vendor, credential.authMode);
       continue;
     }
     // `omega providers add` and `omega login --provider` save in their own files; `--backend <vendor>` reads both.
-    if (
-      accounts.some(
-        (account) =>
-          account.providerId === vendor &&
-          account.status !== "revoked" &&
-          (Object.hasOwn(account, "provenance") ? account.provenance : undefined) !== "connect-v1",
-      )
-    ) {
+    const added = accounts.filter(
+      (account) =>
+        account.providerId === vendor &&
+        account.status !== "revoked" &&
+        (Object.hasOwn(account, "provenance") ? account.provenance : undefined) !== "connect-v1",
+    );
+    if (added.some((account) => canChatOn(vendor, { authMode: account.authMethod }, env))) {
       found.set(vendor, "apiKey");
       continue;
     }
     const keyringId = normalizeProviderId(vendor);
     const saved = keyringId === undefined ? undefined : getProviderCredential(keyringId, env);
-    if (saved?.accessToken?.trim())
-      found.set(vendor, saved.authMethod?.includes("oauth") ? "oauth" : "apiKey");
+    const token = saved?.accessToken?.trim();
+    if (token && canChatOn(vendor, { authMode: saved?.authMethod }, env))
+      found.set(vendor, saved?.authMethod?.includes("oauth") ? "oauth" : "apiKey");
+    // `--backend <vendor>` reads a key file before these accounts, so beside one that the chat cannot run on its key answers.
+    else if (
+      (token || added.length > 0) &&
+      canChatOn(vendor, { authMode: "apiKey" }, env) &&
+      (await readProviderKeyFile(store.dir, vendor, VENDOR_PROFILES[vendor].aliases ?? [])) !==
+        undefined
+    )
+      found.set(vendor, "apiKey");
   }
   return found;
 }
@@ -186,13 +227,6 @@ export function refuseEnvKey(env: NodeJS.ProcessEnv, envVar: string): void {
   writeChatModelMemory(env, { ...memory, refusedEnvKeys: [...memory.refusedEnvKeys, envVar] });
 }
 
-/** The environment without the key variables the person said no to, for setup and for the model list a launch fetches. */
-export function withoutRefusedEnvKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const refused = readChatModelMemory(env).refusedEnvKeys;
-  if (refused.length === 0) return env;
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !refused.includes(name)));
-}
-
 /**
  * {@link storedChatChoice}, else the environment key the person said yes to in this home. The yes counts like a saved
  * provider, so for a script too. Without one, a key that is only in the environment is never used.
@@ -200,9 +234,11 @@ export function withoutRefusedEnvKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
 export async function personChatChoice(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
-): Promise<StoredChatChoice | undefined> {
-  const stored = await storedChatChoice(args, env);
-  if (stored !== undefined || chatRouteNamed(args, env)) return stored;
+  /** `false` leaves the saved Future AGI login out, which the company's rules may forbid. */
+  gatewayLogin?: false,
+): Promise<StoredVendorChoice | undefined> {
+  const stored = await storedChatChoice(args, env, gatewayLogin);
+  if (stored !== undefined || chatRouteNamed(args, env, gatewayLogin)) return stored;
   const key = agreedEnvKey(env);
   const glued = gluedFlagValue(args, "--backend"); // as in storedChatChoice: a name nobody read is not another provider
   return key === undefined || (glued !== undefined && glued !== key.vendor)
@@ -219,8 +255,9 @@ export async function personChatChoice(
 export async function storedChatChoice(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
-): Promise<StoredChatChoice | undefined> {
-  if (chatRouteNamed(args, env)) return undefined;
+  gatewayLogin?: false,
+): Promise<StoredVendorChoice | undefined> {
+  if (chatRouteNamed(args, env, gatewayLogin)) return undefined;
   await dropRefusedEnvKeys(env);
   const stored = await storedChatVendors(env);
   // A `--backend=` that `chatRouteNamed` does not count as a name never turns into a saved provider.
@@ -239,7 +276,8 @@ export async function storedChatChoice(
     envKey.shared !== true &&
     (authMode !== "oauth" ||
       keyInsteadOfSignIn(vendor, env) !== undefined ||
-      (vendor.startsWith("openai") && Boolean(env["OPENAI_BASE_URL"]?.trim())));
+      (vendor.startsWith("openai") && Boolean(env["OPENAI_BASE_URL"]?.trim())) ||
+      keyGoesToOtherServer(vendor, env, await savedSignInMeta(vendor, env)));
   return {
     vendor,
     authMode,
@@ -249,6 +287,95 @@ export async function storedChatChoice(
   };
 }
 
+/** What the saved sign-in of `vendor` says about itself, such as the server it was made for. */
+async function savedSignInMeta(
+  vendor: ConnectVendor,
+  env: NodeJS.ProcessEnv,
+): Promise<Readonly<Record<string, string>> | undefined> {
+  const saved = await profileConnectStore(env)
+    .load()
+    .catch(() => undefined);
+  return saved?.credentials[vendor]?.meta;
+}
+
+/**
+ * The endpoints the person added themselves and that can be called now: their `~/.omega/providers.json` and
+ * `~/.omega/models.json`. An endpoint of a project's own file never counts, also in a trusted folder: which server gets
+ * the text of a plain chat is not for a repository to choose. Neither does one with the name of a provider Omega knows:
+ * the text could go to that provider.
+ */
+function addedEndpoints(env: NodeJS.ProcessEnv): readonly CustomProviderDef[] {
+  const own = new Set(
+    loadModelRegistry({ env })
+      .providers.filter((provider) => provider.layer === "global")
+      .map((provider) => provider.id.toLowerCase()),
+  );
+  return loadCustomProviders(env).filter(
+    (def) =>
+      chatProviderCatalogEntryForBackend(def.id) === undefined &&
+      (def.source !== "models.json" || own.has(def.id.toLowerCase())) &&
+      overlayProviderConfigured(def, env),
+  );
+}
+
+/**
+ * Whether the company's rules permit a provider that Omega takes or offers by itself, so that a start with its name is
+ * not refused. That start itself checks the organization.
+ */
+export function unnamedRoutePermitted(
+  route: Pick<CustomProviderDef, "id" | "keyless"> &
+    Partial<Pick<CustomProviderDef, "defaultModel">>,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const { id, defaultModel: model } = route;
+  if (model !== undefined && managedModelRefusal(env, model, id) !== undefined) return false;
+  const { settings } = loadManagedSettings(env);
+  // The credential record that resolveCustomProviderBackend gives it, which says how it signs in.
+  const provider = withProviderCredential(
+    { id: model ?? id } as ModelProvider,
+    route.keyless === true
+      ? undefined
+      : { vendor: id, source: "env", place: "env", held: async () => true },
+  );
+  const org = settings.auth?.forceOrgId ?? settings.auth?.allowedOrgIds?.[0];
+  return checkSignIn(settings, env, { provider, asked: id, named: true, org }).allowed;
+}
+
+/**
+ * The endpoint the person added that answers a plain chat: nothing names a route, no provider is saved, and no key of
+ * the environment got a yes. A store of saved keys that can not be read may hold a provider, so then nothing is chosen.
+ * Nobody named the endpoint, so one that the rules do not permit is passed over.
+ */
+export async function addedEndpointChoice(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Promise<AddedEndpointChoice | undefined> {
+  if (chatRouteNamed(args, env) || agreedEnvKey(env) !== undefined) return undefined;
+  try {
+    await profileConnectStore(env).load();
+    await savedProviderStore(env).list();
+    if ((await storedChatVendors(env)).size > 0) return undefined;
+    // `--backend=echo` never turns into an endpoint; `--backend=lab` is the endpoint `lab` or nothing.
+    const glued = gluedFlagValue(args, "--backend");
+    const endpoints = addedEndpoints(env).filter(
+      (def) => (glued === undefined || def.id === glued) && unnamedRoutePermitted(def, env),
+    );
+    const last = readChatModelMemory(env).lastVendor;
+    const lastUsed = endpoints.length > 1 ? endpoints.find(({ id }) => id === last) : undefined;
+    const endpoint = lastUsed ?? endpoints[0];
+    if (endpoint === undefined) return undefined;
+    const another = endpoints.find(({ id }) => id !== endpoint.id);
+    return {
+      vendor: endpoint.id,
+      endpointModel: endpoint.defaultModel,
+      usedLast: lastUsed !== undefined,
+      ...(another !== undefined ? { other: another.id } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** The vendor's name without its own bracket: `Anthropic`, not `Anthropic (Claude)`, before `(<model>)`. */
 export function chatVendorName(vendor: ConnectVendor): string {
   return VENDOR_PROFILES[vendor].label.replace(/ \(.*\)$/u, "");
@@ -256,6 +383,14 @@ export function chatVendorName(vendor: ConnectVendor): string {
 
 /** `Using OpenAI (gpt-4o) with your saved key.`, and with several saved providers why this one and how to change it. */
 export function storedChatChoiceLine(choice: StoredChatChoice, model: string): string {
+  if ("endpointModel" in choice) {
+    const using = `Using ${choice.vendor} (${model})`;
+    if (choice.other === undefined) return `${using}, the endpoint you added.`;
+    return (
+      `${using}, ${choice.usedLast ? "the endpoint you used last" : "the first endpoint you added"}. ` +
+      `To change it: /model in the chat, or start with --backend ${choice.other}.`
+    );
+  }
   const credential =
     typeof choice.credential === "object"
       ? `the key in ${choice.credential.envVar}`
@@ -268,38 +403,6 @@ export function storedChatChoiceLine(choice: StoredChatChoice, model: string): s
   );
 }
 
-/** What the last chats taught: the provider used last, and the key variables the person said yes to. Never a key. */
-export interface ChatModelMemory {
-  readonly lastVendor?: string;
-  readonly envKeys: readonly string[];
-  /** The key variables the person said no to: not asked about again, and not sent anywhere at a launch. */
-  readonly refusedEnvKeys: readonly string[];
-}
-
-const CHAT_MODEL_MEMORY_FILE = "chat-model-choice.json";
-
-/** Reads the memory. A missing or broken file reads as empty. */
-export function readChatModelMemory(env: NodeJS.ProcessEnv): ChatModelMemory {
-  try {
-    const raw = JSON.parse(
-      readFileSync(path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE), "utf8"),
-    ) as Record<string, unknown>;
-    return {
-      ...(typeof raw["lastVendor"] === "string" ? { lastVendor: raw["lastVendor"] } : {}),
-      envKeys: names(raw["envKeys"]),
-      refusedEnvKeys: names(raw["refusedEnvKeys"]),
-    };
-  } catch {
-    return { envKeys: [], refusedEnvKeys: [] };
-  }
-}
-
-function names(value: unknown): readonly string[] {
-  return Array.isArray(value)
-    ? value.filter((name): name is string => typeof name === "string")
-    : [];
-}
-
 function writeChatModelMemory(env: NodeJS.ProcessEnv, memory: ChatModelMemory): boolean {
   try {
     const file = path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE);
@@ -310,11 +413,18 @@ function writeChatModelMemory(env: NodeJS.ProcessEnv, memory: ChatModelMemory): 
   }
 }
 
-/** Remembers the provider a chat just used, when it is one the person saved. */
+/** Remembers the provider a chat just used, when it is one the person saved, or with none saved an endpoint they added. */
 export async function rememberChatVendor(env: NodeJS.ProcessEnv, vendor: string): Promise<void> {
   const memory = readChatModelMemory(env);
-  if (memory.lastVendor === vendor || !(await storedChatVendors(env)).has(vendor as ConnectVendor))
-    return;
+  if (memory.lastVendor === vendor) return;
+  const saved = await storedChatVendors(env);
+  if (saved.size > 0) {
+    if (!saved.has(vendor as ConnectVendor)) return;
+  } else {
+    // Which endpoint was used last only matters when there are several.
+    const added = addedEndpoints(env);
+    if (added.length < 2 || !added.some(({ id }) => id === vendor)) return;
+  }
   writeChatModelMemory(env, { ...memory, lastVendor: vendor });
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Box } from "ink";
 import { render } from "ink-testing-library";
 import { Markdown } from "./Markdown.js";
 import { defaultTuiTheme } from "../theme.js";
@@ -298,5 +299,32 @@ describe("Markdown (Ink renderer)", () => {
     expect(frame).toContain("│ -const b = 2;");
     expect(frame).toContain("│ +const b = 3;");
     unmount();
+  });
+});
+
+describe("Markdown with a long line", () => {
+  it("takes time in proportion to the length of the line", () => {
+    const milliseconds = (length: number) => {
+      const text = `see ${"[".repeat(length)} end`;
+      return Math.min(...[1, 2, 3].map(() => {
+        const started = performance.now();
+        // Hidden: only the reading of the line is measured, not the wrapping of what it shows.
+        render(<Box display="none"><Markdown theme={defaultTuiTheme} text={text} /></Box>).unmount();
+        return performance.now() - started;
+      }));
+    };
+    const short = milliseconds(8_192);
+    expect(milliseconds(65_536)).toBeLessThan(short * 20 + 20);
+  });
+
+  it.each(["", ` ${"word ".repeat(220)}`])("keeps the order of links, pictures and markers", (rest) => {
+    const frameOf = (text: string) => {
+      const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={text + rest} />);
+      const frame = lastFrame();
+      unmount();
+      return frame;
+    };
+    expect(frameOf("[[a](b) []( [c]() ***e** `f`")).toContain("[a (b) []( [c]() *e f");
+    expect(frameOf("[[a](b) []( [c]() ![](d) ***e** `f`")).toContain("[a (b) []( [c]()\n[image: untitled · d]\n*e f");
   });
 });

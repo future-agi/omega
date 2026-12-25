@@ -125,7 +125,7 @@ export async function resolveSocietyModel(
     const chat = await resolveChatBackend({ env }, choice === undefined ? saved : [...saved, "--backend", choice.vendor], { config });
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL }; const refusal = resolvedModelRefusal(env, chat, config) ?? signInRuleRefusal(env, chat, choice?.vendor ?? config.backend); if (refusal !== undefined) return { ok: false, message: refusal };
-    const { wrapCliModelRetry } = await import("./backend-provider.js");
+    const { wrapCliModelRetry } = await import("./backend-provider.js"); (await import("./chat/saved-payer.js")).saySignInElsewhere(chat.provider, env);
     return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");

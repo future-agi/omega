@@ -6,7 +6,7 @@ import {
   resolveOpenAIApiMode,
   type ModelProvider,
 } from "@omega/core";
-import { noteConnectedAddress } from "./connected-address.js";
+import { noteConnectedAddress } from "./connected-address.js"; import { noteAddedProviderAddress } from "../managed-settings.js";
 import { loadCustomProviders } from "./with-overlay.js";
 import { liveOverlayModelLimits, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import type { CustomProviderDef } from "./types.js";
@@ -66,6 +66,10 @@ export async function resolveCustomProviderBackend(
   const useAdaptiveResponses =
     definition.kind !== "anthropic" &&
     (apiMode === "responses" || (apiMode === "auto" && isResponsesPreferredModel(model)));
+  const own = {
+    ...options, model, baseUrl: definition.baseUrl ?? "", apiKey: key ?? "",
+    ...(defaultHeaders !== undefined ? { headers: defaultHeaders } : {}),
+  };
   const provider = definition.kind === "anthropic"
     ? new AnthropicMessagesProvider({
         id: model,
@@ -123,13 +127,19 @@ export async function resolveCustomProviderBackend(
           ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
           ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
           ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+          ...localServerCallOptions(own), // none in place of a default: loading a model has no fixed time
         });
-  noteConnectedAddress(definition.id, definition.baseUrl);
+  noteConnectedAddress(definition.id, definition.baseUrl); noteAddedProviderAddress(definition.id, definition.baseUrl);
+  // A local server states the window it really holds; the one the person wrote down for the model stays.
+  if (provider instanceof ChatCompletionsCompatibleProvider && definition.baseUrl !== undefined && route?.limits?.contextTokens === undefined) {
+    const limits = withServedContextWindow(provider.limits, own);
+    if (limits !== undefined) Object.defineProperty(provider, "limits", { value: limits, enumerable: true, configurable: true });
+  }
   const { credentialRef } = definition;
   return {
     ok: true,
     provider: withProviderCredential(
-      provider,
+      provider instanceof ChatCompletionsCompatibleProvider ? withLocalServerPatience(provider, own) : provider,
       definition.keyless === true
         ? undefined
         : credentialRef === undefined || overlayKey === undefined
@@ -146,3 +156,5 @@ export async function resolveCustomProviderBackend(
     source: "env",
   };
 }
+import { withServedContextWindow } from "../../connect/served-context-window.js";
+import { localServerCallOptions, withLocalServerPatience } from "../../connect/local-server-patience.js";

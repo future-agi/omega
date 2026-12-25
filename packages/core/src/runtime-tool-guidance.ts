@@ -267,7 +267,7 @@ export function buildPreFinishVerifyPrompt(
     : " confirm no failed tool call left a required action undone.";
   if (options?.workspaceVerification === true) {
     return (
-      `[PRE-FINISH CHECK] Before concluding, perform an independent executed audit against EVERY requirement in the original user request:` +
+      `[PRE-FINISH CHECK] Before concluding, perform an independent executed audit against EVERY requirement in the user's request, as their later messages changed it:` +
       ` (1) Deliverables & contracts: verify every required file path, output format/schema, CLI/API name, signature, return shape, numeric tolerance, and side effect.` +
       ` (2) End-to-end & edge-case execution: if ANY requirement, edge case, error path, or post-final-edit behavior has not been directly proven by a clean executed command AFTER your last edit, run a thorough verification command with tools right now instead of relying on memory.` +
       ` (3) Clean state & unresolved errors:${errorClause} Also check for stray temporary files, stale processes, or unintended regressions.` +
@@ -275,7 +275,7 @@ export function buildPreFinishVerifyPrompt(
     );
   }
   return (
-    `[PRE-FINISH CHECK] Before concluding, quickly audit your completed work against every requirement in the original user request:` +
+    `[PRE-FINISH CHECK] Before concluding, quickly audit your completed work against every requirement in the user's request, as their later messages changed it:` +
     ` (1) Completeness: confirm every requested entity, item, pagination page, and follow-up action (creates, updates, deletes, messages, logs, status/label changes) was executed.` +
     ` (2) Accuracy: check exact field values, IDs, calculations, dates, and formatting against the tool results already in context.` +
     ` (3) Unresolved errors:${errorClause}` +

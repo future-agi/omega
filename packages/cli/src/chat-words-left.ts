@@ -1,16 +1,19 @@
 /**
  * What stays of the words typed in a chat after `omega memory erase` and `/delete`: the local records of its past turns
- * (`trajectories.jsonl`), and the prompt history and the unsent message of the full-screen chat. Neither command changes these
- * files. Here they are only read, so that the answer names them when they hold something of what was erased.
+ * (`trajectories.jsonl`), and the prompt history and the unsent message of the full-screen chat. Neither command removes
+ * anything from these files, so the answer names them when they hold something of what was erased. In the file of past turns
+ * the erased chats are marked ({@link markErasedTurns}): no chat recalls these turns any more.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { pickChatConfig, userChatConfigPath } from "./chat/config.js";
+import { markTurnsErased, ONE_CHAT } from "./chat/deleted-chat-turns.js";
 import { redactSensitiveText } from "./chat/local-diagnostics.js";
 import {
   defaultTrajectDbStorePath,
   trajectoryServerAddress,
   trajectoryText,
+  trajectoryUserId,
 } from "./chat/trajectdb-bridge.js";
 import {
   fileComposerDraftStore,
@@ -35,7 +38,8 @@ export interface ErasedChatWords {
   readonly typed: readonly string[];
   /** The text of erased memory records: a prompt such as `/remember` can hold one. */
   readonly remembered?: readonly string[];
-  readonly workspaceRoot: string;
+  /** The folder of the sessions. When it is not known, only a session name of one chat alone tells whose a record is. */
+  readonly workspaceRoot: string | undefined;
   readonly env: NodeJS.ProcessEnv;
   /** Files with records of past turns, besides the default and the configured one. */
   readonly files: readonly string[];
@@ -130,6 +134,8 @@ interface StoredName {
   /** Whether no other name is stored alike. */
   readonly isSure: boolean;
   readonly isMasked: boolean;
+  /** What an earlier version stored for it, and for other names. */
+  readonly earlier?: string;
 }
 
 function storedName(name: string): StoredName {
@@ -137,12 +143,25 @@ function storedName(name: string): StoredName {
   return { text, isSure: text === name && !isMasked(name), isMasked: isMasked(name) };
 }
 
+/** A user's name as records have it. It is stored so that no two users share one; an earlier version shortened or masked some. */
+function storedUser(name: string): StoredName {
+  const earlier = storedName(name),
+    text = trajectoryUserId(name);
+  if (earlier.isMasked || text === earlier.text) return earlier;
+  return { text, isSure: true, isMasked: false, earlier: earlier.text };
+}
+
+/** What stands for a masked user name in a record: a hash of the whole name. */
+const HASHED_USER = /^user-[0-9a-f]{24}$/u;
+
 /** Whether `stored` can be this name in a record of a past turn: "sure", or "unclear" when others can be stored alike. */
 function sameName(name: StoredName | undefined, stored: unknown): "sure" | "unclear" | undefined {
   if (name === undefined) return stored === undefined ? "sure" : undefined;
   if (typeof stored !== "string") return undefined;
   if (stored === name.text) return name.isSure ? "sure" : "unclear";
-  return name.isMasked && isMasked(stored) ? "unclear" : undefined;
+  if (stored === ownField(name, "earlier")) return "unclear";
+  const isMaskedToo = isMasked(stored) || HASHED_USER.test(stored);
+  return name.isMasked && isMaskedToo ? "unclear" : undefined;
 }
 
 /** A session that was erased, by the names records have. */
@@ -190,8 +209,73 @@ export function findChatWordsLeft(erased: ErasedChatWords): ChatWordsLeft {
   }
 }
 
-function lookForWords(erased: ErasedChatWords): ChatWordsLeft {
+interface TurnPlaces {
+  readonly setup: ReturnType<typeof trajectorySetup>;
+  readonly users: readonly string[];
+  /** The files that can hold past turns of what was erased. */
+  readonly files: ReadonlySet<string>;
+  /** The folder of the erased chats, by the names that records can have for it. */
+  readonly folders: ReadonlySet<string>;
+}
+
+function turnPlaces(erased: ErasedChatWords, unread: UnreadFile[]): TurnPlaces {
   const { env, workspaceRoot, sessions } = erased,
+    setup = trajectorySetup(env);
+  const users = [
+    ownField(erased, "userId"),
+    ...sessions.map((of) => ownField(of, "userId")),
+  ].filter((user) => user !== undefined);
+  const files = [
+    defaultTrajectDbStorePath(env),
+    ...erased.files,
+    ...(setup.storePath !== undefined ? [setup.storePath] : []),
+    ...users
+      .map(storedUser)
+      .flatMap((user) => [user.text, ownField(user, "earlier") ?? user.text])
+      .map((name) => defaultTrajectDbStorePath(env, name)),
+    ...(users.some(isMasked) ? userFiles(env, unread) : []),
+  ];
+  const folders =
+    workspaceRoot === undefined ? [] : [path.resolve(workspaceRoot), realPath(workspaceRoot)];
+  return {
+    setup,
+    users,
+    files: new Set(files.map(realPath)),
+    folders: new Set(folders.map((folder) => trajectoryText(folder, "folder"))),
+  };
+}
+
+/**
+ * Marks the past turns of the erased chats, and all of the erased user, so that no chat recalls them. The records stay in their
+ * file. Never throws: `failed` is the error code when a mark could not be written. `marked`: the turns that were recalled before.
+ */
+export function markErasedTurns(erased: ErasedChatWords): {
+  readonly marked: number;
+  readonly failed?: string;
+} {
+  try {
+    const { files, folders } = turnPlaces(erased, []),
+      user = ownField(erased, "userId");
+    const chats = erased.sessions.flatMap((of) => {
+      const userId = ownField(of, "userId"),
+        names = {
+          sessionId: trajectoryText(of.sessionId, "name"),
+          ...(userId !== undefined ? { userId: storedUser(userId).text } : {}),
+        };
+      return [...folders, ""].map((workspace) => ({ ...names, workspace }));
+    });
+    const marked = markTurnsErased([...files], {
+      chats,
+      userId: user === undefined ? undefined : storedUser(user).text,
+    });
+    return { marked };
+  } catch (error) {
+    return { marked: 0, failed: codeOf(error) };
+  }
+}
+
+function lookForWords(erased: ErasedChatWords): ChatWordsLeft {
+  const { env, sessions } = erased,
     erasedUser = ownField(erased, "userId");
   const unread: UnreadFile[] = [];
   if (sessions.length === 0 && erasedUser === undefined)
@@ -206,29 +290,14 @@ function lookForWords(erased: ErasedChatWords): ChatWordsLeft {
       drafts: [],
       ...promptsLeft(erased.typed, new Set(), erased.remembered ?? [], undefined, env),
     };
-  const setup = trajectorySetup(env),
+  const { setup, users, files, folders } = turnPlaces(erased, unread),
     servers = new Set([setup.server, ...(erased.servers?.() ?? []).map(trajectoryServerAddress)]);
-  const users = [erasedUser, ...sessions.map((of) => ownField(of, "userId"))].filter(
-    (user) => user !== undefined,
-  );
-  const files = [
-    defaultTrajectDbStorePath(env),
-    ...erased.files,
-    ...(setup.storePath !== undefined ? [setup.storePath] : []),
-    ...users.map((user) => defaultTrajectDbStorePath(env, trajectoryText(user, "name"))),
-    ...(users.some(isMasked) ? userFiles(env, unread) : []),
-  ];
-  const folders = new Set(
-    [path.resolve(workspaceRoot), realPath(workspaceRoot)].map((folder) =>
-      trajectoryText(folder, "folder"),
-    ),
-  );
-  const erasedUserName = erasedUser === undefined ? undefined : storedName(erasedUser);
+  const erasedUserName = erasedUser === undefined ? undefined : storedUser(erasedUser);
   const stored = sessions.map((of): StoredSession => {
     const user = ownField(of, "userId");
     return {
       name: storedName(of.sessionId),
-      user: user === undefined ? undefined : storedName(user),
+      user: user === undefined ? undefined : storedUser(user),
     };
   });
   const named = sessionsByName(stored),
@@ -245,7 +314,8 @@ function lookForWords(erased: ErasedChatWords): ChatWordsLeft {
       const name = isNameless ? "unclear" : sameName(one.name, session),
         by = sameName(one.user, user) ?? (user === undefined ? "unclear" : undefined);
       if (name === undefined || by === undefined) continue;
-      if (name === "sure" && by === "sure" && isHere) return "sure";
+      const isIts = isHere || (folders.size === 0 && ONE_CHAT.test(one.name.text));
+      if (name === "sure" && by === "sure" && isIts) return "sure";
       kind = "unclear";
     }
     return kind;
@@ -253,7 +323,7 @@ function lookForWords(erased: ErasedChatWords): ChatWordsLeft {
   const found = { sure: 0, unclear: 0 },
     places = { sure: new Set<string>(), unclear: new Set<string>() },
     goals = new Set<string>();
-  for (const file of new Set(files.map(realPath))) {
+  for (const file of files) {
     for (const row of rowsOf(file, (code) => unread.push({ file, code }))) {
       const kind = whose(row);
       if (kind === undefined) continue;

@@ -20,9 +20,14 @@ import {
   chatWorkflowStatusInspectionControlMessage,
   type ChatWorkflowStatusInspectionControlMessage,
 } from "./workflow-status-inspection-control.js";
+import { turnOriginRunFields, withTurnOrigin } from "./transcript-turns.js";
 
 export interface ChatWorkflowRunInputOptions {
   readonly input: RunInput["input"];
+  /** The text the chat stores as this turn's user row; says whether the user wrote it (`withTurnOrigin`). */
+  readonly rowText?: string;
+  /** What wrote that row when the user did not. */
+  readonly rowTag?: string | undefined;
   readonly routeText: string;
   readonly history: readonly Message[];
   readonly sessionId?: string;
@@ -101,6 +106,7 @@ export function buildChatWorkflowRunInput(options: ChatWorkflowRunInputOptions):
     ...(options.workspaceId !== undefined ? { workspaceId: options.workspaceId } : {}),
     ...(options.userId !== undefined ? { userId: options.userId } : {}),
     ...(history.length > 0 ? { history } : {}),
+    ...(options.rowText !== undefined ? turnOriginRunFields(withTurnOrigin({ role: "user", content: options.rowText }, options.rowTag), options.input) : {}),
   };
   return {
     runInput,

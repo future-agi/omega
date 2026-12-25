@@ -60,7 +60,7 @@ function causeText(error: unknown): string {
 }
 
 export function isUnknownModelError(message: string): boolean {
-  return /unknown model|model not found|invalid model|no such model/iu.test(message);
+  return /unknown model|model (?:'[^']*' )?not found|invalid model|no such model/iu.test(message);
 }
 
 export function isSandboxError(message: string): boolean {
@@ -449,8 +449,11 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
  * the copy; it is not masked.
  */
 function providerReason(error: unknown): string {
-  const body = regExpExec(/\d{3}\s*(\{.*\}|\[.*\])/su, error instanceof Error ? error.message : String(error))?.[1];
-  if (body === undefined) return "";
+  const text = error instanceof Error ? error.message : String(error);
+  const status = regExpExec(/\d{3}\s*[{[]/u, text);
+  if (status === null) return "";
+  const start = status.index + status[0].length - 1;
+  const body = text.slice(start, text.lastIndexOf(text[start] === "{" ? "}" : "]") + 1);
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);

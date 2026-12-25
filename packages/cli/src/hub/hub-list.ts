@@ -59,7 +59,7 @@ export function searchCommand(catalog: HubCatalog, words: string, json: boolean)
 /** The three commands of an entry: add it, run it with no key, run it with a key. */
 export function entryCommands(entry: HubCatalogEntry): string[] {
   const first = entry.models.live[0]?.model;
-  return [`omega hub add ${entry.id}`, `omega hub run ${entry.id}`, ...(first ? [`omega hub run ${entry.id} --live ${first}`] : [])];
+  return [`omega hub add ${wordToCopy(entry.id, "ID")}`, `omega hub run ${wordToCopy(entry.id, "ID")}`, ...(first ? [`omega hub run ${wordToCopy(entry.id, "ID")} --live ${wordToCopy(first, "MODEL")}`] : [])];
 }
 
 /** `show`: what the entry is, what it needs, its keys (names only), and the commands. */
@@ -99,3 +99,4 @@ export function showCommand(catalog: HubCatalog, source: HubSource, id: string, 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { consentText, outsideLines, tableCell as pad } from "../consent-text.js";
+import { wordToCopy } from "../copy-line.js";

@@ -157,3 +157,40 @@ describe("a society's call whose quota passes in seconds", () => {
       ).toBe(1);
     });
 });
+
+describe("a society's call on an account whose plan is used up", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  it("full screen: is sent once, and again when the plan resets within a minute", async () => {
+    const resetsIn = (seconds: number) => (): Error =>
+      new ModelProviderHttpError(
+        `failed: 429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","resets_in_seconds":${seconds}}}`,
+        429,
+      );
+    const chat = chatModelRetryOptions({ ...quick, maxRetries: 3 }, "fixed");
+    for (const how of ["generate", "stream"] as const) {
+      expect(await sentFor({}, how, true, chat, resetsIn(3600)), how).toBe(1);
+      expect(await sentFor({ maxRetries: 9 }, how, true, chat, resetsIn(3600)), how).toBe(1);
+      expect(await sentFor({}, how, false, chat, resetsIn(3600)), how).toBe(1);
+      expect(await sentFor({}, how, true, chat, resetsIn(20)), how).toBe(1 + SOCIETY_MODEL_RETRIES);
+      expect(await sentFor({}, how, true, chat, refused), how).toBe(1 + SOCIETY_MODEL_RETRIES);
+    }
+  });
+  it("line mode: is asked once", async () => {
+    const plan = () =>
+      new ModelProviderHttpError(
+        'failed: 429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}',
+        429,
+      );
+    const { provider, sent } = failing(plan);
+    const society = societyCallProvider(provider, {});
+    await expect(
+      withSocietyModelRetry(async () => await society()!.generate(request)),
+    ).rejects.toThrow("usage limit");
+    expect(sent()).toBe(1);
+  });
+});

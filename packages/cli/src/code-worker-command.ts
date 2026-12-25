@@ -1471,7 +1471,7 @@ async function codeWorkerChat(
   // Embodiment persistence is owned by runCodeWorkerChatRuntime's finally block
   // (it persists the IN-RUN accumulated state). No command-level instance here —
   // a second instance would clobber the runtime's state with stale pre-run data.
-  const profile = await terminalWorkerProfileFromArgs(args);
+  const profile = await terminalWorkerProfileFromArgs(args, (text) => (io.stderr ?? process.stderr).write(text));
   const provider = io.provider ?? await codeWorkerProviderFromArgs(args, io);
   const agent = codeWorkerAgentFromArgs(args, provider.id, profile);
   const mailboxBridgeRunSessionId = codeWorkerMailboxRuntimeSessionIdFromArgs(args);

@@ -21,9 +21,13 @@ import {
   type FailoverNotice,
   type TurnSettle,
 } from "./live-activity.js";
+import { QUICK_SHELL_NOT_RUN, type QuickShellNoResult } from "./quick-shell-cancel.js";
 
 /** A period shorter than this with no tool and no output settles silently (a quick `/status`). */
 export const SETTLE_REPORT_MIN_MS = 2_000;
+
+/** The closing labels of a `!` line that ended without a result. */
+const NO_RESULT: readonly QuickShellNoResult[] = [...QUICK_SHELL_NOT_RUN, "command failed"];
 
 export interface LiveActivitySnapshot {
   readonly busy: boolean;
@@ -102,6 +106,11 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
     toolStarts.clear();
     const closing = closingLabel.trim().toLowerCase();
     if (closing === "interrupted") return { outcome: "interrupted", elapsedMs, tools, outputChars };
+    // A turn in the same period keeps its own summary; the line's own message says what became of it.
+    const noResult = NO_RESULT.find((how) => how === closing);
+    if (noResult !== undefined && tools === 0 && outputChars === 0) {
+      return { outcome: "failed", elapsedMs, tools, outputChars, noResult };
+    }
     if (failureReason !== undefined || closing === "failed" || closing === "error") {
       return {
         outcome: "failed",

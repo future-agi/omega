@@ -351,14 +351,18 @@ function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   return union === 0 ? 0 : intersection / union;
 }
 
+/** What two records are compared by. */
+interface ComparedRecord {
+  readonly tags: ReadonlySet<string>;
+  readonly keywords: ReadonlySet<string>;
+}
+
 /**
  * Combined similarity score: average of tag-Jaccard and keyword-Jaccard.
  * Fully deterministic for identical inputs.
  */
-function recordSimilarity(a: MemoryRecord, b: MemoryRecord): number {
-  const tagSim = jaccard(new Set(a.tags), new Set(b.tags));
-  const kwdSim = jaccard(tokenize(a.content), tokenize(b.content));
-  return (tagSim + kwdSim) / 2;
+function recordSimilarity(a: ComparedRecord, b: ComparedRecord): number {
+  return (jaccard(a.tags, b.tags) + jaccard(a.keywords, b.keywords)) / 2;
 }
 
 /**
@@ -369,6 +373,10 @@ class DefaultTagKeywordClusterer implements MemoryClusterer {
   constructor(private readonly threshold: number) {}
 
   cluster(records: readonly MemoryRecord[]): readonly (readonly MemoryRecord[])[] {
+    return atOnce(this.inPieces(records));
+  }
+
+  *inPieces(records: readonly MemoryRecord[]): Pieces<readonly (readonly MemoryRecord[])[]> {
     // Work on a sorted copy so the output is order-independent.
     const sorted = [...records].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
@@ -402,16 +410,20 @@ class DefaultTagKeywordClusterer implements MemoryClusterer {
       }
     }
 
+    // Each record is read once: its text can be long, and it is compared with many others.
+    const compared = yield* mapped(sorted, (r): ComparedRecord => ({ tags: new Set(r.tags), keywords: tokenize(r.content) }));
+
     // Compare candidate pairs and union those above threshold.
     // For large record sets, bound per-record comparisons via a tag/keyword inverted index
     // and skip pairs already in the same union-find component to avoid O(N^2) blowups.
     if (sorted.length <= 256) {
       for (let i = 0; i < sorted.length; i++) {
         const a = sorted[i]!;
+        yield;
         for (let j = i + 1; j < sorted.length; j++) {
           const b = sorted[j]!;
           if (find(a.id) === find(b.id)) continue;
-          if (recordSimilarity(a, b) >= this.threshold) {
+          if (recordSimilarity(compared[i]!, compared[j]!) >= this.threshold) {
             union(a.id, b.id);
           }
         }
@@ -421,6 +433,7 @@ class DefaultTagKeywordClusterer implements MemoryClusterer {
       const MAX_POSTING_NEIGHBORS = 32;
       for (let i = 0; i < sorted.length; i++) {
         const rec = sorted[i]!;
+        const seen = new Set<number>(); // two records can share many words, and are compared once
         const tokens = new Set<string>();
         for (const tag of rec.tags) {
           const t = tag.trim().toLowerCase();
@@ -430,6 +443,7 @@ class DefaultTagKeywordClusterer implements MemoryClusterer {
           if (word.length >= 3) tokens.add(`kw:${word}`);
         }
         for (const tok of tokens) {
+          yield;
           let list = postingLists.get(tok);
           if (list === undefined) {
             list = [];
@@ -439,9 +453,11 @@ class DefaultTagKeywordClusterer implements MemoryClusterer {
           const start = Math.max(0, list.length - MAX_POSTING_NEIGHBORS);
           for (let k = start; k < list.length; k++) {
             const otherIdx = list[k]!;
+            if (seen.has(otherIdx)) continue;
+            seen.add(otherIdx);
             const other = sorted[otherIdx]!;
             if (find(rec.id) === find(other.id)) continue;
-            if (recordSimilarity(other, rec) >= this.threshold) {
+            if (recordSimilarity(compared[otherIdx]!, compared[i]!) >= this.threshold) {
               union(other.id, rec.id);
             }
           }
@@ -452,7 +468,8 @@ class DefaultTagKeywordClusterer implements MemoryClusterer {
 
     // Group by root.
     const groups = new Map<string, MemoryRecord[]>();
-    for (const r of sorted) {
+    for (const [index, r] of sorted.entries()) {
+      if (index % 200 === 0) yield;
       const root = find(r.id);
       const group = groups.get(root) ?? [];
       group.push(r);
@@ -474,8 +491,14 @@ function clamp01(n: number): number {
   return n < 0 ? 0 : n > 1 ? 1 : n;
 }
 
-function fingerprintOf(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(ownJsonCopy(value))).digest("hex").slice(0, 32);
+/** The SHA-256 of the JSON of `{ memories, options }`. */
+function* fingerprintOf(memories: readonly MemoryRecord[], options: ReconcileMemoryOptions): Pieces<string> {
+  const hash = createHash("sha256").update('{"memories":[');
+  for (const [index, record] of memories.entries()) {
+    if (index % 50 === 0) yield;
+    hash.update(`${index === 0 ? "" : ","}${JSON.stringify(ownJsonCopy(record))}`);
+  }
+  return hash.update(`],"options":${JSON.stringify(ownJsonCopy(options))}}`).digest("hex").slice(0, 32);
 }
 
 function majorityScope(records: readonly MemoryRecord[]): MemoryScope {
@@ -497,14 +520,15 @@ function majorityScope(records: readonly MemoryRecord[]): MemoryScope {
 function gistContent(records: readonly MemoryRecord[]): string {
   // Build a gist by taking the most-important record's content as the lead,
   // then noting the count and common tags.  Fully deterministic.
-  const sorted = [...records].sort(
-    (a, b) =>
-      b.importance - a.importance ||
-      (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
-      (a.id < b.id ? -1 : 1)
-  );
-  const lead = sorted[0];
+  let lead = records[0];
   if (!lead) return "";
+  for (const record of records) {
+    const order =
+      lead.importance - record.importance ||
+      (lead.createdAt ?? "").localeCompare(record.createdAt ?? "") ||
+      (record.id < lead.id ? -1 : 1);
+    if (order < 0) lead = record;
+  }
   const allTags = [...new Set(records.flatMap((r) => r.tags))].sort();
   const tagNote = allTags.length > 0 ? ` [topics: ${allTags.join(", ")}]` : "";
   return `[Abstract of ${records.length} related memories] ${lead.content}${tagNote}`;
@@ -524,18 +548,19 @@ function allTags(records: readonly MemoryRecord[]): string[] {
 // Operation 1: Abstraction
 // ---------------------------------------------------------------------------
 
-function buildAbstractionProposals(
+function* buildAbstractionProposals(
   records: readonly MemoryRecord[],
   clusterer: MemoryClusterer,
   minClusterSize: number,
   now: string,
   idFactory: (prefix: string, index: number) => string
-): AbstractionProposal[] {
-  const clusters = clusterer.cluster(records);
+): Pieces<AbstractionProposal[]> {
+  const clusters = clusterer instanceof DefaultTagKeywordClusterer ? yield* clusterer.inPieces(records) : clusterer.cluster(records);
   const proposals: AbstractionProposal[] = [];
   let idx = 0;
 
   for (const cluster of clusters) {
+    yield;
     if (cluster.length < minClusterSize) continue;
 
     const scope = majorityScope(cluster);
@@ -631,18 +656,19 @@ function reliabilityOf(r: MemoryRecord, signals: ReadonlyMap<string, Reconciliat
   return clamp01(r.importance);
 }
 
-function buildContradictionProposals(
+function* buildContradictionProposals(
   records: readonly MemoryRecord[],
   signals: ReadonlyMap<string, ReconciliationSignal>,
   now: string,
   idFactory: (prefix: string, index: number) => string
-): ContradictionResolutionProposal[] {
+): Pieces<ContradictionResolutionProposal[]> {
   const pairs = extractContradictionPairs(records, signals);
   const proposals: ContradictionResolutionProposal[] = [];
 
   for (let i = 0; i < pairs.length; i++) {
     const pair = pairs[i];
     if (!pair) continue;
+    yield;
     const [a, b] = pair;
 
     const relA = reliabilityOf(a, signals);
@@ -715,7 +741,7 @@ function buildContradictionProposals(
 // Operation 3: Re-weighting (synaptic homeostasis)
 // ---------------------------------------------------------------------------
 
-function buildReweightingProposals(
+function* buildReweightingProposals(
   records: readonly MemoryRecord[],
   signals: ReadonlyMap<string, ReconciliationSignal>,
   now: string,
@@ -724,12 +750,13 @@ function buildReweightingProposals(
   staleAgeMs: number,
   maxDelta: number,
   idFactory: (prefix: string, index: number) => string
-): ReweightingProposal[] {
+): Pieces<ReweightingProposal[]> {
   const nowMs = new Date(now).getTime();
   const proposals: ReweightingProposal[] = [];
   let idx = 0;
 
-  for (const r of records) {
+  for (const [index, r] of records.entries()) {
+    if (index % 100 === 0) yield;
     const sig = signals.get(r.id);
     const recallCount = sig?.recallCount ?? 0;
     const ageMs = Math.max(0, nowMs - new Date(r.createdAt).getTime());
@@ -841,6 +868,14 @@ export function reconcileMemory(
   memories: readonly MemoryRecord[],
   options: ReconcileMemoryOptions = {}
 ): ReconciliationResult {
+  return atOnce(reconcileMemoryInPieces(memories, options));
+}
+
+/** {@link reconcileMemory}, for a large population. */
+export function* reconcileMemoryInPieces(
+  memories: readonly MemoryRecord[],
+  options: ReconcileMemoryOptions = {}
+): Pieces<ReconciliationResult> {
   const now = options.now ?? new Date().toISOString();
   const idFactory = options.idFactory ?? defaultIdFactory;
   const minClusterSize = options.minClusterSize ?? 2;
@@ -854,10 +889,10 @@ export function reconcileMemory(
   const clusterer =
     options.clusterer ?? new DefaultTagKeywordClusterer(tagSimilarityThreshold);
 
-  const fingerprint = fingerprintOf({ memories, options: { ...options, now } });
+  const fingerprint = yield* fingerprintOf(memories, { ...options, now });
 
   // --- Operation 1: Abstraction ---
-  const abstractionProposals = buildAbstractionProposals(
+  const abstractionProposals = yield* buildAbstractionProposals(
     memories,
     clusterer,
     minClusterSize,
@@ -866,7 +901,7 @@ export function reconcileMemory(
   );
 
   // --- Operation 2: Contradiction resolution ---
-  const contradictionResolutionProposals = buildContradictionProposals(
+  const contradictionResolutionProposals = yield* buildContradictionProposals(
     memories,
     signals,
     now,
@@ -874,7 +909,7 @@ export function reconcileMemory(
   );
 
   // --- Operation 3: Re-weighting ---
-  const reweightingProposals = buildReweightingProposals(
+  const reweightingProposals = yield* buildReweightingProposals(
     memories,
     signals,
     now,
@@ -912,4 +947,5 @@ export function reconcileMemory(
 }
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
+import { atOnce, mapped, type Pieces } from "./internal/in-pieces.js";
 import { ownJsonCopy } from "./internal/own-fields.js";

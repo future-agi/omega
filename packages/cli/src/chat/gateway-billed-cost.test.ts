@@ -252,6 +252,29 @@ describe("createGatewayChatProvider — the --backend gateway provider declares 
     })).rejects.toThrow(/503/);
     expect(calls).toBe(1);
   });
+
+  it("asks an account whose plan is used up once; a rate limit is still asked again", async () => {
+    const asked = async (error: { type: string; message: string }, headers: Record<string, string>, options: { maxRetries?: number }, env: Record<string, string> = {}) => {
+      let calls = 0;
+      const provider = createGatewayChatProvider(
+        { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:1/v1", OMEGA_MODEL: "gemini-3.5-flash", ...env } as NodeJS.ProcessEnv,
+        undefined,
+        { ...options, fetch: (async () => {
+          calls += 1;
+          return Response.json({ error }, { status: 429, headers });
+        }) as typeof fetch }
+      );
+      await expect(provider.generate({ messages: [{ role: "user", content: "hi" }] } as never)).rejects.toThrow(error.message);
+      return calls;
+    };
+    const plan = { type: "usage_limit_reached", message: "The usage limit has been reached" };
+    expect(await asked(plan, {}, {})).toBe(1);
+    expect(await asked(plan, {}, { maxRetries: 1 })).toBe(1);
+    expect(await asked(plan, {}, {}, { OMEGA_ANTHROPIC_NATIVE: "1" })).toBe(1);
+    const rate = { type: "rate_limit_exceeded", message: "Rate limit reached for requests" };
+    expect(await asked(rate, { "retry-after": "0" }, { maxRetries: 1 })).toBe(2);
+    expect(await asked(rate, { "retry-after": "0" }, {}, { OMEGA_MODEL_RETRY: "off" })).toBe(1);
+  });
 });
 
 describe("the gateway route in the trace", () => {

@@ -48,7 +48,7 @@ export function summaryRequestBudget(provider: ModelProvider | undefined, maxSum
   const declaredOutput = provider?.limits?.outputTokens?.value;
   const maxOutputTokens = Math.min(Math.ceil(maxSummaryChars / 3), 4_096, Math.floor(window / 4),
     declaredOutput !== undefined && Number.isSafeInteger(declaredOutput) && declaredOutput > 0 ? declaredOutput : 4_096);
-  const goalText = goal.slice(0, 4_000);
+  const goalText = goal.length <= 4_000 ? goal : `${goal.slice(0, 2_000)}…${goal.slice(-1_999)}`; // it ends with what the user said last
   // Two chars/token leaves headroom against core's four-character estimate. Count
   // instructions, goal, framing and the output reserve before allowing a complete span.
   const maxInput = Math.min(64_000, Math.max(20_000, maxSummaryChars * 20),

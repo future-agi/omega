@@ -16,6 +16,7 @@ import {
 } from "../../connect/model-registry-providers.js";
 import { ollamaHostBaseUrl } from "../../connect/ollama-host.js";
 import { resolveOAuthProviderConfig } from "../../connect/providers.js";
+import { keyGoesToOtherServer } from "../../connect/own-address.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
@@ -164,7 +165,8 @@ export async function resolveLiveCredentialSnapshot(
     if (
       storedUsable !== undefined &&
       storedUsable.authMode === "oauth" &&
-      !explicitOpenAiBaseUrlOverride
+      !explicitOpenAiBaseUrlOverride &&
+      !keyGoesToOtherServer(normalized, env, storedUsable.meta)
     ) {
       const secret = storedUsable.secret.reveal();
       if (secret.length > 0) {

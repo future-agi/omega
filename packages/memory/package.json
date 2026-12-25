@@ -47,6 +47,10 @@
       "types": "./dist/ingest/index.d.ts",
       "import": "./dist/ingest/index.js"
     },
+    "./json-fault": {
+      "types": "./dist/json-fault.d.ts",
+      "import": "./dist/json-fault.js"
+    },
     "./lexical": {
       "types": "./dist/lexical/index.d.ts",
       "import": "./dist/lexical/index.js"

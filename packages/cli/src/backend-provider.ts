@@ -2,11 +2,11 @@ import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingMode
 import { resolveChatBackend } from "./chat/backend-resolution.js"; import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
-import { valueAfter } from "./chat/utils.js";
+import { valueAfter } from "./chat/utils.js"; import { saySignInElsewhere } from "./chat/saved-payer.js";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import { overlayBackendUnavailable } from "./connect/model-registry-providers.js"; import { NATIVE_VENDOR_MODEL_HINT, UNKNOWN_PROVIDER_EXIT_CODE, isChatBackendName, isCoreModelVendor, unknownBackendMessage } from "./backend-name-refusal.js";
 import { UnknownProviderNameError } from "./provider-name-refusal.js";
-import { resolveExplicitMaxRetries } from "./chat/retry-policy.js";
+import { exceptUsedUpPlan, resolveExplicitMaxRetries } from "./chat/retry-policy.js";
 /**
  * The provider a `--backend <vendor> [--model <id>]` pair names, or the reason there is none. `exitCode` is set (2, a usage
  * error) when the name is one no command knows, none follows `--backend` or the managed policy refuses the model; else unset.
@@ -40,6 +40,7 @@ export async function resolveBackendProvider(
   if (!resolution.ok) return resolution;
   const refusal = namedBackendRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
   if (refusal !== undefined) return { ok: false, message: refusal, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
+  saySignInElsewhere(resolution.provider, env);
   const retrying = wrapCliModelRetry(resolution.provider, env, namedRetries(args)); // under the cap, which hides that a provider retries
   return { ...resolution, provider: cap.tokens !== undefined ? wrapEachDefault(retrying, (each) => withMaxOutputTokens(each, cap.tokens!)) : retrying };
 }
@@ -56,7 +57,7 @@ async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, 
       return { ok: false, message, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
     }
     const core = coreRouteProvider(backend, valueAfter(args, "--model"), env, { maxRetries: resolveExplicitMaxRetries(args) });
-    return "provider" in core ? { ok: true, provider: withCoreVendorKey(core.provider, backend, env) } : { ok: false, message: core.reason };
+    return "provider" in core ? { ok: true, provider: withCoreVendorKey(core.provider, backend, env) } : { ok: false, message: goneProviderMessage(backend ?? "", env, undefined, "run this command again with --model <model>") ?? core.reason };
   }
   return { ok: false, message: resolved.message };
 }
@@ -88,7 +89,7 @@ export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEn
   if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
   if (!modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return provider;
   return wrapEachDefault(provider, (each) => {
-    const wrapped = createRetryingModelProvider(each, withRefusedRetry({ ...(typeof maxRetries === "number" ? { maxRetries } : maxRetries), jitter: "full" }));
+    const wrapped = createRetryingModelProvider(each, exceptUsedUpPlan(withRefusedRetry({ ...(typeof maxRetries === "number" ? { maxRetries } : maxRetries), jitter: "full" })));
     carryModelProviderDefaults(each, wrapped);
     return wrapped;
   });
@@ -118,6 +119,7 @@ function builtInVendorStandsIn(backend: string | undefined, refusal: string, env
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isOmegaCliUsageError } from "./cli-strict-flags.js";
 import { namedBackendRefusal } from "./model-policy.js";
+import { goneProviderMessage } from "./gone-provider.js";
 import { withProviderCredential } from "./connect/provider-credential.js";
 import { namedLoginMethods, oneKeyAnswersFor } from "./sign-in-policy.js";
 

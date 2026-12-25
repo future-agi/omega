@@ -158,6 +158,19 @@ describe("resolveModelProvider — every vendor", () => {
     expect(() => resolveModelProvider("vertex:gemini-3.5-flash", { env: {} })).toThrow(/Vertex service-account/);
   });
 
+  it("vertex: a key file that is not valid JSON is named with the place, and nothing of its text is repeated", () => {
+    const value = ["zqv", "wkx", "jyp"].join(""); // made up, and of no shape that a masker knows
+    const file = join(mkdtempSync(join(tmpdir(), "vtx-")), "sa.json");
+    writeFileSync(file, `{\n  "private_key": ${value}\n}`);
+    let said = "";
+    try {
+      resolveModelProvider("vertex:gemini-3.5-flash", { env: { OMEGA_VERTEX_CREDS: file } });
+    } catch (error) {
+      said = String(error);
+    }
+    expect(said).toBe(`SyntaxError: ${file} is not valid JSON at line 2 column 18`);
+  });
+
   it("vertex: the provider id equals the spec, with the region in the spec; a bare spec under a regional GOOGLE_CLOUD_LOCATION is refused with the fix", () => {
     const dir = mkdtempSync(join(tmpdir(), "vtx-"));
     const file = join(dir, "sa.json");

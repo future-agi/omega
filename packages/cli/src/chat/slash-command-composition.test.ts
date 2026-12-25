@@ -6627,11 +6627,13 @@ function fixtureInput(input: {
         input.out.stdout.write(commandJson
           ? `${JSON.stringify({ resumeTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id, reason: "not-resumed" } })}\n`
           : `\n  background task ${id} could not be resumed.\n`);
+        return "";
       },
       cancelBackgroundTask: async (id: string, commandJson: boolean) => {
         input.out.stdout.write(commandJson
           ? `${JSON.stringify({ cancelTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id, reason: "not-running" } })}\n`
           : `\n  background task ${id} is not running.\n`);
+        return "";
       },
       prepareMergeTask: () => ({ id: "bg-1" })
     },

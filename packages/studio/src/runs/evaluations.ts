@@ -81,9 +81,9 @@ async function evaluate(context: StudioRouteContext): Promise<void> {
   const judges = evaluators.map((evaluator) => { const judge = { ...evaluator }; delete judge.source; return judge; });
   const workflow = execution.fixture.workflow;
   const suite = experimentSuite(id, [{ id: runId, input: null, output: null, source: null, createdAt: null }], judges);
-  checkEvaluators(judges, workflow);
-  let scored: ReturnType<typeof scoreRun>;
-  try { scored = scoreRun(suite, workflow, stored.run); }
+  await checkEvaluators(judges, workflow);
+  let scored: Awaited<ReturnType<typeof scoreRun>>;
+  try { scored = await scoreRun(suite, workflow, stored.run); }
   catch (error) { return conflict("run_not_scorable", `The stored run cannot be scored: ${error instanceof Error ? error.message : String(error)}`); }
   const evaluation: StudioRunEvaluation = { protocol: STUDIO_RUN_EVALUATIONS_PROTOCOL, id, runId, evaluators, ...scored, createdAt: new Date().toISOString() };
   context.reply.json(201, await evaluations.saveOnce(evaluation, context.writeReservation));

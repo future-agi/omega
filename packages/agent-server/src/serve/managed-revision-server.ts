@@ -1,4 +1,4 @@
-import { openPostgresRevisionLedger, revisionOverlapEnabled, StudioDevStore } from "@omega/studio";
+import { openPostgresRevisionLedger, revisionOverlapEnabled, StudioDevStore, type StudioProject } from "@omega/studio";
 import { DEFAULT_SERVE_PORT, type AgentServerOptions } from "./agent-server.js";
 import { prepareAgentServerRevision, RevisionActivationError } from "./agent-server-revision.js";
 import { readRevisionAdmissionGeneration, readRevisionAdmissionGenerationFromUrl } from "./revision-runtime.js";
@@ -23,7 +23,8 @@ export interface ManagedRevisionOptions extends AgentServerOptions {
   /** Host-only: opens POST /revision/stop and /revision/resume on the 127.0.0.1 control endpoint (control credential only; never
    * a public serve route). A call's actor is recorded as `revision-control:` + its `by`. Normally the server's own `deploymentStop`. */
   readonly deploymentStopControl?: DeploymentStopControl;
-  readonly onActive?: (receipt: RevisionActivationReceipt) => void;
+  /** Called once, when this boot serves; `project` is what it serves. */
+  readonly onActive?: (receipt: RevisionActivationReceipt, project?: StudioProject) => void;
 }
 /** No asynchronous startup until ready(); close() can cancel even an unfinished preparation. */
 export function prepareManagedRevisionServer(options: ManagedRevisionOptions) {
@@ -74,7 +75,7 @@ export function prepareManagedRevisionServer(options: ManagedRevisionOptions) {
       current = receipt;
       if (acknowledged === undefined) {
         acknowledged = request; // Private callback: transport has validated and copied every own field.
-        if (!closed) config.onActive?.(receipt);
+        if (!closed) config.onActive?.(receipt, candidate.project?.());
       }
       return receipt;
     } catch (error) {

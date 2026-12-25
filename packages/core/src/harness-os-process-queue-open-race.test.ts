@@ -43,7 +43,7 @@ function openWhile<T>(
   other: () => void,
   open: () => T,
 ): T {
-  const real = { existsSync: fs.existsSync, openSync: fs.openSync, readFileSync: fs.readFileSync };
+  const real = { existsSync: fs.existsSync, openSync: fs.openSync, readSync: fs.readSync };
   let logFd: number | undefined;
   let ran = false;
   const once = () => {
@@ -68,11 +68,11 @@ function openWhile<T>(
     if (after === "look" && target === file) once();
     return found;
   };
-  fs.readFileSync = ((...args: Parameters<typeof fs.readFileSync>) => {
-    const bytes = real.readFileSync(...args);
-    if (after === "read" && (args[0] === file || args[0] === logFd)) once();
+  fs.readSync = ((...args: Parameters<typeof fs.readSync>) => {
+    const bytes = real.readSync(...args);
+    if (after === "read" && args[0] === logFd) once();
     return bytes;
-  }) as typeof fs.readFileSync;
+  }) as typeof fs.readSync;
   syncBuiltinESMExports();
   try {
     return open();

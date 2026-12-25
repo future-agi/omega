@@ -181,6 +181,9 @@ export function spawnInCheckout(anchor: string | URL, command: (typeof CHECKOUT_
 export function spawnUserShellCommand(command: string, cwd: string, options?: Omit<SpawnOptions, "cwd" | "shell">): ChildProcess;
 
 // @public
+export function startInlineProcess(source: string): ChildProcess;
+
+// @public
 export function startInlineWorker(source: string, options?: Omit<WorkerOptions_2, "eval">): Worker_2;
 
 // @public

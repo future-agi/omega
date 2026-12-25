@@ -26,7 +26,7 @@ export type ChatCommandStartupResult =
       readonly kind: "ready";
       readonly startup: Extract<ChatStartupRuntimeResolution, { readonly ok: true }>;
       readonly startupActivity: ChatActivityIndicator;
-      readonly stdin: AsyncIterable<string> | undefined;
+      readonly stdin: AsyncIterable<string> | undefined; /** Set when a person accepted the running local server: the launch with it named. */ readonly args?: readonly string[];
     }
   | {
       readonly kind: "exit";
@@ -122,14 +122,18 @@ export async function resolveChatCommandStartup(
   // keylessScriptRefusal: a one-shot or --json launch never answers on the implicit echo; never the TUI
   const runtimeOptions = { keylessScriptRefusal: true, ...(startupActivityEnabled && options.oneShot !== true ? { onNotice } : {}) };
   let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
-  let continuation: AsyncIterable<string> | undefined;
+  let continuation: AsyncIterable<string> | undefined, accepted: readonly string[] | undefined;
   while (!startup.ok) {
     startupActivity.stop();
     // A script launch with no model fails before any fake echo output; the fix goes to stderr, stdout stays clean.
     const keylessDetail = startup.context.guidance?.detail;
     if (keylessDetail !== undefined && isKeylessFallbackRefusal(keylessDetail)) {
-      (io.stderr ?? process.stderr).write(`${keylessDetail}\n`);
-      return { kind: "exit", code: 1 };
+      const offer = keylessDetail.startsWith("No model is connected") ? await runningLocalServerOffer(io, startupJson) : undefined;
+      (io.stderr ?? process.stderr).write(`${keylessDetail}\n${offer !== undefined ? `${offer.line}\n` : ""}`);
+      if (offer?.answer === undefined || !await personAcceptsLocalServer(io, startupJson, offer)) return { kind: "exit", code: 1 };
+      accepted = [...args, "--backend", offer.answer.backend];
+      startup = await resolveChatStartupRuntime(accepted, io, runtimeOptions);
+      continue;
     }
     // A one-shot launch has no session after a failed start: a human gets the one-shot screen, --json a
     // setupRequired record with what failed and then a record whose next steps are shell commands.
@@ -174,7 +178,7 @@ export async function resolveChatCommandStartup(
     if (startupActivityEnabled) writeOut(io, `  ${choiceLine}\n`);
     else (io.stderr ?? process.stderr).write(`omega: ${choiceLine}\n`);
   }
-  return { kind: "ready", startup, startupActivity, stdin: continuation };
+  return { kind: "ready", startup, startupActivity, stdin: continuation, ...(accepted !== undefined ? { args: accepted } : {}) };
 }
 
 function closeStartupInput(stdin: AsyncIterable<string> | undefined): void {
@@ -208,3 +212,4 @@ export function oneShotSetupRequiredRecord(
 }
 
 import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js"; // appended so no line above moves
+import { personAcceptsLocalServer, runningLocalServerOffer } from "./local-server-offer.js";

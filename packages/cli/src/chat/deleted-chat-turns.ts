@@ -1,7 +1,7 @@
 /**
  * The past turns of a deleted chat stay in `trajectories.jsonl` (chat-words-left.ts names them), but no chat recalls them.
- * `/delete` adds one line to that file with the name, the folder and the user of the chat. What stands before the line is of the
- * deleted chat, what the chat records after it is recalled as before. The line has no `id` and no `goal`, so a version that
+ * `/delete` adds one line to that file with the name, the folder and the user of the chat, and `omega memory erase` one for each
+ * chat it erased. What stands before the line is of the deleted chat, what the chat records after it is recalled as before. The line has no `id` and no `goal`, so a version that
  * does not know it skips it.
  */
 import {
@@ -12,6 +12,7 @@ import {
   openSync,
   readFileSync,
   readSync,
+  statSync,
 } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
@@ -26,7 +27,7 @@ export interface DeletedChat {
 }
 
 /** A name with a UUID is of one chat only. Any other, such as `main`, another folder can have too. */
-const ONE_CHAT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
+export const ONE_CHAT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
 
 const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
@@ -73,8 +74,79 @@ function markIn(file: string, chat: DeletedChat): void {
   const key = chatKey(chat);
   const isIts = (line: string): boolean => chatKey(rowOf(line)) === key;
   if (key === undefined || !readFileSync(file, "utf8").split("\n").some(isIts)) return;
-  const line = `${JSON.stringify({ [DELETED_CHAT]: { ...chat, at: new Date().toISOString() } })}\n`;
-  appendFileSync(file, endsLine(file) ? line : `\n${line}`, { encoding: "utf8", mode: 0o600 });
+  appendMarks(file, [chat]);
+}
+
+function appendMarks(file: string, chats: readonly DeletedChat[]): void {
+  const at = new Date().toISOString();
+  const lines = chats.map((chat) => `${JSON.stringify({ [DELETED_CHAT]: { ...chat, at } })}\n`);
+  const text = lines.join("");
+  appendFileSync(file, endsLine(file) ? text : `\n${text}`, { encoding: "utf8", mode: 0o600 });
+}
+
+/** What an erase was for, by the names that records of past turns have. */
+export interface ErasedTurns {
+  readonly chats: readonly DeletedChat[];
+  /** Every chat of this user, also one that no saved session names. */
+  readonly userId?: string | undefined;
+}
+
+/**
+ * Marks the past turns of `erased` in each of `files`, one line for each chat that has a turn to recall there. A file that
+ * cannot be read is left out: no chat recalls from it either, and the erase names it. Returns how many turns are marked now that
+ * were not before. Throws, after all of them, when a mark cannot be written.
+ */
+export function markTurnsErased(files: readonly string[], erased: ErasedTurns): number {
+  const keys = new Set(erased.chats.map(chatKey));
+  const user = ownField(erased, "userId");
+  const failures: unknown[] = [];
+  let marked = 0;
+  for (const file of new Set(files.map((name) => path.resolve(name)))) {
+    const { chats, turns } = turnsToMark(file, keys, user);
+    if (chats.length === 0) continue;
+    try {
+      appendMarks(file, chats);
+      marked += turns;
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+  return marked;
+}
+
+/** The chats in `file` that have one of `keys` or are of `user`, and have a turn that no line marks yet. */
+function turnsToMark(
+  file: string,
+  keys: ReadonlySet<string | undefined>,
+  user: string | undefined,
+): { readonly chats: readonly DeletedChat[]; readonly turns: number } {
+  const none = { chats: [], turns: 0 };
+  let text: string;
+  try {
+    if (!statSync(file).isFile()) return none; // a link to a device: reading it may never end
+    text = readFileSync(file, "utf8");
+  } catch {
+    return none;
+  }
+  const deleted = deletedTurnIds(file);
+  const found = new Map<string, DeletedChat>();
+  let turns = 0;
+  for (const line of text.split("\n")) {
+    const row = rowOf(line);
+    const key = chatKey(row);
+    if (row === undefined || key === undefined) continue;
+    const { id, userId } = { id: ownField(row, "id"), userId: ownField(row, "userId") };
+    if (typeof id !== "string" || deleted.has(id)) continue;
+    if (!keys.has(key) && (user === undefined || userId !== user)) continue;
+    turns += 1;
+    found.set(key, {
+      sessionId: String(ownField(row, "sessionId")),
+      workspace: String(ownField(row, "workspace")),
+      ...(typeof userId === "string" ? { userId } : {}),
+    });
+  }
+  return { chats: [...found.values()], turns };
 }
 
 /** Whether the file ends with a whole line. A process that was stopped can leave half of one. */

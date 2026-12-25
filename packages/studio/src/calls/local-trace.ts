@@ -62,7 +62,9 @@ export class StudioLocalTrace {
   /** The run's trace events, oldest first (none when it has no trace file). */
   async read(runId: string): Promise<TraceEvent[]> {
     if (this.directory !== undefined && !existsSync(this.file(runId))) return [];
-    return [...await this.sink(runId).list()].filter((event) => event.runId === runId);
+    const list = () => this.sink(runId).list();
+    const events = this.directory === undefined ? await list() : await withoutFolder(this.file(runId), list);
+    return events.filter((event) => event.runId === runId);
   }
 
   /**
@@ -191,3 +193,6 @@ export function traceEventOf(runId: string, event: JsonObject, attempt?: string)
 function pick(from: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
   return Object.fromEntries(keys.filter((key) => from[key] !== undefined).map((key) => [key, from[key]]));
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { withoutFolder } from "../file-error.js";

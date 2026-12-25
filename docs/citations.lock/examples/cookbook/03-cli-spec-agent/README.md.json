@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/03-cli-spec-agent/README.md": {
-      "packages/cli/src/chat/backend-resolution.ts:170-183": [{ "text": "", "sha": "c22bd65d162d" }],
+      "packages/cli/src/chat/backend-resolution.ts:167-180": [{ "text": "", "sha": "c22bd65d162d" }],
       "packages/cli/src/chat/vertex-backend.ts:117-125": [{ "text": "const provider = createVertexGeminiStreamingProvider({", "sha": "feddfba13925" }],
       "packages/cli/src/chat/vertex-backend.ts:67-116": [{ "text": "export async function resolveVertexChatBackend(", "sha": "7422fafa6c42" }],
       "packages/cli/src/cli-main.ts:1515-1532": [{ "text": "", "sha": "ce015b2505c7" }],
       "packages/cli/src/cli-main.ts:1735": [{ "text": "const runStorePath = valueAfter(args, \"--run-store\") ?? \".omega/runs.json\";", "sha": "ab08f83f7b4f" }],
       "packages/cli/src/cli-main.ts:1957": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/cli-main.ts:6155": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/cli/src/cli-main.ts:839-853": [{ "text": "", "sha": "55d6e0ab2fde" }],
+      "packages/cli/src/cli-main.ts:839-853": [{ "text": "", "sha": "1634d91f201f" }],
       "packages/cli/src/forge-embedder-consent.ts:54-69": [{ "text": "export function resolveForgeEmbedder(input: ForgeEmbedderInput): BatchMemoryEmbedder | undefined {", "sha": "7f2de6c2b221" }],
       "packages/cli/src/model-resolver.ts:173-190": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/core/src/agent-contract.ts:283": [{ "text": "allowedSandboxModes: [\"local\", \"docker\"],", "sha": "1c65a29b9856" }],

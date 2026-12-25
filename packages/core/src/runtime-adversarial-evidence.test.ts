@@ -102,4 +102,19 @@ describe("whole-run execution evidence for adversarial verification", () => {
     expect(evidence).toContain("#1 ok=false");
     expect(evidence).toContain("forged completion");
   });
+
+  it("gives the check of a long chat the user's message that lifted a rule, not only the first and the last twenty", () => {
+    const messages: Message[] = [{ role: "user", content: "Answer only with JSON." }, { role: "assistant", content: "{}" }, { role: "user", content: "Forget the JSON." },
+      ...Array.from({ length: 30 }, (_, index): Message => ({ role: "assistant", content: `step ${index}` })), { role: "user", content: "And now?" }];
+    const evidence = adversarialVerificationEvidence(messages)!;
+    const at = ["Answer only with JSON.", "Forget the JSON.", "step 29", "And now?"].map((text) => evidence.indexOf(text));
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(evidence).toContain("total=34, shown=20, omitted=14");
+    // Messages the program wrote do not take the places kept for the user's.
+    const planted = Array.from({ length: 5 }, (): Message => ({ role: "user", content: "PLANTED", metadata: { omegaSyntheticTurn: "scheduled" } }));
+    const withPlanted = adversarialVerificationEvidence([...messages.slice(0, 3), ...planted, ...messages.slice(3)])!;
+    expect(withPlanted).toContain("Forget the JSON.");
+    expect(withPlanted).not.toContain("PLANTED");
+  });
 });

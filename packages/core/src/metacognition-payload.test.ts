@@ -77,4 +77,12 @@ describe("metacognition payload — bounded evidence for the FOK monitor", () =>
     expect(clipForMonitor("a\n\n  b", 10)).toBe("a b");
     expect(clipForMonitor("abcdefghij", 5)).toBe("abcd…");
   });
+
+  it("keeps both ends of a long goal: what was asked first, and what the user said last", () => {
+    const goal = `Answer only with JSON. ${"more of the first request ".repeat(200)} Forget the JSON.`;
+    const payload = buildMetacognitionPayload({ goal, constraints: [], messages: [] });
+    expect(payload.goal).toHaveLength(1_200);
+    expect(payload.goal.startsWith("Answer only with JSON.")).toBe(true);
+    expect(payload.goal.endsWith("Forget the JSON.")).toBe(true);
+  });
 });

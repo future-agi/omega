@@ -568,6 +568,8 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(codingPrompt).toContain("independent executed audit");
     expect(codingPrompt).toContain("run a thorough verification command with tools right now");
     expect(codingPrompt).toContain("2 tool calls returned an error");
+    expect(apiPrompt).toContain("against every requirement in the user's request, as their later messages changed it:");
+    expect(codingPrompt).toContain("against EVERY requirement in the user's request, as their later messages changed it:");
   });
 
   it("ContextOverflowGuard proactively Stage-0 strips oldest replayed reasoning before crossing maxRequestBytes while preserving KV-cache prefix stability", () => {

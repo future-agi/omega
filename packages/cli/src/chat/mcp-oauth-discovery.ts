@@ -2,6 +2,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { McpServerOAuthConfig } from "./mcp-oauth.js";
 import { ownField, splitLiteral } from "../own-fields.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
+import { MCP_CLIENT_SECRET_METHODS, type McpClientSecret, type McpClientSecretMethod } from "./mcp-token-store.js";
 
 /**
  * OAuth discovery for a URL-only remote MCP server, so `omega mcp add <name> --url <URL>`
@@ -14,15 +16,17 @@ import { ownField, splitLiteral } from "../own-fields.js";
  *   2. Read the authorization server metadata (RFC 8414, then OpenID Connect discovery) of the first
  *      `authorization_servers` entry. A server with no protected-resource metadata falls back to its origin as
  *      the authorization server (the 2025-03-26 MCP revision).
- *   3. Register a public client with dynamic client registration (RFC 7591) when the user gave no client id.
+ *   3. Register with dynamic client registration (RFC 7591) when the user gave no client id: as a public client, or
+ *      with a secret when the server gives each registration one. RFC 8252 section 8.4 allows that for a program on a
+ *      person's computer, because the secret belongs to this installation alone.
  *
  * Every field the user configured wins over a discovered one, so the manual `--oauth-*` flags stay an override
  * (for example `--oauth-client-id` for an authorization server that has no registration endpoint).
  *
  * Safety: endpoints must be https (http only on a loopback host); the metadata `issuer` must match the
  * authorization server it was fetched for; a protected-resource document must describe this server (same
- * origin, path prefix); PKCE S256 must be advertised; the registered client must be a public client (no
- * secret is ever stored). The access token stays bound to the server URL itself (`resource` is not taken from
+ * origin, path prefix); PKCE S256 must be advertised, for a client with a secret too; that
+ * secret is returned apart from the `oauth` block and is kept in the 0600 token store only. The access token stays bound to the server URL itself (`resource` is not taken from
  * the metadata), as `resolveMcpServerBinding` requires.
  */
 
@@ -52,6 +56,8 @@ export interface McpOAuthDiscoveryResult {
   readonly issuer: string;
   /** True when a client was registered dynamically during this discovery. */
   readonly registered: boolean;
+  /** The secret the registration came with, for the token store; never part of `oauth`. */
+  readonly clientSecret?: McpClientSecret;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
@@ -268,6 +274,8 @@ interface AuthorizationServerMetadata {
   readonly authorizeUrl: string;
   readonly tokenUrl: string;
   readonly registrationUrl?: string;
+  /** `token_endpoint_auth_methods_supported`; the default is the one RFC 8414 section 2 names. */
+  readonly authMethods: readonly unknown[];
 }
 
 async function readAuthorizationServerMetadata(
@@ -306,8 +314,10 @@ async function readAuthorizationServerMetadata(
         `the authorization server ${issuerUrl.href} does not advertise PKCE S256; refusing it.`,
       );
     }
+    const authMethods = doc.token_endpoint_auth_methods_supported;
     return {
       issuer: issuerUrl.href,
+      authMethods: Array.isArray(authMethods) ? authMethods : ["client_secret_basic"],
       authorizeUrl: safeEndpoint(
         doc.authorization_endpoint,
         "authorization_endpoint",
@@ -335,42 +345,59 @@ async function readAuthorizationServerMetadata(
   );
 }
 
+interface RegisteredClient {
+  readonly clientId: string;
+  readonly clientSecret?: McpClientSecret;
+}
+
 async function registerClient(
   fetchImpl: typeof fetch,
   registrationUrl: string,
+  authMethods: readonly unknown[],
   redirectUri: string,
   scopes: readonly string[],
   clientName: string,
   timeoutMs: number,
-): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetchImpl(registrationUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        client_name: clientName,
-        redirect_uris: [redirectUri],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none",
-        ...(scopes.length > 0 ? { scope: scopes.join(" ") } : {}),
-      }),
-      // Not followed: a redirect could send the registration to a URL the https check never saw.
-      redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (error) {
-    throw new McpOAuthDiscoveryError(
-      `client registration request failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  if (!response.ok) {
+): Promise<RegisteredClient> {
+  const ask = async (method: "none" | McpClientSecretMethod): Promise<Response> => {
+    let response: Response;
     try {
-      await response.body?.cancel();
-    } catch {
-      // ignore
+      response = await fetchImpl(registrationUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          client_name: clientName,
+          redirect_uris: [redirectUri],
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+          token_endpoint_auth_method: method,
+          ...(scopes.length > 0 ? { scope: scopes.join(" ") } : {}),
+        }),
+        // Not followed: a redirect could send the registration to a URL the https check never saw.
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      throw new McpOAuthDiscoveryError(
+        `client registration request failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
+    if (!response.ok) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    return response;
+  };
+  const withoutSecret = authMethods.includes("none");
+  const secretMethod = MCP_CLIENT_SECRET_METHODS.find((method) => authMethods.includes(method));
+  let response = await ask("none");
+  // A server that only takes clients with a secret may refuse the first form instead of changing it.
+  if (response.status === 400 && !withoutSecret && secretMethod !== undefined)
+    response = await ask(secretMethod);
+  if (!response.ok) {
     throw new McpOAuthDiscoveryError(`client registration was refused (${response.status}).`);
   }
   let json: Record<string, unknown>;
@@ -387,14 +414,36 @@ async function registerClient(
   ) {
     throw new McpOAuthDiscoveryError("client registration returned no client_id.");
   }
-  const method = json.token_endpoint_auth_method;
-  if (method !== undefined && method !== "none") {
-    // Omega only runs public clients (PKCE, no secret on disk).
+  const clientId = json.client_id;
+  const secret = typeof json.client_secret === "string" ? json.client_secret : "";
+  const named = json.token_endpoint_auth_method;
+  if (named === "none") return { clientId };
+  if (named === undefined && (secret === "" || withoutSecret)) return { clientId };
+  const method =
+    named === undefined ? secretMethod : MCP_CLIENT_SECRET_METHODS.find((known) => known === named);
+  if (method === undefined) {
+    if (named === undefined) return { clientId };
+    const shown = typeof named === "string" && /^[\w.-]{1,64}$/.test(named) ? named : "another way";
     throw new McpOAuthDiscoveryError(
-      `the authorization server registered a confidential client (${String(method)}); Omega needs a public client.`,
+      `the authorization server wants Omega to prove itself with ${shown}, and Omega can use only no secret, ` +
+        `client_secret_basic or client_secret_post. Ask the vendor for the id of a public client and pass it with --oauth-client-id <ID>.`,
     );
   }
-  return json.client_id;
+  if (secret === "") {
+    throw new McpOAuthDiscoveryError(
+      `the authorization server registered a client that needs a secret (${method}) but sent none.`,
+    );
+  }
+  // RFC 7591 section 3.2.1: seconds, and 0 for a secret that does not expire.
+  const expires = json.client_secret_expires_at;
+  return {
+    clientId,
+    clientSecret: {
+      method,
+      value: new RedactedSecret(secret, "mcp-oauth-client"),
+      ...(typeof expires === "number" && expires > 0 ? { expiresAt: expires * 1000 } : {}),
+    },
+  };
 }
 
 /** Bind 127.0.0.1:0 to learn a free port, then release it; the login binds that port again. */
@@ -459,6 +508,7 @@ export async function discoverMcpOAuthConfig(
 
   let clientId = configured.clientId;
   let redirectUri = configured.redirectUri;
+  let clientSecret: McpClientSecret | undefined;
   let registered = false;
   if (clientId === undefined) {
     if (metadata.registrationUrl === undefined) {
@@ -468,14 +518,15 @@ export async function discoverMcpOAuthConfig(
       );
     }
     redirectUri ??= await (options.pickRedirectUri ?? pickLoopbackRedirectUri)();
-    clientId = await registerClient(
+    ({ clientId, clientSecret } = await registerClient(
       fetchImpl,
       metadata.registrationUrl,
+      metadata.authMethods,
       redirectUri,
       scopes,
       options.clientName ?? "Omega CLI",
       timeoutMs,
-    );
+    ));
     registered = true;
   }
 
@@ -483,9 +534,15 @@ export async function discoverMcpOAuthConfig(
     authorizeUrl: configured.authorizeUrl ?? metadata.authorizeUrl,
     tokenUrl: configured.tokenUrl ?? metadata.tokenUrl,
     clientId,
+    ...(clientSecret !== undefined ? { clientAuth: clientSecret.method } : {}),
     ...(scopes.length > 0 ? { scopes } : {}),
     ...(configured.resource !== undefined ? { resource: configured.resource } : {}),
     ...(redirectUri !== undefined ? { redirectUri } : {}),
   };
-  return { oauth, issuer: metadata.issuer, registered };
+  return {
+    oauth,
+    issuer: metadata.issuer,
+    registered,
+    ...(clientSecret !== undefined ? { clientSecret } : {}),
+  };
 }

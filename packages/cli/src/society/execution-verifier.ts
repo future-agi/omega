@@ -85,7 +85,7 @@ export interface RunnableBlock {
   readonly code: string;
 }
 
-const FENCE = /```([A-Za-z0-9_+-]*)\n([\s\S]*?)```/g;
+const FENCE = /```([A-Za-z0-9_+-]*)\r?\n([\s\S]*?)```/g;
 
 function normalizeLang(tag: string): RunnableLang | undefined {
   const t = tag.trim().toLowerCase();
@@ -101,7 +101,7 @@ export function extractRunnableBlock(artifact: string): RunnableBlock | undefine
   let m: RegExpExecArray | null;
   while ((m = FENCE.exec(artifact)) !== null) {
     const lang = normalizeLang(m[1] ?? "");
-    const code = (m[2] ?? "").trim();
+    const code = (m[2] ?? "").replaceAll("\r\n", "\n").trim(); // bash takes a CR for a part of the command
     if (lang !== undefined && code.length > 0) return { lang, code };
   }
   return undefined;

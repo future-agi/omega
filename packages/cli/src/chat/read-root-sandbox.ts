@@ -62,18 +62,25 @@ export class ReadRootSandbox extends LocalSandbox {
   // Every way output leaves `run` is masked: the result and the streamed chunks (background shell jobs
   // keep those and hand them to the model through shell_output).
   override async run(command: Parameters<LocalSandbox["run"]>[0]): ReturnType<LocalSandbox["run"]> {
-    const selected = Object.fromEntries(this.chatSecretEnv);
     const values = [...this.chatSecretEnv.values()];
     const stdout = command.onStdoutChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStdoutChunk);
     const stderr = command.onStderrChunk === undefined ? undefined : createSecretChunkMasker(values, command.onStderrChunk);
     const result = await withYesToLine(this, command, () => super.run({
       ...command,
-      env: { ...selected, ...(command.env ?? {}) },
+      env: this.withChatSecrets(command.env),
       ...(stdout !== undefined ? { onStdoutChunk: stdout.push } : {}),
       ...(stderr !== undefined ? { onStderrChunk: stderr.push } : {})
     })).catch(throwWithWayToRead);
     await Promise.all([stdout?.flush(), stderr?.flush()]);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
+  }
+
+  private withChatSecrets(env: Readonly<Record<string, string>> | undefined): Record<string, string> {
+    return { ...Object.fromEntries(this.chatSecretEnv), ...env };
+  }
+
+  override environmentOf(command: Parameters<LocalSandbox["environmentOf"]>[0]): ReturnType<LocalSandbox["environmentOf"]> {
+    return super.environmentOf({ env: this.withChatSecrets(command.env) });
   }
 
   override async inspectCommand(command: Parameters<LocalSandbox["inspectCommand"]>[0]): ReturnType<LocalSandbox["inspectCommand"]> {

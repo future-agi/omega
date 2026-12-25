@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelProvider, ModelRequest } from "@omega/core";
+import { createContextLedger } from "../chat/tui/context-ledger.js";
+import { resolveModelSelection } from "../providers/resolve-selection.js";
 import { resolveConnectBackend } from "./backend.js";
 import { forgetLocalServerProbes } from "./local-server-probe.js";
+import { servedContextWindowQuestion } from "./served-context-window.js";
 import { OmegaConnectStore } from "./store.js";
 
 /** An Ollama stand-in on 127.0.0.1: it loads a model with its own window unless a request names one, as Ollama does. */
@@ -17,6 +20,8 @@ interface OllamaState {
   roomFor: number;
   parameters?: string;
   capabilities?: readonly string[];
+  /** Set for a model Ollama runs in its cloud. */
+  remote_model?: string;
   loaded?: number;
   /** Paths that take a request and never answer it. */
   silent?: readonly string[];
@@ -40,6 +45,8 @@ async function ollama(
   readonly state: OllamaState;
   readonly host: string;
   readonly provider: () => Promise<ModelProvider>;
+  /** The same model as `--model ollama/<model>` picks it. */
+  readonly selected: () => Promise<ModelProvider>;
 }> {
   const full: OllamaState = {
     serverWindow: 4096,
@@ -77,6 +84,7 @@ async function ollama(
         return reply({
           capabilities: full.capabilities ?? ["completion", "tools"],
           ...(full.parameters !== undefined ? { parameters: full.parameters } : {}),
+          ...(full.remote_model !== undefined ? { remote_model: full.remote_model } : {}),
           model_info: { "llama.context_length": full.longest },
         });
       case "/api/ps":
@@ -147,6 +155,14 @@ async function ollama(
         ...limits,
       });
       if (!resolved.ok) throw new Error(resolved.reason);
+      return resolved.provider;
+    },
+    selected: async () => {
+      const resolved = await resolveModelSelection({
+        selection: { ref: { providerId: "ollama", endpointId: "api", modelId: "worker:3b" } },
+        env,
+      });
+      if (!resolved.ok) throw new Error(JSON.stringify(resolved));
       return resolved.provider;
     },
   };
@@ -221,6 +237,59 @@ describe("the window a chat gets on an Ollama server", () => {
     const forced = await ollama({});
     await (await forced.provider()).generate(hello({ toolChoice: "required" }));
     expect(forced.state.asked).toEqual(["/v1/chat/completions"]);
+  });
+});
+
+describe("the window the status line and a long chat are measured against", () => {
+  const read = (model: ModelProvider): number | undefined => model.limits?.contextTokens?.value;
+  /** What the server says now: the first read asks, the next one has the answer. */
+  const asked = async (model: ModelProvider): Promise<number | undefined> => {
+    read(model);
+    await servedContextWindowQuestion(model.limits);
+    return read(model);
+  };
+
+  it.each(["provider", "selected"] as const)(
+    "is the one chat asks for, not the 4,096 Ollama had loaded the model with (%s)",
+    async (route) => {
+      const { state, [route]: resolve } = await ollama({ loaded: 4096 });
+      const model = await resolve();
+      expect(await asked(model)).toBe(32_768);
+      const ledger = createContextLedger();
+      ledger.setModel("worker:3b", model);
+      ledger.setCharCounts({ system: 12_000, pins: 0, history: 40, toolSchemas: 16_000 });
+      expect(ledger.takeThresholdWarning()).toBeUndefined(); // no advice to start the server with more
+      await model.generate(hello());
+      expect(state.loaded).toBe(32_768);
+      expect(read(model)).toBe(32_768);
+    },
+  );
+
+  it.each(["provider", "selected"] as const)(
+    "is the smaller one at once when the computer has no room for that (%s)",
+    async (route) => {
+      const model = await (await ollama({ loaded: 4096, roomFor: 20_000 }))[route]();
+      expect(await asked(model)).toBe(32_768);
+      await model.generate(hello());
+      expect(read(model)).toBe(16_384);
+      const full = await (await ollama({ loaded: 4096, roomFor: 4096 }))[route]();
+      expect(await asked(full)).toBe(32_768);
+      await full.generate(hello());
+      expect(await asked(full)).toBe(4096);
+    },
+  );
+
+  it("is the server's own where chat asks for none", async () => {
+    for (const own of [{ capabilities: ["completion"] }, { parameters: "num_ctx 4096" }])
+      expect(await asked(await (await ollama({ loaded: 4096, ...own })).provider())).toBe(4096);
+    expect(await asked(await (await ollama({ loaded: 65_536 })).provider())).toBe(65_536);
+    const large = await (await ollama({ serverWindow: 65_536 })).provider();
+    expect(await asked(large)).toBe(32_768);
+    await large.generate(hello());
+    expect(await asked(large)).toBe(65_536);
+    // Ollama's cloud: never loaded here, and not cut to what chat asks a computer for.
+    const cloud = await (await ollama({ remote_model: "worker" })).provider();
+    expect(await asked(cloud)).toBe(131_072);
   });
 });
 

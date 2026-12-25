@@ -10,7 +10,7 @@
       "packages/core/src/agent-contract.ts:483": [{ "text": "throw markCoreRefusal(new Error(`Agent contract blocked:\\n${errors.map((issue) => `${issue.path}: ${issue.message}`).join(\"\\n\")}`), \"setup\");", "sha": "4c03806df881" }],
       "packages/core/src/prompts.ts:136-146": [{ "text": "/** Which versions `listVersions` returns. A string is shorthand for `{ promptId }`. */", "sha": "619aea35190a" }],
       "packages/core/src/prompts.ts:152-161": [{ "text": "export interface PromptRegistry {", "sha": "5adaba0190e1" }],
-      "packages/core/src/prompts.ts:215-289": [{ "text": "/**", "sha": "0cb2f8cb6e8d" }],
+      "packages/core/src/prompts.ts:215-289": [{ "text": "/**", "sha": "c5c6ded91919" }],
       "packages/core/src/prompts.ts:296-324": [{ "text": "export function createPromptVersion(input: PromptVersionCreateInput, previous?: PromptVersion, options: PromptVersionCreateOptions = {}): PromptVersion {", "sha": "b2ee85179e4c" }],
       "packages/core/src/prompts.ts:326-366": [{ "text": "/**", "sha": "16384f9bfcbf" }],
       "packages/core/src/prompts.ts:368-388": [{ "text": "/**", "sha": "4f54c8edd0fd" }],

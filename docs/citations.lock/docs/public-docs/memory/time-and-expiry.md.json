@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/time-and-expiry.md": {
-      "packages/cli/src/memory-command.ts:1140-1202": [{ "text": "const store = memoryStoreFromArgs(args);", "sha": "2d8bb307170f" }],
+      "packages/cli/src/memory-command.ts:1144-1206": [{ "text": "const store = memoryStoreFromArgs(args);", "sha": "2d8bb307170f" }],
       "packages/memory/src/memory-expired-purge.ts:1-43": [{ "text": "/**", "sha": "1c291bee3e19" }],
       "packages/memory/src/memory-expired-purge.ts:169-201": [{ "text": "export async function purgeExpired(", "sha": "823738797991" }],
       "packages/memory/src/memory-expired-purge.ts:183-198": [{ "text": "for (const candidate of plan.candidates) {", "sha": "f247f42951fb" }],
@@ -31,7 +31,7 @@
       "packages/memory/src/stores/memory.ts:2508-2519": [{ "text": "/** See {@link FileMemoryStore.applyTemporalEnvelope}; identical contract, in-memory. */", "sha": "092fc7a0291e" }],
       "packages/memory/src/temporal/decision-store.ts:49-74": [{ "text": "function assertDecision(value: unknown): asserts value is TemporalContradictionDecision {", "sha": "283774db5213" }],
       "packages/memory/src/temporal/decision-store.ts:76-90": [{ "text": "function insert(decisions: readonly TemporalContradictionDecision[], incoming: TemporalContradictionDecision): TemporalContradictionDecision[] {", "sha": "e361c70fb2f2" }],
-      "packages/memory/src/temporal/decision-store.ts:98-139": [{ "text": "export class InMemoryTemporalDecisionStore implements TemporalDecisionStore {", "sha": "fdef627cc5c4" }],
+      "packages/memory/src/temporal/decision-store.ts:98-139": [{ "text": "export class InMemoryTemporalDecisionStore implements TemporalDecisionStore {", "sha": "4d8e23845804" }],
       "packages/memory/src/temporal/decision.ts:10-32": [{ "text": "* ## The invariant", "sha": "c88aa1adeb73" }],
       "packages/memory/src/temporal/decision.ts:121-177": [{ "text": "export function resolveTemporalContradictionDecision(", "sha": "c7978ffff5ea" }],
       "packages/memory/src/temporal/decision.ts:121-223": [{ "text": "export function resolveTemporalContradictionDecision(", "sha": "f7488f48db77" }],

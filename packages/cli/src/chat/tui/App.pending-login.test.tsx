@@ -1,11 +1,13 @@
 import { connect, createServer, type AddressInfo } from "node:net";
 import { CONSENT_SHORTCUT_ARM_MS } from "./consent-gesture.js";
 import { TYPING_PAUSE_MS } from "./typing-pause.js";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { RedactedSecret } from "../../connect/redacted-secret.js";
+import { OmegaConnectStore } from "../../connect/store.js";
 import { oauthMethodToVendor } from "./auth-menu-offers.js";
 import { OAUTH_PROVIDER_METHODS } from "./components/AuthOverlay.js";
 import { buildTrustCeremony } from "../directory-trust.js";
@@ -639,4 +641,41 @@ describe("a chat with no model connected", () => {
     expect(after).toContain("connect a model");
     expect(after).not.toContain("use OpenAI");
   });
+});
+
+it("/logout never makes a Google account the default provider: the chat cannot run on it", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "omega-logout-default-"));
+  scratch.push(home);
+  const store = new OmegaConnectStore({ dir: home });
+  const secret = new RedactedSecret("placeholder-value");
+  await store.setCredential({ vendor: "google", authMode: "oauth", secret });
+  await store.setCredential({ vendor: "groq", authMode: "apiKey", secret });
+  await store.setCredential({ vendor: "openai", authMode: "apiKey", secret });
+  const config = path.join(home, "config.json");
+  writeFileSync(config, JSON.stringify({ backend: "openai" }));
+  const { controller } = scriptedController();
+  const { lastFrame, stdin } = render(
+    <ChatApp
+      controller={controller}
+      initialStatus={KEYLESS}
+      columns={100}
+      env={{ HOME: home, OMEGA_HOME: home }}
+    />,
+  );
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  await submitSlashLine(stdin, lastFrame, "/logout openai");
+  await vi.waitFor(() => expect(flat(lastFrame())).toContain("Confirm sign-out"));
+  await settle(1_200); // the question takes no key before it was on the screen for a moment
+  stdin.write("y");
+  await vi.waitFor(() => expect(flat(lastFrame())).toContain("Signed out"));
+  expect((JSON.parse(readFileSync(config, "utf8")) as { backend?: unknown }).backend).toBe("groq");
+});
+
+it("/login takes a name people type, such as chatgpt, for its provider", async () => {
+  const { controller } = scriptedController();
+  const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={KEYLESS} columns={100} />);
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+  await submitSlashLine(stdin, lastFrame, "/login chatgpt");
+  await vi.waitFor(() => expect(flat(lastFrame())).toContain('connect "openai"'));
+  expect(flat(lastFrame())).not.toContain("Unsupported vendor");
 });

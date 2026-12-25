@@ -117,5 +117,6 @@ import { toolServerVariable } from "./taken-env-keys.js"; // last, so the docume
 
 /** The terminal command that signs in to a remote MCP server. */
 export function mcpSignInCommand(name: string): string {
-  return `omega mcp login ${name}`;
+  return `omega mcp login ${wordToCopy(name, "NAME")}`;
 }
+import { wordToCopy } from "../copy-line.js";

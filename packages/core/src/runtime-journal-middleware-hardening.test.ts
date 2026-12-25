@@ -732,7 +732,7 @@ describe("beforeTool supplied results, durable journaling, and execution marking
     expect(out2.toolResults[0]?.metadata?.toolExecuted).toBe(false);
   });
 
-  it("still refuses to replay indeterminate physical tool failures and non-terminal middleware claims on durable resume", async () => {
+  it("replays a failure the tool returned, and still refuses failed records without one and non-terminal middleware claims on durable resume", async () => {
     let toolRuns = 0;
     const tool: ToolDefinition = {
       name: "charge",
@@ -775,7 +775,7 @@ describe("beforeTool supplied results, durable journaling, and execution marking
     expect(out1.toolResults[0]?.error).toContain("gateway timeout after debit");
     expect(toolRuns).toBe(1);
 
-    // Resuming after a physical failure must still throw indeterminate error and never re-execute
+    // The tool returned its failure, so a resume gives the model that failure again and never re-executes
     const p2 = scriptedProvider("m", (_req, idx) =>
       idx === 0
         ? {
@@ -784,29 +784,34 @@ describe("beforeTool supplied results, durable journaling, and execution marking
           }
         : { content: "done" },
     );
-    await expect(
-      makeRuntime(p2, [tool]).run(
-        agent,
-        { input: "charge 10" },
-        { journal: { store: journalStore, runId: "durable-phys-fail-1" } },
-      ),
-    ).rejects.toThrow(/indeterminate, so Omega will not execute it again/);
+    const out2 = await makeRuntime(p2, [tool]).run(
+      agent,
+      { input: "charge 10" },
+      { journal: { store: journalStore, runId: "durable-phys-fail-1" } },
+    );
+    expect(out2.toolResults[0]).toMatchObject({
+      ok: false,
+      error: out1.toolResults[0]?.error,
+      metadata: { replayed: true },
+    });
     expect(toolRuns).toBe(1);
 
-    // A non-middleware failed journal record (e.g. physical failure settled as failed) also stays non-replayable
-    const [startedRecord] = await journalStore.list({ taskId: "durable-phys-fail-1" });
-    expect(startedRecord).toBeDefined();
-    if (startedRecord === undefined) return;
-    await journalStore.save({
-      taskId: startedRecord.taskId,
-      epochId: startedRecord.epochId,
-      stepId: startedRecord.stepId,
-      idempotencyKey: startedRecord.idempotencyKey,
-      stepKind: startedRecord.stepKind,
-      input: startedRecord.input,
+    // A failed journal record that holds no returned failure stays non-replayable
+    const [returnedRecord] = await journalStore.list({ taskId: "durable-phys-fail-1" });
+    expect(returnedRecord).toBeDefined();
+    if (returnedRecord === undefined) return;
+    const { toolReturnedFailure: _returned, ...unmarked } = returnedRecord.metadata ?? {};
+    const bareStore = new InMemoryOmegaDurableTaskJournalStore();
+    await bareStore.save({
+      taskId: returnedRecord.taskId,
+      epochId: returnedRecord.epochId,
+      stepId: returnedRecord.stepId,
+      idempotencyKey: returnedRecord.idempotencyKey,
+      stepKind: returnedRecord.stepKind,
+      input: returnedRecord.input,
       status: "failed",
       error: "physical failure",
-      metadata: startedRecord.metadata,
+      metadata: unmarked,
     });
     const p3 = scriptedProvider("m", (_req, idx) =>
       idx === 0
@@ -820,7 +825,7 @@ describe("beforeTool supplied results, durable journaling, and execution marking
       makeRuntime(p3, [tool]).run(
         agent,
         { input: "charge 10" },
-        { journal: { store: journalStore, runId: "durable-phys-fail-1" } },
+        { journal: { store: bareStore, runId: "durable-phys-fail-1" } },
       ),
     ).rejects.toThrow(/is failed; its external effect is indeterminate/);
     expect(toolRuns).toBe(1);

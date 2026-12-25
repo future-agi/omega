@@ -897,6 +897,12 @@ describe("a startup failure card is short, names the problem once, and gives one
     expect(card(["GRO*"])).toContain("`omega login groq`");
     expect(card([])).toContain("allow no provider");
     for (const list of [["mistral"], []]) expect(card(list)).not.toMatch(/echo|then run/u);
+    const futureAgi = { provider: "openai", file: "/etc/omega/managed-settings.json" };
+    const failure = buildChatStartupActionableFailure({ backend: "echo", model: "auto", detail: noAllowedProviderMessage(["openai"], futureAgi) });
+    expect(failure.summary).toMatch(/the address set for openai is Future AGI's$/u);
+    expect(failure.fixes).toEqual([
+      { label: "next", text: 'unset that address, or ask an administrator to add "future-agi" or "gateway" to auth.allowedProviders in /etc/omega/managed-settings.json.' },
+    ]);
   });
 
   it("a one-letter backend typo leads with the corrected command", () => {

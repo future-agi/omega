@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "../connect/backend.js";
-import { isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
+import { canChatOn, type ConnectVendor } from "../connect/store.js";
 import { jsonReadErrorText } from "../json-read-error.js";
 import { hasPrivateFilePermissions } from "../private-file-permissions.js";
 import type {
@@ -48,10 +48,10 @@ export async function inspectSetupStoredCredentials(
       credentials?: unknown;
     };
     const credentials = isRecord(parsed.credentials) ? parsed.credentials : {};
-    // A quarantined Claude subscription token is never sent, so it is not counted.
+    // A sign-in the chat cannot run on is not counted.
     const vendors = CONNECT_VENDORS.filter((vendor) => {
       const credential = credentials[vendor];
-      return isRecord(credential) && !isUnusedClaudeToken(vendor, credential.authMode);
+      return isRecord(credential) && canChatOn(vendor, credential, env);
     });
     return {
       ok: true,

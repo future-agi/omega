@@ -43,7 +43,7 @@ export function chatProviderFlagMessage(args: readonly string[], env: NodeJS.Pro
   const custom = known.find((candidate) => candidate.name.toLowerCase() === typed.trim().toLowerCase());
   const backend = entry?.backend ?? custom?.name;
   if (backend !== undefined) return `${LEAD}, so nothing was run. Start again with --backend ${backend}.`;
-  return unknownProviderMessage({ lead: `${LEAD}, and has no backend`, flag: "--provider", source: "", typed, known });
+  return goneProviderMessage(typed, env) ?? unknownProviderMessage({ lead: `${LEAD}, and has no backend`, flag: "--provider", source: "", typed, known });
 }
 
 /**
@@ -73,3 +73,4 @@ function chatOtherUnknownFlagsText(others: readonly string[], args: readonly str
   const supported = formatUnknownChatTuiFlagError(others).split("\n").find((line) => line.startsWith("Supported flags: ")) ?? "";
   return `omega chat did not start: it also does not take ${positions.map(codeWorkerUnrecognisedOption).join(", ")}.\n${supported}\n`;
 }
+import { goneProviderMessage } from "../gone-provider.js"; // imported last (imports are hoisted) so the line numbers above are unchanged

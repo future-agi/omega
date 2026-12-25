@@ -119,7 +119,7 @@ omega permissions approve <request-id> --reviewer ops-lead --reason "Change wind
 omega permissions grants
 ```
 
-The commands use `.omega/tool-permissions.json`; `--permission-store <file>` names another. `approve --expires-at <ISO time>` ends the grant then. `approve --any-arguments` covers any arguments, `--match-keys <names>` covers calls sharing their values, `--match-patterns` covers a glob or range, and `--arguments '<json>'` approves others. `reject <request-id>` refuses a request; `revoke <grant-id>` ends a grant early (`grants` lists them).
+The commands use `.omega/tool-permissions.json`; `--permission-store <file>` names another. `omega run --review` counts an approval only [in its own folder](../../reference/cli/permissions.md#synopsis). `approve --expires-at <ISO time>` ends the grant then. `approve --any-arguments` covers any arguments, `--match-keys <names>` covers calls sharing their values, `--match-patterns` covers a glob or range, and `--arguments '<json>'` approves others. `reject <request-id>` refuses a request; `revoke <grant-id>` ends a grant early (`grants` lists them).
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -168,7 +168,7 @@ The second process shares nothing with the first but the file. Its call was cove
 
 <!-- tabs -->
 <!-- tab: Check inside the tool -->
-`createPermissionGuardedTool` puts the same check inside the tool. It holds even in an app whose approval handler approves everything, such as one that asks a person who clicks yes every time:
+`createPermissionGuardedTool` puts the same check inside the tool. It holds even in an app whose approval handler approves everything:
 
 <!-- include: examples/docs/how-to/tools/ht1/keep-approvals-across-restarts.ts#L62-L65 -->
 ```ts
@@ -199,7 +199,7 @@ The guard queues a request and throws when no grant covers the call (`packages/c
 
 <details><summary>Source</summary>
 
-The CLI prints argument keys only (`packages/core/src/permissions.ts:948-979`), while the stored request keeps the arguments (`packages/core/src/permissions.ts:1006-1035`). Coverage compares a grant's arguments with the call's (`packages/core/src/permissions.ts:1182-1184`, `packages/core/src/permissions.ts:1521-1524`), and the CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:361-377`). The CLI refuses an `--expires-at` that does not parse before it decides anything (`packages/cli/src/permissions-command.ts:220-223`), and so does the controller (`packages/core/src/permissions.ts:1507-1511`). `omega permissions revoke` calls the controller's `revokeGrant` (`packages/cli/src/permissions-command.ts:251-266`, `packages/core/src/permissions.ts:737-742`).
+The CLI prints argument keys only (`packages/core/src/permissions.ts:948-979`), while the stored request keeps the arguments (`packages/core/src/permissions.ts:1006-1035`). Coverage compares a grant's arguments with the call's (`packages/core/src/permissions.ts:1182-1184`, `packages/core/src/permissions.ts:1521-1524`), and the CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:362-378`). The CLI refuses an `--expires-at` that does not parse before it decides anything (`packages/cli/src/permissions-command.ts:220-223`), and so does the controller (`packages/core/src/permissions.ts:1507-1511`). `omega permissions revoke` calls the controller's `revokeGrant` (`packages/cli/src/permissions-command.ts:251-266`, `packages/core/src/permissions.ts:737-742`).
 
 </details>
 

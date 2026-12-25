@@ -438,6 +438,11 @@ describe("an Omega shell command typed into the chat", () => {
     expect(shellCommandTypedInChatNotice("omega mcp add files --env TOKEN=t npx -y @scope/files ")).toBe(
       "that is a command for your shell — here, type /mcp add …"
     );
+    for (const shellOnly of ["omega mcp remove files", "omega mcp test files"]) {
+      expect(shellCommandTypedInChatNotice(shellOnly)).toBe(
+        "that is a command for your shell — leave the chat first, or run it in another terminal"
+      );
+    }
     expect(shellCommandTypedInChatNotice("omega mcp list")).toMatch(/type \/mcp list$/u);
     expect(shellCommandTypedInChatNotice("omega login openai")).toContain("type /login");
     expect(shellCommandTypedInChatNotice("omega setup")).toContain("type /login");

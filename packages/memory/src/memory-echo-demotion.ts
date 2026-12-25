@@ -38,6 +38,7 @@
  */
 import { lexicalTokens, stemLexicalToken } from "./lexical/index.js";
 import { createMemorySearchTokens, type MemorySearchTokens } from "./lexical/search-tokens.js";
+import { atOnce, type Pieces } from "./internal/in-pieces.js";
 import { ownField } from "./internal/own-fields.js";
 import type { JsonObject, MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
 
@@ -117,6 +118,18 @@ export function demoteMemoryEchoCandidates(
   tokens: MemorySearchTokens = createMemorySearchTokens(),
   echoed?: Set<string>
 ): readonly MemorySearchResult[] {
+  return atOnce(demoteMemoryEchoCandidatesInPieces(results, query, admitted, limit, tokens, echoed));
+}
+
+/** {@link demoteMemoryEchoCandidates}, for many rows. */
+export function* demoteMemoryEchoCandidatesInPieces(
+  results: readonly MemorySearchResult[],
+  query: MemoryQuery,
+  admitted: () => Iterable<MemoryRecord>,
+  limit: number = results.length,
+  tokens: MemorySearchTokens = createMemorySearchTokens(),
+  echoed?: Set<string>
+): Pieces<readonly MemorySearchResult[]> {
   if (results.length < 2 || !memoryEchoDemotionOn(query)) return results;
   const movableAssistant = (row: MemorySearchResult): boolean =>
     ownField(row, "dialogueGroup") === undefined && memoryTurnRole(row.record) === "assistant";
@@ -143,7 +156,8 @@ export function demoteMemoryEchoCandidates(
   }
   const tenancies = new Map<string, Tenancy>();
   const rowWords = new Map<MemorySearchResult, string[]>();
-  for (const row of reachable) {
+  for (const [index, row] of reachable.entries()) {
+    if (index % 10 === 0) yield;
     const key = tenancyKey(row.record);
     let tenancy = tenancies.get(key);
     if (tenancy === undefined) {
@@ -155,7 +169,9 @@ export function demoteMemoryEchoCandidates(
     for (const word of words) tenancy.asked.add(word);
   }
   // One pass over the scored set: user records of each tenancy, and per asked word its user and assistant holders.
+  let read = 0;
   for (const record of admitted()) {
+    if ((read += 1) % 10 === 0) yield;
     const role = memoryTurnRole(record);
     if (role === undefined) continue;
     const tenancy = tenancies.get(tenancyKey(record));
@@ -207,6 +223,7 @@ export function demoteMemoryEchoCandidates(
   let kept = 0;
   for (const row of results) {
     if (kept >= limit) break;
+    if (rowWords.has(row)) yield;
     const echo = rowWords.has(row) ? echoOf(row) : undefined;
     if (echo === undefined) kept += 1;
     else echoes.set(row, echo);

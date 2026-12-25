@@ -217,6 +217,7 @@ async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) 
     }
     const refusal = resolvedModelRefusal(env, backend, config) ?? signInRuleRefusal(env, backend, choice?.vendor ?? config.backend);
     if (refusal !== undefined) { out(`${refusal}\n`); return 2; }
+    (await import("./chat/saved-payer.js")).saySignInElsewhere(backend.provider, env);
     const result = await withDurableRunStore(options.storePath, async (store) => {
       const records = await store.list();
       const agents = [...new Set(records.map((record) => text(field(field(record, "agent"), "name"))).filter(Boolean))];

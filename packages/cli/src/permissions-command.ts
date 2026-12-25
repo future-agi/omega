@@ -225,7 +225,7 @@ async function permissionsDecide(args: string[], approved: boolean): Promise<num
   const reason =
     valueAfter(args, "--reason") ?? (approved ? "Approved from omega permissions approve." : "Rejected from omega permissions reject.");
   const requestTtlMs = requestTtlMsFromArgs(args);
-  const result = await new PermissionController(new FilePermissionStore(storePath), requestTtlMs !== undefined ? { requestTtlMs } : {})
+  if (approved) await refuseAnotherFoldersCall(storePath, id); const { store, isSigned } = signingStore(storePath), result = await new PermissionController(store, requestTtlMs !== undefined ? { requestTtlMs } : {})
     .decide(id, {
       approved,
       reason,
@@ -240,7 +240,7 @@ async function permissionsDecide(args: string[], approved: boolean): Promise<num
       }
       throw error;
     });
-  printPermissionDecision({
+  if (!isSigned()) process.stderr.write(NOT_SIGNED); printPermissionDecision({
     path: storePath,
     result,
     json: hasFlag(args, "--json")
@@ -273,7 +273,7 @@ function printPermissionRequestQueue(input: {
   if (input.json) {
     writeJson({
       path: input.path,
-      permissions: input.permissions.map(summarizePermissionRequest)
+      permissions: input.permissions.map((permission) => ({ ...summarizePermissionRequest(permission), ...folderNote(permission) }))
     });
     return;
   }
@@ -284,6 +284,7 @@ function printPermissionRequestQueue(input: {
     ...input.permissions.map(
       (permission) =>
         `${printableName(`- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}`)}\n  ${consentText(storedTextLine(permission.reason), 1000)}\n  permissions=${printableName(permission.permissions.map((item) => item.id).join(",")) || "tool-approval"}` +
+        Object.values(folderNote(permission)).map((folder) => `\n  asked in ${printableName(folder)}`).join("") +
         // Later calls folded into this request: approving it grants each of them too.
         (permission.callers ?? []).map((caller) => `\n  also for ${printableName(describeCaller(caller))}`).join("")
     )
@@ -621,3 +622,20 @@ function storedTextLine(value: string): string {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { CONSENT_NAME_MAX, consentText, outsideLines, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
+
+/** An approval is for the folder it is given in, so one for a call that another folder asked for would do nothing there and could cover a call here. */
+async function refuseAnotherFoldersCall(storePath: string, id: string): Promise<void> {
+  const request = await new FilePermissionStore(storePath).getRequest(id);
+  if (request?.status !== "pending") return;
+  const folder = askedIn(request);
+  if (folder !== undefined && !approvalReaches(storePath, folder))
+    throw new Error(`This call was asked for in ${printableName(folder)}. Nothing was decided. Run the same command in that folder.`);
+  if (folder === undefined && folderToNote(storePath) !== undefined)
+    throw new Error("This call was not asked for in this folder: a link leads to the permission file of another one. Nothing was decided. Run the same command in the folder that asked, or start the run here again and approve the call it asks for.");
+}
+function folderNote(request: PermissionRequestRecord): { readonly askedIn?: string } {
+  const folder = askedIn(request);
+  return folder === undefined ? {} : { askedIn: folder };
+}
+const NOT_SIGNED = "omega permissions: the approval is saved, but it could not be signed with the key in Omega's home directory. `omega run` uses it in a folder you trust, or with --permission-store.\n";
+import { approvalReaches, askedIn, folderToNote, signingStore } from "./permission-yes.js";

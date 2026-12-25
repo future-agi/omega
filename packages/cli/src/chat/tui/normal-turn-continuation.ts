@@ -1,3 +1,5 @@
+import { matchesFrom, placeFinder, replaceMatches } from "../../forward-match.js";
+
 export const NORMAL_TURN_CONTINUATION_PROTOCOL = "omega-tui-normal-turn-continuation/v1" as const;
 export const NORMAL_TURN_CONTINUATION_ENV = "OMEGA_TUI_AUTO_CONTINUE" as const;
 export const NORMAL_TURN_CONTINUATION_MAX_PASSES = 1;
@@ -24,20 +26,25 @@ const ACTIONABLE_TASK =
 const NON_ACTIONABLE_TASK = /^(?:please\s+)?(?:explain|list|plan|suggest|what|which|why|how)\b/iu;
 // A finished answer says "no remaining failures" or "all remaining tests pass", so bare words such as
 // `remaining` are not a signal, and a negated phrase ("no unfinished work") is not one either.
-const NOT_NEGATED = String.raw`(?<!\b(?:no|zero|nothing|none|without)\s+)`;
+const NOT_NEGATED = String.raw`\b(?=[a-z])(?<!\b(?:no|zero|nothing|none|without)\s+)`;
 const UNFINISHED_STEP = new RegExp(
-  String.raw`${NOT_NEGATED}\b(?:unfinished|incomplete|not\s+(?:yet\s+)?(?:done|complete|completed|finished)|still\s+(?:need|needs|remain)|left\s+to\s+(?:do|finish)|couldn['’]?t\s+(?:complete|finish)|unable\s+to\s+(?:complete|finish)|step\s+\d+\s+(?:remains?|is\s+(?:still\s+)?(?:open|pending|unfinished)))\b`,
+  String.raw`${NOT_NEGATED}(?:unfinished|incomplete|not\s+(?:yet\s+)?(?:done|complete|completed|finished)|still\s+(?:need|needs|remain)|left\s+to\s+(?:do|finish)|couldn['’]?t\s+(?:complete|finish)|unable\s+to\s+(?:complete|finish)|step\s+\d+\s+(?:remains?|is\s+(?:still\s+)?(?:open|pending|unfinished)))\b`,
   "iu",
 );
 const OPEN_WORK = new RegExp(
-  String.raw`${NOT_NEGATED}\b(?:open|pending|remaining|outstanding|unresolved)\s+(?:work|task|step|item|todo|todo item|plan|change|request)s?\b`,
+  String.raw`${NOT_NEGATED}(?:open|pending|remaining|outstanding|unresolved)\s+(?:work|task|step|item|todo|todo item|plan|change|request)s?\b`,
   "iu",
 );
-const CHECKBOX = /(?:^|\n)\s*[-*+]\s*\[\s\]\s+\S/;
+// The space in front of a marker and behind a heading stays on its own line, so each line is
+// read once.
+const CHECKBOX = /(?:^|\n)[^\S\n]*[-*+]\s*\[\s\]\s+\S/;
 const TODO_HEADING =
-  /(?:^|\n)\s*(?:todo|to-do|next\s+steps?|remaining\s+(?:work|steps?))\s*:?\s*$/imu;
-const PLAN_HEADING = /(?:^|\n)\s*(?:implementation\s+)?plan\s*:?\s*$/imu;
-const NUMBERED_OPEN_STEP = /(?:^|\n)\s*\d+[.)]\s+[^\n]+(?:\n\s*\d+[.)]\s+[^\n]+)+/u;
+  /^[^\S\n\r\u2028\u2029]*(?:todo|to-do|next\s+steps?|remaining\s+(?:work|steps?))(?:\s*:)?[^\S\n\r\u2028\u2029]*$/imu;
+const PLAN_HEADING =
+  /^[^\S\n\r\u2028\u2029]*(?:implementation\s+)?plan(?:\s*:)?[^\S\n\r\u2028\u2029]*$/imu;
+// Two numbered steps. The text of the first may stand on a later line or be blank.
+const NUMBERED_OPEN_STEP =
+  /(?:^|\n)[^\S\n]*\d+[.)](?:\s+\S[^\n]*\n\s*|\s\n*[^\S\n]+\n\s*)\d+[.)]\s+[^\n]/u;
 const STEP_PROGRESS = /\bsteps?\s+(\d+)\s*(?:of|\/)\s*(\d+)/giu;
 
 /** "step 2 of 5" is progress only while the step is below the total; "step 5 of 5" is the last one. */
@@ -152,11 +159,23 @@ export function normalTurnContinuationInstruction(input: {
   ].join("\n");
 }
 
+function withoutMarkerLines(text: string, marker: string): string {
+  if (!text.includes(marker)) return text;
+  const escaped = escapeRegExp(marker);
+  const markerLine = new RegExp(`^\\s*${escaped}\\s*$`, "muy");
+  // A line start can only begin a match when the next thing after the space is a marker that ends its line.
+  const nextMarker = placeFinder(text, new RegExp(`${escaped}(?=[^\\S\\n\\r\\u2028\\u2029]*$)`, "gmu"));
+  const nextWord = placeFinder(text, /\S/g);
+  const mayMatch = (start: number) => {
+    const word = nextWord(start);
+    return word < text.length && nextMarker(start) === word;
+  };
+  return replaceMatches(text, matchesFrom(text, /^/gm, markerLine, mayMatch), () => "");
+}
+
 export function stripNormalTurnContinuationMarker(answer: string): string {
-  return answer
-    .replace(new RegExp(`^\\s*${escapeRegExp(NORMAL_TURN_GOAL_MET_MARKER)}\\s*$`, "gmu"), "")
-    .replace(new RegExp(`^\\s*${escapeRegExp(NORMAL_TURN_GOAL_OPEN_MARKER)}\\s*$`, "gmu"), "")
-    .trim();
+  const withoutMet = withoutMarkerLines(answer, NORMAL_TURN_GOAL_MET_MARKER);
+  return withoutMarkerLines(withoutMet, NORMAL_TURN_GOAL_OPEN_MARKER).trim();
 }
 
 export function normalTurnContinuationGoalMet(answer: string): boolean {

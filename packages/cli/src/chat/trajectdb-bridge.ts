@@ -14,7 +14,7 @@
  *   `inspect <id>`, `connect <url>`, `recall on|off`.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   deriveTrajectTraceId,
@@ -161,6 +161,8 @@ export interface CreateTrajectDbBridgeOptions {
   readonly transport?: TrajectDbRemoteTransport;
   /** Clock for the post-drop cooldown (tests). */
   readonly now?: () => number;
+  /** Gets a line for the person when the chat starts: past turns that no chat recalls any more, and why. */
+  readonly notice?: (line: string) => void;
 }
 
 export interface TrajectDbBridge {
@@ -567,7 +569,7 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
           await client.putMemory({
             tier: "episodic",
             agent_name: "omega-chat",
-            content: lesson,
+              content: lesson,
             source_trace_id: traceId,
             tags: ["omega-chat", "lesson", record.status],
             attributes: { workspace: record.workspace, trajectoryId: record.id }
@@ -600,7 +602,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   const env = options.env ?? process.env;
   const rawUserId = ownField(options, "userId");
   const scopedUserId = typeof rawUserId === "string" && rawUserId.trim().length > 0
-    ? trajectoryText(rawUserId, "name")
+    ? trajectoryUserId(rawUserId)
     : undefined;
   const storePath = options.storePath
     ?? (options.config !== undefined && Object.hasOwn(options.config, "storePath") && typeof options.config.storePath === "string"
@@ -642,7 +644,20 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   // them silently. Never migrated or shown here: that would expose shared history to one user.
   let legacyNoticeStatKey: string | undefined;
   let legacyNotice: string | undefined;
+  /** The turns that an earlier version saved for this user, or for another one, under a name both share (see `trajectoryUserId`). */
+  const sharedNameNotice = (): string | undefined => {
+    const earlier = typeof rawUserId === "string" ? trajectoryText(rawUserId, "name") : "";
+    if (scopedUserId === undefined || earlier === scopedUserId) return undefined;
+    const file = storePath === defaultTrajectDbStorePath(env, scopedUserId) ? defaultTrajectDbStorePath(env, earlier) : storePath;
+    const count = readLocalTrajectories(file).filter((record) => ownField(record, "userId") === earlier).length;
+    return count === 0 ? undefined
+      : `${count} past turn${count === 1 ? "" : "s"} in ${file} ${count === 1 ? "has" : "have"} a shortened or masked user name that another user can have too. No chat recalls ${count === 1 ? "it" : "them"}, and ${count === 1 ? "it stays" : "they stay"} in the file.`;
+  };
   const computeLegacyRecoveryNotice = (): string | undefined => {
+    const notices = [sharedNameNotice(), unownedNotice()].filter((notice) => notice !== undefined);
+    return notices.length === 0 ? undefined : notices.join(" ");
+  };
+  const unownedNotice = (): string | undefined => {
     if (scopedUserId === undefined || path.resolve(storePath) === path.resolve(legacyDefaultStorePath)) {
       return undefined;
     }
@@ -664,15 +679,31 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       return undefined;
     }
   };
+  // Said until this user has turns of their own: from then on, /trajectdb status says it.
+  if (scopedUserId !== undefined && options.notice !== undefined && !readLocalTrajectories(storePath).some((record) => ownField(record, "userId") === scopedUserId)) {
+    const notice = sharedNameNotice();
+    if (notice !== undefined) options.notice(notice);
+  }
   let cachedStatKey: string | undefined;
   let cachedLocalRecords: ChatTrajectoryRecord[] = [];
   let cachedTotalCount = 0;
   let cachedWorkspaceCount = 0;
   const readAllScopedLocalTrajectories = (): ChatTrajectoryRecord[] => {
-    const parsed = readLocalTrajectories(storePath);
-    return scopedUserId === undefined
-      ? parsed
-      : parsed.filter((r) => ownField(r, "userId") === scopedUserId);
+    return readLocalTrajectories(storePath).filter((r) => ownField(r, "userId") === scopedUserId);
+  };
+  /** The trace ids of every trajectory on this machine that names a user: the server's search answers without an owner. */
+  const namedUserTraceIds = (): ReadonlySet<string> => {
+    const usersDir = path.join(path.dirname(legacyDefaultStorePath), "users");
+    let userFiles: string[] = [];
+    try {
+      userFiles = readdirSync(usersDir).filter((name) => name.endsWith(".jsonl")).map((name) => path.join(usersDir, name));
+    } catch {
+      // No user has a store of their own here.
+    }
+    return new Set([...new Set([storePath, legacyDefaultStorePath, ...userFiles])]
+      .flatMap((file) => readLocalTrajectories(file))
+      .filter((r) => ownField(r, "userId") !== undefined)
+      .flatMap((r) => [r.id, deriveTrajectTraceId(r.id)]));
   };
   const loadScopedLocalTrajectories = (): ChatTrajectoryRecord[] => {
     try {
@@ -825,7 +856,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     servers: () => [...new Set([...sentTo, ...(connected && activeUrl !== undefined ? [activeUrl] : [])])], async recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord> {
       const record = sanitizeTrajectoryRecord({
         ...input,
-        ...(scopedUserId !== undefined && ownField(input, "userId") === undefined ? { userId: scopedUserId } : {})
+        ...userIdOf(ownField(input, "userId"), scopedUserId)
       });
       lastRecordedId = record.id;
       try {
@@ -888,6 +919,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       }
       const remoteHits = await transport.searchHybrid(activeUrl, query, limit, apiKey).catch(() => []);
       if (remoteHits.length === 0) return localHits;
+      const ofNamedUsers = scopedUserId === undefined ? namedUserTraceIds() : new Set<string>();
       const byId = new Map<string, TrajectorySearchHit>();
       for (const hit of localHits) {
         byId.set(hit.record.id, hit);
@@ -905,7 +937,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
             sameWorkspace: path.resolve(localMatch.workspace) === path.resolve(workspace),
             source: "remote"
           });
-        } else if (scopedUserId === undefined && typeof remote.preview === "string" && remote.preview.trim().length > 0) {
+        } else if (scopedUserId === undefined && !ofNamedUsers.has(remote.trace_id) && typeof remote.preview === "string" && remote.preview.trim().length > 0) {
           const synthetic: ChatTrajectoryRecord = {
             id: remote.trace_id.slice(0, 16),
             workspace: "remote",
@@ -1292,6 +1324,21 @@ const FIELD_MAX = { name: 120, folder: 320, prompt: 600 } as const;
 /** A session or user name, a folder or a prompt as a record has it: what looks like a secret is masked, and a long text is cut. */
 export function trajectoryText(text: string, field: keyof typeof FIELD_MAX): string {
   return sanitizeText(text, FIELD_MAX[field]);
+}
+
+/**
+ * A user's name as records and the name of the user's file have it. No two users share one: a name that a record would have
+ * shortened or masked is stored as a hash of the whole name.
+ */
+export function trajectoryUserId(userId: string): string {
+  const id = userId.trim(), stored = trajectoryText(id, "name");
+  return stored === id ? id : `user-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
+}
+
+/** The user of a turn: the one it names, else the chat's. */
+function userIdOf(named: string | undefined, scoped: string | undefined): { readonly userId?: string } {
+  if (named !== undefined && named.trim().length > 0) return { userId: trajectoryUserId(named) };
+  return scoped === undefined ? {} : { userId: scoped };
 }
 
 /** A server as an answer may name it: without a path. */

@@ -353,7 +353,7 @@ describe("runOAuthLogin (loopback flow, offline)", () => {
       expect(tokens.accessToken.reveal()).toBe("ka-access-tok");
       await Promise.all([preconnectClosed, callbackClosed]);
       expect(callbackResponse.toLowerCase()).toContain("connection: close");
-      expect(callbackResponse).toContain("Omega is connected.");
+      expect(callbackResponse).toContain("Omega finishes the sign-in there.");
     } finally {
       preconnect?.destroy();
       callbackSock?.destroy();
@@ -459,7 +459,7 @@ describe("runOAuthLogin (loopback flow, offline)", () => {
       capturedVerifier = rawBody.startsWith("{")
         ? String((JSON.parse(rawBody) as { code_verifier?: string }).code_verifier ?? "")
         : (new URLSearchParams(rawBody).get("code_verifier") ?? "");
-      return new Response(`server echoed bad verifier: ${capturedVerifier}`, { status: 500 });
+      return new Response(`server echoed bad verifier: ${capturedVerifier}`, { status: 400 });
     }) as unknown as typeof fetch;
 
     let thrown: unknown;

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { nowIso } from "./id.js";
 import type { JsonObject, JsonValue } from "./types.js";
-import { formatOmegaShellArgv, omegaShellCommandWordDetails, readShellSegments, type MadeNames, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
+import { commandsForPowerShell, formatOmegaShellArgv, omegaShellCommandWordDetails, readShellSegments, withNamesAsWritten, type MadeNames, type OmegaShellCommandWordDetails } from "./worker-command-segments.js";
 
 export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
 export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
@@ -639,7 +639,7 @@ export interface OmegaWorkerCommandApprovalPolicy {
    * deny, before the risk gate).
    */
   readonly requireApprovalFor?: readonly string[];
-  /** Risk strictly above this routes to requires_approval. Default "moderate". */
+  /** Risk strictly above this routes to requires_approval. Default "moderate". A value that is no level counts as "low". */
   readonly autoApproveMaxRisk?: OmegaCommandRiskLevel;
   /** Decision for unmatched commands when an allow list or this default is set. Default "denied" with an allow list. @default "denied" */
   readonly defaultDecision?: Exclude<OmegaWorkerCommandDecision, never>;
@@ -735,21 +735,21 @@ export function createOmegaWorkerCommandApproval(
   const denyRule = graded.denyRule;
   const approvalRule = graded.approvalRule;
   const allowRule = graded.allowRule;
-  const maxRisk = ownField(policy, "autoApproveMaxRisk") ?? "moderate"; const unlisted = allowRule === undefined && !judgesByRulesAlone() && ownDefaultDecisionDenies(policy);
+  const { level: maxRisk, note: limitNote } = commandRiskLimit(policy); const unlisted = allowRule === undefined && !judgesByRulesAlone() && ownDefaultDecisionDenies(policy);
   const configuredDefaultDecision = ownDefaultDecision(policy);
   const defaultDecision = configuredDefaultDecision ?? "denied"; // the policy's own; inherited, none or only a Proxy's get trap's: denied, never approved
 
   if (denyRule !== undefined) {
     decision = "denied";
     matchedRule = { kind: "deny", rule: denyRule };
-    reasons.push(`matched deny rule "${denyRule}"`);
+    reasons.push(`matched deny rule "${denyRule}"`, ...(graded.onlyInPowerShell ? [inPowerShellReason(command)] : []));
   } else if (approvalRule !== undefined && (!unlisted || asksAsWritten(command, policy, maxRisk))) {
     decision = "requires_approval";
     matchedRule = { kind: "require_approval", rule: approvalRule };
-    reasons.push(`matched require-approval rule "${approvalRule}"`);
+    reasons.push(`matched require-approval rule "${approvalRule}"`, ...(graded.onlyInPowerShell ? [inPowerShellReason(command)] : []));
   } else if ((tooLarge || graded.asks || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) && (!unlisted || asksAsWritten(command, policy, maxRisk))) {
     const unread = staysDenied(command, policy, graded, maxRisk); decision = unread || (tooLarge && graded.denies) ? "denied" : "requires_approval"; // a deny rule may match a command never read
-    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : graded.asks ? NOT_READ_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`, ...(unread ? [noAllowRuleReason(policy, "denied", command, graded.notCovered)] : []));
+    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : graded.asks ? NOT_READ_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}${limitNote}`, ...(unread ? [noAllowRuleReason(policy, "denied", command, graded.notCovered)] : []));
   } else if (ownField(policy, "allow") !== undefined || configuredDefaultDecision !== undefined) {
     if (allowRule !== undefined) {
       decision = "allowed";
@@ -1010,7 +1010,7 @@ function isJsonObject(value: unknown): value is JsonObject {
 // approval, an inherited maxCommandBytes would cut the command the approver is shown, and an inherited approvalId, at,
 // workerId, deliveryId or metadata would be recorded on the approval). Imports are hoisted; this one sits here so the
 // change leaves every earlier line where it was.
-import { ownField, regExpExec, regExpTest } from "./own-fields.js";
+import { ownField, regExpExec, regExpTest } from "./own-fields.js"; import { commandRiskLimit } from "./command-risk-limit.js";
 // PPOLL-AUTHZ-DEFAULT fold: the policy's defaultDecision is read as the policy holds it, never from
 // Object.prototype, and one only a Proxy's get trap answers is undetermined, so an unmatched line is denied. Kept at the
 // end of the file so the lines above, which the docs cite, do not move.
@@ -1052,6 +1052,8 @@ interface LineRules {
   readonly risk: OmegaCommandRiskAssessment;
   readonly denyRule: string | undefined;
   readonly approvalRule: string | undefined;
+  /** The deny rule, or without one the require-approval rule, names a command that only PowerShell runs of the line ({@link commandsForPowerShell}). */
+  readonly onlyInPowerShell: boolean;
   readonly allowRule: string | undefined;
   /** An allow rule that covers the commands of the line but not what a redirect in it opens. */
   readonly notCovered: { readonly rule: string; readonly opens: RedirectTarget } | undefined;
@@ -1069,6 +1071,13 @@ interface LineRules {
 
 /** The reason given for a line too large, or too deeply chained, to grade within its budget. */
 const TOO_LARGE_TO_GRADE_REASON = "the command is too large or too deeply chained to grade against the rules; save it as a script file and run that file";
+
+/** The reason added where only PowerShell runs what a rule names ({@link LineRules.onlyInPowerShell}). */
+function inPowerShellReason(command: string): string {
+  return command.includes("`")
+    ? "the command does not say which shell gets it, and PowerShell takes a backtick for its escape sign and would run that part: for Git Bash, write $(...) instead of the backticks"
+    : "the command does not say which shell gets it, and PowerShell would run that part: for Git Bash, give it as bash -c '...'";
+}
 
 /** The reason given for a line that may hold more than was read of it ({@link LineRules.notRead}). */
 const NOT_READ_REASON = "the command is nested too deeply, or has a part whose end is not certain, so it was not checked against the rules to its end: "
@@ -1093,6 +1102,7 @@ function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolic
     risk: higherRisk(written.risk, named.risk, RISK_ORDER),
     denyRule: written.denyRule ?? named.denyRule,
     approvalRule: written.approvalRule ?? named.approvalRule,
+    onlyInPowerShell: (written.denyRule === undefined && (named.denyRule !== undefined || written.approvalRule === undefined) ? named : written).onlyInPowerShell,
     tooLarge: written.tooLarge || named.tooLarge
   };
 }
@@ -1116,6 +1126,10 @@ function gradeAsWritten(command: string, policy: OmegaWorkerCommandApprovalPolic
       const { tooDeep, notCertain } = readShellLineAtAnyDepth(command);
       const notRead = tooDeep || notCertain === true;
       const named = [...candidates, ...segments.ruled, ...(notRead ? startsOfCommands(command) : [])];
+      const known = new Set(named), more = commandsForPowerShell(command).filter((text) => !known.has(text)), asking = ownField(policy, "requireApprovalFor");
+      spendShellReading(more.reduce((sum, text) => sum + text.length, 0));
+      const denyRule = firstRuleMatchingAny(deny, named), approvalRule = firstRuleMatchingAny(asking, named);
+      const denyThere = denyRule === undefined ? firstRuleMatchingAny(deny, more) : undefined, askThere = approvalRule === undefined ? firstRuleMatchingAny(asking, more) : undefined;
       const asks = ends && notRead && (denies || ownField(policy, "requireApprovalFor")?.some((rule) => rule.trim() !== "") === true);
       const risk = rates ? classifyCandidates(candidates, names ? classifyOmegaCommandRisk : classifyAsWritten) : NOT_RATED;
       return {
@@ -1123,8 +1137,9 @@ function gradeAsWritten(command: string, policy: OmegaWorkerCommandApprovalPolic
         risk: asks && !risk.factors.includes("nested_too_deep") ? ratedNotRead(risk) : risk,
         notRead,
         asks,
-        denyRule: firstRuleMatchingAny(deny, named),
-        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), named),
+        denyRule: denyRule ?? denyThere,
+        approvalRule: approvalRule ?? askThere,
+        onlyInPowerShell: denyThere !== undefined || (denyRule === undefined && askThere !== undefined),
         allowRule,
         notCovered: rule === undefined ? undefined : { rule, opens },
         rulesToAdd: allow === undefined || allowRule !== undefined || opens !== "none" ? [] : rulesForNamesWithEnding(allow, command, segments.leaves),
@@ -1134,7 +1149,7 @@ function gradeAsWritten(command: string, policy: OmegaWorkerCommandApprovalPolic
     });
   } catch (error) {
     if (!(error instanceof ShellReadingTooLarge || error instanceof RangeError)) throw error; // RangeError: nested too deep
-    return { candidates: [command], risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, allowRule: undefined, notCovered: undefined, rulesToAdd: [], notRead: false, asks: false, tooLarge: true, denies };
+    return { candidates: [command], risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, onlyInPowerShell: false, allowRule: undefined, notCovered: undefined, rulesToAdd: [], notRead: false, asks: false, tooLarge: true, denies };
   }
 }
 
@@ -1324,7 +1339,7 @@ function globMatches(glob: string, text: string): boolean {
   return true;
 }
 // The readers of a line's raw text; at the end so that no line above moves (the docs cite this file by line number).
-import { ratesStartedNames } from "./confined-line.js";
+import { ratesCommand, ratesStartedNames } from "./confined-line.js"; import { isShellProgram } from "./shell-line-wrappers.js";
 import { replaceInnermostExtglobs, spellsDeploymentChange } from "./shell-pattern-readers.js";
 
 /** Every character of a glob but `*` stands for one of the word's, so a glob with more of them than each word has matches none. */
@@ -1373,7 +1388,7 @@ function movesProgramSearch({ texts, literals }: OmegaShellCommandWordDetails, c
   if (TEXT_PROGRAMS.has(program) && !DECLARATIONS.has(program)) return false;
   const inFront = (text: string): boolean => text.includes("$") && regExpTest(SETS_PATH, text)
     && (!regExpTest(APPENDS_TO_PATH, text) || regExpTest(SETS_PATH_OTHERWISE, command));
-  const known = new Set(texts.filter((_, index) => literals[index] === undefined));
+  const known = new Set(texts.filter((text, index) => literals[index] === undefined && !isWordOfScript(program, text, index)));
   for (const text of known) { // a Set also visits what is added while it is walked: each text once
     if (inFront(text)) return true;
     const name = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(text)?.[1];
@@ -1393,7 +1408,7 @@ function ownDefaultDecisionDenies(policy: OmegaWorkerCommandApprovalPolicy): boo
 /** Whether the policy asks about the line as it is written. Where it denies that line, an ask that only the plain names bring would be softer, so it stays denied. */
 function asksAsWritten(command: string, policy: OmegaWorkerCommandApprovalPolicy, maxRisk: OmegaCommandRiskLevel): boolean {
   if (process.platform !== "win32" && process.platform !== "darwin") return true; // a program has one name there
-  const { tooLarge, approvalRule, candidates } = gradeAsWritten(command, policy, false);
+  const { tooLarge, approvalRule, candidates } = withNamesAsWritten(() => gradeAsWritten(command, policy, false));
   return tooLarge || approvalRule !== undefined || spellsRiskAbove(candidates, maxRisk);
 }
 
@@ -1458,4 +1473,9 @@ function gradeFilledScripts(command: string, policy: OmegaWorkerCommandApprovalP
   const asked = firstRuleMatchingAny(ask, commands);
   if (asked !== undefined) return { decision: "requires_approval", matchedRule: { kind: "require_approval", rule: asked }, reason: `matched require-approval rule "${asked}"` };
   return unread && ask.length > 0 ? { decision: "requires_approval", matchedRule: undefined, reason: SCRIPT_NOT_READ_REASON } : undefined;
+}
+
+/** Whether a word is one of a script that stands behind its shell without its quotes: `bash -c PATH=a:$PATH b` for `bash -c 'PATH=a:$PATH b'`. The script itself is rated too. */
+function isWordOfScript(program: string, text: string, index: number): boolean {
+  return ratesCommand() && index > 0 && isShellProgram(program) && regExpTest(SETS_PATH, text);
 }

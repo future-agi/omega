@@ -471,7 +471,7 @@ text guard only:  rm, dd
 
 | Class | Which entries | The kernel |
 | --- | --- | --- |
-| secret | Every entry not named below, custom names included (`.ssh`, `creds`, `apps/web/.env`) | Denies reading contents and any write |
+| secret | Every entry not named below, custom names included (`.ssh`, `creds`, `apps/web/.env`) | Denies any write. On macOS also reading contents and connecting to a Unix socket inside; `kernelReadableProtectedPaths` with the whole directory allows both again |
 | toolchain config | Exactly `<root>/.env` and `<root>/secrets` | Denies any write; any program can read them |
 | history and state | `.git`, `.omega`, `.hg`, `.svn`, `.jj` | Denies any write; reads work, so `git status` and `git diff` run |
 | read-only | `antiLeak.readOnlyPaths` inside the root | Denies any write, rename or removal |

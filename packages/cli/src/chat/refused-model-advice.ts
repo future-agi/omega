@@ -9,6 +9,7 @@ import { oldDefaultModel } from "./old-default-models.js";
 import type { OneShotTurnFailure } from "./one-shot-turn-failure.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+import { wordToCopy } from "../copy-line.js";
 
 /** The model a failed call asked for, and the provider it asked: a backend name, or the name of a provider the person added. */
 export interface AskedModel {
@@ -60,7 +61,9 @@ export function refusedModelAdvice(
     : (entry?.label ?? safeTuiDetailText(asked.provider ?? "The provider", 60));
   const what = `${name} has no model "${model}", or this account may not use it.`;
   if (entry?.backend === "ollama") {
-    const pull = `Download it with \`ollama pull ${model}\``;
+    const first = firstOllamaModel(asked.model);
+    if (first !== undefined) return first;
+    const pull = `Download it with \`ollama pull ${wordToCopy(model, "MODEL")}\``;
     return {
       what,
       inChat: `${pull}, or choose another with /model.`,
@@ -86,6 +89,20 @@ export function refusedModelAdvice(
         inChat: `Omega's default there is now ${next}: type /model ${next}. \`omega models\` lists others.`,
         again: `Omega's default there is now ${next}: run this command again with --model ${next}. \`omega models\` lists others.`,
       };
+}
+
+/** For an Ollama without any model that was asked when nobody named one: which model to download first. */
+function firstOllamaModel(model: string): RefusedModelAdvice | undefined {
+  const server = rememberedLocalServerProbe("ollama");
+  if (server?.listed !== true || server.models.length > 0) return undefined;
+  if (model !== defaultModelForVendor("ollama")) return undefined;
+  const suggested = suggestedOllamaModel(server.origin);
+  const pull = `Download one with \`ollama pull ${suggested.model}\` (${suggested.note})`;
+  return {
+    what: "Ollama has no model yet.",
+    inChat: `${pull}, then choose it with /model.`,
+    again: `${pull}, then run this command again.`,
+  };
 }
 
 /** A ChatGPT sign-in has a list of models of its own, and most of OpenAI's other models work with a key. */
@@ -136,3 +153,6 @@ export function withRefusedModel(
         fix: advice.again,
       };
 }
+
+import { rememberedLocalServerProbe } from "../connect/local-server-probe.js"; // last, so no line above moves
+import { suggestedOllamaModel } from "../connect/ollama-model-suggestion.js";

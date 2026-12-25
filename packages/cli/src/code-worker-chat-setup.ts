@@ -4,6 +4,8 @@ import {
   type OmegaTerminalWorkerProfile
 } from "@omega/code-worker-adapter";
 import type { AgentSpec, JsonObject, JsonValue } from "@omega/core";
+import { stringifyTerminalSafeJson } from "./chat/terminal-text-sanitizer.js";
+import { ownField } from "./own-fields.js";
 import { readStdinBounded } from "./stdin-input.js";
 
 export interface CodeWorkerChatTaskIo {
@@ -25,12 +27,28 @@ export async function codeWorkerTaskFromArgs(args: readonly string[], io: CodeWo
   return firstPositional(args, CODE_WORKER_CHAT_VALUE_FLAGS);
 }
 
-export async function terminalWorkerProfileFromArgs(args: readonly string[]): Promise<OmegaTerminalWorkerProfile | undefined> {
+const RISK_LEVELS: readonly unknown[] = ["low", "moderate", "high", "critical"];
+
+/** What the start says about a profile whose risk limit is no level; the command check reads it as "low". */
+function riskLimitNotice(file: string, profile: OmegaTerminalWorkerProfile): string | undefined {
+  const value: unknown = ownField(profile.commandApprovalPolicy, "autoApproveMaxRisk");
+  if (value === undefined || value === null || RISK_LEVELS.includes(value)) return undefined;
+  const shown = stringifyTerminalSafeJson(value).slice(0, 60);
+  return `omega code-worker: commandApprovalPolicy.autoApproveMaxRisk in ${file} is ${shown}, which is no risk level, so the strictest one counts: "low". Make the profile again with "low", "moderate", "high" or "critical".\n`;
+}
+
+export async function terminalWorkerProfileFromArgs(
+  args: readonly string[],
+  warn: (text: string) => unknown = (text) => process.stderr.write(text)
+): Promise<OmegaTerminalWorkerProfile | undefined> {
   const profilePath = valueAfter(args, "--profile") ?? valueAfter(args, "--terminal-profile");
   if (profilePath === undefined) {
     return undefined;
   }
-  return parseOmegaTerminalWorkerProfile(await readJsonInput(profilePath, "omega code-worker"));
+  const profile = parseOmegaTerminalWorkerProfile(await readJsonInput(profilePath, "omega code-worker"));
+  const notice = riskLimitNotice(profilePath, profile);
+  if (notice !== undefined) warn(notice);
+  return profile;
 }
 
 /**

@@ -9,11 +9,17 @@ import { MODELS_DEV_PROVIDERS, createProviderFromModel, describeModelRoute } fro
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveBackendProvider } from "./backend-provider.js";
 import { GATEWAY_TEST_KEY } from "./chat/gateway-key.test-helper.js";
+import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
 import { createCliModelProvider } from "./cli-model-providers.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore, type ConnectAuthMode } from "./connect/store.js";
-import { VENDOR_PROFILES } from "./connect/vendor-metadata.js";
+import {
+  CONNECT_VENDORS,
+  VENDOR_PROFILES,
+  vendorApiKeyEnvNames,
+} from "./connect/vendor-metadata.js";
+import { saveGatewayAuth } from "./gateway-auth-store.js";
 import {
   ModelPolicyRefusedError,
   modelRefusal,
@@ -21,7 +27,12 @@ import {
   servedModelRefusal,
 } from "./model-policy.js";
 import { resolveOsServeProvider } from "./os-serve-provider.js";
-import { signInAllowedCandidates, type CommandSignIn } from "./sign-in-policy.js";
+import {
+  type CommandSignIn,
+  signInAllowedCandidates,
+  signInRuleRefusal,
+  withTypedOrg,
+} from "./sign-in-policy.js";
 
 const FAKE_KEY = ["sk", "sign", "in", "policy", "test"].join("-");
 const BLOCKED = /^Blocked by managed settings: /u;
@@ -247,14 +258,16 @@ describe("the gateway's one key, which answers for a provider without a key", ()
       ["openai", "gpt-4o", ["OPENAI_API_KEY"]],
       ["cohere", "command-r", ["COHERE_API_KEY", "CO_API_KEY"]],
     ] as const) {
-      for (const name of ["future-agi", "futureagi", "gateway", vendor]) {
+      for (const name of ["future-agi", "futureagi", "gateway"]) {
         rules({ allowedProviders: [name] });
         expect(modelRefusal(env, model, vendor, oneKey), `${vendor} under ${name}`).toBeUndefined();
       }
-      rules({ allowedProviders: ["groq"] });
-      expect(modelRefusal(env, model, vendor, oneKey)).toContain(
-        `Provider "${vendor}" is not permitted`,
-      );
+      for (const name of ["groq", vendor]) {
+        rules({ allowedProviders: [name] }); // the request goes to Future AGI, which neither list names
+        expect(modelRefusal(env, model, vendor, oneKey)).toMatch(
+          /Provider "gateway" is not permitted .* no key for \w+ here, so your AGENTCC_API_KEY/u,
+        );
+      }
       rules({ allowedProviders: ["future-agi"] });
       for (const key of keys) {
         env[key] = FAKE_KEY;
@@ -296,7 +309,63 @@ describe("the gateway's one key, which answers for a provider without a key", ()
     ])
       expect(tried).toContain(own);
     expect(tried.length).toBeGreaterThan(200);
+    // With the one key alone the request goes to Future AGI, so a list with the provider's name does not permit it.
+    const one = { ...env, AGENTCC_API_KEY: GATEWAY_TEST_KEY };
+    for (const vendor of ["minimax", "moonshotai", "friendli", "databricks", "perplexity"]) {
+      rules({ allowedProviders: [vendor] });
+      expect(modelRefusal(one, "any", vendor, { oneKey: "environment" }), vendor).toContain(
+        'Provider "gateway" is not permitted',
+      );
+    }
   });
+
+  it("never answers under a list that leaves Future AGI out, for every provider and each key the CLI or core reads", async () => {
+    const vendors = new Set([...MODELS_DEV_PROVIDERS.map(({ id }) => id), ...CONNECT_VENDORS]);
+    const [wrong, seen]: [string[], Set<string>] = [[], new Set()];
+    for (const vendor of vendors) {
+      const cli = CONNECT_VENDORS.find((each) => each === vendor);
+      const variables = [...variablesOf(vendor), ...(cli ? vendorApiKeyEnvNames(cli) : [])];
+      for (const variable of new Set([undefined, ...variables])) {
+        const keys = { ...env, AGENTCC_API_KEY: GATEWAY_TEST_KEY };
+        if (variable !== undefined) Object.assign(keys, { [variable]: FAKE_KEY });
+        // A command that lets core build the provider, and a chat, whose own ways to sign in come first.
+        const args = ["--model", `${vendor}/any`, "--max-retries", "0"];
+        const chat = await resolveChatBackend({ env: keys }, args);
+        for (const [how, pays] of [
+          ["command", payer(vendor, keys)],
+          ["chat", chat.ok ? chat.provider.billingSource : undefined],
+        ] as const) {
+          if (pays !== "managed") continue;
+          seen.add(`${how} ${vendor} ${variable}`);
+          for (const [name, permitted] of [
+            [vendor, false],
+            ["future-agi", true],
+          ] as const) {
+            rules({ allowedProviders: [name] });
+            const refusal =
+              how === "command"
+                ? modelRefusal(keys, "any", vendor, { oneKey: "environment" })
+                : chat.ok && signInRuleRefusal(keys, chat, vendor);
+            if (!refusal !== permitted) wrong.push(`${how} ${vendor} ${variable} [${name}]`);
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    for (const how of ["command", "chat"])
+      expect([...seen]).toContain(`${how} digitalocean DIGITALOCEAN_API_KEY`);
+    expect(seen.size).toBeGreaterThan(200);
+    rules({ allowedProviders: ["digitalocean"] });
+    const both = { ...env, AGENTCC_API_KEY: GATEWAY_TEST_KEY, DIGITALOCEAN_API_KEY: FAKE_KEY };
+    expect(modelRefusal(both, "any", "digitalocean", { oneKey: "environment" })).toContain(
+      "and not the key in DIGITALOCEAN_API_KEY. A chat with --backend digitalocean uses that one.",
+    );
+    const own = ["--backend", "digitalocean", "--model", "any"];
+    expect(await resolveBackendProvider(own, both)).toMatchObject({ ok: true });
+    // The automatic choice of a chat takes that key as well, so the provider stays a candidate.
+    const candidate = [{ vendor: "digitalocean", configured: true }];
+    expect(signInAllowedCandidates(candidate, both, undefined)).toEqual(candidate);
+  }, 120_000);
 
   it("gives way to such a key for a named backend as well, by the list and by the login method", async () => {
     env["AGENTCC_API_KEY"] = GATEWAY_TEST_KEY;
@@ -341,9 +410,17 @@ describe("the gateway's one key, which answers for a provider without a key", ()
       expect(served(built(own))).toContain('Provider "openai" is not permitted');
     expect(served({ id: "openai:gpt-4o" })).toContain('Provider "openai" is not permitted');
     rules({ allowedProviders: ["openai"] });
-    expect(served(built({}))).toBeUndefined();
+    expect(served(built({}))).toContain(
+      "The request would go to Future AGI, with AGENTCC_API_KEY.",
+    );
+    expect(served(built({ apiKey: FAKE_KEY }))).toBeUndefined();
+    expect(modelRefusal(env, "openai:gpt-4o", undefined, { oneKey: "none" })).toBeUndefined();
     rules({ allowedLoginMethods: ["gateway"] });
     expect(served(built({ own: FAKE_KEY, oneKey: true }))).toBeUndefined();
+    expect(served(built({ apiKey: FAKE_KEY }))).toContain('Login method "api-key"');
+    expect(modelRefusal(env, "openai:gpt-4o", undefined, { oneKey: "none" })).toContain(
+      '"api-key"',
+    );
   });
 
   it("is not meant by a command that was given another key", async () => {
@@ -369,5 +446,59 @@ describe("the gateway's one key, which answers for a provider without a key", ()
       rules({ allowedProviders: [name] });
       expect(await resolveBackendProvider(["--backend", "mine"], env), name).toMatchObject({ ok });
     }
+  });
+});
+
+describe("the saved Future AGI login", () => {
+  it("is held to the rules as --backend gateway is, also when nobody named it", async () => {
+    const login = { authMode: "device", accessToken: FAKE_KEY } as const;
+    const user = { id: "user", email: "user@example.test", name: "User" };
+    const org = { id: "org", name: "Org", plan: "free" };
+    saveGatewayAuth({ ...login, gatewayUrl: "https://gateway.futureagi.com", user, org }, env);
+    for (const [auth, permitted] of [
+      [{ allowedProviders: ["groq"] }, false],
+      [{ allowedProviders: ["future-agi"] }, true],
+      [{ allowedProviders: ["gateway"] }, true],
+      [{ allowedLoginMethods: ["api-key"] }, false],
+      [{ allowedLoginMethods: ["gateway"] }, true],
+      [{ forceOrgId: "org-a" }, false],
+    ] as const) {
+      rules(auth);
+      const found = await resolveChatBackend({ env }, []);
+      expect(found.ok).toBe(true);
+      if (!found.ok) return;
+      expect(signInRuleRefusal(env, found, undefined) === undefined).toBe(permitted);
+      const named = await resolveBackendProvider(["--backend", "gateway", "--model", "m"], env);
+      expect(named.ok).toBe(permitted);
+    }
+  });
+
+  it("does not make room for Future AGI by its address, only for another server", async () => {
+    Object.assign(env, { OMEGA_CHAT_LIVE: "1", OMEGA_MODEL: "m", OMEGA_MODEL_API_KEY: FAKE_KEY });
+    rules({ allowedProviders: ["groq"] });
+    for (const [address, permitted] of [
+      ["https://gateway.futureagi.com/v1", false],
+      ["http://models.example.test:8000/v1", true],
+    ] as const) {
+      env["OMEGA_MODEL_BASE_URL"] = address;
+      const found = await resolveChatBackend({ env }, []);
+      if (!found.ok) throw new Error(found.message);
+      const refusal = signInRuleRefusal(env, found, found.resolvedCredentialVendor);
+      expect(refusal === undefined, address).toBe(permitted);
+    }
+  });
+});
+
+describe("the organization of --org", () => {
+  it("is the one that every later question to the rules is about", () => {
+    const io = { env };
+    expect(withTypedOrg(io, "org-a")).toBe(io); // no rules: nothing changes
+    rules({ forceOrgId: "org-a" });
+    expect(withTypedOrg(io, undefined)).toBe(io);
+    const groq = { vendor: "groq", configured: true };
+    const permitted = (org: string) =>
+      signInAllowedCandidates([groq], withTypedOrg(io, org).env, undefined).length;
+    expect([permitted("org-a"), permitted("org-b")]).toEqual([1, 0]);
+    expect(env["OMEGA_ORG_ID"]).toBeUndefined();
   });
 });

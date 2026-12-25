@@ -1330,7 +1330,7 @@ function harborRepairProofPathsFromArgs(args: readonly string[]): string[] {
 
 async function loadHarborRepairProofs(paths: readonly string[]): Promise<TerminalBenchHarborRepairProof[]> {
   return Promise.all(paths.map(async (filePath) =>
-    parseTerminalBenchHarborRepairProof(JSON.parse(await readFile(filePath, "utf8")) as unknown, filePath)
+    parseTerminalBenchHarborRepairProof(parseJsonOfFile(await readFile(filePath, "utf8"), filePath), filePath)
   ));
 }
 
@@ -1380,3 +1380,4 @@ import { spawnWithMaskedOutput } from "./masked-child-output.js";
 // Known issue #80: a gate's --out eval result is release evidence (omega release create --eval-result), so it
 // records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { parseJsonOfFile } from "./json-file.js";

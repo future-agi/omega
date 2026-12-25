@@ -184,6 +184,7 @@ omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: 
 omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]
 omega login --provider <id> [options]
 omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
+omega login chatgpt
 ```
 
 Source: `omega help --all`.

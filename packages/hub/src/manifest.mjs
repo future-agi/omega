@@ -28,11 +28,12 @@ export function readManifest(entryDir, file = `${path.basename(entryDir)}/${MANI
   if (!existsSync(manifestPath)) {
     return { manifest: null, findings: [finding("R1", file, `${MANIFEST_FILE} is missing`, "omega hub new <id> writes one")] };
   }
+  const text = readFileSync(manifestPath, "utf8");
   let manifest;
   try {
-    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  } catch (error) {
-    return { manifest: null, findings: [finding("R1", file, `not valid JSON: ${error instanceof Error ? error.message : String(error)}`, "fix the JSON syntax")] };
+    manifest = JSON.parse(text);
+  } catch {
+    return { manifest: null, findings: [finding("R1", file, `not valid JSON${jsonFaultPlace(text)}`, "fix the JSON syntax")] };
   }
   if (!isObject(manifest)) return { manifest: null, findings: [finding("R1", file, "the manifest is one JSON object", "wrap the fields in { }")] };
   return { manifest, findings: [] };
@@ -314,4 +315,30 @@ export function checkLicense(manifest, file) {
     return [finding("R13", file, `\`license\` "${manifest.license}" is not one of ${LICENSES.join(", ")}`, 'use "Apache-2.0" or "MIT" unless you need another')];
   }
   return [];
+}
+
+/** Where `text` stops being JSON. A copy of @omega/memory/json-fault: this package runs without a build. */
+function jsonFaultPlace(text) {
+  const refusal = (end) => {
+    try {
+      JSON.parse(text.slice(0, end));
+      return "";
+    } catch (error) {
+      return error.message;
+    }
+  };
+  const whole = refusal(text.length);
+  const named = / at position (\d+)(?: \(line \d+ column \d+\))?$/u.exec(whole)?.[1];
+  let at = named === undefined ? text.length : Number(named);
+  if (named === undefined && whole.endsWith("is not valid JSON")) {
+    // A character that JSON does not allow has no position: the shortest start of the text with this fault ends with it.
+    for (let before = 0; at - before > 1; ) {
+      const middle = Math.floor((at + before) / 2);
+      if (refusal(middle).endsWith("is not valid JSON")) at = middle;
+      else before = middle;
+    }
+    at -= 1;
+  }
+  const lines = text.slice(0, at).split("\n");
+  return ` at line ${lines.length} column ${lines.at(-1).length + 1}`;
 }

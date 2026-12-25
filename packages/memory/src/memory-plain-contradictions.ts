@@ -1,6 +1,7 @@
+import { atOnce, type Pieces } from "./internal/in-pieces.js";
 import { ownField, regExpExec } from "./internal/own-fields.js";
 import { isQuarantinedMemoryRecord } from "./memory-quarantine.js";
-import { supersededMemoryIds } from "./memory-supersession.js";
+import { supersededMemoryIdsInPieces } from "./memory-supersession.js";
 import { readBitemporalEnvelope } from "./temporal/envelope.js";
 import type { JsonObject, MemoryRecord } from "./types.js";
 
@@ -341,10 +342,19 @@ export function detectPlainLanguageContradictions(
   records: readonly MemoryRecord[],
   options: { readonly includeResolved?: boolean; readonly crossSession?: boolean } = {}
 ): readonly PlainLanguageContradiction[] {
+  return atOnce(detectPlainLanguageContradictionsInPieces(records, options));
+}
+
+/** {@link detectPlainLanguageContradictions}, for many records. */
+export function* detectPlainLanguageContradictionsInPieces(
+  records: readonly MemoryRecord[],
+  options: { readonly includeResolved?: boolean; readonly crossSession?: boolean } = {}
+): Pieces<readonly PlainLanguageContradiction[]> {
   const includeResolved = options.includeResolved === true;
   const crossSession = options.crossSession === true;
   const byTenant = new Map<string, MemoryRecord[]>();
-  for (const record of records) {
+  for (const [index, record] of records.entries()) {
+    if (index % 50 === 0) yield;
     if (isQuarantinedMemoryRecord(record)) continue;
     const key = crossSession ? memoryCrossSessionTenancyPartitionKey(record) : memoryTenancyPartitionKey(record);
     const list = byTenant.get(key) ?? [];
@@ -356,19 +366,29 @@ export function detectPlainLanguageContradictions(
   const seenPairs = new Set<string>();
 
   for (const tenantRecords of byTenant.values()) {
-    const supersededIds = supersededMemoryIds(tenantRecords);
-    const eligible = includeResolved
-      ? tenantRecords
-      : tenantRecords.filter((record) => !isAlreadyResolvedOrSuperseded(record, supersededIds));
+    const supersededIds = yield* supersededMemoryIdsInPieces(tenantRecords);
+    const eligible: MemoryRecord[] = [];
+    for (const [index, record] of tenantRecords.entries()) {
+      if (index % 50 === 0) yield;
+      if (includeResolved || !isAlreadyResolvedOrSuperseded(record, supersededIds)) eligible.push(record);
+    }
     if (eligible.length < 2) continue;
 
     // Preserve insertion order when timestamps tie so the later write is ordered as `newer`.
-    const indexed = eligible.map((record, index) => ({
-      record,
-      index,
-      claim: extractPlainClaim(record),
-      normalizedContent: normalizeMemoryDuplicateText(record.content)
-    }));
+    const indexed: Array<{
+      readonly record: MemoryRecord; readonly index: number; readonly at: number;
+      readonly claim: ReturnType<typeof extractPlainClaim>; readonly normalizedContent: string;
+    }> = [];
+    for (const [index, record] of eligible.entries()) {
+      if (index % 20 === 0) yield;
+      indexed.push({
+        record,
+        index,
+        at: recordTimestampMs(record),
+        claim: extractPlainClaim(record),
+        normalizedContent: normalizeMemoryDuplicateText(record.content)
+      });
+    }
 
     const byClaimKey = new Map<string, typeof indexed>();
     for (const item of indexed) {
@@ -384,14 +404,14 @@ export function detectPlainLanguageContradictions(
     for (const [claimKey, bucket] of byClaimKey) {
       if (findings.length >= MAX_TOTAL_FINDINGS) break;
       if (bucket.length < 2) continue;
-      const ordered = [...bucket].sort(
-        (a, b) => recordTimestampMs(a.record) - recordTimestampMs(b.record) || a.index - b.index
-      );
+      yield;
+      const ordered = [...bucket].sort((a, b) => a.at - b.at || a.index - b.index);
       // Linear O(K) pass: maintain the current chronological winner and compare each incoming
       // record against it instead of comparing all K*(K-1)/2 pairs.
       let currentWinner = ordered[0]!;
       let keyFindings = 0;
       for (let i = 1; i < ordered.length; i += 1) {
+        if (i % 50 === 0) yield;
         if (keyFindings >= MAX_FINDINGS_PER_KEY || findings.length >= MAX_TOTAL_FINDINGS) break;
         const right = ordered[i]!;
         const left = currentWinner;
@@ -450,10 +470,10 @@ export function detectPlainLanguageContradictions(
     }
     for (const [subject, group] of bySubject) {
       if (group.length < 2) continue;
-      const orderedSubj = [...group].sort(
-        (a, b) => recordTimestampMs(a.record) - recordTimestampMs(b.record) || a.index - b.index
-      );
+      yield;
+      const orderedSubj = [...group].sort((a, b) => a.at - b.at || a.index - b.index);
       for (let i = 0; i < orderedSubj.length; i += 1) {
+        yield;
         const older = orderedSubj[i]!;
         for (let j = i + 1; j < orderedSubj.length; j += 1) {
           const newer = orderedSubj[j]!;
@@ -478,11 +498,11 @@ export function detectPlainLanguageContradictions(
 
     // Secondary pass: explicit "no longer <phrase>" negation targeting an earlier record sharing the subject.
     // Pre-extract negated phrases in O(N) so tenants without negation statements incur 0 pair comparisons.
-    const orderedAll = [...indexed].sort(
-      (a, b) => recordTimestampMs(a.record) - recordTimestampMs(b.record) || a.index - b.index
-    );
+    yield;
+    const orderedAll = [...indexed].sort((a, b) => a.at - b.at || a.index - b.index);
     const negatingEntries: Array<{ readonly pos: number; readonly item: (typeof orderedAll)[number]; readonly negated: readonly string[] }> = [];
     for (let j = 1; j < orderedAll.length; j += 1) {
+      if (j % 50 === 0) yield;
       const item = orderedAll[j]!;
       const negated = extractNegatedValues(item.record.content);
       if (negated.length > 0) {
@@ -494,6 +514,7 @@ export function detectPlainLanguageContradictions(
       // so tenants with thousands of negation-phrased records stay linear O(K).
       const bySubjectToken = new Map<string, Array<{ readonly pos: number; readonly item: (typeof orderedAll)[number] }>>();
       for (let i = 0; i < orderedAll.length; i += 1) {
+        if (i % 50 === 0) yield;
         const item = orderedAll[i]!;
         const subjectToken = item.normalizedContent.split(/[^a-z0-9]+/)[0];
         if (!subjectToken || subjectToken.length < 2) continue;
@@ -507,6 +528,7 @@ export function detectPlainLanguageContradictions(
       const MAX_NEGATION_SCAN_PER_SUBJECT = 64;
       const supersededPositions = new Set<number>();
       for (const { pos, item: newer, negated } of negatingEntries) {
+        yield;
         if (findings.length >= MAX_TOTAL_FINDINGS) break;
         const newerTokens = new Set<string>();
         for (const tok of newer.normalizedContent.split(/[^a-z0-9]+/)) {

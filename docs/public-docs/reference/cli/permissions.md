@@ -19,7 +19,7 @@ omega permissions trust-directory <trusted|reduced> [--json]
 omega permissions trust-directory status [<dir>] [--json]
 ```
 
-`--permission-store` defaults to `.omega/tool-permissions.json` in the working directory. It is the file the run wrote: the one its `FilePermissionStore` (or your approval handler's store) was given. The store is encrypted at rest, so every process that opens it needs the same key: export one `OMEGA_STORE_KEY` before both the run and the CLI, or leave it unset and keep one `HOME` ([One key for every reader](../../deploy/encrypted-stores.md#one-key-for-every-reader)). A different key exits 1 with a message that names `OMEGA_STORE_KEY` and how to fix it, and the store is left as it was.
+`--permission-store` defaults to `.omega/tool-permissions.json` in the working directory. It is the file the run wrote: the one its `FilePermissionStore` (or your approval handler's store) was given. The store is encrypted at rest, so every process that opens it needs the same key: export one `OMEGA_STORE_KEY` before both the run and the CLI, or leave it unset and keep one `HOME` ([One key for every reader](../../deploy/encrypted-stores.md#one-key-for-every-reader)). A different key exits 1 with a message that names `OMEGA_STORE_KEY` and how to fix it, and the store is left as it was. `omega run --review` uses an approval only in the folder it was given in, so a moved project asks again; one from another computer needs a trusted folder or `--permission-store`.
 
 <details><summary>Source</summary>
 
@@ -94,7 +94,7 @@ The list is read by the discovery code each loader runs, so a file or folder a l
 
 <details><summary>Source</summary>
 
-`list` and its expiry view: `packages/cli/src/permissions-command.ts:66-81` (the window is applied to the printed copy only), the window option: `packages/cli/src/permissions-command.ts:390-401`, the status filter: `packages/cli/src/permissions-command.ts:403-412`. `grants` lists active grants only: `packages/cli/src/permissions-command.ts:83-92`. The decision, its default reasons and the argument options: `packages/cli/src/permissions-command.ts:183-218`, `packages/cli/src/permissions-command.ts:321-386`. The refusal of a decided request: `packages/core/src/permissions.ts:679-685`. The stale-request sweep a decision runs first: `packages/core/src/permissions.ts:723-734`. `revoke`: `packages/cli/src/permissions-command.ts:220-235`. `watch`: `packages/cli/src/permissions-command.ts:94-181`, and `trust-directory`: `packages/cli/src/permissions-command.ts:53-54`.
+`list` and its expiry view: `packages/cli/src/permissions-command.ts:66-81` (the window is applied to the printed copy only), the window option: `packages/cli/src/permissions-command.ts:391-402`, the status filter: `packages/cli/src/permissions-command.ts:404-413`. `grants` lists active grants only: `packages/cli/src/permissions-command.ts:83-92`. The decision, its default reasons and the argument options: `packages/cli/src/permissions-command.ts:183-218`, `packages/cli/src/permissions-command.ts:322-387`. The refusal of a decided request: `packages/core/src/permissions.ts:679-685`. The stale-request sweep a decision runs first: `packages/core/src/permissions.ts:723-734`. `revoke`: `packages/cli/src/permissions-command.ts:220-235`. `watch`: `packages/cli/src/permissions-command.ts:94-181`, and `trust-directory`: `packages/cli/src/permissions-command.ts:53-54`.
 
 </details>
 
@@ -217,7 +217,7 @@ A request has `id`, `status`, `toolName`, `callId`, `runId`, `traceId`, `agentId
 
 <details><summary>Source</summary>
 
-The JSON writers: `packages/cli/src/permissions-command.ts:237-261`, and `writeJson` at `packages/cli/src/permissions-command.ts:486-488`. The record fields come from `summarizePermissionRequest` and `summarizePermissionGrant`, which the command imports from `@omega/core`.
+The JSON writers: `packages/cli/src/permissions-command.ts:237-261`, and `writeJson` at `packages/cli/src/permissions-command.ts:487-489`. The record fields come from `summarizePermissionRequest` and `summarizePermissionGrant`, which the command imports from `@omega/core`.
 
 </details>
 

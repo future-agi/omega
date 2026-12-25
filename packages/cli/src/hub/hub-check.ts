@@ -268,7 +268,7 @@ async function stampCommand(ids: readonly string[], checkout: HubCheckout, optio
     out(`${id} does not list ${model} in models.live; a stamp records a model the entry is written for.\n`);
     return 2;
   }
-  const refusal = modelRefusal(io.env, model);
+  const refusal = modelRefusal(io.env, model, undefined, { oneKey: "none" }); // the run asks for the provider's own key below
   if (refusal !== undefined) {
     out(`${refusal}\n`);
     return 2;

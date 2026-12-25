@@ -30,7 +30,10 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
   modelRequest: "Message failed: this model cannot take the request.",
   effort: "Message failed: this model doesn't take the reasoning effort that was set.",
-  format: "Message failed: Claude's reply did not match the required format, so nothing in it was used."
+  format: "Message failed: Claude's reply did not match the required format, so nothing in it was used.",
+  copilot: "Message failed: GitHub gives this account no access to Copilot.",
+  forbidden: "Message failed: the AI provider refused the key or the model, without a reason.",
+  timeLimit: "Message failed: the model call took longer than its time limit."
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -45,8 +48,8 @@ function hasStatusCode(message: string, code: string): boolean {
   return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(withoutStreamCounts(message));
 }
 
-/** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). */
-export function isAuthError(message: string): boolean {
+/** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). `tokenForm`: also a token of a kind the service does not take. */
+export function isAuthError(message: string, tokenForm = true): boolean {
   const m = message.toLowerCase();
   return (
     hasStatusCode(m, "401") ||
@@ -56,7 +59,8 @@ export function isAuthError(message: string): boolean {
     m.includes("unauthorized") ||
     m.includes("invalid x-api-key") ||
     m.includes("were signed out or removed") ||
-    m.includes("signed out — /login")
+    m.includes("signed out — /login") ||
+    (tokenForm && refusesTokenForm(message))
   );
 }
 
@@ -89,16 +93,7 @@ export function isRevokedOAuthError(message: string): boolean {
   );
 }
 
-/** True when a subscription/account usage window is exhausted until a provider reset. */
-export function isUsageLimitError(message: string): boolean {
-  const m = message.toLowerCase();
-  return (
-    m.includes("usage_limit_reached") ||
-    m.includes("usage limit reached") ||
-    m.includes("usage limit has been reached") ||
-    m.includes("plan usage limit")
-  );
-}
+export { isUsageLimitError };
 
 /**
  * True when a refusal that mentions the plan or a billing page says itself that a short wait is enough. Groq links its
@@ -690,6 +685,13 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       "Fix: revise the prompt to avoid restricted or policy-flagged content."
     ], reply, status);
   }
+  const refusedAccount = isWithoutCopilotPlan(message) ? "copilot" : isBareForbidden(message) ? "forbidden" : undefined;
+  if (refusedAccount !== undefined) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES[refusedAccount],
+      `Fix: ${refusedAccount === "copilot" ? "start a Copilot plan at github.com/settings/copilot, or type /login to use another account" : "check the key with /login, or choose another model with /model"}.`
+    ], undefined, status);
+  }
   if (isEntitlementError(message) && !isQuotaError(message)) {
     return [
       CLASSIFIED_TURN_FAILURE_HEADLINES.entitlement,
@@ -739,7 +741,7 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
   if (isStreamStallError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
-      "Fix: resend the request, or check your connection and provider status."
+      "Fix: resend the request, or check your connection and provider status.", ...moreTimeLines(message)
     ], reply, status);
   }
   if (isNetworkError(message)) {
@@ -748,6 +750,8 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       "Fix: check your internet connection, or start your local model server, and resend."
     ], reply, status);
   }
+  const moreTime = moreTimeLines(message);
+  if (moreTime.length > 0) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.timeLimit, ...moreTime], reply, status);
   const tools = toolsRefusal(message);
   if (tools !== undefined) {
     return withDetails([
@@ -784,6 +788,7 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /hostname\/(?:ip )?does not match certificate/iu
 ];
 import { regExpReplace, regExpTest } from "../own-fields.js";
+import { isUsageLimitError } from "./usage-limit-error.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
 import { MODEL_REQUEST_REFUSAL_FIX, modelRequestRefusal } from "./model-request-refusal.js";
 import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-window-full.js";
@@ -791,7 +796,8 @@ import { CONTEXT_WINDOW_FULL_FIX, isContextWindowFullError } from "./context-win
 /**
  * A failed reply without what it only quotes: Groq returns the model's attempt in `failed_generation`, and a validation
  * error returns what the person sent in `input` (`input_value=` in Python's spelling). "billing" or "401" in there says
- * nothing about the account. A quoted JSON string goes alone; anything else is cut to the end of the text.
+ * nothing about the account. A quoted JSON string goes alone; anything else is cut to the end of the text. A run of
+ * backslashes is tried once, from its start: a try from each of them takes seconds on a long run.
  */
 export function withoutQuotedText(reply: string): string {
   return regExpReplace(reply, /(?<!\\)\\*["'](?:failed_generation|input)\\*["']\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*(?:"|$)|.*$)|\binput_value=.*$/gsu, "");
@@ -810,3 +816,55 @@ export function isEffortRefusedError(message: string): boolean {
 
 /** The start options that turn tool calls on, by server. */
 export const TOOL_CALLS_ON_FIX = "start the server again with tool calls on (vLLM: --enable-auto-tool-choice --tool-call-parser <name>; llama.cpp: --jinja)";
+
+/** A 400 for a token of a kind the service does not take. GitHub Copilot answers a wrong `GITHUB_TOKEN` in these words. */
+export function refusesTokenForm(message: string): boolean {
+  return /authorization header is badly formatted|personal access tokens are not supported/iu.test(message);
+}
+
+/** The Copilot token exchange's own sentence for an account without Copilot (connect/copilot-token-exchange.ts). */
+export function isWithoutCopilotPlan(message: string): boolean {
+  return message.includes("no access to Copilot (403 at");
+}
+
+/** A 403 that says "Forbidden" and nothing else. Doubleword answers a wrong key with it, so the key must be named too. */
+export function isBareForbidden(message: string): boolean {
+  const status = /(?:^|failed: )403\s*/iu.exec(message);
+  const reply = status === null ? "" : message.slice(status.index + status[0].length);
+  // A longer reply says more than that, and a search through a long damaged one would hold up the chat.
+  if (reply.length > 4_000) return false;
+  if (/^forbidden\.?\s*$/iu.test(reply)) return true;
+  if (!reply.startsWith("{")) return false;
+  // Every field that can hold a reason. One that says more ("Your organization blocked this region", "region_blocked") names it.
+  const fields = /"(?:message|msg|error|error_message|error_description|detail|details|reason|description|title|hint|info|cause)"\s*:\s*"((?:[^"\\]|\\.)*)(?:"|$)/gisu;
+  const reasons = [...reply.matchAll(fields)].map((field) => field[1]!.trim()).filter((reason) => reason.length > 0);
+  return reasons.some((reason) => /forbidden/iu.test(reason)) &&
+    reasons.every((reason) => /^(?:403 )?(?:forbidden|(?:access|permission)[ _]denied)\.?$/iu.test(reason));
+}
+
+/** The cause and the fix of a failure that sending the message again cannot repair: the credential, the plan, the credit. */
+export function accountFailureLines(message: string): readonly [cause: string, fix: string] | undefined {
+  const [headline = "", fix = ""] = decorateTurnError(withoutQuotedText(message)).split("\n");
+  const { revoked, auth, usage, quota, copilot, forbidden } = CLASSIFIED_TURN_FAILURE_HEADLINES;
+  if (![revoked, auth, usage, quota, copilot, forbidden].some((known) => known === headline)) return undefined;
+  const cause = headline.slice("Message failed: ".length);
+  return [`${cause.charAt(0).toUpperCase()}${cause.slice(1)}`, fix];
+}
+
+/** The variable that gives a model call more time, when `message` is the failure of one of Omega's own time limits (core names the option in it). */
+export function moreTimeSetting(message: string): string | undefined {
+  if (isStreamStallError(message)) {
+    if (message.includes("firstByteTimeoutMs")) return "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS";
+    return message.includes("streamIdleTimeoutMs") ? "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS" : undefined;
+  }
+  return message.includes("(totalTimeoutMs, the wall-clock limit)") ? "OMEGA_MODEL_TOTAL_TIMEOUT_MS" : undefined;
+}
+
+/** The line that says how a chat gets more time for its model; empty for any other failure. */
+export function moreTimeLines(message: string): readonly string[] {
+  const setting = moreTimeSetting(message);
+  if (setting !== undefined) return [`To wait longer: set ${setting} (milliseconds) and start omega again.`];
+  // The full-screen chat's own limit for one call to a provider on the internet; it has no setting.
+  const deadline = /exceeded its (\d+)ms operation deadline/u.exec(message)?.[1];
+  return deadline === undefined ? [] : [`The answer was not complete after ${Math.round(Number(deadline) / 60_000)} minutes. Fix: resend, or type /model to pick a faster model.`];
+}

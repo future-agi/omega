@@ -20,8 +20,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { drainDueScheduledTaskStore, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
-import { FileScheduledTaskStore, resolveScheduledTaskStorePath, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
+import { drainDueScheduledTaskStore, ScheduledRuns, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
+import { FileScheduledTaskStore, resolveScheduledTaskStorePath, userScheduledTaskStore, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
 import {
   drainPendingSessionHandoffs,
   fileSessionHandoffStore,
@@ -249,14 +249,14 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   const pid = deps.pid ?? process.pid;
   const heartbeatPath = resolveScheduleDaemonHeartbeatPath(deps.workspaceRoot);
   const surfaceBeaconPath = resolveScheduleSurfaceBeaconPath(deps.workspaceRoot);
-  const store = deps.store ?? new FileScheduledTaskStore(resolveScheduledTaskStorePath(deps.workspaceRoot));
+  const store = deps.store ?? userScheduledTaskStore(new FileScheduledTaskStore(resolveScheduledTaskStorePath(deps.workspaceRoot)), undefined); // the daemon runs for no user
   // A repository can ship `.omega/scheduled-tasks.json`: the workspace file is drained only in a trusted folder.
   const storeMayDrain = (): boolean => deps.store !== undefined || workspaceOmegaStoresTrusted({ workspaceRoot: deps.workspaceRoot, env: deps.env ?? process.env });
   const surfaceAlive = deps.surfaceAlive ?? ((now: number) => isScheduleSurfaceAlive(readScheduleSurfaceBeacon(surfaceBeaconPath), now));
   let timer: ReturnType<typeof setInterval> | undefined;
   let ticks = 0;
   let firedTotal = 0;
-  let drainInFlight = false;
+  let drainInFlight = false; const runs = new ScheduledRuns((detail, task) => deps.notify?.({ kind: "schedule-fired", at: deps.now(), taskId: task.id, prompt: task.prompt, status: "not-started", detail }));
   const workflowDeferralNoticed = new Set<string>();
   let handoffInFlight = false;
   // Without an injected runner this daemon can only run hosted handoffs; daemon-target records stay
@@ -320,7 +320,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
       deferredToSurface = surfaceAlive(at);
       if (!deferredToSurface && storeMayDrain()) {
         await drainDueScheduledTaskStore({
-          store,
+          store, runs,
           now: at,
           fire: async (task) => {
             // A scheduled workflow runs only in a live chat, which checks it against its saved workflows; it is

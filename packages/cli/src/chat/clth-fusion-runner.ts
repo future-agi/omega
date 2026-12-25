@@ -232,19 +232,21 @@ export async function executeClthFusionPhase2(
             return modelRetryEnabled(input.env.OMEGA_MODEL_RETRY, true)
               ? createRetryingModelProvider(
                   raw,
-                  withRefusedRetry({
+                  exceptUsedUpPlan(withRefusedRetry({
                     maxRetries: 4,
                     jitter: "full",
                     resendStreamCutBeforeOutput: true,
                     resendGatewayErrorStatus: true,
                     connectionBackoff: { maxResends: 4 }
-                  })
+                  }))
                 )
               : raw;
           })();
     // The second model is held to the same admin policy as the chat's own. Building it sent nothing.
-    const policy = checkCurrentModelPolicy(input.env, config.model, "gateway");
-    if (!policy.allowed) throw new Error(policy.reason);
+    const refusal =
+      modelRuleRefusal(input.env, config.model, "gateway", undefined, config.baseUrl) ??
+      (vendorAtAddress(config.baseUrl) === "gateway" ? commandSignInRefusal(input.env, "gateway", { address: config.baseUrl }) : undefined);
+    if (refusal !== undefined) throw new Error(refusal);
 
     const baseProvider = input.meterProvider?.(phaseProvider) ?? phaseProvider;
     const providers = new ProviderRegistry();
@@ -360,4 +362,7 @@ function missingFusionKeyHint(config: ClthFusionConfig, error: unknown): string 
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { modelErrorHttpStatus } from "@omega/core";
-import { checkCurrentModelPolicy } from "./managed-settings.js";
+import { exceptUsedUpPlan } from "./retry-policy.js";
+import { vendorAtAddress } from "../connect/vendor-metadata.js";
+import { modelRuleRefusal } from "../model-policy.js";
+import { commandSignInRefusal } from "../sign-in-policy.js";

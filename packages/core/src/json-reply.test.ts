@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createOmega, type ModelProvider } from "./index.js";
+import { createOmega, jsonParser, type ModelProvider } from "./index.js";
 import { extractJsonFromReply } from "./json-reply.js";
 
 describe("extractJsonFromReply", () => {
@@ -52,6 +52,37 @@ describe("extractJsonFromReply", () => {
       value: { result: { priority: 2 } },
       source: "span"
     });
+  });
+
+  it.each([1, 63, 64, 65, 2_000])("finds the answer after %i citations", (citations) => {
+    const reply = `${"As shown in [1], ".repeat(citations)}the answer is {"verdict":"fail"}`;
+    const schema = { type: "object", properties: { verdict: { type: "string" } }, required: ["verdict"] };
+    expect(jsonParser({ schema }).parse(reply)).toEqual({ verdict: "fail" });
+    // Without a schema the first value that parses still wins.
+    expect(extractJsonFromReply(reply)).toEqual({ ok: true, value: [1], source: "span" });
+  });
+
+  it("finds the answer after many brackets that hold no JSON, closed or not", () => {
+    const answer = { ok: true, value: { priority: 2 }, source: "span" };
+    expect(extractJsonFromReply(`${"- [x] item {n} is done\n".repeat(2_000)}{"priority": 2}`)).toEqual(answer);
+    // Each open brace is read to the end of the reply, however long that is.
+    expect(extractJsonFromReply(`${"if (a) {\n".repeat(60)}${"some words ".repeat(20_000)}{"priority": 2}`)).toEqual(answer);
+  });
+
+  it("asks the check for at most 10,000 values", () => {
+    let asked = 0;
+    const accept = () => ++asked < 0;
+    expect(extractJsonFromReply("{}".repeat(50_000), { accept })).toEqual({ ok: true, value: {}, source: "span" });
+    expect(asked).toBe(10_000);
+  });
+
+  it("gives up on a long reply full of brackets, open or nested, in good time", () => {
+    // With the limit each of these takes a fraction of a second, without one far longer than this.
+    for (const reply of ["[".repeat(100_000), `${"[1,".repeat(33_000)}x${"]".repeat(33_000)}`]) {
+      const start = performance.now();
+      expect(extractJsonFromReply(reply).ok).toBe(false);
+      expect(performance.now() - start).toBeLessThan(10_000);
+    }
   });
 
   it("reports the strict parse error when nothing parses", () => {

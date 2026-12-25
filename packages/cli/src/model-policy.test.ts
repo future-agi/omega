@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,6 +14,7 @@ import {
   managedRefusalAdvice,
   setManagedSettingsSystemPathForTests,
 } from "./chat/managed-settings.js";
+import { GATEWAY_TEST_KEY } from "./chat/gateway-key.test-helper.js";
 import { modelRowsForVendor } from "./chat/tui/model-catalog.js";
 import { safeTuiError } from "./chat/tui/error-safety.js";
 import { runMain } from "./cli-main.js";
@@ -40,7 +41,8 @@ const stub = http.createServer((request, response) => {
       model?: string;
       stream?: boolean;
     };
-    requested.push(model);
+    // A server on this computer is also asked for its context window, with GET; only a model call counts here.
+    if (request.method === "POST") requested.push(model);
     if (stream === true) {
       response.writeHead(200, { "content-type": "text/event-stream" });
       response.end(
@@ -440,6 +442,20 @@ describe("a command given a model the managed policy refuses", () => {
     expect({ exit, requested }).toEqual({ exit: 0, requested: ["corp-open"] });
   }, 60_000);
 
+  it("goes by the provider's own key for omega agents, which takes no other one", async () => {
+    Object.assign(env, { AGENTCC_API_KEY: GATEWAY_TEST_KEY, FRIENDLI_TOKEN: "stub" });
+    for (const [auth, reason] of [
+      [{ allowedLoginMethods: ["gateway"] }, 'Login method "api-key" is not allowed'],
+      [{ allowedProviders: ["future-agi"] }, 'Provider "friendli" is not permitted'],
+    ] as const) {
+      policy({ auth });
+      const agents = ["agents", "run", "say hi", "--model", "friendli:any", "--workspace", "."];
+      const { printed, exit } = await omega(agents);
+      expect(printed).toContain(reason);
+      expect(exit).toBe(2);
+    }
+  });
+
   it("runs the echo model under any policy: it sends nothing", async () => {
     policy(UNREADABLE);
     expect((await omega(["run", "--spec", "omega.agent.json", "--input", "hi"])).exit).toBe(0);
@@ -541,7 +557,7 @@ describe("a model nobody typed", () => {
     });
   });
 
-  it("is refused when Claude Code would choose it: under a policy the model is named, so that it can be checked", async () => {
+  it("is a permitted one for Claude Code: under a policy the model is named, so that it can be checked", async () => {
     const claude = write(
       "claude",
       `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(path.join(root, "started"))}, JSON.stringify(process.argv.slice(2)));\nconsole.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "ok" }));\n`,
@@ -554,11 +570,12 @@ describe("a model nobody typed", () => {
         { env, cwd: root },
       );
     policy({ models: { denylist: ["anthropic/claude-opus-*"] } });
-    await expect(run([])).rejects.toThrow(
-      /^Model "claude-opus-[^"]+" is blocked by managed policy/u,
-    );
+    await expect(run([])).resolves.toBe(0);
+    const started = JSON.parse(readFileSync(path.join(root, "started"), "utf8")) as string[];
+    expect(started[started.indexOf("--model") + 1]).toMatch(/^claude-(?!opus)/u);
     await expect(run(["--model", "opus"])).rejects.toThrow(ModelPolicyRefusedError); // Claude Code's own short name for it
     policy({ models: { denylist: ["claude-code:*"] } });
+    await expect(run([])).rejects.toThrow(/^Model "claude-opus-[^"]+" is blocked by managed policy/u);
     await expect(run(["--model", "claude-haiku-4-5"])).rejects.toThrow(denied("claude-haiku-4-5"));
   });
 
@@ -790,7 +807,7 @@ describe("a model typed by a shorthand", () => {
     const full = canonicalizeModelAlias("anthropic", "sonnet");
     for (const rule of ["sonnet", "anthropic:sonnet", "anthropic/sonnet", full]) {
       expect(run({ allowlist: [rule] }, "anthropic", "sonnet", full), rule).toBeUndefined();
-      // Claude Code is handed the short name itself, and decides which model that is.
+      // For Claude Code a rule for the full ID does not permit the short name, as in 1.9.0.
       const refusal = run({ allowlist: [rule] }, "claude-code", "sonnet", "sonnet");
       // A rule for the vendor is about its own service.
       if (rule !== "sonnet") expect(refusal, rule).toMatch(/allowed/u);

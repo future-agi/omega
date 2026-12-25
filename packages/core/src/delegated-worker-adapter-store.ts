@@ -122,7 +122,7 @@ export class FileOmegaDelegatedWorkerAdapterStore implements OmegaDelegatedWorke
   // Re-read inside the writer lock to include records saved by other instances or processes.
   private async readRecords(): Promise<Map<string, OmegaDelegatedWorkerAdapterRecord>> {
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       const records = Array.isArray(raw)
         ? raw
         : isJsonObject(raw) && Array.isArray(raw.records)
@@ -356,3 +356,6 @@ function isJsonObject(value: unknown): value is JsonObject {
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { parseJsonOfFile } from "@omega/memory/json-fault";

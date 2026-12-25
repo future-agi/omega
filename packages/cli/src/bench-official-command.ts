@@ -579,7 +579,7 @@ export async function benchOfficialGateCommand(args: string[]): Promise<number> 
   if (!evidencePath) {
     throw new Error("Usage: omega bench official-gate <evidence.json> [--min-accuracy 0.9] [--require-bridge-verification] [--require-bridge-executed-command] [--out eval-result.json] [--json]");
   }
-  const evidence = parseOfficialEvidence(JSON.parse(await readFile(evidencePath, "utf8")) as unknown, evidencePath);
+  const evidence = parseOfficialEvidence(parseJsonOfFile(await readFile(evidencePath, "utf8"), evidencePath), evidencePath);
   const gateOptions = {
     ...(valueAfter(args, "--id") !== undefined ? { id: valueAfter(args, "--id")! } : {}),
     ...(valueAfter(args, "--name") !== undefined ? { name: valueAfter(args, "--name")! } : {}),
@@ -881,7 +881,7 @@ export async function benchHarborRepairProofCommand(args: string[]): Promise<num
   if (!evidencePath) {
     throw new Error("Usage: omega bench harbor-repair-proof <evidence.json> [--task-id task] [--repair-store repairs.json --repair-run-id id] [--out proof.json] [--json]");
   }
-  const evidence = parseOfficialEvidence(JSON.parse(await readFile(evidencePath, "utf8")) as unknown, evidencePath);
+  const evidence = parseOfficialEvidence(parseJsonOfFile(await readFile(evidencePath, "utf8"), evidencePath), evidencePath);
   const repairStorePath = valueAfter(args, "--repair-store");
   const repairRunId = valueAfter(args, "--repair-run-id") ?? valueAfter(args, "--run-id");
   if (repairRunId !== undefined && repairStorePath === undefined) {
@@ -934,7 +934,7 @@ export async function benchHarborRepairProofCommand(args: string[]): Promise<num
 export async function officialManifestFromArgs(args: string[]): Promise<TerminalBenchOfficialRunManifest> {
   const manifestPath = valueAfter(args, "--manifest");
   if (manifestPath !== undefined) {
-    return parseOfficialManifest(JSON.parse(await readFile(manifestPath, "utf8")) as unknown, manifestPath);
+    return parseOfficialManifest(parseJsonOfFile(await readFile(manifestPath, "utf8"), manifestPath), manifestPath);
   }
 
   const runner = officialRunnerFromArg(valueAfter(args, "--runner"));
@@ -2052,7 +2052,7 @@ function isJsonObject(value: unknown): value is JsonObject {
 }
 
 async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await readFile(filePath, "utf8")) as unknown;
+  return parseJsonOfFile(await readFile(filePath, "utf8"), filePath);
 }
 
 async function writeJsonFile(outputPath: string, value: unknown): Promise<void> {
@@ -2117,3 +2117,4 @@ import { spawnWithMaskedOutput } from "./masked-child-output.js";
 // Known issue #80: a gate's --out eval result is release evidence (omega release create --eval-result), so it
 // records a sha256 digest of its content. Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withOmegaEvidenceIntegrity } from "@omega/core";
+import { parseJsonOfFile } from "./json-file.js";

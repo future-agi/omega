@@ -1215,7 +1215,7 @@ export class FileCapabilityPackInstallStore implements CapabilityPackInstallStor
       return;
     }
     try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const raw = parseJsonOfFile(await readFile(this.filePath, "utf8"), this.filePath);
       if (Array.isArray(raw)) {
         this.records = new Map(raw.filter(isCapabilityPackInstallRecord).map((record) => [record.id, record]));
       }
@@ -1431,11 +1431,11 @@ export class FileCapabilityPackMutationJournal {
       let parsed: unknown;
       try {
         parsed = JSON.parse(line);
-      } catch (error) {
+      } catch {
         issues.push({
           line: index + 1,
           code: "parse_error",
-          message: `Cannot parse capability-pack journal line ${index + 1}: ${errorMessage(error)}`
+          message: `Cannot parse capability-pack journal line ${index + 1}`
         });
         continue;
       }
@@ -2294,3 +2294,4 @@ async function readInsidePackRoot(rootReal: string, filePath: string): Promise<s
     await handle.close();
   }
 }
+import { parseJsonOfFile } from "@omega/memory/json-fault";

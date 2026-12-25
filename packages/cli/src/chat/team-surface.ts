@@ -36,7 +36,7 @@ import {
   type ChatTeamCommandReference
 } from "./subagents.js";
 import type { ChatCommandIo } from "./types.js";
-import { contentToText, writeOut } from "./utils.js";
+import { contentToText, writePlainOut as writeOut } from "./utils.js";
 
 export const DELEGATE_PROTOCOL = "omega-chat-delegate/v0";
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";

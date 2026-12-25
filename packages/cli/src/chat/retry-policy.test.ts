@@ -1,6 +1,59 @@
 import { describe, expect, it } from "vitest";
-import { createRetryingModelProvider, ModelProviderHttpError } from "@omega/core";
-import { isTransientChatError, isTransientChatErrorForRetryWindow } from "./retry-policy.js";
+import { createProviderFromModel, createRetryingModelProvider, markModelTransportFinal, ModelProviderHttpError } from "@omega/core";
+import { isTransientChatError, isTransientChatErrorForRetryWindow, modelRetryOption } from "./retry-policy.js";
+
+describe("a plan that is used up until it resets", () => {
+  const reply = '{"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","plan_type":"plus","resets_in_seconds":3600}}';
+  const refused = Object.assign(new Error(`Model provider m failed: 429 ${reply}`), { status: 429, retryable: true });
+
+  it("is not asked again", () => {
+    expect(isTransientChatError(refused)).toBe(false);
+    expect(isTransientChatError(new Error("model provider failed", { cause: refused }))).toBe(false);
+  });
+
+  it("is waited for by --retry-window, also after a retry wrapper gave up on it", () => {
+    expect(isTransientChatErrorForRetryWindow(refused)).toBe(true);
+    expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error(refused.message), { status: 429 })))).toBe(true);
+    // An answer that had begun: no refusal, so it is not sent again.
+    expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(new Error("The usage limit has been reached")))).toBe(false);
+    expect(isTransientChatErrorForRetryWindow(markModelTransportFinal(Object.assign(new Error("The usage limit has been reached"), { retryable: true })))).toBe(false);
+  });
+
+  it("is asked again when the answer says that it resets within a minute", () => {
+    const resetsIn = (seconds: number, retryAfterMs?: number) =>
+      Object.assign(new Error(refused.message.replace("3600", String(seconds))), { status: 429, retryable: true, retryAfterMs });
+    expect(isTransientChatError(resetsIn(60))).toBe(true);
+    expect(isTransientChatError(new Error("429 The usage limit has been reached", { cause: resetsIn(2) }))).toBe(true);
+    expect(isTransientChatError(resetsIn(61))).toBe(false);
+    // The header is the provider's answer to "when again"; it goes before the body.
+    expect(isTransientChatError(resetsIn(2, 3_600_000))).toBe(false);
+  });
+
+  it("is asked once by a model provider that brings its own retry; a rate limit is still asked again", async () => {
+    const asked = async (type: string, maxRetries: number | undefined, env: NodeJS.ProcessEnv = {}) => {
+      let calls = 0;
+      const provider = createProviderFromModel("openai:gpt-4o-mini", {
+        env: { OPENAI_API_KEY: "stand-in", ...env },
+        ...modelRetryOption(maxRetries, env),
+        fetch: (async () => {
+          calls += 1;
+          return Response.json({ error: { type, message: "refused" } }, { status: 429, headers: type === "usage_limit_reached" ? {} : { "retry-after": "0" } });
+        }) as typeof fetch,
+      });
+      await expect(provider.generate({ messages: [{ role: "user", content: "hi" }] } as never)).rejects.toThrow("refused");
+      return calls;
+    };
+    expect(await asked("usage_limit_reached", undefined)).toBe(1);
+    expect(await asked("usage_limit_reached", 2)).toBe(1);
+    expect(await asked("rate_limit_exceeded", 2)).toBe(3);
+    expect(await asked("rate_limit_exceeded", 0)).toBe(1);
+    expect(await asked("rate_limit_exceeded", undefined, { OMEGA_MODEL_RETRY: "off" })).toBe(1);
+  });
+
+  it("is told apart from a rate limit, which is asked again", () => {
+    expect(isTransientChatError(Object.assign(new Error("Model provider m failed: 429 Rate limit reached for m"), { status: 429 }))).toBe(true);
+  });
+});
 
 describe("errors the model retry wrapper already ruled on", () => {
   it("are never re-run by the turn loop, even when they look transient", async () => {

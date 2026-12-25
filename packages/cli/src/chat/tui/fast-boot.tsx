@@ -102,6 +102,20 @@ function readJsonSafe(file: string): Record<string, unknown> | undefined {
   }
 }
 
+/** The endpoint `addedEndpointChoice` picks when one was added and nothing is saved, for the first frame; with several it waits. */
+function addedEndpointSeed(
+  registry: Record<string, unknown> | undefined,
+  env: NodeJS.ProcessEnv,
+): { readonly backend: string; readonly model: string } | undefined {
+  const providers = Object.entries((registry?.["providers"] ?? {}) as Record<string, unknown>);
+  const [id, entry] = providers.length === 1 ? providers[0]! : [undefined, undefined];
+  const { defaultModel, auth } = (entry ?? {}) as Record<string, unknown>;
+  const keyName = (auth as { readonly env?: unknown } | undefined)?.env;
+  if (id === undefined || typeof defaultModel !== "string") return undefined;
+  if (typeof keyName === "string" && !env[keyName]?.trim()) return undefined;
+  return { backend: id, model: defaultModel };
+}
+
 function hasManagedSettingsPresent(env: NodeJS.ProcessEnv): boolean {
   if (
     Object.hasOwn(env, "OMEGA_MANAGED_SETTINGS_PATH") &&
@@ -198,6 +212,10 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
         model = DEFAULT_MODELS[firstVendor];
       }
     }
+  }
+  if (!demo && backend === undefined && model === "echo") {
+    const endpoint = addedEndpointSeed(readJsonSafe(path.join(omegaDir, "models.json")), env);
+    if (endpoint !== undefined) ({ backend, model } = endpoint);
   }
 
   const backgrounds =

@@ -28,7 +28,7 @@
  *   to `high` so they require explicit approval.
  */
 import { createHash } from "node:crypto";
-import { ownField, regExpTest } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js"; import { commandRiskLimit } from "./command-risk-limit.js";
 import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
 import { hidesStartedCode } from "./shell-line-code-variables.js"; import { ratesStartedNames } from "./confined-line.js"; export { rateAskedLine, rateConfinedLine } from "./confined-line.js";
 import { parseShellEvents } from "./shell-line-commands.js"; import { higherRisk } from "./higher-risk.js"; import { withPlainProgramNames } from "./program-names.js";
@@ -62,6 +62,7 @@ import {
   spendShellReading,
   withOneSearch,
   withinShellReadBudget,
+  withStartedLine,
   type OmegaShellCommandWords
 } from "./worker-command-segments.js";
 
@@ -1748,10 +1749,10 @@ export function gradeSandboxCommandApproval(
   const policy = ownField(input, "policy");
   // One reading budget for both gradings, or the enclosing judgement's (a sandbox grading every program of a line).
   const budget = new ShellReadBudget(command.length + (stdin?.length ?? 0));
-  const base = withinShellReadBudget(budget, () => createOmegaWorkerCommandApproval({
+  const base = withinShellReadBudget(budget, () => withStartedLine(() => createOmegaWorkerCommandApproval({
     command,
     ...(policy !== undefined ? { policy } : {})
-  }));
+  })));
   const hardened = withinShellReadBudget(budget, () => classifyHardenedCommandRisk({
     command,
     ...(stdin !== undefined ? { stdin } : {})
@@ -1771,7 +1772,7 @@ export function gradeSandboxCommandApproval(
     return base;
   }
 
-  const maxRisk = policy !== undefined ? ownField(policy, "autoApproveMaxRisk") ?? "moderate" : "moderate";
+  const { level: maxRisk, note: limitNote } = commandRiskLimit(policy);
   let decision = base.decision;
   let matchedRule = base.matchedRule;
   const reasons = base.reasons.filter((r) => !r.startsWith("risk factors: "));
@@ -1780,7 +1781,7 @@ export function gradeSandboxCommandApproval(
     decision = "requires_approval";
     matchedRule = undefined;
     reasons.length = 0;
-    reasons.push(tooLarge ? "the command is too large or too deeply chained to grade, so it is asked about" : `risk ${mergedLevel} exceeds auto-approve max ${maxRisk}`);
+    reasons.push(tooLarge ? "the command is too large or too deeply chained to grade, so it is asked about" : `risk ${mergedLevel} exceeds auto-approve max ${maxRisk}${limitNote}`);
   }
   if (mergedFactors.length > 0) {
     reasons.push(`risk factors: ${mergedFactors.join(", ")}`);

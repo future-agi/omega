@@ -15,26 +15,27 @@ import { resolveStorePath } from "../memory-file-durability.js";
 import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js"; import { dreamLockHost, dreamLockHolder, dreamLockRefusal, removeLockOfGoneProcess } from "./dream-lock-owner.js"; import { askingStore, damagedDreamFile, DreamChanges, dreamUndoTooLarge, dropDreamChanges, eraseFromDreamChanges, openDreamChanges, readDreamChanges, undoChangesSomething, undoOfDreamChanges, type DreamChange, type DreamChangesFiles, type DreamChangesHeader } from "./dream-changes.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
+import { atOnce, createPause, inPieces, mapped, type Pause, type Pieces } from "../internal/in-pieces.js";
 import { ownField } from "../internal/own-fields.js";
 import type { MemoryEventLog } from "../event-log/index.js";
 import { evictDecayedMemories, MEMORY_DECAY_EVICTION_REASON } from "../memory-decay-eviction.js";
-import { demoteMemoryEchoCandidates, memoryTurnRole } from "../memory-echo-demotion.js";
+import { demoteMemoryEchoCandidatesInPieces, memoryTurnRole } from "../memory-echo-demotion.js";
 import { purgeExpired } from "../memory-expired-purge.js";
 import {
-  detectPlainLanguageContradictions,
+  detectPlainLanguageContradictionsInPieces,
   memoryTenancyDuplicateKey,
   normalizeMemoryDuplicateText
 } from "../memory-plain-contradictions.js";
 import { isQuarantinedMemoryRecord } from "../memory-quarantine.js";
 import { memoryRecordExplicitlyHumanAuthored } from "../memory-record-authorship.js";
 import {
-  reconcileMemory,
+  reconcileMemoryInPieces,
   type ReconciliationSignal
 } from "../memory-reconciliation.js";
 import {
   MEMORY_SUPERSEDES_METADATA_KEY,
   memorySupersedesIds,
-  supersededMemoryIds
+  supersededMemoryIdsInPieces
 } from "../memory-supersession.js";
 import { compactLowValueMemories, type MemoryCompactionReport } from "../mgmt/compaction.js";
 import { runConsolidationCycle } from "../mgmt/consolidation.js";
@@ -642,7 +643,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       if (code === "ENOENT") return [];
       throw error;
     } finally { this.folder.refuseMovedSync("read"); }
-    let parsed = JSON.parse(raw) as unknown;
+    let parsed = parseJsonOfFile(raw, this.filePath);
     if (isSealedDreamReceipts(parsed)) {
       parsed = JSON.parse(openDreamReceipts(await this.sealKey(), parsed, this.filePath)) as unknown;
     }
@@ -685,7 +686,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       if (code === "ENOENT") return undefined;
       throw error;
     } finally { this.folder.refuseMovedSync("read"); }
-    let parsed = JSON.parse(raw) as unknown;
+    let parsed = parseJsonOfFile(raw, target);
     if (isSealedDreamReceipts(parsed)) {
       parsed = JSON.parse(openDreamReceipts(await this.sealKey(), parsed, target)) as unknown;
     }
@@ -1341,9 +1342,18 @@ function canonicalSortValue(value: unknown): unknown {
 
 /** Deterministic SHA-256 fingerprint of a store's records (order-independent by id). */
 export function computeRecordsStateSha256(records: readonly MemoryRecord[]): string {
+  return atOnce(recordsStateSha256InPieces(records));
+}
+
+/** The SHA-256 of the JSON of the records, ordered by id. */
+function* recordsStateSha256InPieces(records: readonly MemoryRecord[]): Pieces<string> {
   const sorted = [...records].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const payload = JSON.stringify(canonicalSortValue(sorted));
-  return createHash("sha256").update(payload).digest("hex");
+  const hash = createHash("sha256").update("[");
+  for (const [index, record] of sorted.entries()) {
+    if (index % 50 === 0) yield;
+    hash.update(`${index === 0 ? "" : ","}${JSON.stringify(canonicalSortValue(record))}`);
+  }
+  return hash.update("]").digest("hex");
 }
 
 function sha256Buffer(bytes: Uint8Array): string {
@@ -1720,15 +1730,20 @@ export class DreamingEngine {
     try {
       const budget = new DreamBudgetTracker(maxTokens, maxCostUsd, costPer1kTokensUsd);
       const actor = { agentId: options.actorId ?? "omega-memory-dreaming" };
+      // A dream over many records takes seconds, in a program where a person types or that answers requests.
+      const pause = createPause();
+      // Read before the records: one that is erased from here on is in no copy that this dream keeps.
+      const beforeErasedIds = dryRun ? new Set<string>() : await storeErasedIds(this.store);
 
       // Capture pre-dream full snapshot for exact metrics & 1-click rollback.
       const wholeStoreRecords = await this.listAllRecords(undefined);
       const ownScope = ownField(options, "scope"), beforeAllRecords = ownScope === undefined ? wholeStoreRecords : await this.listAllRecords(options.scope);
       const beforeRecordCount = beforeAllRecords.length;
+      await pause();
       const beforeTokenEstimate = beforeAllRecords.reduce((sum, r) => sum + recordTokenEstimate(r), 0);
-      const priorStateSha256 = computeRecordsStateSha256(wholeStoreRecords);
+      const priorStateSha256 = await inPieces(recordsStateSha256InPieces(wholeStoreRecords), pause);
 
-      const priorRecordsFull = dryRun ? [] : wholeStoreRecords.map((r) => structuredClone(r));
+      const priorRecordsFull = dryRun ? [] : await inPieces(mapped(wholeStoreRecords, (r) => structuredClone(r)), pause);
       const captureFullBundle = !dryRun && priorRecordsFull.length <= MAX_FULL_BUNDLE_RECORDS;
       let priorBundle: MemorySnapshotBundle | undefined;
       let priorFileSha256: string | undefined;
@@ -1751,19 +1766,18 @@ export class DreamingEngine {
             includeOperations: false
           });
           // Somebody wrote while it was read: a copy of the whole store would then not be the store this dream has seen.
-          if (computeRecordsStateSha256(priorBundle.records) !== priorStateSha256) priorBundle = priorFileBytesBase64 = priorFileSha256 = undefined;
+          if ((await inPieces(recordsStateSha256InPieces(priorBundle.records), pause)) !== priorStateSha256) priorBundle = priorFileBytesBase64 = priorFileSha256 = undefined;
         }
       }
 
       const beforeById = new Map<string, MemoryRecord>(
-        dryRun ? [] : [...priorRecordsFull, ...beforeAllRecords].map((r) => [r.id, structuredClone(r)])
+        dryRun ? [] : await inPieces(mapped([...priorRecordsFull, ...beforeAllRecords], (r) => [r.id, structuredClone(r)] as const), pause)
       );
-      const beforeErasedIds = dryRun ? new Set<string>() : await storeErasedIds(this.store);
       const changes = dryRun ? undefined : await beginDreamChanges(this, [...beforeById.values()], {
         dreamId, startedAt, trigger: options.trigger ?? "manual", maxCostUsd, maxTokens, recordCount: beforeRecordCount, tokenEstimate: beforeTokenEstimate, priorStateSha256,
         priorErasedRecordIds: [...beforeErasedIds], ...(options.actorId !== undefined ? { actorId: options.actorId } : {}), ...(ownScope !== undefined ? { scope: ownScope } : {}),
         ...(storeFilePath !== undefined ? { storeFilePath: await resolveStorePath(storeFilePath) } : {})
-      }, ownField(options, "requireUndo") === true ? MAX_DREAM_UNDO_BYTES : undefined);
+      }, pause, ownField(options, "requireUndo") === true ? MAX_DREAM_UNDO_BYTES : undefined);
       const addedRecordIds: string[] = [];
       const updatedRecordIds = new Set<string>();
       const tombstonedRecordIds: string[] = [];
@@ -1774,7 +1788,7 @@ export class DreamingEngine {
 
       // Working view of records so dryRun can preview Phase 2/3/4 accurately without mutating the store.
       const workingRecords = new Map<string, MemoryRecord>(
-        beforeAllRecords.map((r) => [r.id, structuredClone(r)])
+        await inPieces(mapped(beforeAllRecords, (r) => [r.id, structuredClone(r)] as const), pause)
       );
 
       // =====================================================================
@@ -1795,11 +1809,12 @@ export class DreamingEngine {
       let p1Capped = false;
 
       const alreadyConsolidated = readConsolidatedSources([...workingRecords.values()]);
-      const alreadySuperseded = supersededMemoryIds([...workingRecords.values()]);
+      const alreadySuperseded = await inPieces(supersededMemoryIdsInPieces([...workingRecords.values()]), pause);
 
       // Partition un-consolidated episodic memories by tenancy so multi-tenant boundaries are preserved.
       const episodicByTenant = new Map<string, MemoryRecord[]>();
       for (const record of workingRecords.values()) {
+        await pause();
         if (record.kind !== "episodic") continue;
         if (alreadyConsolidated.has(record.id) || alreadySuperseded.has(record.id)) continue;
         if (isQuarantinedMemoryRecord(record)) continue;
@@ -1816,15 +1831,16 @@ export class DreamingEngine {
         const episodicList = episodicByTenant.get(tenantKey) ?? [];
         if (episodicList.length < (options.minClusterSize ?? 2)) continue;
 
-        const recon = reconcileMemory(episodicList, {
+        const recon = await inPieces(reconcileMemoryInPieces(episodicList, {
           now: startedAt,
           minClusterSize: options.minClusterSize ?? 2,
           tagSimilarityThreshold: options.tagSimilarityThreshold ?? 0.25,
           ...(options.clusterer !== undefined ? { clusterer: options.clusterer } : {}),
           idFactory: (prefix, idx) => idFactory(`${dreamId}_${prefix}`, idx)
-        });
+        }), pause);
 
         for (const proposal of recon.abstractionProposals) {
+          await pause();
           const members = proposal.sourceIds
             .map((id) => workingRecords.get(id))
             .filter((r): r is MemoryRecord => r !== undefined);
@@ -1969,6 +1985,7 @@ export class DreamingEngine {
       // PHASE 2 — REM Contradiction & Echo Reconciliation
       // =====================================================================
       const p2Start = Date.now();
+      await pause();
       const p2TokensBefore = budget.tokensUsed;
       const p2CostBefore = budget.costUsd;
       const p2EstTokensBefore = budget.estimatedTokens;
@@ -1988,6 +2005,7 @@ export class DreamingEngine {
       // Partition all live non-quarantined records by tenancy.
       const recordsByTenant = new Map<string, MemoryRecord[]>();
       for (const record of workingRecords.values()) {
+        await pause();
         if (isQuarantinedMemoryRecord(record)) continue;
         const key = tenancyPartitionKey(record);
         const list = recordsByTenant.get(key) ?? [];
@@ -2001,21 +2019,15 @@ export class DreamingEngine {
       const MAX_P2_FINDINGS_PER_KEY = 1_000;
       const MAX_P2_FINDINGS_PER_DREAM = 5_000;
       let totalP2Findings = 0;
-      let lastYieldMs = performance.now();
-      const yieldEventLoop = async (): Promise<void> => {
-        if (performance.now() - lastYieldMs < 25) return;
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        lastYieldMs = performance.now();
-      };
 
       for (const tenantKey of [...recordsByTenant.keys()].sort()) {
         if (p2Capped || budget.exhausted) {
           p2Capped = true;
           break;
         }
-        await yieldEventLoop();
+        await pause();
         const tenantRecords = recordsByTenant.get(tenantKey) ?? [];
-        const existingSuperseded = supersededMemoryIds(tenantRecords);
+        const existingSuperseded = await inPieces(supersededMemoryIdsInPieces(tenantRecords), pause);
         const activeRecords = tenantRecords.filter((r) => !existingSuperseded.has(r.id));
 
         // Build enriched signals combining caller signals + detected fact/claim contradictions.
@@ -2029,7 +2041,7 @@ export class DreamingEngine {
         // Detect opposing claims within this tenancy (structured fact key or opposing content predicate).
         const byClaimKey = new Map<string, Array<{ readonly record: MemoryRecord; readonly value: string }>>();
         for (let idx = 0; idx < activeRecords.length; idx += 1) {
-          if (idx > 0 && idx % 500 === 0) await yieldEventLoop();
+          await pause();
           const record = activeRecords[idx]!;
           const extracted = extractFactKey(record) ?? extractHeuristicClaim(record);
           if (extracted === undefined) continue;
@@ -2039,8 +2051,9 @@ export class DreamingEngine {
         }
 
         const detectedPairMeta = new Map<string, { readonly subject: string; readonly reason: string; readonly explicitSupersession?: boolean; readonly winnerId?: string; readonly loserId?: string }>();
-        await yieldEventLoop();
-        for (const plain of detectPlainLanguageContradictions(activeRecords, { crossSession: true })) {
+        await pause();
+        for (const plain of await inPieces(detectPlainLanguageContradictionsInPieces(activeRecords, { crossSession: true }), pause)) {
+          await pause();
           if (totalP2Findings >= MAX_P2_FINDINGS_PER_DREAM) {
             p2Capped = true;
             break;
@@ -2067,16 +2080,16 @@ export class DreamingEngine {
         for (const [claimKey, entries] of byClaimKey) {
           if (p2Capped || budget.exhausted) break;
           if (entries.length < 2) continue;
-          await yieldEventLoop();
-          const sortedEntries = [...entries].sort(
-            (a, b) => Date.parse(a.record.updatedAt) - Date.parse(b.record.updatedAt) || (a.record.id < b.record.id ? -1 : 1)
+          await pause();
+          const sortedEntries = (await inPieces(mapped(entries, (entry) => ({ ...entry, at: Date.parse(entry.record.updatedAt) })), pause)).sort(
+            (a, b) => a.at - b.at || (a.record.id < b.record.id ? -1 : 1)
           );
           // Linear O(K) pass per claim key: compare each record with the current chronological winner
           // rather than comparing all K*(K-1)/2 pairs.
           let currentWinner = sortedEntries[0]!;
           let keyFindings = 0;
           for (let i = 1; i < sortedEntries.length; i += 1) {
-            if (i % 500 === 0) await yieldEventLoop();
+            await pause();
             if (keyFindings >= MAX_P2_FINDINGS_PER_KEY || totalP2Findings >= MAX_P2_FINDINGS_PER_DREAM) {
               p2Capped = true;
               break;
@@ -2110,18 +2123,19 @@ export class DreamingEngine {
           }
         }
 
-        await yieldEventLoop();
+        await pause();
         // Call our REAL reconcileMemory organ for contradiction resolution & homeostasis re-weighting.
         // Phase 2 only consumes contradictionResolutionProposals and reweightingProposals, so skip
         // abstraction clustering here to avoid unnecessary quadratic similarity scans.
-        const recon = reconcileMemory(activeRecords, {
+        const recon = await inPieces(reconcileMemoryInPieces(activeRecords, {
           now: startedAt,
           signals: combinedSignals,
           clusterer: { cluster: () => [] },
           idFactory: (prefix, idx) => idFactory(`${dreamId}_${prefix}`, idx)
-        });
+        }), pause);
 
         for (const proposal of recon.contradictionResolutionProposals) {
+          await pause();
           const pairKey = [proposal.keepId, proposal.flagId].sort().join(":");
           if (processedConflictPairs.has(pairKey)) continue;
           processedConflictPairs.add(pairKey);
@@ -2276,16 +2290,17 @@ export class DreamingEngine {
             }));
           const echoedIds = new Set<string>();
           const scanScopes = [...new Set(activeRecords.map((r) => r.scope))];
-          const demotedResults = demoteMemoryEchoCandidates(
+          const demotedResults = await inPieces(demoteMemoryEchoCandidatesInPieces(
             candidates,
             { text: "dream-echo-scan", scopes: scanScopes },
             () => activeRecords,
             candidates.length,
             undefined,
             echoedIds
-          );
+          ), pause);
 
           for (const row of demotedResults) {
+            await pause();
             if (!echoedIds.has(row.record.id)) continue;
             const current = workingRecords.get(row.record.id);
             if (current === undefined) continue;
@@ -2345,6 +2360,7 @@ export class DreamingEngine {
         // Synaptic homeostasis re-weighting from reconcileMemory proposals
         if (!p2Capped) {
           for (const rw of recon.reweightingProposals) {
+            await pause();
             const current = workingRecords.get(rw.recordId);
             if (current === undefined || newlySupersededIds.has(current.id)) continue;
             if (demotedEchoes.some((e) => e.recordId === current.id)) continue;
@@ -2401,6 +2417,7 @@ export class DreamingEngine {
       // PHASE 3 — Cross-Session Pattern & Lesson Synthesis
       // =====================================================================
       const p3Start = Date.now();
+      await pause();
       const p3TokensBefore = budget.tokensUsed;
       const p3CostBefore = budget.costUsd;
       const p3EstTokensBefore = budget.estimatedTokens;
@@ -2421,13 +2438,16 @@ export class DreamingEngine {
       let lessonCounter = 0;
       for (const tenantKey of [...recordsByTenant.keys()].sort()) {
         if (p3Capped) break;
-        const liveTenant = [...workingRecords.values()].filter(
-          (r) =>
+        const liveTenant: MemoryRecord[] = [];
+        for (const [index, r] of [...workingRecords.values()].entries()) {
+          if (index % 50 === 0) await pause(); // there can be hundreds of tenants, and each reads all records
+          if (
             tenancyPartitionKey(r) === tenantKey &&
             !isQuarantinedMemoryRecord(r) &&
             !newlySupersededIds.has(r.id) &&
             ownField(r.metadata ?? {}, "lessonFingerprint") === undefined
-        );
+          ) liveTenant.push(r);
+        }
 
         // 3a: Preference profile fold using our REAL `buildPreferenceProfile` organ!
         const prefProfile = buildPreferenceProfile(liveTenant);
@@ -2538,6 +2558,7 @@ export class DreamingEngine {
         // 3b: Recurring cross-session operational lessons & preference patterns grouped by topic.
         const byTopic = new Map<string, MemoryRecord[]>();
         for (const record of liveTenant) {
+          await pause();
           const sid = sessionOfRecord(record);
           if (sid === undefined) continue;
           const topic = normalizeTopicKey(record);
@@ -2552,6 +2573,7 @@ export class DreamingEngine {
         );
         for (const [topic, rawMembers] of [...byTopic.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
           if (p3Capped) break;
+          await pause();
           // Never promote unresolved contradicting or already-contested facts into a merged procedural lesson.
           let members = rawMembers.filter((record) => {
             if (contestedRecordIds.has(record.id)) return false;
@@ -2570,10 +2592,11 @@ export class DreamingEngine {
             return true;
           });
           if (members.length < 2) continue;
-          const plainContradictions = detectPlainLanguageContradictions(members, { crossSession: true });
+          const plainContradictions = await inPieces(detectPlainLanguageContradictionsInPieces(members, { crossSession: true }), pause);
           if (plainContradictions.length > 0) {
             const newlyContested = new Set<string>();
             for (const finding of plainContradictions) {
+              await pause();
               if (finding.kind !== "contradiction") continue;
               newlyContested.add(finding.older.id);
               newlyContested.add(finding.newer.id);
@@ -2759,6 +2782,7 @@ export class DreamingEngine {
       // PHASE 4 — Synaptic Pruning, Compaction & Reversible DreamReceipt
       // =====================================================================
       const p4Start = Date.now();
+      await pause();
       const p4TokensBefore = budget.tokensUsed;
       const p4CostBefore = budget.costUsd;
       const p4EstTokensBefore = budget.estimatedTokens;
@@ -2772,6 +2796,7 @@ export class DreamingEngine {
 
       // Protect all records cited as consolidatedFrom sources from accidental pruning.
       const protectedSources = readConsolidatedSources([...workingRecords.values()]);
+      await pause();
 
       // 4a: Strength-weighted decay eviction (REAL evictDecayedMemories organ)
       if (options.decayEviction !== false && supportsMemoryTombstones(this.store)) {
@@ -2871,6 +2896,7 @@ export class DreamingEngine {
       }
 
       // 4b: Expired operational lesson purge (REAL purgeExpired organ)
+      await pause();
       const expiring = (store: MemoryStore) => purgeExpired(store, { apply: !dryRun, now: () => startedMs, limit: options.maxPurges ?? 200 });
       const expiredRes = await (dryRun ? expiring(this.store) : this.writeOfDream(expiring));
       if (!dryRun) {
@@ -2922,6 +2948,7 @@ export class DreamingEngine {
 
       // 4c: Source-protected event-log compaction when companion MemoryEventLog is present (REAL compactLowValueMemories organ)
       let eventLogCompaction: MemoryCompactionReport | undefined;
+      await pause();
       if (options.eventLog !== undefined) {
         eventLogCompaction = compactLowValueMemories(
           options.eventLog,
@@ -2937,8 +2964,9 @@ export class DreamingEngine {
 
       // 4d: Exact/normalized duplicate pruning within the same scope, kind, and tenancy.
       const duplicateGroups = new Map<string, MemoryRecord[]>();
-      const allLiveSuperseded = supersededMemoryIds([...workingRecords.values()]);
+      const allLiveSuperseded = await inPieces(supersededMemoryIdsInPieces([...workingRecords.values()]), pause);
       for (const rec of workingRecords.values()) {
+        await pause();
         if (isQuarantinedMemoryRecord(rec)) continue;
         const normText = normalizeMemoryDuplicateText(rec.content);
         if (normText.length === 0) continue;
@@ -2949,6 +2977,7 @@ export class DreamingEngine {
       }
 
       for (const group of duplicateGroups.values()) {
+        await pause();
         if (group.length < 2) continue;
         const ordered = [...group].sort((a, b) => {
           const aSup = allLiveSuperseded.has(a.id) ? 1 : 0;
@@ -2965,6 +2994,7 @@ export class DreamingEngine {
         });
         const keeper = ordered[0]!;
         for (const dup of ordered.slice(1)) {
+          await pause();
           if (protectedSources.has(dup.id)) continue;
           if (!dryRun) {
             const removed = await this.writeOfDream((store) => store.delete(dup.id, { actor: { ...actor, metadata: { dreamId } } }), [keeper.id]);
@@ -3003,11 +3033,13 @@ export class DreamingEngine {
       // Compute exact before/after metrics.
       const afterRecords = dryRun ? [...workingRecords.values()] : await this.listAllRecords(options.scope);
       const afterRecordCount = afterRecords.length;
+      await pause();
       const afterTokenEstimate = afterRecords.reduce((sum, r) => sum + recordTokenEstimate(r), 0);
 
       // Tokens reclaimed from recall context = pruned records + superseded records now withheld from recall + echo noise.
       let supersededTokens = 0;
       for (const id of newlySupersededIds) {
+        await pause();
         const rec = beforeAllRecords.find((r) => r.id === id);
         if (rec !== undefined) supersededTokens += recordTokenEstimate(rec);
       }
@@ -3055,11 +3087,13 @@ export class DreamingEngine {
           if (prev !== undefined) deltaPriorRecords.push(prev);
         }
         const postDreamRecords = await this.listAllRecords(undefined);
-        const postDreamStateSha256 = computeRecordsStateSha256(postDreamRecords);
+        await pause();
+        const postDreamStateSha256 = await inPieces(recordsStateSha256InPieces(postDreamRecords), pause);
         const postById = new Map<string, MemoryRecord>(postDreamRecords.map((r) => [r.id, r]));
         const updatedRecordAfterSha256: Record<string, string> = {};
         // As the dream left them, not as they are by now: somebody may have changed one since.
         for (const id of [...updatedRecordIds, ...tombstonedRecordIds, ...addedRecordIds]) {
+          await pause();
           const left = changes?.leftSha256(id);
           if (left !== undefined) updatedRecordAfterSha256[id] = left;
         }
@@ -3142,11 +3176,11 @@ export class DreamingEngine {
       };
 
       // SC-006 — dry-run preview promises zero mutations: never persist a dry_run receipt to disk/store.
-      if (!dryRun) {
-        await this.saveWithoutErased(receipt, new Set([...beforeErasedIds, ...erasedByDreamRecordIds]));
-        await changes?.drop().catch(() => undefined); // the receipt has the undo now; what is left of the copies goes with the next dream
-      }
-      return receipt;
+      if (dryRun) return receipt;
+      await pause();
+      const saved = await this.saveWithoutErased(receipt, new Set([...beforeErasedIds, ...erasedByDreamRecordIds]));
+      await changes?.drop().catch(() => undefined); // the receipt has the undo now; what is left of the copies goes with the next dream
+      return saved;
     } catch (error) {
       // A dream that fails, the save of its receipt included, takes back what it did. What cannot be taken back now is left for a rollback.
       const back = await this.takeBack().catch(() => ({ done: false, kept: [] as readonly string[] }));
@@ -3636,15 +3670,17 @@ export class DreamingEngine {
 
   /**
    * Save the receipt without anything of the records that somebody erased while the dream ran. An erase takes a record out of the receipts there are;
-   * one that lands before this receipt is there does not find it, so the list is read again after the save.
+   * one that lands before this receipt is there does not find it, so the list is read again after the save. Returns what was saved.
    */
-  private async saveWithoutErased(receipt: DreamReceipt, known: ReadonlySet<string>): Promise<void> {
+  private async saveWithoutErased(receipt: DreamReceipt, known: ReadonlySet<string>): Promise<DreamReceipt> {
     const erased = async (): Promise<readonly string[]> => [...await storeErasedIds(this.store)].filter((id) => !known.has(id));
     const before = await erased();
-    await this.receiptStore.save(before.reduce(scrubReceiptForErasedId, receipt));
+    const saved = before.reduce(scrubReceiptForErasedId, receipt);
+    await this.receiptStore.save(saved);
+    const since = (await erased()).filter((id) => !before.includes(id));
     const scrub = (this.receiptStore as unknown as Record<symbol, unknown>)[SCRUB_RECEIPT_STORE_SYMBOL];
-    if (typeof scrub !== "function") return;
-    for (const id of await erased()) if (!before.includes(id)) await (scrub as (id: string) => Promise<void>)(id);
+    if (typeof scrub === "function") for (const id of since) await (scrub as (id: string) => Promise<void>)(id);
+    return since.reduce(scrubReceiptForErasedId, saved);
   }
 
   private async listAllRecords(scope?: MemoryScope): Promise<MemoryRecord[]> {
@@ -3795,12 +3831,12 @@ function dreamChangesFiles(receiptStore: DreamReceiptStore): DreamChangesFiles |
       return (plain) => (key === undefined ? plain : sealDreamReceipts(key, plain));
     },
     unseal: async (raw, filePath) => {
-      const parsed = JSON.parse(raw) as unknown;
+      const parsed = parseJsonOfFile(raw, filePath);
       return isSealedDreamReceipts(parsed) ? JSON.parse(openDreamReceipts(await receiptStore["sealKey"](), parsed, filePath)) as unknown : parsed;
     }
   };
 }
-async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryRecord[], header: DreamChangesHeader, maxBytes?: number): Promise<DreamChanges> {
+async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryRecord[], header: DreamChangesHeader, pause: Pause, maxBytes?: number): Promise<DreamChanges> {
   const files = dreamChangesFiles(engine.receiptStore);
   if (files !== undefined) {
     // The lock is held, so none of these dreams runs. As many can be rolled back as finished ones; one with a receipt no longer needs its copies.
@@ -3810,7 +3846,8 @@ async function beginDreamChanges(engine: DreamingEngine, prior: readonly MemoryR
       await dropDreamChanges(files, dreamId);
     }
   }
-  const changes = new DreamChanges(header, prior, canonicalRecordSha256, files, maxBytes);
+  const seen = await inPieces(mapped(prior, (record) => [record.id, canonicalRecordSha256(record)] as const), pause);
+  const changes = new DreamChanges(header, [], canonicalRecordSha256, files, maxBytes, seen);
   runningDreamChanges.set(engine, changes);
   return changes;
 }
@@ -3968,3 +4005,4 @@ async function withInterruptedDreams(engine: DreamingEngine, items: readonly Dre
   }
   return [...stopped, ...items].sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0)).slice(0, Math.max(0, limit));
 }
+import { parseJsonOfFile } from "../json-fault.js";

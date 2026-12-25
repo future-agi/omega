@@ -56,6 +56,13 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("claude-opus-9");
   });
 
+  it("a model Ollama does not have is named, not only \"Message failed.\"", () => {
+    const text = formatTuiTurnError(new Error("Model provider llama3.3 failed: 404 {\"error\":\"model 'llama3.3' not found\"}"));
+    expect(text).toContain("that model isn't available");
+    expect(text).toContain("type /model to pick one");
+    expect(text).toContain("model 'llama3.3' not found");
+  });
+
   it("a context-length refusal offers compaction and recovery commands", () => {
     const text = formatTuiTurnError(new ModelRequestTooLargeError({
       providerId: "fixture",
@@ -208,6 +215,12 @@ describe("formatTuiTurnError", () => {
     expect(text).not.toContain("Message failed");
     expect(text).toContain("[TUI-TURN-001]");
   });
+
+  it("reads a reply with a long run of backslashes at once", () => {
+    const started = performance.now();
+    formatTuiTurnError(new Error(`Model provider openai-responses failed: 400 ${JSON.stringify({ error: { message: "\\".repeat(40_000) } })}`));
+    expect(performance.now() - started).toBeLessThan(3_000);
+  }, 60_000);
 });
 
 // X-6 (c) — "startup failures say what happened and what to do". Everything thrown while the session
@@ -345,3 +358,9 @@ describe("a reply that quotes the model or the person", () => {
 it.each(["[null]", "[]", "{}", '{"error":null}', '{"error":"refused"}', "[1]", '"text"', "{not json}"])("reads an odd reply without failing: %s", (body) => {
   expect(formatTuiTurnError(new Error(`Model provider m failed: 400 ${body}`))).toContain("Use /model to choose another model.");
 });
+
+it("reads a large damaged reply at once", () => {
+  const started = performance.now();
+  expect(formatTuiTurnError(new Error(`Model provider m failed: 403 ${"403 {".repeat(40_000)}`))).toContain("Message failed: your account is not allowed");
+  expect(performance.now() - started).toBeLessThan(5_000);
+}, 120_000);

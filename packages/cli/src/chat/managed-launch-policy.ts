@@ -13,6 +13,7 @@ import { loadChatConfig, projectChatConfigPath } from "./config.js";
 import {
   checkManagedModePolicy,
   checkManagedModelPolicy,
+  checkModelPolicyAt,
   inferActiveManagedLoginMethod,
   loadManagedSettings,
   matchesPolicyPattern,
@@ -33,7 +34,7 @@ import { CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR, resolveChatSandboxEgressAllowlis
 import { agreedEnvKey, storedChatVendors } from "./unnamed-model.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
 import { VENDOR_PROFILES, anthropicBaseUrlFromEnv, vendorEnvApiKey } from "../connect/vendor-metadata.js";
-import { checkSignIn, checkSignInOf, namedLoginMethods, oneKeyNames, signInNames } from "../sign-in-policy.js";
+import { checkSignIn, checkSignInOf, namedLoginMethods, oneKeyNames, permittingFutureAgi, signInNames } from "../sign-in-policy.js";
 
 export interface ManagedLaunchEvaluationInput {
   readonly args: readonly string[];
@@ -46,6 +47,8 @@ export interface ManagedLaunchEvaluationInput {
   readonly loginMethod?: ManagedLoginMethod;
   /** True when evaluating before full startup runtime resolves model/provider (e.g. before TUI entry). */
   readonly preflightOnly?: boolean;
+  /** Set to ask only about the model and its sign-in, as for a started session whose rules have changed. */
+  readonly modelOnly?: true;
 }
 
 interface StartedChatRoute {
@@ -288,16 +291,31 @@ export async function credentialMayAnswer(
   env: NodeJS.ProcessEnv,
 ): Promise<boolean> {
   if (loadGatewayAuth(env) !== undefined || env["AGENTCC_API_KEY"]?.trim()) return true;
-  const asked = requestedChatBackend(args) ?? loadChatConfig(workspaceRoot, env).backend;
-  if (asked === undefined) {
+  const named = requestedChatBackend(args);
+  const asked = new Set([named]);
+  if (launchArgValue(args, "--backend") === undefined) {
+    // `--model <provider>/<model>` alone: the saved backend may answer too, and a ChatGPT sign-in for `openai/<model>`.
+    asked.add(loadChatConfig(workspaceRoot, env).backend);
+    if (named === "openai") asked.add("openai-chatgpt");
+    if (named === "openai-chatgpt") asked.add("openai");
+  }
+  asked.delete(undefined);
+  if (asked.size === 0) {
     return (
       launchArgValue(args, "--model")?.includes("/") === true ||
       agreedEnvKey(env) !== undefined ||
       (await storedChatVendors(env)).size > 0
     );
   }
-  if (chatProviderBackendId(asked) === "echo") return false;
-  const vendor = chatProviderCatalogEntryForBackend(asked)?.vendor;
+  for (const backend of asked)
+    if (backend !== undefined && (await backendMayAnswer(backend, env))) return true;
+  return false;
+}
+
+/** Whether a credential for this backend is saved or set. A backend Omega does not know may have one. */
+async function backendMayAnswer(backend: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  if (chatProviderBackendId(backend) === "echo") return false;
+  const vendor = chatProviderCatalogEntryForBackend(backend)?.vendor;
   return (
     vendor === undefined ||
     vendorEnvApiKey(vendor, env) !== undefined ||
@@ -309,6 +327,17 @@ export async function credentialMayAnswer(
 
 /** What the arguments alone say. How a vendor's credential signs in is a guess here: only the started session knows. */
 function checkLaunchArguments(
+  settings: ManagedSettings,
+  input: ManagedLaunchEvaluationInput,
+  provider: string | undefined,
+  asked: string | undefined,
+  org: string | undefined,
+): ManagedCheckResult & { readonly guessed?: boolean } {
+  const result = checkArguments(settings, input, provider, asked, org);
+  return provider === undefined ? result : permittingFutureAgi(result, input.env, provider);
+}
+
+function checkArguments(
   settings: ManagedSettings,
   input: ManagedLaunchEvaluationInput,
   provider: string | undefined,
@@ -333,6 +362,12 @@ function checkLaunchArguments(
     ...result,
     guessed: checkSignInOf({ ...settings, auth }, input.env, names, [guess], org).allowed,
   };
+}
+
+/** Why the rules, as they are now, refuse the model and the sign-in of a started session, or undefined when they allow it. */
+export function launchModelRefusal(input: ManagedLaunchEvaluationInput): string | undefined {
+  const result = evaluateChatManagedLaunchPolicy({ ...input, modelOnly: true });
+  return result.ok ? undefined : result.reason;
 }
 
 export function evaluateChatManagedLaunchPolicy(
@@ -380,8 +415,9 @@ export function evaluateChatManagedLaunchPolicy(
   if (effectiveModel !== undefined && effectiveModel.length > 0) {
     const modelProvider =
       input.started !== undefined ? startedModelProvider(input.started) : effectiveVendor;
-    const modelCheck = checkManagedModelPolicy(
+    const modelCheck = checkModelPolicyAt(
       managed.settings,
+      { env: input.env },
       effectiveModel,
       modelProvider,
       input.started === undefined ? explicitModel : input.started.requestedModel,
@@ -457,6 +493,8 @@ export function evaluateChatManagedLaunchPolicy(
       };
     }
   }
+
+  if (input.modelOnly === true) return { ok: true, managed, sandboxPolicyOptions: {} };
 
   const requestedProfileName =
     launchArgValue(input.args, "--permission-profile") ??

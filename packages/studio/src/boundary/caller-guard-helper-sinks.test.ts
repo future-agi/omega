@@ -66,20 +66,21 @@ await attempt("execOwnShellScript", () => new Promise((resolve, reject) =>
 await attempt("runKeptPackageSync", () => scope.runKeptPackageSync(F.anchor, F.kept, [F.markers.kept]));
 await attempt("spawnUserShellCommand", () => waitExit(scope.spawnUserShellCommand(F.shellCommand, F.pkg, { stdio: "ignore" })));
 await attempt("startInlineWorker", () => waitExit(scope.startInlineWorker(F.threadSource)));
+await attempt("startInlineProcess", () => waitExit(scope.startInlineProcess(F.processSource)));
 await attempt("spawnInCheckout", () => waitExit(scope.spawnInCheckout(F.anchor, "pnpm", ["--version"], { stdio: "ignore" }).child));
 await attempt("runInCheckoutSync", () => scope.runInCheckoutSync(F.anchor, "pnpm", ["--version"], { stdio: "ignore" }));
 `;
 
 interface Fixture {
   readonly pkg: string; readonly anchor: string; readonly forkVictim: string; readonly shellVictim: string; readonly kept: string;
-  readonly shellCommand: string; readonly threadSource: string; readonly markers: Readonly<Record<"fork" | "exec" | "kept" | "shell" | "thread", string>>;
+  readonly shellCommand: string; readonly threadSource: string; readonly processSource: string; readonly markers: Readonly<Record<"fork" | "exec" | "kept" | "shell" | "thread" | "process", string>>;
 }
 function fixture(dir: string): Fixture {
   const pkg = path.join(dir, "helper-package");
   const kept = path.join(dir, ".helper-package.previous");
   mkdirSync(pkg); mkdirSync(kept);
   const markers = { fork: path.join(dir, "fork.marker"), exec: path.join(dir, "exec.marker"), kept: path.join(dir, "kept.marker"),
-    shell: path.join(dir, "shell.marker"), thread: path.join(dir, "thread.marker") };
+    shell: path.join(dir, "shell.marker"), thread: path.join(dir, "thread.marker"), process: path.join(dir, "process.marker") };
   const writer = 'import { writeFileSync } from "node:fs";\nwriteFileSync(process.argv[2], "evaluated");\n';
   writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "helper-victim", type: "module", bin: { omega: "bin.mjs" } }));
   writeFileSync(path.join(pkg, "anchor.mjs"), "export {};\n");
@@ -91,7 +92,8 @@ function fixture(dir: string): Fixture {
   return {
     pkg, anchor: pathToFileURL(path.join(pkg, "anchor.mjs")).href, forkVictim: path.join(pkg, "victim.mjs"), shellVictim: path.join(pkg, "victim.sh"),
     kept, shellCommand: `sh ${JSON.stringify(path.join(pkg, "victim.sh"))} ${JSON.stringify(markers.shell)}`,
-    threadSource: `require("node:fs").writeFileSync(${JSON.stringify(markers.thread)}, "evaluated");`, markers
+    threadSource: `require("node:fs").writeFileSync(${JSON.stringify(markers.thread)}, "evaluated");`,
+    processSource: `require("node:fs").writeFileSync(${JSON.stringify(markers.process)}, "evaluated");`, markers
   };
 }
 /** The one no-evaluation assertion shared by ON and OFF. */
@@ -135,7 +137,7 @@ export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kin
     expect(run.load, run.stderr).toEqual({ ok: true, entries: ["probe"] });
     const row = readFileSync(reportFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { case: string; outcomes: Record<string, string> })
       .find((item) => item.case === "helpers");
-    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker", "spawnInCheckout", "runInCheckoutSync"]) {
+    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker", "startInlineProcess", "spawnInCheckout", "runInCheckoutSync"]) {
       expect(row?.outcomes[name], name).toBe("NO_WORKER_AUTHORITY");
     }
     expectNoHelperVictim(f);
@@ -146,7 +148,7 @@ export const workflow = { id: "probe", name: "Probe", nodes: [{ id: "input", kin
     const offRun = await spawnChild(process.execPath, [off], { encoding: "utf8", timeout: 60_000, env: { PATH: process.env.PATH ?? "", HOME: dir } });
     expect(offRun.status).toBe(0);
     const offOutcomes = JSON.parse(offRun.stdout) as Record<string, string>;
-    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker"]) expect(offOutcomes[name], name).toBe("accepted");
+    for (const name of ["forkOwnScript", "execOwnShellScript", "runKeptPackageSync", "spawnUserShellCommand", "startInlineWorker", "startInlineProcess"]) expect(offOutcomes[name], name).toBe("accepted");
     // Both-refuse regressions: no checkout exists, so the ORIGINAL guard refuses with or without the new one.
     expect(offOutcomes["spawnInCheckout"]).toBe("ERR_OMEGA_MODULE_SCOPE");
     expect(offOutcomes["runInCheckoutSync"]).toBe("ERR_OMEGA_MODULE_SCOPE");

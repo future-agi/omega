@@ -3,7 +3,8 @@
  * Verifies that every published GHCR image tag in docker-compose.yml,
  * .env.example, and the release Dockerfiles stays aligned with the expected
  * release version (strictly the git tag / --expected-version on tag builds,
- * otherwise root package.json), that published GHCR services in
+ * otherwise root package.json, or the newest published release when that
+ * version was tagged but never published), that published GHCR services in
  * docker-compose.yml parameterize OMEGA_VERSION without inline build: blocks,
  * and that docker-compose.build.yml overrides them with :dev tags rather than
  * release tags.
@@ -31,6 +32,7 @@ const PUBLISHED_COMPOSE_SERVICES = [
 ];
 
 const README_FILE = "README.md";
+const RECEIPTS_FILE = "release/npm-publish-receipts.json";
 
 const RELEASE_DOCKERFILES = [
   "Dockerfile",
@@ -77,7 +79,8 @@ function detectDetachedGitTag(root) {
  * On tag builds (explicit --expected-version/--version/--tag,
  * GITHUB_REF=refs/tags/v*, GITHUB_REF_TYPE=tag, or detached git checkout of a
  * v* tag), resolves strictly to that tag/CLI version with no package.json
- * fallback. Otherwise resolves to root package.json version.
+ * fallback. Otherwise resolves to root package.json version, or to the newest
+ * published release when that version was never published and has no images.
  * @param {{
  *   root?: string,
  *   env?: NodeJS.ProcessEnv,
@@ -85,7 +88,7 @@ function detectDetachedGitTag(root) {
  *   version?: string,
  *   expectedVersion?: string
  * }} [options]
- * @returns {{ version: string, source: "cli" | "tag" | "package.json" }}
+ * @returns {{ version: string, source: "cli" | "tag" | "package.json" | "published" }}
  */
 export function resolveDockerComposeVersion({
   root = ROOT,
@@ -148,6 +151,16 @@ export function resolveDockerComposeVersion({
 
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const pkgVersion = String(pkg.version ?? "");
+  const receiptsPath = join(root, RECEIPTS_FILE);
+  if (existsSync(receiptsPath)) {
+    const { latestRelease, unpublishedReleases } = JSON.parse(readFileSync(receiptsPath, "utf8"));
+    if (unpublishedReleases?.some((release) => release.version === pkgVersion)) {
+      if (!SEMVER_RE.test(String(latestRelease))) {
+        throw new Error(`${RECEIPTS_FILE} names no published release (latestRelease "${latestRelease}")`);
+      }
+      return { version: latestRelease, source: "published" };
+    }
+  }
   return {
     version: pkgVersion,
     source: "package.json",
@@ -228,6 +241,7 @@ function imageRegistryHost(image) {
 function sourceDisplayLabel(source, version) {
   if (source === "tag") return `tag ${version}`;
   if (source === "cli") return `expected version ${version}`;
+  if (source === "published") return `newest published release ${version}`;
   return `package.json ${version}`;
 }
 
@@ -461,11 +475,12 @@ export function checkDockerComposeVersions({
  * must strictly match the expected release version.
  * @param {string} version
  * @param {string} readmeText
- * @param {{ source?: "cli" | "tag" | "package.json" }} [options]
+ * @param {{ source?: "cli" | "tag" | "package.json" | "published" }} [options]
  * @returns {string[]}
  */
 export function checkReadmeVersions(version, readmeText, { source = "package.json" } = {}) {
-  const expectedLabel = source === "tag" ? "tag" : source === "cli" ? "expected version" : "package.json";
+  const labels = { tag: "tag", cli: "expected version", published: "newest published release" };
+  const expectedLabel = labels[source] ?? "package.json";
   const errors = [];
   const lines = readmeText.split(/\r?\n/u);
   for (let i = 0; i < lines.length; i += 1) {

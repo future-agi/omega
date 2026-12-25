@@ -32,7 +32,7 @@
       "packages/agent-harness/src/bench/adapters/smoke/adapter.ts:110-118": [{ "text": "async listTasks(options?: ListTasksOptions): Promise<readonly BenchTaskDescriptor[]> {", "sha": "906c1e484ade" }],
       "packages/agent-harness/src/bench/adapters/tb2/adapter.ts:67": [{ "text": "return options?.datasetPath ?? process.env[\"OMEGA_TB2_DIR\"] ?? DEFAULT_TB2_DIR;", "sha": "284a39d67735" }],
       "packages/agent-harness/src/bench/adapters/toolcall/adapter.ts:52-61": [{ "text": "async listTasks(options?: ListTasksOptions): Promise<readonly BenchTaskDescriptor[]> {", "sha": "4a8b8d90574b" }],
-      "packages/agent-harness/src/bench/adapters/toolcall/dataset.ts:209-230": [{ "text": "export function loadToolcallTasks(datasetPath?: string): readonly ToolcallTask[] {", "sha": "bab51706ad05" }],
+      "packages/agent-harness/src/bench/adapters/toolcall/dataset.ts:209-230": [{ "text": "export function loadToolcallTasks(datasetPath?: string): readonly ToolcallTask[] {", "sha": "5704c0f20946" }],
       "packages/agent-harness/src/bench/runner.ts:143-148": [{ "text": "try {", "sha": "8ff0b1d6d4f4" }],
       "packages/agent-harness/src/bench/runner.ts:65-68": [{ "text": "const listOptions = {", "sha": "c6e18be57c30" }],
       "packages/agent-harness/src/bench/types.ts:82-90": [{ "text": "/** Options for listing tasks (subset selection happens here so adapters can lazy-load datasets). */", "sha": "3ddfa5e6b321" }],

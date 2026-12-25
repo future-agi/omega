@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/approvals-and-hitl-options.md": {
-      "packages/cli/src/permissions-command.ts:321-386": [{ "text": "readonly json: boolean;", "sha": "ea655f72e43f" }],
+      "packages/cli/src/permissions-command.ts:322-387": [{ "text": "readonly json: boolean;", "sha": "ea655f72e43f" }],
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/approval-arguments.ts:55-97": [{ "text": "export function settleApprovalDecision(", "sha": "f5e885c51eec" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
@@ -36,7 +36,7 @@
       "packages/core/src/runtime.ts:11838-11848": [{ "text": "function approvalRequestToJson(request: ToolApprovalRequest) {", "sha": "11cfc4ec5959" }],
       "packages/core/src/runtime.ts:11874-11906": [{ "text": "function rejectedToolResultAttribution(decision: ToolApprovalDecision): JsonObject | undefined {", "sha": "9ce035671e33" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7646-7733": [{ "text": "if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {", "sha": "19ab9703370a" }],
+      "packages/core/src/runtime.ts:7646-7733": [{ "text": "if (previousRepeatGuardResult?.epoch === repeatGuardMutationEpoch) {", "sha": "38aebd5caa55" }],
       "packages/core/src/runtime.ts:7737-7774": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "fd2ab52df888" }],
       "packages/core/src/runtime.ts:9117-9134": [{ "text": "const isSerialCall = (call: ToolCall): boolean => {", "sha": "67ab7feeae6a" }],
       "packages/core/src/types.ts:2167-2176": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],

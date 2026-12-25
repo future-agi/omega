@@ -495,6 +495,19 @@ export function startInlineWorker(source: string, options: Omit<WorkerOptions, "
   return new Worker(source, { ...options, eval: true });
 }
 
+/**
+ * Start a Node process on source held in a string (no module file is loaded by name), with a channel to it and nothing of
+ * this process: no variable but the one Windows needs to start a process, no Node option, no input or output. Refused
+ * inside the protected Studio worker, as {@link startInlineWorker}.
+ */
+export function startInlineProcess(source: string): ChildProcess {
+  refusePublicHelperInWorker("startInlineProcess");
+  const { SystemRoot } = process.env;
+  return spawn(process.execPath, ["--input-type=commonjs", "--eval", source], {
+    stdio: ["ignore", "ignore", "ignore", "ipc"], env: SystemRoot === undefined ? {} : { SystemRoot }, windowsHide: true
+  });
+}
+
 // Source literals, not project/manifest/env configuration. The CI drift test binds the
 // published name to coordinates.mjs. The workspace name is never imported by this bridge.
 export const PUBLISHED_CORE = "@future-agi/omega-core";

@@ -61,11 +61,13 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
     FileMemoryStore, io, args, workspaceRoot: directory, readNamedMemory, namedMemory, hasFlag,
     options: { io, args, workspaceRoot: directory },
     resolveMemoryStorePath: () => path.join(directory, "chat-memory.json"),
-    resolvedChatMemoryPath: path.join(directory, "chat-memory.json")
+    resolvedChatMemoryPath: path.join(directory, "chat-memory.json"),
+    resolveChatUserId: () => undefined
   };
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
         (!statement.moduleSpecifier.text.endsWith("/known-credential-memory.js") &&
+          !statement.moduleSpecifier.text.endsWith("/chat-user-memory.js") &&
           !statement.moduleSpecifier.text.endsWith("/chat-memory-policy.js"))) continue;
     const url = new URL(statement.moduleSpecifier.text.replace(/\.js$/, ".ts"), sourceUrl).href;
     const module = await import(/* @vite-ignore */ url) as Record<string, unknown>;

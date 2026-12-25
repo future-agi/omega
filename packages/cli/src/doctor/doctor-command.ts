@@ -142,7 +142,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       ...(userMcpEntries !== undefined ? { entries: userMcpEntries } : {}),
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
-    commandOnPath: (command) => commandOnPath(command, env), shell: chosenShell(env),
+    commandOnPath: (command, folder) => mcpCommandFound(command, env, folder), shell: chosenShell(env),
     now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
@@ -626,4 +626,13 @@ function withSharedKeyNote(results: readonly DoctorCheckResult[], env: NodeJS.Pr
   return results.map((row) => row.id === "credentials" && row.measured === "none connected" && onlySharedKeySet(env)
     ? { ...row, measured: "none connected (GOOGLE_API_KEY is set and not checked: it may be for another Google service. If it is a Gemini key, run omega chat --backend google)" }
     : row);
+}
+
+/**
+ * {@link commandOnPath} for a local MCP server: one with a slash in its command starts from its own `cwd`, `folder` here.
+ * A program in the current folder counts too, as in every version before, so a doctor run that passed goes on passing.
+ */
+export function mcpCommandFound(command: string, env: NodeJS.ProcessEnv, folder?: string): boolean {
+  return commandOnPath(command, env)
+    || (folder !== undefined && commandOnPath(command, env, process.platform, (file) => existsSync(path.resolve(folder, file))));
 }

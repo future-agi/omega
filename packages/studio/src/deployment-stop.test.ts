@@ -319,7 +319,7 @@ describe("shared deployment stop controller and internal entry points", () => {
     const execution = { deploymentStop: stop, registry } as StudioExecutionContext;
     const before = snapshot(store);
     await expect(startStudioV1Run(context, null, { input: 1 }, {})).rejects.toMatchObject(refusal);
-    expect(() => startStudioExperiment(state, { entry: "echo", dataset: "missing" })).toThrowError(expect.objectContaining(refusal));
+    await expect(startStudioExperiment(state, { entry: "echo", dataset: "missing" })).rejects.toThrowError(expect.objectContaining(refusal));
     await expect(runExperimentRow(state, execution, "echo", { input: 1 }, vi.fn())).rejects.toMatchObject(refusal);
     await expect(c.decisions.resolve(state, "missing", { decision: "approve" })).rejects.toMatchObject(refusal);
     expect(() => startStudioExecution(execution, { kind: "run", request: { input: 1 } })).toThrowError(expect.objectContaining(refusal));

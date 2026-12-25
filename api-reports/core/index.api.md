@@ -17915,11 +17915,20 @@ export function commandProof<T>(options: {
 }): Proof<T>;
 
 // @public
+export interface CommandsForRules {
+    readonly commands: readonly string[];
+    readonly unread: boolean;
+}
+
+// @public
 export interface CommandSpec {
     readonly command: readonly string[];
     readonly cwd?: string;
     readonly env?: Record<string, string>;
 }
+
+// @public
+export function commandsStartedBy(input: CommandToRead): Promise<CommandsForRules>;
 
 // @public (undocumented)
 export class CommandSubagentRunner {
@@ -17939,7 +17948,20 @@ export interface CommandSubagentRunnerOptions {
 }
 
 // @public
+export function commandsWrittenIn(line: string): CommandsForRules;
+
+// @public
 export type CommandTerminationReason = "exited" | "timeout" | "spawn_error" | "signal";
+
+// @public
+export interface CommandToRead {
+    readonly argv: readonly string[];
+    readonly cwd: string;
+    readonly env: Readonly<Record<string, string | undefined>>;
+    readonly line?: string;
+    // (undocumented)
+    readonly stdin?: string;
+}
 
 // @public
 export function commaSeparatedListParser(): OutputParser<string[]>;
@@ -46204,6 +46226,7 @@ export class LocalSandbox implements Sandbox {
     describeConfinement(): SandboxConfinementReport;
     describeTempDirectory(): SandboxTempDirectoryReport;
     dispose(): Promise<void>;
+    environmentOf(command: Pick<SandboxRunCommand, "env">): NodeJS.ProcessEnv;
     protected fileToolReadRoots(): readonly string[];
     inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection>;
     listEntries(dirPath: string, options?: SandboxListEntriesOptions): Promise<readonly SandboxDirectoryEntry[]>;
@@ -71346,6 +71369,7 @@ export interface OpenAIAdaptiveProviderOptions {
     // (undocumented)
     readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
     readonly replayReasoningRecentTurns?: number;
+    readonly responsesFirst?: StructuredResponsesOptions;
     readonly store?: boolean;
     // (undocumented)
     readonly streamIdleTimeoutMs?: number;
@@ -71449,7 +71473,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     // (undocumented)
     get hardBudget(): NonNullable<ModelProvider["hardBudget"]>;
     // (undocumented)
-    readonly honorsMaxOutputTokens = true;
+    readonly honorsMaxOutputTokens: boolean;
     // (undocumented)
     readonly id: string;
     // (undocumented)

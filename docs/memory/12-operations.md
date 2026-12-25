@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1302-1321`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1307-1326`.
 
 </details>
 
@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1311-1320`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1315-1324`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:930-962`, `packages/cli/src/memory-command.ts:972-984`.
+`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:934-966`, `packages/cli/src/memory-command.ts:976-988`.
 
 </details>
 
@@ -1472,6 +1472,17 @@ uses its scope index, then copies or filters that scope's events before applying
 the requested tail limit; a limit on
 returned events is not a bound on that work.
 
+A log file may be longer than the longest text JavaScript can hold (512 million letters): it is read,
+erased from and repaired in pieces of 1 MB. The events of an open log stay in memory and take
+about twice the size of the file: in one sample a file of 629 MB took 1.2 GB of heap and one of
+1 258 MB took 2.4 GB. Many small values take more: 600 MB of long lists of numbers took 2.3 GB.
+For a file above 512 MB, an open stops with `MEV_INVALID_PERSISTENCE`, which names
+`NODE_OPTIONS=--max-old-space-size`, while a tenth of the memory limit of its process and up to
+130 MB more are still free. It looks between two events, so a single event of tens of megabytes
+can still fill the memory. So can long texts on Node 26 with `--max-semi-space-size` above 64. A log
+that one text can hold is never refused, because earlier versions open it: from Node 24.13.1 and
+25.5 on that goes by its letters, not its bytes, when all of it is valid UTF-8.
+
 ---
 
 ## 12.7 The hash chain — what it detects, what it does not
@@ -1677,7 +1688,7 @@ Every row was reproduced while writing this page.
 | Symptom | What it means | Confirm it | Do this |
 | --- | --- | --- | --- |
 | `omega memory list` is empty but the agent clearly remembers things | `omega memory` defaults to `.omega/memory.json`; `omega chat` writes `.omega/chat-memory.json` | `ls -la .omega/*.json` | `omega memory list --store .omega/chat-memory.json` |
-| Any `omega memory` command: `Unexpected end of JSON input` | The store file is zero-length or not JSON. Note it does not name the file | `wc -c <store>; head -c 80 <store>` | Copy the broken file aside, then `omega memory snapshot restore --bundle <backup>`; a restore replaces it (§12.10, defect 2) |
+| A program with a clear-text store: `<store> is not valid JSON at line 1 column 12` | The store file is cut off or not JSON. The error names the file and the place where it stops being JSON | `wc -c <store>; head -c 80 <store>` | Copy the broken file aside, then `omega memory snapshot restore --bundle <backup>`; a restore replaces it (§12.10, defect 2) |
 | Every `search()` throws `Temporal envelope protocol must be omega-memory-temporal/v1` | One record carries a malformed `omegaTemporal`; validation runs on every read, for every tenant | `list()` still works — dump and inspect `metadata.omegaTemporal` | §12.3's five-step repair. Back up first |
 | One `put()` took ~10 s, the next was instant | A crashed writer's orphaned lock aged out and was broken | `ls <store>.lock`; `stat` its mtime | Nothing. It is a one-off bounded by `MEMORY_FILE_LOCK_STALE_MS` (10 s). If it repeats, something is crash-looping |
 | `MemoryFileLockError: … refusing to publish …` | Another writer broke this call's lock. **The write did not land** | The message says so explicitly | Retry. Never swallow it — swallowing turns a reported failure back into silent loss |
@@ -1759,7 +1770,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:972-984`.
+`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:976-988`.
 
 </details>
 
@@ -1812,7 +1823,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1302-1321`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1307-1326`.
 
 </details>
 

@@ -10,6 +10,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { withCarriedSettings, type CarriedSettings } from "./carried-settings.js"; import { withKeptBackend } from "./kept-backend.js";
+import { argumentToCopy } from "../copy-line.js";
 
 export interface ChatRelaunchRequest {
   /** The `omega chat` arguments (without `chat`). */
@@ -34,6 +35,11 @@ export function requestChatRelaunch(request: ChatRelaunchRequest): void {
 
 export function pendingChatRelaunch(): ChatRelaunchRequest | undefined {
   return pending;
+}
+
+/** The command that starts the chat of `args`, for a caller that starts it itself. */
+export function relaunchCommand(args: readonly string[]): string {
+  return `omega chat ${args.map((arg) => argumentToCopy(arg) ?? "VALUE").join(" ")}`;
 }
 
 /** Return the pending request and clear it. */

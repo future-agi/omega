@@ -418,9 +418,10 @@ describe("(3) the media bypass reads readOnly and the journal step's flags as de
       expect(replay.refusal, CONTROL).toBeNull();
       expect(replay.result, CONTROL).toMatchObject({ ok: true, replayed: true });
       expect(refused.ran, CONTROL).toEqual([]);
-      expect(refused.refusal, CONTROL).toBe("Durable tool step tool-<step> is failed; its external effect is indeterminate, so Omega will not execute it again.");
+      expect(refused.refusal, CONTROL).toBe("Durable tool step tool-<step> is failed; its external effect is indeterminate, so Omega will not execute it again. The step is a call of save, and no saved result says how it ended. Check whether it took effect, then start a new run and tell the agent what you found.");
       expect(await run("succeeded", { toolResultMediaNotPersisted: true }), "toolResultMediaNotPersisted").toEqual(replay);
       expect(await run("failed", { providerToolResultMediaDenied: true }), "providerToolResultMediaDenied").toEqual(refused);
+      expect(await run("failed", { toolReturnedFailure: true }), "toolReturnedFailure").toEqual(refused);
       expect(await run("succeeded", { metadata: { toolResultMediaNotPersisted: true } }), "inherited metadata").toEqual(replay);
     });
   }
@@ -997,7 +998,7 @@ describe("(10) each remaining site takes an undetermined field at its restrictiv
       };
       const clean = await run();
       expect(clean.ran, CONTROL).toEqual([]);
-      expect(clean.refusal, CONTROL).toBe("Durable tool step tool-<step> is failed; its external effect is indeterminate, so Omega will not execute it again.");
+      expect(clean.refusal, CONTROL).toBe("Durable tool step tool-<step> is failed; its external effect is indeterminate, so Omega will not execute it again. The step is a call of save, and no saved result says how it ended. Check whether it took effect, then start a new run and tell the agent what you found.");
       // The trap answers undefined: under a data value that differs from true and counts; under an accessor it is
       // undetermined, and the flag is not set.
       expect(await run({ providerToolResultMediaDenied: true }), "providerToolResultMediaDenied").toEqual(clean);

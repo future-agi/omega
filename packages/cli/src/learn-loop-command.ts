@@ -421,10 +421,10 @@ async function retentionSubcommand(
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonText(raw);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    io.stdout.write(`error: receipts file is not valid JSON: ${maskEchoedValue(msg)}\n`);
+    io.stdout.write(`error: receipts file "${maskEchoedValue(receiptsPath)}" is not valid JSON: ${maskEchoedValue(msg)}\n`);
     return 1;
   }
 
@@ -558,7 +558,7 @@ async function imitateSubcommand(
 
   let peerTrace: PeerTrace;
   try {
-    const parsed = JSON.parse(rawTrace) as unknown;
+    const parsed = parseJsonText(rawTrace);
     if (!isValidPeerTrace(parsed)) {
       io.stdout.write(
         `error: peer trace file "${maskEchoedSpan(peerTracePath)}" is missing required fields (peerId, steps, outcome)\n`
@@ -568,7 +568,7 @@ async function imitateSubcommand(
     peerTrace = parsed as PeerTrace;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    io.stdout.write(`error: peer trace file is not valid JSON: ${maskEchoedValue(msg)}\n`);
+    io.stdout.write(`error: peer trace file "${maskEchoedValue(peerTracePath)}" is not valid JSON: ${maskEchoedValue(msg)}\n`);
     return 1;
   }
 
@@ -584,7 +584,7 @@ async function imitateSubcommand(
 
   let task: SocialLearningTaskDescriptor;
   try {
-    const parsed = JSON.parse(rawTask) as unknown;
+    const parsed = parseJsonText(rawTask);
     if (!isValidTaskDescriptor(parsed)) {
       io.stdout.write(
         `error: task file "${maskEchoedSpan(taskPath)}" is missing required fields (taskId, taskName)\n`
@@ -594,7 +594,7 @@ async function imitateSubcommand(
     task = parsed as SocialLearningTaskDescriptor;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    io.stdout.write(`error: task file is not valid JSON: ${maskEchoedValue(msg)}\n`);
+    io.stdout.write(`error: task file "${maskEchoedValue(taskPath)}" is not valid JSON: ${maskEchoedValue(msg)}\n`);
     return 1;
   }
 
@@ -719,4 +719,4 @@ function modelCallFailure(reason: string, baseModel: string, scoring: heldOut.Le
 import { maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readTextFile } from "./json-file.js";
+import { parseJsonText, readTextFile } from "./json-file.js";
