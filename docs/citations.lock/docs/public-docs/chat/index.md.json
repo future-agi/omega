@@ -20,7 +20,7 @@
       "packages/cli/src/chat/background-tasks.ts:1528-1532": [{ "text": "commands: {", "sha": "86a917fb0327" }],
       "packages/cli/src/chat/background-worktrees.ts:233-259": [{ "text": "let startPoint = input.base?.commit ?? \"HEAD\";", "sha": "317a82d36634" }],
       "packages/cli/src/chat/config.ts:1297-1350": [{ "text": "}", "sha": "c4bd320a171c" }],
-      "packages/cli/src/chat/deferred-tools-provider.ts:146-217": [{ "text": "* - a tool the conversation already called or received a result from (Responses-style providers", "sha": "44363ebc2df6" }],
+      "packages/cli/src/chat/deferred-tools-provider.ts:146-217": [{ "text": "* - a tool the conversation already called or received a result from (Responses-style providers", "sha": "6869c75bdbc9" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:270-287": [{ "text": "return createDelegateSocietyTool({", "sha": "c56771dc8dd0" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:342-361": [{ "text": "const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;", "sha": "aeada49b6f56" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:372-373": [{ "text": "const engineTool = buildEngineTool({ ...options, termination: delegationTermination(options.termination) }, {", "sha": "94d97ac5b5f5" }],

@@ -116,7 +116,7 @@ export async function spillCommandOutput(
       return { text: `${note}${whole(collapsed.text, cut)}` };
     }
   }
-  const view = viewCommandOutput(output, options.budget);
+  const view = isApexTailWeightEnabled() ? viewCommandOutputWithHeadShare(output, options.budget, COMMAND_OUTPUT_APEX_HEAD_SHARE) : viewCommandOutput(output, options.budget);
   if (view === undefined) return { text: whole(output, cut) };
   const lines = view.firstOmittedLine === view.lastOmittedLine
     ? `line ${view.firstOmittedLine}`
@@ -279,3 +279,6 @@ export const COMMAND_OUTPUT_SANDBOX_KEEP_BYTES = 2 * COMMAND_OUTPUT_SAVE_MAX_BYT
 /** How the marker line of a sandbox's `maxOutputBytes` cut begins, and what follows the count (`sandbox-output-capture.ts`). */
 const SANDBOX_OUTPUT_MARKER_START = "[omega sandbox: ";
 const SANDBOX_OUTPUT_MARKER_KEPT = " omitted here; kept the first ";
+
+import { COMMAND_OUTPUT_APEX_HEAD_SHARE, isApexTailWeightEnabled } from "./omega-apex-organs.js";
+import { viewCommandOutputWithHeadShare } from "./command-output-view.js";
