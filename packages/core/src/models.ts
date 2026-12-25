@@ -7276,7 +7276,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || "");
     const rawAnthropicBase = env.ANTHROPIC_BASE_URL?.trim();
     const customAnthropicBaseUrl = rawAnthropicBase
-      ? rawAnthropicBase.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      ? withoutTrailingSlashes(rawAnthropicBase).replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
     return registerKeyHint(builtFromModelString(new AnthropicMessagesProvider({
       id: modelSpec,

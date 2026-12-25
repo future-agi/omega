@@ -309,9 +309,9 @@ export class BedrockConverseProvider implements ModelProvider {
 
   private async send(operation: "converse" | "converse-stream", body: JsonObject, call: ModelCall): Promise<Response> {
     const region = await this.region();
-    const base = ((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
-      ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`)
-      .replace(/\/+$/, "");
+    const base = withoutTrailingSlashes(
+      (Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
+      ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`);
     const url = `${base}/model/${pathSegment(this.options.model, "The Bedrock model id")}/${operation}`;
     const payload = JSON.stringify(body);
     const headers: Record<string, string> = {
@@ -537,7 +537,7 @@ import { promptCacheBreakpoints, requestPromptCache } from "./prompt-cache.js";
 import { ThinkingBinding } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";
 import { ownField } from "./own-fields.js";
-import { pathSegment } from "./path-segment.js";
+import { pathSegment, withoutTrailingSlashes } from "./path-segment.js";
 
 /** The named points Nova does not place where they were named: a tools point, and a message point its newest message cannot take. */
 function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {

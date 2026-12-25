@@ -143,7 +143,7 @@ export function anthropicStrictToolsEnabled(
   baseUrl: string
 ): boolean {
   if (options.strictTools !== undefined) return options.strictTools === true;
-  return baseUrl.replace(/\/+$/, "") === ANTHROPIC_API_BASE_URL && options.authMode !== "oauth" && anthropicModelSupportsNativeJson(options.model);
+  return withoutTrailingSlashes(baseUrl) === ANTHROPIC_API_BASE_URL && options.authMode !== "oauth" && anthropicModelSupportsNativeJson(options.model);
 }
 
 /**
@@ -192,7 +192,7 @@ export function responsesTextField(
   verbosity: string | undefined
 ): { readonly text?: JsonObject } {
   const enabled = options.nativeStructuredOutput ??
-    ((options.baseUrl.replace(/\/+$/, "") === OPENAI_API_BASE_URL || options.nativeStructuredOutputDefault === true) && openAiModelSupportsJsonSchema(options.model));
+    ((withoutTrailingSlashes(options.baseUrl) === OPENAI_API_BASE_URL || options.nativeStructuredOutputDefault === true) && openAiModelSupportsJsonSchema(options.model));
   const format = enabled && request.responseFormat !== undefined ? openAiJsonSchemaFormat(request.responseFormat) : undefined;
   const text: JsonObject = {
     ...(verbosity !== undefined ? { verbosity } : {}),
@@ -215,7 +215,7 @@ export function anthropicOutputConfigField(
   effort: string | undefined
 ): { readonly output_config?: JsonObject } {
   const claude = /^(?:anthropic[./:])?claude-/.test(options.model.trim().toLowerCase());
-  const enabled = options.nativeStructuredOutput ?? (baseUrl.replace(/\/+$/, "") === ANTHROPIC_API_BASE_URL
+  const enabled = options.nativeStructuredOutput ?? (withoutTrailingSlashes(baseUrl) === ANTHROPIC_API_BASE_URL
     ? anthropicModelSupportsNativeJson(options.model) && (options.authMode !== "oauth" || options.nativeStructuredOutputDefault === true)
     : options.nativeStructuredOutputDefault === true && (!claude || anthropicModelSupportsNativeJson(options.model)));
   const format = enabled && request.responseFormat !== undefined ? anthropicOutputFormat(request.responseFormat) : undefined;
@@ -416,3 +416,6 @@ export function exceedsAnthropicSchemaLimits(schema: JsonObject): boolean {
   };
   return visit(schema);
 }
+
+// Imported last (hoisted) so the lines above keep their numbers (docs cite them).
+import { withoutTrailingSlashes } from "./path-segment.js";

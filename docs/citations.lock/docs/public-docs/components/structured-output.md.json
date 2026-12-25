@@ -104,7 +104,7 @@
       "packages/core/src/standard-schema.ts:79-102": [{ "text": "/**", "sha": "25486cc89b80" }],
       "packages/core/src/structured-output-native-fallback.ts:13-55": [{ "text": "/**", "sha": "439a4257eb50" }],
       "packages/core/src/structured-output-native.ts:17-35": [{ "text": "export function modelResponseFormatForAgent(agent: AgentSpec): ModelResponseFormat | undefined {", "sha": "b57cbeb1dbb0" }],
-      "packages/core/src/structured-output-native.ts:188-227": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "6836597fab65" }],
+      "packages/core/src/structured-output-native.ts:188-227": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "e5b9b576a513" }],
       "packages/core/src/structured-output-native.ts:273-329": [{ "text": "/** The wire copy of `schema` under `rules`, or `undefined` when the schema cannot be expressed. */", "sha": "ab64267481cb" }],
       "packages/core/src/structured-output-native.ts:37-63": [{ "text": "/**", "sha": "988eff5c2aa6" }],
       "packages/core/src/structured-output-native.ts:372-384": [{ "text": "/**", "sha": "d452eef304f4" }],

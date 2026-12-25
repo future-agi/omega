@@ -538,7 +538,7 @@ function codeWorkerReplStorePath(args: readonly string[], baseDir: string): stri
 
 function codeWorkerReplServerUrlFromArgs(args: readonly string[]): string | undefined {
   const serverUrl = valueAfter(args, "--server");
-  return serverUrl !== undefined ? serverUrl.replace(/\/+$/, "") : undefined;
+  return serverUrl !== undefined ? withoutTrailingSlashes(serverUrl) : undefined;
 }
 
 function codeWorkerReplServerAuthFromArgs(args: readonly string[], io: CodeWorkerReplCommandIo): OmegaCliServerAuth {
@@ -724,3 +724,4 @@ function shellWords(command: string): { readonly words: string[]; readonly shown
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "./display-cut.js";
+import { withoutTrailingSlashes } from "./edge-runs.js";
