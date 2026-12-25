@@ -8906,11 +8906,12 @@ function shouldUseApexFileBackedStdio(options: SpawnOptions): boolean {
   if (process.platform === "win32") return false;
   if (options.channel !== undefined || options.stdin !== undefined) return false;
   if (options.onStdoutChunk !== undefined || options.onStderrChunk !== undefined) return false;
-  const flag = (process.env["OMEGA_APEX_FILE_STDIO"] ?? "").trim().toLowerCase();
-  if (flag === "0" || flag === "false" || flag === "off") return false;
-  if (flag === "1" || flag === "true" || flag === "on") return true;
+  if (options.maxOutputBytes !== undefined) return false;
+  const explicit = (process.env["OMEGA_SHELL_FILE_STDIO"] ?? process.env["OMEGA_APEX_FILE_STDIO"] ?? "").trim().toLowerCase();
+  if (explicit === "0" || explicit === "false" || explicit === "off") return false;
+  if (explicit === "1" || explicit === "true" || explicit === "on") return true;
   const surface = (process.env["OMEGA_CHAT_TOOL_SURFACE"] ?? process.env["OMEGA_TOOL_SURFACE"] ?? "").trim().toLowerCase();
-  return surface === "apex";
+  return surface === "apex" || process.stdout?.isTTY !== true;
 }
 
 function apexFallbackGitConfig(env: NodeJS.ProcessEnv): string | undefined {
