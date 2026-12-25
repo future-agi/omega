@@ -5,12 +5,12 @@
 //     flowing when `Page.screencastFrame` is silent (the "frozen first frame" fix);
 //   - a real screencast frame RESETS the cadence: no redundant heartbeat capture fires right after one;
 //   - the mask gate (`shouldEmitHeartbeat`) suppresses the capture entirely (no screenshot of a credential field);
-//   - key dispatch supplies a virtual-key code for control keys (Enter) and `text` for printable chars, and
-//     never carries text on a keyUp.
+//   - key dispatch supplies a virtual-key code for control keys, letters and digits, `text` for Enter and printable
+//     chars, and never carries text on a keyUp.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Download, Page } from "playwright";
-import { CdpTakeoverChannel, type TakeoverDownload } from "./cdp-takeover.js";
+import { CdpTakeoverChannel, type TakeoverDownload, type TakeoverInputEvent } from "./cdp-takeover.js";
 
 interface SendCall {
   readonly method: string;
@@ -231,7 +231,7 @@ describe("CdpTakeoverChannel — retarget (MULTI-TAB tab switch)", () => {
 });
 
 describe("CdpTakeoverChannel — input dispatch fidelity", () => {
-  it("supplies a virtual-key code for control keys and text for printable chars; keyUp carries no text", async () => {
+  it("supplies a virtual-key code for control keys, letters and digits, and text for Enter and printable chars; keyUp carries no text", async () => {
     const session = fakeSession();
     const channel = new CdpTakeoverChannel(fakePage(session));
     await channel.start({ onFrame: () => undefined, heartbeatIntervalMs: 0 });
@@ -241,16 +241,79 @@ describe("CdpTakeoverChannel — input dispatch fidelity", () => {
     await channel.dispatch({ type: "key", keyAction: "up", key: "a", code: "KeyA", text: "a" });
 
     const keyCalls = session.calls.filter((c) => c.method === "Input.dispatchKeyEvent").map((c) => c.params!);
-    // Enter: a virtual-key code (13) fires the default submit action; no text.
-    expect(keyCalls[0]).toMatchObject({ type: "keyDown", key: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
-    expect(keyCalls[0]!["text"]).toBeUndefined();
+    // Enter: the browser makes a key press of it, and so sends the form, only with its text.
+    expect(keyCalls[0]).toMatchObject({ type: "keyDown", key: "Enter", text: "\r", unmodifiedText: "\r", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
     // Printable keyDown: text + unmodifiedText insert the character.
-    expect(keyCalls[1]).toMatchObject({ type: "keyDown", key: "a", text: "a", unmodifiedText: "a" });
+    expect(keyCalls[1]).toMatchObject({ type: "keyDown", key: "a", text: "a", unmodifiedText: "a", windowsVirtualKeyCode: 65 });
     // keyUp never carries text.
     expect(keyCalls[2]).toMatchObject({ type: "keyUp", key: "a" });
     expect(keyCalls[2]!["text"]).toBeUndefined();
 
     await channel.stop();
+  });
+
+  /** What one key press sends to the browser. */
+  async function pressed(events: ReadonlyArray<Omit<TakeoverInputEvent, "type">>, userAgent?: string): Promise<{ keys: Array<Record<string, unknown>>; asked: number }> {
+    const session = fakeSession();
+    const send = session.send.bind(session);
+    let asked = 0;
+    vi.spyOn(session, "send").mockImplementation(async (method, params) => {
+      if (method !== "Browser.getVersion") return send(method, params);
+      asked += 1;
+      if (userAgent === undefined) throw new Error("not allowed here");
+      return { userAgent };
+    });
+    const channel = new CdpTakeoverChannel(fakePage(session));
+    await channel.start({ onFrame: () => undefined, heartbeatIntervalMs: 0 });
+    for (const event of events) await channel.dispatch({ type: "key", ...event });
+    await channel.stop();
+    return { keys: session.calls.filter((c) => c.method === "Input.dispatchKeyEvent").map((c) => c.params!), asked };
+  }
+  const LINUX = "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/143.0.0.0";
+  const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) HeadlessChrome/143.0.0.0";
+
+  it("gives Enter its text once, whoever sends it, and none with Ctrl, Alt or Meta", async () => {
+    const enter = { key: "Enter", code: "Enter" } as const;
+    const texts = async (events: Parameters<typeof pressed>[0]) => (await pressed(events)).keys.map((key) => [key["type"], key["text"]]);
+    expect(await texts([{ ...enter, keyAction: "down", text: "\r" }, { ...enter, keyAction: "up" }])).toEqual([["keyDown", "\r"], ["keyUp", undefined]]);
+    // A caller that worked around the missing text with a `char` of its own.
+    expect(await texts([{ ...enter, keyAction: "down" }, { ...enter, keyAction: "char", text: "\r" }, { ...enter, keyAction: "up" }])).toEqual([["keyDown", "\r"], ["keyUp", undefined]]);
+    // A line end that is pasted after an Enter is not that Enter.
+    expect(await texts([{ ...enter, keyAction: "down" }, { ...enter, keyAction: "up" }, { keyAction: "char", text: "\n" }])).toEqual([["keyDown", "\r"], ["keyUp", undefined], ["char", "\n"]]);
+    expect(await texts([{ ...enter, keyAction: "down" }, { key: "a", keyAction: "down" }, { keyAction: "char", text: "\n" }])).toEqual([["keyDown", "\r"], ["keyDown", undefined], ["char", "\n"]]);
+    expect(await texts([{ ...enter, keyAction: "down", modifiers: 8 }])).toEqual([["keyDown", "\r"]]);
+    for (const modifiers of [1, 2, 4]) expect(await texts([{ ...enter, keyAction: "down", modifiers }])).toEqual([["keyDown", undefined]]);
+  });
+
+  it.each([
+    ["a letter", "a", "KeyA", 65],
+    ["a capital letter", "Z", "KeyZ", 90],
+    ["a digit", "7", "Digit7", 55],
+    ["a letter elsewhere on a French keyboard, by what it types", "a", "KeyQ", 65],
+    ["a letter that is not Latin, by its place", "ф", "KeyA", 65],
+    ["a sign on a letter's place", ",", "KeyM", undefined],
+    ["a sign on a digit's place", "!", "Digit1", undefined]
+  ])("gives %s its virtual-key code", async (_name, key, code, expected) => {
+    const { keys } = await pressed([{ keyAction: "down", key, code, modifiers: 2 }, { keyAction: "up", key, code, modifiers: 2 }]);
+    expect(keys.map((sent) => sent["windowsVirtualKeyCode"])).toEqual([expected, expected]);
+    expect(keys.map((sent) => sent["modifiers"])).toEqual([2, 2]);
+  });
+
+  it("sends Cmd with A, C, V, X and Z as Ctrl to a browser on Linux, and leaves every other Cmd alone", async () => {
+    const down = (key: string, modifiers: number) => ({ keyAction: "down", key, code: `Key${key.toUpperCase()}`, modifiers }) as const;
+    const { keys, asked } = await pressed([..."acvxz"].map((key) => down(key, 4)), LINUX);
+    expect(keys.map((key) => key["modifiers"])).toEqual([2, 2, 2, 2, 2]);
+    expect(asked).toBe(1);
+    // Shift stays with it (redo). Cmd with another letter, and Ctrl with Cmd, are sent as they came.
+    expect((await pressed([down("z", 12), down("k", 4), down("a", 6)], LINUX)).keys.map((key) => key["modifiers"])).toEqual([10, 4, 6]);
+    // A browser that does not say where it runs is not on a Mac.
+    expect((await pressed([down("a", 4)])).keys[0]).toMatchObject({ modifiers: 2 });
+    expect((await pressed([down("a", 2)], LINUX)).asked).toBe(0);
+  });
+
+  it("leaves Cmd as it is for a browser on a Mac", async () => {
+    const { keys } = await pressed([{ keyAction: "down", key: "c", code: "KeyC", modifiers: 4 }, { keyAction: "up", key: "c", code: "KeyC", modifiers: 4 }], MAC);
+    expect(keys.map((key) => key["modifiers"])).toEqual([4, 4]);
   });
 
   it("scales normalized mouse + wheel coordinates to the live viewport", async () => {
