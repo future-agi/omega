@@ -74,6 +74,25 @@ describe("secret scan: assigned values (camelCase names and identifiers)", () =>
   });
 });
 
+describe("secret scan: one text after the other", () => {
+  // The patterns are kept between two scans and carry the flag g. Nothing of the first text may be left in them.
+  const TEXTS: readonly (readonly [string, string])[] = [
+    ["pii.credit-card", "4242 4242 4242 4242 is the card"],
+    ["secret.pem-private-key", "-----BEGIN PRIVATE KEY-----\nMIIBVgIBADANBgkqhkiG9w0BAQEFAASCAUAwggE8AgEAAkEA\n-----END PRIVATE KEY-----"],
+    ["pii.phone", "+44 20 7946 0958 is the office"]
+  ];
+
+  it.each(TEXTS)("finds %s at the very start of every text, whatever came before", (detector, text) => {
+    const first = scanSecretsAndPii(text);
+    expect(first.map((finding) => finding.detector)).toContain(detector);
+    expect(first.find((finding) => finding.detector === detector)!.span.start).toBe(0);
+    for (const before of [`A long line before it, and then ${text}`, text, "", "nothing in here"]) {
+      scanSecretsAndPii(before);
+      expect(scanSecretsAndPii(text)).toEqual(first);
+    }
+  });
+});
+
 describe("secret scan: formatted phone numbers", () => {
   it("masks spaced, dashed, dotted, parenthesised, and 00-prefixed phone numbers", () => {
     const sample = "Contact Bob at bob.smith@example.com or +1 415 555 0134.";
