@@ -1,5 +1,5 @@
 /** A path on another computer is judged from its text. A Windows disk, on every system. */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asked, drive, harddisk, volume } from "./windows-disk.test-helper.js";
 
@@ -21,7 +21,7 @@ vi.mock("node:fs/promises", async (original) => {
   return onWindowsDisk(await original<object>());
 });
 
-import { lookupSpelling, namesShare, openWorkspaceAt } from "./disk-paths.js";
+import { lookupSpelling, namesShare, openedSpelling, openWorkspaceAt } from "./disk-paths.js";
 import { isPathInsideRoot } from "./path-containment.js";
 import { PathReads } from "./path-lookups.js";
 import { LocalSandbox } from "./sandbox.js";
@@ -223,5 +223,77 @@ describe("a path on this computer", () => {
     } finally {
       Object.defineProperty(process, "platform", { value: "win32" });
     }
+  });
+});
+
+describe("a name as Windows programs open it", () => {
+  it("has no dots and spaces at its end, unless it is nothing else", () => {
+    for (const [spelled, opened] of [
+      ["C:\\project\\a.txt", "C:\\project\\a.txt"],
+      ["C:\\project\\a.txt.", "C:\\project\\a.txt"],
+      ["C:\\project.\\src.. \\a. .", "C:\\project\\src\\a"],
+      ["C:\\project\\...", "C:\\project\\..."],
+      ["C:\\project\\.env", "C:\\project\\.env"],
+      ["C:\\", "C:\\"],
+      ["\\\\?\\C:\\project\\a.", "C:\\project\\a"],
+      ["C:/project/src::$INDEX_ALLOCATION/a.txt::$DATA", "C:\\project\\src\\a.txt"],
+      ["C:\\project\\a.txt:12", "C:\\project\\a.txt:12"],
+      ["C:src::$INDEX_ALLOCATION\\a.", "C:src\\a"],
+      ["C:.", "C:."],
+      ["::$DATA", "::$DATA"],
+      [`C:\\${".".repeat(200_000)}a`, `C:\\${".".repeat(200_000)}a`],
+    ] as const)
+      expect(openedSpelling(spelled)).toBe(opened);
+  });
+
+  it.each([
+    "cat .env.",
+    "findstr x .env..",
+    "cat '.env. .'",
+    "cat src/../.env.",
+    "cat ./.env.",
+    "cat C:/project/.env.",
+    "cat C:/project./.env",
+    "cat //./C:/project/.env.",
+    "cat .git./config",
+    "echo x > .git./new",
+  ])("is compared under that name too: %s", async (line) => {
+    expect((await inspect(line)).refusal).toContain("anti-leak");
+  });
+
+  it.each([
+    ".env.",
+    "C:\\project\\.env. .",
+    "\\\\?\\C:\\project\\.env",
+    "\\\\.\\C:\\project\\.env.",
+    ".git::$INDEX_ALLOCATION\\config",
+    ".env::$DATA",
+    "C:.git::$INDEX_ALLOCATION\\config",
+  ])("counts for a command without a shell: %s", async (name) => {
+    const command = { command: "findstr", args: ["x", name] };
+    expect((await sandbox().inspectCommand(command)).refusal).toContain("anti-leak");
+  });
+
+  it("is compared as written as well: a link whose own name ends in a dot", async () => {
+    symlinkSync(`${drive}/project/.env`, `${drive}/project/link.`);
+    for (const args of [["--in=link."], ["link."]])
+      expect((await sandbox().inspectCommand({ command: "node", args })).refusal).toContain(".env");
+  });
+
+  it("counts for the file tools", async () => {
+    for (const name of [".env.", ".env ", ".git.\\config"])
+      await expect(sandbox().readFile(name)).rejects.toThrow("anti-leak");
+    await expect(sandbox().writeFile(".omega.\\state.json", "x")).rejects.toThrow("anti-leak");
+  });
+
+  it.each([
+    "go test ./...",
+    "cat a.txt.",
+    "cat .env.example.",
+    "cat .gitignore.",
+    "ls src.",
+    "echo done.",
+  ])("changes nothing else: %s", async (line) => {
+    expect((await inspect(line)).refusal).toBeUndefined();
   });
 });

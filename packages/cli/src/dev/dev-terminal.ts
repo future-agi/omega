@@ -58,6 +58,7 @@ async function startInTerminal(handle: StudioDevHandle, args: StudioDevArgs, pri
   for (const line of studioDevHumanLines({
     url: server.url, pageUrl: server.pageUrl, opened, project: server.project, runnable,
     models: modelsLine(models, info.capabilities.includes(MODEL_KEYS_CAPABILITY), projectUsesEcho(server.project)),
+    ending: endingModelLines(projectModelSpecs(server.project)),
     storePath: args.storePath, root, keys: keys !== undefined, ...(platformLine === undefined ? {} : { platformLine }),
     // The key file, as the script listing names it; OMEGA_STUDIO_TOKEN's key is not saved there.
     ...(handle.key.origin === "environment" ? {} : { keyFile: STUDIO_KEY_FILE.split("\\").join("/") })
@@ -85,4 +86,5 @@ function inheritedModelEnv(args: StudioDevArgs): Readonly<Record<string, string 
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { endingModelLines } from "./dev-ending-models.js";
 import { maskCaughtErrorText } from "../environment-variable-name.js";

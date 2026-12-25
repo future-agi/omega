@@ -14,6 +14,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path"; import { askDisk } from "./disk-paths.js";
 import { cannotBeResolved, type PathLookup } from "./path-lookups.js";
+import { ownField } from "./own-fields.js";
 import type { ShellPiece } from "./shell-line-expand.js";
 
 type GlobToken =
@@ -29,14 +30,22 @@ type CharAtom = { readonly ch: string; readonly active: boolean } | { readonly d
 
 const POSIX_CLASSES: Record<string, RegExp> = {
   alpha: /[A-Za-z]/, digit: /[0-9]/, alnum: /[A-Za-z0-9]/, upper: /[A-Z]/, lower: /[a-z]/, space: /\s/,
-  blank: /[ \t]/, punct: /[!-/:-@[-`{-~]/, xdigit: /[0-9A-Fa-f]/, word: /\w/
+  blank: /[ \t]/, punct: /[!-/:-@[-`{-~]/, xdigit: /[0-9A-Fa-f]/, word: /\w/,
+  cntrl: /[^ -~]/, graph: /[^ ]/, print: /./s, ascii: /[\0-\x7F]/
 };
+
+/** A pattern by its path segments. `widened`: a bracket expression that shells may read in different ways counts as a `*` in it. */
+export interface FieldGlob {
+  readonly absolute: boolean;
+  readonly segments: GlobSegment[];
+  readonly widened?: boolean;
+}
 
 /**
  * Split a field (no `unknown` pieces) into path segments of glob tokens. Returns undefined when the
  * field has no active wildcard: it is then an ordinary literal path.
  */
-export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly absolute: boolean; readonly segments: GlobSegment[] } | undefined {
+export function fieldGlobSegments(pieces: readonly ShellPiece[]): FieldGlob | undefined {
   if (!pieces.some((piece) => piece.kind === "digits" || (piece.kind === "lit" && piece.glob && /[*?[]/.test(piece.text)))) return undefined;
   const atoms: CharAtom[] = [];
   for (const piece of pieces) {
@@ -45,6 +54,8 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly abs
   }
   const segments: GlobToken[][] = [[]];
   let wildcard = false;
+  let widened = false;
+  let ends: ReturnType<typeof classEnds> | undefined;
   for (let i = 0; i < atoms.length; i += 1) {
     const atom = atoms[i]!;
     const segment = segments[segments.length - 1]!;
@@ -53,64 +64,95 @@ export function fieldGlobSegments(pieces: readonly ShellPiece[]): { readonly abs
     if (atom.active && atom.ch === "*") { if (segment[segment.length - 1]?.kind !== "star") segment.push({ kind: "star" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "?") { segment.push({ kind: "one" }); wildcard = true; continue; }
     if (atom.active && atom.ch === "[") {
-      const parsed = parseClass(atoms, i + 1);
-      if (parsed !== undefined) { segment.push({ kind: "class", test: parsed.test }); i = parsed.end; wildcard = true; continue; }
+      const parsed = parseClass(atoms, i + 1, (ends ??= classEnds(atoms)));
+      if (parsed !== undefined) { segment.push(parsed.token); i = parsed.end; wildcard = true; widened ||= parsed.token.kind === "star"; continue; }
     }
     segment.push({ kind: "char", ch: atom.ch });
   }
   if (!wildcard) return undefined;
   const absolute = segments[0]!.length === 0 && segments.length > 1;
-  return { absolute, segments: segments.filter((segment) => segment.length > 0) };
+  return { absolute, segments: segments.filter((segment) => segment.length > 0), ...(widened ? { widened } : {}) };
 }
 
-/** A bracket expression starting after `[`; quoted members are literal, the closing `]` is unquoted. */
-function parseClass(atoms: readonly CharAtom[], from: number): { readonly end: number; readonly test: (ch: string) => boolean } | undefined {
-  let i = from;
-  let negate = false;
-  const first = atoms[i];
-  if (first !== undefined && "ch" in first && first.active && (first.ch === "!" || first.ch === "^")) { negate = true; i += 1; }
+/** Where the bracket expression ends that has a member at a place: "open" where shells may differ, undefined where it does not end. */
+type ClassEnds = readonly (number | "open" | undefined)[];
+
+/**
+ * A bracket expression starting after `[`; quoted members are literal, the closing `]` is unquoted. Where shells may read its end
+ * or its members in different ways, everything up to the last `]` of the name counts as a `*`. Which letters outside ASCII a class
+ * or a range has depends on the locale, so it may have any of them.
+ */
+function parseClass(atoms: readonly CharAtom[], from: number, ends: ClassEnds): { readonly end: number; readonly token: GlobToken } | undefined {
+  const negate = isActive(atoms[from], "!") || isActive(atoms[from], "^");
+  const start = negate ? from + 1 : from;
+  // A `]` that comes first is a member.
+  const first = isActive(atoms[start], "]") ? classMember(atoms, start) : { next: start };
+  const end = first === undefined ? "open" : ends[first.next];
+  if (end === undefined) return undefined;
+  if (end === "open") {
+    let last = start;
+    for (let i = start; i < atoms.length && charAt(atoms, i) !== "/"; i += 1) if (isActive(atoms[i], "]")) last = i;
+    return { end: last, token: { kind: "star" } };
+  }
   const tests: Array<(ch: string) => boolean> = [];
-  let firstMember = true;
-  for (; i < atoms.length; i += 1) {
-    const atom = atoms[i]!;
-    if ("digits" in atom) return { end: skipToClose(atoms, i), test: () => true };
-    if (atom.ch === "/") return undefined;
-    if (atom.active && atom.ch === "]" && !firstMember) {
-      return { end: i, test: (ch) => negate !== tests.some((test) => test(ch)) };
-    }
-    firstMember = false;
-    if (atom.active && atom.ch === "[" && atoms[i + 1] !== undefined && "ch" in atoms[i + 1]! && (atoms[i + 1] as { ch: string }).ch === ":") {
-      const rest = atoms.slice(i + 2).map((a) => ("ch" in a ? a.ch : "\u0000")).join("");
-      const name = /^([a-z]+):\]/.exec(rest)?.[1];
-      if (name !== undefined) {
-        const regex = POSIX_CLASSES[name];
-        tests.push(regex !== undefined ? (ch) => regex.test(ch) : () => true);
-        i += name.length + 3;
-        continue;
-      }
-    }
-    const next = atoms[i + 1];
-    const after = atoms[i + 2];
-    if (next !== undefined && "ch" in next && next.active && next.ch === "-" && after !== undefined && "ch" in after && !(after.active && after.ch === "]")) {
-      const low = atom.ch;
-      const high = after.ch;
-      tests.push((ch) => ch >= low && ch <= high);
-      i += 2;
-      continue;
-    }
-    const member = atom.ch;
-    tests.push((ch) => ch === member);
+  let byLocale = false;
+  for (let i = start; i !== end; ) {
+    const member = classMember(atoms, i);
+    if (member === undefined) return { end, token: { kind: "class", test: () => true } }; // a number not known here
+    tests.push(member.test);
+    byLocale ||= member.next > i + 1;
+    i = member.next;
   }
-  return undefined;
+  return { end, token: { kind: "class", test: (ch) => (byLocale && ch > "\x7F") || negate !== tests.some((test) => test(ch)) } };
 }
 
-function skipToClose(atoms: readonly CharAtom[], from: number): number {
-  for (let i = from; i < atoms.length; i += 1) {
+function classEnds(atoms: readonly CharAtom[]): ClassEnds {
+  const ends = new Array<number | "open" | undefined>(atoms.length).fill(undefined);
+  let last: number | undefined;
+  let closes = 0;
+  for (let i = atoms.length - 1; i >= 0; i -= 1) {
     const atom = atoms[i]!;
-    if ("ch" in atom && atom.active && atom.ch === "]") return i;
+    if (isActive(atom, "]")) {
+      ends[i] = i;
+      last ??= i;
+      closes += 1;
+    } else if (charAt(atoms, i) === "/") {
+      last = undefined;
+      closes = 0;
+    } else {
+      const member = classMember(atoms, i);
+      if (member !== undefined) ends[i] = ends[member.next];
+      else if (last !== undefined) ends[i] = "digits" in atom && closes === 1 ? last : "open";
+    }
   }
-  return atoms.length - 1;
+  return ends;
 }
+
+/** The member of a bracket expression that starts at `i`, and where the next one starts; undefined for one that is not known, or not read alike by every shell. */
+function classMember(atoms: readonly CharAtom[], i: number): { readonly next: number; readonly test: (ch: string) => boolean } | undefined {
+  const low = charAt(atoms, i);
+  if (low === undefined) return undefined;
+  if (startsNamed(atoms, i)) {
+    let name = "";
+    for (let at = i + 2; charAt(atoms, at) !== undefined && /^[a-z]$/.test(charAt(atoms, at)!) && isActive(atoms[at], charAt(atoms, at)!); at += 1) name += charAt(atoms, at)!;
+    const after = i + 2 + name.length;
+    const known = isActive(atoms[i + 1], ":") && isActive(atoms[after], ":") && isActive(atoms[after + 1], "]") ? ownField(POSIX_CLASSES, name) : undefined;
+    return known === undefined ? undefined : { next: after + 2, test: (ch) => known.test(ch) };
+  }
+  if (isActive(atoms[i + 1], "-") && atoms[i + 2] !== undefined && !isActive(atoms[i + 2], "]") && charAt(atoms, i + 2) !== "/") {
+    const high = charAt(atoms, i + 2);
+    return high === undefined || startsNamed(atoms, i + 2) ? undefined : { next: i + 3, test: (ch) => ch >= low && ch <= high };
+  }
+  return { next: i + 1, test: (ch) => ch === low };
+}
+
+/** Whether `[:`, `[=` or `[.` stands at `i`. */
+const startsNamed = (atoms: readonly CharAtom[], i: number): boolean => isActive(atoms[i], "[") && [":", "=", "."].includes(charAt(atoms, i + 1) ?? "");
+const charAt = (atoms: readonly CharAtom[], i: number): string | undefined => {
+  const atom = atoms[i];
+  return atom !== undefined && "ch" in atom ? atom.ch : undefined;
+};
+const isActive = (atom: CharAtom | undefined, ch: string): boolean => atom !== undefined && "ch" in atom && atom.active && atom.ch === ch;
 
 export function segmentHasWildcard(segment: GlobSegment): boolean {
   return segment.some((token) => token.kind !== "char");

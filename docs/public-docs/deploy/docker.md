@@ -223,7 +223,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:621-623`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:31-56`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:177-178`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1626-1630`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1514-1533`), `omega web` mirrors that (`packages/cli/src/web-command.ts:161-176`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:390-396`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:193-204`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:230-233`, `packages/cli/src/chat/config.ts:564`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1570`, `packages/core/src/default-trace-sink.ts:407-422`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:621-623`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:31-56`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:177-178`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1626-1630`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1514-1533`), `omega web` mirrors that (`packages/cli/src/web-command.ts:161-176`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:433-441`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:193-204`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:230-233`, `packages/cli/src/chat/config.ts:565`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1570`, `packages/core/src/default-trace-sink.ts:407-422`).
 
 </details>
 
@@ -408,7 +408,7 @@ OMEGA_API_KEY=
 # docker compose serves (the sample defaults to the first vendor key set above, or Vertex)
 # OMEGA_MODEL=openrouter:qwen/qwen3-coder
 # Optional: override the support-desk sample model only (wins over OMEGA_MODEL there)
-# OMEGA_SAMPLE_MODEL=openai:gpt-4o-mini
+# OMEGA_SAMPLE_MODEL=openai:gpt-6-luna
 # Optional: Google Vertex AI credentials for vertex:gemini-3.5-flash: a service-account JSON path
 # (checked in the order OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA, GOOGLE_APPLICATION_CREDENTIALS)
 # GOOGLE_APPLICATION_CREDENTIALS=

@@ -335,9 +335,9 @@ async function fetchTokenEndpoint(
   fetchImpl: typeof fetch,
   init: RequestInit
 ): Promise<Response> {
-  const response = await fetchImpl(provider.tokenUrl, init);
+  const response = await tokenRequestFetch(fetchImpl)(provider.tokenUrl, init);
   if (!response.ok && provider.tokenUrlFallback !== undefined && (response.status === 404 || response.status === 405)) {
-    return await fetchImpl(provider.tokenUrlFallback, init);
+    return await tokenRequestFetch(fetchImpl)(provider.tokenUrlFallback, init);
   }
   return response;
 }
@@ -486,7 +486,7 @@ export async function revokeOAuthToken(options: {
 }): Promise<void> {
   const revokeUrl = options.provider.revokeUrl;
   if (revokeUrl === undefined) return;
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = tokenRequestFetch(options.fetch ?? fetch);
   const response = await fetchImpl(revokeUrl, {
     method: "POST",
     headers: {
@@ -702,7 +702,7 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   if (!deviceUrl) {
     throw new OAuthError(`device-code flow is not configured for ${options.provider.vendor}.`);
   }
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = tokenRequestFetch(options.fetch ?? fetch);
   const now = options.now ?? (() => epochNow());
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const log = options.log ?? (() => undefined);
@@ -1410,3 +1410,4 @@ function validateOpenAiChatGptIdToken(idToken: string | undefined, expectedNonce
 
 // Token endpoint error bodies are screened, then cut for display. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorText, tokenResponseJson } from "./token-error-body.js";
+import { tokenRequestFetch } from "./token-request-fetch.js";

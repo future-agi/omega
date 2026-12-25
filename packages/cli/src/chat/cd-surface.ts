@@ -24,7 +24,7 @@ import { checkCdProvider, routeToCarry, type CdRoute } from "./cd-provider.js";
 import { requestChatRelaunch } from "./chat-relaunch.js";
 import { confirmProjectProviders, projectProviderEntries, projectProviderLine, type ProjectProviderEntry } from "../connect/project-provider-boundary.js"; import { printableText } from "./directory-trust-inventory.js";
 import { describeTrustPersistFailure, directoryTrustAllowsRelaxations, recordDirectoryTrustDecision, resolveGitRoot } from "./directory-trust.js";
-import { createForkedSession, openChatSessionStore, updateSessionMetadata } from "./session-controls.js";
+import { CHAT_TUI_TURN_QUEUE_METADATA_KEY, createForkedSession, openChatSessionStore, updateSessionMetadata } from "./session-controls.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -52,6 +52,8 @@ export interface CdSlashCommandInput {
   readonly getAgentSpec: () => AgentSpec;
   /** Save the current transcript before leaving (best effort: the history is carried from memory either way). */
   readonly persistCurrent: () => Promise<unknown>;
+  /** The messages that still wait: hands them to `save`, and lets go of them here only when that worked. */
+  readonly handOverWaiting?: (save: (state: object) => Promise<void>) => Promise<number>;
   readonly env?: NodeJS.ProcessEnv;
   readonly getSignal?: () => AbortSignal | undefined;
 }
@@ -200,9 +202,20 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
       movedFrom: { workspace: current, sessionId: fromSession } as unknown as JsonValue
     }).catch(() => undefined);
   }
+  // They wait in the new folder too, held there until the person sends them. A failed write leaves them where they were.
+  let waitingLine: string | undefined;
+  const carriedRecord = carried.durableRunId;
+  if (carriedRecord !== undefined && input.handOverWaiting !== undefined) {
+    await input.handOverWaiting(async (state) => {
+      await store.update(carriedRecord, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: state as unknown as JsonValue } });
+    }).catch(() => {
+      waitingLine = `The messages that still waited were not sent. They are kept in the chat of ${printableName(current)}.`;
+    });
+  }
   const args = cdRelaunchArgs(input.launchArgs, target, carried.sessionId, routeThere);
   const profileLine = profile.changed ? `This chat runs in the ${profile.name} profile now.` : undefined;
-  requestChatRelaunch({ args, cwd: target, ...(own !== env ? { env: own } : {}), ...(profileLine !== undefined ? { note: profileLine } : {}) });
+  const noteLines = [profileLine, waitingLine].filter((line) => line !== undefined);
+  requestChatRelaunch({ args, cwd: target, ...(own !== env ? { env: own } : {}), ...(noteLines.length > 0 ? { note: noteLines.join("\n  ") } : {}) });
   say(
     { moved: true, from: current, target, sessionId: carried.sessionId, turns: carried.turns, relaunch: ["omega", "chat", ...args], ...(profile.changed ? { profile: profile.name } : {}) },
     `  Moving this chat to ${target} (session ${carried.sessionId}, ${carried.turns} turn${carried.turns === 1 ? "" : "s"} kept). Restarting there…`

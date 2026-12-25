@@ -16,7 +16,6 @@
  *     node examples/cookbook/16-mcp-notes-agent/notes-server.mjs   # then type JSON-RPC lines
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline";
 
 const NOTES_FILE = process.env.NOTES_FILE;
 let memoryNotes = [];
@@ -67,8 +66,7 @@ function callTool(name, args) {
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
-createInterface({ input: process.stdin }).on("line", (line) => {
-  if (line.trim() === "") return;
+function answer(line) {
   let message;
   try {
     message = JSON.parse(line);
@@ -115,4 +113,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     default:
       return fail(-32601, `method not found: ${message.method}`);
   }
+}
+
+// Only "\n" ends a message. node:readline would also cut one at U+2028 and U+2029, which JSON allows in a string.
+let rest = "";
+process.stdin.setEncoding("utf8").on("data", (chunk) => {
+  const lines = (rest + chunk).split("\n");
+  rest = lines.pop();
+  for (const line of lines) if (line.trim() !== "") answer(line);
+}).on("end", () => {
+  if (rest.trim() !== "") answer(rest);
 });

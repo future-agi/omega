@@ -1994,7 +1994,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     expect(lastFrame() ?? "").not.toContain("cancelled scheduled");
   });
 
-  it("the text at the end of the chat does not promise to resume a running background task: ending cancels it", async () => {
+  it("the text at the end of the chat says how to resume a running background task", async () => {
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = {
       ...base,
@@ -2005,8 +2005,8 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     const text = readTuiExitEpilogue(controller);
     expect(text).toContain("background lane still running: bg-1");
     expect(text).toContain("build the report");
-    expect(text).toContain("it cannot be resumed. Start it again in the next session, for example with /background.");
-    expect(text).not.toMatch(/resume-task|resume:|stays saved/u);
+    expect(text).toContain("each lane stays saved and resumes as stale in the next session");
+    expect(text).toContain("resume: /resume-task bg-1");
   });
 
   it("'k' on a selected background-task row cancels THAT task, not the active turn (R23)", async () => {
@@ -2307,6 +2307,28 @@ describe("ChatApp — /mcp key (Phase MCP 3b: masked secret entry, never echoed)
     stdin.write("\r"); // save
     await vi.waitFor(() => expect(stored).toEqual([{ name: "NOTION_TOKEN", value: "sk-supersecret-123" }]));
     expect(lastFrame() ?? "").not.toContain("sk-supersecret-123"); // not in the confirmation either
+  });
+});
+
+describe("ChatApp — /secret says where the value is", () => {
+  it.each([
+    ["given", "✓ stored MY_TOKEN for this chat's shell."],
+    ["waiting", "✓ stored MY_TOKEN. This chat's shell has not started yet and gets MY_TOKEN when it does"],
+    ["refused", "✓ stored MY_TOKEN, but the shell of this chat takes no secrets."],
+  ] as const)("%s", async (shell, said) => {
+    const stored: string[] = [];
+    const base = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const controller = { ...base, storeMcpSecret: (name: string) => { stored.push(name); }, addChatSecret: () => shell } as typeof base;
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/secret MY_TOKEN");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the chat shell secret for MY_TOKEN"));
+    stdin.write("made-up-value-1234");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(said));
+    expect(stored).toEqual(["MY_TOKEN"]);
+    expect(lastFrame() ?? "").not.toMatch(/couldn't complete|made-up-value/u);
   });
 });
 

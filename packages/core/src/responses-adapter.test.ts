@@ -366,6 +366,47 @@ describe("CLTH v3.5 Upgrade A: Native OpenAI /v1/responses + Sticky prompt_cache
     await expect(strictProvider.generate(req)).rejects.toThrow(/404/);
     expect(strictProvider.didFallbackToChat).toBe(false);
   });
+
+  it("turns the reasoning of GPT-6 Luna off for tools on Chat Completions, where OpenAI takes them only so", async () => {
+    const asked = async (
+      options: Partial<Parameters<typeof createOpenAIAdaptiveProvider>[0]>,
+      request: { readonly reasoningEffort?: string } = {},
+      named = ["look"]
+    ) => {
+      const efforts: unknown[] = [];
+      const provider = createOpenAIAdaptiveProvider({
+        id: "gw",
+        model: "openai/gpt-6-luna",
+        baseUrl: "http://127.0.0.1:9999/v1",
+        apiKey: "test-key",
+        fetch: (async (url: unknown, init: RequestInit) => {
+          const body = JSON.parse(String(init.body)) as { reasoning_effort?: string; reasoning?: unknown };
+          if (String(url).endsWith("/responses")) {
+            efforts.push(["responses", body.reasoning]);
+            return Response.json({ error: { message: "Not Found" } }, { status: 404 });
+          }
+          efforts.push(["chat", body.reasoning_effort]);
+          return Response.json({ choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] });
+        }) as unknown as typeof fetch,
+        ...options
+      });
+      const tools = named.map((name) => ({ name, description: "Looks.", inputSchema: { type: "object" as const, properties: {} } }));
+      await provider.generate({
+        agent: { id: "a", name: "A", instructions: "x", model: "gw" },
+        messages: [{ role: "user", content: "hi" }],
+        tools,
+        modalities: ["text"],
+        ...request
+      });
+      return efforts;
+    };
+    expect(await asked({ apiMode: "chat" })).toEqual([["chat", "none"]]);
+    expect(await asked({ apiMode: "auto" })).toEqual([["responses", undefined], ["chat", "none"]]); // no /responses there
+    expect(await asked({ apiMode: "chat" }, {}, [])).toEqual([["chat", undefined]]);
+    expect(await asked({ apiMode: "chat" }, { reasoningEffort: "low" })).toEqual([["chat", "low"]]);
+    expect(await asked({ apiMode: "chat", reasoningEffort: "low" })).toEqual([["chat", "low"]]);
+    expect(await asked({ apiMode: "chat", model: "openai/gpt-5-mini" })).toEqual([["chat", undefined]]);
+  });
 });
 
 describe("CLTH v3.5 Upgrade C: Clean-Exit Orphan Child-Process Reaper", () => {

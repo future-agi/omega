@@ -1,7 +1,7 @@
 // on stock Ubuntu 24.04 (kernel.apparmor_restrict_unprivileged_userns=1, no Docker) plain `omega doctor`
 // printed "✓ all good" while chat's shell ran without filesystem isolation; only `omega doctor sandbox` said so.
 // The host is simulated through the probes' seams (as sandbox-start-line.test.ts does); the real host is not changed.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { SandboxDockerProbe, SandboxMountNamespaceReport, SandboxNetworkNoneHostInput } from "@omega/core";
@@ -46,7 +46,7 @@ const SHELL_CLAUSE = "chat's shell runs without filesystem isolation (no user na
 
 describe("omega doctor sandbox on a Docker project", () => {
   it("asks Docker directly on a host that confines the local sandbox, so a usable daemon reads as usable", () => {
-    const workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-docker-project-"));
+    const workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-docker-project-"));
     try {
       writeFileSync(path.join(workspace, "omega.agent.json"), JSON.stringify({ sandbox: { mode: "docker", network: "full", dockerSocket: "host" } }));
       for (const [docker, expected] of [[DOCKER_PRESENT, "Docker is usable"], [DOCKER_ABSENT, "Docker is not usable here"]] as const) {
@@ -67,8 +67,8 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
   let home: string;
 
   beforeEach(() => {
-    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-host-sandbox-ws-"));
-    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-host-sandbox-home-"));
+    workspace = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-host-sandbox-ws-"));
+    home = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-host-sandbox-home-"));
   });
   afterEach(() => {
     rmSync(workspace, { recursive: true, force: true });

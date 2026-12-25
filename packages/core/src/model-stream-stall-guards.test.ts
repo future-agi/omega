@@ -132,6 +132,27 @@ describe("stream-stall resend guards", () => {
     expect(wire.sent()).toBe(1);
   });
 
+  it("a stall whose request body has only tools that run here is sent again, Anthropic's typed ones too", async () => {
+    const typed = [
+      { type: "bash_20250124", name: "bash" },
+      { type: "text_editor_20250728", name: "str_replace_based_edit_tool" },
+      { type: "memory_20250818", name: "memory" },
+    ];
+    for (const [tools, sends] of [
+      [typed, 2],
+      [[...typed, { type: "web_search_20250305", name: "web_search" }], 1],
+      [[{ type: "bash_20250124", name: "web_search" }], 1],
+      [[{ type: "code_execution_20250825", name: "code_execution" }], 1],
+    ] as const) {
+      const body = JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }], tools });
+      for (const failure of ["stall", "cut"] as const) {
+        const { provider, sent } = scripted(body, failure, "ok");
+        await drain(retrying(provider, [], { resendStreamCutBeforeOutput: true }));
+        expect(sent(), `${failure} ${JSON.stringify(tools)}`).toBe(sends);
+      }
+    }
+  });
+
   it("a stall whose request body grants a remote MCP approval is not sent again", async () => {
     const wire = scripted(APPROVAL, "stall", "ok");
     const waits: number[] = [];

@@ -489,6 +489,9 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       return independentUnits;
     },
     solveMember: async (unit, ctx) => {
+      // The engine times the same deadline with a timer of its own. When that one fires first, the run ends and dispose()
+      // clears ours, so end the member's model request here: it listens to `bound.signal` only.
+      ctx.signal?.addEventListener("abort", () => bound.stop("deadline"), { once: true });
       checkAdmission("member");
       if (spendStop !== undefined) throw new SocietySpendBudgetError(spendStop); // a spent budget starts no further member
       evidence.plan?.started.add(unit.id); const seat = unit.id === "whole" ? "u0" : unit.id; const agentId = memberIds.get(seat) ?? `elastic-${ctx.round}-${ctx.index}`; memberIds.set(seat, agentId); // a plan's unit i is seat i: run again, or re-planned, it is the same member, so a run never has more members than --max-agents

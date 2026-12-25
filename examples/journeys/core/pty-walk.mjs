@@ -25,7 +25,7 @@ for (const name of keep) if (process.env[name] !== undefined) env[name] = proces
 
 const answerCard = choice === "accept" ? [["send", "\u001b[A"], ["quiet", 0.8, 3], ["send", "\r"]] : [["send", "\r"]];
 const steps = [
-  ["wait", "trust check", 60], ["quiet", 1, 5],
+  ["wait", "Trust check: do you trust this folder?", 60], ["quiet", 1, 5],
   ...answerCard,
   ["wait", choice === "accept" ? "Directory trusted for this session" : "Running reduced for this session", 20],
   ["quiet", 1, 5],

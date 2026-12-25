@@ -168,6 +168,13 @@ describe("omega code-worker chat after a refused command", () => {
     },
   );
 
+  it("says that a command was not read to its end", async () => {
+    const { stderr } = await chat(["echo $((1 + (2)\nls --password=swordfish"]);
+    expect(stderr).toBe(
+      `Refused: a command (the command is nested too deeply, or has a part whose end is not certain; risk factors: nested_too_deep). ${NOBODY} ${SWITCH}\n`,
+    );
+  });
+
   it("prints the line for a very long command", async () => {
     const { stderr } = await chat([`${"env ".repeat(4_000)}git clean -fd`]);
     expect(stderr).toMatch(

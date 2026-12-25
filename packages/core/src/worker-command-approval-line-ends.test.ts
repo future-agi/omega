@@ -152,7 +152,12 @@ it("refuses a line that ends inside a part, and says what to do", () => {
     policy: { allow: ["*"], deny: ["touch"] },
   });
   expect(denied.decision).toBe("denied");
-  expect(denied.reasons.join()).toContain("save the line as a script file");
+  expect(denied.reasons).toContain('matched deny rule "touch"');
+  const unlisted = createOmegaWorkerCommandApproval({
+    command: line,
+    policy: { allow: ["echo *"] },
+  });
+  expect(unlisted.reasons.join()).toContain("save it as a script file");
   expect(decide(line, { allow: ["*"], requireApprovalFor: ["touch"] })).toBe("requires_approval");
   expect(decide(line, { allow: ["echo *"] })).toBe("denied");
   expect(decide(line, { allow: ["echo *"], defaultDecision: "requires_approval" })).toBe(
@@ -178,6 +183,6 @@ it("reads a line with thousands of parts, and one with hundreds in each other", 
 
 it("does not allow a line with more parts than their ends are looked for", () => {
   const line = "((a ".repeat(6_000);
-  expect(lexShellLine(line, "bash").anomalies).toContain("nesting too deep");
+  expect(lexShellLine(line, "bash").anomalies).toContain("unterminated (");
   expect(decide(`${line}\ntouch mark`, { deny: ["touch"] })).not.toBe("allowed");
 });

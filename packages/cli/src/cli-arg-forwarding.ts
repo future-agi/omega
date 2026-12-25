@@ -1,3 +1,21 @@
+/*
+ * A value that comes with a message, a plan or a record is text, never an option. The lists of options a worker is
+ * started with are made through these two, and worker-option-lists.test.ts looks after that.
+ */
+
+/** `flag` with `value`, or nothing for a value the reader of the list does not take: none, or one that begins with `--`. */
+export function forwardedText(flag: string, value: string | undefined): string[] {
+  return value === undefined || value.startsWith("--") ? [] : [flag, value];
+}
+
+/** An id a worker cannot do without: refused when it begins with `--`. */
+export function forwardedId(id: string): string {
+  if (id.startsWith("--")) {
+    throw new Error(`The id ${JSON.stringify(id)} begins with "--", as an option does, so no worker was started for it.`);
+  }
+  return id;
+}
+
 export function appendSingleValueFlags(target: string[], source: readonly string[], flags: readonly string[]): void {
   for (const flag of flags) {
     const value = valueAfter(source, flag);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentMailboxDelivery } from "@omega/core";
+import { codeWorkerChatSandboxPolicy } from "./code-worker-chat-runtime.js";
 import {
   assertCodeWorkerMailboxRunBatchSafeArgs,
   codeWorkerMailboxRunChatArgs,
@@ -66,7 +67,6 @@ describe("code-worker mailbox-run planner", () => {
       "single-run-id"
     ]);
     expect(codeWorkerMailboxRunChatArgs(args, {
-      task: "ship the code",
       transport: { kind: "file", mailboxStorePath: "mailboxes.json" },
       sessionId: "session-positional",
       sourceDeliveryId: "delivery-1",
@@ -81,8 +81,6 @@ describe("code-worker mailbox-run planner", () => {
       "release",
       "--record-id",
       "single-run-id",
-      "--task",
-      "ship the code",
       "--mailbox-session-id",
       "session-positional",
       "--mailbox-parent-delivery-id",
@@ -112,14 +110,11 @@ describe("code-worker mailbox-run planner", () => {
       "--server-api-key-env",
       "OMEGA_KEY"
     ], {
-      task: "hosted task",
       transport: { kind: "server", serverUrl: "http://127.0.0.1:8787" },
       sessionId: "hosted-session",
       sourceDeliveryId: "hosted-delivery",
       now: "2026-06-04T00:00:00.000Z"
     })).toEqual([
-      "--task",
-      "hosted task",
       "--mailbox-session-id",
       "hosted-session",
       "--mailbox-parent-delivery-id",
@@ -162,7 +157,6 @@ describe("code-worker mailbox-run planner", () => {
       "agent:supervisor"
     ]);
     expect(codeWorkerMailboxRunChatArgs(args, {
-      task: "ask for direction",
       transport: { kind: "file", mailboxStorePath: "mailboxes.json" },
       sessionId: "session-positional",
       sourceDeliveryId: "delivery-question",
@@ -176,8 +170,6 @@ describe("code-worker mailbox-run planner", () => {
       "answer.js",
       "--interactive-supervisor-id",
       "agent:supervisor",
-      "--task",
-      "ask for direction",
       "--mailbox-session-id",
       "session-positional",
       "--mailbox-parent-delivery-id",
@@ -215,7 +207,6 @@ describe("code-worker mailbox-run planner", () => {
       "delegated.json"
     ]);
     expect(codeWorkerMailboxRunChatArgs(args, {
-      task: "hosted recovered task",
       transport: { kind: "server", serverUrl: "http://127.0.0.1:8787" },
       sessionId: "hosted-session",
       sourceDeliveryId: "hosted-delivery",
@@ -223,8 +214,6 @@ describe("code-worker mailbox-run planner", () => {
     })).toEqual([
       "--store",
       "delegated.json",
-      "--task",
-      "hosted recovered task",
       "--mailbox-session-id",
       "hosted-session",
       "--mailbox-parent-delivery-id",
@@ -237,6 +226,42 @@ describe("code-worker mailbox-run planner", () => {
       "--server",
       "http://127.0.0.1:8787"
     ]);
+  });
+
+  it("takes the values of the message as text", () => {
+    const input = {
+      transport: { kind: "file", mailboxStorePath: "mailboxes.json" },
+      sessionId: "session-1",
+      now: "2026-06-04T00:00:00.000Z"
+    } as const;
+    const optionLike = codeWorkerMailboxRunChatArgs(["session-1"], {
+      ...input,
+      sourceDeliveryId: "--inherit-env",
+      workerId: "--inherit-env",
+      workItemId: "--no-command-approval",
+      evidenceRefs: ["proof:source", "--inherit-env", "--no-command-approval", "-draft"]
+    });
+    const policy = codeWorkerChatSandboxPolicy({ args: optionLike, sandboxRoot: "/tmp/omega-workspace" });
+    expect(policy.inheritEnv).toBe(false);
+    expect(policy.commandApproval).toBeDefined();
+    expect(optionLike).toEqual([
+      "--mailbox-session-id",
+      "session-1",
+      "--evidence-ref",
+      "omega://agent-mailbox-deliveries/--inherit-env",
+      "--created-at",
+      "2026-06-04T00:00:00.000Z",
+      "--json",
+      "--mailbox-store",
+      "mailboxes.json",
+      "--evidence-ref",
+      "proof:source",
+      "--evidence-ref",
+      "-draft"
+    ]);
+    // What the person allowed is still passed on.
+    const allowed = codeWorkerMailboxRunChatArgs(["session-1", "--inherit-env"], { ...input, sourceDeliveryId: "delivery-1" });
+    expect(codeWorkerChatSandboxPolicy({ args: allowed, sandboxRoot: "/tmp/omega-workspace" }).inheritEnv).toBe(true);
   });
 
   it("rejects fixed single-run ids for batch or watch runs", () => {

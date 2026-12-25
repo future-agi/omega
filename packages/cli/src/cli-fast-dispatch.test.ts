@@ -12,7 +12,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileMemoryStore, isSealedMemoryFile } from "@omega/core";
 import { cliVersion } from "./cli-version.js";
 import { tryRunFastCommand } from "./cli-fast-dispatch.js";
@@ -342,7 +342,12 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
   });
 
   it("leaves omega logout <vendor> to omega auth logout, which removes that vendor's key", async () => {
-    expect(await tryRunFastCommand(["logout", "openai"])).toBe(false);
+    vi.stubEnv("OMEGA_HOME", mkTemp("omega-fast-logout-")); // the first start of a release is noted in the home
+    try {
+      expect(await tryRunFastCommand(["logout", "openai"])).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("routes omega model <sub> --help to full path like models while keeping top-level --help fast", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   installBrokenPipeHandlers,
   leaveExitToShutdown,
+  onReaderGoneShutDown,
   type ErrorEventStream,
 } from "./broken-pipe.js";
 
@@ -41,6 +42,18 @@ describe("broken pipe handlers", () => {
     const error = Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
     installBrokenPipeHandlers([stream], () => undefined);
     expect(() => stream.emit(error)).toThrow(error);
+  });
+
+  it("starts the chat's shutdown instead of ending the process, until that is taken back", () => {
+    const stdout = new FakeStream();
+    const seen: string[] = [];
+    installBrokenPipeHandlers([stdout], () => seen.push("exit"));
+    const gone = Object.assign(new Error("EIO"), { code: "EIO" });
+    const takeBack = onReaderGoneShutDown(() => seen.push("shutdown"));
+    stdout.emit(gone);
+    takeBack();
+    stdout.emit(gone);
+    expect(seen).toEqual(["shutdown", "exit"]);
   });
 
   it("leaves the exit to a shutdown that is under way", () => {

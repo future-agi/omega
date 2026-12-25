@@ -76,7 +76,7 @@ Declared at `packages/core/src/models.ts:3389-3394`.
 
 Its only value is `false`. It reported whether `oauth` mode put a Claude Code system block first in the system prompt; no mode adds one. Remove the check.
 
-Declared at `packages/core/src/models.ts:4685-4688`.
+Declared at `packages/core/src/models.ts:4690-4693`.
 
 ## @omega/bench
 

@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
+import { isNormalizedInside } from "./containment-lookup.js";
 import { lookupSpelling, withoutDevicePrefix } from "./disk-paths.js";
 
 /**
@@ -35,13 +36,7 @@ export function isPathInsideRoot(
   const normalizedRoot = normalizePathForContainment(root, platform, [root]);
   const opened = [root, normalizedRoot];
   const normalizedCandidate = normalizePathForContainment(candidate, platform, opened);
-  const pathApi = platform === "win32" ? path.win32 : path;
-  const separator = platform === "win32" ? "\\" : path.sep;
-  const rootName = pathApi.parse(normalizedRoot).root;
-  return normalizedRoot === rootName
-    ? normalizedCandidate.startsWith(normalizedRoot)
-    : normalizedCandidate === normalizedRoot ||
-        normalizedCandidate.startsWith(`${normalizedRoot}${separator}`);
+  return isNormalizedInside(normalizedRoot, normalizedCandidate, platform);
 }
 
 /** Returns true only for a non-root descendant of root. */

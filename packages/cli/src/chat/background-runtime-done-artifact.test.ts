@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, execSync } from "node:child_process";
+import nodeFs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOmega,
   InMemoryDurableRunStore,
@@ -13,7 +14,7 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
-import { formatBackgroundArtifact } from "./background-tasks.js";
+import { formatBackgroundArtifact, formatBackgroundTasks } from "./background-tasks.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
 // Git summarizing a finished lane's checkout takes real time, and much longer under load. Hold it
@@ -62,7 +63,7 @@ afterEach(() => {
   }
 });
 
-async function coderLaneSummarizing(prepare: (workspace: string) => void = () => {}) {
+async function coderLaneSummarizing(prepare: (workspace: string) => void = () => {}, print: (text: string) => void = () => {}) {
   const workspace = mkdtempSync(path.join(tmpdir(), "omega-done-artifact-ws-"));
   workspaces.push(workspace);
   execFileSync("git", ["init", "-q", workspace]);
@@ -84,17 +85,17 @@ async function coderLaneSummarizing(prepare: (workspace: string) => void = () =>
     input: { input: "", sessionId: "done-artifact-session", workspaceId: "done-artifact-project" },
     metadata: { chatSessionId: "done-artifact-session", projectId: "done-artifact-project" },
   });
-  const runtime = await createChatBackgroundRuntime({
+  const start = async (record = sessionRecord) => createChatBackgroundRuntime({
     browserOriginPolicy: browserOriginPolicyFromConfig({}),
     app,
     provider,
     memory,
     tools: [],
-    io: { stdout: { write: () => true } },
+    io: { stdout: { write: (text: string) => { print(text); return true; } } },
     isTty: false,
     json: false,
     sessionStore,
-    sessionRecord,
+    sessionRecord: record,
     sessionId: "done-artifact-session",
     projectId: "done-artifact-project",
     workspaceRoot: workspace,
@@ -105,6 +106,8 @@ async function coderLaneSummarizing(prepare: (workspace: string) => void = () =>
     subagents: [{ id: "coder", name: "Coder", scope: "all", instructions: "Write docs." }],
   });
 
+  const runtime = await start();
+
   let release!: () => void;
   summarizing.hold = new Promise<void>((resolve) => (release = resolve));
   const entered = new Promise<void>((resolve) => (summarizing.entered = resolve));
@@ -112,7 +115,8 @@ async function coderLaneSummarizing(prepare: (workspace: string) => void = () =>
   expect(started).toMatchObject({ ok: true, id: "bg-1" });
   // The model has answered; the lane is now summarizing its checkout.
   await entered;
-  return { runtime, release, lane: runtime.tasks[0]! };
+  const startAgain = async () => start((await sessionStore.get(sessionRecord.id))!);
+  return { runtime, release, lane: runtime.tasks[0]!, startAgain };
 }
 
 describe("chat background runtime: a lane is done only once its artifact exists", () => {
@@ -211,14 +215,14 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     expect(shown).toMatch(new RegExp(`status    : .*${said}`, "u"));
   });
 
-  it("keeps the commits of a cancelled lane on its branch", async () => {
+  it("keeps the checkout and the branch of a cancelled lane that committed its work", async () => {
     const { runtime, release, lane } = await coderLaneSummarizing();
     const { path: checkout, branch } = lane.worktree!;
     commitNew(checkout);
     await runtime.cancelBackgroundTask("bg-1", true);
     release();
     await Promise.allSettled(runtime.tasks.map((task) => task.promise));
-    expect(existsSync(checkout)).toBe(false);
+    expect(existsSync(checkout)).toBe(true);
     expect(git(workspaces[0]!, "show", `${branch}:new.txt`)).toBe("work");
   });
 
@@ -255,5 +259,452 @@ describe("chat background runtime: a lane's checkout is removed only when the la
     await Promise.allSettled(runtime.tasks.map((task) => task.promise));
     expect(lane.recoveryPatch?.bytes).toBeGreaterThan(0);
     expect(readFileSync(lane.recoveryPatch!.path, "utf8")).toContain("+one more\n");
+  });
+
+  // Every Omega that starts sweeps the checkouts under the temp folder: these tests have their own.
+  let temporary = "";
+  beforeEach(() => {
+    temporary = mkdtempSync(path.join(tmpdir(), "omega-done-artifact-tmp-"));
+    vi.stubEnv("TMPDIR", temporary);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(temporary, { recursive: true, force: true });
+  });
+
+  const commitOffTheBranch = (checkout: string): void => {
+    const branch = git(checkout, "branch", "--show-current");
+    git(checkout, "checkout", "-q", "--detach");
+    commitNew(checkout);
+    git(checkout, "checkout", "-q", branch);
+  };
+  const work: [string, string, (checkout: string) => void, ((workspace: string) => void)?][] = [
+    ["a commit", "it holds commits that are in no other branch", commitNew],
+    ["a commit made off its branch", "it holds commits that are in no other branch", commitOffTheBranch],
+    ["a changed submodule", "it holds a changed submodule or a repository of its own", changeSubmodule, withQuietSubmodule],
+    ["a repository of its own", "its changes could not be saved as a patch", (checkout) => { git(checkout, "init", "-q", "inner"); writeNew(path.join(checkout, "inner")); }],
+    ["a change git was told not to look at", "it holds files that git was told not to look at", (checkout) => { git(checkout, "update-index", "--skip-worktree", "README.md"); writeFileSync(path.join(checkout, "README.md"), "work"); }],
+    ["files that a stopped rebase has put aside", "a rebase or merge in it has not ended", (checkout) => {
+      writeFileSync(path.join(checkout, "README.md"), "work");
+      execFileSync("git", ["-C", checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "rebase", "-q", "-i", "--autostash", "HEAD"], { stdio: "ignore", env: { ...process.env, GIT_SEQUENCE_EDITOR: "echo break >" } });
+      expect(git(checkout, "status", "--porcelain")).toBe("");
+    }],
+    ["a broken index", "its changes could not be saved as a patch", (checkout) => { writeNew(checkout); writeFileSync(path.join(git(checkout, "rev-parse", "--absolute-git-dir"), "index"), "broken"); }],
+    ["a file that a filter changes", "its changes could not be saved as a patch", (checkout) => { writeFileSync(path.join(checkout, ".gitattributes"), "*.txt filter=short\n"); git(checkout, "config", "filter.short.clean", "head -c 1"); writeNew(checkout); }],
+    ["more than a patch may hold", "its changes could not be saved as a patch", (checkout) => { writeNew(checkout); truncateSync(path.join(checkout, "new.txt"), 65 * 1024 * 1024); }],
+    ["a staged file that was deleted", "it holds a staged file that is no longer in the folder", (checkout) => { writeNew(checkout); git(checkout, "add", "-A"); rmSync(path.join(checkout, "new.txt")); }],
+  ];
+  /** The lane has finished: its checkout holds the work and is on the record. */
+  const finished = async (change: (checkout: string) => void, prepare?: (workspace: string) => void, print?: (text: string) => void) => {
+    const started = await coderLaneSummarizing(prepare, print);
+    const checkout = started.lane.worktree!.path;
+    change(checkout);
+    started.release();
+    await Promise.allSettled(started.runtime.tasks.map((task) => task.promise));
+    return { ...started, checkout };
+  };
+  const stderrOf = async (run: () => Promise<unknown>): Promise<string> => {
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      await run();
+      return spy.mock.calls.map(([text]) => String(text)).join("");
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  /** What a person can copy to remove a kept checkout. Windows paths are always quoted. */
+  const removal = (checkout: string): string => {
+    const quote = process.platform === "win32" ? '"' : "";
+    return `git -C ${quote}${realpathSync(workspaces[0]!)}${quote} worktree remove --force ${quote}${checkout}${quote}`;
+  };
+
+  it("names no git command for a checkout that git no longer knows", async () => {
+    const { runtime, checkout } = await finished(commitNew);
+    rmSync(path.join(checkout, ".git"));
+    expect(formatBackgroundTasks(runtime.tasks, false)).toContain(`checkout: ${checkout} (remove it: delete that folder)`);
+  });
+
+  describe("the command to remove a checkout whose .git file names another project", () => {
+    const shown = async (project: string): Promise<{ readonly command: string; readonly checkout: string }> => {
+      const { runtime, checkout } = await finished(commitNew);
+      rmSync(path.join(checkout, ".git")); // git hides it on Windows, and a hidden file cannot be opened to write
+      writeFileSync(path.join(checkout, ".git"), `gitdir: ${project}/.git/worktrees/bg-1\n`);
+      const command = /\(remove it: (.*)\)$/mu.exec(formatBackgroundTasks(runtime.tasks, false))![1]!;
+      return { command, checkout };
+    };
+    const platform = process.platform;
+    afterEach(() => { Object.defineProperty(process, "platform", { value: platform }); });
+
+    it.skipIf(platform === "win32").each(["it's", "a b", '"a"', "$(touch x)", "`touch x`", "a;b&c", "-dash"])("is read by a shell as the plain path of %j", async (name) => {
+      const { command, checkout } = await shown(`/p/${name}`);
+      const read = execSync(command.replace(/^git/u, "printf '%s\\n'"), { encoding: "utf8" });
+      expect(read.split("\n").slice(0, -1)).toEqual(["-C", `/p/${name}`, "worktree", "remove", "--force", checkout]);
+    });
+
+    it("never starts the path with a dash", async () => {
+      const { command, checkout } = await shown("-dash");
+      expect(command).toContain(path.join(checkout, "-dash"));
+    });
+
+    it.each(["a\nb", "a\u001b[2Jb", "a\u202eb"])("is not printed for %j", async (name) => {
+      expect((await shown(`/p/${name}`)).command).toBe("delete that folder");
+    });
+
+    it.each([["a b", true], ["it's", true], ["$(touch x)", false], ["`touch x`", false], ['"a"', false], ["%PATH%", false], ["a\u201cb", false], ["a\u201db", false], ["a\u201eb", false]])("on Windows %j is printed in double quotes: %s", async (name, safe) => {
+      const { runtime, checkout } = await finished(commitNew);
+      rmSync(path.join(checkout, ".git"));
+      writeFileSync(path.join(checkout, ".git"), `gitdir: /p/${name}/.git/worktrees/bg-1\n`);
+      Object.defineProperty(process, "platform", { value: "win32" });
+      const tasks = formatBackgroundTasks(runtime.tasks, false);
+      expect(tasks).toContain(safe ? `(remove it: git -C "${path.resolve(`/p/${name}`)}" worktree remove --force ` : "(remove it: delete that folder)");
+    });
+  });
+
+  it.each(work)("a cancel keeps a checkout with %s, and says why, where and how to remove it", async (_what, why, change, prepare) => {
+    const { runtime, release, lane } = await coderLaneSummarizing(prepare);
+    const checkout = lane.worktree!.path;
+    change(checkout);
+    const said = await runtime.cancelBackgroundTask("bg-1", false);
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(existsSync(checkout)).toBe(true);
+    expect(said).toContain(`kept     : ${checkout}: ${why}`);
+    const remove = removal(checkout);
+    expect(said).toContain(`remove   : ${remove}\n`);
+    expect(formatBackgroundArtifact(lane, false)).toContain(`its checkout is still there: ${checkout}`);
+    expect(formatBackgroundTasks(runtime.tasks, false)).toContain(`checkout: ${checkout} (remove it: ${remove})`);
+    execSync(remove, { cwd: tmpdir(), stdio: "ignore" });
+    expect(existsSync(checkout)).toBe(false);
+  });
+
+  it.each(work)("leaving the chat keeps a finished lane's checkout with %s, and one line says where it is", async (_what, _why, change, prepare) => {
+    const { runtime, checkout, startAgain } = await finished(change, prepare);
+    const said = await stderrOf(() => runtime.shutdown());
+    expect(existsSync(checkout)).toBe(true);
+    expect(said).toBe(`omega chat: work of a background lane (bg-1) is not merged and stays in ${checkout}. To see or merge it: omega chat --session done-artifact-session, then /tasks.\n`);
+    const next = await startAgain();
+    expect(next.tasks[0]).toMatchObject({ id: "bg-1", status: "done", worktree: { path: checkout } });
+  });
+
+  it("leaving the chat removes the checkout and the branch of a lane that changed nothing, without a word", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing();
+    const { path: checkout, branch } = lane.worktree!;
+    const said = await stderrOf(async () => { const left = runtime.shutdown(); release(); await left; });
+    expect({ checkout: existsSync(checkout), branch: git(workspaces[0]!, "branch", "--list", branch), said }).toEqual({ checkout: false, branch: "", said: "" });
+  });
+
+  it.skipIf(process.platform === "win32")("the printed command removes a checkout whatever its path holds", async () => {
+    const { runtime, lane } = await finished(commitNew);
+    const odd = path.join(folder(), "it's $HOME `x` \"a\"");
+    git(workspaces[0]!, "worktree", "move", lane.worktree!.path, odd);
+    lane.worktree = { ...lane.worktree!, path: odd };
+    const command = /\(remove it: (.*)\)/u.exec(formatBackgroundTasks(runtime.tasks, false))![1]!;
+    execFileSync("sh", ["-c", command], { cwd: tmpdir(), stdio: "pipe" });
+    expect(existsSync(odd)).toBe(false);
+  });
+
+  it("leaving the chat does not name a kept checkout that the person has removed", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing();
+    commitNew(lane.worktree!.path);
+    await runtime.cancelBackgroundTask("bg-1", false);
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    git(workspaces[0]!, "worktree", "remove", "--force", lane.worktree!.path);
+    expect(await stderrOf(() => runtime.reportKeptWork())).toBe("");
+  });
+
+  it.skipIf(process.platform === "win32")("an exit keeps and names a lane that git does not answer for, and ends that git call", async () => {
+    const { runtime, checkout } = await finished(commitNew);
+    const bin = folder();
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" status "*) echo $$ > "${bin}/pid"; exec sleep 30;; esac\nexec "${real}" "$@"\n`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    expect(await stderrOf(() => runtime.reportKeptWork())).toContain(checkout);
+    const pid = Number(readFileSync(path.join(bin, "pid"), "utf8"));
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5_000 });
+    expect(existsSync(checkout)).toBe(true);
+  });
+
+  const makeOld = (checkout: string): void => { const old = new Date(Date.now() - 48 * 3_600_000); utimesSync(checkout, old, old); };
+
+  it.each(work)("the start-up sweep keeps an old checkout with %s, and names it once", async (_what, _why, change, prepare) => {
+    let printed = "";
+    const { checkout, startAgain } = await finished(change, prepare, (text) => { printed += text; });
+    makeOld(checkout);
+    await startAgain();
+    expect(existsSync(checkout)).toBe(true);
+    expect(printed).toContain(`kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removal(checkout)}`);
+  });
+
+  const ignoring = (workspace: string): void => { writeFileSync(path.join(workspace, ".gitignore"), "*.log\n"); git(workspace, "add", "-A"); git(workspace, "commit", "-qm", "ignore"); };
+
+  it("a cancel names the patch it saved and the ignored files that no patch holds", async () => {
+    const { runtime, release, lane } = await coderLaneSummarizing(ignoring);
+    const checkout = lane.worktree!.path;
+    writeNew(checkout);
+    writeFileSync(path.join(checkout, "run.log"), "log");
+    const said = await runtime.cancelBackgroundTask("bg-1", false);
+    release();
+    await Promise.allSettled(runtime.tasks.map((task) => task.promise));
+    expect(existsSync(checkout)).toBe(false);
+    expect(said).toContain(`saved    : ${lane.recoveryPatch!.path} (to take it: git apply <patch>)`);
+    expect(said).toContain("not saved: run.log (ignored by git, removed with the worktree)");
+    expect(readFileSync(lane.recoveryPatch!.path, "utf8")).toMatch(/^Ignored by git, so not in this patch: run\.log\n\ndiff --git /u);
+    git(workspaces[0]!, "apply", lane.recoveryPatch!.path);
+    expect(readFileSync(path.join(workspaces[0]!, "new.txt"), "utf8")).toMatch(/^work\r?\n$/u);
+  });
+
+  it("leaving the chat names the patch that holds a finished lane's files, with what changed after an earlier patch", async () => {
+    const { checkout, startAgain } = await finished(writeNew);
+    const next = await startAgain();
+    const earlier = next.tasks[0]!.recoveryPatch!.path;
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    const said = await stderrOf(() => next.shutdown());
+    const { path: patch } = next.tasks[0]!.recoveryPatch!;
+    expect(patch).not.toBe(earlier);
+    expect(existsSync(checkout)).toBe(false);
+    expect(readFileSync(patch, "utf8")).toContain("+later\n");
+    expect(said).toBe(`omega chat: work that is not merged is saved in ${patch} (bg-1). To take it: git apply <patch>.\n`);
+  });
+
+  describe.skipIf(process.platform === "win32")("an exit that git holds up", () => {
+    /** A finished lane, and a git that takes `seconds` for each call from here on. */
+    const slowed = async (seconds: number) => {
+      const lane = await finished(writeNew);
+      await vi.waitFor(() => expect(lane.lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
+      const bin = folder();
+      const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+      writeFileSync(path.join(bin, "git"), `#!/bin/sh\nsleep ${seconds}\nexec '${real}' "$@"\n`);
+      chmodSync(path.join(bin, "git"), 0o755);
+      vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
+      return lane;
+    };
+    /** What is written straight to stderr while `during` runs. */
+    const written = async (during: () => Promise<unknown>): Promise<string> => {
+      const write = vi.spyOn(nodeFs, "writeSync").mockImplementation((_, text) => String(text).length);
+      syncBuiltinESMExports();
+      try {
+        await during();
+        return write.mock.calls.filter(([to]) => to === 2).map(([, text]) => String(text)).join("");
+      } finally {
+        write.mockRestore();
+        syncBuiltinESMExports();
+      }
+    };
+    /** Starts the exit as Windows does; the platform is only asked for at the start. */
+    const onWindows = <T>(start: () => T): T => {
+      const platform = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+      try { return start(); } finally { platform.mockRestore(); }
+    };
+
+    it("names the lane when the process ends before git has answered", async () => {
+      const { runtime, checkout } = await slowed(0.4);
+      const before = process.listeners("exit");
+      let exit: Promise<void> | undefined;
+      const said = await written(async () => {
+        exit = runtime.shutdown();
+        await vi.waitFor(() => expect(process.listeners("exit").length).toBeGreaterThan(before.length));
+        for (const end of process.listeners("exit").filter((listener) => !before.includes(listener) && listener.name === "nameLanesLeft")) end(0);
+        runtime.nameLanesLeft(); // only once
+      });
+      expect(said).toBe(`omega chat: work of a background lane (bg-1) is not merged and stays in ${checkout}. To see or merge it: omega chat --session done-artifact-session, then /tasks.\n`);
+      await stderrOf(() => exit!);
+    }, 30_000);
+
+    it("names the lane when the process ends before its checkout is removed", async () => {
+      const { runtime, checkout } = await slowed(0.03);
+      let exit: Promise<void> | undefined;
+      const said = await written(async () => {
+        const line = await stderrOf(async () => { exit = runtime.shutdown(); await vi.waitFor(() => expect(process.stderr.write).toHaveBeenCalled(), { timeout: 5_000, interval: 5 }); });
+        expect(line).toContain("is saved in");
+        runtime.nameLanesLeft();
+      });
+      expect(said).toContain(`(bg-1) is not merged and stays in ${checkout}.`);
+      await exit;
+    }, 30_000);
+
+    it("leaves at once at a second Ctrl-C, and leaves no listener behind", async () => {
+      const { runtime } = await slowed(0.1);
+      const listening = (): number[] => [process.listenerCount("SIGINT"), process.listeners("exit").filter((end) => end.name === "nameLanesLeft").length];
+      const before = listening();
+      const ended = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+      const exit = stderrOf(() => runtime.shutdown());
+      expect(process.listenerCount("SIGINT")).toBe(before[0]! + 1);
+      process.listeners("SIGINT").at(-1)!("SIGINT");
+      expect(ended).toHaveBeenCalledWith(130);
+      await exit;
+      expect(listening()).toEqual(before);
+    }, 30_000);
+
+    it("waits longer on Windows, and only with a finished lane", async () => {
+      const slow = await slowed(0.08);
+      expect(slow.runtime.exitLimitMs()).toBeUndefined();
+      await stderrOf(() => onWindows(() => slow.runtime.shutdown()));
+      expect(slow.runtime.exitLimitMs()).toBe(3_000);
+      expect(existsSync(slow.checkout)).toBe(false); // more than a second of git
+    }, 30_000);
+
+    it("waits longer on Windows for a lane whose last answer is being saved", async () => {
+      const { runtime, release, lane } = await coderLaneSummarizing();
+      expect(lane).toMatchObject({ status: "running", answered: true });
+      runtime.detachForExit();
+      const exit = stderrOf(() => onWindows(() => runtime.shutdown()));
+      expect(runtime.exitLimitMs()).toBe(3_000);
+      release();
+      await exit;
+    }, 30_000);
+
+    it("waits as long as before without a finished lane", async () => {
+      const { runtime, release } = await coderLaneSummarizing(() => {});
+      const exit = stderrOf(() => onWindows(() => runtime.shutdown()));
+      release();
+      await exit;
+      expect(runtime.exitLimitMs()).toBeUndefined();
+    }, 30_000);
+  });
+
+  it.skipIf(process.platform === "win32")("leaving the chat asks git at the same time what needs no earlier answer", async () => {
+    const { runtime, lane, checkout } = await finished(writeNew);
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    const bin = folder();
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    // Each of these calls waits up to 5 s for another one of its kind, and an exit has a second.
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh
+case "$*" in
+  *" add --all"*|*" read-tree "*) pair='${bin}/files' ;;
+  *" --raw "*|*" diff-tree -p "*) pair='${bin}/trees' ;;
+  *" check-attr "*|*" apply "*) pair='${bin}/patches' ;;
+  *" --ignore-missing "*|*" ls-files -v "*) pair='${bin}/checks' ;;
+  *) exec '${real}' "$@" ;;
+esac
+echo >> "$pair"
+tries=0
+while [ "$(wc -l < "$pair")" -lt 2 ] && [ $tries -lt 500 ]; do sleep 0.01; tries=$((tries + 1)); done
+exec '${real}' "$@"
+`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
+    await stderrOf(() => runtime.shutdown());
+    expect(existsSync(checkout)).toBe(false);
+  }, 20_000);
+
+  it.skipIf(process.platform === "win32")("leaving the chat reads the settings and the index of a lane once for each look at it", async () => {
+    const { runtime, lane, checkout } = await finished(writeNew);
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 });
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    const bin = folder();
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\necho "$*" >> '${bin}/calls'\nexec '${real}' "$@"\n`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
+    await stderrOf(() => runtime.shutdown());
+    expect(existsSync(checkout)).toBe(false);
+    const calls = readFileSync(path.join(bin, "calls"), "utf8").split("\n");
+    const about = (folder: string, what: RegExp): number => calls.filter((call) => call.startsWith(`-C ${folder} `) && what.test(call)).length;
+    // An exit has a second for the first look; the second one comes just before the removal.
+    expect([about(checkout, / config .*--list$/u), about(checkout, / ls-files --stage /u)]).toEqual([2, 2]);
+    expect(calls.filter((call) => / config .*--list$/u.test(call))).toHaveLength(3); // and the removal
+  });
+
+  it.each([
+    ["", []],
+    [" with diff.noprefix on", ["diff.noprefix", "true"]],
+    [" with no lines of context", ["diff.context", "0"]],
+  ] as const)("the patch gives back every kind of file exactly%s", async (_with, setting) => {
+    const latin1 = Buffer.from("caf\xe9\nna\xefve\n", "latin1");
+    const { runtime, lane, checkout } = await finished((folder) => {
+      writeFileSync(path.join(folder, "README.md"), latin1);
+      writeFileSync(path.join(folder, "new.txt"), latin1);
+      writeFileSync(path.join(folder, "crlf.txt"), "a\r\nb");
+      writeFileSync(path.join(folder, "data.bin"), Buffer.from([0, 1, 255, 10, 13]));
+      writeFileSync(path.join(folder, "empty.txt"), "");
+      mkdirSync(path.join(folder, "folder"));
+      if (process.platform !== "win32") symlinkSync("folder", path.join(folder, "link"));
+    }, (workspace) => { git(workspace, "config", "core.autocrlf", "false"); if (setting.length > 0) git(workspace, "config", ...setting); });
+    const objects = git(workspaces[0]!, "count-objects");
+    await stderrOf(() => runtime.shutdown());
+    expect(existsSync(checkout)).toBe(false);
+    expect(git(workspaces[0]!, "count-objects")).toBe(objects);
+    git(workspaces[0]!, "apply", lane.recoveryPatch!.path);
+    const file = (name: string): Buffer => readFileSync(path.join(workspaces[0]!, name));
+    expect([file("README.md"), file("new.txt")]).toEqual([latin1, latin1]);
+    expect([file("crlf.txt").toString(), file("empty.txt").toString(), [...file("data.bin")]]).toEqual(["a\r\nb", "", [0, 1, 255, 10, 13]]);
+    if (process.platform !== "win32") expect(readlinkSync(path.join(workspaces[0]!, "link"))).toBe("folder");
+  });
+
+  it("a checkout that lost files since its patch was taken goes, and the patch that has them is still the one named", async () => {
+    const { checkout, startAgain } = await finished((folder) => { writeNew(folder); writeFileSync(path.join(folder, "other.txt"), "other\n"); });
+    const next = await startAgain();
+    const whole = next.tasks[0]!.recoveryPatch!.path;
+    for (const name of ["README.md", "other.txt"]) rmSync(path.join(checkout, name));
+    expect(await stderrOf(() => next.shutdown())).toContain(`is saved in ${whole} (bg-1)`);
+    expect(existsSync(checkout)).toBe(false);
+  });
+
+  it("a checkout that lost files and has new ones stays, and the patch that has the lost ones is still named", async () => {
+    const { checkout, startAgain } = await finished(writeNew);
+    const next = await startAgain();
+    const whole = next.tasks[0]!.recoveryPatch!.path;
+    rmSync(path.join(checkout, "new.txt"));
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    expect(await stderrOf(() => next.shutdown())).toContain(`stays in ${checkout}`);
+    expect(existsSync(checkout)).toBe(true);
+    expect(next.tasks[0]!.recoveryPatch!.path).toBe(whole);
+  });
+
+  it.skipIf(process.platform === "win32")("when the process ends while a patch is made, git ends too and leaves no folder behind", async () => {
+    const { lane, checkout } = await finished(writeNew);
+    const scratch = (): string[] => readdirSync(temporary).filter((name) => name.startsWith("omega-lane-patch-"));
+    await vi.waitFor(() => expect(lane.recoveryPatch).toBeDefined(), { timeout: 10_000 }); // the chat makes one itself when a lane ends
+    const git = execSync("command -v git", { encoding: "utf8" }).trim();
+    const started = path.join(temporary, "started");
+    mkdirSync(path.join(temporary, "bin"));
+    writeFileSync(path.join(temporary, "bin", "git"), `#!/bin/sh\ncase " $* " in *" add "*) echo $$ > '${started}'; sleep 60;; esac\nexec '${git}' "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("PATH", `${path.join(temporary, "bin")}:${process.env.PATH}`);
+    const before = process.listeners("exit");
+    const { exportBackgroundWorktreePatch } = await import("./background-worktrees.js");
+    const patch = exportBackgroundWorktreePatch({ workspaceRoot: workspaces[0]!, taskId: "bg-1", worktree: lane.worktree! });
+    await vi.waitFor(() => expect(readFileSync(started, "utf8")).toMatch(/^\d+\n$/u), { timeout: 10_000 });
+    expect(scratch()).toHaveLength(1);
+    for (const listener of process.listeners("exit")) if (!before.includes(listener)) (listener as () => void)();
+    expect(scratch()).toEqual([]);
+    expect(await patch).toBeUndefined();
+    await vi.waitFor(() => expect(() => process.kill(-Number(readFileSync(started, "utf8")), 0)).toThrow(), { timeout: 5_000 });
+    expect(existsSync(checkout)).toBe(true);
+    expect(process.listeners("exit")).toEqual(before);
+  });
+
+  it("the start-up sweep takes a new patch of an old checkout that changed since the last one", async () => {
+    let printed = "";
+    const { checkout, startAgain } = await finished(writeNew, undefined, (text) => { printed += text; });
+    await startAgain();
+    writeFileSync(path.join(checkout, "later.txt"), "later\n");
+    makeOld(checkout);
+    const next = await startAgain();
+    expect(existsSync(checkout)).toBe(false);
+    expect(printed).toContain(`their files that are not merged are saved in ${next.tasks[0]!.recoveryPatch!.path}. To take them: git apply <patch>`);
+    expect(formatBackgroundArtifact(next.tasks[0]!, false)).toContain(`patch     : ${next.tasks[0]!.recoveryPatch!.path}`);
+    expect(formatBackgroundTasks(next.tasks, false)).toContain(`patch   : ${next.tasks[0]!.recoveryPatch!.path}`);
+    expect(readFileSync(next.tasks[0]!.recoveryPatch!.path, "utf8")).toContain("+later\n");
+  });
+
+  it("the start-up sweep removes an old checkout whose work is in another branch", async () => {
+    const { checkout, startAgain } = await finished(commitNew);
+    git(checkout, "branch", "taken");
+    makeOld(checkout);
+    await startAgain();
+    expect(existsSync(checkout)).toBe(false);
+  });
+
+  it("a merge removes the checkout whose files it took, and keeps one with a repository of its own", async () => {
+    for (const [change, stays] of [[writeNew, false], [work[3]![2], true]] as const) {
+      const { runtime, lane, checkout } = await finished(change);
+      await runtime.recordMergeReceipt({ taskId: "bg-1", artifactId: lane.artifact!.id, turn: 1, deltas: [{ path: "new.txt", before: null, after: "work" }] });
+      expect(lane.artifact?.mergeReceipts?.at(-1)?.status).toBe("applied");
+      expect(existsSync(checkout)).toBe(stays);
+    }
   });
 });

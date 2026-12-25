@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RedactedSecret } from "../connect/redacted-secret.js";
+import { OmegaConnectStore } from "../connect/store.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
+import { refuseEnvKey } from "./unnamed-model.js";
 
 /**
  * Line mode at a real terminal, with no saved provider: the question about a key in the environment, and the first
@@ -20,6 +23,7 @@ const scratch = mkdtempSync(path.join(tmpdir(), "omega-unnamed-pty-"));
 let server: Server;
 let baseUrl = "";
 let asked: string[] = [];
+let keys: string[] = [];
 beforeAll(async () => {
   server = createServer((request, response) => {
     let body = "";
@@ -30,6 +34,9 @@ beforeAll(async () => {
           .writeHead(200, { "content-type": "application/json" })
           .end('{"object":"list","data":[]}');
       asked.push(body);
+      const key = String(request.headers.authorization ?? request.headers["x-api-key"]);
+      keys.push(key.replace("Bearer ", ""));
+      if (key.endsWith("503")) return void response.writeHead(503).end("{}");
       if ((JSON.parse(body) as { stream?: boolean }).stream !== true) {
         return void response.writeHead(200, { "content-type": "application/json" }).end(
           JSON.stringify({
@@ -87,6 +94,7 @@ async function drive(
   args: readonly string[] = ["--no-tui"],
 ) {
   asked = [];
+  keys = [];
   const child = spawn(
     "python3",
     ["-I", DRIVER, CLI, at.ws, at.home, JSON.stringify(steps), JSON.stringify(args)],
@@ -109,6 +117,7 @@ async function drive(
   return {
     ...(JSON.parse(out) as { ok: boolean; failedWait: string | null; transcript: string }),
     asked: [...asked],
+    keys: [...keys],
   };
 }
 
@@ -274,4 +283,111 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
     expect(run.transcript).not.toContain(QUESTION);
     expect(run.asked).toEqual([]);
   }, 150_000);
+});
+
+describe("--model auto after a no to a key in the environment (real PTY)", () => {
+  /** A person who said no to ANTHROPIC_API_KEY, the first one Omega looks for, and saved an OpenAI key when `saved` is given. */
+  async function refused(saved?: string): Promise<Home & { env: Record<string, string> }> {
+    const at = newHome();
+    const OMEGA_HOME = path.join(at.home, ".omega");
+    refuseEnvKey({ OMEGA_HOME, ANTHROPIC_API_KEY: "fake-refused" }, "ANTHROPIC_API_KEY");
+    if (saved !== undefined)
+      await new OmegaConnectStore({ dir: OMEGA_HOME }).setCredential({
+        vendor: "openai",
+        authMode: "apiKey",
+        secret: new RedactedSecret(saved, "unnamed-pty"),
+        source: "manual",
+      });
+    const env = {
+      ANTHROPIC_API_KEY: "fake-refused",
+      ANTHROPIC_BASE_URL: baseUrl.slice(0, -"/v1".length),
+    };
+    return { ...at, env };
+  }
+  const say = (text: string) => [
+    ["send", text],
+    ["sleep", 0.5],
+    ["send", "\\r"],
+  ];
+  const HARD =
+    "refactor the architecture of this distributed system and prove the concurrency design";
+
+  it.each([
+    "saved",
+    "in a variable they did not refuse",
+  ])("both interfaces use the key that is %s, for a short and for a hard question", async (where) => {
+    for (const args of [["--no-tui"], []]) {
+      const at = await refused(where === "saved" ? "fake-own" : undefined);
+      if (where !== "saved") at.env.OPENAI_API_KEY = "fake-own";
+      const run = await drive(
+        at,
+        [
+          ["wait", args.length > 0 ? "complete" : "type a task", 60],
+          ["sleep", 3],
+          // Without a saved key the full screen opens on setup: closed, as a person does who wants to chat.
+          ...(args.length === 0 && where !== "saved" ? [["send", "\\x1b"], ["sleep", 3]] : []),
+          ...say("hello"),
+          ["wait", "a real answer", 30],
+          ["sleep", 2],
+          ...say(HARD),
+          ["wait", "frontier tier", 30],
+          ["sleep", 3], // the stub does not speak the interface this model uses: the request and its key are enough
+        ],
+        at.env,
+        [...args, "--model", "auto"],
+      );
+      expect([...new Set(run.keys)], run.transcript).toEqual(["fake-own"]);
+      expect(run.failedWait, run.transcript).toBeNull();
+      expect(run.asked.some((body) => body.includes(HARD))).toBe(true);
+    }
+  }, 240_000);
+
+  it("with nothing saved no message is sent before a model is connected, and the chat leads there", async () => {
+    const line = await refused();
+    const run = await drive(
+      line,
+      [
+        ["wait", "complete", 60],
+        ["sleep", 1.5],
+        ...say("what is in this folder"),
+        ["wait", "Configure which?", 60],
+        ["sleep", 0.5],
+        ["send", "openai\\r"],
+        ["wait", "key", 20],
+        ["sleep", 0.5],
+        ["send", "fake-typed-key\\r"],
+        ["wait", "a real answer", 90],
+      ],
+      line.env,
+      ["--no-tui", "--model", "auto"],
+    );
+    expect([...new Set(run.keys)], run.transcript).toEqual(["fake-typed-key"]);
+    expect(run.failedWait, run.transcript).toBeNull();
+    const screen = await refused();
+    const full = await drive(
+      screen,
+      [
+        ["wait", "how do you want to start?", 60],
+        ["sleep", 1],
+      ],
+      screen.env,
+      ["--model", "auto"],
+    );
+    expect(full.failedWait, full.transcript).toBeNull();
+    expect(full.keys).toEqual([]);
+  }, 240_000);
+
+  it("no other provider takes over on the refused key when the saved one is down", async () => {
+    for (const args of [[], ["--model", "auto"], ["--model", "openai/gpt-4o-mini"]]) {
+      const at = await refused("fake-own-503");
+      const run = await drive(
+        at,
+        [["wait", "type a task", 60], ["sleep", 3], ...say("hello"), ["sleep", 30]],
+        at.env,
+        args,
+      );
+      expect(run.keys.length, run.transcript).toBeGreaterThan(3);
+      expect([...new Set(run.keys)]).toEqual(["fake-own-503"]);
+    }
+  }, 240_000);
 });

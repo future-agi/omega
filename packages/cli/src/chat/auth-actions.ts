@@ -107,7 +107,7 @@ export function foundLoginHint(agentId: string, env: Readonly<Record<string, str
     }
     const setIt = "set GEMINI_API_KEY, or add a Google key with /login → Use an API key";
     return (env.GOOGLE_API_KEY ?? "").trim() !== ""
-      ? `GOOGLE_API_KEY is set, but Omega's Gemini chat reads GEMINI_API_KEY: ${setIt}`
+      ? "GOOGLE_API_KEY is set: Omega's Gemini chat (omega chat --backend google) uses it while GEMINI_API_KEY is not set and no Google key is saved"
       : `its Google login is not imported: ${setIt}`;
   }
   return "its login is not imported";
@@ -284,7 +284,7 @@ export async function savedKeyNotInUseLine(vendor: string, key: string, env: Nod
   if (!isApiKeyVendor(v)) return undefined;
   const line = (where: string, what: string): string => `${where} is used first. To use the new key, remove that ${what} and start omega again.`;
   const fromEnv = vendorEnvApiKey(v, env);
-  if (fromEnv !== undefined) return fromEnv.value === key.trim() ? undefined : line(`${fromEnv.envVar} in the environment`, "variable");
+  if (fromEnv !== undefined && fromEnv.shared !== true) return fromEnv.value === key.trim() ? undefined : line(`${fromEnv.envVar} in the environment`, "variable");
   for (const name of providerKeyFileNames(v, VENDOR_PROFILES[v].aliases ?? [])) {
     const fromFile = await readProviderKeyFile(storeDir, name.slice(0, -".key".length));
     if (fromFile !== undefined) return fromFile === key.trim() ? undefined : line(`The key in ${path.join(storeDir, name)}`, "file");

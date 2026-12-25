@@ -1,16 +1,19 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { modelListPrice } from "@omega/core";
+import type { ProviderCredential } from "../connect/provider-credential.js";
 import { connectHomeDir } from "../connect/store.js";
-import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { VENDOR_PROFILES, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../connect/store.js";
 import {
+  asksOwnServer,
   readJsonFileSafely,
   removeSavedOldDefault,
   writeChatConfigFileAtomically,
   type ChatConfig,
 } from "./config.js";
 import { defaultModelIn190, oldDefaultModel } from "./old-default-models.js";
+import { resolveActiveProfileName } from "./profiles.js";
 
 /** Per provider, the default Omega last used or announced; under `refused`, the default the provider refused. */
 const noticeFile = (env: NodeJS.ProcessEnv): string =>
@@ -67,6 +70,16 @@ function refusedDefaults(env: NodeJS.ProcessEnv): Record<string, unknown> {
   return typeof refused === "object" && refused !== null ? { ...refused } : {};
 }
 
+/** Every model that a provider refused for this account and that is remembered here, as `<vendor>:<model>`. */
+export function refusedDefaultModels(env: NodeJS.ProcessEnv): readonly string[] {
+  return Object.entries(refusedDefaults(env)).map(
+    ([key, model]) => `${key.split(" ")[0]}:${String(model)}`,
+  );
+}
+
+/** The chat's model at the Future AGI gateway in 1.9.0 when nothing named one. */
+export const GATEWAY_DEFAULT_IN_190 = "openai/gpt-5-mini";
+
 /** The default this person's last chat could use: the remembered one, or that of 1.9.0, which remembered none. */
 function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefined {
   const known = rememberedDefaults(env);
@@ -75,7 +88,8 @@ function lastDefaultModel(key: string, env: NodeJS.ProcessEnv): string | undefin
   const usedBefore = existsSync(
     path.join(connectHomeDir(env), "trajectories", "trajectories.jsonl"),
   );
-  return usedBefore ? defaultModelIn190(key) : undefined;
+  if (!usedBefore) return undefined;
+  return key === "gateway" ? GATEWAY_DEFAULT_IN_190 : defaultModelIn190(key);
 }
 
 /**
@@ -101,11 +115,13 @@ export function defaultModelNotice(input: {
   // A ChatGPT sign-in has a default of its own, and OpenAI no longer lists the old one for it.
   const chatGpt = vendor === "openai-chatgpt" || standard !== VENDOR_PROFILES[vendor].defaultModel;
   const key = chatGpt ? "openai-chatgpt" : vendor;
+  const account = chatGpt && key.startsWith(vendor); // not the sign-in of another vendor
+  const place = account ? "for ChatGPT accounts" : `at ${label}`;
   if (requested === undefined) {
     if (saved?.ended === true) {
       removeSavedOldDefault(saved);
       rememberDefaultModel(key, standard, input.env); // the line below names it
-      return `${saved.model} has ended at ${label}; using ${input.used}. To choose another: /model`;
+      return `${saved.model} has ended ${place}; using ${input.used}. To choose another: /model`;
     }
     if (input.used !== standard) return undefined;
     const last = lastDefaultModel(key, input.env) ?? standard;
@@ -115,9 +131,10 @@ export function defaultModelNotice(input: {
     const keep = !chatGpt && oldDefaultModel(vendor, last)?.ended === false;
     return `Omega's default for ${label} is now ${standard}; ${keep ? `keep the old one with /model ${last}` : "/model changes it"}`;
   }
-  if (requested !== config?.model) return undefined;
-  if (oldDefaultModel(vendor, requested)?.ended === true)
-    return `${requested} has ended at ${label}. To choose another: /model ${standard}`;
+  // A server at an address of the person's own has its own models.
+  if (requested !== config?.model || asksOwnServer(vendor, input.env)) return undefined;
+  if (oldDefaultModel(account ? key : vendor, requested)?.ended === true)
+    return `${requested} has ended ${place}. To choose another: /model ${standard}`;
   if (
     !input.interactive ||
     saved?.model !== requested ||
@@ -126,6 +143,44 @@ export function defaultModelNotice(input: {
   )
     return undefined;
   return `Your saved model ${requested} was Omega's default for ${label}; the default is now ${standard}. To switch: /model ${standard}`;
+}
+
+/** What to tell a person in an interactive chat on the Future AGI gateway whose default model is not the one of the last time. */
+export function gatewayDefaultModelNotice(
+  model: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const last = lastDefaultModel("gateway", env);
+  rememberDefaultModel("gateway", model, env);
+  if (last === undefined || last === model) return undefined;
+  return `Omega's default for the Future AGI gateway is now ${model}; /model changes it`;
+}
+
+/**
+ * What to tell a script that pays with `credential`, a key, after the last chat with this provider had a sign-in: from now
+ * on each request is billed. Said once. A script goes on, as it did in 1.9.0; an open chat asks before it takes the key.
+ */
+export function billingChangeNotice(
+  vendor: ConnectVendor,
+  credential: ProviderCredential | undefined,
+  interactive: boolean,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (credential === undefined) return undefined;
+  const { label } = VENDOR_PROFILES[vendor];
+  const key = `${vendor} credential in ${resolveActiveProfileName(env)}`;
+  if (credential.authMode === "oauth") {
+    rememberDefaultModel(key, "sign-in", env);
+    return undefined;
+  }
+  const known = rememberedDefaults(env);
+  if (interactive || !Object.hasOwn(known, key) || known[key] !== "sign-in") return undefined;
+  rememberDefaultModel(key, "key", env);
+  const from =
+    credential.source === "env"
+      ? `the key in ${vendorEnvApiKey(vendor, env)?.envVar ?? "the environment"}`
+      : "your saved key";
+  return `omega chat: the ${label} sign-in of the last chat is not used any more; ${label} bills each request with ${from}. To sign in again: omega login ${vendor} --oauth`;
 }
 
 /** Whether both list prices are known and `model` is not dearer than `than`: an offer must not raise a bill unsaid. */

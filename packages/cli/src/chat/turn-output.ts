@@ -85,7 +85,7 @@ export interface RenderFailedTurnOutputInput {
    */
   readonly oneShot?: Omit<OneShotTurnFailureInput, "message">;
   /** True when the connection dropped after part of the answer arrived; that part is kept in the session. */
-  readonly answerCut?: boolean;
+  readonly answerCut?: boolean; /** The model the turn was for: a provider that refuses it is answered with its name and the way out. */ readonly asked?: AskedModel;
 }
 
 export interface ChatTurnFailureRecovery {
@@ -219,11 +219,12 @@ export function buildTurnFailureRecovery(input: {
 const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
+  const refusedModel = input.answerCut !== true ? refusedModelAdvice(input.message, input.asked) : undefined;
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, message: input.message, ...(input.answerCut === true ? { answerCut: true } : {}) };
     if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, stopReason: "failed", recovery: buildOneShotTurnFailure(failed) })}\n`);
-    else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(buildOneShotTurnFailure(failed)));
-    else writeOneShotFailureForScript(input.io, failed, input.notRunning);
+    else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(withRefusedModel(buildOneShotTurnFailure(failed), refusedModel)));
+    else writeOneShotFailureForScript(input.io, failed, input.notRunning, refusedModel);
     return;
   }
   const recovery = buildTurnFailureRecovery(input);
@@ -239,18 +240,19 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
+  const named = isInteractiveChatIo(input.io) ? refusedModel : undefined;
   const script = !isInteractiveChatIo(input.io), full = !script && isContextWindowFullError(input.message); const refused = !script && !full && isAuthError(input.message); const secondary = [ // a full chat is named, with what to do; every other cause stays withheld
-    ...(full ? [] : ["  Details withheld."]),
+    ...(full || named !== undefined ? [] : ["  Details withheld."]),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    ...(refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
-    ...(input.answerCut === true && !script ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(named !== undefined ? wrapReceiptLine(`  Turn failed. ${named.what}`, columns) : refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
+    ...(input.answerCut === true && !script ? [`  ${CUT_ANSWER_HEADLINE} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : [named !== undefined ? `  ${named.inChat}` : refused ? `  ${TURN_SIGN_IN_AGAIN}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""
-  ].join("\n")); if (script) writeTurnFailureBesideOutput(input.io, input);
+  ].join("\n")); if (script) writeTurnFailureBesideOutput(input.io, input, refusedModel);
 }
 
 function boundedFailureDetail(message: string): string {
@@ -313,7 +315,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
     event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
   const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
   const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
-    events.some((event) => memoryFolderRefused(String(eventDatum(event, "error") ?? ""))) ? "its folder is not writable" : events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : events.some((event) => String(eventDatum(event, "error") ?? "").includes("memory file is read-only")) ? "the memory file is only read" : events.some((event) => /memory file is held|nothing is saved in it|nothing in it was changed/u.test(String(eventDatum(event, "error") ?? ""))) ? "the memory file is held" : "write failed";
+    firstWriteReason(events.map((event) => memoryWriteReason(String(eventDatum(event, "error") ?? ""))));
   const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
   const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
@@ -564,5 +566,34 @@ function writeNotSaved(io: ChatCommandIo, warning: string | undefined): void {
   if (before.length > 0) writeOut(io, `  ${before.join("; ")}\n`);
   if (added.length > 0) writeBesideAnswer(io, `  ${added.join("; ")}\n`);
 }
+
+/** Why memory writes failed, the reason a person can act on first. */
+const WRITE_REASONS = [
+  "its folder is not writable",
+  "the memory file is held",
+  "the memory file is only read",
+  "the project is busy",
+] as const;
+type WriteReason = (typeof WRITE_REASONS)[number] | "write failed";
+
+function firstWriteReason(reasons: readonly WriteReason[]): WriteReason {
+  return WRITE_REASONS.find((reason) => reasons.includes(reason)) ?? "write failed";
+}
+
+/**
+ * Decided by the kind of the error. A system error starts with its code (`EACCES: ...`), and the text after it names a path: a folder may be called
+ * `blockchain`. The text about a held file can name one too. The other sentences of the store name none, so there a word is enough.
+ */
+function memoryWriteReason(error: string): WriteReason {
+  if (memoryFolderRefused(error)) return "its folder is not writable";
+  const system = /^(E[A-Z0-9]+): /u.exec(error)?.[1];
+  if (system !== undefined)
+    return /^(?:EBUSY|EAGAIN|ELOCKED)$/u.test(system) ? "the project is busy" : "write failed";
+  if (/memory file is held|nothing is saved in it|nothing in it was changed/u.test(error))
+    return "the memory file is held";
+  if (error.includes("memory file is read-only")) return "the memory file is only read";
+  return /lock|lease|busy/i.test(error) ? "the project is busy" : "write failed";
+}
 import { memoryFolderRefused } from "../memory-file-problem.js";
 import { CUT_ANSWER_HEADLINE, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
+import { type AskedModel, refusedModelAdvice, withRefusedModel } from "./refused-model-advice.js";

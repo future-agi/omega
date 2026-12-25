@@ -100,7 +100,7 @@ export async function resolveGitStartPoint(repo: string, requestedRef: string): 
     return { ok: false, reason: `invalid base ref ${JSON.stringify(requestedRef)}` };
   }
   try {
-    await execGit(["-C", repo, "fetch", "--no-tags", remote.name, "--", remote.branch], {
+    await execGit(["-C", repo, "fetch", "--no-tags", "--no-recurse-submodules", remote.name, "--", remote.branch], {
       cwd: repo,
       timeoutMs: GIT_FETCH_TIMEOUT_MS
     });
@@ -209,7 +209,7 @@ export async function prepareChatWorktree(input: {
         const addArgs = branchExists
           ? ["-C", mainRepo, "worktree", "add", worktreePath, branch]
           : ["-C", mainRepo, "worktree", "add", "-b", branch, worktreePath, base.commit];
-        await execGit(addArgs, { cwd: mainRepo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS });
+        await execGit(addArgs, { cwd: mainRepo, timeoutMs: GIT_WORKTREE_ADD_TIMEOUT_MS, projectHooks: true });
       } catch (error) {
         return fail(`git worktree add failed: ${errorText(error)}`);
       }
@@ -398,5 +398,8 @@ function isRealDirectoryOrAbsent(dir: string): boolean {
 }
 
 function errorText(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 200);
+  return error instanceof GitProgramRefusal ? error.tell() : (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 200);
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { GitProgramRefusal } from "./git-programs.js";

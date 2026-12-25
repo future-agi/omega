@@ -40,7 +40,7 @@ export function initModelEnvironment(model: string): readonly string[] {
 function unsupportedModel(model: string, reason = ""): Error {
   const spelled = reason === "" ? initModelSpelling(model) : undefined;
   return new Error(
-    `omega init: unsupported --model ${JSON.stringify(model)}. ${spelled === undefined ? reason : `Did you mean --model ${spelled}? `}Use echo or a native vendor:model (for example openai:gpt-4o-mini). ` +
+    `omega init: unsupported --model ${JSON.stringify(model)}. ${spelled === undefined ? reason : `Did you mean --model ${spelled}? `}Use echo or a native vendor:model (for example openai:gpt-6-luna). ` +
     "For a custom gateway, scaffold with --model echo, then configure gatewayModel with an explicit id, model, baseUrl and apiKey in quickstart.ts " +
     "and set omega.agent.json's model to that id. Nothing was written."
   );

@@ -5,7 +5,7 @@ import {
   type AgentMailboxSnapshot,
   type JsonObject
 } from "@omega/core";
-import { appendRepeatedValueFlags, appendSingleValueFlags } from "./cli-arg-forwarding.js";
+import { appendRepeatedValueFlags, appendSingleValueFlags, forwardedId } from "./cli-arg-forwarding.js";
 import {
   delegatedWorkWorkerPoolBoolean,
   delegatedWorkWorkerPoolInteger,
@@ -172,7 +172,7 @@ export function delegatedWorkWorkerPoolMailboxArgs(
   serverUrl: string | undefined,
   deps: DelegatedWorkWorkerPoolHelpersDeps
 ): string[] {
-  const runArgs = [sessionId, "--to", worker.workerId, "--quiet"];
+  const runArgs = [forwardedId(sessionId), "--to", forwardedId(worker.workerId), "--quiet"];
   if (serverUrl !== undefined) {
     runArgs.push("--server", serverUrl);
     appendSingleValueFlags(runArgs, args, ["--server-api-key-env"]);
@@ -197,7 +197,7 @@ export function delegatedWorkWorkerPoolMailboxArgs(
   }
   const adapterRecordId = worker.adapterRecordId ?? worker.adapterId;
   if (adapterRecordId !== undefined) {
-    runArgs.push("--adapter-id", adapterRecordId);
+    runArgs.push("--adapter-id", forwardedId(adapterRecordId));
   }
   const adapterStore = worker.adapterStorePath ?? deps.delegatedWorkWorkerPoolAdapterStorePath(args, config, false);
   if (adapterStore !== undefined) {
@@ -222,7 +222,7 @@ export function delegatedWorkWorkerPoolMailboxArgs(
     runArgs.push("--cwd", worker.cwd);
   }
   if (worker.claimer !== undefined) {
-    runArgs.push("--claimer", worker.claimer);
+    runArgs.push("--claimer", forwardedId(worker.claimer));
   }
   appendSingleValueFlags(runArgs, args, [
     "--adapter",

@@ -3,6 +3,7 @@
  * admission rules through the REAL chat sandbox policy (its denylist, protected paths and shell-line
  * guard), so a refusal here is exactly what the sandbox would refuse at run time.
  */
+import { existsSync, realpathSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -151,5 +152,21 @@ describe("checkMonitorTick — every tick", () => {
     expect(legacy.run === false && legacy.stop).toMatch(/created before monitor commands were checked/);
     // …but a legacy monitor that needs nothing keeps running.
     expect(await checkMonitorTick({ kind: "command", command: "test -f out.json" }, inspect())).toEqual({ run: true });
+  });
+
+  it.each(["printf %s $'a\\n' | grep -q a", "if [[ -f a ]]; then echo hi; fi; [ -f b ]", "curl -sf http://127.0.0.1:1 &>/dev/null", "[[ -f a && ! -f b ]]", "[[ a =~ ^(a|b) ]] || echo no"])(
+    "keeps an earlier monitor that harms nothing under any sh: %s",
+    async (command) => {
+      expect(await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect())).toEqual({ run: true });
+    },
+  );
+
+  // Where `sh` is Bash (macOS, Fedora) it reads the line as it was checked.
+  it.runIf(existsSync("/bin/dash") && realpathSync("/bin/sh").endsWith("dash")).each(["[[ x || . ./s.sh ]]", "((1 || . ./s.sh ))", "echo &>x . ./s.sh"])("says what an earlier monitor needs that runs a file only under dash, and runs it once it is confirmed: %s", async (command) => {
+    const saved = await checkMonitorTick({ kind: "command", command, confirmed: [] }, inspect());
+    expect(saved.run === false && saved.stop).toMatch(/re-create it to confirm\. What was not clear: \. runs the commands in a file, as an sh other than Bash reads this line: run the line with bash/u);
+    const admitted = await admitScheduleTrigger(monitor(command), { inspect: inspect(), confirm: asker(true).confirm }, "operator");
+    if (admitted.kind !== "monitor" || admitted.check.kind !== "command") throw new Error("unreachable");
+    expect(await checkMonitorTick(admitted.check, inspect())).toEqual({ run: true });
   });
 });

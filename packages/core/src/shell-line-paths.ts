@@ -113,7 +113,7 @@ export class ShellPathTracker {
   /** The literal words already checked from the directories the line may be in: a loop's repeated words cost one check. */
   private readonly checked = new Set<string>();
   /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. `inWord`: read out of a longer word ({@link namedPlaces}). */
-  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
+  hit: { readonly matched: string; readonly inWord?: boolean; /** Read out of a quoted pattern that also matches it. */ readonly byPattern?: boolean; /** Matched by a pattern with a part that counts as a `*` ({@link FieldGlob}). */ readonly widened?: boolean; /** It may be read, by a command that only reads. */ readonly readable?: boolean } | undefined;
   /**
    * How many paths of the line were resolved or checked. Past {@link MAX_PATHS} nothing more is looked at, and the guard
    * gives up on the line ({@link giveUp}).
@@ -274,11 +274,12 @@ export class ShellPathTracker {
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
     if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
+    const reading = { ...options, widened: glob.widened === true };
     const cwds = [...this.cwds, ...this.commandCwds];
     for (const base of glob.absolute ? ["/"] : cwds) {
-      if (await this.checkGlob(base, glob.segments, protectedPathOf, options)) return;
+      if (await this.checkGlob(base, glob.segments, protectedPathOf, reading)) return;
       const absolute = glob.absolute ? glob.segments : [...literalSegments(base), ...glob.segments];
-      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, options)) return;
+      for (const spelling of this.linked(procLinkPatterns(absolute, cwds))) if (await this.checkGlob("/", spelling, protectedPathOf, reading)) return;
       if (this.hit !== undefined) return;
     }
   }
@@ -287,8 +288,9 @@ export class ShellPathTracker {
    * Check the glob, expanded from `base` and read as a pattern, for a protected path (recorded as the hit). True when
    * nothing more of the word needs checking.
    */
-  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean }): Promise<boolean> {
+  private async checkGlob(base: string, segments: readonly GlobSegment[], protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean; readonly widened: boolean }): Promise<boolean> {
     if (!this.spend(1)) return true;
+    const widened = options.widened ? { widened: true } : {};
     const matches = await this.expand(base, segments);
     if (matches !== "overflow") for (const match of matches) {
       for (const absolute of await this.physical(match)) {
@@ -297,14 +299,14 @@ export class ShellPathTracker {
         const readable = (await this.policy.mayRead?.(absolute)) === true;
         if (readable && options.reads === true) continue;
         if (readable && options.changes !== true) { this.report("unresolvable_path_shape", MAY_CHANGE, matched); continue; }
-        this.hit = { matched, ...(readable ? { readable } : {}) };
+        this.hit = { matched, ...widened, ...(readable ? { readable } : {}) };
         return true;
       }
       if (this.hit !== undefined) return true;
     }
     const pattern = normalizeGlobSegments(base, segments);
     const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
-    if (target !== undefined) this.hit = { matched: target.matched };
+    if (target !== undefined) this.hit = { matched: target.matched, ...widened };
     return this.hit !== undefined;
   }
 

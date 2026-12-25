@@ -253,6 +253,45 @@ describe("overlay schema validation", () => {
   });
 });
 
+describe("names a provider file gives", () => {
+  const file = (over: { label?: string; model?: string; name?: string }) => ({
+    version: 1,
+    providers: {
+      lab: {
+        label: over.label ?? "Lab",
+        baseUrl: "https://lab.example.com/v1",
+        defaultModel: over.model ?? "m",
+      },
+    },
+    models: [{ id: over.model ?? "m", provider: "lab", name: over.name ?? "M" }],
+    hide: [over.model ?? "m"],
+  });
+
+  const bad = [["a\u001b[1mb", "ab"], ["a\u009b1mb", "ab"], ["a\u202eb", "ab"], ["a\nb", "a b"], ["a\u007fb", "ab"]];
+
+  it.each(bad)("are shown without control characters: %j", (typed, text) => {
+    const result = validateModelRegistryOverlay(file({ label: typed!, name: typed! }));
+    if (!result.ok) throw new Error(result.errors.join());
+    expect(result.doc.providers?.["lab"]?.label).toBe(text);
+    expect(result.doc.models?.[0]?.name).toBe(text);
+  });
+
+  it.each(bad)("are refused as a model id with control characters: %j", (typed) => {
+    const result = validateModelRegistryOverlay(file({ model: typed! }));
+    if (result.ok) throw new Error("accepted");
+    expect(result.errors).toHaveLength(3);
+    expect(result.errors.join()).not.toContain(typed);
+  });
+
+  it.each(["My Lab  2", "模型-é", "می\u200cخواهم", "Team 👩‍💻 ❤️", "arn:aws:x/y@1-v1:0"])("stay as they are: %j", (name) => {
+    const model = name.replace(/\s/gu, "");
+    const result = validateModelRegistryOverlay(file({ label: name, name, model }));
+    if (!result.ok) throw new Error(result.errors.join());
+    expect(result.doc.providers?.["lab"]).toMatchObject({ label: name, defaultModel: model });
+    expect(result.doc.models?.[0]).toMatchObject({ id: model, name });
+  });
+});
+
 describe("overlay files", () => {
   it("reads YAML the same as JSON, and refuses YAML anchors", () => {
     writeGlobal(

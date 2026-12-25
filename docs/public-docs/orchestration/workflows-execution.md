@@ -734,7 +734,7 @@ Every mode's chunks have the same shapes as `streamWorkflow`'s, with the entrypo
 
 <details><summary>Source</summary>
 
-The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3193-3202`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:2143-2157`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:396-447`, `packages/core/src/streaming.ts:477-512`.
+The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3193-3202`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:2143-2157`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:399-450`, `packages/core/src/streaming.ts:480-515`.
 
 </details>
 

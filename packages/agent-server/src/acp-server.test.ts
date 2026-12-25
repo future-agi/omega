@@ -1866,3 +1866,22 @@ describe("resolveOmegaAcpProvider connect.json credential reading", () => {
     }
   });
 });
+
+describe("AcpServer: line separators inside a message", () => {
+  it("reads U+2028 and U+2029 that come one byte at a time, and writes them as escapes", async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const server = new AcpServer({ input, output });
+    server.start();
+    const id = "a\u2028b\u2029c";
+    for (const byte of Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id, method: "initialize", params: { protocolVersion: ACP_PROTOCOL_VERSION } })}\n`)) input.write(Buffer.of(byte));
+    let raw = "";
+    for (let waited = 0; waited < 2_000 && !raw.endsWith("\n"); waited += 5) {
+      raw += (output.read() as Buffer | null)?.toString("utf8") ?? "";
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    server.close();
+    expect(raw).not.toMatch(/[\u2028\u2029]/u);
+    expect(JSON.parse(raw)).toMatchObject({ id, result: { protocolVersion: ACP_PROTOCOL_VERSION } });
+  });
+});

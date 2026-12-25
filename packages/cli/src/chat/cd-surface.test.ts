@@ -11,7 +11,8 @@ import { chatRelaunchArgv, pendingChatRelaunch, runChatRelaunchSync, takeChatRel
 import { noteConnectedAddress } from "./custom-providers/connected-address.js";
 import { recordDirectoryTrustDecision, savedDirectoryTrustDecision } from "./directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
-import { findChatSessionRecord, openChatSessionStore, restoreTranscript } from "./session-controls.js";
+import { findChatSessionRecord, openChatSessionStore, restoreTranscript, restoreTuiTurnQueue } from "./session-controls.js";
+import { createTuiTurnQueue, createTuiTurnQueuePersistence } from "./tui/turn-queue.js";
 import { resolveChatProfileEnvironment } from "./config.js";
 import { createProfile } from "./profiles.js";
 import type { ChatCommandIo, ChatProfileSelection } from "./types.js";
@@ -40,7 +41,7 @@ const history: Message[] = [
   { role: "assistant", content: "two files" }
 ];
 
-function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; profile?: ChatProfileSelection }) {
+function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: { command: string }) => Promise<boolean>; launchArgs?: readonly string[]; json?: boolean; route?: CdRoute; handOverWaiting?: Parameters<typeof createCdSlashCommand>[0]["handOverWaiting"]; profile?: ChatProfileSelection }) {
   let out = "";
   const io: ChatCommandIo = { env: input.env, ...(input.profile !== undefined ? { profile: input.profile } : {}), stdout: { write: (text: string) => { out += text; return true; } } } as ChatCommandIo;
   const promptIo: ChatCommandIo = { ...io, ...(input.confirm !== undefined ? { confirm: input.confirm as ChatCommandIo["confirm"] } : {}) } as ChatCommandIo;
@@ -57,6 +58,7 @@ function run(input: { from: string; env: NodeJS.ProcessEnv; confirm?: (request: 
     getHistory: () => history,
     getAgentSpec: () => agent,
     persistCurrent: async () => { persisted += 1; },
+    ...(input.handOverWaiting !== undefined ? { handOverWaiting: input.handOverWaiting } : {}),
     env: input.env
   });
   return { command, output: () => out, persisted: () => persisted };
@@ -473,5 +475,46 @@ describe("cd relaunch helpers", () => {
     const spawn = ((_command: string, _args: readonly string[], options: { env: unknown }) => { own.push(options.env); return { status: 0 }; }) as never;
     runChatRelaunchSync({ args: [], cwd: "/b", env: { B: "2" } }, { env: { A: "1" }, spawn });
     expect(own).toEqual([{ B: "2" }]);
+  });
+});
+
+describe("/cd with messages that still wait", () => {
+  /** A queue saved with the session of this folder: two messages and a command wait. */
+  function waitingQueue() {
+    const queue = createTuiTurnQueue();
+    const saved: { items: readonly { readonly input: string }[] }[] = [];
+    const persistence = createTuiTurnQueuePersistence<object>(queue, { liveRecordId: () => "here", save: async (_store, _record, state) => { saved.push(state); } });
+    persistence.begin({}, "here", undefined);
+    queue.add("second message");
+    queue.add("/status", undefined, { run: "slash" });
+    queue.add("third message");
+    return { queue, persistence, saved, waiting: () => queue.snapshot().items.map((item) => item.input) };
+  }
+
+  it("takes them along in order, held in the new folder, and leaves none behind", async () => {
+    const { from, to, env } = fixture();
+    const { queue, persistence, saved, waiting } = waitingQueue();
+    const cd = run({ from, env, confirm: async () => true, handOverWaiting: persistence.handOver });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    const request = pendingChatRelaunch();
+    const args = request?.args ?? [];
+    const record = findChatSessionRecord(await openChatSessionStore(args, to).list(), args[args.indexOf("--session") + 1]!, resolveProjectId(args, to));
+    const there = createTuiTurnQueue();
+    expect(there.restore(restoreTuiTurnQueue(record!))).toBe(2);
+    expect(there.snapshot().items.map((item) => item.input)).toEqual(["second message", "third message"]);
+    expect(there.shiftNext()).toBeUndefined(); // held: nothing is sent by itself
+    expect(waiting()).toEqual(["/status"]);
+    expect(queue.persistedState().items).toEqual([]);
+    expect(saved.at(-1)?.items).toEqual([]);
+    expect(request?.note).toBeUndefined();
+  });
+
+  it("keeps them in this folder and says so when they can not be written there", async () => {
+    const { from, to, env } = fixture();
+    const { persistence, waiting } = waitingQueue();
+    const cd = run({ from, env, confirm: async () => true, handOverWaiting: () => persistence.handOver(async () => { throw new Error("disk full"); }) });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(waiting()).toEqual(["second message", "/status", "third message"]);
+    expect(pendingChatRelaunch()?.note).toContain("The messages that still waited were not sent. They are kept in the chat of");
   });
 });

@@ -4114,7 +4114,7 @@ export class OmegaRuntime {
         if (into === usageAccum) failedRunUsage = { ...usageAccum } as Record<string, number>;
       };
       const recallMemory = createAgentMemoryRecall({
-        agent: selectionAgent, provider: runProvider,
+        agent: selectionAgent, provider: runProvider, budgeted: this.spendBudget !== undefined || spendBudgetLedgerForProvider(registeredProvider) !== undefined,
         ...(runSignal === undefined ? {} : { signal: runSignal }),
         beforeModel: async (request) => this.hostMiddleware.length === 0 ? request
           : (await applyBeforeModelMiddleware(this.callControls.middleware, request, middlewareContext(activeBudgetTurn), memorySelectionRequestData)).value,
@@ -5457,6 +5457,7 @@ export class OmegaRuntime {
             ...(outputByteLimit !== undefined ? { outputByteLimit } : {}),
             ...(promptCacheKey !== undefined && ownField(agent, "promptCaching") !== false ? { promptCache: { key: promptCacheKey } } : {}),
             ...(providerMetadata !== undefined ? { metadata: providerMetadata } : {}),
+            ...runEndsAtField(toolRunDeadline(deadlineRun, {}).deadlineAtMs ?? (context as Pick<ToolExecutionContext, "deadlineAtMs">).deadlineAtMs),
             ...(runSignal !== undefined ? { signal: runSignal } : {})
           };
           const allowedRequest: ModelRequest = runOutputAllowance === undefined
@@ -6596,7 +6597,7 @@ export class OmegaRuntime {
                 role: "system",
                 content:
                   "Tool call rejected: final-response turns do not execute tools, and the provider returned " +
-                  "nothing. Ignore any earlier instruction to call a tool first. Write the final answer now, " +
+                  "nothing. Do not call a tool first, even if an earlier instruction says to. Write the final answer now, " +
                   "as plain text, from the evidence already in this conversation."
               });
               await onTurnCommitted?.(
@@ -13498,6 +13499,7 @@ function withModelBoundError(errors: WeakMap<ToolResult, JsonValue>, result: Too
 }
 
 import { toolRunDeadline } from "./tool-run-deadline.js";
+import { runEndsAtField } from "./model-thinking-room.js";
 
 // Each model call of a run counts its stream-cut resends against the run's budget. Imported last so the line numbers above stay put.
 import { withStreamCutResendRun } from "./model-stream-cut-resend.js";

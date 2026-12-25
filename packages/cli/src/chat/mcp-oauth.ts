@@ -181,7 +181,7 @@ async function exchangeCode(opts: {
     code_verifier: opts.verifier,
     ...(opts.provider.resource !== undefined ? { resource: opts.provider.resource } : {})
   });
-  const response = await opts.fetch(opts.provider.tokenUrl, {
+  const response = await tokenRequestFetch(opts.fetch)(opts.provider.tokenUrl, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: body.toString()
@@ -430,7 +430,7 @@ export async function refreshMcpServerToken(options: {
   });
   assertMcpTokensCanBeSaved(env); // Windows: a refresh token that works once is not spent when nothing can be saved.
   const deadline = AbortSignal.timeout(options.timeoutMs ?? 30_000);
-  const response = await fetchImpl(existing.tokenUrl, {
+  const response = await tokenRequestFetch(fetchImpl)(existing.tokenUrl, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: body.toString(),
@@ -553,3 +553,4 @@ export function formatMcpReauthNote(server: string): string {
 
 // Token endpoint error bodies are screened before the cut. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorText, tokenResponseJson } from "../connect/token-error-body.js";
+import { tokenRequestFetch } from "../connect/token-request-fetch.js";

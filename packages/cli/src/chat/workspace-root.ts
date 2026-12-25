@@ -20,7 +20,8 @@ const REASONS: Readonly<Record<string, string>> = {
   UNKNOWN: "the system gave no reason",
 };
 
-function reason(error: unknown): string {
+/** Why the system refused, in words. */
+export function reason(error: unknown): string {
   const code = (error as NodeJS.ErrnoException).code ?? "UNKNOWN";
   return REASONS[code] ?? code;
 }

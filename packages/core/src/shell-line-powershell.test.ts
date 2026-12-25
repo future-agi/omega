@@ -84,6 +84,8 @@ describe("the words PowerShell is given", () => {
       "cat a | pwsh -nop",
       "cat a | pwsh -ExecutionPolicy Bypass",
       "cat a | powershell -ep Bypass -",
+      "cat a | pwsh -NoExit -File build.ps1",
+      "cat a | pwsh -noe build.ps1",
     ])
       expect(hasPipedCodeReadingInterpreter(line)).toBe(true);
     for (const line of [
@@ -115,6 +117,11 @@ describe("the words PowerShell is given", () => {
       "P -Version 2>&1",
       "cd src && P -Version; echo 'a, b'",
       "P -Version > v.txt",
+      "P -NoExit -File a.ps1",
+      "cat a | P -File a.ps1",
+      "P a.ps1 < a",
+      "cat a | xargs P -File a.ps1",
+      "xargs -n 1 P -nop -f a.ps1 b",
     ])
       expect(await unresolved(line.replaceAll("P", "pwsh")), line).toBe(0);
     for (const line of [
@@ -136,7 +143,17 @@ describe("the words PowerShell is given", () => {
       "coproc P; echo a >&63",
       "echo a > b & P",
       "P -Version <<<'a'",
+      "P -NoExit -File a.ps1 < a",
+      "P -noe a.ps1 < a",
+      "cat a | P -NoExit -File a.ps1",
+      "cat a | P -noe -f a.ps1",
       "cat a | P | cat",
+      "cat a | xargs P",
+      "cat a | xargs P -c",
+      "cat a | xargs P -File",
+      "cat a | xargs P a.ps1",
+      "cat a | xargs -I{} P -File {}",
+      "cat a | xargs P -NoExit -File a.ps1",
       "timeout 5 P",
       "nohup P",
     ]) {

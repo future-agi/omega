@@ -71,11 +71,13 @@ export interface OwnSlashCommand {
 export interface OwnSlashCommands {
   /** Asked anew each time: skills come and go while the chat runs. */
   readonly read: () => readonly OwnSlashCommand[];
+  /** Does a skill or a saved workflow have this name? Any name, also before the session has loaded its commands. */
+  readonly runs: (name: string) => boolean;
   /** One line for each workflow of the repository that does not get its name ({@link SLASH_NAMES_FOR_A_SECRET}). */
   readonly refused: readonly string[];
 }
 
-const NO_OWN_COMMANDS: OwnSlashCommands = { read: () => [], refused: [] };
+const NO_OWN_COMMANDS: OwnSlashCommands = { read: () => [], runs: () => false, refused: [] };
 let own = NO_OWN_COMMANDS;
 
 /**

@@ -394,11 +394,9 @@ export class OmegaConnectStore {
     const tmp = `${this.file}.tmp-${process.pid.toString(36)}`;
     const handle = await open(tmp, "wx", FILE_MODE);
     try {
-      await handle.writeFile(text, "utf8");
-    } finally {
-      await handle.close();
-    }
-    await (await import("./core-file-lock.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
+      try { await handle.writeFile(text, "utf8"); } finally { await handle.close(); }
+      await (await import("./core-file-lock.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
+    } catch (error) { await unlink(tmp).catch(() => undefined); throw error; } // it has keys in it, and no later write could create it again
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 

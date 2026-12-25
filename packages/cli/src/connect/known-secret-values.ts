@@ -427,3 +427,27 @@ async function connectSecretValues(env: NodeJS.ProcessEnv, connectStore: OmegaCo
   return [...stored, ...providerSecrets];
 }
 import { savedProfileHomeDir } from "./store.js";
+/**
+ * Masks single strings into `memo` before the document that holds them is written with it, by the same rule and with the
+ * same `values` as {@link stringifyRedacted}. The function it gives answers false once a write has started `memo` anew
+ * (another value is known by now), and then changes nothing.
+ */
+export function maskingAhead(memo: RedactionMemo, values: readonly string[]): (text: string) => boolean {
+  assertHeldSecretAdmission();
+  if (!sameSecretValues(memo.values, values)) {
+    memo.values = [...values];
+    memo.forms = new Map();
+    memo.heldChars = 0;
+  }
+  const forms = memo.forms;
+  return (text) => {
+    if (memo.forms !== forms) return false;
+    if (capturedApply(capturedMapHas, forms, [text]) !== true) {
+      capturedApply(capturedMapSet, forms, [text, redactSecretsInText(text, { values })]);
+      memo.heldChars += text.length;
+      // The document to come holds these strings; without this its write would take them for left-over ones and drop them.
+      memo.documentChars = Math.max(memo.documentChars, memo.heldChars);
+    }
+    return true;
+  };
+}

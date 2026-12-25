@@ -170,4 +170,74 @@ describe("which models a rule of the admin's model policy is about", () => {
       }
     }
   });
+
+  it("permits a Claude Code model typed with its provider under a rule for that name, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const picked of ["claude-code/sonnet", `claude-code/${full}`]) {
+      for (const rule of ["claude-code/*", picked, "claude-*", "*"]) {
+        expect(allowed("allowlist", rule, picked, "claude-code"), `${rule}, ${picked}`).toBe(true);
+        const models = { allowlist: [rule], denylist: [full] };
+        expect(checkManagedModelPolicy({ models }, picked, "claude-code").allowed, picked).toBe(
+          false,
+        );
+      }
+      expect(allowed("allowlist", "claude-code/opus", picked, "claude-code")).toBe(false);
+    }
+  });
+
+  it("does not permit the model a short name sends under a rule for another model of that name, as in 1.9.0", () => {
+    for (const [provider, typed, sent] of [
+      ["openai", "gpt-5", "gpt-5.5"],
+      ["perplexity", "sonar-reasoning", "sonar-reasoning-pro"],
+      ["moonshot", "kimi-k2", "kimi-k3.1-pro"],
+    ] as const) {
+      expect(canonicalizeModelAlias(provider, typed)).toBe(sent);
+      const check = (rule: string) =>
+        checkManagedModelPolicy({ models: { allowlist: [rule] } }, sent, provider, typed).allowed;
+      expect(check(typed), typed).toBe(false);
+      expect(check(`${provider}/${typed}`), typed).toBe(false);
+      expect(check(sent), typed).toBe(true);
+      expect(allowed("allowlist", typed, typed, provider), typed).toBe(true);
+    }
+  });
+
+  it("denies a vendor at the endpoint a rule names, as in 1.10.0", () => {
+    for (const [rules, provider, model] of [
+      ["google:* google/* gemini:* gemini/*", "vertex", "gemini-3.5-flash"],
+      ["gemini:* gemini/*", "vertex", "google/gemini-3.5-flash"],
+      ["moonshot:* moonshot/*", "moonshotai", "kimi-k3.1-pro"],
+      ["moonshot:* moonshot/*", "moonshotai-cn", "kimi-k3.1-pro"],
+      ["zai:* zai/*", "zhipuai", "glm-5.3"],
+      ["zai:* zai/*", "zai-coding-plan", "glm-5.3"],
+    ] as const) {
+      for (const rule of rules.split(" ")) {
+        const at = `${rule}, ${model} at ${provider}`;
+        expect(allowed("denylist", rule, model, provider), at).toBe(true);
+        const models = { allowlist: [`${provider}:*`], denylist: [rule] };
+        expect(checkManagedModelPolicy({ models }, model, provider).allowed, at).toBe(true);
+      }
+      expect(allowed("denylist", `${provider}:*`, model, provider), provider).toBe(false);
+    }
+    for (const rule of ["google:*", "google/*"])
+      expect(allowed("denylist", rule, "google/gemini-3.5-flash", "vertex"), rule).toBe(false);
+    expect(allowed("denylist", "gemini-*", "google/gemini-3.5-flash@global", "vertex")).toBe(false);
+  });
+
+  it("does not permit a short name at Claude Code under a rule for a full ID, as in 1.9.0", () => {
+    const full = canonicalizeModelAlias("anthropic", "sonnet");
+    for (const rule of [full, `anthropic/${full}`, `anthropic:${full}`, "claude-sonnet-*"]) {
+      for (const typed of ["sonnet", "Sonnet", "claude-code/sonnet"]) {
+        expect(allowed("allowlist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+        expect(allowed("denylist", rule, typed, "claude-code"), `${rule}, ${typed}`).toBe(false);
+      }
+    }
+    for (const rule of ["sonnet", "claude-code/*", "claude-code:*", "*"]) {
+      expect(allowed("allowlist", rule, "sonnet", "claude-code"), rule).toBe(true);
+    }
+    // A rule for the vendor is about its own service.
+    for (const rule of ["anthropic/*", "anthropic:*"]) {
+      expect(allowed("allowlist", rule, "sonnet", "claude-code"), rule).toBe(false);
+    }
+    expect(allowed("allowlist", full, full, "claude-code")).toBe(true);
+  });
 });

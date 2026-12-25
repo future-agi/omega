@@ -178,16 +178,20 @@ export async function resolveLiveCredentialSnapshot(
       }
     }
 
-    // Tier 2: bare API key in environment variables (including vendor env aliases).
+    // Tier 2: bare API key in environment variables (including vendor env aliases). One under a name that other
+    // services use too (GOOGLE_API_KEY) comes after everything saved, as in `resolveConnectBackend`.
     const envKey = vendorEnvApiKey(normalized, env);
-    if (envKey !== undefined && envKey.value.trim().length > 0) {
+    const envSnapshot = (): LiveCredentialSnapshot | undefined => {
+      if (envKey === undefined || envKey.value.trim().length === 0) return undefined;
       registerSafeSecrets([envKey.value]);
       return {
         present: true,
         fingerprint: hashFingerprint(["connect-env", normalized, envKey.envVar, envKey.value]),
         source: "env",
       };
-    }
+    };
+    const ownEnvKey = envKey?.shared === true ? undefined : envSnapshot();
+    if (ownEnvKey !== undefined) return ownEnvKey;
 
     // Tier 3: zero-setup key file (`<store dir>/<vendor>.key` or alias key files).
     const fileKey = await readProviderKeyFile(
@@ -295,6 +299,9 @@ export async function resolveLiveCredentialSnapshot(
     } catch {
       // Best-effort fallback.
     }
+
+    const sharedEnvKey = envSnapshot(); // only a shared name is left here
+    if (sharedEnvKey !== undefined) return sharedEnvKey;
 
     // Tier 5: local keyless model servers (e.g. Ollama, LM Studio) — no API key required.
     const profile = VENDOR_PROFILES[normalized];

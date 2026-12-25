@@ -102,8 +102,17 @@ describe("S4: omega framework status, invalid proof receipt error cut to two lin
     return path.join(tmp, "dist", "omega", "omega.framework.json");
   }
 
+  /** The answer names the folder, and the value starts with "Z": a folder whose random name holds one is not used. */
+  async function folderWithoutZ(): Promise<string> {
+    for (;;) {
+      const folder = await mkdtemp(path.join(tmpdir(), "omega-straddle-s4-"));
+      if (!path.basename(folder).includes("Z")) return folder;
+      await rm(folder, { recursive: true });
+    }
+  }
+
   async function statusWithKey(key: string, json = false): Promise<string> {
-    const tmp = await mkdtemp(path.join(tmpdir(), "omega-straddle-s4-"));
+    const tmp = await folderWithoutZ();
     const cwd = process.cwd();
     try {
       const manifestPath = await writeBundle(tmp);

@@ -54,6 +54,8 @@ export interface ChatMcpServerConfig {
   readonly enabledTools?: readonly string[];
   /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
   readonly pluginId?: string;
+  /** Written in the map form, which 1.9.0 did not read; set by the loader, never read from a config file or saved. */
+  readonly fromMap?: true;
   /** 1.9.0 or earlier approved the plugin, so a tool that the server changes stays in use; never read from user config. */
   readonly approvedEarlier?: true;
   /** In-memory launch policy for an installed plugin's stdio server; never read from user config. */
@@ -227,7 +229,7 @@ export interface ChatConfig {
   };
 }
 
-export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld";
+export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safety-floor" | "trust-withheld" | "server-left-out";
 
 /**
  * The project config's `setup` fields, every one of which applies only in a trusted directory
@@ -418,9 +420,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (profile !== undefined) out.profile = profile;
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
-  if (typeof chat.model === "string") out.model = chat.model;
-  if (typeof chat.backend === "string") out.backend = chat.backend;
-  if (typeof chat.fetchProvider === "string") out.fetchProvider = chat.fetchProvider;
+  Object.assign(out, plainConfigChoice(chat));
+  if (isPlainConfigName(chat.fetchProvider)) out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }
@@ -499,19 +500,19 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (sandbox !== undefined) {
     out.sandbox = sandbox;
   }
-  if (Array.isArray(chat.mcpServers)) {
+  if (chat.mcpServers !== undefined) {
     const servers: ChatMcpServerConfig[] = [];
-    for (const entry of chat.mcpServers) {
+    for (const entry of mcpServerEntries(chat.mcpServers)) {
       if (entry !== null && typeof entry === "object") {
         const e = entry as Record<string, unknown>;
-        // Refuse the entry rather than silently changing an invalid auth scheme to Bearer.
-        if (!isValidMcpQueryAuth(e) || !isValidMcpNonSecretHeaders(e)) continue;
-        if (e.authHeader !== undefined && (!(Object.hasOwn(e, "url") && typeof e.url === "string") || !isValidMcpAuthHeader(e.authHeader))) continue;
-        if (e.authPrefix !== undefined && (!(Object.hasOwn(e, "url") && typeof e.url === "string") || !isValidMcpAuthPrefix(e.authPrefix))) continue;
-        if (!isValidMcpRemoteTransport(e)) continue;
+        // Refuse the entry rather than silently changing an invalid auth scheme to Bearer. The chat says which one it
+        // left out, and why (`leftOutMcpServers`): the name of the server and of the setting, never what is in it.
+        // `omega mcp` says the same of the user's file. A project's servers never start, so nothing is said of those.
+        const fault = mcpEntryFault(e);
+        if (fault !== undefined) continue;
         if (typeof e.name === "string" && (typeof e.command === "string" || typeof e.url === "string")) {
           servers.push({
-            name: e.name,
+            name: e.name, ...(Array.isArray(chat.mcpServers) ? {} : { fromMap: true }),
             ...(typeof e.command === "string" ? { command: e.command } : {}),
             ...(Array.isArray(e.args) ? { args: e.args.filter((a): a is string => typeof a === "string") } : {}),
             ...(typeof e.cwd === "string" ? { cwd: e.cwd } : {}),
@@ -702,13 +703,11 @@ export function repairProjectChatBackendOnLogout(
   }
 }
 
-/** The longest model id a provider takes: Amazon Bedrock's limit, for an ARN. */
-const MODEL_ID_MAX_CHARS = 2_048;
-
 /** A `model` longer than any model id is left out, and the diagnostic says so without repeating it. */
-function withoutOverlongModel(config: ChatConfig, source: ChatConfigDiagnosticSource, file: string): ChatConfigLoadResult {
-  if (config.model === undefined || config.model.length <= MODEL_ID_MAX_CHARS) return { config, diagnostics: [] };
-  const { model, ...rest } = config;
+function withoutOverlongModel(config: ChatConfig, raw: Record<string, unknown> | undefined, source: ChatConfigDiagnosticSource, file: string): ChatConfigLoadResult {
+  const model = overlongConfigModel(raw);
+  if (model === undefined) return { config, diagnostics: [] };
+  const { model: _tooLong, ...rest } = config;
   return {
     config: rest,
     diagnostics: [{
@@ -727,13 +726,24 @@ export function setModelUnlessDefault(target: Record<string, unknown>, backend: 
   else target.model = model;
 }
 
+/**
+ * Whether a chat on `backend` asks a server at an address of the person's own. The day a vendor ends a model says nothing
+ * about that server. A ChatGPT sign-in goes there only with a key beside the address.
+ */
+export function asksOwnServer(backend: string, env: NodeJS.ProcessEnv): boolean {
+  const vendor = vendorForBackend(backend);
+  if (vendor === undefined || !usesOwnAddress(vendor, env) || usesChatGptSignIn(backend, env)) return false;
+  return vendor !== "openai-chatgpt" || Boolean(env.OPENAI_API_KEY?.trim());
+}
+
 /** Note an earlier Omega default in a loaded config; drop it from `model` once its provider has ended it. */
-function noteSavedOldDefault(config: ChatConfig, file: string, omegaWroteIt: () => boolean = () => true): ChatConfig {
+function noteSavedOldDefault(config: ChatConfig, file: string, env: NodeJS.ProcessEnv, omegaWroteIt: () => boolean = () => true): ChatConfig {
   const { model, ...rest } = config;
-  const old = model === undefined || config.backend === undefined ? undefined : oldDefaultModel(config.backend, model);
+  const old = model === undefined || config.backend === undefined ? undefined : (usesChatGptSignIn(config.backend, env) ? oldDefaultModel("openai-chatgpt", model) : undefined) ?? oldDefaultModel(config.backend, model);
   if (model === undefined || config.backend === undefined || old === undefined || !omegaWroteIt()) return config;
-  const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended: old.ended };
-  return old.ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
+  const ended = old.ended && !asksOwnServer(config.backend, env);
+  const savedOldDefault = { backend: chatProviderBackendId(config.backend), model: model.trim(), file, ended };
+  return ended ? { ...rest, savedOldDefault } : { ...config, savedOldDefault };
 }
 
 /**
@@ -839,10 +849,10 @@ export function readChatConfigScopes(
   const projectFile = projectChatConfigPath(workspaceRoot);
   const userRead = readJsonFileWithDiagnostics(userFile, "user");
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
-  const { config: user, diagnostics: userModel } = withoutOverlongModel(noteSavedOldDefault(pickChatConfig(userRead.raw), userFile), "user", userFile);
+  const { config: user, diagnostics: userModel } = withoutOverlongModel(noteSavedOldDefault(pickChatConfig(userRead.raw), userFile, env), userRead.raw, "user", userFile);
   const projectPicked = pickChatConfig(projectRead.raw);
   const { config: projectAsRead, diagnostics: projectModel } = withoutOverlongModel(
-    noteSavedOldDefault(projectPicked, projectFile, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw)), "project", projectFile);
+    noteSavedOldDefault(projectPicked, projectFile, env, () => firstRunSetupWroteModel(workspaceRoot, projectPicked, projectRead.raw)), projectRead.raw, "project", projectFile);
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
@@ -862,9 +872,11 @@ export function readChatConfigScopes(
     config: merged.config,
     diagnostics: [
       ...userRead.diagnostics,
-      ...userModel,
+      ...userModel, ...leftOutMcpServers(userRead.raw),
+      ...configNameDiagnostics(userRead.raw, "user", userFile),
       ...projectRead.diagnostics,
       ...projectModel,
+      ...configNameDiagnostics(projectRead.raw, "project", projectFile),
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
@@ -1033,7 +1045,7 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   // servers are trusted; project-declared servers are dropped with a loud warning (copy one to user scope to opt in).
   if (project.mcpServers !== undefined && project.mcpServers.length > 0) {
     diagnostics.push({
-      code: "safety-floor",
+      code: project.mcpServers[0]?.fromMap === true ? "server-left-out" : "safety-floor", // nothing was said of a map in 1.9.0: not in a script's output
       source: "project",
       path: "mcpServers",
       message: `Project chat config declared ${project.mcpServers.length} MCP server(s); ignored for safety (project-scope MCP servers are never auto-spawned). Add them to ~/.omega/config.json to trust them.`
@@ -1826,3 +1838,62 @@ export function chatConfigHome(storeDir: string, env: NodeJS.ProcessEnv): string
   return storeDir === savedProfileHomeDir(env) ? connectHomeDir(env) : storeDir;
 }
 import { savedProfileHomeDir } from "../connect/store.js";
+/**
+ * Whether `backend` is OpenAI with a ChatGPT sign-in, which has models of its own: `omega login openai` saved both under
+ * `openai`. An address and a key of the person's own go before the sign-in, as in `resolveConnectBackend`.
+ */
+function usesChatGptSignIn(backend: string, env: NodeJS.ProcessEnv): boolean {
+  if (chatProviderBackendId(backend) !== "openai" || (env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim())) return false;
+  let found: unknown = readJsonFileSafely(path.join(activeProfileConnectHomeDir(env), "connect.json"));
+  for (const key of ["credentials", "openai", "authMode"]) {
+    if (found === null || typeof found !== "object") return false;
+    found = ownField(found, key);
+  }
+  return found === "oauth";
+}
+import { ownField } from "../own-fields.js";
+import { usesOwnAddress } from "../connect/own-address.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { maskEchoedSpan } from "../environment-variable-name.js";
+import { mcpServerEntries, mcpServersHost } from "../mcp-written-servers.js";
+
+/** The first setting of an MCP server entry that keeps Omega from starting it, or undefined. */
+function mcpEntryFault(e: Record<string, unknown>): string | undefined {
+  const hasUrl = Object.hasOwn(e, "url") && typeof e.url === "string";
+  if (!isValidMcpQueryAuth(e)) return "authQueryParam";
+  if (!isValidMcpNonSecretHeaders(e)) return "nonSecretHeaders";
+  if (e.authHeader !== undefined && (!hasUrl || !isValidMcpAuthHeader(e.authHeader))) return "authHeader";
+  if (e.authPrefix !== undefined && (!hasUrl || !isValidMcpAuthPrefix(e.authPrefix))) return "authPrefix";
+  return isValidMcpRemoteTransport(e) ? undefined : "transport";
+}
+
+/** One line for each server of a settings file that is not started because of a setting that is not valid. */
+export function leftOutMcpServers(settings: Record<string, unknown> | undefined): readonly ChatConfigDiagnostic[] {
+  if (settings === undefined) return [];
+  return mcpServerEntries(mcpServersHost(settings).mcpServers).flatMap((entry): ChatConfigDiagnostic[] => {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const e = entry as Record<string, unknown>;
+    const fault = typeof e.name === "string" && e.enabled !== false ? mcpEntryFault(e) : undefined;
+    if (fault === undefined) return [];
+    const server = maskEchoedSpan(JSON.stringify(e.name));
+    return [{
+      code: "server-left-out",
+      source: "user",
+      path: `mcpServers.${fault}`,
+      message: `MCP server ${server} in ~/.omega/config.json is not started: its "${fault}" setting is not valid or does not fit the server. Correct it with omega mcp edit, or in the file.`
+    }];
+  });
+}
+
+/** Tell a script on stderr which servers were left out, and return the warnings its own output has. */
+export function warningsForChatOutput(
+  diagnostics: readonly ChatConfigDiagnostic[],
+  script: { readonly write: (text: string) => void } | undefined
+): readonly ChatConfigDiagnostic[] {
+  if (script === undefined) return diagnostics;
+  for (const { code, message } of diagnostics) if (code === "server-left-out") script.write(`omega chat: ${message}\n`);
+  return diagnostics.filter(({ code }) => code !== "server-left-out");
+}
+import { MODEL_ID_MAX_CHARS, configNameDiagnostics, isPlainConfigName, plainConfigChoice, overlongConfigModel } from "./config-model-choice.js";

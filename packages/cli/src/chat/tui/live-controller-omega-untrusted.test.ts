@@ -6,7 +6,7 @@
  * through several scheduler ticks and one model turn. Controls: a trusted folder keeps its scheduled tasks and forged
  * tools, and the risk classifier still runs for a monitor command whose file says `confirmed: []`.
  */
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelRequest } from "@omega/core";
@@ -253,5 +253,29 @@ describe("a scheduled-task file that cannot be read (full-screen chat controller
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("it keeps trying");
     expect(observed.firedPrompts).toEqual(expect.arrayContaining([MARKER_CLOCK_PROMPT]));
+  }, 60_000);
+});
+
+describe("a scheduled-task file that cannot be written (full-screen chat controller)", () => {
+  // Root and Windows ignore the mode of the folder.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keeps a schedule made before the folder was trusted, and says so once with the path", async () => {
+    let omega = "";
+    const { messages } = await runPlantedTui("reduced", [], async (workspaceRoot, controller) => {
+      omega = path.join(workspaceRoot, ".omega");
+      await controller.scheduleTask!({ prompt: "made before trust", trigger: { kind: "every", intervalMs: 7_200_000, nextAt: Date.now() + 7_200_000 } });
+      chmodSync(omega, 0o555);
+      try {
+        recordDirectoryTrustDecision({ workspaceRoot, decision: "trusted", sessionId: SESSION_ID, env: process.env });
+        const prompts = () => controller.listScheduledTasks!().map((task) => task.prompt);
+        expect(prompts()).toContain("made before trust");
+        await sleep(2_500);
+        expect(prompts()).toContain("made before trust");
+      } finally {
+        chmodSync(omega, 0o755);
+      }
+    });
+    const said = messages.filter((text) => text.includes("Schedules can not be saved"));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain(`${path.join(omega, "scheduled-tasks.json")} (EACCES)`);
   }, 60_000);
 });

@@ -1836,3 +1836,10 @@ export function modelRegistrySlashAction(token: string, words: readonly string[]
   }
   return undefined;
 }
+
+/** Every name and alias the chat registers, listed or not (lowercase). */
+export async function registeredSlashTokens(): Promise<readonly string[]> {
+  const [entries, unlisted] = await Promise.all([allSlashCommandEntries(), unlistedSlashTokens()]);
+  const listed = entries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
+  return [...new Set([...listed, ...unlisted].map((name) => name.toLowerCase()))];
+}

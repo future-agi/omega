@@ -98,6 +98,16 @@ export function replaceControlCharsWithSpaces(text: string): string {
 }
 
 /**
+ * A name of a model or backend, from settings, a flag or the environment, as plain text on one line. A name without control
+ * characters stays as it is, byte for byte. One that holds nothing else becomes `?`, so that no other name takes its place.
+ */
+export function plainNameText(name: string): string {
+  const clean = sanitizeExternalTerminalText(name);
+  if (clean === name && !name.includes("\n") && !name.includes("\t")) return name;
+  return replaceControlCharsWithSpaces(clean).trim() || "?";
+}
+
+/**
  * Serialize JSON for terminal output without changing its data model. JSON.stringify already escapes
  * C0 controls; this additionally escapes DEL/C1, bidi controls, and Unicode line separators that it
  * normally emits literally. JSON.parse of the result reconstructs the exact original values.
@@ -230,4 +240,14 @@ export function printableLine(name: string): string {
     const code = character.codePointAt(0)!.toString(16);
     return code.length <= 4 ? `\\u${code.padStart(4, "0")}` : `\\u{${code}}`;
   });
+}
+
+/**
+ * `value` as JSON for a program that reads one message per line. U+2028 and U+2029, where some readers end a line, are
+ * written as escapes. Every other character stays as it is, so a program that searches the text finds what it always did.
+ */
+export function stringifyJsonLine(value: unknown): string {
+  return regExpReplace(JSON.stringify(value), /[\u2028\u2029]/gu, (character) =>
+    character === "\u2028" ? "\\u2028" : "\\u2029",
+  );
 }

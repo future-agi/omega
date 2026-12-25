@@ -6,7 +6,7 @@
       "packages/cli/src/code-worker-chat-run-receipt.ts:153-159": [{ "text": "...(input.profile !== undefined", "sha": "b562ec4a569f" }],
       "packages/cli/src/code-worker-chat-runtime.ts:1595-1604": [{ "text": "export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, \"args\" | \"sandboxRoot\" | \"profile\">) {", "sha": "b79de3c1a9ac" }],
       "packages/cli/src/code-worker-chat-setup.ts:28-34": [{ "text": "export async function terminalWorkerProfileFromArgs(args: readonly string[]): Promise<OmegaTerminalWorkerProfile | undefined> {", "sha": "aed28afd1c1d" }],
-      "packages/cli/src/delegated-work-code-worker-admit-command.ts:260-264": [{ "text": "workerId,", "sha": "05b5be2978bf" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:261-265": [{ "text": "workerId,", "sha": "05b5be2978bf" }],
       "packages/cli/src/delegated-work-mailbox-worker-helpers.ts:135-138": [{ "text": "const resolvedEnv = deps.mergeCliEnv(", "sha": "eb8026bd00d3" }],
       "packages/cli/src/delegated-work-mailbox-worker-helpers.ts:154": [{ "text": "...(stdinArg !== undefined || taskDelivery !== \"stdin\" ? { stdin: stdinArg ?? \"\" } : {}),", "sha": "17e253659e36" }],
       "packages/code-worker-adapter/src/index.ts:261-286": [{ "text": "export function createOmegaCodeWorkerAdapterManifest(", "sha": "3616138d6117" }],

@@ -568,7 +568,7 @@ export function createMcpSurfaceClient(
   let tools: Promise<McpTool[]> | undefined;
   const mutable = client as { -readonly [K in keyof McpClient]: McpClient[K] };
   mutable.listTools = async (): Promise<McpTool[]> => {
-    tools ??= original.listTools().then((next) => {
+    tools ??= listMcpServerTools(client, original.listTools).then((next) => {
       if (!enabled) return next;
       const observation = store.observeTools(server, next, keepsChanged);
       onTools?.(next, observation);
@@ -711,5 +711,32 @@ export function repinMcpSurfaceAfterApproval(
     new McpSurfaceStore(env).forgetServers(servers);
   } catch {
     // The change stays held back, and `omega mcp trust` accepts it.
+  }
+}
+
+const MCP_UNKNOWN_METHOD = -32601;
+
+/**
+ * A server's tools. A server may offer only resources or prompts: when it declares no tools and does not know
+ * `tools/list`, it has none and stays connected. Any other failure is thrown, also the same refusal by a server that
+ * declares tools.
+ */
+export async function listMcpServerTools(
+  client: McpClient,
+  list: McpClient["listTools"] = client.listTools.bind(client),
+): Promise<McpTool[]> {
+  try {
+    return await list();
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      (error as { readonly rpcCode?: unknown }).rpcCode !== MCP_UNKNOWN_METHOD
+    )
+      throw error;
+    const capabilities = await client.getServerCapabilities?.().catch(() => {
+      throw error;
+    });
+    if (capabilities !== undefined && Object.hasOwn(capabilities, "tools")) throw error;
+    return [];
   }
 }

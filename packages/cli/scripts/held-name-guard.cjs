@@ -213,9 +213,10 @@ function guardRequireResolution() {
   Module._resolveFilename = function resolveFilename(request, parent, ...rest) {
     if (typeof request === 'string' && HELD.test(request)) throw refusal(request);
     const resolved = original.call(this, request, parent, ...rest);
-    const from = parent && typeof parent.filename === 'string' ? realDir(parent.filename) : undefined;
-    if (isBare(request) && !peer(request) && insideFile(from) && !Module.isBuiltin(resolved) && !insideFile(realDir(resolved))) {
-      throw outside(request, resolved);
+    if (isBare(request) && !peer(request) && !Module.isBuiltin(resolved)) {
+      // Real paths are read only for a name that has to be checked: on Windows each one takes time.
+      const from = parent && typeof parent.filename === 'string' ? realDir(parent.filename) : undefined;
+      if (insideFile(from) && !insideFile(realDir(resolved))) throw outside(request, resolved);
     }
     return resolved;
   };

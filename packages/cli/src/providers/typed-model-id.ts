@@ -33,6 +33,21 @@ export function wholeModelId(
   return listed ?? (providerId === "openrouter" && !rest.includes("/") ? whole : undefined);
 }
 
+/**
+ * The id under the provider's own name that `rest` can stand for, for a rule about models: as {@link wholeModelId}, and
+ * with `unlisted` also one that no list knows (`nvidia/<a new model>`), unless the list has `rest` as an id of its own.
+ */
+export function idUnderOwnName(
+  provider: string,
+  rest: string,
+  unlisted: boolean,
+): string | undefined {
+  const providerId = vendorForBackend(provider) ?? provider;
+  const whole = wholeModelId(providerId, rest);
+  if (whole !== undefined || !unlisted || rest.includes("/")) return whole;
+  return listedModelId(providerId, rest) === undefined ? `${providerId}/${rest}` : undefined;
+}
+
 /** `ref` with the id to send. A ref that names an endpoint (`openrouter/api/<model>`) already holds it. */
 export function withWholeModelId(ref: ModelRef, registry: KnownModelIds): ModelRef {
   const whole =
@@ -67,7 +82,7 @@ export function modelIdTypedForBackend(
 }
 
 /** The id as the provider's lists spell it: the registry, the bundled list, or the refreshed one. */
-function listedModelId(
+export function listedModelId(
   providerId: string,
   id: string,
   registry?: KnownModelIds,

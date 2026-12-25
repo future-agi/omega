@@ -13,14 +13,14 @@
       "packages/core/src/models.ts:1705-1721": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "e0a95f335fe0" }],
       "packages/core/src/models.ts:1714-1719": [{ "text": "...(() => {", "sha": "e52e0d58a60e" }],
       "packages/core/src/models.ts:295-303": [{ "text": "/**", "sha": "81d986e1921c" }],
-      "packages/core/src/models.ts:6956-6966": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7185-7208": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "683f7741f422" }],
-      "packages/core/src/models.ts:7209-7223": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "6ab35f0b98bb" }],
-      "packages/core/src/models.ts:8160-8174": [{ "text": "const serialized: JsonValue[] = [];", "sha": "049404616a65" }],
+      "packages/core/src/models.ts:6969-6979": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:7198-7221": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "683f7741f422" }],
+      "packages/core/src/models.ts:7222-7236": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "6ab35f0b98bb" }],
+      "packages/core/src/models.ts:8173-8187": [{ "text": "const serialized: JsonValue[] = [];", "sha": "049404616a65" }],
       "packages/core/src/models.ts:947-958": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:959-964": [{ "text": "/**", "sha": "6bc3d8c74469" }],
       "packages/core/src/runtime.ts:5419-5426": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
-      "packages/core/src/spend-budget.ts:1017-1021": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
+      "packages/core/src/spend-budget.ts:1068-1072": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }
   }
 }

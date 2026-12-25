@@ -110,7 +110,7 @@ const DEEPSEEK_ROW = "Standard: Input (Cache Miss), Output, Input (Cache Hit)";
 const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
 
 /**
- * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; the other GPT-6 models, Claude Opus 5.6: 2026-12-23; Gemini 3.5 Flash-Lite: 2026-12-18).
+ * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15; the other GPT-6 models, Claude Opus 5.6: 2026-12-23; Gemini 3.5 Flash-Lite, Gemini 3.8 Flash, Claude Opus 5.6 on OpenRouter: 2026-12-24).
  * All mainstream entries are marked `builtIn: true` so both `OMEGA_KNOWN_MODEL_PRICES` / `knownModelPrice`
  * (SDK spend budgets) and `modelListPrice` (`omega chat` `/cost`, `omega society run --cost-budget-usd`,
  * and OTel run cost readouts) work out of the box across Vertex, OpenAI, Anthropic, Google Gemini,
@@ -144,6 +144,7 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(claude("claude-opus-4-6"), anthropicPrice(5, 25, 6.25, 0.5), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Opus 4.6`),
   entry([...claude("claude-opus-4-5"), ...claude("claude-opus-4-5-20251101")], anthropicPrice(5, 25, 6.25, 0.5), ANTHROPIC,
     `${ANTHROPIC_ROW}: Claude Opus 4.5`),
+  entry(claude("claude-sonnet-5-6"), anthropicPrice(2, 10, 2.5, 0.1), { ...ANTHROPIC, url: `${ANTHROPIC.url}.md`, accessed: "2026-12-23" }, `${ANTHROPIC_ROW}: Claude Sonnet 5.6`),
   entry(claude("claude-sonnet-5-5"), anthropicPrice(2, 10, 2.5, 0.1), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Sonnet 5.5`),
   entry(claude("claude-sonnet-5"), anthropicPrice(2, 10, 2.5, 0.2), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Sonnet 5`),
   entry(claude("claude-sonnet-4-6"), anthropicPrice(3, 15, 3.75, 0.3), ANTHROPIC, `${ANTHROPIC_ROW}: Claude Sonnet 4.6`),
@@ -208,8 +209,13 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
     GEMINI_API, "Gemini 4, Standard, Paid Tier (<= 200K input tokens; output)"),
   entry(["google:gemini-3.5-flash-lite", "gemini:gemini-3.5-flash-lite"],
     { inputPerMillionUsd: 0.3, outputPerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.03 },
-    { vendor: "Google AI for Developers", url: "https://aistudio.google.com/docs/pricing.md", accessed: "2026-12-18" },
+    { vendor: "Google AI for Developers", url: "https://aistudio.google.com/docs/pricing.md", accessed: "2026-12-24" },
     "Gemini 3.5 Flash-Lite, Standard, Paid Tier (input: text / image / video / audio; output; context caching)"),
+  // Google bills half these rates through 31 December 2026; the list carries the ones after it, the higher of the two.
+  entry(["google:gemini-3.8-flash", "gemini:gemini-3.8-flash"],
+    { inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5, cacheReadPerMillionUsd: 0.15 },
+    { vendor: "Google AI for Developers", url: "https://aistudio.google.com/docs/pricing.md", accessed: "2026-12-24" },
+    "Gemini 3.8 Flash, Standard, Paid Tier, starting January 1, 2027 (input; output; context caching)"),
   // DeepSeek
   // deepseek-flash bills half these rates off-peak; the list carries the peak (weekday) rates, the higher of the two.
   entry(["deepseek:deepseek-flash"], openaiPrice(0.3, 1.2, 0.006),
@@ -247,6 +253,9 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(["openrouter:openai/o3"], openaiPrice(2, 8, 0.5), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/o3`),
   entry(["openrouter:openai/o3-mini"], openaiPrice(1.1, 4.4, 0.55), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/o3-mini`),
   entry(["openrouter:openai/o4-mini"], openaiPrice(1.1, 4.4, 0.275), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/o4-mini`),
+  entry(["openrouter:anthropic/claude-opus-5.6", "openrouter:anthropic/claude-opus-5-6"], openaiPrice(4, 20, 0.2),
+    { vendor: "OpenRouter", url: "https://openrouter.ai/anthropic/claude-opus-5.6", accessed: "2026-12-24" },
+    "How much does Claude Opus 5.6 cost? (input, output, Cache Read, Cache Write)"),
   entry(["openrouter:anthropic/claude-opus-5.5", "openrouter:anthropic/claude-opus-5-5"],
     openaiPrice(4, 20, 0.2), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: anthropic/claude-opus-5.5`),
   entry(["openrouter:anthropic/claude-sonnet-5.5", "openrouter:anthropic/claude-sonnet-5-5"],

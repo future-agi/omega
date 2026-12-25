@@ -586,10 +586,9 @@ function setupReadyLine(
   const config = loadChatConfig(workspaceRoot, env);
   const configured = config.backend !== undefined && vendorForBackend(config.backend) === vendor;
   const model = (configured ? config.model?.trim() : undefined)
-    || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
-    || defaultModelForVendor(vendor, authMode);
+    || startModel(vendor, authMode, env);
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
-  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: model, interactive: false, env });
+  const ended = defaultModelNotice({ config, vendor, requested: undefined, used: model, standard: defaultModelForVendor(vendor, authMode), interactive: false, env });
   return `${ended !== undefined ? `${ended}\n` : ""}Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
@@ -721,13 +720,13 @@ async function detectReadySetupBackends(
     if (envKey !== undefined) {
       ready.push({
         backend: vendor,
-        label: `${vendor} (apiKey via ${envKey.envVar})`,
+        label: `${vendor} (apiKey via ${envKey.envVar}${envKey.shared === true ? ", if it is a Gemini key" : ""})`,
         source: "env",
         startCommand: `omega chat --backend ${vendor}`
       });
     }
   }
-  return ready;
+  const shared = (backend: ReadySetupBackend): boolean => backend.source === "env" && vendorEnvApiKey(backend.backend, env)?.shared === true; return [...ready.filter((backend) => !shared(backend)), ...ready.filter(shared)]; // GOOGLE_API_KEY last
 }
 
 function buildSetupChatOnboardingReceipt(input: {
@@ -1319,7 +1318,7 @@ async function standaloneLiveModelSmokeCheck(input: {
     env: input.env,
     ...(input.io.store !== undefined ? { store: input.io.store } : {}),
     ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
-  }), input.env, input.backend);
+  }), input.env, input.backend, input.model);
   if (!resolved.ok) {
     return async () => ({
       name: "modelProvider",
@@ -1739,6 +1738,7 @@ function writeHeadlessModelPolicyBlock(
   return 1;
 }
 import { defaultModelNotice } from "./chat/default-model-notice.js";
+import { startModel } from "./chat/start-default-model.js";
 import { incompleteApiKeyReason, pastedApiKey } from "./auth/pasted-api-key.js";
 import { noteSavedProfileHome, savedKeyStore } from "./chat/key-stores.js"; // appended so no line above moves
 import { chatConfigHome } from "./chat/config.js";

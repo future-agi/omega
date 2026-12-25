@@ -19,7 +19,7 @@
     "keyless": "scripted",
     "live": [
       {
-        "model": "openai:gpt-4o-mini",
+        "model": "openai:gpt-6-luna",
         "keys": [
           "OPENAI_API_KEY"
         ]

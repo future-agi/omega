@@ -76,25 +76,36 @@ export function readOwnSlashCommands(
     .filter(({ command }) => SLASH_NAMES_AFTER_1_9_0.has(command))
     .map(({ command, summary }): OwnSlashCommand => ({ name: command, summary, kind: "workflow" }));
   const taken = new Set(workflows.map(({ name }) => name));
+  // Read here, only the names newer than 1.9.0 are accepted; the others are in the notes.
+  const workflowNames = new Set([
+    ...loaded.accepted.map(({ command }) => command),
+    ...loaded.notes
+      .filter((note) => note.reason === "shadows_builtin")
+      .map((note) => `/${path.basename(note.path, SAVED_WORKFLOW_SUFFIX)}`),
+  ]);
+  let skillNames: ReadonlySet<string> = new Set();
   let stamp: string | undefined;
   let commands: readonly OwnSlashCommand[] = workflows;
   const read = (): readonly OwnSlashCommand[] => {
     const now = fileStamp(resolveSkillsStorePath(workspaceRoot));
     if (now === stamp) return commands;
     stamp = now;
-    const skills =
-      now === "none"
-        ? []
-        : liveSkills(loadSkillPacks(workspaceRoot, env)).flatMap(({ skill }): OwnSlashCommand[] => {
-            const name = skillCommandName(skill);
-            return name !== undefined && SLASH_NAMES_AFTER_1_9_0.has(name) && !taken.has(name)
-              ? [{ name, summary: `skill: ${skill.description}`, kind: "skill" }]
-              : [];
-          });
+    const live = now === "none" ? [] : liveSkills(loadSkillPacks(workspaceRoot, env));
+    skillNames = new Set(live.flatMap(({ skill }) => skillCommandName(skill) ?? []));
+    const skills = live.flatMap(({ skill }): OwnSlashCommand[] => {
+      const name = skillCommandName(skill);
+      return name !== undefined && SLASH_NAMES_AFTER_1_9_0.has(name) && !taken.has(name)
+        ? [{ name, summary: `skill: ${skill.description}`, kind: "skill" }]
+        : [];
+    });
     commands = [...workflows, ...skills];
     return commands;
   };
-  return { read, refused };
+  const runs = (name: string): boolean => {
+    read();
+    return workflowNames.has(name) || skillNames.has(name);
+  };
+  return { read, runs, refused };
 }
 
 /** "none" also for a file in a folder that cannot be read: the skills registry takes both for no skills. */

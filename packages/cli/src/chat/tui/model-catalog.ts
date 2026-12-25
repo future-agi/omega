@@ -10,7 +10,7 @@
  * routes through the REAL `/model <id>` switch.
  */
 import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
-import { codexSupportedModels } from "../../connect/codex-models.js";
+import { codexOfferedModels, codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import {
   catalogModelIdsForVendor,
@@ -71,7 +71,7 @@ export function catalogModelsForVendor(
   // only offers picks that 400. Restrict the list so the picker shows only what actually works; the
   // api-key path keeps the full catalog (those -pro models DO work with an OpenAI API key).
   if (isCodexBackend(vendor, authMode)) {
-    return [...codexSupportedModels()].filter((id) => !isModelHidden(vendor, id, registry));
+    return [...codexOfferedModels()].filter((id) => !isModelHidden(vendor, id, registry));
   }
   const aliasIds = modelAliasNames(vendor).map((name) => canonicalizeModelAlias(vendor, name));
   // The overlay layers over the catalog at read time: its models join the list, its `hide` entries leave it.
@@ -210,4 +210,16 @@ export function modelRowsForVendor(
       ...(availability === false ? { unavailableReason: "not listed for this account" } : {})
     };
   });
+}
+
+/** The ids a person can type for a vendor: the rows of its list, and the models a ChatGPT sign-in still takes but no longer offers. */
+export function nameableModelsForVendor(
+  vendor: string,
+  defaultModel: string,
+  authMode?: "oauth" | "apiKey",
+): readonly string[] {
+  const rows = modelsForVendor(vendor, defaultModel, authMode);
+  if (!isConnectVendor(vendor) || !isCodexBackend(vendor, authMode)) return rows;
+  const registry = loadModelRegistry();
+  return [...rows, ...codexSupportedModels().filter((id) => !isModelHidden(vendor, id, registry))];
 }

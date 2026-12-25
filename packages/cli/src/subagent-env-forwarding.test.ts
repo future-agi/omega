@@ -8,6 +8,10 @@ import {
   delegatedWorkWorkerPoolMailboxArgs,
   type DelegatedWorkWorkerPoolHelpersDeps
 } from "./delegated-work-worker-pool-helpers.js";
+import {
+  createDelegatedWorkDispatchNativeCodeWorkerMailboxArgs,
+  createDelegatedWorkWorkerPoolNativeCodeWorkerMailboxArgs
+} from "./delegated-work-native-code-worker.js";
 import { subagentCommand } from "./subagent-command.js";
 
 let dir: string;
@@ -83,5 +87,27 @@ describe("subagent environment flags reach the worker", () => {
     );
     expect(valuesAfter(runArgs, "--pass-env")).toEqual(["A_KEY", "B_KEY"]);
     expect(runArgs).toContain("--inherit-env");
+  });
+
+  it("an id a lane is started for is text", () => {
+    const stores = { mailboxStorePath: "m.json", delegatedWorkStorePath: "d.json", subagentSessionStorePath: "s.json" };
+    const lane = { planId: "plan", sessionId: "session", workerId: "agent:worker", deliveryCount: 1, ...stores };
+    const pool = (worker: { workerId: string; adapterId?: string; claimer?: string }) =>
+      delegatedWorkWorkerPoolMailboxArgs(["session", "--command", "agent-cli"], undefined, worker, "session", undefined, poolDeps);
+    const option = "--inherit-env";
+    for (const build of [
+      () => delegatedWorkDispatchRunMailboxArgs(["plan.json"], { ...lane, workerId: option }),
+      () => delegatedWorkDispatchRunMailboxArgs(["plan.json"], { ...lane, workerAdapterRecordId: option }),
+      () => delegatedWorkDispatchRunMailboxArgs(["plan.json"], { ...lane, planId: option }),
+      () => createDelegatedWorkDispatchNativeCodeWorkerMailboxArgs(["plan.json"], { ...lane, workerId: option }),
+      () => createDelegatedWorkWorkerPoolNativeCodeWorkerMailboxArgs(["session"], { ...lane, workerId: option }),
+      () => createDelegatedWorkWorkerPoolNativeCodeWorkerMailboxArgs(["session"], { ...lane, claimer: option }),
+      () => pool({ workerId: option }),
+      () => pool({ workerId: "agent:worker", adapterId: option }),
+      () => pool({ workerId: "agent:worker", claimer: option })
+    ]) {
+      expect(build).toThrow('The id "--inherit-env" begins with "--", as an option does, so no worker was started for it.');
+    }
+    expect(pool({ workerId: "-worker" })).toContain("-worker");
   });
 });

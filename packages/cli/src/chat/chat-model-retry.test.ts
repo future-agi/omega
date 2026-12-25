@@ -400,8 +400,9 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
           ] as const) {
             const chat = world(vendor, replies);
             expect((await ask(chat, [])).code).toBe(1);
-            expect(chat.sent(), replies.join(", then ")).toBe(4);
-            expect(chat.waits.map(Math.round)).toEqual([500, 1_000, 2_000]);
+            // An answer that went silent comes on top of the default count.
+            expect(chat.sent(), replies.join(", then ")).toBe(cut === "stall after text" ? 5 : 4);
+            expect(chat.waits.slice(0, 3).map(Math.round)).toEqual([500, 1_000, 2_000]);
           }
         });
       }
@@ -467,6 +468,30 @@ describe("a script asks again for an answer that broke off part-way", { timeout:
       const counted = world("openrouter", replies);
       await counted.line(["--max-retries", "3"], ["one\n"], isTty, isTty);
       expect(counted.sent()).toBe(4);
+    }
+  });
+
+  it("a script: an answer that went silent after some text does not use up one of the default tries", async () => {
+    const stall = "stall after text";
+    for (const vendor of ["openrouter", "anthropic"] as const) {
+      for (const replies of [
+        [503, 503, stall, 503, "whole"],
+        [stall, 503, 503, 503, "whole"],
+        [503, 503, 503, stall, "whole"],
+        ["drop after thinking", 503, 503, stall, "whole"],
+      ] as const) {
+        const chat = world(vendor, replies);
+        const { out } = await chat.line([]);
+        expect(chat.sent(), `${vendor}: ${replies.join(", then ")}`).toBe(5);
+        expect(out).toContain(WHOLE);
+        const counted = world(vendor, replies);
+        await counted.line(["--max-retries", "3"]);
+        expect(counted.sent()).toBe(4);
+      }
+      // It is no endless chain.
+      const silent = world(vendor, [stall]);
+      await silent.line([]);
+      expect(silent.sent()).toBeLessThanOrEqual(5);
     }
   });
 

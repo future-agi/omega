@@ -5,7 +5,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createInterface } from "node:readline";
+import { jsonLine, readLines } from "./json-lines.js";
 import type { McpSamplingHandler, McpToolServer } from "./mcp-server.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
@@ -111,10 +111,10 @@ export function serveMcpStdio(server: McpToolServer, options: McpStdioServeOptio
   let supportsSampling = false, open = true, sequence = 0;
   const inFlight = new Map<string | number, AbortController>();
   const pending = new Set<Promise<void>>();
-  const lines = createInterface({ input, crlfDelay: Infinity });
+  const lines = readLines(input);
   let writable = true;
   const write = (message: JsonValue): void => {
-    if (writable) output.write(`${JSON.stringify(maskKnownSecretValuesInReply(message))}\n`); // fw121 r14: as the HTTP reply (fi-security 1743)
+    if (writable) output.write(jsonLine(maskKnownSecretValuesInReply(message))); // fw121 r14: as the HTTP reply (fi-security 1743)
   };
   output.on("error", () => {
     writable = false;

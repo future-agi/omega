@@ -46,7 +46,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import { appendStoreFile } from "../store-file-write.js";
+import { PinnedStoreDirectory } from "../pinned-store-file.js";
 import path from "node:path";
 
 /**
@@ -118,19 +118,21 @@ export class MemoryContentCache<T> implements ContentCache<T> {
  */
 export class JsonlContentCache<T> implements ContentCache<T> {
   private readonly entries = new Map<string, T>();
-  private readonly pending: string[] = [];
+  private pending: string[] = [];
 
-  private constructor(private readonly file: string) {}
+  /** `directory`: the one the cache was opened in; a line for the file is refused in any other one. */
+  private constructor(private readonly file: string, private readonly directory: PinnedStoreDirectory) {}
 
   /** Open (creating the parent directory if needed) and load whatever survived a previous run. */
   static async open<T>(file: string): Promise<JsonlContentCache<T>> {
-    const cache = new JsonlContentCache<T>(file);
+    file = path.resolve(file);
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    const cache = new JsonlContentCache<T>(file, new PinnedStoreDirectory(path.dirname(file)));
     let raw: string;
     try {
       raw = await readFile(file, "utf8");
     } catch {
-      await appendStoreFile(file, "", { mode: 0o600, sync: false }); // no-follow create; refuses a link
+      await cache.directory.append(file, ""); // no-follow create; refuses a link
       return cache;
     }
     for (const line of raw.split("\n")) {
@@ -166,9 +168,11 @@ export class JsonlContentCache<T> implements ContentCache<T> {
     if (this.pending.length === 0) {
       return;
     }
-    const payload = `${this.pending.join("\n")}\n`;
-    this.pending.length = 0;
-    await appendStoreFile(this.file, payload, { mode: 0o600, sync: false }); // no-follow; refuses a link at the name or the directory
+    const lines = this.pending.splice(0);
+    try { await this.directory.append(this.file, `${lines.join("\n")}\n`); } catch (error) {
+      this.pending = lines.concat(this.pending); // not on disk: the next flush writes them
+      throw error;
+    }
   }
 
   get size(): number {

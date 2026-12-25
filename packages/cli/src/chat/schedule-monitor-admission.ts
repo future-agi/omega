@@ -152,13 +152,15 @@ export async function checkMonitorTick(
   const needed = monitorCommandFactors(check.command, inspection, local?.origin ?? "model");
   const unconfirmed = needed.find((factor) => !(local?.confirmed ?? []).includes(factor));
   if (unconfirmed !== undefined) {
+    const part = inspection.unresolved.find((entry) => entry.factor === unconfirmed)?.detail;
     return {
       run: false,
-      stop: local !== undefined
+      stop: (local !== undefined
         ? `the command needs a confirmation it did not have when it was admitted (${unconfirmed}) — re-create it to confirm.`
         : check.confirmed === undefined
           ? `it was created before monitor commands were checked and needs a confirmation (${unconfirmed}) — re-create it to confirm.`
-          : `it needs a confirmation (${unconfirmed}) that was not given on this machine; a confirmation stored in the scheduled-tasks file does not count — re-create it to confirm.`
+          : `it needs a confirmation (${unconfirmed}) that was not given on this machine; a confirmation stored in the scheduled-tasks file does not count — re-create it to confirm.`)
+        + (part === undefined ? "" : ` What was not clear: ${part}.`)
     };
   }
   return { run: true };

@@ -53,7 +53,9 @@ export function chooseWhatIsLeftLine(
       : "";
   return (
     `${left}${billed}. This chat does not change to it by itself: choose the model with /model to use it, ` +
-    `or sign in again with /login ${vendor}.`
+    (removed.authMode === "oauth"
+      ? `or sign in to your account again with /login ${vendor}.`
+      : `or sign in again with /login ${vendor}.`)
   );
 }
 

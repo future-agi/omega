@@ -11,6 +11,20 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+/**
+ * The real path of `absolute`. Node follows every link on the way as if it were the last name of a path. There the kernel refuses a link
+ * that another user has in a folder like `/tmp` (`fs.protected_symlinks`), also to root. A command still gets through it to what lies
+ * below, so where Node is refused, the system's `realpath` reads the links instead.
+ */
+export function realLinuxPath(absolute: string): string {
+  try {
+    return realpathSync(absolute);
+  } catch (error) {
+    if (!isPermissionError(error)) throw error;
+    return realpathSync.native(absolute);
+  }
+}
+
 /** The most symbolic links followed for one path, as in the kernel. */
 const MAX_LINKS = 40;
 
@@ -121,7 +135,7 @@ export function lookUntilSettled<T>(
 
 /** {@link LinuxPathLookup} of an absolute path. "Not there" and "may not be looked at" are different answers. */
 export function lookUpLinuxPath(absolute: string): LinuxPathLookup {
-  const { value, closed } = lookUntilSettled(absolute, () => realpathSync(absolute));
+  const { value, closed } = lookUntilSettled(absolute, () => realLinuxPath(absolute));
   return value !== undefined ? { real: value } : closed !== undefined ? { closed } : {};
 }
 

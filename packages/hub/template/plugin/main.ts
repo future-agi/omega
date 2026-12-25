@@ -1,11 +1,22 @@
 // Starts the MCP server as a child process, lists its tools and calls one, the way an MCP client does.
 import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+
+// Only "\n" ends a message. node:readline would also cut one at U+2028 and U+2029, which JSON allows in a string.
+async function* messages(output: Readable) {
+  let rest = "";
+  for await (const chunk of output.setEncoding("utf8")) {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop()!;
+    yield* lines;
+  }
+  if (rest !== "") yield rest;
+}
 
 export async function callServer(serverFile = new URL("./plugin/server.mjs", import.meta.url)) {
   const child = spawn(process.execPath, [fileURLToPath(serverFile)], { stdio: ["pipe", "pipe", "inherit"] });
-  const lines = createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
+  const lines = messages(child.stdout!);
   let next = 1;
   const request = async (method: string, params: unknown = {}) => {
     child.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id: next++, method, params })}\n`);

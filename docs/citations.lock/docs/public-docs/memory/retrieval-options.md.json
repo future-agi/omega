@@ -116,7 +116,7 @@
       "packages/memory/src/stores/memory.ts:511-530": [{ "text": "if (query.retrieval?.mode === \"exact\") {", "sha": "cdc771fdf312" }],
       "packages/memory/src/stores/memory.ts:603-619": [{ "text": "async function resolveMemoryGistSearchOptions(", "sha": "300e5dfd9383" }],
       "packages/memory/src/stores/memory.ts:685-722": [{ "text": "function memorySidecarValidator(snapshot: readonly MemoryRecord[]): MemorySidecarCheck {", "sha": "3ad661860b46" }],
-      "packages/memory/src/stores/memory.ts:902-931": [{ "text": "/** Honest source-report labels, shared by selector presentation and the budgeted row renderer. */", "sha": "c344e2d63f83" }],
+      "packages/memory/src/stores/memory.ts:902-931": [{ "text": "/** Honest source-report labels, shared by selector presentation and the budgeted row renderer. */", "sha": "69042d222d71" }],
       "packages/memory/src/stores/memory.ts:913-914": [{ "text": "// Omitted means \"auto\" only inside the opted-in arm; otherwise next's order (no preference).", "sha": "cdc52ae107ad" }],
       "packages/memory/src/stores/memory.ts:962-1018": [{ "text": "/** A permutation of admitted units only. No lookup, score mutation, widening, padding or admission decision. */", "sha": "1871b6ef0a7a" }],
       "packages/memory/src/stores/recall-pool.ts:100-128": [{ "text": "/** The bounded pool of `admitted` (in its own order) for `queryText`; `undefined` when `admitted` has at most `limit` records. */", "sha": "b84063fbe3cb" }],

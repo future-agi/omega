@@ -5,8 +5,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
-import { AcpServer, createDefaultAcpBackend } from "@omega/agent-server/acp";
-import { ideCommand, requestIdeBridgeApproval, resolveEditorSelectionMention } from "./ide-command.js";
+import {
+  AcpServer,
+  createDefaultAcpBackend,
+  resolveOmegaAcpProvider,
+  type AcpAgentBackend,
+} from "@omega/agent-server/acp";
+import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
+import {
+  ideCommand,
+  permittedAcpBackend,
+  requestIdeBridgeApproval,
+  resolveEditorSelectionMention,
+} from "./ide-command.js";
 
 const servers: Server[] = [];
 const dirs: string[] = [];
@@ -291,5 +302,58 @@ describe("omega ide editor bridge and ACP server", () => {
     };
     expect(response.id).toBe(1);
     expect(response.result?.agentInfo?.name).toBe("omega-acp");
+  });
+});
+
+describe("the editor server's model", () => {
+  it("answers to the company's model rules at each prompt", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-acp-policy-"));
+    const file = path.join(root, "managed-settings.json");
+    const asked: string[] = [];
+    const start = (env: Record<string, string>) =>
+      permittedAcpBackend(
+        { OMEGA_HOME: root, ...env },
+        resolveOmegaAcpProvider,
+        ({ provider }) => ({
+          runPrompt: async () => (asked.push(provider!.requestModel!), { stopReason: "end_turn" }),
+        }),
+      );
+    const prompt = {} as Parameters<AcpAgentBackend["runPrompt"]>[0];
+    const router = { OPENROUTER_API_KEY: "stub", OMEGA_MODEL: "openrouter:acme/model" };
+    const gateway = {
+      OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
+      OMEGA_MODEL_API_KEY: "stub",
+      OMEGA_MODEL: "acme/model",
+    };
+    const rows = [
+      [router, { denylist: ["openrouter/*"] }, false],
+      [router, { denylist: ["acme/model"] }, false],
+      [router, { allowlist: ["groq/*"] }, false],
+      [router, { allowlist: ["openrouter/*"] }, true],
+      [router, { allowlist: ["acme/*"] }, true],
+      [gateway, { denylist: ["gateway:*"] }, false],
+      [gateway, { denylist: ["acme/*"] }, false],
+      [gateway, { allowlist: ["gateway:*"] }, true],
+    ] as const;
+    try {
+      setManagedSettingsSystemPathForTests(file);
+      for (const [env, models, allowed] of rows) {
+        writeFileSync(file, JSON.stringify({ models }));
+        asked.length = 0;
+        const answer = start(env).runPrompt(prompt);
+        if (allowed) expect(await answer).toEqual({ stopReason: "end_turn" });
+        else await expect(answer).rejects.toThrow(/by managed policy/u);
+        expect(asked, JSON.stringify(models)).toEqual(allowed ? ["acme/model"] : []);
+      }
+      // A rule written while the server runs holds from the next prompt.
+      const running = start(router);
+      writeFileSync(file, "{}");
+      expect(await running.runPrompt(prompt)).toEqual({ stopReason: "end_turn" });
+      writeFileSync(file, JSON.stringify({ models: { denylist: ["openrouter/*"] } }));
+      await expect(running.runPrompt(prompt)).rejects.toThrow(/by managed policy/u);
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

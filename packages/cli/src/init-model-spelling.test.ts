@@ -20,7 +20,7 @@ describe("omega init --model without the provider's colon", () => {
     "%s: no guess, the general words",
     (typed) => {
       expect(() => initModelEnvironment(typed)).toThrow(
-        `unsupported --model ${JSON.stringify(typed)}. Use echo or a native vendor:model (for example openai:gpt-4o-mini).`,
+        `unsupported --model ${JSON.stringify(typed)}. Use echo or a native vendor:model (for example openai:gpt-6-luna).`,
       );
     },
   );

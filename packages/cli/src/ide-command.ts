@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cliVersion } from "./cli-version.js";
+import { OPENAI_SMALL_MODEL, previousSmallOpenAiModel } from "./chat/openai-small-model.js";
 import type { EditorSelectionMention } from "./chat/input-workflow.js";
 import { ownField } from "./own-fields.js";
 
@@ -393,6 +394,36 @@ function ideHelpText(): string {
   ].join("\n");
 }
 
+/** Whether the person names the editor server's model. */
+function namesModel(env: Readonly<Record<string, string | undefined>>): boolean {
+  return [env.OMEGA_ACP_MODEL, env.OMEGA_MODEL].some((model) => model?.trim());
+}
+
+/** The refusal of a default, with the way out. Naming a model does not help while the managed settings can not be read. */
+function refusedDefault(refusal: string): Error {
+  return new Error(
+    refusal.includes("managed settings failed closed")
+      ? refusal
+      : `${refusal} Set OMEGA_MODEL to a model that is allowed.`,
+  );
+}
+
+/** The model to name for the editor server when the managed settings do not allow both its small default and the one before it. */
+function allowedDefault(
+  chosen: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  if (namesModel(env) || chosen !== `openai:${OPENAI_SMALL_MODEL}`) return undefined;
+  const refusal = modelRefusal(env, OPENAI_SMALL_MODEL, "openai");
+  const previous = previousSmallOpenAiModel();
+  const previousAllowed =
+    previous !== undefined && modelRefusal(env, previous, "openai") === undefined;
+  // Named, it is not followed by the previous one. That also leaves out what is only for a default, such as reasoning off.
+  if (refusal === undefined) return previous === undefined || previousAllowed ? undefined : chosen;
+  if (!previousAllowed) throw refusedDefault(refusal);
+  return `openai:${previous}`;
+}
+
 /** Run the built-in Omega ACP JSON-RPC 2.0 stdio server (bundled in the CLI package). */
 export async function acpCommand(args: readonly string[], io: IdeCommandIo = {}): Promise<number> {
   const out = io.out ?? ((text: string) => process.stdout.write(text));
@@ -402,15 +433,21 @@ export async function acpCommand(args: readonly string[], io: IdeCommandIo = {})
     );
     return 0;
   }
-  const { startStdioAcpServer, createOmegaAcpBackend, createDefaultAcpBackend, defaultAcpSessionDirectory } = await import(
-    "@omega/agent-server/acp"
-  );
+  const {
+    startStdioAcpServer,
+    createOmegaAcpBackend,
+    createDefaultAcpBackend,
+    defaultAcpSessionDirectory,
+    resolveOmegaAcpProvider,
+  } = await import("@omega/agent-server/acp");
   const env = io.env ?? process.env;
   const useEchoTest = args.includes("--echo-test") || env.OMEGA_ACP_ECHO_TEST === "1";
   const server = startStdioAcpServer({
     serverName: "omega-acp",
     serverVersion: cliVersion(),
-    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(),
+    backend: useEchoTest
+      ? createDefaultAcpBackend()
+      : permittedAcpBackend(env, resolveOmegaAcpProvider, createOmegaAcpBackend),
     // Sessions outlive this process, so an editor that reconnects or reloads can load them again.
     sessionDir: defaultAcpSessionDirectory(env),
   });
@@ -616,3 +653,40 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
   out(ideHelpText());
   return 2;
 }
+
+/** The editor server's model, held to the managed model policy like every command's: at each prompt, before it sends. */
+export function permittedAcpBackend(
+  env: Readonly<Record<string, string | undefined>>,
+  resolveProvider: (options: OmegaAcpBackendOptions) => ModelProvider,
+  createBackend: (options: OmegaAcpBackendOptions) => AcpAgentBackend,
+): AcpAgentBackend {
+  const servedRefusal = servedModelRefusal(env);
+  let chosen: string | undefined;
+  let started:
+    | { model: string | undefined; provider: ModelProvider; backend: AcpAgentBackend }
+    | undefined;
+  return {
+    async runPrompt(ctx) {
+      // Chosen at the first prompt, so that a sign-in after the start still counts.
+      chosen ??= resolveProvider({ env }).id;
+      const model = allowedDefault(chosen, env);
+      if (started === undefined || started.model !== model) {
+        const provider = resolveProvider({ env, ...(model === undefined ? {} : { model }) });
+        started = { model, provider, backend: createBackend({ env, provider }) };
+        if (model !== undefined && model !== chosen)
+          process.stderr.write(
+            `${chosen} is not allowed by the managed settings of this machine; using ${model}, the default before it. To choose another: OMEGA_MODEL\n`,
+          );
+      }
+      const refusal = servedRefusal(started.provider);
+      if (refusal !== undefined)
+        throw namesModel(env) ? new Error(refusal) : refusedDefault(refusal);
+      return await started.backend.runPrompt(ctx);
+    },
+  };
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import type { ModelProvider } from "@omega/core";
+import type { AcpAgentBackend, OmegaAcpBackendOptions } from "@omega/agent-server/acp";
+import { modelRefusal, servedModelRefusal } from "./model-policy.js";

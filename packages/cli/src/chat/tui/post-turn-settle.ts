@@ -81,22 +81,60 @@ export interface SerialLane {
   run<T>(task: () => Promise<T>): Promise<T | undefined>;
   /** Resolves once every task queued so far has finished (successfully or not). */
   idle(): Promise<void>;
+  /** A task is running or waits for its turn. */
+  busy(): boolean;
 }
 
 export function createSerialLane(): SerialLane {
   let tail: Promise<unknown> = Promise.resolve();
+  let waiting = 0;
   return {
     run<T>(task: () => Promise<T>): Promise<T | undefined> {
-      const next = tail.then(task).then(
-        (value) => value,
-        () => undefined,
-      );
+      waiting += 1;
+      const next = tail
+        .then(task)
+        .then(
+          (value) => value,
+          () => undefined,
+        )
+        .finally(() => {
+          waiting -= 1;
+        });
       tail = next;
       return next;
     },
     idle(): Promise<void> {
       return tail.then(() => undefined);
     },
+    busy: () => waiting > 0,
+  };
+}
+
+/** How the newest write that ended went; true before the first one. */
+export interface SaveRecord {
+  /** Runs one write and keeps its outcome. A write that throws was not saved. */
+  watch<T extends { readonly saved: boolean }>(write: () => Promise<T>): Promise<T>;
+  saved(): boolean;
+}
+
+/**
+ * Whoever waits for one write reads its outcome right after it, when the next write may just have started. So a start
+ * changes nothing here; {@link SerialLane.busy} tells whether a write is still under way.
+ */
+export function createSaveRecord(): SaveRecord {
+  let saved = true;
+  return {
+    async watch(write) {
+      try {
+        const result = await write();
+        saved = result.saved;
+        return result;
+      } catch (error) {
+        saved = false;
+        throw error;
+      }
+    },
+    saved: () => saved,
   };
 }
 

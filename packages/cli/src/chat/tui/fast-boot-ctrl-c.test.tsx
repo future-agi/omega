@@ -12,6 +12,7 @@ const seen = vi.hoisted(() => ({
   app: undefined as unknown,
   ended: () => {},
   open: () => {},
+  hooks: undefined as { readonly leftAltScreen?: () => boolean } | undefined,
 }));
 
 vi.mock("ink", async (original) => ({
@@ -29,7 +30,8 @@ vi.mock("./load-app.js", async (original) => ({
   loadChatApp: () => import("./entry.js"),
 }));
 vi.mock("./entry.js", () => ({
-  prepareChatTuiLaunch: async () => {
+  prepareChatTuiLaunch: async (_args: unknown, _io: unknown, hooks: typeof seen.hooks) => {
+    seen.hooks = hooks;
     await new Promise<void>((resolve) => {
       seen.open = resolve;
     });
@@ -229,6 +231,35 @@ describe("Ctrl-C at the first chat screen, and again when the app has replaced i
     await openApp();
     await press(CTRL_C);
     expect(stop).not.toHaveBeenCalled();
+    unmount();
+  });
+});
+
+describe("leaving at the first chat screen", () => {
+  it("says how many sent lines were not sent on, without their text", async () => {
+    const { press, ended, unmount } = await firstScreen();
+    const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    await press("hello there");
+    await press("\r");
+    await press("!deploy --token value-in-shell");
+    await press("\r");
+    // The start goes on behind it. Leaving the screen again at its end would put the next output over the line.
+    expect(seen.hooks?.leftAltScreen?.()).toBe(false);
+    await press(CTRL_C + CTRL_C);
+    await press("\u0004");
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(seen.hooks?.leftAltScreen?.()).toBe(true);
+    const text = write.mock.calls.map(([chunk]) => String(chunk)).join("");
+    expect(text.split("2 waiting messages and commands were not sent.")).toHaveLength(2);
+    expect(text).not.toContain("value-in-shell");
+    unmount();
+  });
+
+  it("says nothing when nothing waited", async () => {
+    const { press, unmount } = await firstScreen();
+    const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    await press("\u0004");
+    expect(write.mock.calls.map(([chunk]) => String(chunk)).join("")).not.toContain("waiting");
     unmount();
   });
 });

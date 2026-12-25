@@ -23,7 +23,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirSync, realpathSync, statSync, watch, type Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js"; import { isNotThere, linuxClosedFolderRefusal, LinuxPathUnsettledError, linuxStorePaths, lookUntilSettled, lookUpLinuxPath, mayBeLinuxSocket, movableFoldersAbove } from "./sandbox-linux-hidden-folders.js"; import { linuxLinkedStores, type LinuxLinkedStoresReport } from "./sandbox-linux-linked-stores.js";
+import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js"; import { isNotThere, linuxClosedFolderRefusal, LinuxPathUnsettledError, linuxStorePaths, lookUntilSettled, lookUpLinuxPath, mayBeLinuxSocket, movableFoldersAbove, realLinuxPath } from "./sandbox-linux-hidden-folders.js"; import { linuxLinkedStores, type LinuxLinkedStoresReport } from "./sandbox-linux-linked-stores.js";
 
 /**
  * The home directory's credential stores, relative to it: the full shared list
@@ -74,6 +74,8 @@ export interface LinuxMountPlan { /** What there is to say about the credential 
     readonly root: string;
     readonly keep: readonly string[];
   };
+  /** The workspace is the temp folder or holds it, so nothing is mounted over it; the command gets its namespaces all the same. */
+  readonly workspaceHoldsTmp?: true;
   /**
    * With `exposed-groups`: the hidden sockets a group of the caller can write. A sandbox watches each one's parent directory for the
    * life of the command ({@link watchLinuxMountExposedSockets}) and kills the command when one is re-created.
@@ -282,8 +284,14 @@ export interface LinuxMountPlanInput {
    * otherwise (`"auto"`, or unset).
    */
   readonly confineShell?: "off" | "auto" | "required";
-  /** Mount a fresh private tmpfs over `tmpRoot` (defaults to `/tmp`) and bind back only `tmpKeep` plus `root` (when under `tmpRoot`). */
+  /**
+   * Mount a fresh private tmpfs over `tmpRoot` (defaults to `/tmp`) and bind back only `tmpKeep` plus `root` (when under `tmpRoot`).
+   * Not when `root` is `tmpRoot` or holds it: the workspace stays the real folder, and every socket in `tmpRoot` and under the census
+   * roots is hidden, the ones inside the workspace too.
+   */
   readonly isolateTmp?: boolean;
+  /** The folder the command starts in. It counts only when `root` holds `tmpRoot` and that has too much in it to be searched. */
+  readonly startsIn?: string;
   /** Temp root directory isolated by `isolateTmp` (defaults to `/tmp`). */
   readonly tmpRoot?: string;
   /** Additional directories under `tmpRoot` to bind-mount into the private tmpfs. */
@@ -318,7 +326,7 @@ function contains(outer: string, inner: string): boolean {
  * path and never a link a command could swap), keep only those that exist, and leave out any that would
  * cover the workspace itself (a read-only or hidden workspace is no workspace) or the filesystem root.
  */
-export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMountPlan { try { return planFromLookups(input); } catch (error) { if (error instanceof LinuxPathUnsettledError) return { readOnly: [], hidden: [], skipped: [], refusal: error.message }; throw error; } } function planFromLookups(input: LinuxMountPlanInput): LinuxMountPlan {
+export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMountPlan { try { return planFromLookups(input); } catch (error) { if (error instanceof LinuxPathUnsettledError) return { readOnly: [], hidden: [], skipped: [], refusal: error.message }; throw error; } } function planFromLookups(input: LinuxMountPlanInput, tmpStaysReal = true): LinuxMountPlan {
   const root = lookUpLinuxPath(path.resolve(input.root)).real ?? path.resolve(input.root);
   const readOnly = new Set<string>(), hidden = new Set<string>(), sockets = new Set<string>();
   const identities: Record<string, string> = {};
@@ -372,10 +380,11 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   const stores = [...hidden];
   // Every socket candidate is realpath'd (so `/var/run/x` and `/run/x` are one mount point) and planned once per real path; its
   // device and inode are recorded so the script refuses one that is another inode, or under a symlink, by the time it is mounted.
+  let hostFolders: readonly string[] = []; const ofWorkspace = (place: string): boolean => contains(root, place) && !hostFolders.some((folder) => contains(folder, place));
   const addSocket = (requested: string, what: string, census = false): void => {
-    const at = lookUpLinuxPath(requested), real = at.real; if (at.closed?.own === true && !(census && contains(root, at.closed.folder))) hideClosed(requested, at.closed.folder, what);
+    const at = lookUpLinuxPath(requested), real = at.real; if (at.closed?.own === true && !(census && ofWorkspace(at.closed.folder))) hideClosed(requested, at.closed.folder, what);
     if (real === undefined) return;
-    if (census && contains(root, real)) return; // a socket the census found in the workspace is the workspace's own
+    if (census && ofWorkspace(real)) return; // a socket the census found in the workspace is the workspace's own
     add(hidden, requested, requested, what);
     if (hidden.has(real) && mayBeLinuxSocket(real)) sockets.add(real);
   };
@@ -397,11 +406,13 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
       }
     }
   }
-  let tmpIsolation: { readonly root: string; readonly keep: readonly string[] } | undefined;
+  let tmpIsolation: { readonly root: string; readonly keep: readonly string[] } | undefined, tmpInWorkspace: string | undefined;
   if (input.isolateTmp === true) {
     const rawTmpRoot = input.tmpRoot ?? "/tmp";
     const resolvedTmpRoot = realpathOrUndefined(rawTmpRoot);
-    if (resolvedTmpRoot !== undefined && resolvedTmpRoot !== path.parse(resolvedTmpRoot).root) {
+    // An empty folder over a workspace that is the temp root, or holds it, would hide its files and lose what a command writes there.
+    if (tmpStaysReal && resolvedTmpRoot !== undefined && resolvedTmpRoot !== path.parse(resolvedTmpRoot).root && contains(root, resolvedTmpRoot)) tmpInWorkspace = resolvedTmpRoot;
+    else if (resolvedTmpRoot !== undefined && resolvedTmpRoot !== path.parse(resolvedTmpRoot).root) {
       const candidates: string[] = [];
       if (root !== resolvedTmpRoot && contains(resolvedTmpRoot, root)) {
         candidates.push(root);
@@ -447,7 +458,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   let socketCensusComplete: boolean | undefined;
   if (input.socketCensusRoots !== undefined) {
     const censusRoots = tmpIsolation === undefined
-      ? input.socketCensusRoots
+      ? [...input.socketCensusRoots, ...(tmpInWorkspace === undefined ? [] : [tmpInWorkspace])]
       : [
           ...input.socketCensusRoots.filter((candidate) => {
             const resolved = realpathOrUndefined(candidate);
@@ -455,7 +466,14 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
           }),
           ...tmpIsolation.keep.filter((kp) => kp !== root && !contains(root, kp))
         ];
-    const census = socketCensus(censusRoots, root, skipped);
+    if (tmpInWorkspace !== undefined) hostFolders = censusRoots.map((folder) => realpathOrUndefined(folder) ?? folder).filter((folder) => contains(root, folder));
+    const census = socketCensus(censusRoots, root, skipped, hostFolders);
+    if (tmpInWorkspace !== undefined && !census.complete) {
+      // Too much to search: a command that starts in the temp folder is refused. One that starts elsewhere gets a private one, as in every other workspace.
+      const startsIn = input.startsIn === undefined ? root : lookUpLinuxPath(path.resolve(input.startsIn)).real ?? path.resolve(input.startsIn);
+      if (!contains(tmpInWorkspace, startsIn)) return planFromLookups(input, false);
+      refusal ??= linuxSocketCensusRefusal(skipped, tmpInWorkspace);
+    }
     socketCensusComplete = census.complete;
     for (const socket of census.found) {
       const real = lookUpLinuxPath(socket).real;
@@ -510,7 +528,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     ...(groupIsolation === undefined ? {} : { groupIsolation }),
     ...(groupIsolation === "refused-groups" ? { groupRefusal: LINUX_MOUNT_GROUP_REFUSAL } : {}), ...(refusal === undefined ? {} : { refusal }), ...(heldFolders.length === 0 ? {} : { heldFolders }), ...(linkedStores === undefined ? {} : { linkedStores }),
     ...(groupIsolation === "exposed-groups" ? { groupExposure: LINUX_MOUNT_GROUP_EXPOSURE_WARNING, groupExposedSockets: groupExposedSockets ?? [] } : {}),
-    ...(tmpIsolation === undefined ? {} : { tmpIsolation })
+    ...(tmpIsolation === undefined ? {} : { tmpIsolation }), ...(tmpInWorkspace === undefined ? {} : { workspaceHoldsTmp: true as const })
   };
 }
 
@@ -1215,8 +1233,11 @@ function cachedDirectorySocketCensus(
   return flattenCachedRoot(scanned);
 }
 
+/** Stands for the workspace where nothing is left out: no path lies below it. */
+const HOLDS_NOTHING = "/dev/null/none";
 /**
- * Find every Unix domain socket reachable under `roots` (skipping the workspace, which is kept writable).
+ * Find every Unix domain socket reachable under `roots` (skipping the workspace, which is kept writable, but not a root in `hostFolders`:
+ * one that the workspace is or holds, and that is the host's folder all the same).
  * Uses an incremental per-child directory-stat-verified filesystem census cache so every directory at every depth
  * is verified on each plan (catching hard links, symlinks, stale sockets, relative-bound sockets, and cross-netns
  * sockets with zero bypass window) while avoiding redundant recursive `readdirSync` walks of unchanged subtrees.
@@ -1226,7 +1247,8 @@ function cachedDirectorySocketCensus(
 function socketCensus(
   roots: readonly string[],
   workspace: string,
-  skipped: { path: string; reason: string }[]
+  skipped: { path: string; reason: string }[],
+  hostFolders: readonly string[] = []
 ): { readonly found: readonly string[]; readonly complete: boolean } {
   const found = new Set<string>();
   const seenRoots = new Set<string>();
@@ -1244,9 +1266,9 @@ function socketCensus(
       complete = false;
       continue;
     }
-    if (seenRoots.has(real) || contains(workspace, real)) continue;
+    if (seenRoots.has(real) || (contains(workspace, real) && !hostFolders.includes(real))) continue;
     seenRoots.add(real);
-    const result = cachedDirectorySocketCensus(real, workspace, proc);
+    const result = cachedDirectorySocketCensus(real, hostFolders.includes(real) ? HOLDS_NOTHING : workspace, proc);
     for (const sock of result.found) found.add(sock);
     for (const item of result.skipped) skipped.push(item);
     if (!result.complete) complete = false;
@@ -1257,6 +1279,11 @@ function socketCensus(
 function resolvesToSocket(target: string): boolean {
   try {
     return statSync(target).isSocket();
+  } catch (error) {
+    if (isNotThere(error)) return false;
+  }
+  try {
+    return statSync(realLinuxPath(target)).isSocket(); // a link that the kernel does not follow for this account
   } catch (error) {
     return !isNotThere(error); // it may be one: the plan looks at it again
   }
@@ -1285,7 +1312,7 @@ function runtimeSocketCandidates(input: LinuxMountRuntimeSockets, skipped: { pat
   for (const directory of runtimeDirectories) {
     for (const name of LINUX_MOUNT_RUNTIME_SOCKET_NAMES) found.add(path.join(directory, name));
     const gnupg = path.join(directory, LINUX_MOUNT_RUNTIME_GNUPG_DIRECTORY);
-    const listed = lookUntilSettled(path.join(gnupg, "S.gpg-agent"), () => readdirSync(gnupg)), entries = (listed.value ?? []).filter((entry) => entry.startsWith("S."));
+    const listed = lookUntilSettled(path.join(gnupg, "S.gpg-agent"), () => readdirSync(realLinuxPath(gnupg))), entries = (listed.value ?? []).filter((entry) => entry.startsWith("S."));
     if (listed.closed?.own === true) { hideClosed(gnupg, listed.closed.folder, "the gpg agent's directory"); continue; } // else no gnupg directory, or another user's
     if (entries.length === 0) skipped.push({ path: path.join(gnupg, "S.*"), reason: "the runtime socket does not exist on this host (no gnupg/S.* sockets), so nothing is hidden" });
     for (const entry of entries) {
@@ -1788,6 +1815,11 @@ export function watchLinuxMountExposedSockets(sockets: readonly string[]): Linux
   };
 }
 
+/** Whether a command of this plan gets a mount namespace, and with it its own processes and `/proc`. */
+export function linuxPlanNeedsMounts(plan: LinuxMountPlan): boolean {
+  return plan.readOnly.length > 0 || plan.hidden.length > 0 || plan.tmpIsolation !== undefined || plan.workspaceHoldsTmp === true;
+}
+
 /** `unshare`'s PID namespace flags: the command is the namespace's first process, and `unshare` dying kills it. */
 const LINUX_PID_NAMESPACE_FLAGS = ["--pid", "--fork", "--kill-child"] as const;
 
@@ -1810,7 +1842,7 @@ export function linuxMountCommand(
   const executable = network?.executable ?? options.unshare ?? tools.unshare ?? "/usr/bin/unshare";
   const flags = (network?.args ?? ["--user", "--map-root-user", "--"]).filter((flag) => flag !== "--" && flag !== "--map-current-user" && flag !== "--map-root-user" && flag !== "--user" && flag !== "--map-auto");
   const tmpIso = plan.tmpIsolation;
-  const mounts = plan.readOnly.length > 0 || plan.hidden.length > 0 || tmpIso !== undefined;
+  const mounts = linuxPlanNeedsMounts(plan);
   // Through newuidmap/newgidmap the namespace keeps setgroups allowed, so `setpriv --clear-groups` can drop the caller's groups.
   const helpers = plan.groupIsolation === "helpers";
   const parents = plan.socketParents ?? [];
@@ -1933,16 +1965,20 @@ const SOCKET_CENSUS_LIMIT_REASON =
 const SOCKET_CENSUS_BLOCKING_DIR_REASON =
   "the directory cannot be listed by this user, and a command could still reach a socket in it";
 
-/** {@link LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} with the directory that stopped the census, and why. */
-export function linuxSocketCensusRefusal(skipped: readonly { readonly path: string; readonly reason: string }[]): string {
+/**
+ * {@link LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} with the directory that stopped the census, and why. `tmpInWorkspace`: the temp
+ * folder that the workspace is or holds. When the search stopped in it, a workspace of its own below it helps, and the text says so.
+ */
+export function linuxSocketCensusRefusal(skipped: readonly { readonly path: string; readonly reason: string }[], tmpInWorkspace?: string): string {
   const cause = skipped.find(({ reason }) => reason === SOCKET_CENSUS_BLOCKING_DIR_REASON || reason === SOCKET_CENSUS_LIMIT_REASON);
   if (cause === undefined) return LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL;
+  const wayOut = tmpInWorkspace !== undefined && contains(tmpInWorkspace, cause.path) ? " The temp folder is part of the workspace here: use a folder of its own as the workspace instead, such as /tmp/work." : "";
   // Anyone on the host can name a directory in /tmp, and this text reaches a terminal and a model, where somebody may copy
   // the name into a shell: one line, bounded, and nothing that a shell runs or expands inside double quotes.
   const name = cause.path.replace(/[\p{C}\p{Zl}\p{Zp}$`\\"]/gu, "?").slice(0, 300);
   const changed = name === cause.path ? "" : " (not the exact name: cut at 300 characters, or ? stands for a character left out)";
   // Both crash report scrubbers (core's oss-telemetry/scrub.ts, the CLI's telemetry/crash-scrub.ts) cut from " Cause: " on.
-  return `${LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL} Cause: "${name}"${changed}: ${cause.reason}.`;
+  return `${LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL}${wayOut} Cause: "${name}"${changed}: ${cause.reason}.`;
 }
 
 let socketCensusTmpPrefixForTests: string | undefined;

@@ -186,7 +186,7 @@ import type { ChatCommandIo, ChatEditDelta, ChatOutputStream } from "./types.js"
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
-import { createCdSlashCommand } from "./cd-surface.js";
+import { createCdSlashCommand, type CdSlashCommandInput } from "./cd-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
@@ -289,6 +289,8 @@ export interface ChatSlashCompositionInput {
   readonly moveActiveTurnQueueItem?: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clearActiveTurnQueue?: () => ChatActiveTurnQueueMutationReceipt;
   readonly restoreActiveTurnQueue?: (value: unknown) => number;
+  /** The waiting messages move to the session `/cd` makes in the other folder. */
+  readonly handOverActiveTurnQueue?: CdSlashCommandInput["handOverWaiting"];
   readonly learningEnabled: boolean; /** SW-TOOLS-11: the learned skills and runbooks this session loaded, as line-mode `/skills` lists them. */ readonly learnedSkillRows?: () => readonly string[];
   readonly rsiEnabled: boolean;
   readonly flagshipOrgans: boolean;
@@ -580,7 +582,7 @@ export function createChatSlashComposition(
         vendor: input.chatVendor,
         model: target,
         ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
-      }), io.env ?? process.env, input.chatVendor ?? "bedrock");
+      }), io.env ?? process.env, input.chatVendor ?? "bedrock", target);
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
       }
@@ -669,6 +671,7 @@ export function createChatSlashComposition(
     getHistory: () => input.history,
     getAgentSpec: () => input.getAgent().spec,
     persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history),
+    ...(input.handOverActiveTurnQueue !== undefined ? { handOverWaiting: input.handOverActiveTurnQueue } : {}),
     ...(io.env !== undefined ? { env: io.env } : {}),
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
   });
@@ -684,7 +687,7 @@ export function createChatSlashComposition(
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (carryBrief?: string): Promise<NewChatResetTarget> => {
     input.history.length = 0;
-    input.invalidateContextLedger?.();
+    input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
     historyCharCount.clear();
     input.editUndoStack.length = 0;
     input.editRedoStack.length = 0;
@@ -1202,7 +1205,7 @@ export function createChatSlashComposition(
       input.operatorState.archivedAt = archivedAt;
     },
     afterDelete: async () => {
-      input.invalidateContextLedger?.();
+      input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
       historyCharCount.clear();
       input.resetChatUsageAccounting?.();
       input.editUndoStack.length = 0;
@@ -1216,7 +1219,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
     },
     afterResume: async (turns) => {
-      refreshPlanContext();
+      refreshPlanContext(); input.operatorState.approvedToolCalls.clear();
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
@@ -1266,7 +1269,7 @@ export function createChatSlashComposition(
     history: input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFreshStart: async (turns) => {
-      input.invalidateContextLedger?.();
+      input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
       historyCharCount.replace(input.history);
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;

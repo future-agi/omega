@@ -186,7 +186,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 <details><summary>Source</summary>
 
-`packages/cli/scripts/launcher-env-file.mjs:8-15`.
+`packages/cli/scripts/launcher-env-file.mjs:9-16`.
 
 </details>
 
