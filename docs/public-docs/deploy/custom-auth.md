@@ -51,7 +51,7 @@ The policy rules, the operation each permission covers and the `filter` rules ar
 
 <details><summary>Source</summary>
 
-Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:179-209`; `packages/agent-server/src/serve/agent-server.ts:231-259`; `packages/agent-server/src/serve/agent-server.ts:530-533`; `packages/agent-server/src/serve/agent-server.ts:653-659`.
+Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:179-209`; `packages/agent-server/src/serve/agent-server.ts:231-259`; `packages/agent-server/src/serve/agent-server.ts:531-534`; `packages/agent-server/src/serve/agent-server.ts:654-660`.
 
 </details>
 

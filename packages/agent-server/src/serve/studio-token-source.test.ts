@@ -25,11 +25,11 @@ beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), "omega-studio-to
 afterAll(async () => { await rm(dir, { recursive: true, force: true }); });
 afterEach(async () => { await Promise.all(handles.splice(0).map((handle) => handle.close())); });
 
-async function servedPage(tokenSource: AgentServerOptions["tokenSource"]): Promise<{ html: string; token: string }> {
+async function servedPage(tokenSource: AgentServerOptions["tokenSource"], own: Pick<AgentServerOptions, "authenticate"> = {}): Promise<{ html: string; token: string }> {
   const token = mintServeToken();
   const handle = await startAgentServer({
     projectPath: FIXTURE, port: 0, token, storePath: path.join(dir, `${handles.length}-${Math.random().toString(36).slice(2)}.sqlite`),
-    ...(tokenSource === undefined ? {} : { tokenSource })
+    ...(tokenSource === undefined ? {} : { tokenSource }), ...own
   });
   handles.push(handle);
   const response = await fetch(`http://127.0.0.1:${handle.port}/`);
@@ -51,5 +51,15 @@ describe("omega serve names its token source on the Studio page", () => {
     expect(html).not.toContain(token);
     expect(html).not.toContain(serveTokenDigest(token));
     expect(html).not.toContain("__OMEGA_STUDIO_");
+  });
+
+  it.each([
+    { name: "a token file", source: { kind: "file", file: path.join(FIXTURE, ".omega", "studio.token") } },
+    { name: "OMEGA_SERVE_TOKEN", source: { kind: "env" } },
+    { name: "no source given", source: undefined }
+  ] as const)("with the project's own sign-in it says only that a person signs in ($name)", async ({ source }) => {
+    const { html, token } = await servedPage(source, { authenticate: () => null });
+    expect(serveTokenMeta(html)).toBe("sign-in");
+    for (const secret of [token, serveTokenDigest(token), "studio.token", ".omega", "OMEGA_SERVE_TOKEN", FIXTURE]) expect(html).not.toContain(secret);
   });
 });

@@ -40,6 +40,15 @@ describe("omega serve sign-in link", () => {
     expect(studio(serveStartLines(handle("127.0.0.1"), env, true))).toEqual(["  Studio  http://127.0.0.1:48731/  (paste it when the page asks for the server token)"]);
   });
 
+  it("promises no link that opens signed in where the project has its own sign-in: the token opens nothing there", () => {
+    for (const [host, terminal] of [["127.0.0.1", true], ["127.0.0.1", false], ["10.1.2.3", true]] as const) {
+      const lines = serveStartLines(handle(host, { projectAuthentication: true }), token, terminal);
+      expect(studio(lines)).toEqual([`  Studio  http://${host}:48731/  (each person signs in with their own access key)`]);
+      expect(lines.join("\n")).not.toContain(SECRET);
+      expect(lines.join("\n")).not.toMatch(/opens signed in|asks for the server token/);
+    }
+  });
+
   it("quotes a token file path the shell would split", () => {
     const spaced = { source: "file", file: "/tmp/my dir/serve token", token: SECRET } as unknown as Token;
     expect(studio(serveStartLines(handle("127.0.0.1"), spaced, false))[1]).toBe(

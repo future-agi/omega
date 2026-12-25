@@ -226,6 +226,8 @@ export class StudioConnection {
     if (embedded) return this.set({ kind: "no-token" });
     const facts = await loadKeyFacts();
     if (client !== this.client) return this.current;
+    // The project's own sign-in: the card asks for the person's access key, never for the server's token.
+    if (serveMeta === "sign-in") return this.set({ kind: "no-token", served: true });
     if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
     const read = await facts?.readServer(this.baseUrl);
     if (client !== this.client) return this.current;

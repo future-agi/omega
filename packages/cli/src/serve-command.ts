@@ -352,9 +352,11 @@ export function serveStartLines(handle: AgentServerHandle, token: ServeToken, te
 /**
  * The Studio line. On a loopback bind with no allowed origins and a token from a file or created here, as omega dev does: a
  * terminal gets the link with the token in its fragment (the browser does not send it), anything else a command that prints
- * it from the token file. A token from OMEGA_SERVE_TOKEN, or any other bind, gets the paste line.
+ * it from the token file. A token from OMEGA_SERVE_TOKEN, or any other bind, gets the paste line. Where the project has its
+ * own sign-in the token opens nothing on the page, so no line says that it does.
  */
 function studioLines(handle: AgentServerHandle, token: ServeToken, shownUrl: string, terminal: boolean): string[] {
+  if (handle.projectAuthentication === true) return [`  Studio  ${shownUrl}/  (each person signs in with their own access key)`];
   const paste = `  Studio  ${shownUrl}/  (paste it when the page asks for the server token)`;
   const local = handle.host === "localhost" || handle.host === "::1" || (isIP(handle.host) === 4 && handle.host.startsWith("127."));
   if (!local || handle.allowedOrigins.length > 0 || !serveTokenIsOwn(token) || token.source === "env" || token.file === undefined) return [paste];

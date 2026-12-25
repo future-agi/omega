@@ -14,7 +14,7 @@ export const STUDIO_UI_ASSET_PREFIX = "/assets/" as const;
 export const STUDIO_UI_NONCE_PLACEHOLDER = "__OMEGA_STUDIO_CSP_NONCE__" as const;
 /** Replaced in index.html's `studio-embedders` meta with the origins allowed to frame the page (often none). */
 export const STUDIO_UI_EMBEDDERS_PLACEHOLDER = "__OMEGA_STUDIO_EMBEDDERS__" as const;
-/** Replaced in index.html's `studio-serve-token` meta with where omega serve reads its token (empty under omega dev). */
+/** Replaced in index.html's `studio-serve-token` meta with where omega serve reads its token, or that a person signs in (empty under omega dev). */
 export const STUDIO_UI_SERVE_TOKEN_PLACEHOLDER = "__OMEGA_STUDIO_SERVE_TOKEN__" as const;
 export const STUDIO_UI_ASSET_MANIFEST = "asset-manifest.json" as const;
 export const STUDIO_UI_ASSET_MANIFEST_PROTOCOL = "studio-ui-assets/1" as const;
@@ -52,11 +52,13 @@ export interface StudioUiApp {
 
 /**
  * Where omega serve read its bearer token, for the key card: the `--token-file` file, with the project folder the card's
- * command runs in, or the OMEGA_SERVE_TOKEN variable. It holds no token and no digest.
+ * command runs in, or the OMEGA_SERVE_TOKEN variable. It holds no token and no digest. `sign-in`: the project has its own
+ * sign-in, so the server's token opens nothing there, and the page learns nothing of it.
  */
 export type StudioUiServeTokenSource =
   | { readonly kind: "file"; readonly file: string; readonly project: string }
-  | { readonly kind: "env" };
+  | { readonly kind: "env" }
+  | { readonly kind: "sign-in" };
 
 /** Resolved home folder when it can be read and is not a filesystem root (such as `/` or `C:\`), else undefined. */
 function homeFolder(): string | undefined {
@@ -75,12 +77,12 @@ function homeFolder(): string | undefined {
  * The `studio-serve-token` meta's value: `file:` and the token file's path (relative to the project when the file is in
  * it, prefixed with `./` when its first segment is `~`; else `~/` and its path relative to the home folder when the file
  * is under a non-root home folder), `outside:` and the file's name only for a file elsewhere, `env` for
- * OMEGA_SERVE_TOKEN, or empty when the server names no source (the card keeps its general words). The page carries no
+ * OMEGA_SERVE_TOKEN, `sign-in` where a person signs in with a key of their own, or empty when the server names no source (the card keeps its general words). The page carries no
  * absolute path of a file outside the project.
  */
 export function studioUiServeTokenMeta(source: StudioUiServeTokenSource | undefined): string {
   if (source === undefined) return "";
-  if (source.kind === "env") return "env";
+  if (source.kind === "env" || source.kind === "sign-in") return source.kind;
   const project = path.resolve(source.project);
   const file = path.resolve(project, source.file);
   const relative = path.relative(project, file);

@@ -174,6 +174,34 @@ describe("ConnectionProvider first-paint 401 guard", () => {
     expect(field.type).toBe("password");
   });
 
+  it("asks for the person's access key at once, without a request, when the page says that a person signs in here", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    meta = document.createElement("meta");
+    meta.name = "studio-serve-token";
+    meta.content = "sign-in";
+    document.head.append(meta);
+    const connection = new StudioConnection("http://127.0.0.1:8080", undefined);
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(
+        <ConnectionProvider connection={connection}>
+          <ReconnectView overlay={false} />
+        </ConnectionProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(connection.gate).toEqual({ kind: "no-token", served: true });
+    expect(host.querySelector("h1")!.textContent).toBe("You're not signed in to this server.");
+    expect(host.textContent).not.toMatch(/server token|--token-file|OMEGA_SERVE_TOKEN/);
+    expect(host.querySelector('[data-testid="gate-problem"]')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("sets serve token gate without a first-paint 401 when studio-serve-token meta is present", async () => {
     const fetchMock = vi.fn(
       async () =>

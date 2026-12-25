@@ -278,7 +278,7 @@ A returned dict is a metadata filter. Each value is a string or `{"$eq": "<strin
 - The accepted `auth` shape and its refusals by name: `packages/studio/src/langgraph/config.ts:153-170`.
 - Python execution with `auth`, and serve's selection: `packages/studio/src/project/foreign-sources.ts:93-104`; `packages/studio/src/project/foreign-sources.ts:289-339`.
 - The bridge child accepts `auth` and ignores it: `sdks/python/omega_bridge/registry.py:808-810`.
-- Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:254-258`, `packages/agent-server/src/serve/agent-server.ts:690-696`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
+- Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:254-258`, `packages/agent-server/src/serve/agent-server.ts:691-697`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
 - Authentication parameters and users: `sdks/python/omega_bridge/langgraph_auth.py:148-191`; `sdks/python/omega_bridge/langgraph_auth.py:193-246`.
 - Resources, handler order, answers and filters: `sdks/python/omega_bridge/langgraph_auth.py:39-66`; `sdks/python/omega_bridge/langgraph_auth.py:248-427`.
 - Applying filters: `packages/agent-server/src/serve/auth/langgraph-auth.ts:24-53`.

@@ -1,5 +1,5 @@
-// A project with its own sign-in behind omega serve: once it has refused a key, typed or from a link, the page asks for a
-// person's access key and no longer for the server's token, which opens nothing there; every refused key is said to be
+// A project with its own sign-in behind omega serve: from the first card on, and once it has refused a key, typed or from a link,
+// the page asks for a person's access key and never for the server's token, which opens nothing there; every refused key is said to be
 // refused; a person's own key opens Studio. Chromium, Firefox and WebKit (STUDIO_E2E_ENGINES picks one per run) at 1440 and 390 px, the built `omega serve`
 // running the Studio fixture project with a policy file; deterministic (keyless function models).
 
@@ -110,7 +110,13 @@ describe.each(e2eEngines())(
           };
           if (first === "typed") {
             await page.goto(`${url}/`);
-            await gate.waitFor();
+            // The first card already: the page knows that a person signs in here, and nothing of the server's token.
+            await page.getByRole("heading", { name: ASKS }).waitFor();
+            expect(await problem.count()).toBe(0);
+            expect(await gate.textContent()).not.toMatch(/server token|--token-file/i);
+            const html = await (await fetch(`${url}/`)).text();
+            expect(html).toContain('<meta name="studio-serve-token" content="sign-in">');
+            expect(html).not.toContain(path.basename(ws.dir));
             await paste(token);
           } else await page.goto(`${url}/#t=${token}`);
           await problem.waitFor();

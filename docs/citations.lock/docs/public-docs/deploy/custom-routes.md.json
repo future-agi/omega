@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/deploy/custom-routes.md": {
       "packages/agent-server/src/serve/agent-server.ts:266-271": [{ "text": "if (projectAuth !== undefined && (options.authenticate !== undefined || options.auth !== undefined || options.storePolicy !== undefined)) {", "sha": "fac980ae294c" }],
-      "packages/agent-server/src/serve/agent-server.ts:530-531": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "7d8f997e4e8a" }],
-      "packages/agent-server/src/serve/agent-server.ts:530-532": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "4c83b72c2e0d" }],
+      "packages/agent-server/src/serve/agent-server.ts:531-532": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "7d8f997e4e8a" }],
+      "packages/agent-server/src/serve/agent-server.ts:531-533": [{ "text": "...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),", "sha": "4c83b72c2e0d" }],
       "packages/agent-server/src/serve/agent-server.ts:86-90": [{ "text": "/**", "sha": "43c09d977e9b" }],
       "packages/agent-server/src/serve/auth/actions.ts:40-41": [{ "text": "/** Every operation id of the Studio protocol (serve and dev answer the same ones), classified. */", "sha": "1e86a1a78ba5" }],
       "packages/agent-server/src/serve/auth/actions.ts:42": [{ "text": "getInfo: { resource: \"server\", action: \"read\" },", "sha": "c4969cc92829" }],
