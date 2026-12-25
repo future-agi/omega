@@ -15,6 +15,7 @@
 // follows the conversation. The entry's bundle list is read once per entry.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import type { StudioChatImage, StudioEntry, StudioModeFrame, StudioRunView } from "@omega/studio-protocol/client";
 import { EntryView, type EntryViewProps } from "../app/EntryView.js";
 import { useLoad } from "../app/hooks.js";
@@ -114,7 +115,7 @@ export function BridgeChatScreen(props: EntryViewProps): ReactElement {
   useEffect(() => {
     if (!offered) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.key !== "g") return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.key !== "g" || !keysReach()) return;
       if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true]") != null) return;
       event.preventDefault();
       toggle();

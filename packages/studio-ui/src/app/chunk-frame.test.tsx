@@ -67,7 +67,7 @@ describe.each(CASES)("the $name chunk's loading shell", (item) => {
     expect(enabled(shell.innerHTML)).toBe(enabled(view.innerHTML));
     // The only difference: the shell's controls are disabled and the view's are not.
     expect([...shell.querySelectorAll("button, select, input")].filter((control) => control.matches(":disabled")).map((control) => control.outerHTML))
-      .toEqual([...shell.querySelectorAll("select, input")].map((control) => control.outerHTML));
+      .toEqual([...shell.querySelectorAll("select, input, .runs-filters button")].map((control) => control.outerHTML));
     expect([...view.querySelectorAll("button, select, input")].filter((control) => control.matches(":disabled"))).toEqual([]);
     if (item.name === "Runs") expect(shell.querySelector<HTMLSelectElement>('[data-testid="runs-status"]')?.disabled).toBe(true);
   });

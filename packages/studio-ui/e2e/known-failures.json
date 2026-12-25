@@ -417,15 +417,6 @@
       "until": "2026-12-31"
     }
   ],
-  "u3-trace.spec.ts": [
-    {
-      "tests": [
-        "S2-TRACE the trace, LLM calls and Try this call in chromium (built omega dev; function model) Timing is the turn's trace tree in the map's place: wall-clock, agent and a person's time apart, every step, wait and call at its offset, one tab stop; a model call opens in place with tokens, latency, offset, cost (not priced: no price set for its model), prompt and reply; no id or path"
-      ],
-      "reason": "The test expects \"not priced (No price for <model> on this machine)\". The page says \"No price set for <model>\", twice in one line.",
-      "until": "2026-12-31"
-    }
-  ],
   "walk-ui-projects-queues.e2e.test.ts": [
     {
       "tests": [

@@ -81,7 +81,7 @@ import { useModelChoice } from "../presets/useModelChoice.js";
 import { usePresets } from "../presets/usePresets.js";
 import { isGraphRoute, parseRoute, routeHash, type GraphRoute, type PanelTab } from "../router/routes.js";
 import { relativeTime } from "../home/home-model.js";
-import { panelFor, withNode, withNodeAt, withoutPanel, stepNodeId } from "../router/selection.js";
+import { panelFor, withNode, withNodeAt, withoutPanel, withStepPanel, stepNodeId } from "../router/selection.js";
 import { agentNodeIds, withToolCalls } from "../graph/map-tool-calls.js";
 import { useStepCalls } from "../story/useStepCalls.js";
 import type { Navigate } from "../router/useRoute.js";
@@ -633,7 +633,24 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   };
 
   const order = focused === undefined ? [] : readingOrder(focused.graph).map((node) => node.id);
-  const closePanel = () => go(withoutPanel(route));
+  // State and Diff (the step view's ⋯) take the step view's place; closing them brings that step back, with the focus.
+  const stateFrom = useRef<{ readonly runId: string | undefined; readonly nodeId: string; readonly step: number | undefined }>();
+  const openState = (index: number) => {
+    if (route.nodeId !== undefined) stateFrom.current = { runId: route.runId, nodeId: route.nodeId, step: route.step };
+    go(withStepPanel(route, index));
+  };
+  const closePanel = () => {
+    const from = stateFrom.current;
+    stateFrom.current = undefined;
+    if (selection?.kind !== "step" || from === undefined || from.runId !== route.runId) { go(withoutPanel(route)); return; }
+    go(withNodeAt(route, from.nodeId, from.step));
+    if (!wide) setMapOpen(false);
+  };
+  const stateShown = selection?.kind === "step";
+  useEffect(() => {
+    // The panel shows beside the map: a narrow window has to show that one.
+    if (stateShown && !wide) setMapOpen(true);
+  }, [stateShown, wide, setMapOpen]);
   const story = useRef<HTMLDivElement>(null);
   const storyHeading = useRef<HTMLHeadingElement>(null);
   // The story's step rows answer [ ] Home End (it knows the selected turn's rows).
@@ -647,9 +664,14 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       else story.current?.querySelector<HTMLElement>(".composer textarea, .composer input")?.focus();
     },
     cancel: () => { if (model !== undefined && isRunStoppable(model.status)) run.cancel(); },
-    step: (move) => stepper.current?.(move),
+    step: (move) => {
+      if (selection?.kind !== "step") { stepper.current?.(move); return; }
+      const last = steps.length - 1;
+      const index = { previous: selection.index - 1, next: selection.index + 1, first: 0, last }[move];
+      if (index >= 0 && index <= last) go(withStepPanel(route, index));
+    },
     node: (move) => { const id = stepNodeId(order, route.nodeId, move); if (id !== undefined) selectNode(id); },
-    openNode: () => undefined,
+    openNode: selectNode,
     fit: () => setFitRequest((count) => count + 1),
     escape: () => {
       if (help) setHelp(false);
@@ -661,10 +683,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     help: () => { if (onHelp !== undefined) onHelp(); else setHelp(true); },
     // Alt+S: the shown turn's subagents (its run's ⋯ > Subagents), from the message box too.
     ...(runId === undefined ? {} : { subagents: () => drawers.openDrawer(SUBAGENTS_DRAWER) }),
-    // `m`: story or map below 1280 px; with both on screen, the map takes focus (its arrows move between nodes).
+    // `m`: story or map below 1280 px; with both on screen, the map takes focus (Tab then goes from node to node).
     view: () => {
       if (!wide) { setMapOpen((open) => !open); return; }
-      document.querySelector<HTMLElement>('[data-testid="map-pane"] .react-flow')?.focus();
+      document.querySelector<HTMLElement>('[data-testid="map-pane"] [data-testid="canvas"]')?.focus();
     }
   });
 
@@ -674,6 +696,11 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // On a phone the map is behind "Map": the story's top says which step the shown run is at, and a tap opens the map.
   const phoneNowAt = !wide && !segmented && !mapOpen && route.focusId === undefined ? nowAt(doc, turnOverlay.statuses) : undefined;
   const showMap = wide || mapOpen || narrowDrawers.sheet;
+  // Opened from a step, State has the focus: on a narrow window it is drawn only once the map is.
+  const stateDrawn = stateShown && showMap;
+  useEffect(() => {
+    if (stateDrawn && stateFrom.current !== undefined) document.querySelector<HTMLElement>('[data-testid="step-panel"] [role="tab"][aria-selected="true"]')?.focus();
+  }, [stateDrawn]);
   // Story | Map (| History) in the header, the one switch at every width below 1280 px.
   const headerViews = !wide && live && slot !== null;
   // Below 1024 px, focus a drawer only once its previously hidden map pane is visible; keep the normal way back otherwise.
@@ -787,6 +814,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   });
   const panelProps = {
     entryId, graph: doc, runId, run: model, stepIndex: selectedStep, tab: route.tab, selectTab: (tab: PanelTab) => go({ ...route, tab }),
+    selectStep: (index: number) => go(withStepPanel(route, index)),
     readOnly: cannotRun !== undefined, onRun: (input: unknown) => send(input as Json), runNote: undefined, close: closePanel, onRunChanged: run.refresh,
     openFork, openRun: (id: string, thread: string | null, at?: { readonly nodeId: string; readonly tab: PanelTab }) => showRun(id, thread ?? undefined, at)
   };
@@ -803,7 +831,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       runAgain={runsHere && !run.busy && model !== undefined && !["starting", "running", "queued"].includes(model.status) ? runTurnAgain : undefined}
       where={stepWhere(where, nodeStepPlace(model, selection.nodeId, selectedStep))} close={closePanel} openFork={runsHere ? openFork : undefined}
       time={cardTime(turnOverlay.cards?.get(selection.nodeId))}
-      callsOpen={route.tab === "calls"}
+      callsOpen={route.tab === "calls"} openState={openState}
       openRunCalls={(id) => showRun(id, model?.view?.threadId ?? threadId, { nodeId: selection.nodeId, tab: "calls" })}
       agent={agent} openRun={(id, thread) => showRun(id, thread ?? threadId)} timingShown={timing} moreMenu={editors.menu(selection.nodeId)} />
   ) : undefined);

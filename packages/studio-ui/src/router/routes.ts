@@ -66,13 +66,21 @@ export type ThreadRoute = { readonly kind: "thread"; readonly threadId: string }
 /** The tracing projects page, and one tracing project's page. */
 export type ProjectsRoute = { readonly kind: "projects" };
 export type ProjectRoute = { readonly kind: "project"; readonly projectId: string };
+/** The runs that ended with an error, as Monitor counts them. */
+export const RUN_ERRORS = "failed,interrupted";
 /** The run statuses the Runs page filters by. */
-export const RUN_STATUSES: readonly string[] = ["running", "waiting", "succeeded", "failed", "cancelled"];
+export const RUN_STATUSES: readonly string[] = ["running", "waiting", "succeeded", "failed", "cancelled", "interrupted", RUN_ERRORS, "queued", "paused"];
+/** How far back the Runs page's `started` reaches, in ms. */
+export const RUNS_STARTED: Readonly<Record<string, number>> = { "1h": 3_600_000, "24h": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 };
+const RUNS_FILTERS = ["project", "status", "started", "since", "until", "entry", "model", "feedbackKey", "feedbackValue"] as const;
+/** What the Runs page is filtered by, each part as text; empty: not filtered. */
+export type RunsFilter = Readonly<Record<(typeof RUNS_FILTERS)[number], string>>;
 /**
  * The Runs page: every run, or the runs of one project (its id), of no project (`none`) or of a deleted project (`deleted`),
- * and of one status. Absent parts are not filtered.
+ * of one status, started lately (`started`) or between two instants (`since`, `until`), of one agent (`entry`), of one model
+ * and with one feedback key and value. Absent parts are not filtered.
  */
-export type RunsRoute = { readonly kind: "runs"; readonly project?: string; readonly status?: string };
+export type RunsRoute = { readonly kind: "runs" } & Partial<RunsFilter>;
 export type StudioPageRoute = { readonly kind: "home" } | ProjectsRoute | ProjectRoute | RunsRoute | EntryRoute | ThreadRoute;
 /** A screen that shows an entry's graph: the entry itself, or one of its threads. */
 export type GraphRoute = EntryRoute | ThreadRoute;
@@ -102,13 +110,23 @@ function parseHash(hash: string, readFrom: boolean): StudioPageRoute {
   return place.kind === "entry" ? { kind: "entry", entryId: place.id, ...selection } : { kind: "thread", threadId: place.id, ...selection };
 }
 
+/** The filters of a Runs page's address or of a component's props, the absent ones empty. */
+export const runsFilterOf = (parts: Partial<RunsFilter>): RunsFilter =>
+  Object.fromEntries(RUNS_FILTERS.map((name) => [name, Object.hasOwn(parts, name) ? parts[name] ?? "" : ""])) as RunsFilter;
+
+/** The Runs page with these filters. */
+export const runsRouteOf = (filter: RunsFilter): RunsRoute =>
+  ({ kind: "runs", ...Object.fromEntries(RUNS_FILTERS.flatMap((name) => filter[name] === "" ? [] : [[name, filter[name]]])) });
+
 function runsRoute(params: URLSearchParams): RunsRoute {
-  const project = params.get("project"), status = params.get("status");
-  return {
-    kind: "runs",
-    ...(project === null || project === "" ? {} : { project }),
-    ...(status !== null && RUN_STATUSES.includes(status) ? { status } : {})
-  };
+  const text = (name: string) => params.get(name) ?? "";
+  const instant = (name: string) => { const ms = Date.parse(text(name)); return Number.isFinite(ms) ? new Date(ms).toISOString() : ""; };
+  const lately = Object.hasOwn(RUNS_STARTED, text("started")), status = text("status"), feedbackKey = text("feedbackKey");
+  return runsRouteOf({
+    project: text("project"), status: RUN_STATUSES.includes(status) ? status : "",
+    started: lately ? text("started") : "", since: lately ? "" : instant("since"), until: lately ? "" : instant("until"),
+    entry: text("entry"), model: text("model"), feedbackKey, feedbackValue: feedbackKey === "" ? "" : text("feedbackValue")
+  });
 }
 
 /** The entry or thread a hash path names: `/e/<entry>`, `/t/<thread>`, `/a/<agent>` or `/a/<agent>/c/<conversation>`. */
@@ -180,10 +198,8 @@ export function routeHash(route: StudioPageRoute): string {
   if (route.kind === "projects") return "#/projects";
   if (route.kind === "project") return `#/projects/${encodeURIComponent(route.projectId)}`;
   if (route.kind === "runs") {
-    const params = new URLSearchParams();
-    if (route.project !== undefined && route.project !== "") params.set("project", route.project);
-    if (route.status !== undefined && route.status !== "") params.set("status", route.status);
-    const query = params.toString();
+    const { kind: _kind, ...filter } = runsRouteOf(runsFilterOf(route));
+    const query = new URLSearchParams(filter).toString();
     return `#/runs${query === "" ? "" : `?${query}`}`;
   }
   const params = new URLSearchParams();
