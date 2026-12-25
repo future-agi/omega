@@ -3275,7 +3275,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The limits (`packages/core/src/society-tree.ts:2602-2644`) and the seed rule (`packages/core/src/society-tree.ts:2745-2762`), the span and slot defaults (`packages/core/src/society-tree.ts:1240-1255`).
+The limits (`packages/core/src/society-tree.ts:2602-2644`) and the seed rule (`packages/core/src/society-tree.ts:2751-2768`), the span and slot defaults (`packages/core/src/society-tree.ts:1240-1255`).
 
 </details>
 
