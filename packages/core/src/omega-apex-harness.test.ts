@@ -65,7 +65,15 @@ describe("omega-apex floor & cognitive-swarm primitives", () => {
           },
         }),
       );
-      const okRes = await registry.execute("file_read", { file_path: "README.md" }, {} as never);
+      const prevSurface = process.env["OMEGA_CHAT_TOOL_SURFACE"];
+      process.env["OMEGA_CHAT_TOOL_SURFACE"] = "apex";
+      let okRes;
+      try {
+        okRes = await registry.execute("file_read", { file_path: "README.md" }, {} as never);
+      } finally {
+        if (prevSurface === undefined) delete process.env["OMEGA_CHAT_TOOL_SURFACE"];
+        else process.env["OMEGA_CHAT_TOOL_SURFACE"] = prevSurface;
+      }
       expect(okRes.ok).toBe(true);
       expect(okRes.content).toEqual({ receivedPath: "README.md" });
 

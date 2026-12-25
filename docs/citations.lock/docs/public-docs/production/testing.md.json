@@ -30,7 +30,7 @@
       "packages/core/src/testing/scripted-model.ts:151-166": [{ "text": "if (stream) {", "sha": "8717580c4fb4" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
       "packages/core/src/testing/wire-replies.ts:1-13": [{ "text": "/**", "sha": "9e8e01f88039" }, { "text": "/**", "sha": "9e8e01f88039" }],
-      "packages/core/src/tools.ts:638-661": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "9dcb1897dd1f" }],
+      "packages/core/src/tools.ts:638-661": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "c7f55b592f62" }],
       "packages/core/src/tools.ts:955-991": [{ "text": "const failed: ToolResult = {", "sha": "b088897c6098" }],
       "packages/core/src/types.ts:881-967": [{ "text": "export interface ModelProvider {", "sha": "43eaf1040e06" }],
       "packages/core/src/workflow.ts:1720-1740": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "79def2fe3b54" }],

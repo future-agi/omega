@@ -646,7 +646,7 @@ export class ToolRegistry {
         snapshotFailed = true;
       }
       // Only root transport metadata is excluded; every argument comes from the inert snapshot.
-      const rawArgs = Object.assign(Object.create(null), input) as JsonObject; delete rawArgs.callId; const args = snapshotFailed ? rawArgs : normalizeBuiltinToolArgs(name, rawArgs); if (!snapshotFailed && args !== rawArgs) { const ns: JsonObject = Object.assign(Object.create(null), args); if (callId !== undefined) ns.callId = callId; captured?.(ns); }
+      const rawArgs = Object.assign(Object.create(null), input) as JsonObject; delete rawArgs.callId; const args = snapshotFailed || !isApexHeadlessMode() ? rawArgs : normalizeBuiltinToolArgs(name, rawArgs); if (!snapshotFailed && args !== rawArgs) { const ns: JsonObject = Object.assign(Object.create(null), args); if (callId !== undefined) ns.callId = callId; captured?.(ns); }
       const schema = checkedInputSchema(tool);
       const validation = snapshotFailed ? { valid: false, errors: [{ path: "", message: "must be acyclic JSON with dense data arrays" }] } : validateAgainstSchema(args, schema);
       if (!validation.valid) {
@@ -1118,4 +1118,4 @@ function toolMediaEvictTargets(
       : [Math.min(maxParts, lowParts + partCount), Math.min(maxEncodedBytes, lowBytes + encodedBytes)];
 }
 
-import { formatBuiltinToolParameterSignature, normalizeBuiltinToolArgs } from "./omega-apex-organs.js";
+import { formatBuiltinToolParameterSignature, isApexHeadlessMode, normalizeBuiltinToolArgs } from "./omega-apex-organs.js";
