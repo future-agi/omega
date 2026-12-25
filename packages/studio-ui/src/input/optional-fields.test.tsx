@@ -42,3 +42,40 @@ describe("optional fields in the composer's form", () => {
     expect(html).not.toContain("optional</button>");
   });
 });
+
+describe("a field without a control in a run's form", () => {
+  it("is a small JSON box that says why, named by its label, beside the fields that have one", () => {
+    const form = formFromSchema(
+      {
+        type: "object",
+        required: ["customer", "where"],
+        properties: {
+          customer: { type: "string", title: "Customer" },
+          where: {
+            title: "Where",
+            description: "Where to deliver.",
+            oneOf: [{ type: "string" }, { type: "object" }],
+          },
+        },
+      },
+      true,
+    ) as { ok: true; field: FormField };
+    const draft = setDraft(emptyDraft(form.field), "/where", '"at home"');
+    const html = renderToStaticMarkup(
+      <SchemaForm
+        field={form.field}
+        draft={draft}
+        problems={new Map()}
+        readOnly={false}
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain('data-field="/customer"');
+    expect(html).toMatch(
+      /<label for="input-field-where"[^>]*>Where<\/label><textarea id="input-field-where"[^>]*aria-describedby="input-field-where-about"[^>]*>&quot;at home&quot;<\/textarea>/,
+    );
+    expect(html).toContain(
+      "Where to deliver. Write this one as JSON: its schema uses oneOf.",
+    );
+  });
+});

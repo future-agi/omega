@@ -4,7 +4,7 @@
 // nothing else is added. Problems name the field (by pointer) and say what to fix, before any request.
 
 import { jsonEqual, type Json } from "../state/json-patch.js";
-import { atPath, type FormField } from "./form-schema.js";
+import { atPath, type FormField, type TextRules } from "./form-schema.js";
 
 export type Draft = string | boolean | null | { readonly [key: string]: Draft } | readonly Draft[];
 type DraftObject = { readonly [key: string]: Draft };
@@ -25,7 +25,7 @@ export function emptyDraft(field: FormField): Draft {
     if (fromDefault !== undefined) return fromDefault;
   }
   switch (field.kind) {
-    case "text": case "number": case "choice": return "";
+    case "text": case "number": case "choice": case "json": return "";
     case "boolean": return null;
     case "object": return Object.fromEntries(field.properties.map((property) => [property.key, emptyDraft(property.field)]));
     case "list": return Array.from({ length: field.minItems ?? 0 }, (_unused, index) => emptyDraft(atPath(field.item, `${field.path}/${index}`)));
@@ -53,13 +53,61 @@ export function editedDraftValue(field: FormField, draft: Draft): Json {
   return build(field, draft, true, [], true) ?? (field.kind === "object" ? {} : null);
 }
 
+const EXAMPLES: Readonly<Record<string, readonly [is: string, fits: (text: string) => boolean]>> = {
+  email: ["an email address, for example name@example.com", (text) => /^[^\s@]+@[^\s@]+$/.test(text)],
+  date: ["a date, for example 2026-03-31", (text) => /^\d{4}-\d{2}-\d{2}$/.test(text) && isDay(text)],
+  "date-time": ["a date and time, for example 2026-03-31T09:30:00Z", (text) => /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}/.test(text) && isDay(text.slice(0, 10)) && !Number.isNaN(Date.parse(text))],
+  uri: ["a whole address, for example https://example.com/page", (text) => { try { return new URL(text).href !== ""; } catch { return false; } }],
+  uuid: ["a UUID, for example 123e4567-e89b-12d3-a456-426614174000", (text) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text)]
+};
+/** Whether `YYYY-MM-DD` is a day of the calendar (30 February is not). */
+function isDay(text: string): boolean {
+  const day = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);
+}
+
+/** What a text's declared rules find wrong with it ("must be a date, for example 2026-03-31"); a pattern this browser cannot read is not checked. */
+function textFault(rules: TextRules | undefined, text: string): string | undefined {
+  if (rules === undefined) return undefined;
+  const length = [...text].length, characters = (count: number) => `${count} ${count === 1 ? "character" : "characters"}`;
+  if (rules.minLength !== undefined && length < rules.minLength) return `must have at least ${characters(rules.minLength)}`;
+  if (rules.maxLength !== undefined && length > rules.maxLength) return `must have at most ${characters(rules.maxLength)}; it has ${length}`;
+  const format = rules.format === undefined || !Object.hasOwn(EXAMPLES, rules.format) ? undefined : EXAMPLES[rules.format];
+  if (format !== undefined && !format[1](text)) return `must be ${format[0]}`;
+  if (rules.pattern === undefined) return undefined;
+  let pattern: RegExp;
+  try { pattern = new RegExp(rules.pattern, "u"); } catch { return undefined; }
+  return pattern.test(text) ? undefined : `must match the pattern ${rules.pattern}`;
+}
+
+/** A draft with nothing typed in it, whatever the field's declared defaults are. */
+function isBlank(draft: Draft): boolean {
+  if (typeof draft === "string") return draft === "";
+  if (typeof draft === "object" && draft !== null) return (Array.isArray(draft) ? draft : Object.values(draft)).every(isBlank);
+  return draft === null;
+}
+
 function build(field: FormField, draft: Draft, required: boolean, problems: FieldProblem[], keep = false): Json | undefined {
   const problem = (message: string, kept?: Json) => { problems.push({ path: field.path, message }); return keep ? kept : undefined; };
+  // An answer that takes null: null it was given stays null, and nothing filled in is null where the field must be there.
+  const added = field.kind === "list" && Array.isArray(draft) && draft.length > (field.minItems ?? 0);
+  if (field.nullable === true) {
+    if (draft === null && field.kind !== "boolean") return null;
+    if (isBlank(draft) && !added) return required ? null : undefined;
+  }
+  // An optional group nobody touched is left out: what it would need does not count.
+  if (field.kind === "object" && !required && isBlank(draft)) return undefined;
   switch (field.kind) {
+    case "json": {
+      const text = typeof draft === "string" ? draft.trim() : "";
+      if (text === "") return required ? problem(`Fill in ${field.title}.`) : undefined;
+      try { return JSON.parse(text) as Json; } catch { return problem(`${field.title} must be JSON: put text in double quotes.`, text); }
+    }
     case "text": {
       const text = typeof draft === "string" ? draft : "";
       if (text === "") return required ? problem(`Fill in ${field.title}.`) : undefined;
-      return text;
+      const fault = textFault(field.rules, text);
+      return fault === undefined ? text : problem(`${field.title} ${fault}.`, text);
     }
     case "number": {
       const text = typeof draft === "string" ? draft.trim() : "";
@@ -83,7 +131,7 @@ function build(field: FormField, draft: Draft, required: boolean, problems: Fiel
       const fields = isDraftObject(draft) ? draft : {};
       const value: Record<string, Json> = {};
       for (const property of field.properties) {
-        const child = build(property.field, fields[property.key] ?? emptyDraft(property.field), property.required, problems, keep);
+        const child = build(property.field, Object.hasOwn(fields, property.key) ? fields[property.key]! : emptyDraft(property.field), property.required, problems, keep);
         if (child !== undefined) value[property.key] = child;
       }
       return !required && Object.keys(value).length === 0 ? undefined : value;
@@ -118,7 +166,9 @@ export function draftHolding(field: FormField, value: Json): Draft | undefined {
 }
 
 function toDraft(field: FormField, value: Json): Draft | undefined {
+  if (value === null && field.nullable === true) return null;
   switch (field.kind) {
+    case "json": return JSON.stringify(value, null, 2);
     case "text": return typeof value === "string" ? value : undefined;
     case "number": return typeof value === "number" && Number.isFinite(value) ? String(value) : undefined;
     case "boolean": return typeof value === "boolean" ? value : undefined;
@@ -156,8 +206,14 @@ export function valueProblems(field: FormField, value: Json): FieldProblem[] {
 function check(field: FormField, value: Json, problems: FieldProblem[]): void {
   const where = field.path === "" ? "The input" : field.path;
   const fail = (message: string) => problems.push({ path: field.path, message: `${where} ${message}` });
+  if (value === null && field.nullable === true) return;
   switch (field.kind) {
-    case "text": if (typeof value !== "string") fail("must be a string."); return;
+    case "json": return;
+    case "text": {
+      const fault = typeof value === "string" ? textFault(field.rules, value) : "must be a string";
+      if (fault !== undefined) fail(`${fault}.`);
+      return;
+    }
     case "boolean": if (typeof value !== "boolean") fail("must be true or false."); return;
     case "choice":
       if (!field.options.some((option) => jsonEqual(option, value))) {
@@ -239,6 +295,7 @@ function standIn(field: FormField): Json {
     case "number": return field.minimum ?? 0;
     case "boolean": return false;
     case "choice": return field.options[0] ?? null;
+    case "json": return null;
     case "list": return [];
     case "object": return {};
   }

@@ -9,7 +9,7 @@ import { valueProblems } from "./form-value.js";
 
 /** The declared schema as fields to check an input against; undefined with no schema, or one a form cannot read. */
 export function schemaField(schema: InputSchema | null): FormField | undefined {
-  const form = schema === null ? undefined : formFromSchema(schema);
+  const form = schema === null ? undefined : formFromSchema(schema, true);
   return form?.ok === true ? form.field : undefined;
 }
 

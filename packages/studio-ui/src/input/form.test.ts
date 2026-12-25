@@ -90,6 +90,86 @@ describe("the input form", () => {
   });
 });
 
+describe("a run's input, whose form one field never takes away", () => {
+  const of = (properties: Record<string, unknown>, required: string[] = []) => {
+    const form = formFromSchema({ type: "object", properties, required }, true);
+    if (!form.ok) throw new Error(form.reason);
+    return form.field;
+  };
+  const text = { type: "string" };
+  const order = () => of({ customer: text, quantity: { type: "integer", minimum: 1, maximum: 20 }, note: { type: ["string", "null"] } }, ["customer", "quantity"]);
+
+  it("shows a value that may be null as its own field, optional or not, in each way a schema says so", () => {
+    for (const note of [{ type: ["string", "null"] }, { anyOf: [text, { type: "null" }] }, { oneOf: [{ type: "null" }, text] }]) {
+      expect(of({ note: { ...note, title: "Note", description: "For the driver" } })).toMatchObject({
+        kind: "object", properties: [{ key: "note", field: { kind: "text", title: "Note", description: "For the driver", nullable: true, path: "/note" } }]
+      });
+    }
+    const field = order();
+    expect(formValue(field, emptyDraft(field))).toEqual({ ok: false, problems: [{ path: "/customer", message: "Fill in customer." }, { path: "/quantity", message: "Fill in quantity." }] });
+    expect(formValue(field, type(emptyDraft(field), { "/customer": "Ada", "/quantity": "3" }))).toEqual({ ok: true, value: { customer: "Ada", quantity: 3 } });
+    expect(valueProblems(field, { customer: "Ada", quantity: 30, note: null }).map((problem) => problem.message)).toEqual(["/quantity must be at most 20."]);
+    expect(valueProblems(field, {}).map((problem) => problem.message)).toEqual(["The input needs customer.", "The input needs quantity."]);
+  });
+
+  it("sends null for a required field that is left empty, and gives back a null it was given", () => {
+    const field = of({ note: { type: ["string", "null"] }, count: { type: ["integer", "null"] }, tags: { type: ["array", "null"], items: text }, agreed: { type: ["boolean", "null"] } }, ["note", "count", "tags", "agreed"]);
+    const empty = { note: null, count: null, tags: null, agreed: null };
+    expect(formValue(field, emptyDraft(field))).toEqual({ ok: true, value: empty });
+    expect(formValue(field, draftFromValue(field, empty)!)).toEqual({ ok: true, value: empty });
+    // The shape a Python type gives: an optional value whose default is null.
+    const optional = of({ note: { anyOf: [text, { type: "null" }], default: null } });
+    expect(formValue(optional, emptyDraft(optional))).toEqual({ ok: true, value: { note: null } });
+    expect(formValue(optional, type(emptyDraft(optional), { "/note": "ring twice" }))).toEqual({ ok: true, value: { note: "ring twice" } });
+    expect(draftFromValue(order(), { customer: "Ada", quantity: 1, note: null })).toBeDefined();
+  });
+
+  it("leaves a field without a control to JSON, says why, and still checks the others", () => {
+    const field = of({ customer: text, where: { oneOf: [{ type: "object" }, text], description: "Where to" }, either: { type: ["string", "number", "null"] }, shop: { $ref: "#/$defs/Shop" }, stops: { type: "array", items: { anyOf: [text, { type: "number" }] } } }, ["customer", "where", "either"]);
+    expect(field).toMatchObject({ properties: [
+      { key: "customer", field: { kind: "text" } },
+      { key: "where", field: { kind: "json", reason: "uses oneOf", description: "Where to" } },
+      { key: "either", field: { kind: "json", reason: "allows more than one type in one field", nullable: true } },
+      { key: "shop", field: { kind: "json", reason: "uses $ref" } },
+      { key: "stops", field: { kind: "list", item: { kind: "json", reason: "uses anyOf" } } }
+    ] });
+    expect(formValue(field, emptyDraft(field))).toEqual({ ok: false, problems: [{ path: "/customer", message: "Fill in customer." }, { path: "/where", message: "Fill in where." }] });
+    const typed = { "/customer": "Ada", "/where": "at home", "/shop": '{"id": 3}' };
+    expect(formValue(field, type(emptyDraft(field), typed))).toEqual({ ok: false, problems: [{ path: "/where", message: "where must be JSON: put text in double quotes." }] });
+    const value = { customer: "Ada", where: "at home", either: null, shop: { id: 3 } };
+    expect(formValue(field, type(emptyDraft(field), { ...typed, "/where": '"at home"' }))).toEqual({ ok: true, value });
+    expect(formValue(field, draftFromValue(field, value)!)).toEqual({ ok: true, value });
+  });
+
+  it("checks what a text's schema asks of it, typed or in JSON, and leaves a rule it cannot read", () => {
+    const field = of({
+      day: { type: "string", format: "date" }, at: { type: "string", format: "date-time" }, mail: { type: "string", format: "email" }, page: { type: "string", format: "uri" },
+      zip: { type: "string", pattern: "^[0-9]{5}$" }, code: { type: "string", minLength: 3, maxLength: 4 }, odd: { type: "string", pattern: "(", format: "colour" }
+    });
+    const wrong = { day: "tomorrow", at: "2026-02-30T10:00:00Z", mail: "nora", page: "example.com", zip: "10a", code: "ab", odd: "x" };
+    const words = [
+      "must be a date, for example 2026-03-31.", "must be a date and time, for example 2026-03-31T09:30:00Z.", "must be an email address, for example name@example.com.",
+      "must be a whole address, for example https://example.com/page.", "must match the pattern ^[0-9]{5}$.", "must have at least 3 characters."
+    ];
+    const typed = Object.fromEntries(Object.entries(wrong).map(([key, value]) => [`/${key}`, value]));
+    const result = formValue(field, type(emptyDraft(field), typed));
+    expect(result.ok ? [] : result.problems.map((problem) => problem.message.replace(/^\w+ /, ""))).toEqual(words);
+    expect(valueProblems(field, wrong).map((problem) => problem.message.replace(/^\S+ /, ""))).toEqual(words);
+    expect(valueProblems(field, { day: "2026-12-26", at: "2026-12-26T09:30:00+01:00", mail: "nora@example.com", page: "https://example.com", zip: "10115", code: "abc" })).toEqual([]);
+    expect(valueProblems(field, { code: "abcde" }).map((problem) => problem.message)).toEqual(["/code must have at most 4 characters; it has 5."]);
+  });
+
+  it("leaves out an optional group nobody touched, whatever it needs", () => {
+    const field = of({ name: text, address: { type: "object", properties: { street: text, city: text }, required: ["street"] } }, ["name"]);
+    expect(formValue(field, type(emptyDraft(field), { "/name": "Ada" }))).toEqual({ ok: true, value: { name: "Ada" } });
+    expect(formValue(field, type(emptyDraft(field), { "/name": "Ada", "/address/city": "Bonn" }))).toEqual({ ok: false, problems: [{ path: "/address/street", message: "Fill in street." }] });
+  });
+
+  it("has no form when the input as a whole has no control", () => {
+    expect(formFromSchema({ oneOf: [{ type: "string" }, { type: "number" }] }, true)).toEqual({ ok: false, reason: "uses oneOf" });
+  });
+});
+
 describe("long text", () => {
   it("is a multi-line box when its maxLength is over 120 (a note keeps its lines), else one line", () => {
     expect(formFromSchema({ type: "string", maxLength: 2000 })).toMatchObject({ ok: true, field: { kind: "text", multiline: true } });

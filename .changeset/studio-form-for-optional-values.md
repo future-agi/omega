@@ -1,0 +1,6 @@
+---
+"@omega/studio-ui": patch
+"@omega/cli": patch
+---
+
+Fixed: in Omega Studio, one field that may be null (`["string", "null"]`, or `anyOf` with null, as Python's `Optional` and zod's `nullable` write it) no longer takes away the whole input form and every check of it, so an agent whose required fields are empty is not started any more. Such a field is shown as its own type; left empty it is left out, or sent as null when it is required. A field with a union or a `$ref` gets a small JSON box with the reason, beside the other fields. The form and the JSON box now also check `minLength`, `maxLength`, `pattern` and the formats date, date-time, email, uri and uuid, and an optional group that nobody filled in no longer asks for its required fields.
