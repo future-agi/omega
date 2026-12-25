@@ -212,8 +212,8 @@ const REPORTER_SCRIPT = `(() => {
 
 /**
  * Windows virtual-key codes for the non-printable keys a login/browse flow needs — Chromium fires their
- * default action (submit, delete, move caret, tab focus) only when the keydown carries a VK code. Printable
- * characters need no entry here (they insert via the event's `text`).
+ * default action (submit, delete, move caret, tab focus) only when the keydown carries a VK code. Letters and
+ * digits get theirs from {@link letterOrDigitCode}; other printable characters need none (they insert via `text`).
  */
 const KEY_VIRTUAL_CODES: Readonly<Record<string, number>> = {
   Enter: 13,
@@ -242,6 +242,24 @@ const KEY_VIRTUAL_CODES: Readonly<Record<string, number>> = {
 };
 
 /**
+ * The virtual-key code of a letter or digit key. Chromium finds select all, copy, cut, paste, undo and redo by it, so
+ * without one a Ctrl shortcut does nothing. The character decides (A is A on every Latin layout); a letter that is
+ * not Latin (a Cyrillic keyboard) goes by the place of its key, as in a browser of the person's own.
+ */
+function letterOrDigitCode(key: string, code: string | undefined): number | undefined {
+  if (/^[a-z0-9]$/i.test(key)) return key.toUpperCase().charCodeAt(0);
+  return /^\p{L}$/u.test(key) && code !== undefined && /^(?:Key[A-Z]|Digit[0-9])$/.test(code) ? code.charCodeAt(code.length - 1) : undefined;
+}
+
+/** CDP modifier bits. */
+const CTRL = 2;
+const META = 4;
+/** Alt, Ctrl or Meta: with one of them a key is a shortcut and types nothing. */
+const SHORTCUT = 1 | CTRL | META;
+/** A, C, V, X and Z: on a Mac they are pressed with Cmd, in Chromium on Linux and Windows with Ctrl. */
+const EDITING_KEYS: ReadonlySet<number> = new Set([65, 67, 86, 88, 90]);
+
+/**
  * A live take-over channel bound to one Playwright page AT A TIME. Construct once per take-over window;
  * `start()` opens the screencast + reporter on the active page, `retarget()` MOVES the screencast+input to a
  * newly-activated tab (stop on the old target, start on the new one) preserving the heartbeat / mask / frame
@@ -256,6 +274,9 @@ export class CdpTakeoverChannel {
   private startOptions: CdpTakeoverStartOptions | undefined;
   private seq = 0;
   private stopped = false;
+  /** The last Enter pressed got its text from this channel: a `char` for it is a second one. */
+  private enterTyped = false;
+  private onMac: Promise<boolean> | undefined;
   /** The steady-cadence heartbeat timer (fills the gaps between change-driven screencast frames). */
   private heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   private heartbeatIntervalMs = 100;
@@ -705,18 +726,47 @@ export class CdpTakeoverChannel {
     // key
     const type = evt.keyAction === "up" ? "keyUp" : evt.keyAction === "char" ? "char" : "keyDown";
     // Chromium inserts a character on a keyDown only when `text` is set; navigation/edit keys (Enter, Tab,
-    // Backspace, arrows…) need a virtual-key code to fire their default action. Supply both so typing AND
-    // control keys drive the page faithfully.
-    const virtualKey = evt.key !== undefined ? KEY_VIRTUAL_CODES[evt.key] : undefined;
-    const carriesText = type !== "keyUp" && typeof evt.text === "string" && evt.text.length > 0;
+    // Backspace, arrows…) and shortcuts (Ctrl+A) need a virtual-key code to fire their default action. Supply both
+    // so typing AND control keys drive the page faithfully.
+    const namedKey = evt.key !== undefined ? KEY_VIRTUAL_CODES[evt.key] : undefined;
+    const virtualKey = namedKey ?? (evt.key !== undefined ? letterOrDigitCode(evt.key, evt.code) : undefined);
+    let modifiers = clampInt(evt.modifiers ?? 0, 0, 15);
+    // Cmd of the person's Mac is Ctrl for a browser that runs on Linux or Windows.
+    if (virtualKey !== undefined && EDITING_KEYS.has(virtualKey) && (modifiers & (CTRL | META)) === META) {
+      const onMac = await this.browserIsOnMac(session);
+      if (this.stopped || this.session !== session) return;
+      if (!onMac) modifiers = (modifiers & ~META) | CTRL;
+    }
+    let text = type !== "keyUp" && typeof evt.text === "string" ? evt.text : "";
+    // Enter fires a key press, and so sends a form or begins a line, only when its keyDown carries its text. A caller
+    // that sends that text itself, on the keyDown or in a `char` of its own, still gets one key press and not two.
+    if (type === "keyDown" || (type === "keyUp" && evt.key === "Enter")) this.enterTyped = false;
+    if (evt.key === "Enter" && type === "keyDown" && text === "" && (modifiers & SHORTCUT) === 0) {
+      text = "\r";
+      this.enterTyped = true;
+    } else if (type === "char" && this.enterTyped && /^[\r\n]+$/.test(text)) {
+      this.enterTyped = false;
+      return;
+    }
     await session.send("Input.dispatchKeyEvent", {
       type,
       ...(evt.key !== undefined ? { key: evt.key } : {}),
       ...(evt.code !== undefined ? { code: evt.code } : {}),
-      ...(carriesText ? { text: evt.text, unmodifiedText: evt.text } : {}),
-      ...(virtualKey !== undefined ? { windowsVirtualKeyCode: virtualKey, nativeVirtualKeyCode: virtualKey } : {}),
-      modifiers: clampInt(evt.modifiers ?? 0, 0, 15)
+      ...(text !== "" ? { text, unmodifiedText: text } : {}),
+      ...(virtualKey !== undefined ? { windowsVirtualKeyCode: virtualKey } : {}),
+      // Not for a letter or digit: a browser window on a Mac reads this number as another key there (V as keypad 4).
+      ...(namedKey !== undefined ? { nativeVirtualKeyCode: namedKey } : {}),
+      modifiers
     }).catch(() => undefined);
+  }
+
+  /** Whether the browser itself runs on a Mac, where Cmd stays Cmd. Asked once, at the first Cmd shortcut. */
+  private browserIsOnMac(session: CDPSession): Promise<boolean> {
+    this.onMac ??= session.send("Browser.getVersion").then(
+      (version) => /Macintosh/.test(String((version as { userAgent?: unknown } | undefined)?.userAgent)),
+      () => false
+    );
+    return this.onMac;
   }
 
   /**

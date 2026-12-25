@@ -20,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import type { StudioRunTotals, StudioRunView, StudioTraceTree } from "@omega/studio-protocol/client";
 import { calmViolations, openEntry, startRun, STUDIO_SELECTORS as S, waitForRunStatus } from "../src/testing/page-objects.js";
-import { AT_REST_BUDGET, density } from "./density.js";
+import { AT_REST_BUDGET, CHATS_LIST_BUDGET, density } from "./density.js";
 import { e2eEngines, killAllDevServers, launchEngine, REPO, startDev, watchedContext, workspace, type DevServer, type EngineName, type WatchedContext } from "./harness.js";
 import { axeSerious, screenshotAsIs } from "./u2-support.js";
 
@@ -62,13 +62,14 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
 
   const writes = () => (existsSync(path.join(outbox, "writes.log")) ? readFileSync(path.join(outbox, "writes.log"), "utf8").split("\n").filter(Boolean).length : 0);
 
-  /** The density of the page now, recorded, at most the budget. */
+  /** The density of the page now, recorded, at most the budget; the opened list of conversations has its own. */
   async function measure(page: Page, state: string): Promise<void> {
     await page.mouse.move(2, 2);
     const width = page.viewportSize()?.width ?? 0;
-    const found = await density(page);
+    const found = await density(page, { chatsOpened: state === "rail-open" });
     (counts[state] ??= {})[width] = found;
     expect(found.count, `${state} at ${width}: ${found.counted.join(", ")}`).toBeLessThanOrEqual(AT_REST_BUDGET);
+    expect(found.chats.length, `${state} at ${width}, the list: ${found.chats.join(", ")}`).toBeLessThanOrEqual(CHATS_LIST_BUDGET);
   }
 
   /** Screenshots at 1440 and 390, light and dark (Chromium and Firefox; WebKit's CSP note is handled by screenshotAsIs). */
@@ -154,8 +155,8 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
     await details.waitFor();
     expect(await details.getAttribute("data-kind")).toBe("model");
     expect(await details.locator('[data-testid="trace-tokens"] dd').innerText()).toBe("32 in · 9 out tokens");
-    expect(await details.locator('[data-testid="trace-cost"] dd').innerText()).toBe("not priced (No price for support-tools-function-deterministic on this machine)");
-    expect(await details.locator('[data-testid="trace-unpriced"]').count()).toBe(1);
+    expect(await details.locator('[data-testid="trace-cost"] dd').innerText()).toBe("No price set for support-tools-function-deterministic");
+    expect(await details.locator('[data-testid="trace-unpriced"]').count(), "the reason is not said a second time").toBe(0);
     expect(await details.locator('[data-testid="trace-runs-here"]').count()).toBe(0);
     expect(await details.locator('[data-testid="trace-offset"] dd').innerText()).toMatch(/^\+[\d.]+ s after the turn started$/);
     expect(await details.locator('[data-testid="trace-took"] dd').innerText()).toMatch(/^[\d.]+ s$/);
@@ -185,11 +186,11 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
     await page.locator("body").press("Shift+T");
     await expect.poll(() => page.evaluate(() => (document.querySelector('[data-testid="map-pane"] .react-flow') as HTMLElement | null)?.getBoundingClientRect().width ?? 0)).toBeGreaterThan(0);
     expect(await page.locator('[data-testid="timing-view"]').count()).toBe(0);
-    // With the conversations list open the toggle is out of sight (that state pays for it within the 14), but Shift+T
-    // still opens Timing, and then the toggle is there to go back to the map.
+    // With the conversations list open the toggle stays in sight, because the turn's chat has a History beside Timing
+    // (calls.css), and Shift+T opens Timing as before.
     await page.locator("body").press("\\");
     await page.waitForSelector('[data-testid="threads-rail"][data-open="true"]');
-    await expect.poll(() => toggle.isVisible()).toBe(false);
+    await expect.poll(() => toggle.isVisible()).toBe(true);
     await measure(page, "rail-open");
     await page.locator("body").press("Shift+T");
     await page.waitForSelector('[data-testid="map-pane"] [data-testid="timing-view"] [data-testid="trace-span"]');
@@ -238,6 +239,14 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
     expect(await calls.nth(1).innerText()).toContain('write_file(path: "ticket-42.txt"');
     await measure(page, "story-nested-open");
     await shots(page, watched, "story-nested-open");
+    // The first question for the step's calls is answered a second late: the call opens all the same.
+    let late = 1_000;
+    await page.route(/\/calls\?nodeId=assist$/, async (route) => {
+      const wait = late;
+      late = 0;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      await route.continue();
+    });
     await calls.nth(2).locator("button").click();
     await page.waitForSelector(`${S.stepView}[data-node-id="assist"] [data-testid="call"][data-asked="true"]`);
     await finish(watched, page);
