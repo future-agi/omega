@@ -244,14 +244,6 @@ const jwtDetector: GuardDetector = {
   }
 };
 
-// The patterns of the detectors below stand here and not where they are used: each evaluation of a literal builds a new
-// pattern, and with it a new guarded copy (own-fields.ts). A scan runs on every text of every step.
-const CARD_NUMBER =
-  /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g;
-const SPACES_AND_DASHES = /[ -]/g;
-const NOT_A_DIGIT = /\D/g;
-const PEM_PRIVATE_KEY = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:[\s\S]*?-----END \1PRIVATE KEY-----|[\s\S]*$)/g;
-
 /**
  * Credit-card detector: digit runs (optionally space/dash separated) of 13-19 digits that pass
  * Luhn, which keeps ordinary long ids/order numbers from flagging. A run that starts inside a UUID is not a card; right after `<uuid>-`, only one with a card's length and first digits is.
@@ -290,7 +282,8 @@ const pemPrivateKeyDetector: GuardDetector = {
   class: "secret",
   scan(text: string): readonly GuardFinding[] {
     const findings: GuardFinding[] = [];
-    for (const match of regExpMatchAll(text, PEM_PRIVATE_KEY)) {
+    const pattern = PEM_PRIVATE_KEY;
+    for (const match of regExpMatchAll(text, pattern)) {
       if (match.index === undefined) {
         continue;
       }
@@ -620,3 +613,12 @@ function isBenignStructuredValue(value: string): boolean {
  */
 export const SECRET_NAME_SOURCE = SECRET_NAME;
 import { textStart } from "../internal/whole-text.js";
+
+// The patterns of four detectors stand here and not where they are used: each evaluation of a literal builds a new
+// pattern, and with it a new guarded copy (own-fields.ts). A scan runs on every text of every step.
+// At the end, so that the line numbers above are unchanged.
+const CARD_NUMBER =
+  /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g;
+const SPACES_AND_DASHES = /[ -]/g;
+const NOT_A_DIGIT = /\D/g;
+const PEM_PRIVATE_KEY = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:[\s\S]*?-----END \1PRIVATE KEY-----|[\s\S]*$)/g;
