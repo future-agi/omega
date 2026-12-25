@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 707 variables: 533 with a description here and 174 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 710 variables: 533 with a description here and 177 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -664,7 +664,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-174 variables the scan found without a description.
+177 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -685,6 +685,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_ACP_BACKEND` | `packages/agent-server/src/acp-server.ts:1395`, `packages/agent-server/src/acp-server.ts:1485` | `@omega/agent-server` |
 | `OMEGA_ACP_ECHO_TEST` | `packages/agent-server/src/acp-server.ts:2967`, `packages/cli/src/ide-command.ts:410` | `@omega/agent-server`, `@omega/cli` |
 | `OMEGA_ACP_MODEL` | `packages/agent-server/src/acp-server.ts:1399`, `packages/cli/src/ide-command.ts:627`, `packages/cli/src/ide-command.ts:648` | `@omega/agent-server`, `@omega/cli` |
+| `OMEGA_ADVISOR_MODE` | `packages/cli/src/chat/advisor-escalation.ts:70`, `packages/cli/src/chat/advisor-escalation.ts:176` | `@omega/cli` |
+| `OMEGA_ADVISOR_MODELS` | `packages/cli/src/chat/advisor-escalation.ts:60` | `@omega/cli` |
 | `OMEGA_ALLOW_REMOTE_FAILOVER` | named only: `packages/cli/src/chat/durable-turn.ts:265` | `@omega/cli` |
 | `OMEGA_ANTHROPIC_NATIVE` | `packages/cli/src/chat/gateway-billed-cost.ts:526` | `@omega/cli` |
 | `OMEGA_APEX` | `packages/cli/src/delegated-work-lane-runner.ts:172` | `@omega/cli` |
@@ -829,6 +831,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:732` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:741` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:727`, `packages/cli/src/chat/trajectory-erasure.ts:1082`, `packages/core/src/trajectdb-client.ts:657` | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRIBUNAL_MODELS` | `packages/cli/src/chat/advisor-escalation.ts:60` | `@omega/cli` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:34` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:335` | `@omega/cli` |
 | `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:335`; named at `packages/cli/src/chat/verify-tree.ts:39` | `@omega/cli` |

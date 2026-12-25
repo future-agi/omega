@@ -2,15 +2,15 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5636,
-    "variables": 707,
+    "filesScanned": 5639,
+    "variables": 710,
     "documented": 533,
-    "undocumented": 174,
+    "undocumented": 177,
     "namedOnly": 301,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
-    "readSites": 855,
+    "readSites": 859,
     "namedSites": 919
   },
   "describedButNotFound": [
@@ -2721,6 +2721,31 @@
         "packages/agent-server/src/acp-server.ts:1399",
         "packages/cli/src/ide-command.ts:627",
         "packages/cli/src/ide-command.ts:648"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_ADVISOR_MODE": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/advisor-escalation.ts:70",
+        "packages/cli/src/chat/advisor-escalation.ts:176"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_ADVISOR_MODELS": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/advisor-escalation.ts:60"
       ],
       "named": [],
       "literals": []
@@ -9257,6 +9282,18 @@
         "packages/cli/src/chat-command.ts:1789",
         "packages/core/src/default-trace-sink.ts:122"
       ],
+      "literals": []
+    },
+    "OMEGA_TRIBUNAL_MODELS": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/advisor-escalation.ts:60"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_TUI_APPROVAL_TIMEOUT_MS": {

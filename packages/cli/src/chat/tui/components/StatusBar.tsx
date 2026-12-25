@@ -521,3 +521,11 @@ export function resolveStatusBarSurface(theme: WithTheme["theme"]): {
     footerTextColor: isLightTheme ? theme.text : theme.muted
   };
 }
+
+/** The advisor/deliberation chip (`🧭 advisor:auto` / `⚖ panel(N)`), hidden when off. */
+export function statusAdvisorTag(status: Pick<TuiStatus, "advisor">): string | undefined {
+  const adv = status.advisor;
+  if (adv === undefined || adv.mode === "off") return undefined;
+  if (adv.mode === "panel") return adv.panelSize !== undefined && adv.panelSize >= 2 ? `⚖ panel(${adv.panelSize})` : "⚖ panel";
+  return adv.mode === "auto" ? "🧭 advisor:auto" : "🧭 advisor";
+}

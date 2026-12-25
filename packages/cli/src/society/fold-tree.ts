@@ -61,6 +61,7 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
   private startedAt: number | undefined;
   private final: string | undefined;
   private regionLeases: { readonly active: number; readonly conflicts: number; readonly violations?: number } | undefined;
+  private deliberation: { readonly round: number; readonly agents: number; readonly quorum?: number; readonly route?: string; readonly mode?: string } | undefined;
   private messages: SocietyMeshLine[] = [];
   private totalAgents = 0;
   private totalTools = 0;
@@ -70,6 +71,7 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
     this.startedAt = initial.startedAt;
     this.final = initial.final;
     if (initial.regionLeases !== undefined) this.regionLeases = { ...initial.regionLeases };
+    if (initial.deliberation !== undefined) this.deliberation = { ...initial.deliberation };
     this.messages = [...(initial.messages ?? [])].slice(-MESH_LINE_CAP);
     for (const [nodeId, source] of initial.nodes) {
       const node: MutableNode = {
@@ -235,6 +237,16 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
         };
         break;
       }
+      case "deliberation": {
+        this.deliberation = {
+          round: event.round,
+          agents: event.agents,
+          ...(event.quorum !== undefined ? { quorum: event.quorum } : {}),
+          ...(event.route !== undefined ? { route: event.route } : {}),
+          ...(event.mode !== undefined ? { mode: event.mode } : {}),
+        };
+        break;
+      }
       case "final": {
         this.final = event.text;
         if (this.rootId !== undefined) {
@@ -276,6 +288,7 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
       ...(messages !== undefined ? { messages } : {}),
       ...(unverified !== undefined ? { unverified } : {}),
       ...(this.regionLeases !== undefined ? { regionLeases: Object.freeze({ ...this.regionLeases }) } : {}),
+      ...(this.deliberation !== undefined ? { deliberation: Object.freeze({ ...this.deliberation }) } : {}),
     };
   }
 }

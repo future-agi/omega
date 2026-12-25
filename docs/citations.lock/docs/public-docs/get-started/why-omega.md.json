@@ -45,7 +45,7 @@
       "packages/core/src/society-tree.ts:2245-2262": [{ "text": "// The helper is never wider than its parent: half its steps, rounded up; half its tokens,", "sha": "edf752a0b349" }],
       "packages/core/src/society-tree.ts:2434-2436": [{ "text": "function charterSubtaskRunCap(charter: Charter, configured: number | undefined): number {", "sha": "c37c36befa14" }],
       "packages/core/src/society-tree.ts:2588-2593": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
-      "packages/core/src/society-tree.ts:2764-2775": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],
+      "packages/core/src/society-tree.ts:2770-2781": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],
       "packages/core/src/verified-task-tree.ts:363-366": [{ "text": "const maxDepth = options.maxDepth ?? 3;", "sha": "db7870e45ac5" }],
       "packages/memory/src/stores/memory.ts:10884-10917": [{ "text": "/** Store attempts share discovery dependencies with gist; direct callers validate only supplied records. */", "sha": "add7cf2ecbe3" }],
       "packages/memory/src/stores/memory.ts:317-340": [{ "text": "/**", "sha": "9faab8d9fbc9" }]
