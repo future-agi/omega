@@ -317,6 +317,21 @@ describe("Studio in-product Help & orientation", () => {
       expect(host.querySelector('[data-testid="help-guide-link"]')).toBeNull();
     }
 
+    // An agent's box that holds something takes it as text; an empty one, where Home puts the focus by itself, does not.
+    const box = homeEl.appendChild(document.createElement("input"));
+    box.dataset.testid = "ask-box";
+    for (const [value, opens] of [["Where is it", false], ["", true]] as const) {
+      box.value = value;
+      act(() => {
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }));
+      });
+      await flushLazy();
+      expect(host.querySelector('[data-testid="help-guide-link"]') !== null).toBe(opens);
+    }
+    act(() => {
+      host.querySelector<HTMLButtonElement>('[data-testid="help-sheet-close"]')!.click();
+    });
+
     // Pressing '?' outside editable controls on Home opens real HelpSheet
     act(() => {
       homeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }));
