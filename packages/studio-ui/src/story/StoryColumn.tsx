@@ -34,7 +34,7 @@ import type { Json } from "../state/json-patch.js";
 import { pageStatusRunId } from "./page-status.js";
 import { conversationLine } from "./run-line.js";
 import { askedNow } from "../interrupts/kept-drafts.js";
-import { activeDecision, isOpenDecision, storyPrimary } from "./primary.js";
+import { activeDecision, isOpenDecision, shownDecisions, storyPrimary } from "./primary.js";
 import { LEVEL_WORD, nextLevel, useReadingLevel } from "./reading-level.js";
 import { NewStepsPill } from "./NewStepsPill.js";
 import { nodeTitle, stepCount, stepsSoFar, turnRows, whyStep } from "./step-rows.js";
@@ -314,7 +314,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   // differ, and the person would approve another question than the one whose row was opened.
   const [chosenHere, setChosenHere] = useState<string | undefined>();
   const chosenCard = props.onAsk === undefined ? chosenHere ?? route.ask : route.ask;
-  const chosenDecision = askedNow(chosenCard, plan.shown.flatMap(({ version }) => conversation.runs.get(version.runId)?.decisions ?? []).filter(isOpenDecision));
+  const open = plan.shown.flatMap(({ version }) => conversation.runs.get(version.runId)?.decisions ?? []).filter(isOpenDecision);
+  const chosenDecision = askedNow(chosenCard, open);
   const setChosenDecision = props.onAsk ?? setChosenHere;
   const [refusedRetries, setRefusedRetries] = useState<ReadonlySet<string>>(new Set());
   const onRetryPlan = useCallback((runId: string, refused: boolean) => setRefusedRetries((set) => {
@@ -323,11 +324,15 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
     if (refused) next.add(runId); else next.delete(runId);
     return next;
   }), []);
-  const decision = activeDecision(plan.shown.map(({ version }) => conversation.runs.get(version.runId)?.decisions ?? []), chosenDecision,
+  // The card that is open stays, also when its question is asked anew: one that came between could be approved in its place.
+  const lastCard = useRef<string | undefined>(undefined);
+  const openCard = askedNow(lastCard.current, open);
+  const decision = activeDecision(plan.shown.map(({ version }) => shownDecisions(conversation.runs.get(version.runId), [chosenDecision, openCard], route.tab === "decision")), chosenDecision,
     plan.shown.map(({ version }) => {
       const record = conversation.runs.get(version.runId);
       return record === undefined ? [] : turnRows(record, graph).map((row) => row.nodeId);
-    }));
+    }), openCard);
+  useEffect(() => { if (decision !== undefined) lastCard.current = decision; }, [decision]);
   const primary = storyPrimary({
     elsewhere: props.sendSecondary === true, decision, anyRunning, branch: plan.branch !== undefined,
     last: last === undefined || lastRecord === undefined ? undefined : { runId: last.version.runId, status: lastRecord.status },

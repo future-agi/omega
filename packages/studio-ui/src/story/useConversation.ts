@@ -26,6 +26,8 @@ export interface ConversationRunRecord {
   readonly totals: TurnTotals | undefined;
   /** The run's decisions, pending and decided, oldest first. */
   readonly decisions: readonly StudioInterrupt[];
+  /** The run itself is being read for the first time, so the order of its steps is not known yet. */
+  readonly unread?: boolean | undefined;
   /** The live model, when this run is the one the page follows. */
   readonly live: RunModel | undefined;
 }
@@ -46,6 +48,9 @@ interface Cached {
   readonly view: StudioRunView | undefined;
   readonly totals: TurnTotals | undefined;
 }
+
+/** So long an open question waits for its run to be read; then what is known is shown. */
+const UNREAD_MS = 2_000;
 
 const TERMINAL: ReadonlySet<string> = new Set(["succeeded", "failed", "cancelled", "waiting", "paused", "interrupted"]);
 
@@ -97,6 +102,8 @@ export function useConversation(threadId: string | undefined, routeRunId: string
   };
   const keys = ids.map((runId) => `${runId}=${keyOf(runId)}`).join("|");
   const cache = useRef(new Map<string, Cached>());
+  /** Runs whose read failed or takes long: what is known of them is shown as it is. */
+  const notRead = useRef(new Set<string>());
   const [version, setVersion] = useState(0);
   useEffect(() => {
     if (!ready || (!streamed && failure === undefined)) return;
@@ -114,12 +121,27 @@ export function useConversation(threadId: string | undefined, routeRunId: string
       } catch (error) {
         // Not on this server (404): never shown. Otherwise (the server is away) it is read again on the next change.
         if (alive && error instanceof StudioClientError && error.status === 404) setUnknown((set) => new Set([...set, runId]));
+        notRead.current.add(runId);
       }
     })).then(() => { if (alive && due.length > 0) setVersion((count) => count + 1); });
     return () => { alive = false; };
     // `keys` names every run and its state; `keyOf` reads the same store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection, epoch, ready, streamed, failure, keys, withTotals]);
+
+  // A read that hangs holds no question back for long.
+  const reading = ready && (streamed || failure !== undefined);
+  const shownRuns = ids.join("|");
+  useEffect(() => {
+    if (!reading || shownRuns === "") return;
+    const timer = setTimeout(() => {
+      const late = shownRuns.split("|").filter((runId) => cache.current.get(runId) === undefined && !notRead.current.has(runId));
+      if (late.length === 0) return;
+      for (const runId of late) notRead.current.add(runId);
+      setVersion((count) => count + 1);
+    }, UNREAD_MS);
+    return () => clearTimeout(timer);
+  }, [reading, shownRuns]);
 
   // The conversation's totals: read when the server advertises them, again whenever a turn settles (or the thread's runs
   // change). While a turn runs its time grows and its calls are not all in, so the last settled reading is not shown.
@@ -161,7 +183,8 @@ export function useConversation(threadId: string | undefined, routeRunId: string
         // Totals of an older attempt are not this one's: shown only while the run is where they were read.
         totals: cached !== undefined && cached.key === keyOf(runId) ? cached.totals : undefined,
         decisions: decisions.filter((item) => item.runId === runId).map((item) => { const nodeId = askingNode(view, item.nodeId, item.createdAt); return nodeId === item.nodeId ? item : { ...item, nodeId }; })
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+        unread: view === undefined && !notRead.current.has(runId)
       });
       const threadRun = threadRuns.find((item) => item.id === runId);
       const lineage = view?.lineage;

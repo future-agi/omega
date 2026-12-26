@@ -43,7 +43,7 @@ import { TurnAsks, turnAsked } from "./TurnAsks.js";
 import { directTurnSteers, TurnSteers } from "./TurnSteers.js";
 import { TurnMenu } from "./TurnMenu.js";
 import { exportName, runningTurnActions, turnActionsFor, type TurnAction } from "./turn-actions.js";
-import { isOpenDecision, type StoryPrimary } from "./primary.js";
+import { isOpenDecision, shownDecisions, type StoryPrimary } from "./primary.js";
 import type { Turn, TurnVersion } from "./turn-model.js";
 import { runSettingLabel } from "../presets/assistant-words.js";
 import { VersionsSwitcher } from "./VersionsSwitcher.js";
@@ -259,7 +259,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
       )}
       {level !== "raw" && turnAsked(view) && <TurnAsks runId={version.runId} view={view} agent={agent} running={running} changed={`${status}:${view.updatedAt}`} />}
       {level !== "raw" && <TurnSteers steers={directTurnSteers(view)} />}
-      <Decisions decisions={decisions} view={view} title={title} onDecided={props.onDecided} canOpenRecord={props.canOpenRecord} status={status}
+      <Decisions decisions={shownDecisions(record, [props.activeDecision])} view={view} title={title} onDecided={props.onDecided} canOpenRecord={props.canOpenRecord} status={status}
         active={props.activeDecision} onChoose={props.onChooseDecision} onSelectNode={(nodeId) => props.onSelectNode(version.runId, nodeId)}
         following={props.following} blockedFile={props.blockedFile} graph={graph} />
       {failed !== undefined && view !== undefined && (
