@@ -125,6 +125,35 @@ describe.each(e2eEngines())("U1 reconnect page in %s (built omega dev)", (engine
     }
   }, 90_000);
 
+  it("the computer has no network and omega dev answers again: the page comes back by itself, with no event of the browser", async () => {
+    const proxy = await loopbackProxy(dev.port);
+    try {
+      const { page } = await context();
+      await page.goto(`http://127.0.0.1:${proxy.port}/`);
+      await page.waitForSelector(gate("no-token"));
+      await page.locator(S.gateKey).fill(dev.link);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector('[data-testid="entries-home"][data-state="ready"]');
+      proxy.refuse(true);
+      proxy.cut();
+      await page.evaluate(() => {
+        Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => false });
+        window.dispatchEvent(new Event("offline"));
+      });
+      await page.waitForSelector(gate("offline"), { timeout: 10_000 });
+      expect(await text(page, gate("offline"))).toBe("Connection lost. Reconnecting…");
+      // Long enough that every request the page had under way has failed: none of them finds the server by chance.
+      await sleep(5_000);
+      expect(await page.locator(gate("offline")).count()).toBe(1);
+      proxy.refuse(false);
+      await page.waitForFunction(() => document.querySelector('[data-testid="gate"]') === null, undefined, { timeout: 15_000 });
+      expect(await page.evaluate(() => window.navigator.onLine)).toBe(false);
+      await page.waitForSelector('[data-testid="entries-home"][data-state="ready"]');
+    } finally {
+      await proxy.close();
+    }
+  }, 90_000);
+
   it("omega dev stopped mid-session: a banner says the page reconnects, Home has no action and nothing faded, a workspace is not shown; " +
     "restarted with a new key, the card; the pasted link and the link opened in the address bar both bring the page back", async () => {
     const second = await startDev(ws.project, ws.env);

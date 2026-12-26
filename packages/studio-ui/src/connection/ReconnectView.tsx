@@ -40,9 +40,10 @@ export function ReconnectView({ overlay }: { readonly overlay: boolean }): React
   useEffect(() => {
     if (project !== undefined && project.trim() !== "") rememberKeyProject(isEmbedded() ? undefined : tabStorage(), project);
   }, [project]);
-  // Not answering: ask again every 2 s until it does (then the gate says ready, or that the key is old).
+  // Not answering: ask again every 2 s until it does (then the gate says ready, or that the key is old). Also while the browser
+  // says it has no network: an omega dev on this computer can answer again without it, and then no `online` event comes.
   useEffect(() => {
-    if (gate.kind !== "unreachable") return;
+    if (gate.kind !== "unreachable" && gate.kind !== "offline") return;
     const timer = setInterval(() => void connection.probe(), RECONNECT_POLL_MS);
     return () => clearInterval(timer);
   }, [connection, gate.kind]);
