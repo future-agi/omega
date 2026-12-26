@@ -18,6 +18,7 @@ import {
   createFederationSecret,
   LiveSwarmFederationNode,
   MerkleProofEnvelope,
+  SemanticLeaseGraph,
   type LocalClusterMetrics,
   type VerifierLeafReceipt,
 } from "./inventions/index.js";
@@ -32,6 +33,7 @@ import {
 } from "./persistence/file-state-store.js";
 import { SwarmProjectionEngine } from "./projection.js";
 import type { BoardMessage, SwarmNodeState } from "./types.js";
+import { SwarmWorkerRunner } from "./worker-runner.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -48,6 +50,7 @@ export interface LiveSwarmServeOptions {
   readonly repoDir?: string;
   readonly stateDir?: string;
   readonly authToken?: string;
+  readonly allowExec?: boolean;
   readonly clusterId?: string;
   readonly federationPort?: number;
   readonly signingSecret?: string;
@@ -419,10 +422,12 @@ export class LiveSwarmServeDaemon {
   public readonly projection: SwarmProjectionEngine;
   public readonly mcpServer: SwarmMcpServer;
   public readonly mcpAdapter: SwarmMcpRuntimeAdapter;
+  public readonly workerRunner: SwarmWorkerRunner;
   public readonly federationNode: LiveSwarmFederationNode;
 
   private readonly requestedPort: number;
   private readonly authToken?: string;
+  private readonly allowExec: boolean;
   private readonly signingSecret: string;
   private readonly sseSubscribers = new Map<string, SseSubscriber>();
   private readonly mcpSessions = new Map<string, LiveMcpSessionInfo>();
@@ -458,13 +463,24 @@ export class LiveSwarmServeDaemon {
 
     this.signingSecret =
       ownField(options, "signingSecret") ?? `omega-serve-secret-${randomUUID()}`;
+    this.allowExec = ownField(options, "allowExec") === true;
     this.stateStore = new FileSwarmStateStore(this.stateDir);
     this.engine = new FractalSwarmEngine();
     this.projection = new SwarmProjectionEngine(this.engine);
+    const semanticLeases = new SemanticLeaseGraph();
+    this.workerRunner = new SwarmWorkerRunner({
+      engine: this.engine,
+      semanticLeaseGraph: semanticLeases,
+      defaultRepoPath: this.repoDir,
+    });
 
     const { server, adapter } = createSwarmMcpServer({
       engine: this.engine,
       projection: this.projection,
+      semanticLeases,
+      stateStore: this.stateStore,
+      autoPersist: false,
+      workerRunner: this.workerRunner,
       signingSecret: this.signingSecret,
     });
     this.mcpServer = server;
@@ -490,6 +506,7 @@ export class LiveSwarmServeDaemon {
         this.persistMutation("federation.halt", { reason });
       },
     });
+    this.mcpAdapter.attachFederationNode(this.federationNode);
   }
 
   getUrl(): string {
@@ -916,6 +933,20 @@ export class LiveSwarmServeDaemon {
       };
     }
     if (name === "swarm_post_message") {
+      const sender =
+        typeof rawArgs["sender"] === "string"
+          ? rawArgs["sender"]
+          : typeof rawArgs["authorNodeId"] === "string"
+            ? rawArgs["authorNodeId"]
+            : typeof rawArgs["author"] === "string"
+              ? rawArgs["author"]
+              : "mcp-client";
+      const squadId =
+        typeof rawArgs["squadId"] === "string"
+          ? rawArgs["squadId"]
+          : typeof rawArgs["scopeNodeId"] === "string"
+            ? rawArgs["scopeNodeId"]
+            : undefined;
       return {
         ...raw,
         params: {
@@ -929,12 +960,34 @@ export class LiveSwarmServeDaemon {
                 : typeof rawArgs["message"] === "string"
                   ? rawArgs["message"]
                   : "",
-            authorNodeId:
-              typeof rawArgs["authorNodeId"] === "string"
-                ? rawArgs["authorNodeId"]
-                : typeof rawArgs["author"] === "string"
-                  ? rawArgs["author"]
-                  : "mcp-client",
+            sender,
+            ...(squadId !== undefined ? { squadId } : {}),
+          },
+        },
+      };
+    }
+    if (name === "swarm_verify") {
+      const authorId =
+        typeof rawArgs["authorId"] === "string"
+          ? rawArgs["authorId"]
+          : typeof rawArgs["writerNodeId"] === "string"
+            ? rawArgs["writerNodeId"]
+            : undefined;
+      const verifierId =
+        typeof rawArgs["verifierId"] === "string"
+          ? rawArgs["verifierId"]
+          : typeof rawArgs["verifierNodeId"] === "string"
+            ? rawArgs["verifierNodeId"]
+            : undefined;
+      return {
+        ...raw,
+        params: {
+          ...params,
+          name: "swarm_verify",
+          arguments: {
+            ...rawArgs,
+            ...(authorId !== undefined ? { authorId } : {}),
+            ...(verifierId !== undefined ? { verifierId } : {}),
           },
         },
       };
@@ -1102,6 +1155,12 @@ export class LiveSwarmServeDaemon {
         return;
       }
       if (action === "exec" && method === "POST") {
+        if (!this.allowExec) {
+          sendJson(res, 403, {
+            error: "Command execution disabled. Restart with --allow-exec to enable.",
+          });
+          return;
+        }
         const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
         const body = bodyRes.ok ? parseJsonObject(bodyRes.text) : null;
         if (body === null) {
@@ -1321,7 +1380,7 @@ export class LiveSwarmServeDaemon {
       const current = this.engine.getNodeCount(swarmId);
       const targetNodes =
         readNum(body, "targetNodes") ?? current + Math.max(1, readNum(body, "delta") ?? 4);
-      const scaled = this.mcpAdapter.scaleSwarm({ swarmId, targetTotalNodes: targetNodes });
+      const scaled = this.mcpAdapter.scaleSwarm({ swarmId, targetNodes });
       this.persistMutation("swarm.scaled", { targetNodes }, swarmId);
       this.emitProjection(swarmId);
       sendJson(res, 200, { protocol: SWARM_FABRIC_PROTOCOL, result: scaled });
@@ -1337,7 +1396,7 @@ export class LiveSwarmServeDaemon {
       const steered = this.mcpAdapter.steerSwarm({
         swarmId,
         targetNodeId: readStr(body, "targetNodeId") ?? this.engine.getSwarm(swarmId)?.rootNodeId,
-        instruction: message,
+        directive: message,
       });
       this.persistMutation("swarm.steered", { message }, swarmId);
       this.emitProjection(swarmId);

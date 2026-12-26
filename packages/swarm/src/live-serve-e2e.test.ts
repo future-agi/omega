@@ -1,8 +1,16 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { runSwarmCli } from "./cli.js";
+import { OmegaNodeDaemon } from "./compute/node-daemon.js";
+import { createSwarmMcpServer } from "./mcp/runtime-adapter.js";
 import { startLiveSwarmServer } from "./serve.js";
+
+const execFileAsync = promisify(execFile);
 
 interface ReceivedSseFrame {
   readonly event: string;
@@ -348,11 +356,171 @@ describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
         ).json()) as { readonly merkleRoot: string; readonly leafCount: number };
         expect(postProof.leafCount).toBe(preProof.leafCount);
         expect(postProof.merkleRoot.length).toBe(64);
+
+        // Verify live MCP swarm_federation_status returns real federation cluster metrics.
+        const fedStatusRes = await mcpPost(secondRun.mcpUrl, {
+          jsonrpc: "2.0",
+          id: 9,
+          method: "tools/call",
+          params: {
+            name: "swarm_federation_status",
+            arguments: {},
+          },
+        });
+        expect(fedStatusRes.status).toBe(200);
+        const fedStatus = parseMcpToolJson(fedStatusRes.json);
+        expect(fedStatus["clusterId"]).toBe("e2e-live-cluster");
+        expect(Number(fedStatus["totalNodes"])).toBeGreaterThanOrEqual(preNodeCount);
+
+        // Verify POST /nodes/:id/exec fails closed (403) unless allowExec is opted in.
+        const deniedExec = await fetch(
+          `${secondRun.fabricUrl}/nodes/node-arm64-local/exec`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ command: process.execPath, args: ["-e", "console.log('hi')"] }),
+          },
+        );
+        expect(deniedExec.status).toBe(403);
       } finally {
         sse?.close();
         if (firstRun !== undefined) await firstRun.daemon.stop();
         if (secondRun !== undefined) await secondRun.daemon.stop();
         await rm(stateDir, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
+
+  it(
+    "supports allowExec opt-in, org launch persistence, node auto-join, and real MCP race",
+    async () => {
+      const stateDir = await mkdtemp(join(tmpdir(), "omega-live-serve-c3-"));
+      const repoDir = await mkdtemp(join(tmpdir(), "omega-live-race-repo-"));
+      let run: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
+      let nodeDaemon: OmegaNodeDaemon | undefined;
+
+      try {
+        // 1. CLI `org launch --state-dir` persists the launched blueprint swarm to disk.
+        let cliOut = "";
+        const stdout = new PassThrough();
+        const stderr = new PassThrough();
+        stdout.on("data", (chunk: Buffer | string) => {
+          cliOut += chunk.toString();
+        });
+        const code = await runSwarmCli(
+          [
+            "org",
+            "launch",
+            "--template",
+            "engineering-swarm",
+            "--state-dir",
+            stateDir,
+            "--json",
+          ],
+          { stdout, stderr },
+        );
+        expect(code).toBe(0);
+        const launched = JSON.parse(cliOut) as { readonly swarmId: string };
+        expect(launched.swarmId.length).toBeGreaterThan(0);
+
+        // 2. Booting LiveSwarmServeDaemon on the same stateDir restores the launched org swarm.
+        run = await startLiveSwarmServer({
+          host: "127.0.0.1",
+          port: 0,
+          stateDir,
+          repoDir,
+          allowExec: true,
+          clusterId: "c3-unified-cluster",
+        });
+        expect(run.restoredSwarms).toBe(1);
+
+        // 3. With allowExec: true, POST /nodes/:id/exec runs real bounded commands.
+        const execRes = await fetch(`${run.fabricUrl}/nodes/local-host/exec`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            command: process.execPath,
+            args: ["-e", "process.stdout.write('exec-ok')"],
+          }),
+        });
+        expect(execRes.status).toBe(200);
+        const execJson = (await execRes.json()) as {
+          readonly result: { readonly exitCode: number; readonly stdout: string };
+        };
+        expect(execJson.result.exitCode).toBe(0);
+        expect(execJson.result.stdout).toBe("exec-ok");
+
+        // 4. OmegaNodeDaemon auto-registers onto LiveSwarmServeDaemon via joinFabricUrl.
+        nodeDaemon = new OmegaNodeDaemon({
+          nodeId: "auto-joined-node-1",
+          joinFabricUrl: run.url,
+          heartbeatIntervalMs: 60_000,
+        });
+        await nodeDaemon.start("127.0.0.1", 0);
+        const nodesRes = (await (await fetch(`${run.fabricUrl}/nodes`)).json()) as {
+          readonly nodes: readonly { readonly nodeId: string }[];
+        };
+        expect(nodesRes.nodes.some((n) => n.nodeId === "auto-joined-node-1")).toBe(true);
+
+        // 5. Real MCP `swarm_race_speculative` executes real git worktree candidates.
+        await execFileAsync("git", ["init", "-q"], { cwd: repoDir });
+        await execFileAsync("git", ["config", "user.name", "Test"], { cwd: repoDir });
+        await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir });
+        await writeFile(join(repoDir, "target.txt"), "initial\n", "utf8");
+        await execFileAsync("git", ["add", "target.txt"], { cwd: repoDir });
+        await execFileAsync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
+
+        const { adapter } = createSwarmMcpServer({ engine: run.daemon.engine });
+        const raceOut = (await adapter.raceSpeculative({
+          swarmId: launched.swarmId,
+          taskId: "c3-real-race",
+          repoPath: repoDir,
+          objective: "Write verified winner file",
+          verifyCommand: {
+            command: process.execPath,
+            args: [
+              "-e",
+              "const s = require('node:fs').readFileSync('target.txt', 'utf8'); " +
+                "process.exit(s.includes('winner') ? 0 : 1);",
+            ],
+          },
+          candidates: [
+            {
+              candidateId: "fast-winner",
+              nodeId: "worker-fast",
+              model: "balanced",
+              command: {
+                command: process.execPath,
+                args: ["-e", "require('node:fs').writeFileSync('target.txt','winner\\n');"],
+              },
+            },
+            {
+              candidateId: "slow-loser",
+              nodeId: "worker-slow",
+              model: "frontier",
+              command: {
+                command: process.execPath,
+                args: ["-e", "setTimeout(()=>{}, 10000);"],
+                timeoutMs: 12_000,
+              },
+            },
+          ],
+        })) as {
+          readonly mode: string;
+          readonly winner: string | null;
+          readonly abortedCandidateIds: readonly string[];
+          readonly merkleRoot?: string;
+        };
+        expect(raceOut.mode).toBe("real-worktree");
+        expect(raceOut.winner).toBe("fast-winner");
+        expect(raceOut.abortedCandidateIds).toContain("slow-loser");
+        expect(raceOut.merkleRoot?.length).toBe(64);
+      } finally {
+        if (nodeDaemon !== undefined) await nodeDaemon.stop();
+        if (run !== undefined) await run.daemon.stop();
+        await rm(stateDir, { recursive: true, force: true });
+        await rm(repoDir, { recursive: true, force: true });
       }
     },
     30_000,

@@ -508,6 +508,10 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
         properties: {
           swarmId: { type: "string" },
           taskId: { type: "string" },
+          objective: { type: "string" },
+          repoPath: { type: "string" },
+          verifierNodeId: { type: "string" },
+          verifyCommand: { type: "object" },
           candidates: { type: "array", items: { type: "object" } },
           evcThreshold: { type: "number" },
         },

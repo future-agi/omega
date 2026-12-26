@@ -11,6 +11,7 @@ import { FractalSwarmEngine } from "../fractal-engine.js";
 import {
   CapabilityTokenBroker,
   CrossRepoTransactionCoordinator,
+  LiveSwarmFederationNode,
   MerkleProofEnvelope,
   OrgGenomeEngine,
   SemanticLeaseGraph,
@@ -28,6 +29,7 @@ import {
   type VerifierLeafReceipt,
 } from "../inventions/index.js";
 import { ownCopy, ownField } from "../internal/own.js";
+import type { FileSwarmStateStore } from "../persistence/file-state-store.js";
 import { SwarmProjectionEngine } from "../projection.js";
 import type {
   BoardBadge,
@@ -38,6 +40,11 @@ import type {
   SwarmModelTier,
   VerificationCheckReceipt,
 } from "../types.js";
+import {
+  SwarmWorkerRunner,
+  type SpeculativeWorktreeCandidateSpec,
+  type WorkerCommandSpec,
+} from "../worker-runner.js";
 import { SwarmMcpServer, type SwarmMcpBackend, type SwarmMcpServerOptions } from "./server.js";
 import { VirtualConnectorBridge } from "./virtual-bridge.js";
 
@@ -50,6 +57,10 @@ export interface SwarmMcpRuntimeAdapterOptions {
   readonly timeMachine?: SwarmTimeMachine | undefined;
   readonly capabilityBroker?: CapabilityTokenBroker | undefined;
   readonly signingSecret?: string | undefined;
+  readonly stateStore?: FileSwarmStateStore | undefined;
+  readonly autoPersist?: boolean | undefined;
+  readonly federationNode?: LiveSwarmFederationNode | undefined;
+  readonly workerRunner?: SwarmWorkerRunner | undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,6 +167,22 @@ function asLeaseMode(raw: string | undefined): SemanticLeaseMode {
   return "write";
 }
 
+function parseCommandSpec(raw: unknown): WorkerCommandSpec | undefined {
+  if (!isRecord(raw)) return undefined;
+  const own = ownCopy(raw);
+  const command = readStr(own, "command");
+  if (command === undefined) return undefined;
+  const args = readStrArray(own, "args");
+  const cwd = readStr(own, "cwd");
+  const timeoutMs = readNum(own, "timeoutMs");
+  return {
+    command,
+    ...(args.length > 0 ? { args } : {}),
+    ...(cwd !== undefined ? { cwd } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  };
+}
+
 /** Build a default VirtualConnectorBridge pre-loaded with representative Omega connectors. */
 export function createDefaultConnectorBridge(): VirtualConnectorBridge {
   const bridge = new VirtualConnectorBridge();
@@ -256,7 +283,7 @@ export function createDefaultConnectorBridge(): VirtualConnectorBridge {
   return bridge;
 }
 
-/** Live in-memory runtime adapter connecting `@omega/swarm` core + inventions to `SwarmMcpServer`. */
+/** Live runtime adapter connecting `@omega/swarm` core + inventions to `SwarmMcpServer`. */
 export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
   readonly engine: FractalSwarmEngine;
   readonly projection: SwarmProjectionEngine;
@@ -265,7 +292,11 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
   readonly genome: OrgGenomeEngine;
   readonly timeMachine: SwarmTimeMachine;
   readonly capabilityBroker: CapabilityTokenBroker;
+  readonly stateStore?: FileSwarmStateStore | undefined;
+  readonly workerRunner?: SwarmWorkerRunner | undefined;
+  private readonly autoPersist: boolean;
   private readonly signingSecret: string;
+  private federationNode?: LiveSwarmFederationNode | undefined;
   private readonly verifierLeavesBySwarm = new Map<string, VerifierLeafReceipt[]>();
 
   constructor(options?: SwarmMcpRuntimeAdapterOptions) {
@@ -317,6 +348,29 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     this.capabilityBroker =
       ownField(options, "capabilityBroker") ??
       new CapabilityTokenBroker({ signingKey: this.signingSecret });
+    this.stateStore = ownField(options, "stateStore");
+    this.autoPersist = ownField(options, "autoPersist") !== false;
+    this.federationNode = ownField(options, "federationNode");
+    this.workerRunner = ownField(options, "workerRunner");
+  }
+
+  /** Attach or replace the live federation node backing `swarm_federation_status`. */
+  attachFederationNode(node: LiveSwarmFederationNode): void {
+    this.federationNode = node;
+  }
+
+  private persistMutation(
+    eventType: string,
+    payload: Readonly<Record<string, unknown>>,
+    swarmId?: string,
+  ): void {
+    if (this.stateStore === undefined || !this.autoPersist) return;
+    this.stateStore.appendWal(eventType, payload, swarmId);
+    this.stateStore.saveSnapshot({
+      engine: this.engine,
+      genome: this.genome,
+      verifierLeavesBySwarm: this.verifierLeavesBySwarm,
+    });
   }
 
   private ensureSwarm(swarmId: string): { readonly id: string; readonly rootNodeId: string } {
@@ -359,7 +413,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       },
     });
 
-    return {
+    const out = {
       swarmId: record.id,
       rootNodeId: record.rootNodeId,
       label: record.label,
@@ -367,6 +421,8 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       nodeCount: this.engine.getNodeCount(record.id),
       state: record.state,
     };
+    this.persistMutation("swarm.created", { label: record.label }, record.id);
+    return out;
   }
 
   createSwarmFromOrg(input: Readonly<Record<string, unknown>>): unknown {
@@ -385,13 +441,15 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
         ? { budgetCapMicroUsd: budgetOverride }
         : {}),
     });
-    return {
+    const out = {
       swarmId: created.swarm.id,
       rootNodeId: created.swarm.rootNodeId,
       blueprintId: blueprint.blueprintId,
       nodeCount: this.engine.getNodeCount(created.swarm.id),
       createdNodes: created.nodeCount,
     };
+    this.persistMutation("org.launched", { templateId }, created.swarm.id);
+    return out;
   }
 
   expandSwarm(input: Readonly<Record<string, unknown>>): unknown {
@@ -402,12 +460,14 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const modelTier = readStr(input, "modelTier");
     const parentNodeId = readStr(input, "parentNodeId");
     const currentCount = this.engine.getNodeCount(swarmId);
-    return this.engine.expand(swarmId, {
+    const expanded = this.engine.expand(swarmId, {
       targetTotalNodes: currentCount + Math.max(1, Math.floor(count)),
       ...(role !== undefined ? { workerRole: role } : {}),
       ...(modelTier !== undefined ? { modelTier: asModelTier(modelTier) } : {}),
       ...(parentNodeId !== undefined ? { parentNodeId } : {}),
     });
+    this.persistMutation("swarm.expanded", { count }, swarmId);
+    return expanded;
   }
 
   getSwarmTree(input: Readonly<Record<string, unknown>>): unknown {
@@ -455,21 +515,24 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
 
   postBoardMessage(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
-    const sender = readStr(input, "sender");
+    const sender = readStr(input, "sender") ?? readStr(input, "authorNodeId");
     const text = readStr(input, "text");
     if (swarmId === undefined || sender === undefined || text === undefined) {
       throw new Error("swarmId, sender, and text are required.");
     }
     const swarm = this.ensureSwarm(swarmId);
-    const scopeNodeId = readStr(input, "squadId") ?? swarm.rootNodeId;
+    const scopeNodeId =
+      readStr(input, "squadId") ?? readStr(input, "scopeNodeId") ?? swarm.rootNodeId;
     const badge = asBadge(readStr(input, "badge"));
-    return this.engine.board.post({
+    const posted = this.engine.board.post({
       swarmId,
       scopeNodeId,
       authorNodeId: sender,
       text,
       ...(badge !== undefined ? { badges: [badge] } : {}),
     });
+    this.persistMutation("board.posted", { seq: posted.seq }, swarmId);
+    return posted;
   }
 
   readBoardMessages(input: Readonly<Record<string, unknown>>): unknown {
@@ -499,7 +562,8 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
 
   steerSwarm(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
-    const directive = readStr(input, "directive");
+    const directive =
+      readStr(input, "directive") ?? readStr(input, "instruction") ?? readStr(input, "message");
     if (swarmId === undefined || directive === undefined) {
       throw new Error("swarmId and directive are required.");
     }
@@ -513,35 +577,44 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       text: `@${targetNodeId} ${directive}`,
     });
     this.engine.recordNodeDigest(swarmId, targetNodeId, `Steered: ${directive.slice(0, 120)}`);
+    this.persistMutation("swarm.steered", { targetNodeId, seq: msg.seq }, swarmId);
     return { steered: true, targetNodeId, boardSeq: msg.seq, messageId: msg.messageId };
   }
 
   scaleSwarm(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
-    const targetNodes = readNum(input, "targetNodes");
+    const targetNodes = readNum(input, "targetNodes") ?? readNum(input, "targetTotalNodes");
     if (swarmId === undefined || targetNodes === undefined) {
       throw new Error("swarmId and targetNodes are required.");
     }
-    return this.engine.scale(swarmId, Math.max(1, Math.floor(targetNodes)));
+    const res = this.engine.scale(swarmId, Math.max(1, Math.floor(targetNodes)));
+    this.persistMutation("swarm.scaled", { targetNodes }, swarmId);
+    return res;
   }
 
   pauseSwarm(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
     if (swarmId === undefined) throw new Error("swarmId is required.");
-    return this.engine.hibernate(swarmId);
+    const res = this.engine.hibernate(swarmId);
+    this.persistMutation("swarm.paused", {}, swarmId);
+    return res;
   }
 
   resumeSwarm(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
     if (swarmId === undefined) throw new Error("swarmId is required.");
-    return this.engine.resume(swarmId);
+    const res = this.engine.resume(swarmId);
+    this.persistMutation("swarm.resumed", {}, swarmId);
+    return res;
   }
 
   haltSwarm(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
     if (swarmId === undefined) throw new Error("swarmId is required.");
     const reason = readStr(input, "reason") ?? "operator halt";
-    return this.engine.halt(swarmId, reason);
+    const res = this.engine.halt(swarmId, reason);
+    this.persistMutation("swarm.halted", { reason }, swarmId);
+    return res;
   }
 
   getBudget(input: Readonly<Record<string, unknown>>): unknown {
@@ -554,6 +627,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
 
     if (action === "reserve" && amount > 0n) {
       const reservation = this.engine.budget.tryReserve(nodeId, amount);
+      this.persistMutation("budget.reserved", { nodeId, amount: amount.toString() }, swarmId);
       return {
         reserved: reservation !== null,
         reservation,
@@ -563,10 +637,12 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     if (action === "spend" && amount > 0n) {
       const reservation = this.engine.budget.reserve(nodeId, amount);
       const account = this.engine.budget.settle(reservation.reservationId, amount);
+      this.persistMutation("budget.spent", { nodeId, amount: amount.toString() }, swarmId);
       return { settled: true, account };
     }
     if (action === "release") {
       const returned = this.engine.budget.releaseUnused(nodeId);
+      this.persistMutation("budget.released", { nodeId, returned: returned.toString() }, swarmId);
       return { returnedMicroUsd: returned, account: this.engine.budget.getAccount(nodeId) };
     }
 
@@ -595,11 +671,19 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
 
   registerNode(input: Readonly<Record<string, unknown>>): unknown {
     const nodeId = readStr(input, "nodeId");
+    const label = readStr(input, "label");
     const provider = asProviderKind(readStr(input, "provider"));
     const arch = asComputeArch(readStr(input, "arch"));
     const os = asComputeOs(readStr(input, "os"));
     const sharing = asSharingMode(readStr(input, "sharing"));
-    const maxSlots = Math.max(1, Math.floor(readNum(input, "capacity") ?? 8));
+    const maxSlots = Math.max(
+      1,
+      Math.floor(readNum(input, "maxSlots") ?? readNum(input, "capacity") ?? 8),
+    );
+    const cpuCores = Math.max(1, Math.floor(readNum(input, "cpuCores") ?? maxSlots));
+    const memoryMb = Math.max(128, Math.floor(readNum(input, "memoryMb") ?? maxSlots * 2048));
+    const endpointUrl = readStr(input, "endpointUrl");
+    const hasGpu = Object.hasOwn(input, "hasGpu") && input["hasGpu"] === true;
     const rawLabels = Object.hasOwn(input, "labels") ? input["labels"] : undefined;
     const labels: Record<string, string> = {};
     if (isRecord(rawLabels)) {
@@ -609,18 +693,22 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       }
     }
 
-    return this.engine.compute.registerNode({
+    const registered = this.engine.compute.registerNode({
       ...(nodeId !== undefined ? { nodeId } : {}),
-      label: nodeId ?? `${provider}-${arch}`,
+      label: label ?? nodeId ?? `${provider}-${arch}`,
       provider,
       arch,
       os,
       sharing,
       maxSlots,
-      cpuCores: maxSlots,
-      memoryMb: maxSlots * 2048,
+      cpuCores,
+      memoryMb,
+      hasGpu,
+      ...(endpointUrl !== undefined ? { endpointUrl } : {}),
       labels,
     });
+    this.persistMutation("node.registered", { nodeId: registered.nodeId });
+    return registered;
   }
 
   listOrgBlueprints(): unknown {
@@ -665,10 +753,12 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       throw new Error("swarmId, path, content, and author are required.");
     }
     const expectedVersion = readNum(input, "expectedVersion");
-    return this.engine.getDrive(swarmId).write(filePath, content, {
+    const written = this.engine.getDrive(swarmId).write(filePath, content, {
       updatedBy: author,
       ...(expectedVersion !== undefined ? { expectedVersion } : {}),
     });
+    this.persistMutation("drive.written", { path: filePath, author }, swarmId);
+    return written;
   }
 
   listDrive(input: Readonly<Record<string, unknown>>): unknown {
@@ -697,26 +787,30 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
         ...(ttlMs !== undefined ? { ttlMs } : {}),
       }),
     );
-    return {
+    const out = {
       allAcquired: results.every((r) => r.acquired),
       results,
     };
+    this.persistMutation("lease.acquired", { holderId, count: paths.length }, swarmId);
+    return out;
   }
 
   releaseLease(input: Readonly<Record<string, unknown>>): unknown {
     const leaseId = readStr(input, "leaseId");
     if (leaseId === undefined) throw new Error("leaseId is required.");
+    const released = this.engine.leases.release(leaseId);
+    this.persistMutation("lease.released", { leaseId, released }, readStr(input, "swarmId"));
     return {
       leaseId,
-      released: this.engine.leases.release(leaseId),
+      released,
     };
   }
 
   verifyWork(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
     const taskId = readStr(input, "taskId");
-    const authorId = readStr(input, "authorId");
-    const verifierId = readStr(input, "verifierId");
+    const authorId = readStr(input, "authorId") ?? readStr(input, "writerNodeId");
+    const verifierId = readStr(input, "verifierId") ?? readStr(input, "verifierNodeId");
     if (
       swarmId === undefined ||
       taskId === undefined ||
@@ -733,11 +827,11 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
           .map((item) => {
             const own = ownCopy(item);
             return {
-              checkName: readStr(own, "checkName") ?? "unit-tests",
+              checkName: readStr(own, "checkName") ?? readStr(own, "name") ?? "unit-tests",
               passed: own["passed"] !== false,
               strong: own["strong"] !== false,
               durationMs: readNum(own, "durationMs") ?? 10,
-              summary: readStr(own, "summary") ?? "passed",
+              summary: readStr(own, "summary") ?? readStr(own, "detail") ?? "passed",
             };
           })
       : [
@@ -782,6 +876,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       this.engine.getDrive(swarmId).writeProofPack(proof);
     }
 
+    this.persistMutation("proof.sealed", { proofId: proof.proofId, taskId }, swarmId);
     return proof;
   }
 
@@ -805,6 +900,96 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const swarmId = readStr(input, "swarmId") ?? "default";
     const taskId = readStr(input, "taskId") ?? `task-${randomUUID()}`;
     const rawCandidates = Object.hasOwn(input, "candidates") ? input["candidates"] : undefined;
+    const repoPath = readStr(input, "repoPath");
+    const rawVerify = Object.hasOwn(input, "verifyCommand") ? input["verifyCommand"] : undefined;
+    const verifyCommand = parseCommandSpec(rawVerify);
+
+    if (
+      repoPath !== undefined &&
+      verifyCommand !== undefined &&
+      Array.isArray(rawCandidates) &&
+      rawCandidates.length > 0
+    ) {
+      const worktreeCandidates: SpeculativeWorktreeCandidateSpec[] = [];
+      for (let idx = 0; idx < rawCandidates.length; idx += 1) {
+        const entry = rawCandidates[idx];
+        if (!isRecord(entry)) continue;
+        const own = ownCopy(entry);
+        const rawCmd = Object.hasOwn(own, "command") ? own["command"] : undefined;
+        const cmd = parseCommandSpec(rawCmd);
+        if (cmd === undefined) continue;
+        const branchName = readStr(own, "branchName");
+        const estCost = Object.hasOwn(own, "estimatedCostMicroUsd")
+          ? readBigInt(own, "estimatedCostMicroUsd", 25_000n)
+          : undefined;
+        worktreeCandidates.push({
+          candidateId: readStr(own, "candidateId") ?? `candidate-${idx + 1}`,
+          nodeId: readStr(own, "nodeId") ?? `runner-${idx + 1}`,
+          model: readStr(own, "model") ?? `model-${idx + 1}`,
+          strategy: readStr(own, "strategy") ?? (idx === 0 ? "minimal-patch" : "test-first"),
+          command: cmd,
+          ...(branchName !== undefined ? { branchName } : {}),
+          ...(estCost !== undefined ? { estimatedCostMicroUsd: estCost } : {}),
+        });
+      }
+
+      if (worktreeCandidates.length === rawCandidates.length && worktreeCandidates.length > 0) {
+        if (this.engine.getSwarm(swarmId) === undefined) {
+          this.engine.createSwarm({
+            swarmId,
+            label: swarmId,
+            objective: readStr(input, "objective") ?? `Speculative race ${taskId}`,
+            budgetCapMicroUsd: 50_000_000n,
+          });
+        }
+        const verifierNodeId = readStr(input, "verifierNodeId") ?? `blind-verifier-${swarmId}`;
+        const runner =
+          this.workerRunner ??
+          new SwarmWorkerRunner({
+            engine: this.engine,
+            semanticLeaseGraph: this.semanticLeases,
+            defaultRepoPath: repoPath,
+          });
+        const raceResult = await runner.runSpeculativeWorktreeRace({
+          swarmId,
+          taskId,
+          objective: readStr(input, "objective") ?? `Speculative race ${taskId}`,
+          repoPath,
+          verifierNodeId,
+          verifyCommand,
+          candidates: worktreeCandidates,
+          signingKey: this.signingSecret,
+        });
+        if (raceResult.proofPack !== undefined) {
+          const leaves = this.verifierLeavesBySwarm.get(swarmId) ?? [];
+          leaves.push({
+            receiptId: raceResult.proofPack.proofId,
+            nodeId: raceResult.proofPack.writerNodeId,
+            authorId: raceResult.proofPack.writerNodeId,
+            verifierId: raceResult.proofPack.verifierNodeId,
+            passed: raceResult.proofPack.acceptance.accept,
+            strongVerified: true,
+            strongChecksExpected: true,
+            diffDigest: raceResult.proofPack.sealSha256,
+            testDigest: raceResult.proofPack.sealSha256,
+            costMicroUsd: 25_000n,
+            summary: `speculative worktree winner ${raceResult.winnerCandidateId ?? "none"}`,
+          });
+          this.verifierLeavesBySwarm.set(swarmId, leaves);
+        }
+        this.persistMutation(
+          "swarm.raced",
+          { taskId, mode: "real-worktree", winner: raceResult.winnerCandidateId ?? null },
+          swarmId,
+        );
+        return {
+          ...raceResult,
+          mode: "real-worktree",
+          winner: raceResult.winnerCandidateId ?? null,
+        };
+      }
+    }
+
     const names =
       Array.isArray(rawCandidates) && rawCandidates.length > 0
         ? rawCandidates.map((entry, idx) =>
@@ -859,9 +1044,11 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
         forceRace: true,
       },
     );
+    const winner = result.winnerRunnerId ?? result.fusedBundle?.productionSourceRunnerId ?? null;
+    this.persistMutation("swarm.raced", { taskId, mode: "arena", winner }, swarmId);
     return {
       ...result,
-      winner: result.winnerRunnerId ?? result.fusedBundle?.productionSourceRunnerId ?? null,
+      winner,
     };
   }
 
@@ -1178,8 +1365,9 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     };
   }
 
-  getFederationStatus(input: Readonly<Record<string, unknown>>): unknown {
-    const clusterId = readStr(input, "clusterId") ?? "cluster-local-primary";
+  async getFederationStatus(input: Readonly<Record<string, unknown>>): Promise<unknown> {
+    const clusterId =
+      readStr(input, "clusterId") ?? this.federationNode?.clusterId ?? "cluster-local-primary";
     const swarms = this.engine.listSwarms();
     let totalNodes = 0;
     let activeSwarms = 0;
@@ -1188,6 +1376,32 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       if (s.state === "active") activeSwarms += 1;
     }
     const fleet = this.engine.compute.getFleetSummary();
+    if (this.federationNode !== undefined) {
+      const peers = this.federationNode.listPeers();
+      const healthyPeers = peers.filter((p) => !p.quarantined).length;
+      const rollup = await this.federationNode.getFederatedRollup();
+      return {
+        clusterId: this.federationNode.clusterId,
+        status: this.federationNode.isHalted() ? "halted" : "ready",
+        totalSwarms: swarms.length,
+        activeSwarms,
+        totalNodes: rollup.totalNodes,
+        localNodes: totalNodes,
+        computeNodes: fleet.totalNodes,
+        healthyComputeNodes: fleet.healthyNodes,
+        peerCount: peers.length,
+        healthyPeers,
+        quarantinedPeers: rollup.quarantinedPeers,
+        peers: peers.map((p) => ({
+          peerId: p.peerId,
+          region: p.region,
+          quarantined: p.quarantined,
+          consecutiveFailures: p.consecutiveFailures,
+          lastSeenMs: p.lastSeenMs,
+        })),
+        rollup,
+      };
+    }
     return {
       clusterId,
       status: "ready",

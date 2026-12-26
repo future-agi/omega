@@ -1,6 +1,7 @@
 /**
  * Standalone zero-dependency CLI for `@omega/swarm` (`omega-swarm`).
- * Supports MCP server (`--stdio` / `--http` / `configs`), `node join`, `org launch`, and `bench`.
+ * Supports `serve`, MCP server (`--stdio` / `--http` / `configs`), `node join`, `org launch`,
+ * `bench`, and `demo`.
  */
 
 import { execFile } from "node:child_process";
@@ -23,6 +24,8 @@ import {
 import { serveSwarmMcpHttp } from "./mcp/http.js";
 import { createSwarmMcpServer } from "./mcp/runtime-adapter.js";
 import { serveSwarmMcpStdio } from "./mcp/stdio.js";
+import { FileSwarmStateStore } from "./persistence/file-state-store.js";
+import { startLiveSwarmServer } from "./serve.js";
 import type { ComputeSharingMode } from "./types.js";
 
 const execFileAsync = promisify(execFile);
@@ -33,13 +36,19 @@ const HELP_TEXT = [
   "omega-swarm — Standalone Omega Hyperscale Swarm CLI",
   "",
   "Usage:",
-  "  omega-swarm mcp --stdio",
-  "  omega-swarm mcp --http [--host 127.0.0.1] [--port 0] [--path /mcp] [--token <secret>]",
+  "  omega-swarm serve [--repo <dir>] [--port 4319] [--host 127.0.0.1]",
+  "                    [--state-dir <dir>] [--token <secret>] [--allow-exec]",
+  "  omega-swarm mcp --stdio [--state-dir <dir>]",
+  "  omega-swarm mcp --http [--host 127.0.0.1] [--port 0] [--path /mcp]",
+  "                  [--token <secret>] [--state-dir <dir>]",
   "  omega-swarm mcp configs [--client <id>] [--transport stdio|http] [--url <url>]",
   "  omega-swarm node join [--host 127.0.0.1] [--port 0] [--node-id <id>]",
   "                        [--sharing shared-pool|dedicated|shared-with-parent]",
   "                        [--capacity <n>] [--token <secret>] [--allow-exec]",
-  "  omega-swarm org launch [--template <id>] [--objective <text>] [--budget <microUsd>] [--json]",
+  "                        [--join <fabricUrl>] [--join-token <secret>]",
+  "                        [--heartbeat-ms <ms>]",
+  "  omega-swarm org launch [--template <id>] [--objective <text>]",
+  "                         [--budget <microUsd>] [--state-dir <dir>] [--json]",
   "  omega-swarm bench [--json <path>] [--markdown <path>] [--max-nodes <n>]",
   "  omega-swarm demo [--out <dir>] [--json] [--no-html]",
   "  omega-swarm --help | --version",
@@ -104,6 +113,44 @@ function waitForShutdownSignal(): Promise<void> {
   });
 }
 
+async function handleServeCommand(
+  subArgs: readonly string[],
+  stdout: NodeJS.WritableStream,
+): Promise<number> {
+  const repoDir = readFlag(subArgs, "--repo");
+  const host = readFlag(subArgs, "--host") ?? "127.0.0.1";
+  const port = parseIntFlag(subArgs, "--port", 4319);
+  const stateDir = readFlag(subArgs, "--state-dir");
+  const authToken = readFlag(subArgs, "--token");
+  const allowExec = hasFlag(subArgs, "--allow-exec");
+
+  const started = await startLiveSwarmServer({
+    host,
+    port,
+    allowExec,
+    ...(repoDir !== undefined ? { repoDir } : {}),
+    ...(stateDir !== undefined ? { stateDir } : {}),
+    ...(authToken !== undefined ? { authToken } : {}),
+  });
+
+  writeOut(
+    stdout,
+    JSON.stringify({
+      event: "listening",
+      url: started.url,
+      port: started.port,
+      mcpUrl: started.mcpUrl,
+      fabricUrl: started.fabricUrl,
+      federationUrl: started.federationUrl,
+      restoredSwarms: started.restoredSwarms,
+      allowExec,
+    }),
+  );
+  await waitForShutdownSignal();
+  await started.daemon.stop();
+  return 0;
+}
+
 async function handleMcpCommand(
   subArgs: readonly string[],
   stdout: NodeJS.WritableStream,
@@ -135,7 +182,16 @@ async function handleMcpCommand(
     return 0;
   }
 
-  const { server } = createSwarmMcpServer();
+  const stateDir = readFlag(subArgs, "--state-dir");
+  let server: ReturnType<typeof createSwarmMcpServer>["server"];
+  if (stateDir !== undefined) {
+    const engine = new FractalSwarmEngine();
+    const stateStore = new FileSwarmStateStore(stateDir);
+    await stateStore.restoreIntoEngine(engine);
+    server = createSwarmMcpServer({ engine, stateStore }).server;
+  } else {
+    server = createSwarmMcpServer().server;
+  }
   if (hasFlag(subArgs, "--http")) {
     const host = readFlag(subArgs, "--host") ?? "127.0.0.1";
     const port = parseIntFlag(subArgs, "--port", 0);
@@ -188,12 +244,20 @@ async function handleNodeCommand(
   const maxSlots = parseIntFlag(subArgs, "--capacity", 8);
   const authSecret = readFlag(subArgs, "--token");
   const allowExec = hasFlag(subArgs, "--allow-exec");
+  const joinFabricUrl = readFlag(subArgs, "--join");
+  const joinToken = readFlag(subArgs, "--join-token");
+  const rawHeartbeatMs = readFlag(subArgs, "--heartbeat-ms");
+  const heartbeatIntervalMs =
+    rawHeartbeatMs !== undefined ? parseIntFlag(subArgs, "--heartbeat-ms", 15_000) : undefined;
 
   const daemon = new OmegaNodeDaemon({
     ...(nodeId !== undefined ? { nodeId } : {}),
     sharing,
     maxSlots,
     ...(authSecret !== undefined ? { authSecret } : {}),
+    ...(joinFabricUrl !== undefined ? { joinFabricUrl } : {}),
+    ...(joinToken !== undefined ? { joinToken } : {}),
+    ...(heartbeatIntervalMs !== undefined ? { heartbeatIntervalMs } : {}),
     ...(allowExec
       ? {
           async onExec(payload) {
@@ -238,6 +302,7 @@ async function handleNodeCommand(
       os: desc.os,
       sharing: desc.sharing,
       maxSlots: desc.maxSlots,
+      ...(joinFabricUrl !== undefined ? { joinFabricUrl } : {}),
     }),
   );
   await waitForShutdownSignal();
@@ -245,11 +310,11 @@ async function handleNodeCommand(
   return 0;
 }
 
-function handleOrgCommand(
+async function handleOrgCommand(
   subArgs: readonly string[],
   stdout: NodeJS.WritableStream,
   stderr: NodeJS.WritableStream,
-): number {
+): Promise<number> {
   if (subArgs[0] !== "launch") {
     writeOut(stderr, `Unknown org subcommand "${subArgs[0] ?? ""}". Expected "launch".`);
     return 1;
@@ -257,7 +322,13 @@ function handleOrgCommand(
   const templateId = readFlag(subArgs, "--template") ?? "engineering-swarm";
   const objective = readFlag(subArgs, "--objective");
   const rawBudget = readFlag(subArgs, "--budget");
+  const stateDir = readFlag(subArgs, "--state-dir");
   const engine = new FractalSwarmEngine();
+  let stateStore: FileSwarmStateStore | undefined;
+  if (stateDir !== undefined) {
+    stateStore = new FileSwarmStateStore(stateDir);
+    await stateStore.restoreIntoEngine(engine);
+  }
   const blueprint = engine.blueprints.get(templateId);
   if (blueprint === undefined) {
     writeOut(
@@ -276,6 +347,15 @@ function handleOrgCommand(
     ...(budgetCapMicroUsd !== undefined ? { budgetCapMicroUsd } : {}),
   });
 
+  if (stateStore !== undefined) {
+    stateStore.appendWal(
+      "org.launched",
+      { templateId: blueprint.blueprintId, label: launched.swarm.label },
+      launched.swarm.id,
+    );
+    stateStore.saveSnapshot({ engine });
+  }
+
   const payload = {
     swarmId: launched.swarm.id,
     blueprintId: blueprint.blueprintId,
@@ -283,6 +363,7 @@ function handleOrgCommand(
     objective: launched.swarm.objective,
     nodeCount: engine.getNodeCount(launched.swarm.id),
     rootNodeId: launched.swarm.rootNodeId,
+    ...(stateDir !== undefined ? { stateDir } : {}),
   };
   writeOut(stdout, JSON.stringify(payload, null, 2));
   return 0;
@@ -367,12 +448,14 @@ export async function runSwarmCli(
   const rest = argv.slice(1);
   try {
     switch (command) {
+      case "serve":
+        return await handleServeCommand(rest, stdout);
       case "mcp":
         return await handleMcpCommand(rest, stdout, stderr);
       case "node":
         return await handleNodeCommand(rest, stdout, stderr);
       case "org":
-        return handleOrgCommand(rest, stdout, stderr);
+        return await handleOrgCommand(rest, stdout, stderr);
       case "bench":
         return await handleBenchCommand(rest, stdout);
       case "demo":
