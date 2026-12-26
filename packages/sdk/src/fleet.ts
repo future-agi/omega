@@ -2511,7 +2511,7 @@ function extractApprovalList(res: unknown): FleetApproval[] {
 /** A Studio server sends flat rows. A Console server puts what is asked for into `approval`, and its tool call into `approval.review`. */
 function approvalFields(row: Record<string, unknown>): Record<string, unknown> {
   if (!isRecord(row.approval)) return row;
-  const review = isRecord(row.approval.review) ? row.approval.review : {};
+  const review: Record<string, unknown> = Object.assign(Object.create(null), isRecord(row.approval.review) ? row.approval.review : {});
   return { tool: review.tool, arguments: review.arguments, ...row.approval, ...row };
 }
 
