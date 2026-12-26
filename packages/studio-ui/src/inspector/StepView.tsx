@@ -50,7 +50,7 @@ import { TryCallButton } from "../try-call/TryCallButton.js";
 import { refusedReason } from "../connection/caller-may.js";
 import { takeOpenCall, usePendingCall } from "./open-call.js";
 import { callsHeading, outputCall, recordCalls, tryableCalls } from "./step-calls.js";
-import { givenByCall, inputWords, toldText, usedWords } from "./step-words.js";
+import { calledWith, givenByCall, inputWords, toldText, usedWords } from "./step-words.js";
 import { StepMenu, type StepMenuItem } from "./StepMenu.js";
 import { StepLink } from "./StepLink.js";
 import type { GraphRoute } from "../router/routes.js";
@@ -399,7 +399,7 @@ function useStoredChildRecord(threadId: string | null | undefined, child: ChildS
 /**
  * An agent's or a tool's step: its calls are read (and followed while the turn runs) for Why and What it used, and listed
  * whole under "LLM calls (N)" (a tool step: "Calls (N)"), each open, as the trace has them. Why, What it used and the call
- * Try this call opens first are the run shown's own calls; the list is every run's, as the story's row lists them.
+ * Try this call opens first are the run shown's own calls; an agent's list is every run's, as the story's row lists them.
  */
 function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCalls, verbs, raw, onTry, tryOff, tryRefusal, tryShown, asked, edited, didEdit }: {
   readonly run: RunModel; readonly node: Node | undefined; readonly nodeId: string; readonly record: NodeStepRecord | undefined;
@@ -418,6 +418,9 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   const rows = calls.calls?.calls ?? [];
   // The run shown's own calls (a step that ran more than once has every run's in `rows`).
   const own = record === undefined || child ? rows : recordCalls(rows, run.view, record);
+  // A tool's step in a loop lists the call of the round shown; Timing lists every round's. A call asked for elsewhere is always in the list.
+  const round = node?.kind === "tool" && own.length > 0 && own !== rows && (asked === undefined || own.some((row) => row.call.callId === asked.callId));
+  const listed = round ? { ...calls, calls: { ...calls.calls!, calls: own } } : calls;
   // The call the step's output came from is the one Try this call opens first (§6.6); its list's other calls are one select away there.
   const last = outputCall(own);
   const box = useRef<HTMLDivElement>(null);
@@ -447,11 +450,11 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   }, [onTry, last]);
   const list = (
     <div className="step-view-calls" ref={box} data-testid="step-view-calls">
-      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, calls.calls?.calls)}</h3>
+      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, listed.calls?.calls)}</h3>
       {(onTry !== undefined || tryOff !== null) && tryShown && last !== undefined && (
         <TryCallButton onTry={() => onTry?.(last.call.callId)} refused={tryOff} refusal={tryRefusal} />
       )}
-      <NodeCalls run={run} nodeId={nodeId} state={calls} openParent={openRunCalls} expanded inside={inside} />
+      <NodeCalls run={run} nodeId={nodeId} state={listed} openParent={openRunCalls} expanded inside={inside} />
     </div>
   );
   // Before the step has a record (it runs now, or has not run yet) its calls are listed all the same.
@@ -490,7 +493,7 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
   const declaredModel = typeof node?.config?.model === "string" ? node.config.model : undefined;
   const used = usedWords(rows, declaredModel);
   const told = node?.kind === "agent" ? toldText(rows) : undefined;
-  const given = node?.kind === "agent" ? givenByCall(rows) ?? inputWords(record.input) : inputWords(record.input);
+  const given = (node?.kind === "agent" ? givenByCall(rows) : node?.kind === "tool" ? calledWith(rows) : undefined) ?? inputWords(record.input);
   const tool = node?.kind === "tool" && typeof node.config?.tool === "string" ? node.config.tool : undefined;
   return (
     <>

@@ -18,7 +18,7 @@ import { Fragment, useState, type ReactElement } from "react";
 import type { StudioGraphDocument, StudioNodeCall, StudioRunView } from "@omega/studio-protocol/client";
 import { askProgressWords } from "../calls/ask-words.js";
 import { StepNestedCalls } from "../calls/StepNestedCalls.js";
-import { useNodeCalls } from "../calls/useNodeCalls.js";
+import { useNodeCalls } from "../calls/useNodeCalls.js"; import { recordCalls } from "../inspector/step-calls.js";
 import { requestOpenCall } from "../inspector/open-call.js";
 import { Icon } from "../icons/icons.js";
 import { NODE_STATUS_LOOK, REJECTED_LOOK, type StatusLook } from "../run/status.js";
@@ -237,7 +237,10 @@ export function StepRowView({ row, runId, share, calls, totals, view, level, sel
   const look = rowLook(row);
   // A wait row's title is its status ("Waiting for you", "Approved by you"): said once, never "X: X".
   const said = look.word === row.title ? undefined : look.word;
-  const { meta, model } = stepRowLines(row, calls, totals);
+  // A step of a loop has a row for each round, and `calls` are every round's: the row says its own.
+  const record = view?.steps.filter((step) => step.nodeId === row.nodeId)[row.occurrence - 1];
+  const own = calls === undefined || record === undefined ? repeated ? undefined : calls : recordCalls(calls, view, record);
+  const { meta, model } = stepRowLines(row, own, totals);
   const time = row.durationMs === undefined ? "" : seconds(row.durationMs);
   return (
     <li className={row.end === true ? "step-row step-end" : "step-row"} data-testid={row.end === true ? "step-end" : "step-row"} data-step-node={row.nodeId} data-kind={row.kind} data-status={row.status} data-selected={selected}
@@ -261,7 +264,7 @@ export function StepRowView({ row, runId, share, calls, totals, view, level, sel
           onSelectNode(row.nodeId);
         }} />
       )}
-      {level === "steps" && row.kind === "step" && row.status !== "running" && <StepDetail row={row} calls={calls} view={view} />}
+      {level === "steps" && row.kind === "step" && row.status !== "running" && <StepDetail row={row} calls={own} view={view} />}
     </li>
   );
 }
