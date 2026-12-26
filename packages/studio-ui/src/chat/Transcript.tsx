@@ -309,9 +309,9 @@ function AgentMessage({
             </span>
           )}
           {deniedNext(message.error) !== undefined && <span className="quiet chat-error-next" data-testid="chat-error-next">{deniedNext(message.error)}</span>}
-          {message.text !== "" && LEFT_OUT.has(message.status) && <span className="quiet" data-testid="chat-left-out">The agent does not get this text with your next message.</span>}
         </div>
       )}
+      {message.text !== "" && LEFT_OUT.has(message.status) && <p className="muted" data-testid="chat-left-out">The agent does not get this text with your next message.</p>}
       {/* The turn's meta line, as Graph shows it under the same turn: it says which assistant the reply ran with. */}
       {!running && <ReplyRunLine runId={message.runId} status={message.status} entryId={entryId} threadId={threadId}
         setting={message.preset !== undefined || entryId !== undefined ? ranWithLabel(entryId ?? "", message.preset, title) : undefined} />}
