@@ -514,6 +514,24 @@ describe("CLTH Pillar 3: Clean-Context Executable Contract Verifier (Contract-Ve
     expect(parseContractVerificationVerdict("CONTRACT_VERDICT: PASS\nVERIFIED: all checks ok").verdict).toBe("pass");
     // FAIL without any concrete counterexample abstains rather than nagging blindly.
     expect(parseContractVerificationVerdict("CONTRACT_VERDICT: FAIL\nLooks sketchy.").verdict).toBe("abstain");
+
+    // Windows (\r\n) line endings with trailing lines must still parse counterexamples and fallback flaws.
+    const crlfFail = parseContractVerificationVerdict(
+      "CONTRACT_VERDICT: FAIL\r\n" +
+      "COUNTEREXAMPLE: first failure | EXPECTED: 1 | OBSERVED: 0\r\n" +
+      "COUNTEREXAMPLE: second failure | EXPECTED: 2 | OBSERVED: 3\r\n" +
+      "Summary note."
+    );
+    expect(crlfFail.verdict).toBe("fail");
+    expect(crlfFail.counterexamples).toEqual([
+      "first failure | EXPECTED: 1 | OBSERVED: 0",
+      "second failure | EXPECTED: 2 | OBSERVED: 3"
+    ]);
+    const crlfFlaw = parseContractVerificationVerdict(
+      "CONTRACT_VERDICT: FAIL\r\nFLAW: output file is empty\r\nTrailing context."
+    );
+    expect(crlfFlaw.verdict).toBe("fail");
+    expect(crlfFlaw.counterexamples).toEqual(["output file is empty"]);
   });
 
   it.each([
