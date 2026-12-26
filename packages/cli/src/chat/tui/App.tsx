@@ -93,7 +93,7 @@ import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
 import { SocietyActivityPanel, societyCounts } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const ChangedFilesOverlay = lazy(() => import("./components/ChangedFilesOverlay.js").then((m) => ({ default: m.ChangedFilesOverlay })));
-const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
+const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay }))); const SwarmFabricWatchOverlay = lazy(() => import("./components/SwarmFabricBoardPanel.js").then((m) => ({ default: m.SwarmFabricWatchOverlay })));
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 import { SOCIETY_TREE_THROTTLE_MS } from "./society-tree-throttle.js";
@@ -1433,7 +1433,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // always-on society view is a single calm line. `societyWatch` accumulates the per-member timeline by
   // folding EACH throttled society-tree snapshot (a lone snapshot only holds a member's LATEST line);
   // it resets when the run clears. Mounted like every overlay.
-  const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
+  const [societyWatchOpen, setSocietyWatchOpen] = useState(false); const [swarmWatch, setSwarmWatch] = useState<{ readonly projection: import("./swarm-projection-client.js").SwarmProjectionSnapshot; readonly zoom: import("./swarm-projection-client.js").SwarmZoomLevel } | undefined>(undefined);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
   // Society Watch v2's board. Events are applied to the CURRENT board at call time (the stream handler is registered
   // once), a new board starts when the turn's tree clears, and re-renders are coalesced behind the
@@ -2273,7 +2273,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onSocietyBoardEvent: (event) => {
         applySocietyBoardEvent(event);
       },
-      onSocietyTree: (tree) => {
+      onSwarmWatch: (projection, zoom) => { flushStream(); setSwarmWatch({ projection, zoom }); }, onSocietyTree: (tree) => {
         flushStream();
         dispatch({ type: "societyTree", tree });
         // W2-04 — fold the execution-event tree into the anchored todo checklist. Only a real
@@ -2700,7 +2700,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   // Every overlay that owns the keyboard: an approval card over one of them opens behind the arrival barrier below. A panel (`panelOpen`) also covers the start card.
-  const panelOpen = state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || pagerOpen || changedFiles !== undefined || quickHelpOpen || societyWatchOpen || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const panelOpen = state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || pagerOpen || changedFiles !== undefined || quickHelpOpen || societyWatchOpen || swarmWatch !== undefined || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   const menuOpen = (state.onboarding && slashQuestion === undefined) || panelOpen || elicitation !== undefined || (trustCeremonyOpen && trustCeremony !== undefined); const otherOverlayActive = menuOpen && plainScreen === undefined; // the plain screen draws no menu, so none has its keys
   const overlayActive = otherOverlayActive || activeApproval !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
@@ -2838,7 +2838,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // close (dependency flips false) and unmount, guaranteeing the disable sequence is always emitted.
   // P2 — an approval that preempts the pager/pickers turns the pointer OFF: left on, wheel reports reached
   // the card as `[<65;10;5M` text and landed in the draft that is sent to the model.
-  const mouseOverlayActive = !approvalShown && plainScreen === undefined && (pagerOpen || changedFiles !== undefined || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || fullscreenWheel);
+  const mouseOverlayActive = !approvalShown && plainScreen === undefined && (pagerOpen || changedFiles !== undefined || sessionPickerOpen || state.showModelPicker || processPanelOpen || societyWatchOpen || swarmWatch !== undefined || fullscreenWheel);
   mouseOverlayActiveRef.current = mouseOverlayActive;
   useEffect(() => {
     // Write the mode-set sequences straight to process.stdout (the same channel entry.tsx uses for the
@@ -7200,6 +7200,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           motion={motionLevel}
           onClose={() => setSocietyWatchOpen(false)}
         /></Suspense>
+      ) : swarmWatch !== undefined ? (
+        <Suspense fallback={null}><SwarmFabricWatchOverlay theme={theme} projection={swarmWatch.projection} initialZoom={swarmWatch.zoom} maxRows={Math.max(8, rows - 8)} onClose={() => setSwarmWatch(undefined)} /></Suspense>
       ) : (
         <>
           {queuedItems.length > 0 ? (
