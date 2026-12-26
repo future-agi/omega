@@ -983,3 +983,7 @@ export interface StartAsked {
   /** The provider answered that it has no such model, so setup does not ask for it again. */
   readonly unavailable: boolean;
 }
+
+export interface TuiStatus {
+  readonly advisor?: { readonly mode: "auto" | "panel" | "single" | "off"; readonly panelSize?: number };
+}

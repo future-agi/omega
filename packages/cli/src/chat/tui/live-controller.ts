@@ -9390,7 +9390,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
         });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
-          const apexCmd = handleChatApexSlashCommand(line, process.env); if (apexCmd.handled) { handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() }); return apexCmd.text; }
+          const apexCmd = handleChatApexSlashCommand(line, process.env); if (apexCmd.handled) { handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() }); return apexCmd.text; } const liveAdvOrUndo = await handleLiveAdvisorOrShadowUndoSlash(line, options.workspaceRoot, options.io.env ?? process.env); if (liveAdvOrUndo !== undefined) { if (liveAdvOrUndo.advisor !== undefined) handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields(), advisor: liveAdvOrUndo.advisor }); return liveAdvOrUndo.text; }
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
           if (slashToken !== undefined) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -17301,3 +17301,30 @@ function startAsked(failure: StartupFailureCard | undefined, args: readonly stri
 import type { StartAsked } from "./types.js";
 import { askedOf } from "../named-setup-model.js";
 import { handleChatApexSlashCommand, isChatApexEnabled } from "../operator-apex.js";
+
+async function handleLiveAdvisorOrShadowUndoSlash(
+  line: string,
+  workspaceRoot: string | undefined,
+  env: Record<string, string | undefined>,
+): Promise<{ readonly text: string; readonly advisor?: { readonly mode: "auto" | "panel" | "single" | "off"; readonly panelSize?: number } } | undefined> {
+  const trimmed = line.trim();
+  if (/^\/advisor(?:\s|$)/iu.test(trimmed)) {
+    const mod = await import("../advisor-escalation.js");
+    const cur = mod.resolveAdvisorModeFromEnv(env);
+    const res = mod.parseAdvisorSlashCommand(trimmed, cur, env);
+    if (res !== undefined && res.handled) {
+      return {
+        text: res.json !== undefined ? JSON.stringify(res.json) : res.text,
+        advisor: { mode: res.mode, ...(res.models.length >= 2 ? { panelSize: res.models.length } : {}) },
+      };
+    }
+  }
+  const undoMatch = /^\/undo\s+(.+)$/iu.exec(trimmed);
+  if (undoMatch !== null && workspaceRoot !== undefined && undoMatch[1]!.trim() !== "--json") {
+    const mod = await import("../shadow-undo-wiring.js");
+    const bridge = mod.createChatShadowUndoBridge(workspaceRoot);
+    const out = await bridge.handleUndoCommand(undoMatch[1]!.trim());
+    return { text: out.text };
+  }
+  return undefined;
+}

@@ -12,12 +12,22 @@ import { AgentProcessMain } from '@omega/core/harness-os-sdk';
 import { AgentProcessResult } from '@omega/core/harness-os-sdk';
 import { AgentSpec } from '@omega/core';
 import { AgentVerifyInput } from '@omega/core/harness-os-sdk';
+import { CapabilityAcquisitionEngine } from '@omega/core/framework';
+import { CapabilityAcquisitionResult } from '@omega/core/framework';
+import { CognitiveRoutingDecision } from '@omega/core/framework';
 import { ContainerSandboxOptions } from '@omega/core/harness-os-sdk';
+import { createAcquireCapabilityTool } from '@omega/core/framework';
+import { createCapabilityAcquisitionEngine } from '@omega/core/framework';
+import { createCognitiveAutoRouter } from '@omega/core/framework';
 import { createDualFamilyTribunalOrchestrator } from '@omega/core/framework';
 import { createOmega } from '@omega/core/framework';
 import { createPolicyPreMutationVerifier } from '@omega/core/framework';
+import { createResilientProviderRouter } from '@omega/core/framework';
+import { createShadowUndoManager } from '@omega/core/framework';
+import { createSocietyDeliberationOrchestrator } from '@omega/core/framework';
 import { DefineAgentOptions } from '@omega/core';
 import { defineHarness } from '@omega/core/harness-os-sdk';
+import { DeliberationResult } from '@omega/core/framework';
 import { detectReasoningEffortDrop } from '@omega/core/framework';
 import { DualFamilyTribunalOptions } from '@omega/core/framework';
 import { DualFamilyTribunalOrchestrator } from '@omega/core/framework';
@@ -61,6 +71,7 @@ import { RealtimeRoomTurn } from '@omega/core/harness-os-realtime-rooms';
 import { ReasoningEffortDropInput } from '@omega/core/framework';
 import { ReasoningEffortDropSignal } from '@omega/core/framework';
 import { RegionLeaseProtocol } from '@omega/core/framework';
+import { routeTaskCognitively } from '@omega/core/framework';
 import { runAgent } from '@omega/core/framework';
 import { RunControlRecord } from '@omega/core';
 import { RunOutput } from '@omega/core';
@@ -76,10 +87,13 @@ import { SandboxWorkspace } from '@omega/core/harness-os-sandbox';
 import { SandboxWorkspaceSpec } from '@omega/core/harness-os-sandbox';
 import { SdkAgentMemoryContext } from '@omega/core/harness-os-sdk';
 import { SdkToolDefinition } from '@omega/core/harness-os-sdk';
+import { ShadowUndoManager } from '@omega/core/framework';
+import { shouldAutoEnableDeliberation } from '@omega/core/framework';
 import { SkillAdmissionResult } from '@omega/core/harness-os-sdk';
 import { SkillDefinition } from '@omega/core/harness-os-sdk';
 import { SkillHandle } from '@omega/core/harness-os-sdk';
 import { SocietyDefinition } from '@omega/core/harness-os-sdk';
+import { SocietyDeliberationOrchestrator } from '@omega/core/framework';
 import { SocietyHandle } from '@omega/core/harness-os-sdk';
 import { SocietyMemberDefinition } from '@omega/core/harness-os-sdk';
 import { toManagedAgentSpec } from '@omega/core/harness-os-sdk';
@@ -121,6 +135,10 @@ interface BundleExclusion {
 // @public (undocumented)
 type BundleExclusionReason = "local-state" | "dependencies" | "version-control" | "secret" | "os" | "earlier-bundle";
 
+export { CapabilityAcquisitionEngine }
+
+export { CapabilityAcquisitionResult }
+
 // @public
 export class Client<S extends JsonObject = JsonObject> implements RemoteAgentClient<S> {
     constructor(options?: ClientOptions);
@@ -155,6 +173,8 @@ export interface ClientOptions extends RemoteRequestSettings {
     readonly defaultHeaders?: Readonly<Record<string, RemoteHeaderValue>>;
     readonly timeoutMs?: number;
 }
+
+export { CognitiveRoutingDecision }
 
 // @public
 export function compilePrompt(version: Pick<RemotePromptVersion, "template" | "variables">, values?: Readonly<Record<string, unknown>>): string;
@@ -208,6 +228,12 @@ class ControlPlaneError extends Error {
     readonly timedOut: boolean;
 }
 
+export { createAcquireCapabilityTool }
+
+export { createCapabilityAcquisitionEngine }
+
+export { createCognitiveAutoRouter }
+
 export { createDualFamilyTribunalOrchestrator }
 
 // @public
@@ -216,6 +242,8 @@ export function createFleetClient(options?: FleetClientOptions): FleetClient;
 export { createOmega }
 
 export { createPolicyPreMutationVerifier }
+
+export { createResilientProviderRouter }
 
 // @public
 export function createRunStreamStore(client: RemoteClientLike, options?: RunStreamStoreOptions): RunStreamStore;
@@ -230,9 +258,15 @@ export function createRunStreamStore<C extends RemoteClientLike = RemoteAgentCli
     readonly client: C;
 };
 
+export { createShadowUndoManager }
+
+export { createSocietyDeliberationOrchestrator }
+
 export { DefineAgentOptions }
 
 export { defineHarness }
+
+export { DeliberationResult }
 
 // @public (undocumented)
 type DeployFetch = (input: string, init: RequestInit) => Promise<Response>;
@@ -2370,7 +2404,7 @@ export class PromptCompileError extends Error {
 }
 
 // @public
-export const PUBLIC_SDK_VALUE_EXPORTS: readonly ["Client", "DeploymentClient", "DeploymentClientError", "FleetClient", "FleetClientError", "HarnessSdkError", "RealtimeRoomError", "RemoteAgentError", "RemoteDefaultSetError", "SandboxError", "agent", "asTool", "connect", "compilePrompt", "createFleetClient", "createOmega", "createRunStreamStore", "defineHarness", "evaluate", "isFleetClientError", "isHarnessSdkError", "isRealtimeRoomError", "isRemoteAgentError", "PromptCompileError", "regionalBaseUrl", "remoteGraph", "runAgent", "setTraceSink", "tool", "toManagedAgentSpec", "traced", "withTraceSink", "wrapOpenAI", "DualFamilyTribunalOrchestrator", "FileRegionLeaseCoordinator", "PolicyPreMutationVerifier", "RegionLeaseProtocol", "createDualFamilyTribunalOrchestrator", "createPolicyPreMutationVerifier", "detectReasoningEffortDrop", "ensurePendingExecutionFraming", "isAbstentionOrRefusalAnswer", "isProviderRefusalError"];
+export const PUBLIC_SDK_VALUE_EXPORTS: readonly ["Client", "DeploymentClient", "DeploymentClientError", "FleetClient", "FleetClientError", "HarnessSdkError", "RealtimeRoomError", "RemoteAgentError", "RemoteDefaultSetError", "SandboxError", "agent", "asTool", "connect", "compilePrompt", "createFleetClient", "createOmega", "createRunStreamStore", "defineHarness", "evaluate", "isFleetClientError", "isHarnessSdkError", "isRealtimeRoomError", "isRemoteAgentError", "PromptCompileError", "regionalBaseUrl", "remoteGraph", "runAgent", "setTraceSink", "tool", "toManagedAgentSpec", "traced", "withTraceSink", "wrapOpenAI", "DualFamilyTribunalOrchestrator", "FileRegionLeaseCoordinator", "PolicyPreMutationVerifier", "RegionLeaseProtocol", "createDualFamilyTribunalOrchestrator", "createPolicyPreMutationVerifier", "detectReasoningEffortDrop", "ensurePendingExecutionFraming", "isAbstentionOrRefusalAnswer", "isProviderRefusalError", "CapabilityAcquisitionEngine", "SocietyDeliberationOrchestrator", "createAcquireCapabilityTool", "createCapabilityAcquisitionEngine", "createCognitiveAutoRouter", "createResilientProviderRouter", "createShadowUndoManager", "createSocietyDeliberationOrchestrator", "routeTaskCognitively", "shouldAutoEnableDeliberation"];
 
 export { RealtimeRoomError }
 
@@ -6260,6 +6294,8 @@ export interface RemoteValuesPart<S extends JsonObject = JsonObject> {
     readonly id: string | undefined;
 }
 
+export { routeTaskCognitively }
+
 export { runAgent }
 
 export { RunOutput }
@@ -6362,6 +6398,10 @@ export { SdkToolDefinition }
 // @public
 export function setTraceSink(sink: TraceSink | undefined): void;
 
+export { ShadowUndoManager }
+
+export { shouldAutoEnableDeliberation }
+
 export { SkillAdmissionResult }
 
 export { SkillDefinition }
@@ -6369,6 +6409,8 @@ export { SkillDefinition }
 export { SkillHandle }
 
 export { SocietyDefinition }
+
+export { SocietyDeliberationOrchestrator }
 
 export { SocietyHandle }
 

@@ -503,7 +503,7 @@ function formatComputerUseDetailed(
   if (mounted.length > 0) return `mounted now (${formatBoundedList(mounted, 6)})`;
   const deferred = [...deferredSet].filter((name) => /^computer[_:-]/i.test(name) || /desktop/i.test(name)).sort();
   if (deferred.length > 0) return `available on demand via \`tool_search\` (${formatBoundedList(deferred, 6)})`;
-  return "unconfigured in this session (requires a computer-use or desktop MCP integration)";
+  return activeSet.has("acquire_capability") ? "available on demand via `acquire_capability` (hot-attaches desktop/computer-use tools)" : "unconfigured in this session (requires a computer-use or desktop MCP integration)";
 }
 
 /**
