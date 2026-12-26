@@ -544,7 +544,7 @@ async function loadPreparedLocalImagePart(
       `extension declares ${prepared.mimeType}, bytes are ${mimeType}`
     );
   }
-  return { type: "image", mimeType, data: bytes.toString("base64"), imageDetail: "original" };
+  const scaled = await maybeDownscaleVisionImage(bytes, mimeType); return { type: "image", mimeType: scaled.mimeType, data: scaled.bytes.toString("base64"), imageDetail: "original" };
 }
 
 /**
@@ -692,3 +692,4 @@ export async function buildMultimodalInput(
 
   return { parts, loaded, errors, localFiles };
 }
+import { maybeDownscaleVisionImage } from "./image-downscale.js";

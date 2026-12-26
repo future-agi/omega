@@ -299,7 +299,7 @@ const SLASH_MENU_GROUP_BY_TOKEN: Readonly<Record<string, SlashMenuGroupId>> = {
   "/settings": "settings", "/config": "settings", "/theme": "settings", "/skin": "settings",
   "/indicator": "settings", "/keys": "settings", "/keybindings": "settings", "/keymap": "settings",
   "/vim": "settings", "/mode": "basics", "/permissions": "settings", "/sandbox": "settings",
-  "/approve": "settings", "/verbose": "settings", "/effort": "settings", "/fast": "settings",
+  "/approve": "settings", "/verbose": "settings", "/effort": "settings", "/fast": "settings", "/apex": "settings",
   "/personality": "settings", "/output-style": "settings", "/statusline": "settings", "/color": "settings",
   "/focus": "settings", "/scroll-speed": "settings", "/voice": "settings", "/tui": "settings",
   "/raw": "settings", "/doctor": "settings", "/health": "settings", "/hooks": "settings",

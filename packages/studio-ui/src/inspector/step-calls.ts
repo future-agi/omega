@@ -11,9 +11,11 @@ import { plural } from "../util/shared-guards.js";
 
 /**
  * "LLM calls (2) · and the 1 tool call they asked for" for an agent step; "Calls (1)" for a tool step. The numbers are
- * the list's own rows, so the heading and the list never disagree.
+ * the list's own rows, so the heading and the list never disagree. A list that is not read yet, or could not be, has no
+ * number: undefined.
  */
-export function callsHeading(kind: string | undefined, rows: readonly StudioNodeCall[]): string {
+export function callsHeading(kind: string | undefined, rows: readonly StudioNodeCall[] | undefined): string {
+  if (rows === undefined) return kind === "agent" ? "LLM calls" : "Calls";
   const models = rows.filter((row) => row.kind === "model").length;
   const tools = rows.length - models;
   if (kind !== "agent") return `Calls (${rows.length})`;

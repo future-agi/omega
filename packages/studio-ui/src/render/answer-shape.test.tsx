@@ -56,6 +56,42 @@ describe("Markdown", () => {
       .toEqual(["paragraph", "list", "list", "heading", "code"]);
   });
 
+  const drawn = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
+  const numbers = (text: string) => [...drawn(text).matchAll(/<li value="(\d+)">([^<]*)/g)].map((found) => `${found[1]}. ${found[2]}`);
+
+  it("keeps the number the model wrote on each item: with empty lines between them, after sub-points, from a later number, and in a year", () => {
+    expect(numbers("1. Stop.\n\n2. Back up.\n\n3. Start.")).toEqual(["1. Stop.", "2. Back up.", "3. Start."]);
+    expect(numbers("1. Install:\n   - npm\n   - node\n2. Run it.\n3. Done.")).toEqual(["1. Install:", "2. Run it.", "3. Done."]);
+    expect(numbers("4. Restart.\n5. Check the log.")).toEqual(["4. Restart.", "5. Check the log."]);
+    expect(numbers("It was founded long ago:\n2019. That was the year.")).toEqual(["2019. That was the year."]);
+    expect(drawn("2019. That was the year.")).toContain("padding-left:6ch");
+    expect(drawn("1. One.")).not.toContain("padding-left");
+  });
+
+  it("loses no word around backticks: a block opens on a line with no more of them and closes on a line with nothing else", () => {
+    expect(drawn("Run this:\n\n```npm install omega```\n\nThen open the page."))
+      .toBe('<div class="markdown"><p>Run this:</p><p><code>npm install omega</code></p><p>Then open the page.</p></div>');
+    expect(drawn("```\nnpm install omega\n``` and then restart.\n```\nDone."))
+      .toBe('<div class="markdown"><pre class="value">npm install omega\n``` and then restart.</pre><p>Done.</p></div>');
+    expect(drawn("````md\n```js\na\n```\n````\nafter")).toBe('<div class="markdown"><pre class="value">```js\na\n```</pre><p>after</p></div>');
+    // Still arriving: what is there of the block shows as one.
+    expect(drawn("```js\nconst a = 1;")).toBe('<div class="markdown"><pre class="value">const a = 1;</pre></div>');
+  });
+
+  it("reads 120,000 of one character without going over them again and again, whatever stands around them", () => {
+    const many = 120_000, line = "\u2028";
+    const texts = [" ", "\t", "\n", "-", "*", "#", "`", "1", "a", ".", line].flatMap((sign) => {
+      const run = sign.repeat(many);
+      return [run, `- ${run}x${line}y`, `1. ${run}x${line}y`, `# ${run}x${line}y`, `${run}x${line}y`, `**${run}`, `\`${run}`, `\`\`\`${run}`, `${run}\``, `a ${run} b`];
+    });
+    texts.push("**a".repeat(many), "`a ".repeat(many + 1), "``a`".repeat(many), "** ".repeat(many), "1. a\n".repeat(many));
+    for (const text of texts) {
+      const began = performance.now();
+      for (const block of markdownBlocks(text)) for (const part of block.kind === "list" ? block.items : [block.text]) inline(part);
+      expect(performance.now() - began, JSON.stringify(text.slice(0, 12))).toBeLessThan(3_000);
+    }
+  });
+
   it("renders **bold** and `code`, and never markup from the text", () => {
     expect(inline("a **b** `c`").length).toBe(4);
     const html = renderToStaticMarkup(<Markdown text={'<img src=x onerror="alert(1)"> **ok** [link](javascript:alert(1))'} />);

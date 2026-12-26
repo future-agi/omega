@@ -573,7 +573,7 @@ The test checks that the root's tabulating member was sent both teams' quotes, a
 
 <details><summary>Source</summary>
 
-The tree's options and its deadline: `packages/core/src/society-tree.ts:2550-2645`. Seeded teams and their depth: `packages/core/src/society-tree.ts:2745-2762`. Child teams run at the same time: `packages/core/src/society-tree.ts:1908-1910`. A failed check comes first when the tree decides to grow: `packages/core/src/society-tree.ts:1452-1454`. The helper's goal: `packages/core/src/society-tree.ts:2249-2251`. The join and the check after it: `packages/core/src/society-tree.ts:2349-2371`. The same tree, with a vendor choice: [Society tree and elastic workers](../../../examples/cookbook/49-society-tree-and-elastic-workers/README.md).
+The tree's options and its deadline: `packages/core/src/society-tree.ts:2550-2645`. Seeded teams and their depth: `packages/core/src/society-tree.ts:2751-2768`. Child teams run at the same time: `packages/core/src/society-tree.ts:1908-1910`. A failed check comes first when the tree decides to grow: `packages/core/src/society-tree.ts:1452-1454`. The helper's goal: `packages/core/src/society-tree.ts:2249-2251`. The join and the check after it: `packages/core/src/society-tree.ts:2349-2371`. The same tree, with a vendor choice: [Society tree and elastic workers](../../../examples/cookbook/49-society-tree-and-elastic-workers/README.md).
 
 </details>
 
