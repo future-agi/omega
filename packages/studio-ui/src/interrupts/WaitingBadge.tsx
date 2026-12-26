@@ -33,12 +33,12 @@ export function WaitingBadge(): ReactElement | null {
   }, [open]);
   useEffect(() => { if (pending.length === 0) setOpen(false); }, [pending.length]);
   if (pending.length === 0) return null;
+  const name = shared ? `${pending.length} waiting in all chats` : `${pending.length} waiting for you in all conversations`;
   return (
     <div className="waiting" ref={box}>
       {/* At a phone's width the words hide (studio.css) and the pill is the icon and the count; its name stays whole. */}
       <button type="button" className="waiting-badge" data-testid="waiting-badge" aria-expanded={open} aria-haspopup="true"
-        aria-label={`${pending.length} waiting for you in all conversations`} title={`${pending.length} waiting for you in all conversations`}
-        {...(shared ? { "aria-label": `${pending.length} waiting in all chats`, title: `${pending.length} waiting in all chats` } : {})}
+        aria-label={name} title={name}
         onClick={() => setOpen((value) => !value)}>
         <Icon name="wait" size={14} className="waiting-icon" />
         <span className="waiting-text"><span className="waiting-count">{pending.length}</span>{shared ? <span className="waiting-words"> waiting</span> : <span className="waiting-words"> waiting <span className="waiting-more">for you</span></span>}</span>

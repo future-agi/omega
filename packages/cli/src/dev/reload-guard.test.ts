@@ -104,8 +104,14 @@ describe("withoutReloadLoops", () => {
   });
 
   it("never reloads again for a copy of Studio's own output, whatever an agent prints into it later", async () => {
-    const event = { kind: "studio.worker.reloading", files: ["studio.txt"] };
-    text = `${devEventLine(event as Parameters<typeof devEventLine>[0])}\n`;
+    const event: Parameters<typeof devEventLine>[0] = {
+      kind: "studio.worker.reloading",
+      at: "2026-01-01T00:00:00.000Z",
+      files: ["studio.txt"],
+      inFlight: 0,
+      graceMs: 0,
+    };
+    text = `${devEventLine(event)}\n`;
     write("studio.txt", Date.now());
     const onChange = guard("studio.txt");
     for (let turn = 0; turn < 5; turn += 1) {
