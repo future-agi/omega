@@ -5,13 +5,15 @@
 
 import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type StudioInfo } from "@omega/studio-protocol/client";
 import { isEmbedded } from "./embed.js";
-import { gateForFailure, gateForInfo, serverOfRefusal, type GateState, type ServerKind } from "./gate.js";
+import { gateForFailure, gateForInfo, refusedOnSharedLink, serverOfRefusal, type GateState, type ServerKind } from "./gate.js";
 import { accountOf, setActiveAccount } from "./account.js";
 import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
 import { sharedRunStreams } from "./shared-run-stream.js";
 import { keyDigest } from "./shared-stream.js";
 import { keptFromSlot } from "./token.js";
+import { onSharedLink } from "./caller-may.js";
+import { setLooksOnly } from "../run/reader-words.js";
 
 export type GateListener = (gate: GateState, epoch: number) => void;
 
@@ -229,6 +231,7 @@ export class StudioConnection {
     if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
     const read = await facts?.readServer(this.baseUrl);
     if (client !== this.client) return this.current;
+    if (read?.refusal !== undefined && refusedOnSharedLink(read.refusal)) return this.set({ kind: "no-token", shared: true });
     // A server that names itself in its refusal gets its own card, as after a refused request (gateForFailure).
     const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal);
     return this.set({ kind: "no-token", ...(via === undefined ? { server: read?.server ?? "dev" } : { via }) });
@@ -262,7 +265,7 @@ export class StudioConnection {
       // omega serve's card loads them too: its first card and its rejected card name where the server reads its token (KeyFacts.tsx
       // ServeTokenWhere), so the first card is whole when its gate is set and a wrong token pasted there is refused at once.
       const card = gate.kind === "no-token" || (gate.kind === "rejected" && this.held === undefined) ? gate : undefined;
-      if (card !== undefined && card.served !== true && client === this.client && !isEmbedded()) {
+      if (card !== undefined && card.shared !== true && card.served !== true && client === this.client && !isEmbedded()) {
         const facts = await loadKeyFacts();
         if (card.via === undefined) gate = { ...card, server: (await facts?.readServer(this.baseUrl))?.server ?? "dev" };
       }
@@ -355,6 +358,8 @@ export class StudioConnection {
     const wasReady = this.current.kind === "ready";
     this.current = gate;
     if (gate.kind === "ready") { this.everReady = true; this.servedBy = gate.info.server?.name; }
+    // Set before any listener reads the project: who opened a shared link is not told that something waits for them.
+    if (gate.kind === "ready") setLooksOnly(onSharedLink(gate.info));
     // What this browser keeps per account follows the caller info names; a refused key reads as no one's.
     if (gate.kind === "ready") setActiveAccount(accountOf(this.baseUrl, gate.info));
     else if (gate.kind === "no-token" || gate.kind === "rejected" || gate.kind === "forbidden") setActiveAccount(accountOf(this.baseUrl, undefined));

@@ -7,6 +7,7 @@ import {
   STUDIO_TESTS_REVIEWER_ID, studioGeneratedTokens, type StudioModelCall, type StudioPriceRates, type StudioNodeToolCall, type StudioPromptSource,
   type StudioToolCallApproval, type StudioTraceSpan
 } from "@omega/studio-protocol/client";
+import { awaited, owner, waitingWords } from "../run/reader-words.js";
 
 export function durationWords(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return "time unknown";
@@ -98,8 +99,8 @@ export function costHint(call: Pick<StudioModelCall, "model" | "usage" | "costUs
 
 /** A call's or a trace span's status in the words the run's header uses (run/status.ts). */
 export const TOOL_STATUS_WORDS: Readonly<Record<StudioNodeToolCall["status"] | StudioTraceSpan["status"], string>> = {
-  running: "Running", waiting: "Waiting for you", paused: "Paused", succeeded: "Done", failed: "Failed", cancelled: "Stopped",
-  interrupted: "Interrupted", "not-run": "Not run", waited: "Waited for you"
+  running: "Running", get waiting() { return waitingWords(); }, paused: "Paused", succeeded: "Done", failed: "Failed", cancelled: "Stopped",
+  interrupted: "Interrupted", "not-run": "Not run", get waited() { return `Waited for ${awaited()}`; }
 };
 
 /** How long a trace span took: its duration, or why it has none (it still runs or waits, or its end was never recorded). */
@@ -132,7 +133,7 @@ export function modelSummary(call: StudioModelCall): string {
  */
 export function approvalWords(approval: StudioToolCallApproval): string {
   if (approval.reviewerId === STUDIO_TESTS_REVIEWER_ID) return "Approved by the tests";
-  return approval.reviewerId === "local" ? "Approved by you" : `Approved by ${approval.reviewerId}`;
+  return approval.reviewerId === "local" ? `Approved by ${owner()}` : `Approved by ${approval.reviewerId}`;
 }
 
 /** The one line a collapsed tool call shows: who approved it (when it asked first), then its error or latest progress. */

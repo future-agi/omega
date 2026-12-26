@@ -33,6 +33,7 @@ import { approvalWords, compact, costHint, costWorkWords, modelRequestFailed, NO
 import {
   isChildCall, offsetWords, statusWords, stepStatus, stepWords, tookWords, traceCostWords, traceTokenWords, unpricedWhy, waitWords, type DecisionActors
 } from "./trace-rows.js";
+import { waitingWords } from "../run/reader-words.js";
 
 export interface TraceActions {
   /**
@@ -71,7 +72,7 @@ function TurnFacts({ tree }: { readonly tree: StudioTraceTree }): ReactElement {
     <dl className="facts">
       <Fact term="Wall-clock">{seconds(tree.wallMs)}{tree.live ? " so far" : ""}</Fact>
       <Fact term="Agent time" testId="trace-agent">{seconds(tree.agentMs)}</Fact>
-      {tree.humanWaitMs > 0 && <Fact term="Waiting for you">{seconds(tree.humanWaitMs)}</Fact>}
+      {tree.humanWaitMs > 0 && <Fact term={waitingWords()}>{seconds(tree.humanWaitMs)}</Fact>}
       {tree.idleMs >= 100 && <Fact term="Stopped">{seconds(tree.idleMs)} (omega dev was not running the turn)</Fact>}
       <Fact term="Calls">{tree.modelCalls} model · {tree.toolCalls} tool</Fact>
       {tree.modelCalls > 0 && <Fact term="Tokens">{tokenTotals(tree.tokens)}</Fact>}
@@ -89,7 +90,7 @@ function StepFacts({ step, tree, openStep }: { readonly step: StudioTraceStep; r
         <Fact term="Status">{stepWords(step, tree)}</Fact>
         <When node={{ ...step, status }} tree={tree} />
         {step.agentMs !== null && <Fact term="Agent time">{seconds(step.agentMs)}</Fact>}
-        {step.humanWaitMs > 0 && <Fact term={status === "waiting" ? "Waiting for you" : "A person took"}>{seconds(step.humanWaitMs)}</Fact>}
+        {step.humanWaitMs > 0 && <Fact term={status === "waiting" ? waitingWords() : "A person took"}>{seconds(step.humanWaitMs)}</Fact>}
         {(step.modelCalls > 0 || step.toolCalls > 0) && <Fact term="Calls">{step.modelCalls} model · {step.toolCalls} tool</Fact>}
         {step.modelCalls > 0 && <Fact term="Tokens">{tokenTotals(step.tokens)}</Fact>}
         {step.modelCalls > 0 && <Fact term="Cost" title={unpricedWhy(step.cost) ?? nothingBilled(step)}>{stepCost}{why(step.cost, stepCost)}</Fact>}

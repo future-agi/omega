@@ -2,6 +2,7 @@
 // statuses and run statuses share the words; internal names never reach a label.
 
 import type { StudioInterrupt, StudioInterruptResolution, StudioRunStatus, StudioRunView } from "@omega/studio-protocol/client";
+import { waitingWords } from "./reader-words.js";
 
 export type NodeStatus = "not-run" | "running" | "done" | "failed" | "waiting" | "paused" | "interrupted" | "cancelled";
 export const NODE_STATUSES: readonly NodeStatus[] = ["not-run", "running", "done", "failed", "waiting", "paused", "interrupted", "cancelled"];
@@ -20,7 +21,7 @@ export const NODE_STATUS_LOOK: Readonly<Record<NodeStatus, StatusLook>> = {
   running: { word: "Running", icon: "dot", tone: "info" },
   done: { word: "Done", icon: "check", tone: "success" },
   failed: { word: "Failed", icon: "cross", tone: "error" },
-  waiting: { word: "Waiting for you", icon: "hand", tone: "warning" },
+  waiting: { get word() { return waitingWords(); }, icon: "hand", tone: "warning" },
   paused: { word: "Paused", icon: "pause", tone: "warning" },
   interrupted: { word: "Interrupted", icon: "broken", tone: "warning" },
   cancelled: { word: "Stopped", icon: "stop", tone: "muted" }

@@ -34,6 +34,7 @@ import { isApprovalRejection, rejectedGate, type NodeStatus, type RunPhase } fro
 import { stepTotals, type TurnTotals } from "../run/run-totals.js";
 import { answerShape } from "../render/answer-shape.js";
 import { humanize } from "./agent-name.js";
+import { owner, waitingWords } from "../run/reader-words.js";
 
 export type StepRowStatus = NodeStatus | "reused";
 
@@ -132,7 +133,7 @@ function waitRow(item: StudioInterrupt, occurrence: number, durationMs: number |
   const resolution = item.resolution;
   const withdrawn = isWithdrawn(item);
   const pause = item.kind === "breakpoint";
-  const word = pause ? "Paused" : withdrawn ? (rejected === undefined ? "Withdrawn" : `Withdrawn: cancelled when you rejected ${rejected}`) : resolution === null ? "Waiting for you"
+  const word = pause ? "Paused" : withdrawn ? (rejected === undefined ? "Withdrawn" : `Withdrawn: cancelled when ${owner()} rejected ${rejected}`) : resolution === null ? waitingWords()
     : decisionWords(resolution.decision, resolution.actor);
   return {
     key: `wait:${item.id}`, kind: "wait", nodeId: item.nodeId, occurrence, status: isOver(item) ? "done" : "waiting", title: word,
@@ -210,7 +211,8 @@ function toolNames(items: readonly StudioInterrupt[]): string | null {
  */
 function stoppedWords(items: readonly StudioInterrupt[]): string {
   const tools = toolNames(items);
-  return tools === null ? "withdrawn when you stopped" : `${tools} withdrawn when you stopped`;
+  const words = `withdrawn when ${owner()} stopped`;
+  return tools === null ? words : `${tools} ${words}`;
 }
 
 /**

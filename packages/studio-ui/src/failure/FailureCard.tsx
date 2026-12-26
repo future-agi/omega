@@ -36,6 +36,7 @@ import { valueText } from "../render/SafeText.js";
 import { credentialsNext, failureCause, failureDisplayText } from "./failure-cause.js";
 import { pendingRetry, retriesNewCode, retryCheckpoint, retryPlanLine } from "./retry-plan.js";
 import { GatewayEvidencePanel } from "../gateway-evidence/GatewayEvidence.js";
+import { onlyLooks } from "../run/reader-words.js";
 import "./failure.css";
 
 export interface FailedStep {
@@ -202,7 +203,7 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
         {failed.input !== undefined && failed.input !== null && (
           <div className="failure-given">
             <button type="button" className="text-button" aria-expanded={given} onClick={() => setGiven(!given)} data-testid="failure-given-toggle">
-              {given ? "Hide" : "Show"} what it was given{led === undefined ? "" : ` (from ${led.step === 0 ? "your input" : title(led.nodeId)})`}
+              {given ? "Hide" : "Show"} what it was given{led === undefined ? "" : ` (from ${led.step === 0 ? (onlyLooks() ? "the input" : "your input") : title(led.nodeId)})`}
             </button>
             {given && <ValueBlock label="Given" text={givenText(failed.input)} />}
           </div>

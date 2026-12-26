@@ -72,6 +72,11 @@ export const OFFLINE_STATUS = "Connection lost. Reconnecting…";
 /** omega serve keeps its token while it is given the same token (--token-file or OMEGA_SERVE_TOKEN), so a restart with it reconnects. */
 export const SERVE_STOPPED_BANNER = "omega serve stopped. Restart it with the same server token; this page reconnects by itself.";
 export const NEUTRAL_STOPPED_BANNER = "The server stopped. Restart it; this page reconnects by itself.";
+/** The banner on a page opened by a shared link: whoever reads it has nothing to restart. */
+export const SHARED_STOPPED_BANNER = "Studio is not answering now. This page tries again by itself.";
+/** The card of a shared link that opens nothing: the reader has no project and no terminal here, so it holds no key, command or field. */
+export const SHARED_LINK_TITLE = "This link does not open Studio.";
+export const SHARED_LINK_BODY = "Ask the person who sent you this link for a new one.";
 /** The stopped banner for the server the page reached: omega dev's words only on omega dev. */
 export function stoppedBanner(server: ServerKind | undefined): string {
   return server === "dev" ? STOPPED_BANNER : server === "serve" ? SERVE_STOPPED_BANNER : NEUTRAL_STOPPED_BANNER;

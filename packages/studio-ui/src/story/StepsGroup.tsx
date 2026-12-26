@@ -32,6 +32,7 @@ import { barShares, finishedCount, listedRows, stepCount, stepsSoFar, type StepR
 import type { ReadingLevel } from "./reading-level.js";
 import { useStepCalls } from "./useStepCalls.js";
 import { ValueBlock } from "./ValueBlock.js";
+import { awaited, onlyLooks, ownerFirst } from "../run/reader-words.js";
 
 export interface StepsGroupProps {
   readonly runId: string;
@@ -59,7 +60,7 @@ export interface StepsGroupProps {
 /** Where a turn that has not ended stopped: a person decides, a pause point, or omega dev stopped under it. */
 export type StopKind = "waiting" | "paused" | "interrupted";
 
-const STOPPED: Record<StopKind, string> = { waiting: "is waiting for you", paused: "is paused", interrupted: "was interrupted" };
+const STOPPED: Record<StopKind, string> = { get waiting() { return `is waiting for ${awaited()}`; }, paused: "is paused", interrupted: "was interrupted" };
 
 /**
  * The group's one line, in the tense of the turn: under way it says the steps that ran "so far" (running, or stopped
@@ -81,7 +82,7 @@ export function groupLine(agent: string, rows: readonly StepRow[], totals: TurnT
     if (asks !== undefined && asks !== "") return `${agent} is working on it · ${asks}`;
     if (count > 0) return `${agent} is working on it · ${plural(count, "step")} so far`;
     // A decision can be asked before the first step row (the stream has not told of the step yet): say that, not "starting".
-    return rows.some((row) => row.kind === "wait" && row.status === "waiting") ? `${agent} is waiting for you` : `${agent} is starting…`;
+    return rows.some((row) => row.kind === "wait" && row.status === "waiting") ? `${agent} is waiting for ${awaited()}` : `${agent} is starting…`;
   }
   if (stopped !== undefined) return count === 0 ? `${agent} ${STOPPED[stopped]}` : `${agent} ${STOPPED[stopped]} · ${plural(count, "step")} so far`;
   const time = totals === undefined ? "" : ` · ${seconds(workedMs(totals))}`;
@@ -98,7 +99,7 @@ export function groupLine(agent: string, rows: readonly StepRow[], totals: TurnT
 /** The time a person took on an ended turn, said as a note beside the group line (never added to its run time). */
 export function groupWait(totals: Pick<TurnTotals, "humanWaitMs"> | undefined, running: boolean, stopped?: StopKind): string | undefined {
   if (totals === undefined || running || stopped !== undefined || !(totals.humanWaitMs > 0)) return undefined;
-  return `${seconds(totals.humanWaitMs)} waiting for you`;
+  return `${seconds(totals.humanWaitMs)} waiting for ${awaited()}`;
 }
 
 /**
@@ -200,7 +201,7 @@ const decisionMark = (row: StepRow) => (row.decision?.withdrawn === true ? "with
 
 /** A step a Stop withdrew a question under: "withdrawn when you stopped · 2:30 PM · 0.9 s waiting for you". */
 const stoppedMeta = (row: StepRow) => [row.decision?.word, clock(row.decision?.at ?? null),
-  row.waitedMs === undefined ? undefined : `${seconds(row.waitedMs)} waiting for you`].filter(Boolean).join(" · ");
+  row.waitedMs === undefined ? undefined : `${seconds(row.waitedMs)} waiting for ${awaited()}`].filter(Boolean).join(" · ");
 
 /** What a step row says besides its name and time. */
 export interface StepRowLines {
@@ -224,7 +225,7 @@ export function stepRowLines(row: StepRow, calls: readonly StudioNodeCall[] | un
   }
   if (row.decision?.withdrawn === true) return { meta: { text: stoppedMeta(row), title: undefined }, model: row.nodeKind === "agent" ? calledWith() : undefined };
   if (row.status === "reused" && row.edited === true) {
-    return { meta: { text: "Your edit, not run again", title: "You edited this step's output in this branch; it was not run again." } };
+    return { meta: { text: onlyLooks() ? "An edit, not run again" : "Your edit, not run again", title: `${ownerFirst()} edited this step's output in this branch; it was not run again.` } };
   }
   if (row.status === "reused") {
     return { meta: { text: "Kept as it was, not run again", title: "This step ran in the branch this one continues; it was not run again." } };

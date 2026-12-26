@@ -16,7 +16,7 @@ export function serverFromHealth(status: number, body: unknown): StudioServerKin
 
 /** The words a server refused the request with, when it did. */
 function refusalOf(status: number, body: unknown): string | undefined {
-  if (status !== 401) return undefined;
+  if (status !== 401 && status !== 403) return undefined;
   const message = (body as { readonly error?: { readonly message?: unknown } } | null | undefined)?.error?.message;
   return typeof message === "string" ? message : undefined;
 }

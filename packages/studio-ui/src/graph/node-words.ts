@@ -7,6 +7,7 @@
 import type { StudioGraphDocument, StudioGraphNode } from "@omega/studio-protocol/client";
 import { humanize } from "../story/agent-name.js";
 import { plural } from "../util/shared-guards.js";
+import { onlyLooks } from "../run/reader-words.js";
 
 /** "lookup_order" → "Lookup order", "sync-crm" → "Sync crm": the story's rule, the same function (story/agent-name.ts). */
 export { humanize };
@@ -68,7 +69,7 @@ export function aboutLine(node: StudioGraphNode, graph: Pick<StudioGraphDocument
     if (paths.length > 0) return `route on ${paths.join(", ")}`;
   }
   if (node.subgraph !== null && !node.subgraph.expanded) return `${plural(node.subgraph.totalNodeCount, "step")} inside`;
-  if (node.kind === "input") return "Your input";
+  if (node.kind === "input") return onlyLooks() ? "The input" : "Your input";
   if (node.kind === "output") return "The answer";
   return node.description !== null && node.description.trim() !== "" ? node.description : undefined;
 }

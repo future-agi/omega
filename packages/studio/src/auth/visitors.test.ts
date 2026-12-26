@@ -11,7 +11,13 @@ import { w5Project } from "../../e2e/run-protocol-project.js";
 import { STUDIO_ROUTES } from "../routes/index.js";
 import { startStudioServer, type StudioServerHandle } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
-import { OPEN_TO_VISITORS, VISITOR_DOOR, VISITOR_PORT, VISITOR_REFUSAL } from "./visitors.js";
+import {
+  OPEN_TO_VISITORS,
+  VISITOR_DOOR,
+  VISITOR_NO_KEY,
+  VISITOR_PORT,
+  VISITOR_REFUSAL,
+} from "./visitors.js";
 
 const SCRATCH = fileURLToPath(new URL("../../.omega/", import.meta.url));
 const TUNNEL_PAGE = "https://made-up-name.trycloudflare.com";
@@ -227,6 +233,18 @@ describe("the visitors' door", () => {
     ])
       expect((await door("GET", route)).status, route).toBe(200);
   }, 60_000);
+
+  it("tells a visitor with an old key whom to ask, and who runs omega dev where the key is", async () => {
+    for (const authorization of ["Bearer wrong", ""]) {
+      const answer = await door("GET", "/studio/v1/info", { authorization });
+      expect(answer.status).toBe(401);
+      expect(answer.text).toContain(VISITOR_NO_KEY);
+      expect(answer.text).not.toMatch(/studio\.key|OMEGA_|echo/);
+      const mine = await ask(server.port, "GET", "/studio/v1/info", { authorization });
+      expect(mine.status).toBe(401);
+      expect(mine.text).toContain(".omega/studio.key");
+    }
+  });
 
   it("refuses the terminal chats and a stop on leaving, and a connection that is more than requests", async () => {
     for (const route of [

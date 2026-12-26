@@ -38,6 +38,7 @@ import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, Runs
 import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters.js";
 import { RunsMoreFilters } from "./runs-more-menu.js";
 import { isGoing, StopRuns } from "./StopRuns.js";
+import { awaited } from "../run/reader-words.js";
 import "../presets/presets.css";
 import "./runs.css";
 
@@ -484,7 +485,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
             <RunOriginMark runId={run.id} titles={titles} place={places.get(run.id)} forked={parents.has(run.id)} />
             <span className="quiet preset-row-detail" data-status={run.status}>{agent} · <time dateTime={run.createdAt} title={run.createdAt.replace("T", " ").replace(/\.\d+Z$/, " UTC")}>{relativeTime(run.createdAt)}</time> · {statusWords(run.status)}{duration === "" ? "" : ` · ${duration}`}{runRole(run.id)}</span>
             {/* The time it sat paused before Continue, or waited for an answer, apart from its own. */}
-            {time != null && time[1] > 0 && <span className="quiet preset-row-detail" data-testid="runs-row-wait">{formatDuration(time[1])} waiting for you</span>}
+            {time != null && time[1] > 0 && <span className="quiet preset-row-detail" data-testid="runs-row-wait">{formatDuration(time[1])} waiting for {awaited()}</span>}
             {/* Every run keeps its number, a run of a turn with branches too: its branch (above) says where it stands in its conversation. */}
             {numberOf(run.id) !== undefined && <span className="quiet preset-row-detail" data-testid="runs-row-label">Run {numberOf(run.id)}</span>}
             {run.entryId != null && assistants.has(run.id) && <span className="quiet preset-row-detail" data-testid="runs-row-assistant">{runAssistantWords(assistants.get(run.id), run.entryId, entryNames.get(run.entryId))}</span>}

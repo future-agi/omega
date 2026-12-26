@@ -39,6 +39,7 @@ import { refusedReason as callerRefusal } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
 import { DecisionRefusal, refusedLineId, refusedProps } from "./decision-refused.js";
 import { resolveRequestOf } from "./useDecide.js";
+import { awaited } from "../run/reader-words.js";
 import "./interrupts.css";
 
 // Answer all is opened on few visits, so its form (with the schema form and Command editor it brings) loads the first time it opens.
@@ -168,7 +169,7 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
           </p>
         )}
         {current === undefined && historyState === "loading" && <p className="muted" role="status"><Text value={displaySafe("Reading earlier decisions…")} /></p>}
-        {current === undefined && historyState === "ready" && <p className="muted"><Text value={displaySafe("Nothing waits for you on this run.")} /></p>}
+        {current === undefined && historyState === "ready" && <p className="muted"><Text value={displaySafe(`Nothing waits for ${awaited()} on this run.`)} /></p>}
       {current !== undefined && (
         <DecisionRefusal.Provider value={refusal}>
         <div ref={decisionRef} className="decision" data-testid="decision" data-interrupt-id={current.id} data-kind={current.kind} tabIndex={-1}

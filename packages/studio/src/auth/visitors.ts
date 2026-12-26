@@ -40,6 +40,10 @@ export function servingVisitor(): boolean {
 /** What every other request of a visitor is answered. */
 export const VISITOR_REFUSAL = "This is a shared link. It is for looking only.";
 
+/** What a visitor without this server's key is answered: they have neither the project nor its terminal, only who sent the link has. */
+export const VISITOR_NO_KEY =
+  "This link does not open Studio. Ask the person who sent you this link for a new one.";
+
 /**
  * What is open, as method and path template of Studio's own routes: the page, the agents and their maps, runs, threads and
  * traces. Not here, though they read: a node's code, keys, what a program or a terminal chat said, the keyed store and memory,

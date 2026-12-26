@@ -17,6 +17,7 @@ import { DecisionCard } from "../interrupts/DecisionCard.js";
 import { isDecline } from "../interrupts/decline.js";
 import { agentName, lastEntryRead, lookUpEntryLabel } from "../story/agent-name.js";
 import { usePendingSpawnAsks } from "./subagent-pending-asks.js";
+import { waitingWords } from "../run/reader-words.js";
 
 export interface SubagentPendingProps {
   /** The run whose spawn calls are listed; when absent, every run of `threadId`. */
@@ -138,8 +139,8 @@ export function SubagentPending({ runId, threadId, focusCard = false }: Subagent
   });
   if (asks.length === 0) return null;
   return (
-    <section ref={section} className="subagents-pending" style={STYLES.pending} data-testid="subagents-pending" aria-label="Waiting for you">
-      <h3 className="subagents-pending-title" style={STYLES.title}>Waiting for you</h3>
+    <section ref={section} className="subagents-pending" style={STYLES.pending} data-testid="subagents-pending" aria-label={waitingWords()}>
+      <h3 className="subagents-pending-title" style={STYLES.title}>{waitingWords()}</h3>
       <ul className="subagents-pending-list" style={STYLES.list}>
         {asks.map((ask) => {
           const task = spawnTask(ask);
