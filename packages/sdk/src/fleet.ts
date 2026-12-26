@@ -2492,7 +2492,7 @@ function normalizeForkResult(
 }
 
 function extractApprovalList(res: unknown): FleetApproval[] {
-  return extractArray(res, ["approvals", "items"]).map((item) => ({
+  return extractArray(res, ["approvals", "items"]).map((row) => ({ row, item: approvalFields(row) })).map(({ row, item }) => ({
     id: firstString(item, ["id", "approvalId"]) ?? "",
     ...optField("runId", firstString(item, ["runId", "run_id"])),
     ...optField("conversationId", firstString(item, ["conversationId", "conversation_id"])),
@@ -2504,8 +2504,15 @@ function extractApprovalList(res: unknown): FleetApproval[] {
     ...optField("arguments", isRecord(item.arguments) ? item.arguments : undefined),
     ...optField("requestedAt", firstString(item, ["requestedAt", "createdAt"])),
     ...optField("decidedAt", firstString(item, ["decidedAt", "resolvedAt"])),
-    raw: item
+    raw: row
   }));
+}
+
+/** A Studio server sends flat rows. A Console server puts what is asked for into `approval`, and its tool call into `approval.review`. */
+function approvalFields(row: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(row.approval)) return row;
+  const review = isRecord(row.approval.review) ? row.approval.review : {};
+  return { tool: review.tool, arguments: review.arguments, ...row.approval, ...row };
 }
 
 function normalizeApprovalDecision(
