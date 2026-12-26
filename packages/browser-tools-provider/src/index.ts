@@ -5738,10 +5738,10 @@ export class OmegaPlaywrightBrowserToolsProvider {
       const page = await this.wireTabManagerAndAdopt(true);
       check();
       return page;
-    } catch {
-      // No raw resolver, Playwright or policy exception (including its cause/stack) crosses this boundary.
+    } catch (error) {
+      // No raw resolver, Playwright or policy exception (including its cause/stack) crosses this boundary, only the word for "every browser is in use".
       await this.teardownConnection().catch(() => undefined);
-      throw new BrowserAttachOnlyError();
+      throw new BrowserAttachOnlyError(error instanceof BrowserAttachOnlyError ? error.reason : undefined);
     }
   }
 
