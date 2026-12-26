@@ -4,6 +4,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { formFromSchema, type FormField } from "./form-schema.js";
+import { fitProblem, fitRemark, schemaField } from "./json-fit.js";
 import { emptyDraft, setDraft } from "./form-value.js";
 import { optionalShown, SchemaForm } from "./SchemaForm.js";
 
@@ -40,5 +41,76 @@ describe("optional fields in the composer's form", () => {
     const html = render(emptyDraft(field), new Map(), false);
     expect(html).toContain('data-field="/fast_lane_limit"');
     expect(html).not.toContain("optional</button>");
+  });
+});
+
+describe("a field without a control in a run's form", () => {
+  it("is a small JSON box that says why, named by its label, beside the fields that have one", () => {
+    const form = formFromSchema(
+      {
+        type: "object",
+        required: ["customer", "where"],
+        properties: {
+          customer: { type: "string", title: "Customer" },
+          where: {
+            title: "Where",
+            description: "Where to deliver.",
+            oneOf: [{ type: "string" }, { type: "object" }],
+          },
+        },
+      },
+      true,
+    ) as { ok: true; field: FormField };
+    const draft = setDraft(emptyDraft(form.field), "/where", '"at home"');
+    const html = renderToStaticMarkup(
+      <SchemaForm
+        field={form.field}
+        draft={draft}
+        problems={new Map()}
+        readOnly={false}
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain('data-field="/customer"');
+    expect(html).toMatch(
+      /<label for="input-field-where"[^>]*>Where<\/label><textarea id="input-field-where"[^>]*aria-describedby="input-field-where-about"[^>]*>&quot;at home&quot;<\/textarea>/,
+    );
+    expect(html).toContain(
+      "Where to deliver. Write this one as JSON: its schema uses oneOf.",
+    );
+  });
+});
+
+describe("a text without its declared format", () => {
+  const schema = {
+    type: "object",
+    properties: { at: { type: "string", format: "date-time", title: "At" } },
+    required: ["at"],
+  };
+  const example = "for example 2026-03-31T09:30:00Z.";
+
+  it("is remarked on at its field, quietly, and is no problem", () => {
+    const at = schemaField(schema)!;
+    const html = renderToStaticMarkup(
+      <SchemaForm
+        field={at}
+        draft={setDraft(emptyDraft(at), "/at", "2026-03-31")}
+        problems={new Map()}
+        readOnly={false}
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain(`This does not look like a date and time, ${example} It is sent as it is.`);
+    expect(html).toContain('aria-describedby="input-field-at-remark"');
+    expect(html).toContain('aria-invalid="false"');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it("is remarked on in the JSON box, which it fits", () => {
+    const at = schemaField(schema);
+    const raw = JSON.stringify({ at: "2026-03-31" });
+    expect(fitProblem("Shop", raw, false, at)).toBeUndefined();
+    expect(fitRemark(raw, at)).toBe(`/at does not look like a date and time, ${example}`);
+    expect(fitRemark("{", at)).toBeUndefined();
   });
 });
