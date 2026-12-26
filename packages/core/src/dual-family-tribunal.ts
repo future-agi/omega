@@ -1,18 +1,32 @@
 /**
  * Dual-family (2- or 3-lead) parallel consensus orchestrator with automatic
  * cross-family provider-refusal fallback, abstention/refusal consensus guard,
- * reasoning effort-drop watchdog, and fresh-context adversarial falsifier tribunal.
+ * reasoning effort-drop watchdog, zero-anchor blind verification, primary-source
+ * evidence gating, deterministic output contract validation, and fresh-context
+ * adversarial falsifier tribunal.
  */
+
+import type { EvidenceProof } from "./evidence-ledger.js";
+import {
+  extractOutputContract,
+  validateOutputContract,
+  type OutputContractValidationResult,
+} from "./output-contract-guard.js";
 
 /** Routing path taken by DualFamilyTribunalOrchestrator to produce a final answer. */
 export type TribunalRoute =
   | "consensus"
+  | "evidence_gate"
+  | "blind_verified"
   | "lead_a_fallback"
   | "lead_b_fallback"
   | "lead_c_fallback"
   | "tribunal"
   | "tribunal_fallback"
   | "unresolved";
+
+/** Zero-anchor blind verification trigger policy. */
+export type BlindVerifyMode = "off" | "on_disagreement" | "always";
 
 /** Candidate answer and provenance returned by an individual solver or adjudicator. */
 export interface SolverCandidateResult<TAnswer> {
@@ -23,6 +37,8 @@ export interface SolverCandidateResult<TAnswer> {
   readonly error?: string;
   /** Optional reasoning token count for silent effort-drop detection. */
   readonly reasoningTokens?: number;
+  /** Optional primary-source evidence proof used by the evidence gate. */
+  readonly evidence?: EvidenceProof | undefined;
 }
 
 /** Task payload passed to dual-family solvers and the adversarial tribunal. */
@@ -75,6 +91,14 @@ export interface DualFamilyTribunalOptions<TAnswer> {
    * surviving lead's answer. When false (default), falls back to the surviving lead.
    */
   readonly invokeTribunalOnSingleLeadError?: boolean;
+  /** Optional zero-anchor blind verifier invoked with raw task input only (no candidate answers). */
+  readonly blindVerifier?: TribunalSolverFn<TAnswer> | undefined;
+  /** Controls when `blindVerifier` runs (default: "off" unless `blindVerifier` is provided -> "on_disagreement"). */
+  readonly blindVerifyMode?: BlindVerifyMode | undefined;
+  /** When true, a unique PROVEN_100 primary-source candidate cannot be overturned by HIGH/UNCERTAIN votes. */
+  readonly evidenceGate?: boolean | undefined;
+  /** When true, validates string final answers against prompt formatting directives before returning. */
+  readonly outputContractGuard?: boolean | undefined;
 }
 
 /** Structured result and provenance returned by DualFamilyTribunalOrchestrator. */
@@ -84,7 +108,9 @@ export interface DualFamilyTribunalResult<TAnswer> {
   readonly leadA: SolverCandidateResult<TAnswer>;
   readonly leadB: SolverCandidateResult<TAnswer>;
   readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+  readonly blindCandidate?: SolverCandidateResult<TAnswer> | undefined;
   readonly tribunal?: SolverCandidateResult<TAnswer> | undefined;
+  readonly outputContractValidation?: OutputContractValidationResult | undefined;
   readonly rescuedRefusalFrom: "lead_a" | "lead_b" | "lead_c" | null;
   /** True when leads agreed only on an abstention/refusal string and consensus was blocked. */
   readonly abstentionBlockedConsensus: boolean;
@@ -300,6 +326,10 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
   private readonly tribunalSystemPrompt: string;
   private readonly maxDerivationChars: number;
   private readonly invokeTribunalOnSingleLeadError: boolean;
+  private readonly blindVerifier: TribunalSolverFn<TAnswer> | undefined;
+  private readonly blindVerifyMode: BlindVerifyMode;
+  private readonly evidenceGate: boolean;
+  private readonly outputContractGuard: boolean;
 
   constructor(options: DualFamilyTribunalOptions<TAnswer>) {
     this.leadA = options.leadA;
@@ -314,6 +344,52 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
       options.tribunalSystemPrompt ?? OMEGA_ADVERSARIAL_TRIBUNAL_SYSTEM_PROMPT;
     this.maxDerivationChars = options.maxDerivationChars ?? 3500;
     this.invokeTribunalOnSingleLeadError = options.invokeTribunalOnSingleLeadError ?? false;
+    this.blindVerifier = options.blindVerifier;
+    this.blindVerifyMode =
+      options.blindVerifyMode ?? (options.blindVerifier !== undefined ? "on_disagreement" : "off");
+    this.evidenceGate = options.evidenceGate ?? false;
+    this.outputContractGuard = options.outputContractGuard ?? false;
+  }
+
+  private finalizeOutput(
+    task: TribunalTaskInput,
+    result: DualFamilyTribunalResult<TAnswer>,
+  ): DualFamilyTribunalResult<TAnswer> {
+    if (!this.outputContractGuard || typeof result.finalAnswer !== "string") {
+      return result;
+    }
+    const spec = extractOutputContract(task.prompt);
+    if (!spec.required) {
+      return result;
+    }
+    const validation = validateOutputContract(result.finalAnswer, spec);
+    const repaired =
+      !validation.ok && validation.normalizedSuggestion !== undefined
+        ? (validation.normalizedSuggestion as unknown as TAnswer)
+        : result.finalAnswer;
+    return {
+      ...result,
+      finalAnswer: repaired,
+      outputContractValidation: validation,
+    };
+  }
+
+  private resolveUniqueProvenAnswer(
+    candidates: readonly SolverCandidateResult<TAnswer>[],
+  ): TAnswer | null {
+    if (!this.evidenceGate) return null;
+    const proven: TAnswer[] = [];
+    for (const cand of candidates) {
+      if (this.isValidAnswer(cand) && cand.evidence?.tier === "PROVEN_100") {
+        proven.push(cand.answer);
+      }
+    }
+    if (proven.length === 0) return null;
+    const first = proven[0]!;
+    if (proven.every((ans) => this.answersEqual(first, ans))) {
+      return first;
+    }
+    return null;
   }
 
   private isValidAnswer(
@@ -357,7 +433,26 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
     );
     const abstentionBlockedConsensus = abstentionLeads.length >= 2 && validLeads.length === 0;
 
+    // 0. Primary-Source Evidence Gate: a unique PROVEN_100 proof cannot be overturned by
+    //    ungrounded or secondary majority votes.
+    const provenLeadAnswer = this.resolveUniqueProvenAnswer(allLeads.map((e) => e.result));
+    if (provenLeadAnswer !== null && this.blindVerifyMode !== "always") {
+      return this.finalizeOutput(task, {
+        finalAnswer: provenLeadAnswer,
+        route: "evidence_gate",
+        leadA,
+        leadB,
+        leadC,
+        rescuedRefusalFrom: null,
+        abstentionBlockedConsensus: false,
+        tribunalFallbackUsed: false,
+        servedModels: collectServedModels(leadA, leadB, leadC),
+        elapsedMs: Date.now() - startedAt,
+      });
+    }
+
     // 1. Fast-path consensus when 2+ valid (non-abstention, non-refusal) model families agree.
+    let consensusAnswer: TAnswer | null = null;
     for (let i = 0; i < validLeads.length; i += 1) {
       const first = validLeads[i];
       if (first === undefined) continue;
@@ -372,18 +467,87 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
         }
       }
       if (matches >= 2) {
-        return {
-          finalAnswer: first.result.answer,
-          route: "consensus",
+        consensusAnswer = first.result.answer;
+        break;
+      }
+    }
+
+    if (consensusAnswer !== null && this.blindVerifyMode !== "always") {
+      return this.finalizeOutput(task, {
+        finalAnswer: consensusAnswer,
+        route: "consensus",
+        leadA,
+        leadB,
+        leadC,
+        rescuedRefusalFrom: null,
+        abstentionBlockedConsensus: false,
+        tribunalFallbackUsed: false,
+        servedModels: collectServedModels(leadA, leadB, leadC),
+        elapsedMs: Date.now() - startedAt,
+      });
+    }
+
+    // 1b. Zero-Anchor Blind Verifier: re-solves raw task input with zero candidate leakage.
+    let blindCandidate: SolverCandidateResult<TAnswer> | undefined;
+    if (
+      this.blindVerifier !== undefined &&
+      (this.blindVerifyMode === "always" ||
+        (this.blindVerifyMode === "on_disagreement" && consensusAnswer === null))
+    ) {
+      blindCandidate = await runSolverSafely(this.blindVerifier, task);
+      const provenWithBlind = this.resolveUniqueProvenAnswer([
+        ...allLeads.map((e) => e.result),
+        blindCandidate,
+      ]);
+      if (provenWithBlind !== null) {
+        return this.finalizeOutput(task, {
+          finalAnswer: provenWithBlind,
+          route: "evidence_gate",
           leadA,
           leadB,
           leadC,
+          blindCandidate,
           rescuedRefusalFrom: null,
           abstentionBlockedConsensus: false,
           tribunalFallbackUsed: false,
-          servedModels: collectServedModels(leadA, leadB, leadC),
+          servedModels: collectServedModels(leadA, leadB, leadC, blindCandidate),
           elapsedMs: Date.now() - startedAt,
-        };
+        });
+      }
+      if (this.isValidAnswer(blindCandidate)) {
+        if (consensusAnswer !== null && this.answersEqual(consensusAnswer, blindCandidate.answer)) {
+          return this.finalizeOutput(task, {
+            finalAnswer: consensusAnswer,
+            route: "blind_verified",
+            leadA,
+            leadB,
+            leadC,
+            blindCandidate,
+            rescuedRefusalFrom: null,
+            abstentionBlockedConsensus: false,
+            tribunalFallbackUsed: false,
+            servedModels: collectServedModels(leadA, leadB, leadC, blindCandidate),
+            elapsedMs: Date.now() - startedAt,
+          });
+        }
+        const matchedLead = validLeads.find((entry) =>
+          this.answersEqual(entry.result.answer, blindCandidate!.answer!),
+        );
+        if (matchedLead !== undefined) {
+          return this.finalizeOutput(task, {
+            finalAnswer: blindCandidate.answer,
+            route: "blind_verified",
+            leadA,
+            leadB,
+            leadC,
+            blindCandidate,
+            rescuedRefusalFrom: null,
+            abstentionBlockedConsensus: false,
+            tribunalFallbackUsed: false,
+            servedModels: collectServedModels(leadA, leadB, leadC, blindCandidate),
+            elapsedMs: Date.now() - startedAt,
+          });
+        }
       }
     }
 
@@ -392,18 +556,19 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
     const singleSurvivor = validLeads.length === 1 ? validLeads[0] : undefined;
     if (refusedLead !== undefined && singleSurvivor !== undefined) {
       const survivor = singleSurvivor;
-      return {
+      return this.finalizeOutput(task, {
         finalAnswer: survivor.result.answer,
         route: `${survivor.id}_fallback` as TribunalRoute,
         leadA,
         leadB,
         leadC,
+        ...(blindCandidate !== undefined ? { blindCandidate } : {}),
         rescuedRefusalFrom: refusedLead.id,
         abstentionBlockedConsensus: false,
         tribunalFallbackUsed: false,
-        servedModels: collectServedModels(leadA, leadB, leadC),
+        servedModels: collectServedModels(leadA, leadB, leadC, blindCandidate),
         elapsedMs: Date.now() - startedAt,
-      };
+      });
     }
 
     // 3. Optional single-lead non-refusal error fallback.
@@ -413,18 +578,19 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
       );
       if (erroredLead !== undefined && abstentionLeads.length === 0) {
         const survivor = validLeads[0]!;
-        return {
+        return this.finalizeOutput(task, {
           finalAnswer: survivor.result.answer,
           route: `${survivor.id}_fallback` as TribunalRoute,
           leadA,
           leadB,
           leadC,
+          ...(blindCandidate !== undefined ? { blindCandidate } : {}),
           rescuedRefusalFrom: null,
           abstentionBlockedConsensus: false,
           tribunalFallbackUsed: false,
-          servedModels: collectServedModels(leadA, leadB, leadC),
+          servedModels: collectServedModels(leadA, leadB, leadC, blindCandidate),
           elapsedMs: Date.now() - startedAt,
-        };
+        });
       }
     }
 
@@ -470,19 +636,20 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
     const route: TribunalRoute =
       finalAnswer === null ? "unresolved" : tribunalFallbackUsed ? "tribunal_fallback" : "tribunal";
 
-    return {
+    return this.finalizeOutput(task, {
       finalAnswer,
       route,
       leadA,
       leadB,
       leadC,
+      ...(blindCandidate !== undefined ? { blindCandidate } : {}),
       tribunal,
       rescuedRefusalFrom: null,
       abstentionBlockedConsensus,
       tribunalFallbackUsed,
-      servedModels: collectServedModels(leadA, leadB, leadC, tribunal),
+      servedModels: collectServedModels(leadA, leadB, leadC, blindCandidate, tribunal),
       elapsedMs: Date.now() - startedAt,
-    };
+    });
   }
 }
 

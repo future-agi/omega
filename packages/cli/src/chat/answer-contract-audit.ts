@@ -6,7 +6,12 @@
  * reconcile the original wording with evidence already gathered during the turn.
  */
 
-import { WEB_FETCH_BATCH_MAX_REQUESTS } from "@omega/core";
+import {
+  WEB_FETCH_BATCH_MAX_REQUESTS,
+  extractOutputContract,
+  validateOutputContract,
+  type OutputContractValidationResult,
+} from "@omega/core";
 
 export type StatisticalDefinition =
   | "population-variance"
@@ -30,6 +35,8 @@ export interface AnswerContractTaskShape {
   readonly expectedCollectionArity?: number;
   /** Host-derived inclusive period width when the task names a year range. */
   readonly expectedPeriodCount?: number;
+  /** Deterministic pre-emit output format validation result when candidate text violates explicit format directives. */
+  readonly outputContractValidation?: OutputContractValidationResult;
 }
 
 export type AnswerContractAuditGate = AnswerContractTaskShape;
@@ -235,7 +242,17 @@ export function answerContractAuditGate(
       collectionCardinality: false,
     };
   }
-  return answerContractTaskShape(taskText);
+  const shape = answerContractTaskShape(taskText);
+  const contractSpec = extractOutputContract(taskText);
+  const outputContractValidation = contractSpec.required
+    ? validateOutputContract(candidateAnswer, contractSpec)
+    : undefined;
+  const formatViolated = outputContractValidation !== undefined && !outputContractValidation.ok;
+  return {
+    ...shape,
+    required: shape.required || formatViolated,
+    ...(outputContractValidation !== undefined ? { outputContractValidation } : {}),
+  };
 }
 
 function answerContractChecks(shape: AnswerContractTaskShape, phase: "before" | "audit"): readonly string[] {
@@ -293,10 +310,22 @@ export function answerContractTaskGuidance(shape: AnswerContractTaskShape): stri
 
 export function answerContractAuditInstruction(gate: AnswerContractAuditGate): string {
   if (!gate.required) return "";
+  const formatNotes: string[] = [];
+  if (gate.outputContractValidation !== undefined && !gate.outputContractValidation.ok) {
+    for (const v of gate.outputContractValidation.violations) {
+      formatNotes.push(`Output format violation (${v.code}): ${v.message}`);
+    }
+    if (gate.outputContractValidation.normalizedSuggestion !== undefined) {
+      formatNotes.push(
+        `Deterministic format normalization suggestion: "${gate.outputContractValidation.normalizedSuggestion}".`,
+      );
+    }
+  }
   return [
     "[answer contract audit] Reconsider the current candidate against the original wording and completed evidence.",
     "This audit is not an oracle and does not certify any candidate or computation.",
     ...answerContractChecks(gate, "audit"),
+    ...formatNotes,
     "Use only genuinely unresolved evidence work if tools remain available. If this is a tools-off continuation, use the completed evidence and receipts already provided. A failed retrieval or computation and an absent required receipt are unresolved work, never support for inventing or preserving a prior draft.",
     "Return one complete replacement answer only in the exact requested format, preserving terminal markers, ordering, units, signs, and rounding rules.",
   ].join("\n");

@@ -23,6 +23,7 @@ import { randomBytes } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
+import { buildWaybackRawUrl, normalizeTemporalDate } from "./temporal-source-resolver.js";
 import { ipAddressScope, normalizeUrlHostname, sameIpAddress, type IpAddressScope } from "./ip-address-policy.js";
 import { defineTool } from "./tools.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js"; import { screenToolErrorAtSource } from "./runtime-tool-result-screen.js";
 import type { JsonObject, JsonValue, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
@@ -229,6 +230,7 @@ export function createFetchUrlTool(settings: FetchUrlToolSettings): ToolDefiniti
       properties: {
         url: { type: "string" },
         timeoutSec: { type: "number", description: "Network timeout in seconds (default 30)." },
+        as_of_date: { type: "string", description: "Optional historical cutoff date (e.g. '2023-06-07') to fetch via the Wayback Machine raw snapshot closest to that date." },
       },
       required: ["url"],
       additionalProperties: false,
@@ -250,9 +252,18 @@ export function createFetchUrlTool(settings: FetchUrlToolSettings): ToolDefiniti
         const requested = requireUrl(input);
         const timeoutSec = Math.max(1, optNumber(input, "timeoutSec") ?? 30);
         const deadline = Date.now() + timeoutSec * 1000;
+        const asOfRaw = typeof input.as_of_date === "string" ? input.as_of_date.trim() : "";
+        let effectiveRequested = requested;
+        if (asOfRaw.length > 0) {
+          const cutoff = normalizeTemporalDate(asOfRaw);
+          if (cutoff === undefined) {
+            throw new FetchUrlRefusedError("invalid-url", requested, `fetch_url refused ${requested}: invalid as_of_date "${asOfRaw}".`);
+          }
+          effectiveRequested = buildWaybackRawUrl(cutoff.waybackTimestamp, requested);
+        }
         let url: URL;
         try {
-          url = new URL(requested);
+          url = new URL(effectiveRequested);
         } catch {
           throw new FetchUrlRefusedError("invalid-url", requested, `fetch_url refused ${requested}: it is not an absolute URL.`);
         }

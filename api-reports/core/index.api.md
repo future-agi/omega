@@ -13676,6 +13676,9 @@ export interface BitbucketToolsOptions {
 }
 
 // @public
+export type BlindVerifyMode = "off" | "on_disagreement" | "always";
+
+// @public
 export const BLOCKING_DISSENT_SEVERITIES: ReadonlySet<DissentSeverity>;
 
 // @public
@@ -14900,6 +14903,9 @@ export interface BuildLearningGenealogyInput {
 export function buildMacosSeatbeltProfile(writableRoots: readonly string[], rules?: SandboxKernelRules): string;
 
 // @public
+export function buildMediaWikiRevisionUrl(title: string, cutoffIso: string, language?: string): string;
+
+// @public
 export function buildMemberPrompt(task: string, role: string): string;
 
 // @public
@@ -15054,6 +15060,12 @@ export function buildUnderstandingPrompt(instruction: string, opts?: BuildPrompt
 
 // @public
 export function buildVerifierAuthoringPrompt(input: Pick<ExecutedRealityGateInput, "instruction" | "deliverableContext" | "checkRuntimeHint" | "examples">): string;
+
+// @public
+export function buildWaybackCdxUrl(targetUrl: string, waybackTimestamp: string): string;
+
+// @public
+export function buildWaybackRawUrl(timestamp: string, originalUrl: string): string;
 
 // @public
 export const BUILT_IN_PROMOTION_RULES: readonly PromotionRule[];
@@ -31537,6 +31549,9 @@ export interface DroppedSubQuestions {
 // @public
 export interface DualFamilyTribunalOptions<TAnswer> {
     readonly answersEqual?: (a: TAnswer, b: TAnswer) => boolean;
+    readonly blindVerifier?: TribunalSolverFn<TAnswer> | undefined;
+    readonly blindVerifyMode?: BlindVerifyMode | undefined;
+    readonly evidenceGate?: boolean | undefined;
     readonly fallbackTribunal?: TribunalAdjudicatorFn<TAnswer> | undefined;
     readonly invokeTribunalOnSingleLeadError?: boolean;
     readonly isAbstentionAnswer?: (answer: TAnswer) => boolean;
@@ -31546,6 +31561,7 @@ export interface DualFamilyTribunalOptions<TAnswer> {
     readonly leadB: TribunalSolverFn<TAnswer>;
     readonly leadC?: TribunalSolverFn<TAnswer> | undefined;
     readonly maxDerivationChars?: number;
+    readonly outputContractGuard?: boolean | undefined;
     readonly primaryTribunal: TribunalAdjudicatorFn<TAnswer>;
     readonly tribunalSystemPrompt?: string;
 }
@@ -31561,6 +31577,8 @@ export class DualFamilyTribunalOrchestrator<TAnswer> {
 export interface DualFamilyTribunalResult<TAnswer> {
     readonly abstentionBlockedConsensus: boolean;
     // (undocumented)
+    readonly blindCandidate?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
     readonly elapsedMs: number;
     // (undocumented)
     readonly finalAnswer: TAnswer | null;
@@ -31570,6 +31588,8 @@ export interface DualFamilyTribunalResult<TAnswer> {
     readonly leadB: SolverCandidateResult<TAnswer>;
     // (undocumented)
     readonly leadC?: SolverCandidateResult<TAnswer> | undefined;
+    // (undocumented)
+    readonly outputContractValidation?: OutputContractValidationResult | undefined;
     // (undocumented)
     readonly rescuedRefusalFrom: "lead_a" | "lead_b" | "lead_c" | null;
     // (undocumented)
@@ -34311,7 +34331,28 @@ export interface EvidenceLedgerSnapshot {
 }
 
 // @public
+export type EvidenceMethod = "local_file" | "mediawiki_rev" | "wayback" | "official_api" | "visual_inspect" | "computation" | "web_secondary" | "ungrounded";
+
+// @public
 export function evidenceOriginKey(urlText: string): string | undefined;
+
+// @public
+export interface EvidenceProof {
+    // (undocumented)
+    readonly method?: EvidenceMethod;
+    // (undocumented)
+    readonly sourceUri?: string;
+    // (undocumented)
+    readonly summary?: string;
+    // (undocumented)
+    readonly tier: EvidenceTier;
+}
+
+// @public
+export type EvidenceTier = "PROVEN_100" | "HIGH" | "UNCERTAIN";
+
+// @public
+export function evidenceTierRank(tier: EvidenceTier | undefined): number;
 
 // @public (undocumented)
 export class EvolutionaryModelPool {
@@ -35105,6 +35146,9 @@ export interface ExtractMetadataResult {
 }
 
 // @public
+export function extractOutputContract(prompt: string): OutputContractSpec;
+
+// @public
 export function extractRouteDecisionsFromTrace(events: readonly TraceEvent[]): TraceRouteDecision[];
 
 // @public
@@ -35118,6 +35162,9 @@ export function extractSkillCandidate(trajectory: VerifiedTrajectoryRecord, opts
     readonly name?: string;
     readonly minExamples?: number;
 }): SkillCandidate | undefined;
+
+// @public
+export function extractTemporalCutoff(prompt: string): TemporalCutoff | undefined;
 
 // @public
 export function extractToolRegionClaims(toolName: string, args: unknown): readonly ExtractedToolRegionClaim[];
@@ -56206,6 +56253,9 @@ export function normalizeSocietyReceiptCarry(value: unknown): SocietyReceiptCarr
 export function normalizeSubtaskRole(value: unknown): SubtaskRole | undefined;
 
 // @public
+export function normalizeTemporalDate(rawDate: string): TemporalCutoff | undefined;
+
+// @public
 export function normalizeWorkflowApprovalReason(value: unknown): string | undefined;
 
 // @public (undocumented)
@@ -73732,12 +73782,68 @@ export interface OutcomeProbe {
 // @public
 export const OUTPUT_TRUNCATION_ENV = "OMEGA_OUTPUT_TRUNCATION_BYTES";
 
+// @public (undocumented)
+export interface OutputContractSpec {
+    // (undocumented)
+    readonly alphabeticalOrder: boolean;
+    // (undocumented)
+    readonly dateFormat?: OutputDateFormat;
+    // (undocumented)
+    readonly decimalPlaces?: number;
+    // (undocumented)
+    readonly forbidCurrencySign: boolean;
+    // (undocumented)
+    readonly forbidPercentSign: boolean;
+    // (undocumented)
+    readonly listDelimiter?: OutputListDelimiter;
+    // (undocumented)
+    readonly nameFormat?: OutputNameFormat;
+    // (undocumented)
+    readonly numberOnly: boolean;
+    // (undocumented)
+    readonly omitArticle: boolean;
+    // (undocumented)
+    readonly required: boolean;
+}
+
+// @public (undocumented)
+export interface OutputContractValidationResult {
+    // (undocumented)
+    readonly normalizedSuggestion?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly spec: OutputContractSpec;
+    // (undocumented)
+    readonly violations: readonly OutputContractViolation[];
+}
+
+// @public (undocumented)
+export interface OutputContractViolation {
+    // (undocumented)
+    readonly code: OutputContractViolationCode;
+    // (undocumented)
+    readonly message: string;
+}
+
+// @public (undocumented)
+export type OutputContractViolationCode = "unexpected_percent_sign" | "unexpected_currency_sign" | "non_numeric_wrapper" | "decimal_precision_mismatch" | "leading_article_present" | "date_format_mismatch" | "name_format_mismatch" | "list_not_alphabetical";
+
+// @public
+export type OutputDateFormat = "dd/mm/yyyy" | "mm/dd/yyyy" | "yyyy-mm-dd";
+
 // @public
 export interface OutputEstimate {
     readonly expected: (max?: number) => number;
     // (undocumented)
     readonly finished: (outputTokens: number | undefined) => void;
 }
+
+// @public (undocumented)
+export type OutputListDelimiter = "," | ";";
+
+// @public (undocumented)
+export type OutputNameFormat = "initial_last" | "last_only";
 
 // @public
 export interface OutputParser<T> {
@@ -95806,6 +95912,7 @@ export interface SolverCandidateResult<TAnswer> {
     readonly answer: TAnswer | null;
     // (undocumented)
     readonly error?: string;
+    readonly evidence?: EvidenceProof | undefined;
     // (undocumented)
     readonly rawText: string;
     readonly reasoningTokens?: number;
@@ -101185,6 +101292,13 @@ export const TEMPLATE_LOCALITY_WEIGHT = 4;
 
 export { TemporalCoverage }
 
+// @public
+export interface TemporalCutoff {
+    readonly isoTimestamp: string;
+    readonly matchedPhrase: string;
+    readonly waybackTimestamp: string;
+}
+
 export { TemporalVisibility }
 
 export { TemporalVisibilityReason }
@@ -105007,7 +105121,7 @@ export interface TribunalAdjudicationInput<TAnswer> {
 export type TribunalAdjudicatorFn<TAnswer> = (input: TribunalAdjudicationInput<TAnswer>) => Promise<SolverCandidateResult<TAnswer>>;
 
 // @public
-export type TribunalRoute = "consensus" | "lead_a_fallback" | "lead_b_fallback" | "lead_c_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
+export type TribunalRoute = "consensus" | "evidence_gate" | "blind_verified" | "lead_a_fallback" | "lead_b_fallback" | "lead_c_fallback" | "tribunal" | "tribunal_fallback" | "unresolved";
 
 // @public
 export type TribunalSolverFn<TAnswer> = (task: TribunalTaskInput) => Promise<SolverCandidateResult<TAnswer>>;
@@ -105495,6 +105609,9 @@ export function validateOmegaVisualProofReceipt(value: unknown): {
 
 // @public
 export function validateOrganHook(hook: OrganHook): readonly string[];
+
+// @public
+export function validateOutputContract(answer: string, spec: OutputContractSpec): OutputContractValidationResult;
 
 // @public
 export function validatePlacementLabels(value: PlacementLabels | undefined, field: string): PlacementLabels;

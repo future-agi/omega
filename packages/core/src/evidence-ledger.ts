@@ -36,6 +36,42 @@ import { regExpTest } from "./own-fields.js";
 
 export const OMEGA_EVIDENCE_LEDGER_PROTOCOL = "omega-evidence-ledger/v1" as const;
 
+/** Verification strength tier for primary-source evidence gating. */
+export type EvidenceTier = "PROVEN_100" | "HIGH" | "UNCERTAIN";
+
+/** Primary acquisition or verification method backing a candidate proof. */
+export type EvidenceMethod =
+  | "local_file"
+  | "mediawiki_rev"
+  | "wayback"
+  | "official_api"
+  | "visual_inspect"
+  | "computation"
+  | "web_secondary"
+  | "ungrounded";
+
+/** Structured primary-source proof attached to a candidate answer. */
+export interface EvidenceProof {
+  readonly tier: EvidenceTier;
+  readonly sourceUri?: string;
+  readonly method?: EvidenceMethod;
+  readonly summary?: string;
+}
+
+/** Monotonic numeric rank for comparing EvidenceTier strength. */
+export function evidenceTierRank(tier: EvidenceTier | undefined): number {
+  switch (tier) {
+    case "PROVEN_100":
+      return 3;
+    case "HIGH":
+      return 2;
+    case "UNCERTAIN":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 /** The internet-research tools: calling one marks a turn as research even before any page opens. */
 const INTERNET_RESEARCH_TOOLS: ReadonlySet<string> = new Set(["web_search", "web_fetch", "web_fetch_many", "fetch_url"]);
 /** Local-execution tools whose successful compute is observed, without certifying it. */

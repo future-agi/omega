@@ -24,6 +24,7 @@
  */
 
 import { ownField, regExpTest, setOwn } from "../own-fields.js";
+import { buildMediaWikiRevisionUrl, normalizeTemporalDate } from "../temporal-source-resolver.js";
 import type { JsonObject, ToolAnnotations, ToolDefinition, ToolExecutionContext } from "../types.js";
 
 // ---------------------------------------------------------------------------
@@ -1014,6 +1015,7 @@ function wikipediaExtractTool(options: ResolvedOptions): ToolDefinition {
         title: { type: "string", minLength: 1, maxLength: WIKIPEDIA_ARXIV_LIMITS.maxQueryChars, description: "The page title, such as Alan Turing." },
         maxChars: { type: "integer", minimum: 1, maximum: cap, description: `Characters of text to return (default ${fallback}).` },
         introOnly: { type: "boolean", description: "Return only the lead section." },
+        as_of_date: { type: "string", description: "Optional historical cutoff date (e.g. '2023-05-30' or 'May 30, 2023') to fetch the MediaWiki revision on or before that date." },
         language: LANGUAGE_SCHEMA
       },
       required: ["title"],
@@ -1025,6 +1027,40 @@ function wikipediaExtractTool(options: ResolvedOptions): ToolDefinition {
       const maxChars = inputCount("wikipedia_extract", input, "maxChars", fallback, 1, cap);
       const introOnly = callerField(input, "introOnly") === true;
       const language = inputLanguage("wikipedia_extract", input, options.language);
+      const asOfRaw = callerField(input, "as_of_date");
+      if (typeof asOfRaw === "string" && asOfRaw.trim().length > 0) {
+        const cutoff = normalizeTemporalDate(asOfRaw);
+        if (cutoff === undefined) {
+          throw new WikipediaArxivError("Wikipedia", 400, "invalid_as_of_date");
+        }
+        const revUrl = buildMediaWikiRevisionUrl(title, cutoff.isoTimestamp, language);
+        const body = await wikipediaJson(options, revUrl, callerSignal(context));
+        const page = arrayField(field(body, "query"), "pages")[0];
+        if (!isRecord(page)) throw new WikipediaArxivError("Wikipedia", 200, "invalid_response");
+        if (field(page, "missing") === true) throw new WikipediaArxivError("Wikipedia", 404, "missingtitle");
+        if (field(page, "invalid") === true) throw new WikipediaArxivError("Wikipedia", 400, "invalidtitle");
+        const resolvedTitle = stringField(page, "title") ?? title;
+        const rev = arrayField(page, "revisions")[0];
+        const slots = isRecord(rev) ? field(rev, "slots") : undefined;
+        const mainSlot = isRecord(slots) ? field(slots, "main") : undefined;
+        const full = isRecord(mainSlot) ? (stringField(mainSlot, "content") ?? stringField(mainSlot, "*") ?? "") : "";
+        const text = textStart(full, maxChars);
+        const output: JsonObject = { language, title: resolvedTitle, asOfDate: cutoff.isoTimestamp };
+        const pageId = numberField(page, "pageid");
+        if (pageId !== undefined) output.pageId = pageId;
+        if (isRecord(rev)) {
+          const revId = numberField(rev, "revid");
+          const revTs = stringField(rev, "timestamp");
+          if (revId !== undefined) output.revisionId = revId;
+          if (revTs !== undefined) output.revisionTimestamp = revTs;
+        }
+        setOwn(output, "url", httpsUrl(stringField(page, "fullurl")) ?? wikipediaPageUrl(language, resolvedTitle));
+        output.text = text;
+        output.chars = text.length;
+        output.totalChars = full.length;
+        output.truncated = text.length < full.length;
+        return output;
+      }
       const params: Record<string, string> = {
         action: "query",
         prop: "extracts|info",
