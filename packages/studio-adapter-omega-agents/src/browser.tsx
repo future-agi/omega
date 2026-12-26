@@ -2,9 +2,9 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { listInterrupts, type StudioClient, type StudioInterrupt } from "@omega/studio-protocol/client";
 import type { OmegaAgentObservation } from "@omega/agent-harness/agents";
-import { PendingRequests } from "./approvals/pending-requests.js";
+import { CallLine, PendingRequests } from "./approvals/pending-requests.js";
 
-export { PendingRequests };
+export { CallLine, PendingRequests };
 
 export interface OmegaAgentObservedProps {
   readonly client: StudioClient;

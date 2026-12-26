@@ -4,6 +4,7 @@
 // the form) or as a list (Raw JSON); nothing is greyed out while a decision is on its way.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { CallLine } from "@omega/studio-adapter-omega-agents/browser";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import type { Json as JsonValue } from "../state/json-patch.js";
 import { draftValue, emptyDraft, formValue, setDraft, type Draft } from "../input/form-value.js";
@@ -98,11 +99,11 @@ export function ApprovalForm({ interrupt, busy, problems, decide, othersWaiting 
       {separate && (
         <fieldset className="decision-calls" data-testid="decision-calls">
           <legend>Calls to run</legend>
-          {calls.map((call) => (
+          {calls.map((call, at) => (
             <label key={call.callId} className="decision-call">
               <input type="checkbox" data-testid="decision-call" data-call-id={call.callId} checked={checked.has(call.callId)}
                 onChange={(event) => setUnchecked((now) => event.target.checked ? now.filter((id) => id !== call.callId) : [...now.filter((id) => id !== call.callId), call.callId])} />
-              {" "}<code>{call.toolName}</code> <span className="quiet">{compact(call.arguments)}</span>
+              <CallLine call={call} at={at} count={calls.length} />
             </label>
           ))}
           <p className="quiet">Unchecked calls are denied; the agent sees the denial. Arguments cannot be edited.</p>
@@ -159,12 +160,6 @@ export function rejectEndsWords(others: number, names: readonly string[] = []): 
   if (names.length === 0) return ends;
   const listed = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
   return `${ends} ${listed} ${names.length === 1 ? "is" : "are"} cancelled with it.`;
-}
-
-/** A call's arguments as compact JSON, cut to 120 characters. */
-function compact(value: unknown): string {
-  const text = JSON.stringify(value) ?? "";
-  return text.length > 120 ? `${text.slice(0, 119)}…` : text;
 }
 
 type Mode = "form" | "raw";

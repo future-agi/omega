@@ -4,7 +4,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { PendingRequests } from "@omega/studio-adapter-omega-agents/browser";
+import { CallLine, PendingRequests } from "@omega/studio-adapter-omega-agents/browser";
 import type { Browser, Page } from "playwright";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -106,17 +106,17 @@ describe.each(e2eEngines())("the words of a waiting request, in %s", (engine: En
   }, 60_000);
   afterAll(async () => browser?.close());
 
+  const draw = (html: string) =>
+    page.setContent(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style><body><main style="padding:16px">${html}</main></body>`,
+    );
   const show = async (call: Call) => {
     const input = {
       sessionId: "omega-s1",
       agent: "main",
       requests: [{ callId: "c1", reason: "Writing changes a workspace file", ...call }],
     };
-    await page.setContent(
-      `<!doctype html><meta charset="utf-8"><style>${css}</style><body><main style="padding:16px">${renderToStaticMarkup(
-        createElement(PendingRequests, { input }),
-      )}</main></body>`,
-    );
+    await draw(renderToStaticMarkup(createElement(PendingRequests, { input })));
   };
   const picture = async (call: Call) => {
     await show(call);
@@ -151,5 +151,53 @@ describe.each(e2eEngines())("the words of a waiting request, in %s", (engine: En
     const box = page.getByTestId("omega-agent-change");
     expect(await box.locator('[data-kind="added"]').count()).toBe(lines.length);
     expect(await page.getByTestId("omega-agent-long").innerText()).toContain("4000 lines");
+  }, 120_000);
+
+  it("stand beside each checkbox of several calls, one on a line, and differ there too", async () => {
+    // As the decision draws them (interrupts/DecisionForms.tsx).
+    const boxes = async (...calls: Call[]) => {
+      await draw(
+        renderToStaticMarkup(
+          createElement(
+            "fieldset",
+            { className: "decision-calls" },
+            calls.map((call, at) =>
+              createElement(
+                "label",
+                { key: at, className: "decision-call" },
+                createElement("input", { type: "checkbox", defaultChecked: true }),
+                createElement(CallLine, { call, at, count: calls.length }),
+              ),
+            ),
+          ),
+        ),
+      );
+      return (await page.locator("main").screenshot()).toString("base64");
+    };
+    const other = pay({ to: "Berg" });
+    const same: string[] = [];
+    for (const [name, one, two] of [
+      ["a direction mark", pay({ sum: "1000 euro" }), pay({ sum: "\u202E0001 euro" })],
+      ["a number or its text", pay({ euro: 5 }), pay({ euro: "5" })],
+      ["spaces in a path", write("out/a b.txt"), write("out/a  b.txt")],
+      ["a tool's name", pay({}), { ...pay({}), toolName: "pay\u3164" }],
+    ] as const)
+      if ((await boxes(one, other)) === (await boxes(two, other))) same.push(name);
+    expect(same).toEqual([]);
+    for (const width of [1100, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await boxes(write(`${"d/".repeat(200)}a.txt`), pay({ body: "long ".repeat(400) }), other);
+      const places = await page
+        .locator(".decision-call")
+        .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect()));
+      expect(places).toHaveLength(3);
+      for (const [at, place] of places.entries())
+        if (at > 0) expect(place.top).toBeGreaterThanOrEqual(places[at - 1]!.bottom);
+      expect(await wide()).toBe(false);
+      await page.screenshot({
+        path: path.join(artifactsDir(), `approval-boxes-${width}-${engine}.png`),
+      });
+    }
+    await page.setViewportSize({ width: 1100, height: 900 });
   }, 120_000);
 });

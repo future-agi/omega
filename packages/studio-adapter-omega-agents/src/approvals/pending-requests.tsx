@@ -362,12 +362,79 @@ function Values({ values, testId }: { readonly values: Arguments; readonly testI
   );
 }
 
+/** A call by what it does and to what: "Write out/a.txt", "Run send_mail". The words and the checkbox say it alike. */
+function CallTitle({
+  toolName,
+  change,
+}: {
+  readonly toolName: string;
+  readonly change: FileChange | undefined;
+}): ReactElement {
+  return (
+    <>
+      {change === undefined
+        ? "Run "
+        : `${TITLES[change.kind === "write" && change.append ? "append" : change.kind]} `}
+      <Name>{change === undefined ? toolName : change.path}</Name>
+    </>
+  );
+}
+
+/** Which of several calls it is; none when it is the only one. */
+const placeOf = (at: number, count: number) => (count === 1 ? "" : `${at + 1} of ${count}: `);
+
+/** How much of its first argument a checkbox shows; the whole of it stands in the words above. */
+const SHORT = 60;
+
+/**
+ * One call beside its checkbox: its number and title as in the words above, and the first argument of one that is no file
+ * change, so that the box and the words are seen to be about the same call.
+ */
+export function CallLine({
+  call,
+  at,
+  count,
+}: {
+  readonly call: { readonly toolName: string; readonly arguments: unknown };
+  readonly at: number;
+  readonly count: number;
+}): ReactElement {
+  const args = isObject(call.arguments) ? call.arguments : {};
+  const change = fileChangeOf({ toolName: call.toolName, arguments: args });
+  const [first] = Object.entries(args);
+  const isText = typeof first?.[1] === "string";
+  const text =
+    first === undefined || change !== undefined
+      ? ""
+      : isText
+        ? (first[1] as string)
+        : seenJson(first[1]).replace(/\n */g, " ");
+  const shown = Array.from(text).slice(0, SHORT).join("");
+  return (
+    <span data-testid="omega-agent-call-line">
+      {placeOf(at, count)}
+      <CallTitle toolName={call.toolName} change={change} />
+      {change === undefined && first !== undefined && (
+        <>
+          {" "}
+          <span className="muted">with</span> <Name>{first[0]}</Name>{" "}
+          <span className="muted">{isText && text !== "" ? "text" : valueWords(first[1])}</span>{" "}
+          {isText && text !== "" ? <Name>{shown}</Name> : text !== "" && <code>{shown}</code>}
+          {shown.length < text.length && (
+            <Mark says="cut here; the whole of it stands above">…</Mark>
+          )}
+        </>
+      )}
+    </span>
+  );
+}
+
 function RequestView({
   request,
   place,
 }: {
   readonly request: PendingRequest;
-  readonly place: string | undefined;
+  readonly place: string;
 }): ReactElement {
   const change = fileChangeOf(request);
   const rest = Object.fromEntries(
@@ -379,10 +446,7 @@ function RequestView({
     <article data-testid="omega-agent-request" data-tool={request.toolName}>
       <h3>
         {place}
-        {change === undefined
-          ? "Run "
-          : `${TITLES[change.kind === "write" && change.append ? "append" : change.kind]} `}
-        <Name>{change === undefined ? request.toolName : change.path}</Name>
+        <CallTitle toolName={request.toolName} change={change} />
       </h3>
       {(change !== undefined || request.reason !== undefined) && (
         <p className="muted">
@@ -449,11 +513,7 @@ export function PendingRequests({ input }: { readonly input: unknown }): ReactEl
     <>
       <p>{decides(requests.length)}</p>
       {requests.map((request, at) => (
-        <RequestView
-          key={at}
-          request={request}
-          place={requests.length === 1 ? undefined : `${at + 1} of ${requests.length}: `}
-        />
+        <RequestView key={at} request={request} place={placeOf(at, requests.length)} />
       ))}
       <details>
         <summary>The exact request, with the ids of the session and its calls</summary>
