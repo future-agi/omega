@@ -142,6 +142,8 @@ export function detectContradictions(
   const candidateText = normalizedText(candidate.content);
   const candidateTokens = candidateText === undefined ? [] : normalizeTokens(candidateText);
   const candidateTokenSet = new Set(candidateTokens); const candidateStep = stepNotedBy(candidate.content);
+  const candidateClaim = candidateText === undefined ? undefined : extractPlainClaim({ content: candidateText });
+  const mayMatch = quickLook(candidateTokens, candidateTokenSet, candidateClaim?.subject);
   const results: ContradictionCandidate[] = [];
 
   for (const event of priorEvents) {
@@ -164,6 +166,10 @@ export function detectContradictions(
     }
     const priorText = normalizedText(event.content);
     if (priorText === undefined) {
+      continue;
+    }
+    const may = mayMatch(priorText);
+    if (!may.byWords && !may.byClaim) {
       continue;
     }
     const priorTokens = normalizeTokens(priorText);
@@ -207,8 +213,7 @@ export function detectContradictions(
 
     // Path 3: plain-language claim contradiction / supersession (e.g. "Alice lives in Paris." vs "Alice moved to Berlin; no longer lives in Paris.").
     // Pure elaborations (one side only adds tokens with no supersession cue) are never flagged as contradictions.
-    const candidateClaim = candidateText !== undefined ? extractPlainClaim({ content: candidateText }) : undefined;
-    const priorClaim = extractPlainClaim({ content: priorText });
+    const priorClaim = may.byClaim ? extractPlainClaim({ content: priorText }) : undefined;
     if (
       candidateClaim !== undefined &&
       priorClaim !== undefined &&
@@ -247,6 +252,35 @@ function ofAnotherStep(step: string | undefined, prior: MemoryEventContent): boo
   if (step === undefined) return false;
   const priorStep = stepNotedBy(prior);
   return priorStep !== undefined && priorStep !== step;
+}
+
+/**
+ * What a prior text can still match, told from its letters alone. Every save is compared with every prior event of its
+ * scope, and cutting each of those texts into tokens and reading a claim out of it is nearly all the time that takes. A
+ * token of a text is also a part of that text in lower case, so a text without enough of the candidate's tokens, or
+ * without the words of its claim's subject, cannot match and is left out before that. It never leaves out one that can.
+ */
+function quickLook(
+  tokens: readonly string[],
+  tokenSet: ReadonlySet<string>,
+  claimSubject: string | undefined
+): (priorText: string) => { readonly byWords: boolean; readonly byClaim: boolean } {
+  // A shared prefix can be one word three times: then one shared token is enough.
+  const needed = tokens.length < MIN_SUBJECT_PREFIX_TOKENS
+    ? MIN_SHARED_TOKENS
+    : Math.min(MIN_SHARED_TOKENS, new Set(tokens.slice(0, MIN_SUBJECT_PREFIX_TOKENS)).size);
+  const subjectTokens = claimSubject === undefined ? undefined : normalizeTokens(claimSubject);
+  return (priorText) => {
+    const text = priorText.toLowerCase();
+    let shared = 0;
+    for (const token of tokenSet) {
+      if (text.includes(token)) {
+        shared += 1;
+        if (shared >= needed) break;
+      }
+    }
+    return { byWords: shared >= needed, byClaim: subjectTokens?.every((token) => text.includes(token)) === true };
+  };
 }
 
 // At the end, so that no line above it moves (the docs cite this file by line number).

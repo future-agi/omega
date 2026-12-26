@@ -368,7 +368,7 @@ keyed: [owner-dana by content-key]
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/contradiction.ts:36-65`, `packages/memory/src/guards/contradiction.ts:67-78`, `packages/memory/src/guards/contradiction.ts:112-186`, `packages/memory/src/guards/types.ts:104-117`.
+`packages/memory/src/guards/contradiction.ts:36-65`, `packages/memory/src/guards/contradiction.ts:67-78`, `packages/memory/src/guards/contradiction.ts:120-234`, `packages/memory/src/guards/types.ts:104-117`.
 
 </details>
 
