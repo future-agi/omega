@@ -36,7 +36,7 @@ export function initialFiles(metafile, entry, preloads = []) {
 }
 
 export const INITIAL_LIMIT_GZIP_BYTES = 450 * 1024;
-export const TOTAL_LIMIT_GZIP_BYTES = 1_200 * 1024;
+export const TOTAL_LIMIT_GZIP_BYTES = 1_000 * 1024;
 
 /**
  * @param {{ indexGzipBytes: number, files: ReadonlyArray<{ name: string, gzipBytes: number, initial: boolean }> }} page
