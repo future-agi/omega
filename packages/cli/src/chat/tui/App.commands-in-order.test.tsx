@@ -140,18 +140,22 @@ describe("a command that answers by itself", () => {
     90_000,
   );
 
-  it("/undo --json still takes back the last edit, not a checkpoint", async () => {
-    const { controller } = await createPressureController({ autoFold: false });
-    const c = collector();
-    await controller.start(c.handlers);
-    const from = c.messages.length;
-    controller.dispatchSlash!("/undo --force --json");
-    await vi.waitFor(() => expect(c.messages.length).toBeGreaterThan(from), { timeout: 30_000 });
-    const said = c.messages
-      .slice(from)
-      .map((message) => message.text)
-      .join("\n");
-    expect(said).toContain("omega-chat-edit-history");
-    expect(said).not.toContain("checkpoint");
-  }, 60_000);
+  it.each(["/undo --force --json", "/undo  --json", "/undo \t --force --json"])(
+    "%j takes back the last edit, not a checkpoint",
+    async (line) => {
+      const { controller } = await createPressureController({ autoFold: false });
+      const c = collector();
+      await controller.start(c.handlers);
+      const from = c.messages.length;
+      controller.dispatchSlash!(line);
+      await vi.waitFor(() => expect(c.messages.length).toBeGreaterThan(from), { timeout: 30_000 });
+      const said = c.messages
+        .slice(from)
+        .map((message) => message.text)
+        .join("\n");
+      expect(said).toContain("omega-chat-edit-history");
+      expect(said).not.toContain("checkpoint");
+    },
+    60_000,
+  );
 });

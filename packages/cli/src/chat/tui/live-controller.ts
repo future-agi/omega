@@ -17318,7 +17318,7 @@ function askLiveAdvisorOrShadowUndo(
 ): Promise<LiveSlashAnswer | undefined> | undefined {
   const trimmed = line.trim();
   if (/^\/advisor(?:\s|$)/iu.test(trimmed)) return answerLiveAdvisor(trimmed, env);
-  const checkpoint = /^\/undo\s+(?!--)(.+)$/iu.exec(trimmed)?.[1]; // `/undo --json` and `/undo --force` take back the last edit
+  const checkpoint = /^\/undo\s+(?!\s|--)(.+)$/iu.exec(trimmed)?.[1]; // `/undo --json` and `/undo --force` take back the last edit
   return checkpoint === undefined || workspaceRoot === undefined ? undefined : answerShadowUndo(checkpoint, workspaceRoot);
 }
 
