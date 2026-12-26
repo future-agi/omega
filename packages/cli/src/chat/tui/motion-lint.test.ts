@@ -48,6 +48,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "cache-expiry-clock.ts",
   // Non-animation: what is typed and not sent is saved a quarter of a second later (SAVE_AFTER_MS), also with motion off.
   "composer-draft-store.ts",
+  // Non-animation: a paste whose end never comes goes to the message after a pause (PASTE_PAUSE_MS). It must come with
+  // motion off too, or the pasted text is lost.
+  "components/BottomList.tsx",
   "entry.tsx",
   // Non-animation: the last characters of an answer show after a short pause. It must fire with motion off too, or
   // they show only when the next words come.
@@ -139,6 +142,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // How long a key waits to be alone, and how long a "no" waits for a `u`: they decide what a key means.
   "consent-gesture.ts",
   "components/said-no.ts",
+  // Non-animation: the list of what runs is read again after a command of the answer has ended, also with motion off.
+  "use-live-activity.ts",
 ];
 
 /** The animation components this packet routed through motion.ts — they must stay raw-timer-free forever. */

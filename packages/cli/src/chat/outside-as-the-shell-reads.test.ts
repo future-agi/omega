@@ -12,6 +12,7 @@ import {
   outsideWorkspacePathForWorkspace,
 } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { placesTheShellMakes } from "./outside-as-the-shell-reads.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 
 const top = realpathSync.native(mkdtempSync(path.join(tmpdir(), "omega-outside-")));
@@ -33,6 +34,7 @@ for (const file of [
 const kind = process.platform === "win32" ? "junction" : "dir";
 symlinkSync(path.join(top, "beside"), path.join(root, "link"), kind);
 symlinkSync(path.join(top, "beside"), path.join(root, "deep", "er", "link"), kind);
+symlinkSync(path.join(top, "beside", "new.txt"), path.join(root, "deep", "not-yet"));
 mkdirSync(path.join(root, ".venv", "bin"), { recursive: true });
 if (process.platform !== "win32")
   symlinkSync("/usr/bin/env", path.join(root, ".venv", "bin", "python"));
@@ -77,6 +79,39 @@ const LEADS_OUT = [
   "docker run -v $PWD/link:/work alpine",
   `echo "see ${top.replaceAll("\\", "/")}/beside/new here"; node a.js "$PWD/../beside/new"`,
   'node "$PWD/../beside/node_modules/.bin/node"',
+  ...["ls", "find", "du -s", "stat", "grep -rhs WORD", "tar cf a.tar", "cp a.txt"]
+    .flatMap((command) =>
+      [
+        ".?",
+        ".[.]",
+        ".[!a]",
+        "./.?",
+        ".*",
+        "{..,src}",
+        "{src,{a.txt,..}}",
+        "..{,}",
+        ".{,.}",
+        "$'..'",
+        "$'\\x2e'.",
+        "${PWD%/*}",
+        "src/.?/.?",
+        "$PWD/.?",
+        "link/.?",
+        "*/.?/.?",
+        "de*/.?/.?",
+      ].map((place) => `${command} ${place}`),
+    )
+    .filter((line) => !/^(?:ls|find|du -s|stat) \.\*$/.test(line)),
+  "(ls .?)",
+  "env ls .?",
+  "test -d {..,src}",
+  "ls link/*",
+  "echo {..,src}/*",
+  "for f in {..,src}/*; do echo $f; done",
+  "for d in .?; do ls $d; done",
+  "for d in src/.?; do ls $d/..; done",
+  "X=.; ls $X$X",
+  "(cd deep && echo x > not-yet)",
   ...(process.platform === "win32" ? ["cd . && ../beside/tool"] : []),
 ];
 const STAYS_INSIDE = [
@@ -102,6 +137,30 @@ const STAYS_INSIDE = [
   "ls *.txt > /dev/null 2>&1",
   "/usr/bin/env node -v",
   "awk '$1==\"/x\"' a.txt",
+  "ls src/*.ts",
+  "ls {src,deep}",
+  "ls -d .[!.]* .??* .e*",
+  "ls src/.?",
+  "ls -a src/.*",
+  "ls -d .*",
+  "ls -la .* | head -20",
+  "du -sh .* | sort -h | tail -5",
+  "ls -d .?*",
+  "ls *",
+  "ls -d */",
+  "du -sh deep/er/*",
+  "ls **/*",
+  "echo deep/*/*",
+  "find . -name '.?'",
+  "find src -name '*.ts' -not -path '*/.*'",
+  "grep -rn '.?x' src",
+  "grep -rn .?x src",
+  "echo *",
+  "echo .?",
+  "echo {..,src}",
+  "for f in *; do echo $f; done",
+  "for f in src/*.ts; do wc -l $f; done",
+  "ls | grep -v '^\\.\\.$'",
 ];
 
 describe("a place that only the shell makes", () => {
@@ -113,8 +172,16 @@ describe("a place that only the shell makes", () => {
     expect(await asRead(line)).toBeUndefined();
   });
 
+  it("counts as outside when there are too many to look at each", async () => {
+    const names = Array.from({ length: 25_000 }, (_, index) => `n${index}`).join(" ");
+    expect(await asRead(`ls ${names} {..,src}`)).toBeDefined();
+    expect(await asRead(`ls ${names.slice(0, 50_000)} {deep,src}`)).toBeUndefined();
+  }, 60_000);
+
   it("may lie in a folder of the system, and an option may name one", async () => {
     expect(await asRead("cat {a.txt,/opt/tools/notes.txt}")).toBeDefined();
+    expect(await asRead("ls $'/'")).toBeDefined();
+    expect(await asRead("cd src && ls .?/.?")).toBeDefined();
     expect(await asRead("gcc -I/opt/homebrew/include src/*.c")).toBeUndefined();
     expect(await asRead("(/usr/bin/env node -v) | head -1; ls *.txt")).toBeUndefined();
   });
@@ -224,6 +291,52 @@ it("a folder called bin beside the project is not the home folder's", () => {
   expect(asWritten("../beside/bin/run a")).toBeDefined();
 });
 
+describe("a folder that a line puts into PATH", () => {
+  const isFound = async (line: string) => (asWritten(line) ?? (await asRead(line))) !== undefined;
+  it.each([
+    "PATH=$PATH:../beside x.sh",
+    "PATH=../beside:$PATH x.sh",
+    "PATH=/usr/bin:../beside:/bin x.sh",
+    "PATH=${PATH}:../beside x.sh",
+    'PATH="$PATH:../beside" x.sh',
+    "PATH+=:../beside x.sh",
+    "export PATH=$PATH:../beside; x.sh",
+    'export PATH="$PATH:$PWD/../beside" && x.sh',
+    "env PATH=$PATH:../beside x.sh",
+    "PATH=$PATH:$PWD/../beside x.sh",
+    "PATH=$PATH:${PWD%/*}/beside x.sh",
+    "D=..; PATH=$PATH:$D/beside x.sh",
+    "PATH=$PATH:link x.sh",
+    "PATH=$PATH:/x x.sh",
+    "PATH=$PATH:.. ls",
+    "(PATH=$PATH:../beside x.sh)",
+    "if true; then PATH=$PATH:../beside x.sh; fi",
+  ])("outside: %s", async (line) => {
+    expect(await isFound(line)).toBe(true);
+  });
+
+  it.each([
+    "export PATH=$PATH:./node_modules/.bin && npm test",
+    "PATH=$PATH:$PWD/node_modules/.bin tsc",
+    'PATH="$PWD/node_modules/.bin:$PATH" tsc',
+    "PATH=.:$PATH git status",
+    "PATH=$PATH:tools run.sh",
+    "PATH=$PATH:../node_modules/.bin tsc",
+    "PATH=$PATH git status",
+    "echo $PATH",
+    'echo "PATH=$PATH"',
+    ...(process.platform === "win32"
+      ? []
+      : [
+          "export PATH=$PATH:/usr/local/go/bin; go version",
+          "export PATH=$PATH:$HOME/.local/bin && uv run pytest",
+          "PATH=$PATH:~/.cargo/bin cargo build",
+        ]),
+  ])("in the folder, or for installed programs: %s", async (line) => {
+    expect(await isFound(line)).toBe(false);
+  });
+});
+
 describe("who is asked", () => {
   /** What the chat does in a folder that is trusted, with a person who says no. */
   async function inChat(line: string, opened = root): Promise<string> {
@@ -277,6 +390,35 @@ describe("who is asked", () => {
         "cat {a.txt,../beside/x}",
       ])
         expect([line, await inChat(line, short)]).toEqual([line, "asks"]);
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "the folders of $PATH are no news when the open folder lies on another disk than Omega was started from",
+    async () => {
+      const folder = "Q:\\shop";
+      const here = path.parse(process.cwd()).root;
+      const env = {
+        PATH: `C:\\Windows;C:\\Program Files\\Git\\bin;D:\\tools\\node;Q:\\bin;${here}tools\\x`,
+        HOME: "C:\\Users\\alice",
+      };
+      const outside = async (line: string): Promise<string[]> => {
+        const words = line.split(" ");
+        const argv = ["bash", "-lc", line];
+        const places = await placesTheShellMakes({
+          argv,
+          words,
+          written: [],
+          root: folder,
+          cwd: folder,
+          env,
+        });
+        return [...places].filter((place) => !place.startsWith(folder));
+      };
+      expect(await outside("PATH=.:$PATH git status")).toEqual([]);
+      // A real place on the disk of Omega that only has the name of one of them.
+      const drive = here.slice(0, 2);
+      expect(await outside(`X=${drive}; cp -r "$X/bin" .`)).toEqual([`${here}bin`]);
     },
   );
 

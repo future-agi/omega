@@ -2,14 +2,15 @@ import { spawnSyncForPerson as spawnSync } from "../../own-programs.js";
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { spawnDetached } from "../background-worktree-actions.js";
 import { splitEditorCommand } from "../input-source.js";
+import { addressOfFile } from "./answer-files.js";
 import { sanitizeLinkUrl } from "./markdown-format.js";
 
 export interface AnswerLink {
   label: string;
-  href: string;
+  /** Missing for a file where the terminal is not known to open one. */
+  href?: string;
   /** The local file behind a workspace link, when the reference resolved successfully. */
   filePath?: string;
   line?: number;
@@ -53,6 +54,7 @@ export function answerLinks(
   workspace?: string,
   additionalWorkspaces: readonly string[] = [],
   home: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
 ): AnswerLink[] {
   const found = new Map<string, AnswerLink>();
   const roots = uniqueWorkspaces([
@@ -82,9 +84,10 @@ export function answerLinks(
       for (const rootName of roots) {
         const resolved = resolveFile(fileName, rootName);
         if (resolved === undefined) continue;
+        const address = addressOfFile(resolved, { folders: () => roots, home, env });
         found.set(label, {
           label,
-          href: pathToFileURL(resolved).href,
+          ...(address === undefined ? {} : { href: address }),
           filePath: resolved,
           ...(reference.line !== undefined ? { line: reference.line } : {}),
           ...(reference.column !== undefined ? { column: reference.column } : {}),

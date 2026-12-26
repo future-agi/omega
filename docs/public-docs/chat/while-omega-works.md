@@ -5,19 +5,20 @@ What the full-screen terminal shows while Omega works on a message and afterward
 
 ## The rows above the input
 
-Four rows above the input say what Omega works on, the command or file of this moment, how much is done, and whether it needs you. They are rewritten in place: the chat does not grow with the number of steps, whether a task takes 5 steps or 100,000.
+The rows above the input say what Omega is doing, for how long, what it has reached, and what runs now: four rows at most, two in a window below 60 columns or 16 rows. They are rewritten in place: the chat does not grow with the number of steps, whether a task takes 5 steps or 100,000.
 
 ```text
-▌ The test only fails when the clock is behind. I look at how the age is counted.             1m 12s
-  running   npm test -- login                                                                     6s
-  so far    12 steps · ran 3 commands
-  Nothing needs you · Esc stops · Ctrl+O all steps
+● Looking at how the age is counted · 1m 12s · Esc stops
+  ✓ Found the cause: the clock of the test is behind
+  ✓ Changed session.ts and login.ts
+  › Running npm test -- login · 6s
 ```
 
-- The first row is what Omega said last, or the newest line of its thoughts when that is newer, with the time since your message. Before the first step there is only this row, such as `Thinking · Esc stops`.
-- The second row names what runs now, or what ran last and how it ended: `ran  npm test -- login · failed: 2 failed, 12 passed · 6s`. Its right edge says what the model does: `thinking 4s`, `writing`, `trying again in 4s`, or `no word from the model for 18s`. While the model writes a long file or command, the row says which and counts: `writing  index.html, 12,000 characters`. A same command that failed three times in a row is counted there, and the last row then says `It may be stuck`.
-- The third row counts the steps and names up to three files that were changed, deleted or moved: `changed token.ts, deleted old.ts, moved a.ts to archive/a.ts`; more are counted. Omega knows the files of its own file tools only: once a command, another program or a helper worked, the row says how many commands ran and not that nothing changed; `/diff` shows what they changed. Then it shows the part of a plan, the money when you set a limit, and helpers in the background. After 32 steps it also says what the message has used: the cost where the price of the model is known, tokens otherwise. With helpers, however many, the second row first says `preparing helpers`, while they are chosen and the work is split up, then how many work, wait, are done and failed, and what one of them said last; the last row says how many need you. `Ctrl+O` opens the [team board](background-tasks.md#see-who-does-what-team) then. The first Esc asks whether to stop them, because a helper that was stopped cannot go on. When all are done and Omega goes on alone, the second row shows its own steps again and the third row says `3 helpers done, 1 failed`.
-- A question, a stop and a pause stand in the same rows: `Waits for your answer since 14:02 (3m)`, `Stopped by you`, `Paused: the last 32 steps brought nothing new`. What Omega says at a pause stays in the chat, because it may be a question. A command or change that was cut off by a stop keeps that name, `cut off npm run migrate`, until the very same one has run again: it may have done a part of its work. What it said right before you stopped it stands in the row `it said`, and stays in the chat when you write something else.
+- The first row is the part of a plan that Omega works on, else what it said last about its work, or the newest line of its thoughts when that is newer. When it says nothing, the row names the action, such as `Looking through src` or `Checking the changes`. Before the first step there is only this row, such as `Thinking · 4s · Esc stops`. Your own message is never repeated there.
+- Up to two rows say what is done, the newest last: the finished parts of a plan, else what Omega found, the files it changed, and how the tests ended. `✓ The tests passed` needs a command that runs nothing but tests, says how many ran, names none that failed and ends without an error; after a later change the row says `The tests passed before the last change`; a command for some of them says `Some of the tests passed`. `✗ The tests failed` stays until the same command passes. What Omega only says it has done does not stand there.
+- The last row names what runs now: `Running npm run build`, `Reading 3 files`, `Changing index.html`. A script or a long command is named by what it is, such as `Running a Python script`. When nothing runs it says what the model does: `Thinking`, `Writing index.html, 12,000 characters`, `Trying again in 4s`, or `No word from the model for 18s`. With helpers it says how many work, wait, are done and failed, and what one of them said last; the first Esc then asks whether to stop them, because a helper that was stopped cannot go on. The [team board](background-tasks.md#see-who-does-what-team) shows each of them.
+- When Omega needs you or seems to be stuck, the first row says that and what helps: `Waiting for your answer`, `2 helpers need you`, or `It may be stuck` after the same command failed three times in a row. With a limit for the cost it says so when nine tenths are used.
+- A stop and a pause stand in the same place: `Stopped by you`, `Paused: the last 32 steps brought nothing new`, with how it goes on below. What Omega says at a pause stays in the chat, because it may be a question. A command or change that was cut off by a stop is named there, because it may have done a part of its work.
 - After 10, 20, 40, 80 … minutes one row with the time and the numbers stays in the chat.
 
 When the work is done one or two rows stay in front of the answer, such as `✓ 22 steps in 4m 02s · read 14 files, ran 6 commands, changed 3 files`. Deleted and moved files have their own words there: `deleted 1 file, moved 2`. `✓` means that it ended by itself, that the last command and the last change did not fail, and that none was cut off without running again; when one of them failed, its last three lines follow. A step that failed or was cut off always has its word there, and a longer row counts them: `read 14 files, ran 6 commands, 1 cut off, 2 failed`. Work that you stopped, or that a failure ended, says when it stopped and what was done until then, in a second row when one is too short: `■ Stopped at 14:19 after 21m 05s · 148 steps, ran 40 commands`, and below it `changed package.json, deleted old.ts`. In a narrow window the names of files become numbers. Up to three long texts between the steps stay in the chat; more of them are counted as notes, and the list has every text.
@@ -26,9 +27,38 @@ Three things stand in the chat by themselves:
 
 - `■ Omega stopped by itself after 17 steps in 5s: the same step again and again, no progress`. Omega gives up when fresh starts did not help. Write what it should do instead; `/checkpoint-fresh` goes on from a short summary, `/new` starts over. When the model's last reply had no text, the chat says `Message failed` in place of this row.
 - `⚠ src/mod003.ts had changed since this chat last read it`, when Omega wrote over a version it had not read, for example one with your own changes. The step in the list has the lines that are gone. After three files the others are counted in the row that stays.
-- A question or a refusal of the chat itself, such as `context 91% — compact now? run /compact`.
+- A question or a refusal of the chat itself, such as `9% context left — compact now? run /compact`.
 
-In a window below 60 columns or 16 rows the running rows are two.
+## The rows at the bottom
+
+Two rows below the input are always there in the full-screen chat: from its start, while Omega works, and beside questions and lists.
+
+```text
+  asks first · npm run dev, 12m · 62% context left
+  shop, main · Opus 5.6 · $1.84
+```
+
+The first row begins with what Omega may do:
+
+| The row says | Omega |
+| --- | --- |
+| `asks first` | asks before edits and commands |
+| `asks before commands` | asked first, and you allowed all edits for this chat |
+| `edits without asking` | edits files, and asks before commands and deletions |
+| `only plans` | reads and plans, and changes nothing |
+| `rarely asks` | asks only before a few steps that cannot be undone (`/mode full-access`) |
+
+`Shift+Tab` goes from `asks first` to `edits without asking` and `only plans`; `/mode` sets any of them. `folder not trusted` stands there until you trust the folder with `/trust`.
+
+Then comes what runs beside the answer: one command, background task or helper by its name and with its time, several as a number, each counted once. A sign-in that waits, schedules, and what ended a moment ago stand there too.
+
+The row ends with how much context is left. `~` marks an estimate. When nothing says how large the model's window is, the row says `context size not known`; `omega models edit <id> --context 200k` sets it. `/compact` makes room.
+
+The second row has the folder and the branch, the model with its effort when it is not the ordinary one, and what the chat has cost with its helpers; where the price is not known, the tokens. It begins with a warning when a question waits for you that you do not see, when a connected tool does not answer, or when less than $1 of credit is left.
+
+Down below the last line of your message opens the list behind these rows; the message stays as it is. Up and Down move, Enter opens the marked line, Esc goes back. The list names everything that runs, each with a line that stops it, the steps of the chat, what Omega may do, and the context: what fills it, and `Shorten the chat`.
+
+In a narrow window a name becomes a number, and branch, effort, money and folder go; the level, the number, the context and the model stay. A window below 22 rows has one row. `/statusline off` hides them, but never `rarely asks`.
 
 ## When a message ends
 
@@ -71,6 +101,6 @@ A provider that does not answer, or a server of your own such as the one in `ANT
 
 <details><summary>Source</summary>
 
-The running rows and the rows that stay are `packages/cli/src/chat/tui/run-status.ts`, `packages/cli/src/chat/tui/run-block.ts` and `packages/cli/src/chat/tui/run-closing.ts`; which rows of the engine reach the chat is `packages/cli/src/chat/tui/run-rows.ts`; the list is `packages/cli/src/chat/tui/components/StepsView.tsx` on `packages/cli/src/chat/tui/step-source.ts`. Which pages are opened is `packages/cli/src/chat/made-pages.ts`, and what is looked at is `packages/cli/src/chat/page-look.ts`.
+The rows at the bottom are `packages/cli/src/chat/tui/bottom-rows.ts` and `packages/cli/src/chat/tui/components/StatusBar.tsx`. The running rows and the rows that stay are `packages/cli/src/chat/tui/run-status.ts`, `packages/cli/src/chat/tui/run-block.ts`, `packages/cli/src/chat/tui/run-reached.ts` and `packages/cli/src/chat/tui/run-closing.ts`; which rows of the engine reach the chat is `packages/cli/src/chat/tui/run-rows.ts`; the list is `packages/cli/src/chat/tui/components/StepsView.tsx` on `packages/cli/src/chat/tui/step-source.ts`. Which pages are opened is `packages/cli/src/chat/made-pages.ts`, and what is looked at is `packages/cli/src/chat/page-look.ts`.
 
 </details>

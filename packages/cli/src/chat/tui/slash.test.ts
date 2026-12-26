@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CHAT_COMMAND_CATEGORY_LABELS,
   CHAT_COMMAND_TURN_EFFECT_LABELS,
@@ -110,8 +110,9 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/login openai")).toEqual({ kind: "login", requested: "openai" });
   });
 
-  it("maps /mode to the mode action with the parsed target (no arg = show)", () => {
+  it("maps /mode to the mode action with the parsed target (none without one), and /permissions alone to the list of levels", () => {
     expect(resolveTuiSlash("/mode")).toEqual({ kind: "mode" });
+    expect(resolveTuiSlash("/permissions")).toEqual({ kind: "permissions", text: "/permissions" });
     expect(resolveTuiSlash("/mode plan")).toEqual({ kind: "mode", target: "plan" });
     expect(resolveTuiSlash("/mode FULL-ACCESS")).toEqual({ kind: "mode", target: "full-access" }); // lowercased
   });
@@ -611,12 +612,28 @@ describe("routeChatSubmit", () => {
     expect(h.calls.talk).toEqual([undefined]);
   });
 
-  it("routes /mode to the mode handler with the parsed target (undefined = cycle)", () => {
+  it("routes /mode to the mode handler with the parsed target, and the bare names to the list of levels", () => {
     const h = spyHandlers();
     expect(routeChatSubmit("/mode plan", h)).toBe("mode");
     expect(h.calls.mode).toEqual(["plan"]);
+    const opened = vi.fn();
+    expect(routeChatSubmit("/mode", { ...h, permissions: opened })).toBe("mode");
+    expect(routeChatSubmit("/permission-mode", { ...h, permissions: opened })).toBe("mode");
+    expect(routeChatSubmit("/permissions", { ...h, permissions: opened })).toBe("permissions");
+    expect(opened).toHaveBeenCalledTimes(3);
+    // A word never opens the list: it goes to the native handler, which sets the level or refuses the word.
+    for (const word of ["yolo", "bypass", "all", "stealth", "plan", "full-access", "full-access --task", "status", "cycle"]) {
+      for (const name of ["/mode", "/permission-mode", "/PERMISSION-MODE"]) {
+        routeChatSubmit(`${name} ${word}`, { ...h, permissions: opened });
+        expect(h.calls.mode, `${name} ${word}`).toEqual([word]);
+      }
+    }
+    expect(opened).toHaveBeenCalledTimes(3);
+    // Where no level can be set, both say what they said before.
     routeChatSubmit("/mode", h);
     expect(h.calls.mode).toEqual([undefined]);
+    routeChatSubmit("/permissions", h);
+    expect(h.calls.backendSlash).toEqual(["/permissions"]);
   });
   it("routes the bare /society to backendSlash (not the toggle)", () => {
     const h = spyHandlers();

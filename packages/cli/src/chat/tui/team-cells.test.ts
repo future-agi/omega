@@ -96,7 +96,7 @@ describe("a board with long texts without spaces", () => {
       event(1, "agent.task.completed", { ok: true, summary: text.slice(0, 200) });
       const board = boards.running!;
       const { no } = board.feed.kept.at(-1)!;
-      const first = openedView(FIRST_VIEW, { board });
+      const first = openedView({ ...FIRST_VIEW, shows: "both" }, { board });
       const helper = { kind: "helper" as const, id: "h1" };
       const views: readonly TeamView[] = [
         first,

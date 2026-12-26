@@ -32,11 +32,15 @@ export type AuthMethod =
   | "browser-anthropic"
   | "browser-openai"
   | "gateway"
+  | "own-address"
   | "reuse"
   | "reuse-codex"
   | "reuse-claude-code"
   | "reuse-github-copilot"
   | OAuthProviderMethod;
+
+/** The line for a service that is in no list, at sign-in and in the list of models. */
+export const OWN_ADDRESS = "Another service with its own address";
 
 /** Map a per-vendor reuse menu action to its {@link ReusableLoginVendor}. */
 export function reuseMethodToVendor(method: AuthMethod): ReusableLoginVendor | undefined {

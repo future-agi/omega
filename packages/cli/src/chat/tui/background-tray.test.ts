@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunningProcess } from "../process-registry.js";
-import {
-  ACTIVITY_SHOW_AFTER_MS,
-  EMPTY_TRAY,
-  TRAY_LINGER_MS,
-  advanceTray,
-  createBackgroundActivity,
-  expireTray,
-  trayEntriesFromProcesses,
-  trayView,
-  type TrayEntry,
-} from "./background-tray.js";
+import { ACTIVITY_SHOW_AFTER_MS, EMPTY_TRAY, TRAY_LINGER_MS, advanceTray, besideTheAnswer, createBackgroundActivity, expireTray, trayEntriesFromProcesses, trayView, type TrayEntry } from "./background-tray.js";
 
 const T0 = 1_700_000_000_000;
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -26,6 +16,26 @@ const lane = (
   startedAt: iso(T0),
   detail: "researcher",
   ...over,
+});
+
+describe("besideTheAnswer", () => {
+  const shell = (id: string, label: string) => ({ id: `shell:${id}`, kind: "shell", label, since: T0, status: "running" }) as const;
+
+  it("leaves out the command that the answer waits for, under each of its names", () => {
+    const entries = [shell("job_1", "npm run dev"), shell("tool-7", "npm test"), shell("pid-9", "bash -lc cd shop && npm test -- 'login page'"), shell("pid-10", "node watch.mjs"), shell("qs-1", "npm test")];
+    expect(besideTheAnswer(entries, ['cd shop && npm test -- "login page"']).map(({ id }) => id)).toEqual(["shell:job_1", "shell:pid-10", "shell:qs-1"]);
+  });
+
+  it("names what a command left behind once the command is over", () => {
+    expect(besideTheAnswer([shell("pid-9", "npm run dev")], [])).toHaveLength(1);
+    expect(besideTheAnswer([shell("pid-9", "npm run dev")], [""])).toHaveLength(1);
+  });
+
+  it("does not say that a command ended which is only listed under its other name", () => {
+    const both = advanceTray(EMPTY_TRAY, [shell("pid-9", "npm run dev"), shell("job_1", "npm run dev")], T0);
+    const one = advanceTray(both, [shell("job_1", "npm run dev")], T0 + 3_000);
+    expect(one.entries.map(({ id, status }) => [id, status])).toEqual([["shell:job_1", "running"]]);
+  });
 });
 
 describe("trayEntriesFromProcesses", () => {

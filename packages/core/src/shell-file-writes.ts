@@ -29,6 +29,8 @@
  * Over-detection is the safe failure: an extra target makes the gate ASK. Under-detection is the
  * failure that ships a bypass, so ambiguous shapes resolve toward reporting a target.
  */
+import { ownField } from "./own-fields.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, scanWrapper } from "./shell-line-wrappers.js";
 import { shellLineRedirects } from "./shell-redirects.js";
 
 /**
@@ -73,8 +75,10 @@ export function shellCommandWritesFiles(command: string, options: ShellWriteTarg
 }
 
 function collect(into: string[], found: readonly string[]): void {
+  const known = new Set(into);
   for (const target of found) {
-    if (target.length > 0 && !into.includes(target)) {
+    if (target.length > 0 && !known.has(target)) {
+      known.add(target);
       into.push(target);
     }
   }
@@ -107,18 +111,37 @@ function redirectTargets(command: string): readonly string[] {
 }
 
 /** Commands that write through their own arguments, on any execution path. */
-function writerCommandTargets(command: string): readonly string[] {
+function writerCommandTargets(command: string, depth = 0): readonly string[] {
   const targets: string[] = [];
-  for (const segment of splitSegments(command)) {
-    const words = tokenize(segment);
-    collect(targets, writerArgvTargets(words));
-  }
+  // Once as it is, once with the signs in quotes as text (`cp "a;b" c` is one command) and with rows that go on as one, and once
+  // without what goes into a file or comes from one: `>/dev/null cp a b`.
+  const whole = command.replace(/\\\r?\n/gu, "").replace(/"[^"]*"|'[^']*'/gu, (text) => text.replace(/[;|&\n<>`$]/gu, "_"));
+  const bare = whole.replace(/(?:&|(?<![^\s(])\d+)?(?:<{1,3}|<>|>{1,2}\|?)&?[ \t]*(?:"[^"]*"|'[^']*'|[^\s;|&<>()"'])+/gu, " ");
+  for (const line of new Set([command, whole, bare])) for (const segment of splitSegments(line)) collect(targets, writerArgvTargets(tokenize(segment), depth));
   return targets;
 }
 
-function writerArgvTargets(words: readonly string[]): readonly string[] {
+/** `depth`: how many lines this one stands in as a word. `isOnly`: only the program that stands there counts, not one behind it. */
+function writerArgvTargets(all: readonly string[], depth = 0, isOnly = false): readonly string[] {
   const targets: string[] = [];
-  const verb = basename(words[0] ?? "");
+  const { words, getsMore, isSure, text } = startedIn(all);
+  const inside = (line: string): readonly string[] => (depth < DEEP_ENOUGH ? writerCommandTargets(line, depth + 1) : []);
+  if (text !== undefined) return inside([text, ...words].join(" "));
+  if (!isSure && !isOnly) {
+    // `flock lock cp a b`, `flock lock -c "cp a b"`: any of the next words can be the program, or a whole line.
+    let steps = 0;
+    for (let index = 1; index < words.length && targets.length === 0; index += 1) {
+      const word = words[index]!;
+      if (/\s/u.test(word)) collect(targets, inside(word));
+      if (!mayWrite(word)) continue;
+      steps += words.length - index;
+      if (steps > MOST_STEPS) return ["."]; // not read to its end, so it counts as one that writes
+      collect(targets, writerArgvTargets(words.slice(index), depth, true));
+    }
+    if (targets.length > 0) return targets;
+  }
+  // On a Mac the programs of GNU have a `g` in front.
+  const verb = basename(words[0] ?? "").replace(/^g(?=(?:cp|dd|install|ln|mv|sed|sort|tee|touch|uniq)$)/u, "");
   const rest = words.slice(1);
   if (verb === "tee") {
     // Every non-flag argument is a file tee writes (`-a` appends, `-i`/`--ignore-interrupts` do not
@@ -134,7 +157,7 @@ function writerArgvTargets(words: readonly string[]): readonly string[] {
     const destination = operands[operands.length - 1];
     if (destination !== undefined && operands.length >= 2) {
       collect(targets, [destination]);
-    }
+    } else if (getsMore) collect(targets, ["."]);
   } else if (verb === "sed" || verb === "perl" || verb === "ruby") {
     // In-place editing only: `-i`, `-i.bak`, `--in-place`. Without it these write nothing.
     if (!rest.some((word) => word === "-i" || word.startsWith("-i.") || word === "--in-place" || /^-[a-hj-z]*i[a-z]*$/u.test(word))) {
@@ -145,6 +168,7 @@ function writerArgvTargets(words: readonly string[]): readonly string[] {
     const flagged = rest.some((word) => word === "-e" || word === "-f" || word.startsWith("--expression"));
     const operands = rest.filter((word) => !word.startsWith("-"));
     collect(targets, flagged ? operands : operands.slice(1));
+    if (getsMore) collect(targets, ["."]);
   } else if (verb === "dd") {
     for (const word of rest) {
       if (word.startsWith("of=")) {
@@ -155,6 +179,15 @@ function writerArgvTargets(words: readonly string[]): readonly string[] {
     collect(targets, rest.filter((word) => !word.startsWith("-")));
   } else if (verb === "sort" || verb === "uniq" || verb === "tree" || verb === "xxd") {
     collect(targets, readOnlyBinaryWriteTargets(verb, rest));
+  } else if (/^(?:g?find|fd|fdfind)$/u.test(verb) || STARTS_FOR_EACH.test(verb)) {
+    // `find . -exec cp {} out ;`, also where the line was cut at the `;` before it.
+    let from = -1;
+    for (const [index, word] of [...words, "-exec"].entries()) {
+      if (!STARTS_FOR_EACH.test(word)) continue;
+      if (from >= 0) collect(targets, writerArgvTargets(words.slice(from, index).filter((each) => !/^(?:\\|\\?;|\+)$/u.test(each)), depth, isOnly));
+      from = index + 1;
+    }
+    collect(targets, words.filter((_word, index) => /^-f(?:printf?|print0|ls)$/u.test(words[index - 1] ?? "")));
   } else if (verb === "patch") {
     // `patch <file> < diff` names its target; `patch -pN` reads the paths from the diff body, which
     // this module cannot see. Report the named operand when there is one.
@@ -244,7 +277,7 @@ function splitSegments(command: string): readonly string[] {
 /** Split a segment into words, keeping quoted runs together and unquoting them. */
 function tokenize(segment: string): readonly string[] {
   const words: string[] = [];
-  for (const match of segment.matchAll(/"[^"]*"|'[^']*'|[^\s]+/gu)) {
+  for (const match of segment.matchAll(/(?<!\S)[A-Za-z_]\w*(?:\[[^\]\s]*\])?\+?=(?:"[^"]*"|'[^']*'|[^\s"'])*|"[^"]*"|'[^']*'|[^\s]+/gu)) {
     const word = unquote(match[0]);
     if (word.length > 0) {
       words.push(word);
@@ -266,9 +299,81 @@ function unquote(value: string): string {
 
 /** The last path segment of a command word, so `/usr/bin/tee` and `tee` read the same. */
 function basename(word: string): string {
-  const cleaned = unquote(word);
+  const cleaned = unquote(word).replace(/['"\\]/gu, ""); // `\cp`, `c''p`
   const slash = cleaned.lastIndexOf("/");
   return slash >= 0 ? cleaned.slice(slash + 1) : cleaned;
+}
+
+const STARTS_FOR_EACH = /^-(?:(?:exec|ok)(?:dir)?|[xX]|-exec(?:-batch)?)$/u;
+const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[[^\]\s]*\])?\+?=/u;
+/** What the shell itself may have in front of a command: `if a; then cp b c; fi`, `{ cp b c; }`, `! cp b c`, `f() { cp b c; }`. */
+const GRAMMAR = /^(?:if|then|elif|else|while|until|do|coproc|[!{]|[\w-]+\(\)\{?)$/u;
+/** How many words are read for the programs that one may start in a way of its own. */
+const MOST_STEPS = 100_000;
+const WRITERS = /^g?(?:cp|dd|fd|fdfind|find|install|ln|mv|patch|perl|rsync|ruby|sed|sort|tee|touch|tree|uniq|xxd)$/u;
+/** Whether a program of this name writes files, or starts another one. */
+const mayWrite = (word: string): boolean => {
+  const name = basename(withoutOpening(word));
+  return WRITERS.test(name) || ownField(COMMAND_WRAPPERS, name) !== undefined;
+};
+/** How often a word is read as a line of its own: `flock lock -c "cp a b"`. */
+const DEEP_ENOUGH = 3;
+
+/** How many words in front belong to the shell and not to the command. `more`: something follows the third one. */
+function wordsOfTheShell(first: string, second: string, third: string, more: boolean): number {
+  if (first === "function") return second === "" ? 0 : third === "()" ? 3 : 2;
+  if (first === "coproc" && /^[{(]/u.test(third)) return 2;
+  if (first === "case" && third === "in") return 3;
+  if (second === "()") return 2;
+  // `case a in (a|b) cp c d`: the end of a pattern.
+  if (/^[^()]*\)$/u.test(first) && second !== "") return 1;
+  if (second === ")" && (third !== "" || more)) return 2;
+  return ASSIGNMENT.test(first) || GRAMMAR.test(first) ? 1 : 0;
+}
+
+/** A word without the `(` in front of it that begin a group, and one without the `)` behind it that end one begun elsewhere. */
+const withoutOpening = (word: string): string => word.replace(/^!?\(+/u, "");
+function withoutClosing(word: string): string {
+  const open = word.split("(").length, closed = word.split(")").length;
+  return closed > open ? word.replace(/\)+$/u, (ends) => ends.slice(closed - open)) : word;
+}
+
+/**
+ * The command that is started in the end: `(env A=1 cp a b)` and `then timeout 5 cp a b` are `cp a b`. `getsMore`: `xargs` puts more
+ * words behind these. `isSure`: false when one of the next words may be the program as well. `text`: a line that is given as a word.
+ */
+function startedIn(line: readonly string[]): { readonly words: readonly string[]; readonly getsMore: boolean; readonly isSure: boolean; readonly text?: string } {
+  const last = line.length - 1;
+  const end = withoutClosing(withoutOpening(line[last] ?? ""));
+  const wordAt = (index: number): string => (index === last ? (line[index]!.startsWith("(") ? end : withoutClosing(line[index]!)) : (line[index] ?? ""));
+  let at = 0;
+  let getsMore = false;
+  const from = (isSure: boolean): { readonly words: readonly string[]; readonly getsMore: boolean; readonly isSure: boolean } => ({
+    words: line.slice(at).map((word, index) => (index === 0 ? withoutOpening(wordAt(at)) : at + index === last ? wordAt(last) : word)).filter((word) => word !== ""),
+    getsMore,
+    isSure
+  });
+  while (at <= last) {
+    const first = withoutOpening(wordAt(at));
+    if (first === "") {
+      at += 1;
+      continue;
+    }
+    const past = wordsOfTheShell(first, wordAt(at + 1), wordAt(at + 2), at + 3 <= last);
+    if (past > 0) {
+      at += past;
+      continue;
+    }
+    const name = basename(first);
+    const wrapper = ownField(COMMAND_WRAPPERS, name) ?? ownField(COMMAND_WRAPPERS, name.replace(/^g/u, "")); // `gtimeout` on a Mac
+    if (wrapper === undefined) return from(!GENERIC_LAUNCHERS.has(name));
+    const { program, uncertain, split } = scanWrapper(wrapper, line, at + 1);
+    getsMore ||= name === "xargs";
+    at = program < 0 ? line.length : program;
+    if (split !== undefined) return { ...from(true), text: split };
+    if (uncertain) return from(false);
+  }
+  return from(true);
 }
 
 const UNIQ_VALUE_FLAGS = new Set(["-f", "--skip-fields", "-s", "--skip-chars", "-w", "--check-chars"]);

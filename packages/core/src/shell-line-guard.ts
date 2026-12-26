@@ -1066,6 +1066,8 @@ class ShellLineWalk implements ShellProgramHost {
       return [];
     }
     const pathFields: ShellFieldInfo[] = [];
+    /** What the command gives `PATH`. */
+    const searched: string[] = [];
     const assigned = new Map<ShellWord, ShellFieldInfo>();
     for (const assignment of event.assignments) {
       this.inspectQuoted(assignment);
@@ -1076,6 +1078,7 @@ class ShellLineWalk implements ShellProgramHost {
       if (value[0] !== undefined) assigned.set(assignment, value[0]);
       if (this.policy.unknownAs === "set" && event.words.length === 0 && value[0]?.literal !== undefined && /^\w+=/.test(leadingText(assignment))) this.lastSet.set(name, value[0].literal);
       pathFields.push(...value);
+      if (name === "PATH" && value[0]?.literal !== undefined) searched.push(value[0].literal);
       await checkLauncherAssignment(this, name, value[0]?.literal); // `GIT_PAGER='rm f' git log`
     }
     event.words.forEach((word) => this.inspectQuoted(word));
@@ -1114,6 +1117,11 @@ class ShellLineWalk implements ShellProgramHost {
     for (const body of nested) await this.body(body, frame);
     await this.paths.enterCommand(fields);
     for (const field of pathFields) await this.checkPath(field);
+    if (this.policy.namesOnly === true) {
+      // `export PATH=…` and `env PATH=…` have it as a word. A program is looked for in each folder, so each is a place of its own.
+      for (const { literal } of fields) if (literal?.startsWith("PATH=") === true) searched.push(literal.slice(5));
+      for (const folder of searched.flatMap(foldersOfSearchPath)) await this.checkPath(literalShellField(folder), { opened: true, inside: "none" });
+    }
     const git = readsGitObjects(fields.map((field) => field.literal));
     // Behind a pipe its files are known already; with a here-document it stands by itself.
     if (fields[0]?.literal === "tee") for (const { literal } of fields.slice(1)) if (literal?.startsWith("-") !== true && !this.written.includes(literal)) this.written.push(literal);
@@ -1127,6 +1135,8 @@ class ShellLineWalk implements ShellProgramHost {
     const refused = this.paths.hit !== undefined, started = output === undefined ? undefined : startedFile(words);
     // `$_` hands the last word of a command on, and what a variable in front sets may change how a program reads its options.
     const passed = output === undefined || this.namesLastWord() || event.assignments.length > 0 || this.optionsMayDiffer() ? new Set<number>() : wordsPassedOver(words, mentions, { shown: output.shown, reused: messages.size > 0 ? this.messageMayComeBack() : this.mayBeReadBack(event.certain, opened) }, (index) => excluded.has(fields[index]!));
+    // Where only places count, one that is listed is one of them, and so is the folder whose names a pattern prints.
+    if (this.policy.namesOnly === true) for (const index of passed) if (mentions.has(index)) await this.checkPath(fields[index]!, { opened: true, inside: "none", asWritten: mentions.get(index) === "names" ? "all" : "folder" });
     for (const [index, field] of fields.entries()) await this.checkPath(field, { passedOver: passed.has(index), excluded: excluded.has(field), starts: index === started, git, mention: mentions.get(index), patterns: patterns(index), reopens: mentions.get(index) === "writes" && this.namesOpenFile(), reads: reads.has(index), changes });
     if (!changes && reads.size === 0) for (const [index, field] of fields.entries()) if (mentions.get(index) === undefined && !passed.has(index)) await this.checkCode(field);
     for (const [index, mention] of mentions) {
@@ -1240,7 +1250,7 @@ class ShellLineWalk implements ShellProgramHost {
     const fields = expanded.flat();
     const passedOver = this.loopIsShown;
     for (const body of nested) await this.body(body, frame);
-    for (const field of fields) await this.checkPath(field, { passedOver });
+    for (const field of fields) await this.checkPath(field, passedOver && this.policy.namesOnly === true ? { asWritten: "folder" } : { passedOver });
     if (passedOver) this.markPassedOver(words, expanded, new Set(fields));
     let values: string[] | undefined = [];
     for (const field of fields) {
@@ -1610,6 +1620,11 @@ class ShellLineWalk implements ShellProgramHost {
   private async checkPath(field: ShellFieldInfo, options?: PathCheckOptions): Promise<void> {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
+}
+
+/** The folders of a `PATH`. On Windows Git Bash takes `:` between them as well; the one behind a drive belongs to it. */
+function foldersOfSearchPath(value: string): string[] {
+  return value.split(process.platform === "win32" ? /;|(?<!(?:^|[:;])[a-z]):/i : ":").filter((folder) => folder !== "");
 }
 
 function withBlanks(text: string, spans: readonly (readonly [number, number])[]): string {

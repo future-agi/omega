@@ -2,6 +2,7 @@
  * for forecasts and `/compact` for folds; an explicit opt-out keeps folding manual.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { contextLeftOf } from "./context-left.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 
@@ -161,12 +162,12 @@ export function saveAutoCompactOptIn(on: boolean, filePath = autoCompactOptInFil
 
 /** 70% crossing — introduces the real `/compact --dry-run` plan card printed right below. */
 export function formatAutoCompactForecastIntro(pct: number): string {
-  return `▲ context ${pct}% full — forecast: the /compact --dry-run plan below shows what a fold would keep (nothing folded yet).`;
+  return `▲ ${contextLeftOf(pct)} — forecast: the /compact --dry-run plan below shows what a fold would keep (nothing folded yet).`;
 }
 
 /** The same crossing for a person in the line chat, whose screen has no row that says how full the chat is. */
 export function formatAutoCompactForecastLine(pct: number): string {
-  return `This chat is ${pct}% full. /compact makes room.`;
+  return `This chat has ${contextLeftOf(pct)}. /compact makes room.`;
 }
 
 /**
@@ -186,7 +187,7 @@ export function formatAutoCompactConsentPrompt(
     ? `/compact --auto on saves automatic folding at ${foldPct}% for chats without --no-auto-compact`
     : `/compact --auto on folds automatically at ${foldPct}% from now on`;
   return [
-    `■ context ${pct}% — compact now? run /compact`,
+    `■ ${contextLeftOf(pct)} — compact now? run /compact`,
     `  /compact folds older turns into a summary (${ANTI_STALE_SUMMARY_FRAMING}) · ${autoOn}`,
     `  anything else you type goes to the model as usual — nothing is folded unless you run /compact.`,
   ].join("\n");
@@ -199,8 +200,8 @@ export function formatAutoCompactConsentPrompt(
  */
 export function formatAutoCompactAutoRunIntro(pct: number, options: { readonly savedOptIn?: boolean } = {}): string {
   return options.savedOptIn === true
-    ? `■ context ${pct}% — auto-compacting (your saved opt-in · /compact --auto off goes back to asking).`
-    : `■ context ${pct}% — auto-compacting (/compact --auto off keeps folding manual).`;
+    ? `■ ${contextLeftOf(pct)} — auto-compacting (your saved opt-in · /compact --auto off goes back to asking).`
+    : `■ ${contextLeftOf(pct)} — auto-compacting (/compact --auto off keeps folding manual).`;
 }
 
 /**

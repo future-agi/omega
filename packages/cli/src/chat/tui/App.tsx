@@ -73,12 +73,12 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
-import { answerLinks, openAnswerLink } from "./answer-links.js";
+import { answerLinks, openAnswerLink } from "./answer-links.js"; import { lookForFilesIn } from "./answer-files.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCardKeyState, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
-import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js";
+import { PermissionPicker } from "./components/PermissionPicker.js"; import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -116,7 +116,6 @@ import type { RunningProcess } from "../process-registry.js";
 import { createHostResourceSampler, type HostResourceUsage } from "../process-resource-usage.js";
 /** Standing Society solver roles (mirrors `society/run-society.ts` without eagerly importing the Society runner). */
 const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer", "critic"];
-import { describePermissionMode } from "../operator-state.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { resolveTuiPermissionModeTarget, tuiHiddenFullAccessRefusal } from "./permission-mode-target.js";
 import { NOTHING_ERASED, TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
@@ -145,7 +144,7 @@ import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from 
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { formatBackgroundExitNotice } from "../background-tasks.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
-import { safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeReportText, safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { signInFailureText } from "./sign-in-failure.js";
 // W3-11 — first-touch hints (fire once at the behavior fork, from capabilities never exercised) +
 // rotating welcome tips generated from the palette registry (can't rot). Pure logic + a durable
@@ -644,6 +643,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
   const remoteOrigin = remoteIdentity?.origin;
+  // Files that an answer names open with a click: only those of this computer, so in no chat that works on another one.
+  useState(() => lookForFilesIn(workspaceRoot === undefined || remoteIdentity !== undefined ? undefined : {
+    folders: () => [workspaceRoot, ...(controller.answerLinkWorkspaces?.() ?? [])], env: env ?? process.env,
+  }));
   // Switchable theme (T1/K4). Seeded from the saved preferences (prop as fallback), or plain when NO_COLOR is set.
   // T3 — capability detection (NO_COLOR → mono keeps every surface hex-free, incl. /skin below).
   const colorCapability = detectColorCapability(env ?? process.env);
@@ -1003,6 +1006,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   /** The first words of a pasted text at the start of the draft: they are often somebody else's (beginsWithPaste). */
   const pastedStartRef = useRef<string | undefined>(undefined);
+  const namesCommand = (name: string): boolean => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name);
   const notePastedStart = useCallback((text: string): void => { pastedStartRef.current = text.trim().slice(0, 200); }, []);
   const addPaste = (paste: CollapsedPaste): void => {
     const draft = liveInput();
@@ -1014,7 +1018,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
   const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined);
   const pendingMcpReauthRef = useRef<string | undefined>(undefined);
-  const sessionVendorRef = useRef<string | undefined>(undefined); const [providerKeyPrompt, setProviderKeyPrompt] = useState<{ readonly provider: string; readonly prompt: string } | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), requestSecret: (prompt, provider) => setProviderKeyPrompt({ provider: provider ?? sessionVendorRef.current ?? "provider", prompt }), run: (argv, stdin) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}), ...(stdin !== undefined ? { stdin } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
+  const sessionVendorRef = useRef<string | undefined>(undefined); const [providerKeyPrompt, setProviderKeyPrompt] = useState<{ readonly provider: string; readonly prompt: string } | undefined>(undefined); const [registryAsks, setRegistryAsks] = useState<string | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ asks: setRegistryAsks, echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), requestSecret: (prompt, provider) => setProviderKeyPrompt({ provider: provider ?? sessionVendorRef.current ?? "provider", prompt }), run: (argv, stdin) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}), ...(stdin !== undefined ? { stdin } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
   const [commandEntries, setCommandEntries] = useState<readonly TuiSlashCommandInfo[]>([]);
   // OT-FIX-TUI-1-d: the maintainer commands and their aliases, in both settings (the lists offer them only with OMEGA_MAINTAINER=1); Enter runs them as typed.
@@ -1086,7 +1090,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // turns; shown as a composer pill. Still 1 input / 1 output.
   const [addressee, setAddresseeState] = useState<string | undefined>(undefined);
   // Running-process / task manager (Phase U).
-  const [processPanelOpen, setProcessPanelOpen] = useState(false);
+  const [processPanelOpen, setProcessPanelOpen] = useState(false); const [bottomPage, setBottomPage] = useBottomList();
   const [processes, setProcesses] = useState<readonly RunningProcess[]>([]);
   const [processResources, setProcessResources] = useState<HostResourceUsage | undefined>(undefined);
   const processResourceSamplerRef = useRef(createHostResourceSampler());
@@ -1383,7 +1387,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly hadConversation: boolean;
   } | undefined>(undefined);
   // Session resume picker (SE1).
-  const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
+  const [sessionPickerOpen, setSessionPickerOpen] = useState(false); const [permissionsOpen, setPermissionsOpen] = useState(false); const openPermissions = (): void => setPermissionsOpen(true);
   const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
   // One browse surface for the resources that used to each require a different command.
   const [resourceManagerOpen, setResourceManagerOpen] = useState(false);
@@ -2129,7 +2133,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (message.ownStop !== undefined) liveActivity.handle.message("system", "", "stopped by itself"); // the status line does not say "done"
         team.onMessage(message);
         if (message.role === "assistant" && message.id.startsWith("a-final-")) {
-          speakIfEnabled(message.text);
+          speakIfEnabled(safeReportText(message.text)); // the voice service is another computer
         }
         if (!verboseRef.current) {
           if (message.verboseOnly === true) return;
@@ -2675,9 +2679,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
   // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || team.open || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || resourceManagerOpen || processPanelOpen || bottomPage !== undefined || authOverlayOpen || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || team.open || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   const overlayActive = otherOverlayActive || activeApproval !== undefined;
-  const listOpen = pagerOpen || stepsRequested !== undefined || quickHelpOpen || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || gatewayModelPicker !== undefined || toolsExplorer !== undefined || configurator !== undefined || authProvidersOverlay !== undefined;
+  const listOpen = pagerOpen || stepsRequested !== undefined || quickHelpOpen || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || resourceManagerOpen || processPanelOpen || bottomPage !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || configurator !== undefined || authProvidersOverlay !== undefined;
   useOverTheChat(listOpen && activeApproval === undefined);
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
@@ -3053,7 +3057,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         });
         return;
       }
-      const landed = pasteInsert(text, liveInput(), (name) => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name));
+      const landed = pasteInsert(text, liveInput(), namesCommand);
       if (landed.paste !== undefined) {
         addPaste(landed.paste);
       }
@@ -3503,7 +3507,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       const next = controller.cyclePermissionMode?.();
       if (next !== undefined) {
-        dispatch({ type: "system", text: `permission mode → ${describePermissionMode(next)}` });
+        dispatch({ type: "system", text: levelChanged(next) });
       }
       return;
     }
@@ -3850,6 +3854,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
 
   const captureOverlayDraft = composerDraft.capture;
+  /** A paste into a screen that stands in the place of the box: as in the box, behind what is written there. */
+  const pasteIntoDraft = (text: string): void => {
+    const draft = liveInput();
+    const { text: landed, paste } = pasteInsert(text, draft, namesCommand);
+    if (draft.length === 0) notePastedStart(text);
+    composerDraft.capture(landed);
+    if (paste !== undefined) addPaste(paste);
+  };
   const goOnAfterAccessEnded = (question: TuiAccessQuestion, choice: AccessChoice): void => {
     if (choice.kind === "not-now") {
       controller.dismissAccessQuestion?.();
@@ -4073,7 +4085,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (/^\/links(?:\s|$)/u.test(line)) {
       dispatch({ type: "localEcho", text: line });
       const reply = [...state.messages].reverse().find((message) => message.role === "assistant");
-      const links = answerLinks(reply?.text ?? "", workspaceRoot, controller.answerLinkWorkspaces?.() ?? []);
+      const links = answerLinks(reply?.text ?? "", workspaceRoot, controller.answerLinkWorkspaces?.() ?? [], undefined, env ?? process.env);
       const copy = /^\/links copy (\d+)$/u.exec(line);
       const open = /^\/links open (\d+)$/u.exec(line);
       if (copy || open) {
@@ -4418,7 +4430,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const saveOk = persistPreference({ focus: next });
         dispatch({ type: "system", text: `${next ? "focus view ON" : "focus view off"} — latest answer, failures, and edited files stay visible${savedSuffix(saveOk)}` });
       },
-      sessions: () => openSessionPicker(),
+      sessions: () => openSessionPicker(), permissions: controller.cyclePermissionMode === undefined ? undefined : openPermissions,
       manage: () => {
         dispatch({ type: "localEcho", text: line });
         openResourceManager();
@@ -5304,7 +5316,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({
             type: "system",
             text: current !== undefined
-              ? `permission mode: ${describePermissionMode(current)} — /mode default · auto-edit · plan · full-access (Shift+Tab or /mode cycle steps it)`
+              ? `Omega ${levelWords(current)}. /mode changes that.`
               : "permission modes unavailable (still starting up)"
           });
           return;
@@ -5315,7 +5327,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             return;
           }
           const next = controller.cyclePermissionMode?.();
-          if (next !== undefined || controller.permissionModePending?.() !== true) dispatch({ type: "system", text: next !== undefined ? `permission mode → ${describePermissionMode(next)}` : "permission modes unavailable (still starting up)" });
+          if (next !== undefined || controller.permissionModePending?.() !== true) dispatch({ type: "system", text: next !== undefined ? levelChanged(next) : "permission modes unavailable (still starting up)" });
           return;
         }
         if (resolved.kind === "refuse-hidden-full-access") {
@@ -5336,7 +5348,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         controller.setPermissionMode?.(resolved.mode); // while the session starts, the controller says what happens to the choice
-        if (controller.permissionModePending?.() !== true) dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
+        if (controller.permissionModePending?.() !== true) dispatch({ type: "system", text: levelChanged(resolved.mode) });
       },
       browserMode: (target) => {
         // OMEGA-QA-014 — every `/browser` now leaves an echo of what was typed, so scrollback shows
@@ -5634,13 +5646,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const restOfTray = team.board?.exists === true ? { ...liveActivity.tray, entries: liveActivity.tray.entries.filter(({ id }) => !team.boards.hasTask(id.replace(/^task:/u, ""))) } : liveActivity.tray;
   useEffect(() => {
     tally.facts({
-      ...(plan !== undefined && plan.totalCount > 1 ? { plan: { done: plan.doneCount, total: plan.totalCount } } : {}),
+      ...(plan !== undefined && plan.totalCount > 1 ? { plan: { done: plan.doneCount, total: plan.totalCount, now: plan.steps.find(({ state: at }) => at === "running")?.title, finished: plan.steps.filter(({ state: at }) => at === "done").map(({ title }) => title) } } : {}),
       // The row of the team counts its background tasks, and those of other teams too.
       ...(teamOfRun !== undefined ? { team: teamOfRun } : { helpers: state.status.bgTasks }),
       ...(sessionCostBudgetUsd !== undefined && state.status.costPriced ? { money: { spent: state.status.costUsd, limit: sessionCostBudgetUsd } } : {}),
       used: { tokens: state.status.usedTokens ?? 0, dollars: state.status.usedUsd },
     });
   }, [tally, plan, teamOfRun, state.status.bgTasks, state.status.usedTokens, state.status.usedUsd, state.status.costUsd, state.status.costPriced, sessionCostBudgetUsd]);
+  const bottom = useBottomRunning({ tray: liveActivity.tray, scheduled: liveActivity.scheduled, broken: liveActivity.broken, team, cards: state.approvals.length, cardShown: approvalShown, onTick: liveActivity.handle.tick });
   const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
@@ -5728,6 +5741,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const stableHistorySearchActive = useCallback((active: boolean) => {
     searchActiveRef.current = active;
   }, []);
+  const openBottomList = useCallback(() => setBottomPage({ kind: "all" }), [setBottomPage]);
   const stableEscapeConsumed = useCallback(() => {
     composerEscAtRef.current = Date.now();
   }, []);
@@ -5793,6 +5807,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // The team board is as high as the window and stands alone on a screen of its own: the chat above it waits as it is.
   if (teamPhase !== "chat") {
+    const boardHasBar = rows >= TWO_ROWS_FROM && state.status.statusline !== false;
     return (
       <TuiCrashBoundary
         recoverOnce
@@ -5813,11 +5828,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           )}
           {teamPhase === "view" && team.board !== undefined ? (
             <TeamBoard
-              theme={theme} board={team.board} view={team.view} columns={cols} rows={rows} motion={motionLevel}
+              theme={theme} board={team.board} view={team.view} columns={cols} rows={rows - (boardHasBar ? 1 : 0)} motion={motionLevel}
               model={state.status.model} others={team.boards.boards.length - 1} elsewhere={team.elsewhere} part={team.part}
               controls={() => societyControl?.available?.() === true} onEffect={team.onEffect}
             />
           ) : null}
+          {teamPhase === "view" && boardHasBar ? <StatusBar theme={theme} status={effectiveStatus} columns={cols} rows={1} motion={motionLevel} {...bottom} /> : null}
         </Box>
       </TuiCrashBoundary>
     );
@@ -5971,7 +5987,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           baseRows={
             rows
               - (ctrlCExitHint ? 1 : 0)
-              - (scheduleDaemonArmed ? 1 : 0)
+              - (scheduleDaemonArmed && verbose ? 1 : 0)
+              // One row for the bottom of the screen is in the card's own count.
+              - (state.status.statusline !== false && rows >= TWO_ROWS_FROM ? 1 : 0)
               - (runRowsShown ? runRows + 1 : 0)
           }
           theme={theme}
@@ -6423,7 +6441,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({ type: "showModelPicker", show: false });
             setAuthOverlayOpen(true);
           }}
-          // The "↻ refresh model list" row: refresh now, keep the picker open, and put the outcome in the transcript too.
+          {...(controller.signInRefusal === undefined ? { onOwnAddress: () => { dispatch({ type: "showModelPicker", show: false }); submitWizardCommand("/provider add"); } } : {})}
+          // The "Refresh the list" line: refresh now, keep the picker open, and put the outcome in the transcript too.
           onRefresh={() => runModelListRefresh(dispatch, () => controller.refreshModelOptions?.())}
           // F31 / F26 — Enter on the model the list opened on, or Esc out of it, changes nothing: no
           // rebind, no "saved for this project" write — and says so in one line, like /theme does.
@@ -6447,6 +6466,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onAction={handleResourceManagerAction}
           onClose={() => setResourceManagerOpen(false)}
         />
+      ) : permissionsOpen ? (
+        <PermissionPicker theme={theme} editsAllowed={effectiveStatus.editsAllowed} current={controller.permissionModePending?.() === true ? undefined : controller.permissionMode?.()}
+          onLevel={(level) => { setPermissionsOpen(false); submitWizardCommand(`/mode ${level}`); }}
+          onAllowed={() => { setPermissionsOpen(false); submitWizardCommand("/approve list"); }}
+          onCancel={() => setPermissionsOpen(false)} />
       ) : sessionPickerOpen ? (
         <SessionPicker
           theme={theme}
@@ -6460,6 +6484,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             resumeSessionInTui(id);
           }}
           onCancel={() => setSessionPickerOpen(false)}
+        />
+      ) : bottomPage !== undefined ? (
+        <BottomLists
+          theme={theme} status={effectiveStatus} tray={liveActivity.tray} running={bottom.running} team={team} columns={cols} rows={rows}
+          page={bottomPage} turnTo={setBottomPage}
+          onText={captureOverlayDraft} onPaste={pasteIntoDraft}
+          openSteps={() => setStepsRequested({ kind: "all" })}
+          openPermissions={() => submitWizardCommand("/permissions")}
+          showWork={(id) => controller.dispatchSlash?.(`/task ${id} --follow`)}
+          stopWork={(id) => { void refreshProcessesAsync().then(() => cancelProcessRow(id)); }}
+          stopMessage={() => stopTurnAndFlushHeldWork()}
+          shorten={() => submitWizardCommand("/compact")}
         />
       ) : processPanelOpen ? (
         <Box flexDirection="column">
@@ -6553,6 +6589,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               const refusal = signInFailureText(controller.signInRefusal, "Signing in is not available in this session.");
               dispatch({ type: "system", text: refusal });
               if (state.onboarding) setOnboardingNotice(refusal);
+              return;
+            }
+            if (method === "own-address") {
+              // Its questions are answered in the message box, so the setup guide steps aside.
+              if (state.onboarding) dispatch({ type: "onboarding", show: false });
+              submitWizardCommand("/provider add");
               return;
             }
             // A failed method must never cost progress: during onboarding the method menu re-opens
@@ -6823,11 +6865,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(apiKeyPick === undefined ? {} : apiKeyPick.source === "retry" ? { startVendor: apiKeyPick.vendor } : { vendor: apiKeyPick.vendor })}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
+            const menuOpenedItself = keyFieldUnaskedRef.current;
             keyFieldUnaskedRef.current = false;
             setApiKeyOverlayOpen(false);
             if (apiKeyPick !== undefined) {
               setApiKeyPick(undefined);
               dispatch({ type: "system", text: "no key saved — the model is unchanged." });
+            } else {
+              // One step back: to the ways to sign in, as they stood when the key field was chosen there.
+              loginMenuUnaskedRef.current = menuOpenedItself;
+              setAuthOverlayOpen(true);
             }
           }}
           onSubmit={(vendor, key) => {
@@ -6966,7 +7013,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           source={pagerSource}
           raw={rawMode}
-          rows={Math.max(6, rows - 8)}
+          rows={Math.max(6, rows - (rows >= TWO_ROWS_FROM ? 9 : 8))}
           columns={cols}
           onClose={() => setPagerSource(undefined)}
           onToggleRaw={() => setRawSourceMode((v) => !v)}
@@ -6982,7 +7029,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           working={state.status.busy}
           allOpen={verbose}
           columns={cols}
-          rows={Math.max(12, rows - 4)}
+          rows={Math.max(12, rows - (rows >= TWO_ROWS_FROM ? 5 : 4))}
           onClose={() => setStepsRequested(undefined)}
           onCopy={(text) => copiedWords(deliverCopy(text))}
           {...(team.board?.exists === true ? { onTeam: () => { setStepsRequested(undefined); team.openBoard(); } } : {})}
@@ -7062,14 +7109,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // OMEGA-QA-003 — the footer advertises ⌃S only when a steer would actually register.
           modelTurnSteerable={steerController?.canSteerNow?.() ?? true}
           answeringQuestion={slashQuestion !== undefined}
-          keysHidden={runRowsShown}
+          keysHidden
           draftStore={composerDraft}
           uncontrolledDraft={slashQuestion === undefined}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
           onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={holdsEnter}
           onHistorySearchActive={stableHistorySearchActive}
-          onEscapeConsumed={stableEscapeConsumed}
+          onEscapeConsumed={stableEscapeConsumed} {...(remoteIdentity === undefined ? { onBelow: openBottomList } : {})}
           onSuspend={suspendToShell}
           settleDueEscape={stableSettleDueEscape} sendWaitingEnter={sendWaitingEnterRef}
           {...(slashQuestion === undefined ? {
@@ -7107,6 +7154,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             // while the command is waiting on the user is the exact inversion of what is happening.
             slashQuestion !== undefined
               ? "type your answer · ⏎ submit · esc cancel"
+              : registryAsks !== undefined ? registryAsks
               : composerBusy
               ? verbose ? `working…${queuedCount > 0 ? ` (${queuedCount} queued)` : ""} Esc or Ctrl-C to interrupt` : writeWhileItWorks(cols, steerController?.canSteerNow?.() ?? true)
               : addressee !== undefined
@@ -7129,13 +7177,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {ctrlCExitHint ? (
         <Text color={theme.warn} wrap="truncate-end">{"press Ctrl-C again to exit"}</Text>
       ) : null}
+      {/* The rows at the bottom of the screen say what runs, in one place; /verbose keeps the rows about it. */}
       {/* W2-08 — HUD chip: shown ONLY while the schedule daemon's heartbeat file is fresh. */}
-      {scheduleDaemonArmed ? (
+      {scheduleDaemonArmed && verbose ? (
         <Text color={theme.muted} wrap="truncate-end">{"⏰ daemon armed — schedules fire without this terminal"}</Text>
       ) : null}
-      {!overlayActive && !runRowsShown ? <BackgroundTray theme={theme} tray={restOfTray} columns={cols} motion={motionLevel} onTick={liveActivity.handle.tick} /> : null}
+      {!overlayActive && verbose ? <BackgroundTray theme={theme} tray={restOfTray} columns={cols} motion={motionLevel} onTick={liveActivity.handle.tick} /> : null}
       {/* A browser or device sign-in that is still waiting: what, for how long, and how to stop it. */}
-      {pendingLogin.view !== undefined ? (
+      {pendingLogin.view !== undefined && (verbose || state.status.statusline === false) ? (
         <PendingLoginLine theme={theme} view={pendingLogin.view} escCancels={!vimEnabled} motion={motionLevel} />
       ) : null}
       {/* The idle tip: above the status bar (the frame's last row), hidden while the draft holds text. */}
@@ -7148,7 +7197,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       <StatusBar
         theme={theme}
         status={remoteIdentity === undefined ? effectiveStatus : withoutLocalWorkspace(effectiveStatus)} details={verbose}
-        columns={cols}
+        columns={cols} rows={rows}
+        {...bottom}
+        {...(pendingLogin.view !== undefined ? { signIn: signInWords(pendingLogin.view, !vimEnabled) } : {})}
         frames={spinnerFrames}
         motion={motionLevel}
         // While it is paused or stopped the running rows say so: "done" below them would contradict.
@@ -7192,7 +7243,7 @@ import { dotenvKeyLine, FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
 import { NO_PENDING_LOGIN_LINE, isLoginCancelRequest } from "./pending-login.js";
 import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
-import { BackgroundTray } from "./components/BackgroundTray.js";
+import { BackgroundTray } from "./components/BackgroundTray.js"; import { levelChanged, levelWords, TWO_ROWS_FROM } from "./bottom-rows.js"; import { signInWords, useBottomRunning } from "./use-bottom-running.js"; import { BottomLists, useBottomList } from "./use-bottom-list.js";
 import { useLiveActivity } from "./use-live-activity.js";
 import { useChatOnlyNote } from "./use-chat-only-note.js"; import { drawsNothing } from "./plain-screen.js";
 import { createTrustEnterHold } from "./trust-enter-hold.js";

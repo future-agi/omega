@@ -20,17 +20,20 @@ import {
   openHelpers,
   stopRow,
   teamChatRow,
+  type TeamView,
 } from "./team-draw.js";
 import { openedView, pressTeam } from "./team-keys.js";
 import { laneHelper, LaneReports, tellPlan } from "./team-lanes.js";
 import { cleaned } from "./team-recorded.test-helper.js";
 import type { TeamBoardModel } from "./team-rows.js";
 
+/** Both halves beside each other: the numbers and words of the list and of the messages in one picture. */
+const BOTH: TeamView = { ...FIRST_VIEW, shows: "both" };
 const WISH = "please use five agents to compare these laptops for me";
 const LAPTOPS = ["MacBook Air M4", "Dell XPS 13", "HP Spectre x360"];
 const text = (row: readonly { readonly text: string }[]): string =>
   row.map((piece) => piece.text).join("");
-const screenOf = (board: TeamBoardModel, view = openedView(FIRST_VIEW, { board })) => ({
+const screenOf = (board: TeamBoardModel, view = openedView(BOTH, { board })) => ({
   board,
   view,
   columns: 110,
@@ -268,7 +271,7 @@ describe("background tasks on the team board", () => {
     boards.messageEnded("ended", "Later.");
     const board = boards.running!;
     const lane = [...board.helpers.values()][0]!;
-    const screen = screenOf(board, { ...openedView(FIRST_VIEW, { board }), chosen: lane.id });
+    const screen = screenOf(board, { ...openedView(BOTH, { board }), chosen: lane.id });
     const asked = pressTeam(screen, "x", {});
     const sure = pressTeam({ ...screen, view: asked.view, now: Date.now() + 1_000 }, "y", {});
     expect(sure.effect).toMatchObject({ kind: "stop", helper: { memberId: "bg-1" } });
@@ -317,7 +320,7 @@ describe("background tasks on the team board", () => {
     const board = boards.running!;
     boards.asking([{ id: "c1", what: "https://example.com/prices", by: laneHelper(one) }]);
     boards.answered("c1", "yes, once");
-    const feed = drawTeam(screenOf(board, { ...FIRST_VIEW, chosen: "omega" })).rows.map(text);
+    const feed = drawTeam(screenOf(board, { ...BOTH, chosen: "omega" })).rows.map(text);
     expect(feed.join("\n")).toMatch(/you → Researcher · yes, once/u);
     for (const [sequence, subtaskId] of ["a", "b"].entries())
       to.onSocietyBoardEvent({
@@ -469,7 +472,7 @@ describe("background tasks on the team board", () => {
     end(five[0]!, "done", "It is light.\nAnd quiet.");
     end(five[1]!, "failed", "");
     end(five[2]!, "done", "It turns round.");
-    const text = drawTeam(screenOf(board, { ...FIRST_VIEW, chosen: "omega" })).rows.map(
+    const text = drawTeam(screenOf(board, { ...BOTH, chosen: "omega" })).rows.map(
       (row) =>
         row
           .map((piece) => piece.text)
@@ -503,13 +506,14 @@ describe("background tasks on the team board", () => {
     expect(openElsewhere(boards.boards, later)).toBe(2);
     expect(openElsewhere(boards.boards, first)).toBe(1);
     const asks = (board: TeamBoardModel): string => {
-      const view = { ...FIRST_VIEW, chosen: "omega", question: { at: Date.now() } };
+      const view = { ...FIRST_VIEW, question: { at: Date.now() } };
       const elsewhere = openElsewhere(boards.boards, board);
-      return text(drawTeam({ ...screenOf(board, view), elsewhere }).rows.at(-1)!);
+      return drawTeam({ ...screenOf(board, view), elsewhere })
+        .rows.map(text)
+        .join(" ")
+        .replace(/\s+/gu, " ");
     };
-    expect(asks(later)).toContain(
-      "Stop the helper? It cannot go on afterwards. 2 others in the background go on.",
-    );
+    expect(asks(later)).toContain("/continue goes on. 2 others in the background go on.");
     expect(asks(first)).toContain("1 other of another team goes on.");
   });
 

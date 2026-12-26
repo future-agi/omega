@@ -1,4 +1,5 @@
 import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js";
+import { contextLeft } from "../context-left.js";
 import { BILL_SETTLES_FRAGMENT, INTERNAL_RATE_SUFFIX } from "../../spend-labels.js";
 import { fmtCost, fmtTokens } from "./components/StatusBar.js";
 import type { TuiStatus } from "./types.js";
@@ -60,13 +61,12 @@ function contextCompositionRows(status: TuiStatus): readonly string[] {
   if (status.contextMax === undefined || status.contextMax <= 0 || status.contextUsed === undefined) {
     return [];
   }
-  const pct = Math.round((status.contextUsed / status.contextMax) * 100);
   const seg = status.contextSegments;
   // No segment feed → still an estimate (nothing has confirmed the numbers).
   const approx = seg?.estimated !== false;
   const tok = (n: number): string => `${approx ? "~" : ""}${fmtTokens(n)}`;
   const rows = [
-    `  context    ${pct}% used — ${tok(status.contextUsed)} of ${fmtTokens(status.contextMax)} tokens   (/compact folds older turns)`,
+    `  context    ${contextLeft(status.contextUsed, status.contextMax)} — ${tok(status.contextUsed)} of ${fmtTokens(status.contextMax)} tokens used   (/compact folds older turns)`,
   ];
   if (seg !== undefined) {
     rows.push(

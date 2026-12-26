@@ -18,7 +18,8 @@
 import { linkCheck, placeFinder, replaceEach } from "./forward-match.js";
 import { lineColours } from "./chat/line-colours.js";
 import { BOLD_OPEN } from "./chat/tui/inline-marks.js";
-import { parseTableAt, renderTableLines, visibleInlineText } from "./chat/tui/markdown-format.js";
+import { parseTableAt, renderTableLines, visibleInlineText, osc8Link } from "./chat/tui/markdown-format.js";
+import { fileOfAddress, withFiles, type FindFile } from "./chat/tui/answer-files.js";
 import { parseBlockMathAt, withPlainFormulas } from "./chat/tui/math-format.js";
 
 /** ANSI SGR codes used by the default theme. The `plain` theme maps all of these to "". */
@@ -45,6 +46,8 @@ export interface RenderOptions {
   readonly width?: number;
   /** A person reads this in a chat: tables stand in columns and formulas in plain signs, as in the full screen. */
   readonly laidOut?: boolean;
+  /** Looks up the files that the text names: they open with a click (answer-files.ts). */
+  readonly files?: FindFile | undefined;
 }
 
 /** Resolve color from explicit option → NO_COLOR env → default on. */
@@ -68,6 +71,8 @@ function paint(on: boolean, code: string, text: string): string {
 // as bold/italic/link markup; then links, then bold, then italic.
 
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+/** The name of a file can have blanks. */
+const LINK_OF_ANY_NAME = /\[([^\]]+)\]\(([^)\n]+)\)/g;
 const BOLD = new RegExp(String.raw`(${BOLD_OPEN}|__)(?=\S)(.+?)(?<=\S)\1`, "g");
 
 /** Whether the bold marker at a place has a closing one on its line. */
@@ -82,14 +87,28 @@ function boldCheck(text: string): (start: number) => boolean {
 const NAME_UNDERSCORES = /(?<=[\p{L}\p{N}])_+(?=[\p{L}\p{N}])|(?<![\p{L}\p{N}_])__[a-z][a-z0-9]*(?:_[a-z0-9]+)*__(?!_)/gu;
 
 /** Render inline markdown within a single line of text (no block constructs). */
-export function renderInline(text: string, color: boolean): string {
+export function renderInline(text: string, color: boolean, files?: FindFile): string {
   // 1. Shield inline code spans `like this` with a placeholder, render them last.
   const codeSpans: string[] = [];
-  let shielded = text.replace(/`([^`]+)`/g, (_m, code: string) => {
-    const idx = codeSpans.length;
-    codeSpans.push(paint(color, SGR.brightCyan, code));
-    return `\u0000CODE${idx}\u0000`;
-  });
+  const aside = (drawn: string): string => `\u0000CODE${codeSpans.push(drawn) - 1}\u0000`;
+  // No link without colours: such a text has no escape codes at all.
+  const linked = (name: string, href: string | undefined): string => (color && href !== undefined ? osc8Link(name, href) : name);
+  let shielded = text.replace(/`([^`]+)`/g, (_m, code: string) =>
+    aside(paint(color, SGR.brightCyan, linked(code, files?.(code)?.href))));
+  // A link to a file on this computer: the name of the file, not the label. It stands aside, so that no "_" in it is a marker.
+  if (shielded.includes("](")) {
+    shielded = replaceEach(shielded, LINK_OF_ANY_NAME, /\[/g, (line: string) => linkCheck(line, /\)/g), (whole, _label, address) => {
+      const name = fileOfAddress(address!);
+      if (name === undefined) return whole;
+      const found = files?.(name);
+      const href = color ? found?.href : undefined;
+      return aside(paint(color && found !== undefined, SGR.underline, linked(found !== undefined && href === undefined ? found.full : name, href)));
+    });
+  }
+  if (files !== undefined && color) {
+    shielded = withFiles(shielded, files).map((part) =>
+      part.href === undefined ? part.text : aside(paint(color, SGR.underline, linked(part.text, part.href)))).join("");
+  }
 
   // They are no markers, so they stand aside until the markers are read.
   if (shielded.includes("_")) shielded = shielded.replace(NAME_UNDERSCORES, (name) => name.replaceAll("_", "\u0001"));
@@ -182,7 +201,7 @@ export function renderMarkdown(text: string, opts?: RenderOptions): string {
   const color = colorEnabled(opts);
   const width = opts?.width ?? 80;
   const laidOut = opts?.laidOut === true;
-  const inline = (part: string): string => renderInline(laidOut ? withPlainFormulas(part) : part, color);
+  const inline = (part: string): string => renderInline(laidOut ? withPlainFormulas(part) : part, color, opts?.files);
   try {
     const lines = text.replace(/\r\n/g, "\n").split("\n");
     const out: string[] = [];

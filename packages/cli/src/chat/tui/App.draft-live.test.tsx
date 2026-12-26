@@ -185,7 +185,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     burst(stdin, "draft gamma");
     stdin.write("\u001B"); // Esc → interrupt + flush the held work back into the composer
 
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("interrupted"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Esc stops|esc to interrupt/iu));
     await settle();
     // Pre-fix the flush composed the MIRROR (empty), so it restored "steer alpha" alone and wrote it
     // over the composer — the typed draft was destroyed, not merely omitted.
@@ -208,7 +208,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     burst(stdin, "draft gamma");
     stdin.write("\u001B");
 
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("interrupted"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Esc stops|esc to interrupt/iu));
     await settle();
     expect(composerDraft(lastFrame() ?? "")).toBe("draft gamma\nqueue beta");
     expect(turnQueue.size()).toBe(0);

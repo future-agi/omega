@@ -108,6 +108,9 @@ describe("G3 real Ink input journeys", () => {
     ui.stdin.write("1"); await settle();
     expect(ui.lastFrame()).toContain("enter an API key");
     ui.stdin.write("\x1b"); await settle(350);
+    expect(ui.lastFrame()).toContain("Use an API key"); // one step back: where the key was chosen
+    expect(ui.lastFrame()).not.toContain("enter an API key");
+    ui.stdin.write("\x1b"); await settle(350);
     expect(ui.lastFrame()).toContain("step 2/6");
     expect(ui.lastFrame()).not.toContain("how do you want to start?");
     ui.stdin.write("S"); ui.stdin.write("\r"); await settle();

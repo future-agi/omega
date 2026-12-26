@@ -75,7 +75,7 @@ describe("the command palette, with keys that arrive in one read", () => {
     async (keys) => {
       const { stdin, lastFrame } = await openPalette();
       stdin.write("clear");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /clear"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ /clear"));
       stdin.write(keys);
       await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("⌘"));
       await new Promise((resolve) => setTimeout(resolve, 50));

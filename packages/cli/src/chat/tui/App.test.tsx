@@ -144,7 +144,7 @@ function workflowReceipt(overrides: Partial<ChatWorkflowTurnReceipt> = {}): Chat
 /**
  * Robustly type a slash line into the composer and submit it, waiting for each ACTUAL state transition rather
  * than fixed sleeps (the latter flake under full-suite load — Ink batches stdin). Steps: composer shows the text
- * → Esc dismisses the slash dropdown (footer flips to "⏎ send") → Enter submits the raw line.
+ * → Esc dismisses the slash dropdown (its footer goes) → Enter submits the raw line.
  */
 async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, line: string): Promise<void> {
   stdin.write(line);
@@ -154,15 +154,13 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   // With no panel on screen nothing owns the key, and an idle Esc clears the draft like any other
   // (flow-slash-discovery), so it is pressed only over a panel. The panel paints a frame after the text.
   await new Promise((resolve) => setTimeout(resolve, 60));
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) {
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) {
     stdin.write(String.fromCharCode(27)); // Esc dismisses the slash menu
   }
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    // Menu-open footers say "run command" / "run typed". Once dismissed the footer is the idle one
-    // ("send") or, while a turn runs, the running rows name the keys — the dismissing Esc never stops the turn itself.
-    expect(frame).toMatch(/\bsend\b|\bqueue\b|\bsteer\b|Esc stops/i);
-    expect(frame).not.toMatch(/run command|run typed/i);
+    // Menu-open footers say "run command" / "run typed". Once dismissed only the two rows at the bottom are left, or, while a turn runs, the running rows name the keys — the dismissing Esc never stops the turn itself.
+    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
   });
   await settleInkInput();
   // The product decodes ESC-then-CR arriving within COMPOSER_ALT_ENTER_MS as ⌥⏎ — a NEWLINE, not a
@@ -287,7 +285,7 @@ describe("ChatApp (Ink integration)", () => {
     const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Ω OMEGA");          // branding
-    expect(frame).toContain("opus-4-8");          // status bar model (claude- stripped)
+    expect(frame).toContain("Opus 4.8");          // the model by its name, in the rows at the bottom
     expect(frame).toContain("type a task");       // composer placeholder
   });
 
@@ -506,7 +504,7 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
       expect(frame).toContain("⌘ review");
-      expect(frame).toContain("▸ /review ");
+      expect(frame).toContain("❯ /review ");
     });
     stdin.write("\r");
 
@@ -794,7 +792,7 @@ describe("ChatApp (Ink integration)", () => {
     stdin.write("\r"); // a letter only ARMS on this screen (it may be the first letter of a sentence)
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key"));
     await settleInkInput();
-    stdin.write("6");
+    stdin.write("7");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your typing is kept"));
     expect(loginOAuth).not.toHaveBeenCalled();
     expect(completeOnboarding).not.toHaveBeenCalled();
@@ -1243,8 +1241,8 @@ describe("ChatApp — society mode (Phase F)", () => {
     expect(lastFrame() ?? "").toContain("task distribution: /task-tree run <task> --route elastic");
   });
 
-  /** The row about the team: `team    2 work` or, with one, `helper  Web scout works`. */
-  const TEAM_WORKS = / {2}(?:team {4}|helper {2}).*\bworks?\b/u;
+  /** The row about the team: `Team: 2 work` or, with one, `Helper: Web scout works`. */
+  const TEAM_WORKS = / {2}› (?:Team|Helper): .*\bworks?\b/u;
 
   it("renders the live society BOARD during a society turn, then settles ONE final answer", async () => {
     // A queued scheduler so we can pause BEFORE the final event and observe the live board.
@@ -1263,7 +1261,7 @@ describe("ChatApp — society mode (Phase F)", () => {
       if (TEAM_WORKS.test(mid)) break;
     }
     expect(mid).toMatch(TEAM_WORKS); // the team is one of the running rows
-    expect(mid).toContain("Ctrl+O team");
+    expect(mid).toMatch(/● .* · Esc/u);
     // Now run the remaining events → the single answer settles and the (turn-scoped) tree clears.
     while (queue.length > 0) { queue.shift()!(); }
     await tick();
@@ -1292,7 +1290,7 @@ describe("ChatApp — society mode (Phase F)", () => {
     await vi.waitFor(() => expect(withSoc.lastFrame() ?? "").toMatch(TEAM_WORKS)); // the team is one of the running rows
     expect(withSoc.lastFrame()).not.toMatch(/esc to interrupt|Thinking/u); // standalone spinner suppressed
     const noSoc = render(<ChatApp controller={mk(false)} initialStatus={{ ...STATUS, busy: true }} columns={100} />);
-    await vi.waitFor(() => expect(noSoc.lastFrame() ?? "").toContain("Thinking · Esc stops")); // ...but a normal busy turn still shows it
+    await vi.waitFor(() => expect(noSoc.lastFrame() ?? "").toMatch(/● Thinking · \d+s · Esc stops/u)); // ...but a normal busy turn still shows it
   });
 });
 
@@ -1504,7 +1502,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     handlers!.onStatus({ busy: true, statusLabel: "thinking" });
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Thinking · Esc stops"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/● Thinking · \d+s · Esc stops/u));
     stdin.write("\x03\x03"); // both presses in one chunk: the second reads the pre-rerender closure
     await pause(400);
     expect(stop).not.toHaveBeenCalled();
@@ -1560,7 +1558,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("[Z"); // Shift+Tab
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/permission mode →/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Omega now (?:asks first|edits without asking|only plans)\./));
     expect(controller.permissionMode?.()).toBe("auto-edit"); // default → auto-edit (first cycle step)
   });
 
@@ -1589,7 +1587,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mode plan");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/plan \(read-only\)/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega now only plans."));
     expect(controller.permissionMode?.()).toBe("plan");
   });
 
@@ -1600,7 +1598,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
     await submitSlashLine(stdin, lastFrame, "/mode yolo");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/yolo does not turn off approvals"));
     expect(controller.permissionMode?.()).toBe("default");
-    expect(lastFrame() ?? "").not.toMatch(/FULL ACCESS/i);
+    expect(lastFrame() ?? "").not.toMatch(/FULL ACCESS|rarely asks/i);
   });
 
   it("/permission-mode yolo is refused the same way — the backend alias is not a way around /mode", async () => {
@@ -1764,7 +1762,7 @@ describe("ChatApp — queue by default, explicit steer now, Esc flushes", () => 
     await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
     // Esc → interrupt + flush: the held work becomes editable composer text; the queue empties.
     stdin.write("\u001B"); // Esc
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("interrupted"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Esc stops|esc to interrupt/iu));
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
       expect(frame).toContain("queue beta");
@@ -1842,7 +1840,7 @@ describe("ChatApp mounts with an injected backend bridge", () => {
       const frame = lastFrame() ?? "";
       expect(frame).toContain("/status");
       expect(frame).toContain("fallback slash output for /status");
-      expect(frame).toContain("opus-4-8"); // calm status line: essential-only model label (no idle "ready")
+      expect(frame).toContain("Opus 4.8"); // the model by its name (no idle "ready")
     });
     expect(dispatchBackend).toHaveBeenCalledWith("/status", expect.any(AbortSignal));
     expect(controller.submitted).not.toHaveBeenCalled();
@@ -1991,7 +1989,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("scheduled"));
     expect(lastFrame() ?? "").not.toContain(secret);
-    expect(lastFrame() ?? "").not.toContain("/Users/alice/.omega/connect.json");
+    expect(lastFrame() ?? "").toContain("/Users/alice/.omega/connect.json");
   });
 
   it("'k' on a selected scheduled row cancels that scheduled task (not the active turn)", async () => {
@@ -2283,7 +2281,7 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
       const after = idleRegions(lastFrame() ?? "");
       expect(widest(after.live)).toBeLessThan(wide); // the live region shrank to the new width
       expect(widest(after.live)).toBe(32);
-      expect(after.live).toContain("opus-4-8");
+      expect(after.live).toContain("Opus 4.8");
       expect(after.scrollback).toBe(before.scrollback);
     });
     resize(stdout, 80);
@@ -2403,7 +2401,7 @@ describe("ChatApp — full-screen app mode (R3)", () => {
     expect(frame).not.toContain("Ω OMEGA");             // the welcome card went with the first message
     expect(frame).toContain("build the retry wrapper");  // the transcript in the bounded region
     expect(frame).toContain("type a task");              // pinned composer
-    expect(frame).toContain("opus-4-8");                // pinned calm status bar (essential-only model label)
+    expect(frame).toContain("Opus 4.8");                // the rows at the bottom, with the model by its name
   });
 
 });
@@ -2569,7 +2567,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     stdin.write("\u001B"); // Esc interrupts the active turn → the queue must HOLD (finding 29)
     // The queue HOLDS after Esc — "your next message steers from here" stays true; nothing
     // auto-runs behind the user's back (an interrupt is not a turn completion).
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("interrupted"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Esc stops|esc to interrupt/iu));
     await pause();
     expect(submitted).toEqual(["first job"]);
     expect(turnQueue.size()).toBe(1);

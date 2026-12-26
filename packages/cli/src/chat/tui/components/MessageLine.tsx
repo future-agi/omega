@@ -1,4 +1,4 @@
-import { memo } from "react"; import { readInEveryWindow } from "../theme.js";
+import { memo, useMemo } from "react"; import { readInEveryWindow } from "../theme.js";
 import { Box, Text } from "ink";
 import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
@@ -14,6 +14,7 @@ import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
 import { bidiVisualText } from "../bidi.js";
+import { fileFinder, withFiles, type FindFile } from "../answer-files.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -246,7 +247,28 @@ function ToolLine({ theme, tool, line }: WithTheme & { readonly tool: NonNullabl
 }
 
 /** What stays of a run (run-status.ts): one or two rows with what was done, fitted to the window when they were printed. */
+/** A finished answer: the files that it names are looked up once, and again when it is drawn anew. */
+function Answer({ theme, text, columns }: WithTheme & { readonly text: string; readonly columns: number | undefined }) {
+  const files = useMemo(() => fileFinder(), [text]);
+  return <Markdown theme={theme} text={text} files={files} {...(columns !== undefined ? { columns } : {})} />;
+}
+
+/** A row that closes a turn names a file shortly; `files` has the whole name of each. */
+function finderOfRow(files: TuiMessage["files"]): FindFile | undefined {
+  const find = files === undefined ? undefined : fileFinder();
+  return find === undefined ? undefined : (name) => {
+    const file = files!.find((one) => one.name === name);
+    return file === undefined ? undefined : find(file.path);
+  };
+}
+
+/** Its words, each file that is there as a link. */
+function rowWords(line: string, find: FindFile | undefined) {
+  return withFiles(line, find).map(({ text, href }) => href === undefined ? text : osc8Link(text, href)).join("");
+}
+
 function RunRow({ theme, message }: WithTheme & { readonly message: TuiMessage }) {
+  const find = useMemo(() => finderOfRow(message.files), [message]);
   const mark = message.id.startsWith("run-closed-") ? message.text.slice(0, 1) : "";
   const color = mark === "✓" ? theme.success : mark === "✗" ? theme.danger : mark === "!" || mark === "■" ? theme.warn : theme.muted;
   const [first = "", ...more] = message.text.slice(mark.length).split("\n");
@@ -254,9 +276,9 @@ function RunRow({ theme, message }: WithTheme & { readonly message: TuiMessage }
     <Box flexDirection="column" marginLeft={BODY_INDENT} marginTop={message.id.startsWith("run-time-") ? 0 : 1}>
       <Text wrap="truncate-end" color={readInEveryWindow(theme.muted)}>
         <Text color={color} bold>{mark}</Text>
-        {first}
+        {rowWords(first, find)}
       </Text>
-      {more.map((line, index) => <Text key={index} wrap="truncate-end" color={readInEveryWindow(theme.muted)}>{line === "" ? " " : line}</Text>)}
+      {more.map((line, index) => <Text key={index} wrap="truncate-end" color={readInEveryWindow(theme.muted)}>{line === "" ? " " : rowWords(line, find)}</Text>)}
     </Box>
   );
 }
@@ -371,7 +393,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           {plain ? (
             <Text wrap="wrap">{bidiVisualText(message.text)}</Text>
           ) : (
-            <Markdown theme={theme} text={message.text} {...(bodyColumns !== undefined ? { columns: bodyColumns } : {})} />
+            <Answer theme={theme} text={message.text} columns={bodyColumns} />
           )}
         </Box>
       </Box>
@@ -596,8 +618,8 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   }
 
   if (message.answerLinks) {
-    return <Box flexDirection="column">{message.answerLinks.map(({ label, href }, i) => (
-      <Text key={label}>{i + 1}. {label} · <Text underline color={theme.accent}>{osc8Link("Open", href)}</Text> · /links copy {i + 1}</Text>
+    return <Box flexDirection="column">{message.answerLinks.map(({ label, href, filePath }, i) => (
+      <Text key={label}>{i + 1}. {label} · {href === undefined ? filePath : <Text underline color={theme.accent}>{osc8Link("Open", href)}</Text>} · /links copy {i + 1}</Text>
     ))}</Box>;
   }
 

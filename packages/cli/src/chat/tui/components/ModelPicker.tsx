@@ -13,6 +13,8 @@ import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 
 import { textRowCount } from "../live-viewport.js";
 import { usePromptClock } from "./use-shown-ms.js";
+import { ChoiceHint, markOf } from "./choice-hint.js";
+import { OWN_ADDRESS } from "../auth-menu-offers.js";
 import { modelPickerDetail, modelPickerRowBudget, modelPickerWindow } from "./model-picker-window.js";
 
 interface PickerKey {
@@ -138,7 +140,7 @@ export function ModelPickerRow({ theme, option, index, active, showNumber = true
   const markerColor = option.configured ? theme.success : isLocal ? theme.muted : theme.dim;
   const detail = modelPickerDetail(option);
   const detailColor = option.ended !== undefined ? theme.warn : option.configured ? theme.muted : isLocal ? theme.muted : theme.warn;
-  const pointer = active ? "▸ " : "  ";
+  const pointer = markOf(active);
   const num = showNumber ? `${index + 1}. ` : "";
 
   return (
@@ -165,14 +167,16 @@ export interface ModelPickerProps extends WithTheme {
    */
   readonly onSelectModel?: (vendor: string, modelId: string) => void;
   /**
-   * When provided, the picker shows a final "+ connect another provider" row (Hermes-style): selecting it opens
+   * When provided, the picker shows a final "Connect another provider" row (Hermes-style): selecting it opens
    * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
    */
   readonly onLogin?: () => void;
+  /** Asks for the address of a service that is in no list. */
+  readonly onOwnAddress?: () => void;
   readonly autoModel?: boolean;
   readonly onSelectAuto?: () => void;
   /**
-   * When provided, the vendor list shows a "↻ refresh model list" row (before the login row): selecting it
+   * When provided, the vendor list shows a "Refresh the list" row (before the login row): selecting it
    * calls this, the picker stays open and says "refreshing…", and the one-line outcome it resolves to is shown
    * under the list. The model lists read the refreshed catalog when they next render.
    */
@@ -204,13 +208,32 @@ interface ExpensiveConfirm {
   readonly assessment: ModelSwitchCostAssessment;
 }
 
+/** What stands below the companies: each is a line like theirs. `a` and `/` still do the first two at once. */
+type LastLine = "auto" | "search" | "refresh" | "login" | "address";
+
+/** From this many lines on, a list has a line that searches it. */
+const SEARCHED_FROM = 10;
+
+/** One line of the list that is no company and no model. */
+function PlainLine({ theme, active, words }: WithTheme & { readonly active: boolean; readonly words: string }) {
+  return (
+    <Text wrap="truncate-end" color={active ? theme.accentBright : theme.text} bold={active}>{`${markOf(active)}${words}`}</Text>
+  );
+}
+
 /**
  * A bordered, arrow-navigable model picker. Single-level (vendor → onSelect) by default; TWO-LEVEL when
  * `onSelectModel` is given — vendor list → that vendor's model list (M1). 1-9 quick-pick, Enter advances/
  * selects, Esc backs out / cancels. One `useInput` owner across both levels (no competing handlers).
  */
-export function ModelPicker({ theme, options, currentVendor, currentModel, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, env, maxRows }: ModelPickerProps) {
+export function ModelPicker({ theme, options: given, currentVendor, currentModel, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onOwnAddress, onRefresh, onCancel, onKeep, usageVolume, modelRates, env, maxRows }: ModelPickerProps) {
   const { stdout } = useStdout();
+  // What is connected when the list opens stands first, the rest as it came. A company that answers later keeps its place: no line moves
+  // under the mark.
+  const first = useRef<ReadonlySet<string> | undefined>(undefined);
+  first.current ??= new Set(given.filter((option) => option.configured && option.vendor !== "echo").map((option) => option.vendor));
+  const isFirst = first.current;
+  const options = useMemo(() => [...given.filter(({ vendor }) => isFirst.has(vendor)), ...given.filter(({ vendor }) => !isFirst.has(vendor))], [given, isFirst]);
   const budget = maxRows ?? modelPickerRowBudget(stdout?.rows);
   const initial = Math.max(0, options.findIndex((o) => o.vendor === currentVendor));
   // F31 — whether `vendor`'s row `modelId` is the model this session runs now: the `● current` row, the
@@ -221,15 +244,25 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     currentModel !== undefined && modelId === currentModel && (!currentVendorKnown || vendor === currentVendor);
   // What a key changes has a live copy: Enter can come before the screen shows what was typed.
   const [sel, setSel, liveSel] = useLiveState(initial);
-  // The refresh row (when present) sits right AFTER the provider list, then the login row.
-  const refreshIndexFor = (count: number): number => onRefresh !== undefined ? count : -1;
-  const loginIndexFor = (count: number): number => onLogin !== undefined ? count + (onRefresh !== undefined ? 1 : 0) : -1;
+  // These lines sit right AFTER the provider list, those from before first, so that their digits stay. While a name is searched only those
+  // that help with it stay.
+  const lastLinesFor = (searching: boolean): readonly LastLine[] => [
+    ...(onRefresh !== undefined ? ["refresh" as const] : []),
+    ...(onLogin !== undefined ? ["login" as const] : []),
+    ...(onOwnAddress !== undefined && !searching ? ["address" as const] : []),
+    ...(options.length >= SEARCHED_FROM && !searching ? ["search" as const] : []),
+    ...(onSelectAuto !== undefined && !searching ? ["auto" as const] : []),
+  ];
+  const wordsOf = (line: LastLine): string => line === "auto"
+    ? autoModel === true ? "Choose the model myself again" : "Let Omega choose the model each time"
+    : line === "search" ? "Search by name" : line === "refresh" ? "Refresh the list" : line === "address" ? OWN_ADDRESS : connectProviderRowLabel(options);
   // The refresh row's state: undefined until used, then "refreshing…" and the outcome's first line.
   const [refreshNote, setRefreshNote] = useState<string | undefined>(undefined);
   const [refreshing, setRefreshing, liveRefreshing] = useLiveState(false);
   const [vendorForModels, setVendorForModels, liveVendorForModels] = useLiveState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel, liveModelSel] = useLiveState(0);
   const [confirm, setConfirm, liveConfirm] = useLiveState<ExpensiveConfirm | undefined>(undefined);
+  const [answerSel, setAnswerSel, liveAnswerSel] = useLiveState(0);
   const clock = usePromptClock(confirm === undefined ? undefined : `expensive ${confirm.modelId}`);
   /** Why the last key did not answer that question. */
   const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
@@ -238,10 +271,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const [modelFilter, setModelFilter, liveModelFilter] = useLiveState<string | undefined>(undefined);
   const providerFilter = vendorForModels === undefined ? modelFilter : undefined;
   const providerRows = filterProviderRows(options, providerFilter);
-  // Derive trailing-row indices from the same filtered rows so numbering and selection never leave a hole.
-  const refreshIndex = refreshIndexFor(providerRows.length);
-  const loginIndex = loginIndexFor(providerRows.length);
-  const level1Count = providerRows.length + (onRefresh !== undefined ? 1 : 0) + (onLogin !== undefined ? 1 : 0);
+  const lastLines = lastLinesFor(providerFilter !== undefined);
+  const level1Count = providerRows.length + lastLines.length;
 
   // Catalog and pricing reads are synchronous and can be large (OpenRouter alone has hundreds of
   // rows). Keep them stable across keyboard/render churn so multiple concurrent TUI windows do not
@@ -264,8 +295,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   // Refresh/login are pinned below the provider window. When one is highlighted, anchor the provider
   // window at the last provider instead of letting the out-of-range trailing index hide that provider.
   const providerWindowSelection = Math.min(sel, Math.max(0, providerRows.length - 1));
-  const vendors = modelPickerWindow(providerRows.length, providerWindowSelection, budget, 6 + (onLogin ? 1 : 0) + (onRefresh ? 1 : 0) + (refreshNote !== undefined ? 1 : 0), vendorRows);
-  const modelWindow = modelPickerWindow(models.length, modelSel, budget, 6 + (anyProvisional ? 1 : 0), naturalModelRows);
+  const vendors = modelPickerWindow(providerRows.length, providerWindowSelection, budget, 6 + lastLines.length + (providerFilter !== undefined ? 1 : 0) + (refreshNote !== undefined ? 1 : 0), vendorRows);
+  const searchLine = modelFilter === undefined && models.length >= SEARCHED_FROM; // stands below the models, as the line after the last
+  const modelWindow = modelPickerWindow(models.length, Math.min(modelSel, Math.max(0, models.length - 1)), budget, 6 + (searchLine || modelFilter !== undefined ? 1 : 0) + (anyProvisional ? 1 : 0), naturalModelRows);
 
   /**
    * Open `picked`'s model list with the highlight on the current model (F31), so Enter-on-open keeps it.
@@ -315,11 +347,21 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       rates: modelRates
     });
     if (assessment.expensive) {
+      setAnswerSel(0);
       setConfirm({ modelId, assessment });
       return "drop";
     }
     onSelectModel?.(vendor, modelId);
     return "closed";
+  }
+
+  /** Take a line below the companies. */
+  function takeLast(line: LastLine | undefined): PickerKeyOutcome | void {
+    if (line === "search") { setModelFilter(""); setSel(0); }
+    if (line === "refresh") { runRefresh(); }
+    if (line === "auto") { onSelectAuto?.(); return "closed"; }
+    if (line === "login") { onLogin?.(); return "closed"; }
+    if (line === "address") { onOwnAddress?.(); return "closed"; }
   }
 
   const paintedModels = { vendor: vendorForModels, rows: allModelRows };
@@ -333,15 +375,15 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     // The rows these make: what the screen shows once it has caught up with the keys.
     const providerFilter = vendorForModels === undefined ? modelFilter : undefined;
     const providerRows = filterProviderRows(options, providerFilter);
-    const refreshIndex = refreshIndexFor(providerRows.length);
-    const loginIndex = loginIndexFor(providerRows.length);
-    const level1Count = providerRows.length + (onRefresh !== undefined ? 1 : 0) + (onLogin !== undefined ? 1 : 0);
+    const lastLines = lastLinesFor(providerFilter !== undefined);
+    const level1Count = providerRows.length + lastLines.length;
     const allModelRows = vendorForModels === undefined
       ? []
       : vendorForModels === paintedModels.vendor
         ? paintedModels.rows
         : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode, env, vendorForModels.configured);
     const models = filterModelRows(allModelRows, modelFilter).map((row) => row.id);
+    const modelLines = models.length + (modelFilter === undefined && models.length >= SEARCHED_FROM ? 1 : 0);
     if (pasted) {
       if (confirm !== undefined || modelFilter === undefined) { return; }
       setModelFilter(modelFilter + filterInputText(ch));
@@ -360,7 +402,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (mouse.kind === "wheel-up" || mouse.kind === "wheel-down") {
         const delta = mouse.kind === "wheel-down" ? 1 : -1;
         if (vendorForModels !== undefined) {
-          setModelSel((s) => Math.min(Math.max(0, s + delta), models.length - 1));
+          setModelSel((s) => Math.min(Math.max(0, s + delta), modelLines - 1));
         } else {
           setSel((s) => Math.min(Math.max(0, s + delta), level1Count - 1));
         }
@@ -368,11 +410,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
         if (vendorForModels !== undefined) {
           const picked = models[modelSel];
           if (picked !== undefined) { return pickModel(vendorForModels.vendor, picked, allModelRows); }
-        } else if (sel === loginIndex) {
-          onLogin?.();
-          return "closed";
-        } else if (sel === refreshIndex) {
-          runRefresh();
+          if (modelSel < modelLines) { setModelFilter(""); setModelSel(0); }
+        } else if (sel >= providerRows.length) {
+          return takeLast(lastLines[sel - providerRows.length]);
         } else {
           const picked = providerRows[sel];
           if (picked) {
@@ -388,7 +428,13 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       // Expensive-pick confirm: Enter is explicit; one-key shortcuts wait for the card to settle so a
       // key that arrived with the picker cannot switch models accidentally.
       const armed = consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld(), again: wasPressedAgain() });
-      const action = expensiveConfirmAction(ch, asAnswerKey(key, ch), armed, confirm.assessment.cheaper !== undefined);
+      const answers = expensiveAnswers(confirm);
+      if (key.upArrow || key.downArrow) {
+        setAnswerSel((s) => Math.min(Math.max(0, s + (key.downArrow ? 1 : -1)), answers.length - 1));
+        return;
+      }
+      const said = expensiveConfirmAction(ch, asAnswerKey(key, ch), armed, confirm.assessment.cheaper !== undefined);
+      const action = said === "accept" && key.return ? answers[liveAnswerSel()]![0] : said; // Enter takes the marked line
       const wouldCount = expensiveConfirmAction(ch, asAnswerKey(key, ch), true, confirm.assessment.cheaper !== undefined) !== "noop";
       setTooEarly(action === "noop" && wouldCount ? notYet(asAnswerKey(key, ch).return === true ? "Enter" : ch, clock.shownMs()) : undefined);
       if (action === "cancel") { setConfirm(undefined); return; }
@@ -427,12 +473,14 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
         return;
       }
       if (ch === "/" && !key.ctrl && !key.meta) { setModelFilter(""); setModelSel(0); return; }
-      const action = modelPickerAction(ch, key, modelSel, models.length);
+      const action = modelPickerAction(ch, key, modelSel, modelLines);
       if (action.kind === "select") {
         const picked = models[action.index];
         if (picked !== undefined) { return pickModel(vendorForModels.vendor, picked, allModelRows); }
+        setModelFilter(""); // the line below the models
+        setModelSel(0);
       } else if (action.kind === "move") {
-        setModelSel((s) => Math.min(Math.max(0, s + action.delta), models.length - 1));
+        setModelSel((s) => Math.min(Math.max(0, s + action.delta), modelLines - 1));
       } else if (action.kind === "cancel") {
         setVendorForModels(undefined); // back to the vendor list
       } else if (!isListKey(ch)) {
@@ -448,8 +496,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (key.ctrl && ch.toLowerCase() === "u") { setModelFilter(""); setSel(0); return; }
       if (key.backspace || key.delete) { setModelFilter(providerFilter.slice(0, -1)); setSel(0); return; }
       if (key.return) {
-        if (sel === loginIndex) { onLogin?.(); return "closed"; }
-        if (sel === refreshIndex) { runRefresh(); return; }
+        if (sel >= providerRows.length) { return takeLast(lastLines[sel - providerRows.length]); }
         const picked = providerRows[sel];
         if (picked) {
           if (onSelectModel !== undefined) { return openVendor(picked); }
@@ -473,8 +520,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     }
     const action = modelPickerAction(ch, key, sel, level1Count);
     if (action.kind === "select") {
-      if (action.index === loginIndex) { onLogin?.(); return "closed"; }
-      if (action.index === refreshIndex) { runRefresh(); return; }
+      if (action.index >= providerRows.length) { return takeLast(lastLines[action.index - providerRows.length]); }
       const picked = providerRows[action.index];
       if (picked) {
         if (onSelectModel !== undefined && picked.waiting !== true) { return openVendor(picked); }
@@ -493,18 +539,20 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
 
   if (vendorForModels !== undefined && confirm !== undefined) {
     // W3-10 — expensive-pick confirm: quote the operator's own projected $/day + a cheaper option.
-    const hasCheaper = confirm.assessment.cheaper !== undefined;
     return (
       <Box borderStyle="round" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-        <Text bold color={theme.warn}>{"confirm model switch"}</Text>
+        <Text bold color={theme.text}>{"This model costs more"}</Text>
         <Box marginTop={1}>
-          <Text color={theme.text}>{confirm.assessment.prompt ?? `switch to ${confirm.modelId}?`}</Text>
+          <Text color={theme.text}>{confirm.assessment.prompt ?? `Switch to ${confirm.modelId}?`}</Text>
         </Box>
         {confirm.assessment.suggestion !== undefined ? (
           <Text color={theme.muted}>{confirm.assessment.suggestion}</Text>
         ) : null}
+        <Box marginTop={1} flexDirection="column">
+          {expensiveAnswers(confirm).map(([answer, words], index) => <PlainLine key={answer} theme={theme} active={index === answerSel} words={words} />)}
+        </Box>
         <Box marginTop={1}>
-          <Text color={tooEarly === undefined ? theme.dim : theme.warn}>{tooEarly ?? `enter/y switch anyway${hasCheaper ? " · c use cheaper" : ""} · esc/n cancel`}</Text>
+          {tooEarly === undefined ? <ChoiceHint theme={theme} /> : <Text color={theme.warn}>{tooEarly}</Text>}
         </Box>
       </Box>
     );
@@ -525,7 +573,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
             const isCurrent = isCurrentModel(vendorForModels.vendor, row.id);
             return (
               <Text key={row.id} wrap={modelWindow.windowed ? "truncate-end" : "wrap"}>
-                <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
+                <Text color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
                 {/* S23: reserve the 2-cell marker gutter that level-1 rows use for ●/○, so the number/label column
                     stays at the same x across both picker levels (no left lurch when entering the model list). */}
                 <Text>{"  "}</Text>
@@ -542,12 +590,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
             );
           })}
         </Box>
+        {searchLine ? <PlainLine theme={theme} active={modelSel === models.length} words={`  ${models.length + 1}. Search by name`} /> : null}
         <Box marginTop={1} flexDirection="column">
-          {modelFilter !== undefined ? (
-            <Text color={theme.dim}>{`filter: ${modelFilter}▏ · ↑/↓ select · enter use · esc clear filter`}</Text>
-          ) : (
-            <Text color={theme.dim}>{"↑/↓ select · 1-9 quick · / filter · enter use · esc back"}</Text>
-          )}
+          {modelFilter !== undefined ? <Text color={theme.text} wrap="truncate-end">{`Name: ${modelFilter}▏`}</Text> : null}
+          <ChoiceHint theme={theme} />
           {anyProvisional ? (
             <Text color={theme.dim}>{"≈ = projected at your last-7-day volume · provisional rates"}</Text>
           ) : null}
@@ -566,11 +612,6 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
             ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${providerRows.length} providers`
             : `select model${activeBadge}`}
       </Text>
-      {onSelectAuto !== undefined ? (
-        <Text color={autoModel === true ? theme.accent : theme.muted}>
-          {`[a] auto model mode: ${autoModel === true ? "ON (click/press a to disable)" : "off (press a to enable opt-in per-turn selection)"}`}
-        </Text>
-      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {providerRows.length === 0 ? (
           <Text color={theme.muted}>{providerFilter !== undefined ? "no providers match the filter" : "no models available"}</Text>
@@ -579,48 +620,35 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
             <ModelPickerRow key={option.vendor} theme={theme} option={option} index={vendors.start + offset} active={sel === vendors.start + offset} singleLine={vendors.windowed} />
           ))
         )}
-        {onRefresh !== undefined ? (
-          <Text key="__refresh__" wrap={vendors.windowed ? "truncate-end" : "wrap"}>
-            <Text color={sel === refreshIndex ? theme.accentBright : theme.dim}>{sel === refreshIndex ? "▸ " : "  "}</Text>
-            <Text color={sel === refreshIndex ? theme.accentBright : theme.accent} bold={sel === refreshIndex} inverse={sel === refreshIndex}>
-              {`${refreshIndex + 1}. ↻ refresh model list`}
-            </Text>
-          </Text>
-        ) : null}
-        {onLogin !== undefined ? (
-          <Text key="__login__" wrap={vendors.windowed ? "truncate-end" : "wrap"}>
-            <Text color={sel === loginIndex ? theme.accentBright : theme.dim}>{sel === loginIndex ? "▸ " : "  "}</Text>
-            <Text color={sel === loginIndex ? theme.accentBright : theme.success} bold={sel === loginIndex} inverse={sel === loginIndex}>
-              {/* Keep the login row in the same one-based sequence as providers and refresh. ASCII + renders
-                  consistently in terminals whose fonts lack the fullwidth plus glyph. */}
-              {`${loginIndex + 1}. + ${connectProviderRowLabel(options)}`}
-            </Text>
-          </Text>
-        ) : null}
+        {lastLines.map((line, index) => <PlainLine key={line} theme={theme} active={sel === providerRows.length + index} words={`  ${providerRows.length + index + 1}. ${wordsOf(line)}`} />)}
       </Box>
       {refreshNote !== undefined ? (
         <Text color={refreshing ? theme.muted : theme.text} wrap="truncate-end">{refreshNote}</Text>
       ) : null}
-      <Box marginTop={1}>
-        {/* S24: with no rows at all, don't advertise nav actions that do nothing — only Esc is live. */}
-        <Text color={theme.dim}>
-          {level1Count === 0
-            ? "esc cancel"
-            : providerFilter !== undefined
-              ? `filter: ${providerFilter}▏ · ↑/↓ select · enter use · ctrl-u clear · esc clear`
-              : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · / filter · esc cancel`}
-        </Text>
+      <Box marginTop={1} flexDirection="column">
+        {providerFilter !== undefined ? <Text color={theme.text} wrap="truncate-end">{`Name: ${providerFilter}▏`}</Text> : null}
+        {/* S24: with no rows at all, only Esc does something. */}
+        {level1Count === 0 ? <ChoiceHint theme={theme} text="Esc back" /> : <ChoiceHint theme={theme} />}
       </Box>
     </Box>
   );
 }
 
+/** The answers to the question about a model that costs more, in their order on the card. */
+function expensiveAnswers({ modelId, assessment }: ExpensiveConfirm): readonly (readonly [answer: Exclude<ExpensiveConfirmAction, "noop">, words: string])[] {
+  return [
+    ["accept", `Use ${modelId}`],
+    ...(assessment.cheaper !== undefined ? [["cheaper", `Use ${assessment.cheaper.modelId} instead`] as const] : []),
+    ["cancel", "Go back"],
+  ];
+}
+
 /**
- * The picker's last row, which opens the login menu: "connect another provider" once one is connected,
- * "connect a provider" while none is (the offline `echo` row is always available and does not count).
+ * The picker's last row, which opens the login menu: "Connect another provider" once one is connected,
+ * "Connect a provider" while none is (the offline `echo` row is always available and does not count).
  */
 export function connectProviderRowLabel(options: readonly TuiModelOption[]): string {
-  return options.some((option) => option.configured && option.vendor !== "echo") ? "connect another provider" : "connect a provider";
+  return options.some((option) => option.configured && option.vendor !== "echo") ? "Connect another provider" : "Connect a provider";
 }
 
 /**

@@ -282,14 +282,14 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           if (remaining <= 0 && !context.signal?.aborted) return { exitCode: 1, timedOut: true, stdout: "", stderr: "Command not started: deadline reserve exhausted." };
           effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
         }
-        const startedAtMs = Date.now(); const blockingWatch = observeBlockingShell(context, command); const r = await context.sandbox.run({
+        const startedAtMs = Date.now(); const blockingWatch = observeBlockingShell(context, command); let hasLeft = false; const r = await context.sandbox.run({
           command: shellExecutable,
           args: [bashCommandFlag, command],
           cwd: optString(input, "cwd") ?? baseCwd,
           timeoutMs: effectiveTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
           ...(stdin !== undefined ? { stdin } : {}),
           ...(context.signal !== undefined ? { signal: context.signal } : {}), ...blockingWatch.fields,
-        }).finally(blockingWatch.settled);
+        }).finally(() => { hasLeft = blockingWatch.settled(); });
         // Environment honesty: a network-isolated sandbox returns only a resolver error, which reads
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
@@ -320,7 +320,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
           ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
-          ...(brokenDocument !== undefined ? { brokenDocument } : {}),
+          ...(brokenDocument !== undefined ? { brokenDocument } : {}), ...(options.backgroundJobs === true && (hasLeft || putsBehind(command)) ? { doesNotStay: DOES_NOT_STAY } : {}),
           evidence: {
             commandLine: [shellExecutable, bashCommandFlag, command],
             stdoutPreview: truncate(r.stdout, 2_000),
@@ -857,7 +857,7 @@ import { createShellJobTools, observeBlockingShell, startBackgroundShell } from 
 // Kept to the bare schema: the chat's lean core surface carries `shell` on every request; `shell_output` describes the jobs.
 const SHELL_BACKGROUND_PROPERTIES = {
   background: { type: "boolean" },
-  wallClockMs: { type: "integer" }
+  wallClockMs: { type: "integer", description: "Ends the background job after this time (ms). Leave it out for a server or anything that has to keep running." }
 } as const;
 
 function readEditArray(raw: readonly unknown[]): FileEditRequest[] {
@@ -948,4 +948,15 @@ function ripgrepProblem(result: Pick<SandboxCommandResult, "exitCode" | "stderr"
   const words = /\brg: (?!command not found)(\S[^\n]*)/u.exec(result.stderr)?.[1];
   if (result.exitCode === 127 && words === undefined) return "ripgrep is not installed";
   return `ripgrep is installed but does not run here (${truncate(words ?? `exit ${result.exitCode}`, 200)})`;
+}
+
+/** Said with the result of a line that put something behind itself: a model that reads a process number says that it runs. */
+const DOES_NOT_STAY = "What this line put in the background does not stay: it ends with this command or, at the latest, with this answer. Do not say that it is running. To leave it running, call shell with background: true and the plain command, without nohup and &.";
+
+/** `nohup npm start & echo $!`: a line that wants to leave something behind, and does not wait for it itself. */
+function putsBehind(line: string): boolean {
+  if (line.includes("<<")) return false; // the text of a here-document is no command: `&copy;`, `a & b`
+  const words = line.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/gu, "''");
+  if (/(?:^|[\s;&|({])wait(?:$|[\s;)}])/u.test(words)) return false;
+  return /(?:^|[\s;&|({])(?:nohup|setsid)\s/u.test(words) || /(?<![&|<>\d])&(?![&>\d])/u.test(words);
 }

@@ -63,6 +63,8 @@ export interface TuiCompactionSummary {
 
 export interface TuiMessage {
   readonly answerLinks?: readonly import("./answer-links.js").AnswerLink[];
+  /** The files that a closing row names, each with its whole path: they open with a click (answer-files.ts). */
+  readonly files?: readonly { readonly name: string; readonly path: string }[];
   readonly id: string;
   /**
    * This is a new version of the row with the same id, so it replaces that row in place. Without it a
@@ -182,6 +184,12 @@ export interface TuiStatus {
   readonly backgroundWorktrees?: number;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
+  /** How many things the person allowed for this chat; `/permissions` lists them. */
+  readonly allowedInChat?: number;
+  /** The person said yes to all edits of a folder for this chat. */
+  readonly editsAllowed?: boolean;
+  /** False while the person has not said yes to the folder. */
+  readonly folderTrusted?: boolean;
   /** An operator-requested task-only posture (`/mode full-access --task`), restored when that task settles, fails, or is canceled. */
   readonly temporaryPermissionMode?: {
     readonly mode: ChatPermissionMode;
@@ -240,6 +248,8 @@ export interface TuiStatus {
     readonly history: number;
     readonly toolSchemas: number;
     readonly estimated: boolean;
+    /** False when nothing says how large the model's window is. */
+    readonly windowKnown?: boolean;
   };
   readonly bgTasks: number;
   /** Shared background-lane attention summary used by the tray and terminal title. */

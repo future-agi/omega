@@ -124,9 +124,10 @@ describe("default cost options: the first request", () => {
     // Re-pinned again for file_write's append mode, the only change: its longer description, the `mode` property
     // (overwrite | append) and `idempotent: false`.
     // Re-pinned when the shell tool began to name the shell that runs the line: bash, or the one OMEGA_SHELL names.
+    // Re-pinned when wallClockMs of the shell tool got its sentence: what it ends, and when to leave it out.
     vi.stubEnv("OMEGA_SHELL", undefined);
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("2e3ddf5b650784e4b368f4ec5b9d1eb265db270bf89ccc7583ed35a336eb2ce6");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("1d9c073a12dac569e7f1663c02e372d8db0389e4d90a2cf2735c765f49a080d2");
   });
 });
 

@@ -1,4 +1,5 @@
 /** What is known about the work of the moment: the numbers behind the running rows and the closing rows. */
+import type { CommandWords } from "./command-words.js";
 import type { LiveActivityView } from "./live-activity.js";
 import type { MotionLevel } from "./motion.js";
 import type { StepRow } from "./step-source.js";
@@ -44,7 +45,15 @@ export interface TeamInRun {
 
 /** What the app knows beside the steps. */
 export interface RunFacts {
-  readonly plan?: { readonly done: number; readonly total: number } | undefined;
+  readonly plan?:
+    | {
+        readonly done: number;
+        readonly total: number;
+        /** The part that is worked on, and those that are done, in their own words. */
+        readonly now?: string | undefined;
+        readonly finished?: readonly string[];
+      }
+    | undefined;
   readonly team?: TeamInRun | undefined;
   readonly helpers?: number;
   readonly money?: { readonly spent: number; readonly limit: number } | undefined;
@@ -139,6 +148,18 @@ export class FileWork {
     this.moved.delete(name);
     return before;
   }
+  /** The files that {@link names} can name and that are there, each with its whole path. */
+  shown(): readonly { readonly name: string; readonly path: string }[] {
+    const all = [...this.changed.all].slice(0, 20);
+    const short = shortNames([...this.changed.all, ...this.deleted.all]);
+    return [
+      ...all.map((file, at) => ({
+        name: this.outside.all.has(file) ? file : short[at]!,
+        path: file,
+      })),
+      ...[...this.moved.all].slice(0, 20).map((file) => ({ name: file, path: file })),
+    ];
+  }
   /** `refund.ts, total.ts`, `deleted old.ts`, `moved a.ts to archive/a.ts`: one text for each kind. */
   names(): readonly string[] {
     const list = (word: string, names: readonly string[]): readonly string[] =>
@@ -181,19 +202,45 @@ function plainPath(file: string): string {
 export interface DoneStep {
   readonly kind: StepKind;
   readonly about: string;
+  /** A command in words: what stands in the rows instead of its code. */
+  readonly command?: CommandWords | undefined;
   /** Tells this very call from every other one. Undefined when nobody said it: such a call is never taken for the same. */
   readonly call: string | undefined;
   readonly end: StepEnd;
   readonly elapsedMs: number | undefined;
 }
 
+/** What a step is about as a person reads it: the file, the page, a command in words. */
+export function stepName(step: DoneStep): string {
+  return step.command?.name ?? step.about;
+}
+
 export interface RunningStep {
   readonly row: StepRow;
   readonly kind: StepKind;
+  readonly command?: CommandWords | undefined;
   /** What only the first event of the call has. */
   readonly first: Pick<TuiTool, "whole" | "call">;
   /** Omega's look-up about itself: never named on the running rows. */
   readonly own: boolean;
+}
+
+/** Something that a run has reached: `✓` a step bears it out, `✗` the tests failed. */
+export interface ReachedMark {
+  readonly kind: "said" | "tests" | "otherTests" | "files";
+  readonly mark: "✓" | "✗";
+  /** Empty for files: they are named when they are drawn. */
+  readonly text: string;
+  /** The command of the tests. */
+  readonly call?: string;
+}
+
+/** One of the last steps, for the words of what it is at. */
+export interface RecentStep {
+  readonly kind: StepKind;
+  readonly about: string;
+  readonly tests: boolean;
+  readonly tool: string | undefined;
 }
 
 /** What the agent said or thought last. */
@@ -259,6 +306,14 @@ export interface Run {
   /** Commands that failed, and how often without a success in between. */
   readonly failedInARow: Map<string, number>;
   said: Sentence | undefined;
+  /** In the order in which it was reached. */
+  reached: readonly ReachedMark[];
+  /** Steps that ended well, and how many there were at the last sentence that said a result. */
+  endedWell: number;
+  endedAtResult: number;
+  recent: readonly RecentStep[];
+  /** Steps of the run when the tests ran last. */
+  testsAtStep: number;
   /** The newest text while it stands only in the list. */
   unprinted: string | undefined;
   /** The newest text that stands in the chat. */
@@ -321,6 +376,11 @@ export function newRun(id: number, text: string, startedAt: number): Run {
     leftCutOff: new Map(),
     failedInARow: new Map(),
     said: undefined,
+    reached: [],
+    endedWell: 0,
+    endedAtResult: 0,
+    recent: [],
+    testsAtStep: 0,
     unprinted: undefined,
     printed: undefined,
     longTexts: 0,

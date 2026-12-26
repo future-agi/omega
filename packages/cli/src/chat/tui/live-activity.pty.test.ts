@@ -500,7 +500,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
     );
     try {
       await session.submit("CALM-ANSWER please");
-      await session.until(/▌ Thinking · Esc stops\s+\d+s/, "the running row", 60_000);
+      await session.until(/● Thinking · \d+s · Esc stops/, "the running row", 60_000);
       let repaints = 0;
       for (const end = Date.now() + 5_000; repaints !== session.repaints; await sleep(700)) {
         expect(Date.now(), "the screen kept repainting").toBeLessThan(end);
@@ -509,7 +509,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
       await sleep(2_500);
       expect(session.repaints - repaints).toBeLessThanOrEqual(1);
-      const after = await session.until(/✓ done in \d+s/, "the settled summary", 30_000);
+      const after = await session.until(/type a task/, "the answer and the empty input", 30_000);
       expect(after).not.toContain("Esc stops");
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {
@@ -541,7 +541,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
       await sleep(2_500);
       expect(session.repaints - repaints).toBeLessThanOrEqual(1);
-      await session.until(/✓ done(?: in \d+s|…)/u, "the settled summary, cut off in 60 columns", 30_000);
+      await session.until(/✓ done(?: in \d+s|…)|type a task/u, "the settled summary, cut off in 60 columns", 30_000);
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {
       await session.close();

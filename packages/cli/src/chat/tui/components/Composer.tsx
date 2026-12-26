@@ -20,21 +20,20 @@ import {
 import { useLiveState } from "../live-state.js";
 import { completeSlash } from "../complete.js";
 import {
-  describeSlashArgEnter,
-  describeSlashMenuEnter,
   resolveSlashArgEnter,
   resolveSlashMenuEnter,
-  resolveSlashNoMatchEnter
+  resolveSlashNoMatchEnter,
+  markedSlashArg,
+  slashMenuEnterTakes
 } from "../slash-menu-enter.js";
+import { CHOICE_HINT } from "./choice-hint.js";
 import {
   SlashMenu,
   SlashCommandHint,
   SlashNoMatchesHint,
-  SLASH_MENU_MAX,
   SLASH_PANEL_ROWS,
   activeSlashCommandHint,
   slashMenuAction,
-  slashMenuKeyLine,
   slashMenuNextCategory,
   slashMenuRowBudget,
   type SlashMenuEntry
@@ -545,6 +544,8 @@ export interface ComposerProps extends WithTheme {
    * keypress, in an order Ink does not fix, so it asks after the fact and stands down.
    */
   readonly onEscapeConsumed?: () => void;
+  /** Down below the last line of the message, with no older message shown: what stands under the box. */
+  readonly onBelow?: () => void;
   /** Return true when plain Ctrl-Z suspended the terminal; otherwise it undoes, as Ctrl-Shift-Z always does. */
   readonly onSuspend?: () => boolean;
   /**
@@ -1132,6 +1133,7 @@ export const Composer = memo(function Composer({
   historyPastes,
   onQuickHelp,
   onEscapeConsumed,
+  onBelow,
   onSuspend,
   sendWaitingEnter,
   settleDueEscape,
@@ -1181,6 +1183,8 @@ export const Composer = memo(function Composer({
   // Did the user MOVE the value-picker highlight for the current value query? Enter runs the chosen
   // value only then; otherwise it runs what was typed (see `resolveSlashArgEnter`).
   const [, setSlashArgNavigated, liveSlashArgNavigated] = useLiveState(false);
+  const markedArg = ({ command, partial }: { readonly command: string; readonly partial: string }, values: Parameters<typeof markedSlashArg>[0]["values"], index: number): number =>
+    markedSlashArg({ command, partial, values, index, navigated: liveSlashArgNavigated(), openSet: argumentChoices?.(command) !== undefined });
   const [mentionSel, setMentionSel, liveMentionSel] = useLiveState(0);
   const [mentionDismissed, setMentionDismissed, liveMentionDismissed] = useLiveState(false);
   // The entries of ONE directory. They answer for that directory only: the draft may already name another.
@@ -1492,7 +1496,6 @@ export const Composer = memo(function Composer({
     slashNoMatchSuggestions,
     slashArg,
     slashArgMatches,
-    slashArgAll,
     slashOpen,
     slashArgOpen
   } = painted;
@@ -1844,7 +1847,7 @@ export const Composer = memo(function Composer({
       // (↑/↓ then Enter, or a digit) submits the full command — the one-keystroke forms flow. An
       // un-navigated Enter runs what was typed and Tab fills without sending; see `resolveSlashArgEnter`.
       const digits = slashArgDigitsPick(slashArgChoices(slashArg.command, argSources));
-      const action = slashMenuAction(input, menuKey, slashArgIndex, slashArgMatches.length, { digits });
+      const action = slashMenuAction(input, menuKey, markedArg(slashArg, slashArgMatches, slashArgIndex), slashArgMatches.length, { digits });
       if (action.kind === "move") { setSlashArgSel(action.index); setSlashArgNavigated(true); return; }
       if (action.kind === "dismiss") { setSlashArgDismissed(true); onEscapeConsumed?.(); return; }
       if (action.kind === "apply") {
@@ -1931,7 +1934,7 @@ export const Composer = memo(function Composer({
         onEscapeConsumed?.();
         return;
       }
-      const action = slashMenuAction(input, menuKey, slashNoMatchIndex, slashNoMatchSuggestions.length);
+      const action = slashMenuAction(input, menuKey, liveSlashNoMatchNavigated() ? slashNoMatchIndex : -1, slashNoMatchSuggestions.length);
       if (action.kind === "move") {
         setSlashNoMatchSel(action.index);
         setSlashNoMatchNavigated(true);
@@ -2083,6 +2086,10 @@ export const Composer = memo(function Composer({
       // "passthrough" (insert mode) → the standard composer path below.
     }
 
+    if (onBelow !== undefined && key.downArrow && !key.ctrl && !key.meta && !key.shift && historyIndex <= 0 && lineEnd(value, curCursor) >= value.length) {
+      onBelow();
+      return;
+    }
     // W5-01 — the parked draft rides in the ref for the same reason the draft itself does: two keys
     // inside one commit window (↑ then ↓ from a fast hand) must see what the first one parked, not
     // what React last painted.
@@ -2383,27 +2390,21 @@ export const Composer = memo(function Composer({
   const slashPanelRows = Math.min(SLASH_PANEL_ROWS, slashMenuRowBudget(stdout?.rows));
   const bareSlash = value.trim() === "/";
   const pickedCommand = slashOpen ? menuMatches[menuIndex] : undefined;
-  const pickedValue = slashArgOpen ? slashArgMatches[slashArgIndex] : undefined;
   const argDigits = slashArg !== undefined && slashArgDigitsPick(slashArgChoices(slashArg.command, argSources));
-  const enterHint = pickedCommand !== undefined
-    ? describeSlashMenuEnter({
-        typed: value,
-        picked: pickedCommand,
-        navigated: liveMenuNavigated(),
-        knownTokens: knownCommands,
-        wantsArgument: slashCommandWantsArgument(pickedCommand)
-      })
-    : pickedValue !== undefined && slashArg !== undefined
-      ? describeSlashArgEnter({
-          command: slashArg.command,
-          partial: slashArg.partial,
-          picked: pickedValue.value,
-          navigated: liveSlashArgNavigated(),
-          ...(pickedValue.takesMore === true ? { pickedTakesMore: true } : {}),
-          ...(pickedValue.fillFirst === true ? { pickedFillFirst: true } : {}),
-          ...(argumentChoices?.(slashArg.command) !== undefined ? { openSet: true } : {})
-        })
-      : "⏎ run";
+  // A line is marked only where Enter takes it: a list of values that nobody has moved in runs what is typed.
+  const menuMark = pickedCommand === undefined || slashMenuEnterTakes({
+    typed: value,
+    picked: pickedCommand,
+    navigated: liveMenuNavigated(),
+    knownTokens: knownCommands,
+    wantsArgument: slashCommandWantsArgument(pickedCommand)
+  }) ? menuIndex : -1;
+
+  // Between the list and the box: below the box it would push the box up when a menu opens.
+  const menuHint = slashOpen || slashArgOpen || mentionOpen
+    || ((messageDraft === undefined || value !== messageDraft) && (slashHintEntry !== undefined || slashNoMatchToken !== undefined))
+    ? CHOICE_HINT
+    : undefined;
 
   return (
     <Box flexDirection="column">
@@ -2412,7 +2413,7 @@ export const Composer = memo(function Composer({
         <SlashMenu
           theme={theme}
           entries={menuMatches}
-          selected={menuIndex}
+          selected={menuMark}
           tabEntries={rawMenuMatches}
           lockedRows={slashPanelRows}
           groupKeys={bareSlash}
@@ -2428,7 +2429,7 @@ export const Composer = memo(function Composer({
             matchPositions: c.matchPositions,
             ...(argDigits ? {} : { digitsOff: true })
           }))}
-          selected={slashArgIndex}
+          selected={slashArg === undefined ? -1 : markedArg(slashArg, slashArgMatches, slashArgIndex)}
           surface="value"
           lockedRows={slashPanelRows}
           {...(slashArgContextEntry !== undefined ? { contextEntry: slashArgContextEntry, contextLabel: "choose" } : {})}
@@ -2453,11 +2454,16 @@ export const Composer = memo(function Composer({
           theme={theme}
           token={slashNoMatchToken}
           suggestions={slashNoMatchSuggestions}
-          selected={slashNoMatchIndex}
+          selected={liveSlashNoMatchNavigated() ? slashNoMatchIndex : -1}
           lockedRows={slashPanelRows}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : null}
+      {menuHint === undefined ? null : (
+        <Box {...boxWidthProp}>
+          <Text color={theme.muted} wrap="truncate-end">{menuHint}</Text>
+        </Box>
+      )}
       <Box
         borderStyle="round"
         borderColor={busy ? theme.dim : theme.accent}
@@ -2505,23 +2511,11 @@ export const Composer = memo(function Composer({
             ? historySearchHint(history, historySearch)
             : footerNotice !== undefined
               ? footerNotice
-            : slashOpen || slashArgOpen || mentionOpen
-              // The ⏎ part names what Enter will do on the highlighted row (`⏎ run /model`,
-              // `⏎ add arguments to /background`, `⏎ run typed`) — the same rule the key applies.
-              ? slashOpen
-                ? slashMenuKeyLine(enterHint, { tabs: slashCategories.length > 1, digits: menuMatches.length > 1 && menuMatches.length <= SLASH_MENU_MAX }, effectiveColumns)
-                : slashArgOpen
-                  ? `↑/↓ choose · ⇥ fill in · ${enterHint}${slashArgAll > slashArgMatches.length ? ` · ${slashArgMatches.length} of ${slashArgAll}` : ""} · esc dismiss`
-                  : "↑/↓ select · ⇥/⏎ insert path · esc dismiss"
-              : messageDraft !== undefined && value === messageDraft
+            : menuHint !== undefined
+              ? undefined
+            : messageDraft !== undefined && value === messageDraft
                 ? messageDraftNote ?? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
-              : slashHintEntry !== undefined
-                ? `⏎ run command · keep typing args${attachmentsEnabled ? " · @ files" : ""} · esc dismiss`
-                : slashNoMatchToken !== undefined
-                  ? slashNoMatchSuggestions.length > 0
-                    ? "↑/↓ pick suggestion · ⇥/⏎ use · ⌫ edit · /commands search · esc dismiss"
-                    : "⌫ edit · /commands search · esc dismiss"
-                : vimEnabled
+              : vimEnabled
                 ? `${vimModeHint(vim)} · h j k l w b e 0 $ gg G · f/t · d c y · v · p/P · u/⌃R · i a A I o O · ⏎ send`
                 : answeringQuestion
                   ? slashQuestionHint()

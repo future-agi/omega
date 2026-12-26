@@ -12,7 +12,7 @@
  *    on such a row.
  *  - Enter on a prefix (`/mo` against `/model`) used to complete the name and need a second Enter. Two
  *    presses for one command was the main thing that made the picker feel sticky; the highlighted row is
- *    on screen and the hint line says `⏎ run /model`, so Enter now runs it. Commands that end the session,
+ *    on screen and marked, so Enter now runs it. Commands that end the session,
  *    discard work or stop a turn are the exception: from a partial query Enter only fills their name.
  */
 
@@ -85,7 +85,7 @@ export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
  *  - Enter on a command typed in full runs it — the name, one of its aliases, or (F15) any known token;
  *    a new name that used to run another command ({@link SLASH_NAMES_THAT_RAN_ANOTHER}) is filled in first;
  *  - Enter on a row the user reached — by typing a prefix of it, by its letters (`/mdl` → `/model`), or
- *    by moving the highlight — runs THAT row, which the hint line names (`⏎ run /model`). It fills the
+ *    by moving the highlight — runs THAT row, which is marked. It fills the
  *    name instead when the command needs an argument first, and, from a partial query only, when the
  *    command is one of the {@link SLASH_ENTER_GUARDED} or asks the AI or starts a workflow — a few
  *    letters must not quit the chat or spend a model turn;
@@ -134,15 +134,10 @@ export function resolveSlashMenuEnter(input: SlashMenuEnterInput): SlashMenuEnte
   return { kind: "run", text: input.picked.name };
 }
 
-/** What the hint line under the composer says Enter will do on this row (same rule as above). */
-export function describeSlashMenuEnter(input: Omit<SlashMenuEnterInput, "fromEnter">): string {
+/** Does Enter take this row, by running it or by filling it in (same rule as above)? Only then is it marked. */
+export function slashMenuEnterTakes(input: Omit<SlashMenuEnterInput, "fromEnter">): boolean {
   const outcome = resolveSlashMenuEnter({ ...input, fromEnter: true });
-  if (outcome.kind === "complete") {
-    return input.wantsArgument === true ? `⏎ add arguments to ${outcome.name}` : `⏎ fill ${outcome.name}`;
-  }
-  return equalsCommand(outcome.text, input.typed.trim()) && !equalsCommand(outcome.text, input.picked.name)
-    ? "⏎ run typed"
-    : `⏎ run ${outcome.text}`;
+  return outcome.kind === "complete" || [input.picked.name, ...(input.picked.aliases ?? [])].some((name) => equalsCommand(outcome.text, name));
 }
 
 function equalsCommand(left: string, right: string): boolean {
@@ -285,8 +280,25 @@ export function resolveSlashArgEnter(input: SlashArgEnterInput): SlashArgEnterOu
   return input.pickedTakesMore === true ? fillChosen : { kind: "run", text: chosen };
 }
 
-/** What the hint line says Enter will do in the value picker (same rule as {@link resolveSlashArgEnter}). */
-export function describeSlashArgEnter(input: Omit<SlashArgEnterInput, "via">): string {
-  const outcome = resolveSlashArgEnter({ ...input, via: "enter" });
-  return outcome.kind === "run" ? `⏎ run ${outcome.text}` : `⏎ fill ${outcome.text.trim()}`;
+/**
+ * The line of a list of values that is marked: the one that Enter takes now (same rule as {@link resolveSlashArgEnter}), and -1 for
+ * none while Enter still runs what is typed. The first arrow key then marks the first line.
+ */
+export function markedSlashArg(input: {
+  readonly command: string;
+  readonly partial: string;
+  readonly values: readonly { readonly value: string; readonly takesMore?: boolean; readonly fillFirst?: boolean }[];
+  readonly index: number;
+  readonly navigated: boolean;
+  readonly openSet: boolean;
+}): number {
+  const { command, partial, values, index, navigated, openSet } = input;
+  const picked = values[index];
+  if (picked === undefined) return -1;
+  const { text } = resolveSlashArgEnter({
+    ...{ command, partial, picked: picked.value, via: "enter", navigated, openSet },
+    ...(picked.takesMore === true ? { pickedTakesMore: true } : {}),
+    ...(picked.fillFirst === true ? { pickedFillFirst: true } : {}),
+  });
+  return text.trim() === `${command} ${picked.value}` ? index : -1;
 }

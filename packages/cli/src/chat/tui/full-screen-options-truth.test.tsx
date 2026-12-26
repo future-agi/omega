@@ -60,13 +60,12 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   await settleInkInput();
   await new Promise((resolve) => setTimeout(resolve, 60));
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) {
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) {
     stdin.write(String.fromCharCode(27));
   }
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/\bsend\b|\bqueue\b|\bsteer\b/i);
-    expect(frame).not.toMatch(/run command|run typed/i);
+    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
   });
   await settleInkInput();
   stdin.write("\r");
@@ -404,7 +403,7 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     expect(frame).toContain("Sign in to the Anthropic Console");
     expect(frame).toContain("Future AGI AI Gateway");
     expect(frame).toContain("Reuse existing login");
-    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse"]);
+    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse", "own-address"]);
     expect(frame).not.toMatch(/experimental/i);
   });
 

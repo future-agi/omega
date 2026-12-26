@@ -124,9 +124,17 @@ for (const family of families) for (const columns of [120, 40]) {
         const screen = await painted(view.lastFrame() ?? "", columns, rows);
         const allPainted = fixture.glyphs.every((glyph) => glyphCount(screen.text, glyph) === fixture.repeats);
         arm(); view.stdin.write(cp(13)); await pause();
+        const first = view.decisions.includes("once");
+        // The content has a hidden character, so the first key only opens the whole text.
+        expect.soft(!first, `${id}: the opening Enter alone approves nothing, seen or unseen`).toBe(true);
+        if (rows === 80) {
+          const opened = await painted(view.lastFrame() ?? "", columns, rows);
+          expect(opened.warning && fixture.glyphs.every((glyph) => glyphCount(opened.text, glyph) === fixture.repeats),
+            `${id}: the second Enter comes with the warning and every wide change on the screen`).toBe(true);
+          arm(); view.stdin.write(cp(13)); await pause();
+        }
         const once = view.decisions.includes("once");
         measure(id, { columns, rows, count, allPainted, warning: screen.warning, once });
-        expect.soft(allPainted || !once, `${id}: unseen terminal cells cannot receive opening Enter approval`).toBe(true);
         if (rows === 80) expect(allPainted && once && screen.warning,
           `${id}: fully painted wide changes remain approvable`).toBe(true);
       } finally { view.unmount(); }
@@ -153,23 +161,32 @@ for (const family of families) for (const columns of [120, 40]) {
   it(id, async () => {
     const fixture = wideLines(family, columns, 20);
     const view = mount(await writeRequest(id, fixture.content), columns, 18);
-    const seen = new Set<string>();
+    /** The painted rows of each glyph: a change can end on the page behind the one where it begins. */
+    const seen = new Map(fixture.glyphs.map((glyph) => [glyph, new Set<string>()]));
+    const look = async () => {
+      const screen = await painted(view.lastFrame() ?? "", columns, 18);
+      for (const row of screen.text.split("\n")) for (const glyph of fixture.glyphs) if (row.includes(glyph)) seen.get(glyph)!.add(row.trim());
+    };
+    const allSeen = () => fixture.glyphs.every((glyph) =>
+      [...seen.get(glyph)!].reduce((sum, row) => sum + glyphCount(row, glyph), 0) === fixture.repeats);
+    const says = () => (view.lastFrame() ?? "").replace(/[\s║]+/gu, " ");
+    const saysUnseen = () => /also to \d+ lines? you have not seen/u.test(says());
     try {
       await pause(); arm(); view.stdin.write("v"); await keyAlone(); await pause();
-      expect(/the whole change|\d+-\d+ of \d+, space goes on/u.test((view.lastFrame() ?? "").replace(/\s+/gu, " ")), `${id}: real full view opened`).toBe(true);
+      expect(/the whole change|\d+-\d+ of \d+, Nothing has run yet/u.test(says()), `${id}: real full view opened`).toBe(true);
+      await look();
+      expect(!allSeen() && saysUnseen(), `${id}: the first page says that there is more`).toBe(true);
       for (let page = 0; page < 4; page += 1) {
-        const screen = await painted(view.lastFrame() ?? "", columns, 18);
-        for (const glyph of fixture.glyphs) if (glyphCount(screen.text, glyph) === fixture.repeats) seen.add(glyph);
         view.stdin.write(" "); await pause();
+        await look();
       }
-      // Include the final painted page before leaving it.
-      const last = await painted(view.lastFrame() ?? "", columns, 18);
-      for (const glyph of fixture.glyphs) if (glyphCount(last.text, glyph) === fixture.repeats) seen.add(glyph);
+      // What was never painted is not counted as seen: the yes below the text names it.
+      expect(allSeen() || saysUnseen(),
+        `${id}: paged review cannot credit offscreen wide continuations`).toBe(true);
       view.stdin.write("q"); await pause(); view.stdin.write("1"); await keyAlone(); await pause();
       const once = view.decisions.includes("once");
-      measure(id, { columns, rows: 18, allPainted: seen.size === fixture.glyphs.length, once });
-      expect(seen.size === fixture.glyphs.length || !once,
-        `${id}: paged review cannot credit offscreen wide continuations`).toBe(true);
+      measure(id, { columns, rows: 18, allPainted: allSeen(), once });
+      expect(!once, `${id}: hidden characters always take a second key`).toBe(true);
     } finally { view.unmount(); }
   });
 }
@@ -199,11 +216,17 @@ for (const card of cardTypes) {
       try {
         await pause();
         const screen = await painted(view.lastFrame() ?? "", columns, rows);
-        arm(); view.stdin.write(grant === "once" ? "1" : grant === "session" ? "2" : "3"); await keyAlone(); await pause();
-        if (grant !== "once") { view.stdin.write(cp(13)); await pause(); }
-        const granted = view.decisions.some((decision) => decision !== "deny");
+        const digit = grant === "once" ? "1" : grant === "session" ? "2" : "3";
+        const grantedNow = () => view.decisions.some((decision) => decision !== "deny");
+        arm(); view.stdin.write(digit); await keyAlone(); await pause();
+        expect(!grantedNow(), `${id}: hidden characters always take a second key`).toBe(true);
+        const opened = await painted(view.lastFrame() ?? "", columns, rows);
+        arm(); view.stdin.write(digit); await keyAlone(); await pause();
+        // Enter again saves a choice that is kept for good.
+        if (grant !== "once") { arm(); view.stdin.write(cp(13)); await pause(); }
+        const granted = grantedNow();
         measure(id, { columns, rows, warning: screen.warning, granted });
-        expect.soft(screen.warning || !granted, `${id}: an incompletely painted warning disarms every grant`).toBe(true);
+        expect.soft((screen.warning && opened.warning) || !granted, `${id}: an incompletely painted warning disarms every grant`).toBe(true);
         if (rows === 40) expect(screen.warning && view.decisions.includes(grant),
           `${id}: fully visible warning permits the explicit grant`).toBe(true);
       } finally { view.unmount(); }
@@ -224,6 +247,8 @@ for (const card of cardTypes) {
     try {
       await pause(); view.resize(120, 40); await pause();
       const screen = await painted(view.lastFrame() ?? "", 120, 40);
+      arm(); view.stdin.write("1"); await keyAlone(); await pause();
+      expect(view.decisions.length === 0, `${resizedId}: hidden characters always take a second key`).toBe(true);
       arm(); view.stdin.write("1"); await keyAlone(); await pause();
       expect(screen.warning && view.decisions.includes("once"),
         `${resizedId}: expanding to a fully reviewed card permits explicit once`).toBe(true);

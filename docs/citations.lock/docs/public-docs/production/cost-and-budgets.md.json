@@ -14,7 +14,7 @@
       "packages/cli/src/chat/gateway-billed-cost.ts:63-91": [{ "text": "/** Future AGI AI Gateway per-turn exact cost header (US dollars, e.g. `0.001250`). */", "sha": "77d445de3746" }],
       "packages/cli/src/chat/help-text.ts:74-75": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead.\"),", "sha": "bd9dd9064f6b" }],
       "packages/cli/src/chat/model-call-meter.ts:92-212": [{ "text": "export function createModelCallMeter(options: ModelCallMeterOptions): ModelCallMeter {", "sha": "1b68697bf9f1" }],
-      "packages/cli/src/chat/omega-runtime.ts:862": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
+      "packages/cli/src/chat/omega-runtime.ts:878": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:88-99": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
       "packages/cli/src/chat/tui/live-controller.ts:11479-11489": [{ "text": ": fanOutPlan.members;", "sha": "d92395e882b2" }],
       "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "a38fff74e1f0" }],

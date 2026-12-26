@@ -137,7 +137,7 @@ describe("the \"No command\" panel takes the Esc it advertises (flow-slash-disco
     const { stdin, lastFrame } = render(<Harness commandEntries={CATALOG} onEscapeConsumed={consumed} />);
     stdin.write("/qqqqqq");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("No command /qqqqqq"));
-    expect(lastFrame() ?? "").toContain("esc dismiss");
+    expect(lastFrame() ?? "").toContain("Esc back");
     stdin.write(ESC);
     // It used to fall through unclaimed: the panel stayed up, and App — which only skips its idle
     // clear for an Esc the Composer claimed — could wipe the line under a panel promising "dismiss".
@@ -204,9 +204,10 @@ describe("argument picker — Enter runs what was typed; only a CHOSEN value is 
   it("↓ then Enter submits the value the user moved to", async () => {
     const submitted: string[] = [];
     const { stdin, lastFrame } = render(<Harness initial="/effort " onSubmit={(v) => submitted.push(v)} />);
+    stdin.write(DOWN); // the first press marks the first value
     stdin.write(DOWN);
     stdin.write(DOWN);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ medium"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ medium"));
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toEqual(["/effort medium"]));
   });
@@ -222,11 +223,11 @@ describe("argument picker — Enter runs what was typed; only a CHOSEN value is 
     await vi.waitFor(() => expect(submitted).toEqual(["/effort high"]));
   });
 
-  it("Enter on a typed prefix runs the highlighted value the hint line names", async () => {
+  it("Enter on a typed prefix runs the marked value", async () => {
     const submitted: string[] = [];
     const { stdin, lastFrame } = render(<Harness initial="/effort x" onSubmit={(v) => submitted.push(v)} />);
     await settle();
-    expect(lastFrame() ?? "").toContain("⏎ run /effort xhigh");
+    expect(lastFrame() ?? "").toContain("❯ xhigh");
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toEqual(["/effort xhigh"]));
   });
@@ -242,7 +243,7 @@ describe("@-mention — Enter on a token that already IS the file sends", () => 
     const submitted: string[] = [];
     const { stdin, lastFrame } = render(<Harness listPathEntries={list} onSubmit={(v) => submitted.push(v)} />);
     stdin.write("see @README.md");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("insert path"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ @README.md"));
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toEqual(["see @README.md"]));
   });

@@ -7,10 +7,8 @@ import { slashDiscoveryHasCommandCenter } from "../slash-discovery.js";
 import { slashMenuOffers, slashMenuOrder, slashMenuText } from "../slash-menu-words.js";
 import { useLiveState } from "../live-state.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
-import {
-  buildSlashCommandPreview,
-  slashCommandOpensArgumentComposer,
-} from "../slash-command-preview.js";
+import { buildSlashCommandPreview } from "../slash-command-preview.js";
+import { ChoiceHint, markOf } from "./choice-hint.js";
 import { SlashCommandPreviewPanel } from "./SlashCommandPreviewPanel.js";
 import {
   SLASH_MENU_ALL,
@@ -75,7 +73,6 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
   const [sel, setSel, liveSel] = useLiveState(0);
   const [activeCategory, setActiveCategory, liveActiveCategory] = useLiveState<string | undefined>(undefined);
   const { allResults, activePaletteCategory, results, clamped, selected } = paletteRows(commands, query, activeCategory, sel);
-  const selectedOpensArguments = selected !== undefined && slashCommandOpensArgumentComposer(selected);
   const tabs = slashMenuCategoryTabs(allResults, activePaletteCategory);
   const layout = commandPaletteLayout(rows ?? stdout?.rows, tabs.length > 0);
   // The visible rows follow the selection, so every result stays reachable with ↑/↓, however few rows fit.
@@ -144,7 +141,7 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
           const summary = cutToCells(slashMenuText(r), summaryWidth);
           return (
             <Box key={r.name}>
-              <Text wrap="truncate" color={i === clamped ? theme.accent : theme.muted}>{i === clamped ? "▸ " : "  "}</Text>
+              <Text wrap="truncate" color={i === clamped ? theme.accent : theme.muted}>{markOf(i === clamped)}</Text>
               <Text wrap="truncate" color={i === clamped ? theme.accent : theme.text} bold={i === clamped}>{name}</Text>
               {summary.length > 0 ? <Text wrap="truncate" color={theme.muted}>{`  ${summary}`}</Text> : null}
             </Box>
@@ -158,11 +155,7 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
         <SlashCommandPreviewPanel theme={theme} preview={selectedPreview} label="about" columns={boxWidth} showSummary={false} />
       ) : null}
       <Box marginTop={1}>
-        <Text color={theme.muted}>
-          {tabs.length > 0
-            ? `←/→ tabs · ↑/↓ select · enter ${selectedOpensArguments ? "fill args" : "run"} · esc close`
-            : `↑/↓ select · enter ${selectedOpensArguments ? "fill args" : "run"} · esc close`}
-        </Text>
+        <ChoiceHint theme={theme} />
       </Box>
     </Box>
   );

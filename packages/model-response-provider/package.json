@@ -1,6 +1,6 @@
 {
   "name": "@omega/model-response-provider",
-  "version": "1.13.2",
+  "version": "1.14.0",
   "private": true,
   "type": "module",
   "description": "Concrete structured response model provider package for Omega model adapter admission.",

@@ -86,6 +86,31 @@ print("DONE", not os.path.exists("build"), b"<ended>" in seen)
 os.kill(shell, signal.SIGKILL)
 `;
 
+/** The same two questions. The answer is typed while the shell has the terminal, so it was not given to what stands there. */
+const ANSWERS_WHILE_STOPPED = `${TERMINAL}
+def stop_and_type(keys):
+  global stops
+  stops += 1
+  read(1.5, b"<never>")
+  os.write(master, b"\\x1a")
+  read(20, b"<stopped>", stops)
+  os.write(master, keys)
+  read(3, b"<never>")
+  return b"answer again" in seen.rsplit(b"line 59", 1)[1]
+decided = os.path.join(os.environ["OMEGA_HOME"], "directory-trust", "decisions.json")
+print("TRUST", stop_and_type(b"trust\\r"), os.path.exists(decided))
+os.write(master, b"trust\\r")
+read(1.5, b"<never>")
+os.write(master, b"!rm -rf build\\r")
+read(20, b"rm -rf build", 2)
+print("COMMAND", stop_and_type(b"o\\r"), os.path.exists("build"))
+os.write(master, b"o\\r")
+end = time.monotonic() + 20
+while os.path.exists("build") and time.monotonic() < end: read(0.2, b"<never>")
+print("DONE", os.path.exists(decided), not os.path.exists("build"), b"<ended>" in seen)
+os.kill(shell, signal.SIGKILL)
+`;
+
 const roots: string[] = [];
 afterAll(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -120,6 +145,12 @@ describe.skipIf(process.platform === "win32")("the line chat after Ctrl+Z and fg
   it("goes on and answers, also the second time", async () => {
     expect(await inTerminal(TWO_MESSAGES, "--trust-directory", "trusted")).toBe(
       "ENDED False\nANSWERED [True, True]\n",
+    );
+  }, 180_000);
+
+  it("takes no answer to a question that was typed while it was stopped, and asks again", async () => {
+    expect(await inTerminal(ANSWERS_WHILE_STOPPED)).toBe(
+      "TRUST True False\nCOMMAND True True\nDONE True True False\n",
     );
   }, 180_000);
 

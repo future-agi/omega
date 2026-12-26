@@ -115,15 +115,15 @@ function paletteBox(viewport: readonly string[]): string[] {
 
 /** The command names of the palette's rows, in order. */
 function paletteRows(box: readonly string[]): string[] {
-  return box.map((line) => /^│ (?:▸ | {2})(\/[\w-]+)/u.exec(line)?.[1]).filter((name): name is string => name !== undefined);
+  return box.map((line) => /^│ (?:❯ | {2})(\/[\w-]+)/u.exec(line)?.[1]).filter((name): name is string => name !== undefined);
 }
 
 describe("finding a command in the full-screen chat (real PTY, scripted offline model)", () => {
   it("⌃P at 60x20 fits the screen, opens on the everyday commands, reaches each of them with ↓, and ranks a name match first", async () => {
     // One press of ↓ a row, from the first everyday command to the last; the screen is read after every press.
-    const down: Step[] = SLASH_MENU_FIRST.slice(1).flatMap((name): Step[] => [["send", "\x1b[B"], ["wait", `▸ ${name} `, 20], ["quiet", 0.4, 5], ["mark"]]);
+    const down: Step[] = SLASH_MENU_FIRST.slice(1).flatMap((name): Step[] => [["send", "\x1b[B"], ["wait", `❯ ${name} `, 20], ["quiet", 0.4, 5], ["mark"]]);
     const capture = drive(60, 20, [
-      ["send", "\x10"], ["wait", "esc close", 20], ["quiet", 1.5, 10], ["mark"],
+      ["send", "\x10"], ["wait", "Esc back", 20], ["quiet", 1.5, 10], ["mark"],
       ...down,
       ["send", "perm"], ["wait", "⌘ perm", 20], ["quiet", 1.5, 10],
     ]);
@@ -148,8 +148,8 @@ describe("finding a command in the full-screen chat (real PTY, scripted offline 
     for (const [index, name] of SLASH_MENU_FIRST.entries()) {
       const walked = paletteBox((await screenAt(capture, 60, 20, capture.marks[index])).viewport);
       expect(walked.length, walked.join("\n")).toBeLessThanOrEqual(18);
-      const selected = walked.filter((line) => line.startsWith("│ ▸ "));
-      expect(selected.map((line) => /^│ ▸ (\/[\w-]+) /u.exec(line)?.[1]), walked.join("\n")).toEqual([name]);
+      const selected = walked.filter((line) => line.startsWith("│ ❯ "));
+      expect(selected.map((line) => /^│ ❯ (\/[\w-]+) /u.exec(line)?.[1]), walked.join("\n")).toEqual([name]);
     }
 
     const searched = paletteBox((await screenAt(capture, 60, 20)).viewport);

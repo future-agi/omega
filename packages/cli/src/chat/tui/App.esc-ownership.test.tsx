@@ -144,7 +144,7 @@ describe("F2 — the measured sweep case, end to end", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     stdin.write("/");
     // The real catalog loads asynchronously; wait until the bare-"/" menu is actually on screen.
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/esc dismiss/), { timeout: 10_000 });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter chooses · Esc back/), { timeout: 10_000 });
     await settle(100);
     stdin.write(ESC);
     await settle(200);
@@ -178,7 +178,7 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
     await goBusy(stdin, lastFrame);
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/esc dismiss/), { timeout: 10_000 });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter chooses · Esc back/), { timeout: 10_000 });
     await settle(100);
     stdin.write(ESC);
     await escWindow();
@@ -244,7 +244,7 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
     await goBusy(stdin, lastFrame);
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/esc dismiss/), { timeout: 10_000 });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter chooses · Esc back/), { timeout: 10_000 });
     stdin.write(ESC); // closes the menu; the turn keeps running
     await escWindow();
     controller.settle();
@@ -569,7 +569,7 @@ describe("double-tap Esc stop keeps the flushed follow-ups", () => {
     await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
     await settle();
     stdin.write(ESC); // tap 1: stop + flush the queued follow-up back into the composer
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("interrupted"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Esc stops|esc to interrupt/iu));
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("queued follow-up"));
     stdin.write(ESC); // tap 2: the turn is idle now — this used to clear the draft 40 ms later
     await settle(300);
@@ -595,12 +595,12 @@ describe("idle Esc on a `/` draft (flow-slash-discovery, f0012.2)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     burst(stdin, "/he");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/esc dismiss/), { timeout: 10_000 });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Enter chooses · Esc back/), { timeout: 10_000 });
     await settle(100);
     stdin.write(ESC); // the menu's Esc: it closes, the typed text stays
     await settle(300);
     expect(composerDraft(lastFrame() ?? "")).toBe("/he");
-    expect(lastFrame() ?? "").not.toMatch(/esc dismiss/);
+    expect(lastFrame() ?? "").not.toMatch(/Enter chooses · Esc back/);
     // Measured on the sweep build: every slash draft counted as "menu likely open", so this Esc did
     // nothing and only ⌃U or Backspace could clear the line (a plain draft clears on Esc).
     stdin.write(ESC);

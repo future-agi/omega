@@ -72,10 +72,10 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
     assert.equal(rel.receipts.length, rel.version === "1.7.0" || rel.version === "1.8.0" || rel.version === "1.8.1" || rel.version === "1.8.2" || rel.version === "1.8.3" || rel.version === "1.9.0" || rel.version === "1.9.1" || rel.version === "1.9.2" || rel.version === "1.9.3" || rel.version === "1.10.0" || rel.version === "1.10.1" || rel.version === "1.12.0" || rel.version === "1.12.1" || rel.version === "1.12.2" || rel.version === "1.12.3" || rel.version === "1.13.0" || rel.version === "1.13.1" || rel.version === "1.13.2" ? 32 : 25, rel.version);
   }
 
-  // 1.1.0 and 1.11.0 were never published to npm, and 1.6.0 published GHCR and PyPI but not npm; all three are explicitly distinguished
+  // 1.1.0 and 1.11.0 were never published to npm, and 1.6.0 published GHCR and PyPI but not npm; 1.14.0 was uploaded, and npm did not show all of it yet. All four are explicitly distinguished
   assert.deepEqual(
     raw.unpublishedReleases.map((r) => r.version),
-    ["1.1.0", "1.6.0", "1.11.0"],
+    ["1.1.0", "1.6.0", "1.11.0", "1.14.0"],
   );
 
   // Every release >= 1.2.0 carries live SLSA v1 provenance attestations

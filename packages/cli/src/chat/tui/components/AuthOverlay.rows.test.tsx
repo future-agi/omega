@@ -14,7 +14,7 @@ import { defaultTuiTheme } from "../theme.js";
 function rowsOnScreen(frame: string | undefined): ReadonlyMap<string, string> {
   const rows = new Map<string, string>();
   for (const line of (frame ?? "").split("\n")) {
-    const row = /(?:▸|\s)\s+(\d)\. (.+?)\s*│?\s*$/u.exec(line);
+    const row = /(?:❯|\s)\s+(\d)\. (.+?)\s*│?\s*$/u.exec(line);
     if (row !== null) {
       rows.set(row[1]!, row[2]!);
     }
@@ -97,7 +97,7 @@ describe("the login menu chooses the row that is on screen", () => {
         }
         if (digit !== "1") {
           await vi.waitFor(() =>
-            expect(byArrows.lastFrame()).toMatch(new RegExp(`▸\\s+${digit}\\. `, "u")),
+            expect(byArrows.lastFrame()).toMatch(new RegExp(`❯\\s+${digit}\\. `, "u")),
           );
         }
         byArrows.stdin.write("\r");

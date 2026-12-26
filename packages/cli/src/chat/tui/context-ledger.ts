@@ -17,6 +17,7 @@
 
 import { modelContextWindow, type ModelProvider } from "@omega/core";
 import { overlaySessionContextWindow } from "../../connect/model-registry-overlay.js";
+import { contextLeftOf } from "../context-left.js";
 
 /** The classic ~4-chars-per-token estimation fallback. */
 const CHARS_PER_TOKEN = 4;
@@ -69,6 +70,15 @@ export function contextWindowForModel(model: string, provider?: ModelProvider, v
   return DEFAULT_CONTEXT_WINDOW;
 }
 
+/** Whether something says how large the window of this model is: a setting, the route or the family it belongs to. */
+export function contextWindowIsKnown(model: string, provider?: ModelProvider, vendor?: string): boolean {
+  return (
+    overlaySessionContextWindow(model, provider, vendor) !== undefined ||
+    (provider !== undefined && modelContextWindow(provider).source !== "default") ||
+    CONTEXT_WINDOWS.some(({ match }) => match.test(model))
+  );
+}
+
 /** chars/4 estimate, rounded up; never negative. */
 export function estimateTokensFromChars(chars: number): number {
   return chars <= 0 ? 0 : Math.ceil(chars / CHARS_PER_TOKEN);
@@ -100,6 +110,8 @@ export interface ContextLedgerComposition {
   readonly recalledMemory?: number;
   readonly loadedSkills?: number;
   readonly estimated: boolean;
+  /** False when nothing says how large the model's window is: `max` is then only a cautious guess. */
+  readonly windowKnown?: boolean;
 }
 
 export interface ContextLedgerSnapshot {
@@ -150,6 +162,7 @@ const RATIO_MAX = 4;
 export function createContextLedger(): ContextLedger {
   let counts: ContextLedgerCharCounts = { system: 0, pins: 0, history: 0, toolSchemas: 0 };
   let max = DEFAULT_CONTEXT_WINDOW;
+  let windowKnown = true;
   // Estimate→actual scale, anchored by reconcile(). 1 (pure chars/4) until a turn confirms.
   let ratio = 1;
   let confirmed = false;
@@ -183,6 +196,7 @@ export function createContextLedger(): ContextLedger {
       ...(recalledMemory === undefined ? {} : { recalledMemory }),
       ...(loadedSkills === undefined ? {} : { loadedSkills }),
       estimated: !confirmed,
+      ...(windowKnown ? {} : { windowKnown }),
     };
     const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas
       + (composition.recalledMemory ?? 0) + (composition.loadedSkills ?? 0);
@@ -207,6 +221,7 @@ export function createContextLedger(): ContextLedger {
       }
       modelIdentity = nextIdentity;
       max = nextMax;
+      windowKnown = contextWindowIsKnown(model, provider, vendor);
     },
     setCharCounts(next: ContextLedgerCharCounts): void {
       counts = next;
@@ -255,13 +270,13 @@ export function createContextLedger(): ContextLedger {
         if (fixed >= snap.max) {
           return `■ this model holds ${snap.max.toLocaleString("en-US")} tokens, less than Omega's instructions and tools (about ${fixed.toLocaleString("en-US")}) — start its server with a context length of 16,384 or more`;
         }
-        return `■ context ${snap.pct}% — the next turn may hit the limit; /compact now is strongly advised`;
+        return `■ ${contextLeftOf(snap.pct)} — the next turn may hit the limit; /compact now is strongly advised`;
       }
       warned95 = false; // fell back below 95 → re-arm
       if (pctExact >= 80) {
         if (warned80) { return undefined; }
         warned80 = true;
-        return `▲ context ${snap.pct}% full — /compact folds older turns into a summary · /compact --dry-run previews`;
+        return `▲ ${contextLeftOf(snap.pct)} — /compact folds older turns into a summary · /compact --dry-run previews`;
       }
       warned80 = false; // fell back below 80 → re-arm
       return undefined;

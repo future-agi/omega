@@ -12,7 +12,7 @@ const options: readonly TuiModelOption[] = Array.from({ length: 35 }, (_, i) => 
   vendor: `vendor-${i + 1}`, label: `Provider ${i + 1}`, configured: true, via: "env",
   defaultModel: i === 0 ? "a-long-model-name-".repeat(8) : `model-${i + 1}`,
 }));
-const pointer = (frame: string) => frame.split("\n").filter((line) => line.includes("▸"));
+const pointer = (frame: string) => frame.split("\n").filter((line) => line.includes("❯"));
 
 /** Set the physical width too: a long model detail must not spend a second list row in a short card. */
 function picker(rows: number, currentVendor = "vendor-1") {
@@ -34,16 +34,18 @@ describe("ModelPicker viewport", () => {
       expect(frame.split("\n")[0]!.length).toBe(80);
       expect(frame.split("\n").length).toBeLessThanOrEqual(rows - 6);
       expect(frame).toContain("select model");
-      expect(frame).toContain("+ connect another provider");
-      expect(frame).toContain("esc cancel");
+      expect(frame).toContain("Connect another provider");
+      expect(frame).toContain("Enter chooses · Esc back");
       expect(pointer(frame)).toHaveLength(1);
-      expect(pointer(frame)[0]).toContain(index === 35 ? "36. + connect" : `${index + 1}. Provider ${index + 1} `);
+      expect(pointer(frame)[0]).toContain(index === 35 ? "36. Connect" : index === 36 ? "37. Search by name" : `${index + 1}. Provider ${index + 1} `);
     };
     await vi.waitFor(() => visible(0));
-    for (let i = 1; i <= 35; i += 1) {
+    for (let i = 1; i <= 36; i += 1) {
       view.stdin.write("\u001b[B");
       await vi.waitFor(() => visible(i));
     }
+    view.stdin.write("\u001b[A");
+    await vi.waitFor(() => visible(35));
     view.stdin.write("\r");
     await vi.waitFor(() => expect(view.onLogin).toHaveBeenCalledOnce());
     for (let i = 34; i >= 0; i -= 1) {
@@ -73,7 +75,7 @@ describe("ModelPicker viewport", () => {
     expect((bounded.lastFrame() ?? "").split("\n")[0]!.length).toBe(80);
     expect(bounded.lastFrame()).toBe(unbounded.lastFrame());
     for (let i = 1; i <= 35; i += 1) expect(bounded.lastFrame()).toContain(`${i}. Provider ${i} `);
-    expect(bounded.lastFrame()).toContain("36. + connect another provider");
+    expect(bounded.lastFrame()).toContain("36. Connect another provider");
   });
 
   it("the model sub-list windows around its current model and keeps absolute indices on down/up", async () => {

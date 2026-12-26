@@ -57,10 +57,10 @@ export async function submitSlashLine(
   // With no panel on screen nothing owns the key, and an idle Esc clears the draft like any other
   // (flow-slash-discovery), so it is pressed only over a panel. The panel paints a frame after the text.
   await delay(60);
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) {
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) {
     stdin.write(String.fromCharCode(27));
   }
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⏎ send"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/esc dismiss|Enter chooses/iu));
   await settleInkInput();
   stdin.write("\r");
 }

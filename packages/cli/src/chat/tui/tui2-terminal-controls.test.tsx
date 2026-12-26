@@ -26,8 +26,8 @@ function mount(controller: ChatTuiController, opts: { onboarding?: boolean; conf
 async function slash(stdin: { write(s: string): void }, frame: () => string | undefined, line: string) {
   stdin.write(line); await vi.waitFor(() => expect(frame() ?? "").toContain(line));
   await tick(); await new Promise((r) => setTimeout(r, 80));
-  if (/· esc(?: dismiss)?\s*$/mu.test(frame() ?? "")) stdin.write(String.fromCharCode(27));
-  await vi.waitFor(() => expect(frame() ?? "").toMatch(/\bsend\b|\bqueue\b|\bsteer\b/i));
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(frame() ?? "")) stdin.write(String.fromCharCode(27));
+  await vi.waitFor(() => expect(frame() ?? "").not.toMatch(/esc dismiss|Enter chooses/iu));
   await new Promise((r) => setTimeout(r, COMPOSER_ALT_ENTER_MS + 20)); stdin.write("\r");
 }
 function controller(extra: Partial<ChatTuiController> = {}): ChatTuiController {

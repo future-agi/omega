@@ -13,6 +13,8 @@ import { SlashCommandPreviewPanel, slashCommandPreviewPanelRows } from "./SlashC
 import { fuzzyMatch, prefixPositions, recencyOf } from "../slash-fuzzy.js";
 import { SLASH_LISTED_AFTER_1_9_0, SLASH_NAMES_THAT_RAN_ANOTHER } from "../slash-newer-commands.js";
 import { slashArgChoices } from "../slash-args.js";
+import { SLASH_ENTER_GUARDED } from "../slash-menu-enter.js";
+import { markOf } from "./choice-hint.js";
 import { cellWidth, cutToCells, headOf, padToCells, tailOf } from "../../cell-width.js";
 import type { TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
@@ -273,7 +275,7 @@ function saysWord(sentence: string, query: string): boolean {
   return query.length >= 3 && sentence.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(query));
 }
 
-/** How many recently used commands bare "/" lists first. */
+/** How many recently used commands bare "/" lists first. One that ends, deletes or starts something again is never among them. */
 export const SLASH_MENU_RECENT_MAX = 3;
 
 /**
@@ -289,7 +291,7 @@ function bareSlashEntries(entries: readonly SlashMenuEntry[], recency?: Readonly
     .map((entry): SlashMenuEntry => ({ ...entry, matchKind: "browse", matchPositions: [] }));
   const recent = rows
     .map((entry) => ({ entry, weight: recencyOf(recency, entry) }))
-    .filter((item) => item.weight > 0)
+    .filter((item) => item.weight > 0 && !SLASH_ENTER_GUARDED.has((item.entry.builtinName ?? item.entry.name).toLowerCase()))
     .sort((a, b) => b.weight - a.weight)
     .slice(0, SLASH_MENU_RECENT_MAX)
     .map((item) => item.entry);
@@ -448,46 +450,6 @@ export function truncateToWidth(text: string, max: number): string {
 }
 
 /**
- * The line under the draft while the command menu is open, the one place that names its keys. The longest form that
- * fits: a narrow terminal drops a key, never the end of the name that Enter runs or fills in.
- */
-export function slashMenuKeyLine(enterHint: string, keys: { readonly tabs: boolean; readonly digits: boolean }, columns?: number): string {
-  const tabs = keys.tabs ? " · ←/→ tabs" : "";
-  const last = `${enterHint} · esc dismiss`;
-  const forms = [
-    `↑/↓ select${tabs}${keys.digits ? " · 1-9 pick" : ""} · ⇥ complete · ${last}`,
-    `↑/↓ select${tabs} · ⇥ complete · ${last}`,
-    `↑/↓${tabs} · ⇥ complete · ${last}`,
-    `↑/↓${tabs} · ${last}`,
-  ];
-  return forms.find((form) => columns === undefined || form.length <= columns) ?? last;
-}
-
-/**
- * Footer copy of the file and the value list, longest first — the renderer picks the first candidate that fits the
- * inner width, so a narrow terminal degrades instead of wrapping.
- *
- * `1-9 jump` is named ONLY when the ordinals are on screen and the key fires: `slashMenuAction` turns the digit off
- * once the list scrolls (count > SLASH_MENU_MAX), and the file list never had it.
- */
-function footerCandidatesFor(surface: "value" | "file", quickPick: boolean): readonly string[] {
-  if (surface === "file") {
-    return [
-      "  ↑↓ choose · ⇥/Enter insert the file · Esc close",
-      "  ↑↓ · ⇥/Enter insert · Esc close",
-      "  ↑↓ · Enter insert · Esc",
-    ];
-  }
-  // Enter uses a value the user CHOSE (↑↓, or a digit); on the untouched row 0 it runs what was
-  // typed instead — see `resolveSlashArgEnter`. ⇥ fills the highlighted value in without sending.
-  return [
-    `  ↑↓ + Enter use a value${quickPick ? " · 1-9 jump" : ""} · ⇥ fill in · Esc close`,
-    "  ↑↓ + Enter use · ⇥ fill · Esc close",
-    "  ↑↓ Enter · ⇥ fill · Esc",
-  ];
-}
-
-/**
  * The vertical slash-command dropdown, rendered just above the input box (transient — never in
  * scrollback). Chrome is intentionally minimal: at most a one-line tab strip above the rows, the rows
  * themselves, and once something is typed a compact detail card BELOW the rows.
@@ -525,7 +487,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   const selectedPreview = showCard ? buildSlashCommandPreview(selectedEntry!) : undefined;
   // X01 (ROB-04) — the whole card fits the terminal: entries scroll inside it (`↑/↓ N more`), and the detail card
   // gives way first. The border takes 2 rows, the footer, the context line and the tabs one each.
-  const fixedRows = 2 + (surface === "command" ? 0 : 1) + (contextShown ? 1 : 0) + (tabs.length > 0 ? 1 : 0);
+  const fixedRows = 2 + (contextShown ? 1 : 0) + (tabs.length > 0 ? 1 : 0);
   const plan = slashMenuRowPlan({
     total,
     selected,
@@ -557,9 +519,6 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   const hints = surface === "command" && !browsing ? shown.map((entry) => slashMenuArgHint(entry) ?? "") : shown.map(() => "");
   const hintCap = innerWidth >= 90 ? 22 : innerWidth >= 70 ? 16 : innerWidth >= 56 ? 10 : 0;
   const hintWidth = Math.min(hintCap, Math.max(0, ...hints.map((hint) => cellWidth(hint))));
-  // QA #16 — the footer degrades gracefully instead of wrapping: full → terse → minimal.
-  const footerCandidates = surface === "command" ? [] : footerCandidatesFor(surface, quickPickEnabled);
-  const footer = footerCandidates.find((candidate) => candidate.length <= innerWidth) ?? footerCandidates.at(-1);
   return (
     <Box
       flexDirection="column"
@@ -581,7 +540,6 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
       {above > 0 ? <Text color={theme.dim}>{`  ↑ ${above} more`}</Text> : null}
       {shown.map((entry, i) => {
         const active = start + i === selected;
-        const quickPick = quickPickEnabled ? start + i + 1 : undefined;
         const truncated = !fileRows && cellWidth(entry.name) > nameWidth;
         const name = fileRows
           ? padToCells(truncatePathMiddle(entry.name, nameWidth), nameWidth)
@@ -590,16 +548,15 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
         const visibleChars = fileRows ? 0 : truncated ? headOf(entry.name, nameWidth - 1).length : entry.name.length;
         const hint = hintWidth > 0 ? padToCells(cutToCells(hints[i] ?? "", hintWidth), hintWidth) : "";
         // Budget the one-line summary against what remains of the row; never let it wrap.
-        const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + (quickPick !== undefined ? 2 + String(quickPick).length : 0) + 2;
+        const used = 2 + nameWidth + (hintWidth > 0 ? 1 + hintWidth : 0) + 2;
         const summary = truncateToWidth(`${entry.recent === true ? "recent · " : ""}${slashMenuText(entry)}`, innerWidth - used);
         return (
           <Box key={entry.name}>
-            <Text wrap="truncate" color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
+            <Text wrap="truncate" color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
             <Text wrap="truncate" bold={active} color={active ? theme.accent : theme.text}>
               {highlightMatches(name, (entry.matchPositions ?? []).filter((position) => position < visibleChars), theme)}
             </Text>
             {hintWidth > 0 ? <Text wrap="truncate" color={theme.dim}>{` ${hint}`}</Text> : null}
-            {quickPick !== undefined ? <Text wrap="truncate" color={theme.dim}>{`  ${quickPick}`}</Text> : null}
             {summary.length > 0 ? <Text wrap="truncate" color={theme.muted}>{`  ${summary}`}</Text> : null}
           </Box>
         );
@@ -612,7 +569,6 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
         <SlashCommandPreviewPanel theme={theme} preview={selectedPreview} label="learn" showSummary={false} maxRows={plan.previewRows} {...(columns !== undefined ? { columns } : {})} />
       ) : null}
       {lockedRows !== undefined ? <Box flexGrow={1} /> : null}
-      {footer !== undefined && budget >= 4 ? <Text wrap="truncate" color={theme.dim}>{footer}</Text> : null}
     </Box>
   );
 }
@@ -714,10 +670,10 @@ export interface SlashNoMatchesHintProps extends WithTheme {
  */
 export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 0, columns, lockedRows }: SlashNoMatchesHintProps) {
   useOverTheChat(true);
-  const suggestionIndex = Math.max(0, Math.min(selected, suggestions.length - 1));
+  const suggestionIndex = Math.min(selected, suggestions.length - 1); // -1: none is marked, Enter sends what is typed
   const nameWidth = suggestions.length > 0 ? Math.min(16, Math.max(...suggestions.map((entry) => entry.name.length))) : 0;
-  // Border, the "No command" line, the suggestions and the footer: hold the height only when they fit it.
-  const contentRows = 2 + 1 + suggestions.length + 1;
+  // Border, the "No command" line and the suggestions: hold the height only when they fit it.
+  const contentRows = 2 + 1 + suggestions.length;
   const held = lockedRows !== undefined && lockedRows >= contentRows ? lockedRows : undefined;
   return (
     <Box
@@ -738,19 +694,13 @@ export function SlashNoMatchesHint({ theme, token, suggestions = [], selected = 
         const active = index === suggestionIndex;
         return (
           <Box key={entry.name}>
-            <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
+            <Text color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
             <Text bold={active} color={active ? theme.accent : theme.text}>{entry.name.padEnd(nameWidth)}</Text>
             <Text color={theme.muted}>{`  ${slashMenuText(entry)}`}</Text>
           </Box>
         );
       })}
       {held !== undefined ? <Box flexGrow={1} /> : null}
-      {/* GATE-TUI-001..004 — this line said `Enter accept` while Enter silently replaced the typed
-          token with the highlighted suggestion, in argument mode. Enter now RUNS what was typed
-          (the registry answers it, or says honestly why it cannot); ⇥ and 1-9 apply a suggestion. */}
-      <Text color={theme.dim}>{suggestions.length > 0
-        ? "  ⏎ run typed · ⇥ use suggestion · Esc dismiss · /help to browse"
-        : "  ⏎ run typed · ⌫ edit the typo · /help to browse"}</Text>
     </Box>
   );
 }

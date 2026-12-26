@@ -5,7 +5,7 @@ import { defaultTuiTheme } from "../theme.js";
 import type { TuiStatus } from "../types.js";
 
 // The model-aware effort and fast-tier tags on the one-line HUD: beside the model, in words, and inside
-// 80 columns with the context figure still on the line.
+// 80 columns with the context figure still on the row.
 
 function plain(frame: string): string {
   // eslint-disable-next-line no-control-regex
@@ -38,17 +38,18 @@ function status(overrides: Partial<TuiStatus> = {}): TuiStatus {
 }
 
 describe("StatusBar effort and fast tags", () => {
-  it("at 80 columns: model · effort · » fast · ctx on one line", () => {
+  it("at 80 columns: model · effort · » fast on the second row", () => {
     const frame = plain(
       render(<StatusBar theme={defaultTuiTheme} status={status()} columns={80} details />).lastFrame() ??
         "",
     );
-    expect(frame.split("\n")).toHaveLength(1);
-    expect(frame).toContain("opus-5-5 · max · » fast · ctx 1%");
-    expect(frame.length).toBeLessThanOrEqual(80);
+    expect(frame.split("\n")).toHaveLength(2);
+    expect(frame).toContain("Opus 5.5 · max effort · » fast");
+    expect(frame).toContain("99% context left");
+    for (const row of frame.split("\n")) expect(row.length).toBeLessThanOrEqual(80);
   });
 
-  it("stays quiet at the calm default and with the fast tier off", () => {
+  it("stays quiet at the ordinary effort and with the fast tier off", () => {
     const frame = plain(
       render(
         <StatusBar
@@ -62,12 +63,12 @@ describe("StatusBar effort and fast tags", () => {
         />,
       ).lastFrame() ?? "",
     );
-    expect(frame).toContain("opus-5-5 · ctx 1%");
-    expect(frame).not.toContain("fast");
+    expect(frame).toContain("Opus 5.5");
     expect(frame).not.toContain("medium");
+    expect(frame).not.toContain("fast");
   });
 
-  it("in a narrow terminal: one line, the tags truncate before the full-access danger tag does", () => {
+  it("in a narrow terminal: two rows, and the level stands first", () => {
     for (const columns of [40, 32]) {
       const frame = plain(
         render(
@@ -78,9 +79,10 @@ describe("StatusBar effort and fast tags", () => {
           />,
         ).lastFrame() ?? "",
       );
-      expect(frame.split("\n")).toHaveLength(1);
-      expect(frame.length).toBeLessThanOrEqual(columns);
-      expect(frame).toContain("opus-5-5 · ⚠ full access");
+      const [first, second] = frame.split("\n");
+      expect(first).toMatch(/^ {2}rarely asks · 99% (?:context )?left$/u);
+      expect(second).toContain("Opus 5.5");
+      expect(second!.length).toBeLessThanOrEqual(columns);
     }
   });
 

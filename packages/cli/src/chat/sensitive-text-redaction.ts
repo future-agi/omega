@@ -122,7 +122,7 @@ const SENSITIVE_LOCAL_PATH_REDACT_RE =
 /** What stands in place of a path such as `~/.ssh/id_rsa`. */
 export const HIDDEN_PATH = "[redacted-local-path]";
 
-/** Non-approval screen redaction: credentials, home paths, URL userinfo, and sensitive local paths. A value that `isStandIn` accepts stays. */
+/** For what leaves the screen: credentials, home paths, URL userinfo, and sensitive local paths. A value that `isStandIn` accepts stays. */
 export function redactVisibleCredentialAndPathText(value: string, isStandIn?: (value: string) => boolean): string {
   return regExpReplace(
     withoutUserinfo(applyRedactionRules(value, REDACTION_RULES, isStandIn), isStandIn),
@@ -131,7 +131,7 @@ export function redactVisibleCredentialAndPathText(value: string, isStandIn?: (v
   );
 }
 
-/** Approval-card redaction: mask credential values and URL userinfo only, never target/home paths. A value that `isStandIn` accepts stays. */
+/** Redaction for the screen and its cards: mask credential values and URL userinfo only, never target/home paths. A value that `isStandIn` accepts stays. */
 export function redactApprovalVisibleText(value: string, isStandIn?: (value: string) => boolean): string {
   return withoutUserinfo(applyRedactionRules(value, CREDENTIAL_REDACTION_RULES, isStandIn), isStandIn);
 }

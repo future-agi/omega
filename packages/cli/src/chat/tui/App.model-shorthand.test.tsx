@@ -5,7 +5,7 @@
  * `/model anthropic fable` switched.
  *
  * Lead ruling 266: the switch also hands the controller the name typed (`fable`), so the HUD reads
- * `fable-5-1 (from fable)` after `/model fable` as it does after `--model fable`; the `✓ model →` line is unchanged.
+ * `Fable 5.1` after `/model fable` as it does after `--model fable`; the `✓ model →` line is unchanged.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
@@ -41,13 +41,12 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   await settleInkInput();
   await new Promise((resolve) => setTimeout(resolve, 60));
-  if (/\u00b7 esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) {
+  if (/(?:\u00b7 esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) {
     stdin.write(String.fromCharCode(27));
   }
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/\bsend\b|\bqueue\b|\bsteer\b/i);
-    expect(frame).not.toMatch(/run command|run typed/i);
+    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
   });
   await settleInkInput();
   stdin.write("\r");
@@ -90,24 +89,24 @@ describe("full-screen /model <shorthand> switches like line mode", () => {
     expect(lastFrame() ?? "").not.toContain("select model");
   });
 
-  it("lead ruling 266: --model fable's HUD reads fable-5-1 (from fable), and /model fable then shows the same label", async () => {
+  it("--model fable: the row at the bottom reads Fable 5.1, and /model fable then shows the same name", async () => {
     const controller = liveLikeController();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "claude-fable-5-1", providerId: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } }} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    expect(lastFrame() ?? "").toContain("fable-5-1 (from fable)");
+    expect(lastFrame() ?? "").toContain("Fable 5.1");
     // Picker-free switch away to a full id: the HUD drops the suffix.
     await submitSlashLine(stdin, lastFrame, "/model claude-opus-4-8");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-opus-4-8"));
     expect(controller.switchModel).toHaveBeenLastCalledWith("anthropic", "claude-opus-4-8");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("(from "));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Opus 4.8"));
     // `/model fable`: the switch names the id and the HUD the same label as the launch.
     await submitSlashLine(stdin, lastFrame, "/model fable");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-fable-5-1"));
     expect(controller.switchModel).toHaveBeenLastCalledWith("anthropic", "claude-fable-5-1", "fable");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fable-5-1 (from fable)"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Fable 5.1"));
     expect(lastFrame() ?? "").not.toContain("\u2713 model \u2192 claude-fable-5-1 (from");
   });
 

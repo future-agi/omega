@@ -8,6 +8,7 @@ import path from "node:path";
 import { regExpTest } from "../own-fields.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
 import {
+  PLAIN_VARIABLE,
   familyOf,
   isFamily,
   NOT_THE_PROJECTS,
@@ -31,12 +32,14 @@ import {
   readPlainCommandLine,
   whyNotRead,
   withReplacedParts,
+  withoutWrapper,
   type PlainCommand,
   type PlainWord,
 } from "./plain-command-line.js";
 import { farAct } from "./far-acts.js";
 import { readGit } from "./git-reads.js";
 import { whatWordsSend } from "./script-text.js";
+import { unrolledLine } from "./unrolled-line.js";
 import { INSTRUCTION_FILE_NAMES } from "../instruction-files.js";
 
 /** One command of a line, or one file it writes. */
@@ -67,8 +70,25 @@ export interface LineKinds {
   readonly place: string;
 }
 
-/** What the parts of a line before this one have made or moved away, by {@link sameFile}: the next part finds it there. */
-type MadeBefore = Map<string, "file" | "folder">;
+/**
+ * What the parts of a line before this one have made or moved away, by {@link sameFile}: the next part finds it there. `perhaps`: a
+ * `mkdir` names it that may not have run, so a file that is moved there can take the name itself.
+ */
+type MadeBefore = Map<
+  string,
+  { readonly as: "file" | "folder" | "perhaps"; readonly name: string }
+>;
+/** Whether an earlier part of the line made `place` a folder. `C9` and `c9` are one name on a Mac and two on Linux. */
+function asFolder(
+  earlier: MadeBefore,
+  place: string | undefined,
+): "folder" | "perhaps" | undefined {
+  const made = place === undefined ? undefined : earlier.get(sameFile(place));
+  if (made === undefined || made.as === "file") return undefined;
+  return made.as === "folder" && made.name === place ? "folder" : "perhaps";
+}
+/** Whether a command runs: always, only after the one in front of it (`&&`), or nobody can say. */
+type Runs = "surely" | "after the last" | "perhaps";
 /** Whether an earlier part of the line made a file of this name. */
 const madeAs = (earlier: MadeBefore, name: string): boolean =>
   [...earlier.keys()].some((file) => file.endsWith(`/${name.toLowerCase()}`));
@@ -80,6 +100,7 @@ const sameFile = (file: string): string => file.normalize("NFC").toLowerCase();
  * `isItsOutput`: this very line made the file with its output (`> file`) in this chat, and nobody has changed it since.
  * `writes`: the git commands of the line that write the repository. The sandbox has read them, and here they stand by their name
  * alone: `git branch` is then a new branch, and not the list of them.
+ * `mayBeSkipped`: a part of the line may not run although nothing in this form of it says so.
  */
 export function kindsOfLine(
   folder: OpenFolder,
@@ -87,11 +108,12 @@ export function kindsOfLine(
   cwd = ".",
   isItsOutput: (file: string) => boolean = () => false,
   writes: readonly string[] = [],
+  mayBeSkipped = false,
 ): LineKinds | undefined {
   const commands = readPlainCommandLine(line);
+  if (commands === undefined) return kindsOfUnrolled(folder, line, cwd, isItsOutput);
   const start = realPlace(path.resolve(folder.root, cwd));
-  if (commands === undefined || start === undefined || placeIn(folder.root, start) === undefined)
-    return undefined;
+  if (start === undefined || placeIn(folder.root, start) === undefined) return undefined;
   const steps: LineStep[] = [];
   const changes: LineChange[] = [];
   const unrated: LineChange[] = [];
@@ -102,9 +124,21 @@ export function kindsOfLine(
   let runsForSure = true;
   let mayHaveStayed = false;
   const earlier: MadeBefore = new Map();
+  /** Folders of a `mkdir` that are certain only as far as `&&` goes on. */
+  const untilHere = new Set<string>();
   for (const command of commands) {
     const program = command.words[0];
     const joined = before === "&&" || before === "|";
+    if (before !== "&&") {
+      for (const name of untilHere)
+        if (asFolder(earlier, name) === "folder")
+          earlier.set(sameFile(name), { as: "perhaps", name });
+      untilHere.clear();
+    }
+    const isAfter = before === "&&" || mayBeSkipped;
+    // Where the file for its output cannot be opened, a command does not start.
+    const isUnsure = before === "||" || command.output !== undefined;
+    const runs: Runs = isUnsure ? "perhaps" : isAfter ? "after the last" : "surely";
     // `A && cd x; B`: B runs also when A failed and the line never left its folder.
     if (!joined && mayHaveStayed) return undefined;
     if (!joined) runsForSure = before !== "||";
@@ -137,7 +171,11 @@ export function kindsOfLine(
       changes.push(...look.changes);
       continue;
     }
-    const made = filesMade(folder, rest, dir, earlier);
+    const own = withoutWrapper(rest);
+    const variables = own.variables.filter(
+      (one) => !regExpTest(PLAIN_VARIABLE, one) && !regExpTest(OTHER_VARIABLE, one),
+    );
+    const made = filesMade(folder, { ...own, variables }, dir, earlier, runs, untilHere);
     if (made !== undefined) {
       steps.push(
         typeof made === "string"
@@ -172,6 +210,37 @@ export function kindsOfLine(
     place ??= dir;
   }
   return { steps, changes, ratedLine: withReplacedParts(line, unrated), place: place ?? dir };
+}
+
+/** A line that {@link readPlainCommandLine} does not read. */
+const NOT_READ = "(";
+/** `NAME=value` in front of a command that makes a file. No program is found or changed by it. */
+const OTHER_VARIABLE =
+  /^(?!\w*(?:PATH|ENV|IFS|OPT|SHELL|PRELOAD|HOME|TMP|BACKUP|POSIX|VERSION)|(?:LD|DYLD|GIT|BASH|PERL|PYTHON|RUBY|NODE)_?)[A-Za-z_]\w*=[\w.:@%+-]*$/u;
+
+/**
+ * The kinds of a line with brackets, `if` or `for`, from its plain form. Only for one that makes new files and looks at most
+ * beside that: how a script runs and what is changed in a line depends on where it stands.
+ */
+function kindsOfUnrolled(
+  folder: OpenFolder,
+  line: string,
+  cwd: string,
+  isItsOutput: (file: string) => boolean,
+): LineKinds | undefined {
+  const plain = unrolledLine(line);
+  // `false && (mkdir a)` and `if false; then mkdir a; fi` are both `false; mkdir a` there.
+  const mayBeSkipped = regExpTest(/\bif\b|&&|\|\|/u, line);
+  const kinds =
+    plain === undefined
+      ? undefined
+      : kindsOfLine(folder, plain, cwd, isItsOutput, [], mayBeSkipped);
+  return kinds === undefined ||
+    kinds.changes.length > 0 ||
+    !kinds.steps.some(({ kind }) => kind === "makes") ||
+    kinds.steps.some(({ kind }) => kind === "runs")
+    ? undefined
+    : { ...kinds, ratedLine: line };
 }
 
 /** The folder after `cd X`, or undefined when Omega cannot follow it: behind a pipe, before `||`, or a folder that asks. */
@@ -315,6 +384,9 @@ export function objectionToMove(
     return `${from} is not a file of this project`;
   if (objectionToPath(folder, dir, { text: from, pattern: false }) === NAMES_SECRETS)
     return "this names a file that holds secrets";
+  const named = realPlace(path.resolve(dir, to));
+  if (named !== undefined && !isFolder(named) && asFolder(earlier, named) === "perhaps")
+    return `this may replace ${path.basename(named)}`;
   const target = moveTarget(dir, from, to, earlier);
   if (path.extname(from) !== path.extname(target)) return "the file would get another ending";
   if (regExpTest(LOADED_ALONE, path.basename(target)))
@@ -337,8 +409,7 @@ export function moveTarget(
 ): string {
   const target = path.resolve(dir, to);
   const real = realPlace(target);
-  const goesInto =
-    isFolder(target) || (real !== undefined && earlier.get(sameFile(real)) === "folder");
+  const goesInto = isFolder(target) || asFolder(earlier, real) === "folder";
   return goesInto ? path.join(target, path.basename(from)) : target;
 }
 
@@ -360,11 +431,12 @@ function newFile(
   if (regExpTest(LOADED_ALONE, path.basename(target)))
     return `${path.basename(target)} is loaded by programs by itself`;
   const made = madeFile(folder, target);
-  if (typeof made !== "string") for (const file of made) earlier.set(sameFile(file), "file");
+  if (typeof made !== "string")
+    for (const name of made) earlier.set(sameFile(name), { as: "file", name });
   return made;
 }
 /** Reasons of a line that say what becomes of a file; the card has them in place of the gate's own. */
-const ABOUT_A_FILE = /^this (?:adds to|writes over|replaces) /u;
+const ABOUT_A_FILE = /^this (?:adds to|writes over|(?:may )?replaces?) /u;
 
 function madeFile(folder: OpenFolder, target: string): readonly string[] | string {
   const real = realPlace(target);
@@ -379,6 +451,8 @@ function filesMade(
   command: PlainCommand,
   dir: string,
   earlier: MadeBefore,
+  runs: Runs,
+  untilHere: Set<string>,
 ): readonly string[] | string | undefined {
   const [program, ...rest] = command.words;
   if (
@@ -394,12 +468,23 @@ function filesMade(
   if (program.text === "touch" || program.text === "mkdir") {
     const made: string[] = [];
     for (const { text } of words) {
-      const one = madeFile(folder, path.resolve(dir, text));
+      const at = path.resolve(dir, text);
+      const one = madeFile(folder, at);
       if (typeof one === "string") return one;
       made.push(...one);
+      for (const name of one) {
+        const known = earlier.get(sameFile(name));
+        if (program.text === "touch") earlier.set(sameFile(name), { as: "file", name });
+        else if (known?.as !== "file" && asFolder(earlier, name) !== "folder") {
+          const as = whatMkdirMakes(at, text, words.length < rest.length, earlier);
+          earlier.set(sameFile(name), {
+            as: runs === "perhaps" && as === "folder" ? runs : as,
+            name,
+          });
+          if (as === "folder" && runs === "after the last") untilHere.add(name);
+        }
+      }
     }
-    for (const file of made)
-      earlier.set(sameFile(file), program.text === "mkdir" ? "folder" : "file");
     return made;
   }
   if ((program.text !== "cp" && program.text !== "mv") || words.length !== 2) return undefined;
@@ -410,8 +495,23 @@ function filesMade(
   const target = realPlace(moveTarget(dir, from, to, earlier));
   if (source === undefined || target === undefined) return "the place cannot be read";
   const made = program.text === "mv" ? [source, target] : [target];
-  for (const file of made) earlier.set(sameFile(file), "file");
+  for (const name of made) earlier.set(sameFile(name), { as: "file", name });
   return made;
+}
+
+/** What stands at `at` after a `mkdir` of it that ran. It fails for a name that is taken, and where the folder around it is missing. */
+function whatMkdirMakes(
+  at: string,
+  text: string,
+  withParents: boolean,
+  earlier: MadeBefore,
+): "file" | "folder" | "perhaps" {
+  if (exists(at) && !isFolder(at)) return "file";
+  const around = path.dirname(at);
+  const hasPlace =
+    withParents || isFolder(around) || asFolder(earlier, realPlace(around)) === "folder";
+  // `mkdir a/../b` fails without a folder `a`.
+  return hasPlace && !regExpTest(/[^./].*\/\.\.(?:\/|$)/u, text) ? "folder" : "perhaps";
 }
 
 // Does an earlier yes reach this place? -----------------------------------------------------------------------------
@@ -612,8 +712,15 @@ export function whyAlwaysAsked(
       factor === "line_not_fully_checked")
   )
     return whyNotRead(line);
-  const commands = readPlainCommandLine(line);
-  if (kinds === undefined || commands === undefined) return whyNotRead(line);
+  const commands =
+    readPlainCommandLine(line) ?? readPlainCommandLine(unrolledLine(line) ?? NOT_READ);
+  if (kinds === undefined || commands === undefined) {
+    const why = whyNotRead(line);
+    // `for f in *; do cp $f out; done`: that it writes is what a person wants to know first.
+    return factor === "writes_workspace_file" && why.startsWith("Omega cannot read")
+      ? "this writes a file, and Omega cannot read the whole line"
+      : why;
+  }
   for (const step of kinds.steps) {
     if (step.kind !== "other") continue;
     const outside = `this is outside ${nameOfFolder(folder, folder.root)}`;

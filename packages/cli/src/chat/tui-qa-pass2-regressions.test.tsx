@@ -14,7 +14,7 @@ import { sessionMutatingBackendSlash } from "./tui/busy-input-policy.js";
 import { Shimmer } from "./tui/components/Shimmer.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
 import { approvalTip } from "./tui/components/approval-card-text.js";
-import { APPROVAL_FULL_VIEW_HINT, APPROVAL_REVIEW_REQUIRED_HINT } from "./tui/components/approval-card-layout.js";
+import { APPROVAL_FULL_VIEW_HINT } from "./tui/components/approval-card-layout.js";
 import { deterministicSynthesisCapacityRequired } from "./tui/live-controller.js";
 import {
   CLASSIFIED_TURN_FAILURE_HEADLINES,
@@ -179,7 +179,7 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
     }
   });
 
-  it("M10K-003: hidden-diff ApprovalOverlay never shows pager-only back hint on choice screen and withholds approve digits", async () => {
+  it("M10K-003: hidden-diff ApprovalOverlay never shows pager-only back hint on choice screen, and the first approve digit only opens the change", async () => {
     const bigPreview = writeApprovalPreview(
       "app.ts",
       undefined,
@@ -213,16 +213,22 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
     expect(before).not.toMatch(/\b1 once\b/);
     expect(before).not.toMatch(/\b2 allow edits this session\b/);
     // Past the 600ms arming window, pressing `1` (the exact M10K-003 repro!) must NOT silently
-    // decide and must show APPROVAL_REVIEW_REQUIRED_HINT (never pager-only back hint).
+    // decide: it opens the change and says what was not on the screen (never pager-only back hint).
     await new Promise((r) => setTimeout(r, 750));
     app.stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 50));
     const after = stripAnsi(app.lastFrame() ?? "").replace(/[║╔╗╚╝═]/g, " ").replace(/\s+/g, " ");
     expect(decided).toBeUndefined();
     expect(after).not.toContain(APPROVAL_FULL_VIEW_HINT);
-    expect(after).toContain(APPROVAL_REVIEW_REQUIRED_HINT);
+    expect(after).toMatch(/Nothing has run yet · 1 once, also to \d+ lines you have not seen/);
+    expect(after).toContain("Esc back");
+    // The same key again, once that could be read, allows.
+    await new Promise((r) => setTimeout(r, 1_100));
+    app.stdin.write("1"); await keyAlone();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(decided).toBe("once");
     app.unmount();
-  });
+  }, 30_000);
 
   it("M10K-004: normal coding prompts mentioning 'total cents/dollars' do not trigger deterministic synthesis rejection", () => {
     expect(deterministicSynthesisCapacityRequired("Create ledgercli/reports.py that formats total cents/dollars per account")).toBe(false);

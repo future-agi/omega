@@ -2,7 +2,7 @@
  * What `$PATH` stands for is no place that a line names, however its folders are spelled: with a blank or a comma, with a slash
  * at the end, on another drive. A folder of its own beside `$PATH`, and a place made of it, still count.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +33,17 @@ const PATHS: Record<string, string[]> = isWindows
       "written with slashes": ["D:/a/node/bin/", "C:/tools", "E:/z"],
       "folders on a share": ["\\\\server\\share\\bin\\", "C:\\Windows"],
       "one folder": ["D:\\tools\\bin\\"],
+      "folders below one letter": [
+        `${root[0]}:\\w\\tools\\bin`,
+        `${root[0]}:\\a\\_tool\\`,
+        "D:\\a\\b",
+      ],
+      "signs that echo reads": ["C:\\Program Files\\nodejs\\", "C:\\tools\\new"],
+      "places of Git Bash": [
+        `${root[0]}:\\mnt\\d\\bin`,
+        `${root[0]}:\\cygdrive\\e`,
+        `${root[0]}:\\tmp\\bin`,
+      ],
     }
   : {
       plain: ["/usr/local/bin", "/usr/bin", "/bin"],
@@ -57,6 +68,7 @@ const NO_PLACE = [
   'PATH="$PATH:$PWD/bin" npm test',
   'PATH="$PWD/bin${PATH:+:$PATH}" npm test',
   'echo "$PATH"',
+  'echo "PATH=$PATH"',
   "for d in $PATH; do echo $d; done",
 ];
 const A_PLACE = [
@@ -91,6 +103,16 @@ describe.each(Object.entries(PATHS))("$PATH: %s", (_name, folders) => {
     }
   });
 });
+
+it.skipIf(isWindows)(
+  "a `..` behind a link in $PATH goes up from where the link leads",
+  async () => {
+    mkdirSync(path.join(top, "beside", "deep"));
+    symlinkSync("../beside/deep", path.join(root, "link"));
+    vi.stubEnv("PATH", `${root}/link:/usr/bin`);
+    expect(await asRead("P=$PATH; cat ${P%%:*}/../x")).toBe(path.join(top, "beside", "x"));
+  },
+);
 
 it("a place made of the only folder in $PATH is told by its real name", async () => {
   const folder = isWindows ? "D:\\my tools\\new,bin" : "/opt/my tools/new,bin";

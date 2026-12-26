@@ -172,6 +172,44 @@ export function readPlainCommandLine(line: string): readonly PlainCommand[] | un
   return endCommand("", line.length) ? commands : undefined;
 }
 
+/** How many words at `at` only start the rest, in the forms that are known word by word. */
+function wordsInFront(all: readonly PlainWord[], at: number): number {
+  const [first, second, third] = all.slice(at, at + 3);
+  if (first === undefined || first.quoted) return 0;
+  switch (first.text) {
+    case "command":
+    case "nohup":
+    case "time":
+      return 1;
+    case "nice":
+      return second?.text === "-n" && regExpTest(/^-?\d+$/u, third?.text ?? "") ? 3 : 1;
+    case "timeout":
+      return regExpTest(/^\d+(?:\.\d+)?[smhd]?$/u, second?.text ?? "") ? 2 : 0;
+    case "env": {
+      let next = at + 1;
+      while (all[next]?.quoted === false && regExpTest(ASSIGNMENT, all[next]!.text)) next += 1;
+      return next - at;
+    }
+    default:
+      return 0;
+  }
+}
+/** `timeout 60 cp a b` is `cp a b`: the command behind a program that only starts it. */
+export function withoutWrapper(command: PlainCommand): PlainCommand {
+  const variables = [...command.variables];
+  let at = 0;
+  for (;;) {
+    const count = wordsInFront(command.words, at);
+    const next = command.words[at + count];
+    if (count === 0 || next === undefined || next.text.startsWith("-")) break;
+    if (command.words[at]!.text === "env")
+      for (const { text } of command.words.slice(at + 1, at + count)) variables.push(text);
+    at += count;
+  }
+  const [first = command.words[0], ...rest] = command.words.slice(at);
+  return { ...command, variables, words: [first, ...rest] };
+}
+
 /** Why a line is not read, for the card behind "Always asks: ". */
 export function whyNotRead(line: string): string {
   const variable = regExpExec(/\$\{?(\w+)\}?/u, line);

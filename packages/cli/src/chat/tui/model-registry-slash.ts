@@ -26,11 +26,15 @@ export interface ModelRegistrySlashHost {
   readonly run: (argv: readonly string[], stdin?: string) => Promise<string>;
   /** Open a masked credential overlay for the current wizard question. */
   readonly requestSecret?: (prompt: string, provider?: string) => void;
+  /** What the message box says while a question waits for its answer; undefined when none does. */
+  readonly asks?: (words: string | undefined) => void;
 }
 
 interface Question {
   readonly key: string;
   readonly ask: string;
+  /** The same in a few words, for the empty message box. */
+  readonly box?: string;
   /** Undefined: an answer is required. A string: what Enter means. */
   readonly optional?: string;
   /** Skip this question unless the current answers satisfy the predicate. */
@@ -92,7 +96,8 @@ function customCredentialQuestions(): readonly Question[] {
   return [
     {
       key: "authEnv",
-      ask: "Credential? (an environment variable NAME, `key` for a masked key, or Enter for keyless)",
+      ask: "Does it need a key? Type key to paste one (it is not shown), type the NAME of an environment variable that holds it, or press Enter if it needs none.",
+      box: "key, a variable's name, or Enter for none",
       optional: "",
       check: (answer) =>
         answer === "" || answer.toLowerCase() === "key" || isEnvironmentVariableName(answer)
@@ -242,17 +247,19 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
     !rest.some((arg) => arg === "--openai-compatible" || arg.startsWith("--openai-compatible="))
   ) {
     return {
-      title: "Add an OpenAI-compatible provider to ~/.omega/models.json (cancel to stop)",
+      title: "Add another service. First its address:",
       questions: [
         {
           key: "baseUrl",
-          ask: "Base URL? (OpenAI-compatible, e.g. https://api.example.com/v1 or http://localhost:8000/v1)",
+          ask: "For example https://api.example.com/v1 or http://localhost:8000/v1. Type cancel to stop.",
+          box: "the address, then Enter",
           check: (answer) => baseUrlCharacterProblem(answer) ?? baseUrlProblem(answer),
         },
-        { key: "id", ask: "Provider id? (Enter: from the host)", optional: "" },
+        { key: "id", ask: "A short name for it? Enter takes one from the address.", box: "a short name, or Enter", optional: "" },
         ...customCredentialQuestions(),
         {
           key: "discover",
+          box: "Enter lists its models, n leaves it",
           ask: "List its models now (GET <base URL>/models)? [Y/n]",
           optional: "y",
           check: (answer) =>
@@ -350,7 +357,8 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     void h
       .run(argv, stdin)
       .then((text) => {
-        h.say(text.trimEnd() === "" ? "(done)" : text.trimEnd());
+        const added = argv[0] === "providers" && argv[1] === "add" && /^\s*Added provider /mu.test(text);
+        h.say(`${text.trimEnd() === "" ? "(done)" : text.trimEnd()}${added ? "\nChoose a model now: /model" : ""}`);
       })
       .catch((error: unknown) => {
         h.say(
@@ -390,7 +398,7 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     host().say(`  ${question.ask}`);
   };
 
-  return {
+  const registry: ModelRegistrySlash = {
     start(argv, typed) {
       const h = host();
       if (typed !== undefined) h.echo(typed);
@@ -461,6 +469,14 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
       return open !== undefined;
     },
   };
+  /** After every step the message box says what is asked now. */
+  const thenAsk = <A extends readonly unknown[], R>(step: (...args: A) => R) => (...args: A): R => {
+    const result = step(...args);
+    const question = secretPending ? undefined : open?.wizard.questions[open.index];
+    host().asks?.(question === undefined ? undefined : (question.box ?? "your answer, then Enter"));
+    return result;
+  };
+  return { ...registry, start: thenAsk(registry.start), answer: thenAsk(registry.answer), submitSecret: thenAsk(registry.submitSecret), cancelSecret: thenAsk(registry.cancelSecret) };
 }
 
 /**

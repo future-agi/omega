@@ -105,8 +105,12 @@ describe("context ledger — snapshot", () => {
       recalledMemory: 200,
       loadedSkills: 300,
       estimated: true,
+      // "echo" is of no family, so nothing says how large its window is.
+      windowKnown: false,
     });
     expect(ledger.snapshot().used).toBe(700);
+    ledger.setModel("claude-opus-4-8");
+    expect(ledger.snapshot().composition.windowKnown).toBeUndefined();
   });
 });
 
@@ -231,7 +235,7 @@ describe("context ledger — one-shot threshold warnings", () => {
     ledger.setModel("echo");
     ledger.setCharCounts({ system: 0, pins: 0, history: chars(82), toolSchemas: 0 });
     expect(ledger.takeThresholdWarning()).toBe(
-      "▲ context 82% full — /compact folds older turns into a summary · /compact --dry-run previews"
+      "▲ 18% context left — /compact folds older turns into a summary · /compact --dry-run previews"
     );
     expect(ledger.takeThresholdWarning()).toBeUndefined(); // one-shot
     ledger.setCharCounts({ system: 0, pins: 0, history: chars(88), toolSchemas: 0 });
@@ -245,7 +249,7 @@ describe("context ledger — one-shot threshold warnings", () => {
     ledger.takeThresholdWarning(); // consume the 80% line
     ledger.setCharCounts({ system: 0, pins: 0, history: chars(96), toolSchemas: 0 });
     expect(ledger.takeThresholdWarning()).toBe(
-      "■ context 96% — the next turn may hit the limit; /compact now is strongly advised"
+      "■ 4% context left — the next turn may hit the limit; /compact now is strongly advised"
     );
     expect(ledger.takeThresholdWarning()).toBeUndefined();
   });
@@ -255,7 +259,7 @@ describe("context ledger — one-shot threshold warnings", () => {
     ledger.setModel("echo");
     ledger.setCharCounts({ system: 0, pins: 0, history: chars(96), toolSchemas: 0 });
     const first = ledger.takeThresholdWarning();
-    expect(first).toContain("■ context 96%");
+    expect(first).toContain("■ 4% context left");
     expect(ledger.takeThresholdWarning()).toBeUndefined(); // no trailing 80% line
   });
 
@@ -263,11 +267,11 @@ describe("context ledger — one-shot threshold warnings", () => {
     const ledger = createContextLedger();
     ledger.setModel("echo");
     ledger.setCharCounts({ system: 0, pins: 0, history: chars(82), toolSchemas: 0 });
-    expect(ledger.takeThresholdWarning()).toContain("▲ context 82% full");
+    expect(ledger.takeThresholdWarning()).toContain("▲ 18% context left");
     ledger.setCharCounts({ system: 0, pins: 0, history: chars(30), toolSchemas: 0 }); // compacted
     expect(ledger.takeThresholdWarning()).toBeUndefined(); // below band → silent + re-armed
     ledger.setCharCounts({ system: 0, pins: 0, history: chars(85), toolSchemas: 0 });
-    expect(ledger.takeThresholdWarning()).toContain("▲ context 85% full"); // fires again
+    expect(ledger.takeThresholdWarning()).toContain("▲ 15% context left"); // fires again
   });
 });
 

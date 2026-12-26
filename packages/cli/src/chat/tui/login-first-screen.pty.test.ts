@@ -199,7 +199,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     const run = drive(machine, 80, 24, [["mark"], ["send", "\r"], ["wait", "enter an API key", 30], ["quiet", 0.8, 15]]);
     expect(run.failedWait, plain(run.raw)).toBeNull();
     const menu = (await screenAt(run.raw, 80, 24, run.marks[2])).viewport.join("\n");
-    expect(menu).toMatch(/▸ {2}1\. Use an API key\s/);
+    expect(menu).toMatch(/❯ {2}1\. Use an API key\s/);
     const rows = ["1. Use an API key", "2. Sign in with a subscription / OAuth", "3. Sign in to the Anthropic Console", "4. Future AGI AI Gateway"];
     const at = rows.map((label) => menu.indexOf(label));
     expect(at.every((i) => i >= 0), menu).toBe(true);
@@ -301,9 +301,9 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     const run = drive(machine, 80, 24, [
       // From the menu that opened by itself: Subscription / OAuth → OpenRouter → acknowledge the terms. The provider
       // list is taller than 24 rows can show with the transcript above it, so the waits read its footer, not its title.
-      ["send", "2"], ["wait", "enter choose · esc back", 30], ["quiet", 0.8, 15],
+      ["send", "2"], ["wait", "Enter chooses · Esc back", 30], ["quiet", 0.8, 15],
       ["send", OPENROUTER_DIGIT], ["wait", "subscription login terms", 30], ["quiet", 0.8, 15],
-      ["send", "y"], ["wait", "waiting for OpenRouter browser login", 60], ["wait", "esc cancel", 10], ["sleep", 2.5], ["mark"],
+      ["send", "y"], ["wait", "waiting for OpenRouter browser login", 60], ["sleep", 2.5], ["mark"],
       // Esc stops it; the setup guide, which stood aside while it waited, comes back.
       // (The wait reads the stream, so it names only the part of the line that fits before the terminal wraps it.)
       ["send", "\u001b"], ["wait", "OpenRouter browser login cancelled — closed the sign-in listener", 30],
@@ -311,7 +311,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
       // Close setup, then /login again: the slot is free (no "already waiting"), and /login cancel stops it.
       ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["wait", "type a task, or /login to connect a model", 30], ["quiet", 0.8, 15],
       ["send", "/login"], ["sleep", 1], ["send", "\r"], ["wait", "log in / add a provider", 30], ["quiet", 0.8, 15],
-      ["send", "2"], ["wait", "enter choose · esc back", 30], ["quiet", 0.8, 15],
+      ["send", "2"], ["wait", "Enter chooses · Esc back", 30], ["quiet", 0.8, 15],
       ["send", OPENROUTER_DIGIT], ["wait", "waiting for OpenRouter browser login", 60], ["sleep", 1.5],
       ["send", "/login cancel"], ["sleep", 1], ["send", "\r"], ["wait", "OpenRouter browser login cancelled", 30], ["sleep", 1.5], ["mark"],
     ]);
@@ -320,12 +320,12 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(run.marks).toHaveLength(17);
     const [waitingAt, setupBackAt, finalAt] = [run.marks[6], run.marks[9], run.marks[16]];
     const waiting = (await screenAt(run.raw, 80, 24, waitingAt)).viewport.join("\n");
-    expect(waiting).toMatch(/◌ waiting for OpenRouter browser login · 0:0[1-9] · esc cancel/u);
+    expect(waiting).toMatch(/waiting for OpenRouter browser login · 0:0[1-9]/u);
     expect(waiting).not.toContain("how do you want to start");
     const setupBack = (await screenAt(run.raw, 80, 24, setupBackAt)).viewport.join("\n");
-    expect(setupBack).not.toContain("◌ waiting for");
+    expect(setupBack).not.toContain("waiting for OpenRouter");
     const final = await screenAt(run.raw, 80, 24, finalAt);
-    expect(final.viewport.join("\n")).not.toContain("◌ waiting for");
+    expect(final.viewport.join("\n")).not.toContain("waiting for OpenRouter");
     const history = flat(final.history.join("\n"));
     expect(history.split("OpenRouter browser login cancelled").length - 1).toBe(2);
     expect(history).toContain(

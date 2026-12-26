@@ -982,10 +982,8 @@ it("a file outside the open folder: the whole sentence stands there, wrapped and
     );
     const [, head, ...rows] = card.trimEnd().split("\n");
     expect(head).toMatch(person ? / Not run \(.+\)$/u : / file_write was not run$/u);
-    // For a person the chat writes a home folder as `~`.
-    expect(rows.map((row) => row.replace(/^ {2}│ /u, "")).join(" ")).toBe(
-      person ? sentence.replaceAll("/home/ana/", "~/") : sentence,
-    );
+    // The paths stand there as they are, for a person as well.
+    expect(rows.map((row) => row.replace(/^ {2}│ /u, "")).join(" ")).toBe(sentence);
     expect(rows.length).toBeGreaterThan(2);
   }
   const other = renderToolResultCard(

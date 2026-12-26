@@ -25,6 +25,7 @@ import { cellsAtMost } from "ink";
 import wrapAnsi from "wrap-ansi";
 import { SHORT_TEXT, linkCheck, replaceEach } from "../../forward-match.js";
 import { widthMayVary } from "../cell-width.js";
+import { fileOfAddress } from "./answer-files.js";
 import { receiptCellWidth } from "./receipt-layout.js";
 import { BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence, withoutCodeMarks } from "./markdown-format.js";
 import { INLINE_MARKS_AND_LINKS } from "./inline-marks.js";
@@ -185,11 +186,11 @@ function inlineCheck(text: string): (start: number) => boolean {
 }
 
 function plainOf(whole: string, label?: string, url?: string, code?: string, bold?: string, italic?: string): string {
-  if (label !== undefined && url !== undefined) return url !== label ? `${label} (${url})` : label;
+  if (label !== undefined && url !== undefined) return fileOfAddress(url) ?? (url !== label ? `${label} (${url})` : label);
   return code ?? withoutCodeMarks(bold ?? italic ?? whole);
 }
 
-/** The text `renderInline` paints: emphasis/code markers dropped, a link shown as `label (url)`. */
+/** The text `renderInline` paints: emphasis/code markers dropped, a link shown as `label (url)`, one to a file as its name. */
 function inlinePlain(text: string): string {
   return text.length < SHORT_TEXT
     ? text.replace(INLINE_RE, plainOf)

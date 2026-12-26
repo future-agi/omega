@@ -251,7 +251,7 @@ The scripted model answers the line with three tool calls, then a sentence. The 
 
 <details><summary>Source</summary>
 
-An edit asks through `approveFileEdit`, and a decline tells the model the operator did not confirm it (`packages/cli/src/chat/approval-gate.ts:253-292`). At a line-mode prompt, an edit offers once or deny, and anything but an explicit allow declines; with nobody to ask, the answer is a decline (`packages/cli/src/chat/approval-gate.ts:2586-2629`, `packages/cli/src/chat/approval-gate.ts:2637-2646`, `packages/cli/src/chat/approval-gate.ts:276`). The full-screen card also offers all edits in the folder for the rest of the chat (`packages/cli/src/chat/edit-yes.ts`), and denies on Esc (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:799-800`). `auto-edit` approves `edit_file` in the workspace (`packages/cli/src/chat/approval-gate.ts:878-882`), and the modes' descriptions are `packages/cli/src/chat/operator-state.ts:82-85`. Shell lines are graded by their content (`packages/cli/src/chat/approval-gate.ts:897-970`). The instruction the model receives after a refusal is `packages/core/src/tool-approval-rejection.ts:85-90`. Full access still asks for `rm` under confinement (`packages/cli/src/chat/approval-gate.ts:742-761`).
+An edit asks through `approveFileEdit`, and a decline tells the model the operator did not confirm it (`packages/cli/src/chat/approval-gate.ts:253-292`). At a line-mode prompt, an edit offers once or deny, and anything but an explicit allow declines; with nobody to ask, the answer is a decline (`packages/cli/src/chat/approval-gate.ts:2587-2630`, `packages/cli/src/chat/approval-gate.ts:2638-2647`, `packages/cli/src/chat/approval-gate.ts:276`). The full-screen card also offers all edits in the folder for the rest of the chat (`packages/cli/src/chat/edit-yes.ts`), and denies on Esc (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:856-857`). `auto-edit` approves `edit_file` in the workspace (`packages/cli/src/chat/approval-gate.ts:878-882`), and the modes' descriptions are `packages/cli/src/chat/operator-state.ts:82-85`. Shell lines are graded by their content (`packages/cli/src/chat/approval-gate.ts:897-970`). The instruction the model receives after a refusal is `packages/core/src/tool-approval-rejection.ts:85-90`. Full access still asks for `rm` under confinement (`packages/cli/src/chat/approval-gate.ts:742-761`).
 
 </details>
 
@@ -286,7 +286,7 @@ The full-screen interface sends such a line to the model as a normal turn, so th
 
 <details><summary>Source</summary>
 
-The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:192-230`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:501-526`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:400-405`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:61`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:72-99`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:41-44`, `packages/cli/src/chat/help-text.ts:64`). Line mode stores the convention (`packages/cli/src/chat-command.ts:3303-3320`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:4901-4915`).
+The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:192-230`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:501-526`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:400-405`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:61`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:72-99`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:41-44`, `packages/cli/src/chat/help-text.ts:64`). Line mode stores the convention (`packages/cli/src/chat-command.ts:3304-3321`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:4913-4927`).
 
 </details>
 
@@ -443,7 +443,7 @@ Nothing was committed. `git status` lists the two files the agent changed. Read 
 
 <details><summary>Source</summary>
 
-The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:383-388`), and `--continue` resumes it in a fresh process. `--continue[=title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:679-705`).
+The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:383-388`), and `--continue` resumes it in a fresh process. `--continue[=title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:679-706`).
 
 </details>
 

@@ -1,4 +1,4 @@
-import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
+import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js"; import { createLevelFacts } from "./level-facts.js"; import { levelChanged, levelWords } from "./bottom-rows.js"; import { JobsForModel } from "./jobs-for-model.js";
 import {
   autoModelCanEscalate,
   classifyAutoModelOutcome,
@@ -517,7 +517,7 @@ import {
 } from "./post-turn-settle.js";
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch, currentGitBranchAsync } from "../git-branch.js";
-import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
+import { type ChatOperatorState, createChatOperatorState, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy, launchModelRefusal, type ManagedLaunchEvaluationInput } from "../managed-launch-policy.js";
 import { pluginDirectoriesFromChatArgs } from "../../chat-command/launch-args.js";
@@ -2960,7 +2960,7 @@ export { formatSlashCommandFailure } from "./slash-failure-copy.js";
  * paths, and oversized response bodies cannot cross the diagnostic boundary.
  */
 export function safeTuiLifecycleErrorDetail(error: unknown): string {
-  return safeTuiErrorDetail(error, 512);
+  return safeTuiErrorDetail(error, 512, "masked");
 }
 
 /** How many redacted session failures `/debug` can replay. Bounded so a failing loop cannot grow memory. */
@@ -3604,7 +3604,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const beginOperatorTaskPermissionMode = (): { readonly ok: true } | { readonly ok: false; readonly reason: string } => {
     const current = permissionModeFn();
     if (current === "plan") return { ok: false, reason: "plan mode stays read-only — leave it with /mode default first, then /mode full-access --task." };
-    if (taskPermissionModeScope !== undefined || current === "full-access") return { ok: false, reason: `permission mode is already ${describePermissionMode(current)}.` };
+    if (taskPermissionModeScope !== undefined || current === "full-access") return { ok: false, reason: `Omega ${levelWords(current)} already.` };
     if (managedModeSettings === undefined || !ready) return { ok: false, reason: "the session is still starting — try again in a moment." };
     const policy = checkManagedModePolicy(managedModeSettings, "full-access");
     if (!policy.allowed) return { ok: false, reason: policy.reason };
@@ -3612,11 +3612,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { ok: false, reason: "this directory is not trusted, so approvals stay on — trust it with /trust first." };
     }
     const scope = beginTaskPermissionMode(current);
-    if (scope === undefined) return { ok: false, reason: `permission mode is already ${describePermissionMode(current)}.` };
+    if (scope === undefined) return { ok: false, reason: `Omega ${levelWords(current)} already.` };
     taskPermissionModeScope = scope;
     setPermissionModeImpl(scope.mode);
     handlers?.onStatus({ mode: scope.mode, temporaryPermissionMode: { mode: scope.mode, restoreTo: scope.restoreTo } });
-    handlers?.onMessage({ id: `task-permission-start-${createIdentifierSuffix()}`, role: "system", text: `⚠ ${describePermissionMode(scope.mode)} for this task only · every tool call is auto-approved · restores to ${describePermissionMode(scope.restoreTo)} when it ends` });
+    handlers?.onMessage({ id: `task-permission-start-${createIdentifierSuffix()}`, role: "system", text: `For this task only: ${levelChanged(scope.mode)} After it: ${levelWords(scope.restoreTo)}.` });
     return { ok: true };
   };
   /** An explicit /mode change ends a task-only scope without restoring over the operator's choice. */
@@ -3631,7 +3631,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       taskPermissionModeScope = undefined;
       setPermissionModeImpl(restoreTo);
       handlers?.onStatus({ mode: restoreTo, temporaryPermissionMode: undefined });
-      handlers?.onMessage({ id: `task-permission-restore-${createIdentifierSuffix()}`, role: "system", text: `task finished · permission mode restored to ${describePermissionMode(restoreTo)}` });
+      handlers?.onMessage({ id: `task-permission-restore-${createIdentifierSuffix()}`, role: "system", text: `The task is done. ${levelChanged(restoreTo)}` });
     }
   };
   let strictTaskToolCapWitnessWritten = false;
@@ -4525,7 +4525,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     activeFoldSettlement = settlement;
   };
   // The bottom-bar approval/patch mode (B1). Re-derived from the live operator state once start() runs.
-  let modeFn: () => string = () => "on-request";
+  let modeFn: () => string = () => "on-request"; let answersFn = (): ChatOperatorState | undefined => undefined; const levelFacts = createLevelFacts();
   // Phase Y — named permission mode get/set, bound to the live operator state in start(); until then, what the user chose.
   const startupPermissions = createStartupPermissions(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, getLastWorkflowReceipt: () => lastWorkflowReceipt }, () => turnQueue, (text) => { handlers?.onMessage({ id: `mode-${createIdentifierSuffix()}`, role: "system", text }); }, () => handlers?.onTextReturned); let permissionModeFn: () => ChatPermissionMode = startupPermissions.mode;
   let setPermissionModeImpl: (mode: ChatPermissionMode) => void = () => {}; let endEditAnswersFn: () => void = () => {};
@@ -5966,7 +5966,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let buildProcessSnapshotAsync: (() => Promise<ProcessSnapshot>) | undefined;
   // Background shell jobs belong to this chat session, not one model invocation. Their output cursor is a
   // separate UI cursor so the model can still read its own shell_output stream independently.
-  const sessionShellJobs: RunShellJobs = createRunShellJobs({ persistent: true });
+  const sessionShellJobs: RunShellJobs = createRunShellJobs({ persistent: true }); const jobsForModel = new JobsForModel();
   const sessionShellCursors = new Map<string, { stdout: number; stderr: number }>();
   const sessionShellOutput = new Map<string, string>();
   const rememberSessionShellOutput = (jobId: string, chunk: string): string => {
@@ -6740,7 +6740,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ...safeHandlers,
         onStatus: (status) => {
           if (typeof status.statusLabel === "string") { lastHudLabel = status.statusLabel; }
-          safeHandlers.onStatus(status); if (status.settledTurn === true && options.headless !== true) showBranch(); // a command of the turn may have gone to another one
+          safeHandlers.onStatus(ready ? { ...status, ...levelFacts(answersFn(), liveInstructionTrust) } : status); if (status.settledTurn === true && options.headless !== true) showBranch(); // a command of the turn may have gone to another one
         },
       };
       handlers = h; if (options.showsUnsavedSignIn === true) showUnsavedSignIn((text) => h.onMessage({ id: `unsaved-sign-in-${createIdentifierSuffix()}`, role: "system", text }));
@@ -7226,14 +7226,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // HUD mode tag (Phase Y) = the named permission posture. Source of truth is operatorState.permissionMode
         // (set by /mode + Shift+Tab); NO longer derived from approvedCommandPrefixes (which misleadingly flipped to
         // "auto-edit" the moment any shell command was session-approved).
-        modeFn = () => operatorState.permissionMode;
+        modeFn = () => operatorState.permissionMode; answersFn = () => operatorState;
         localePreferenceFn = () => operatorState.locale;
         extraReadDirsFn = () => operatorState.extraReadDirs;
         extraWritableDirsFn = () => operatorState.extraWritableDirs ?? [];
         sessionTitleFn = () => operatorState.title;
         permissionModeFn = () => operatorState.permissionMode;
         applyOperatorFrameFn = (input) => applyOperatorControlFrame(input, operatorState); // D3 — bind the control-plane injector for runTurn
-        endEditAnswersFn = () => { const said = endEdits(operatorState); if (said.length > 0) handlers?.onMessage({ id: `edits-end-${createIdentifierSuffix()}`, role: "system", text: said.join("\n") }); }; setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
+        endEditAnswersFn = () => { const said = endEdits(operatorState); if (said.length > 0) { handlers?.onMessage({ id: `edits-end-${createIdentifierSuffix()}`, role: "system", text: said.join("\n") }); handlers?.onStatus({}); } }; setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
         browserAutonomyFn = () => operatorState.browserAutonomy;
         setBrowserAutonomyImpl = (mode) => { operatorState.browserAutonomy = mode; refreshLiveSelfAwareness?.(); };
         applyDisplayPreferencesFn = () => {
@@ -9806,7 +9806,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // This also keeps read-only recovery passes from re-acquiring forge controls.
             strictToolAllowlist:
               recoveryReadOnly || toolCallBudgetExhaustedForRun || allowedToolNames !== undefined,
-            shellJobs: sessionShellJobs,
+            shellJobs: jobsForModel.runsIn(currentSessionId(), sessionShellJobs),
             onModelResponse: (response: ModelResponse, context: { readonly turn: number }) => {
               // A completed provider request refreshes the prompt cache. Record the route/session pair
               // here rather than at submit time so a failed or still-running turn never starts the idle clock.
@@ -10305,7 +10305,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       "Compose your final answer immediately from what you have already read, in the exact required response format.",
                       "Omit any value you have not verified rather than browsing further.",
                     ].join("\n"),
-                    visibleReceipt: `Context budget guard: ${pct}% used - asking the agent to compose its final answer now.`,
+                    visibleReceipt: `${100 - pct}% context left - asking the agent to compose its final answer now.`,
                   };
                 }
               }
@@ -11252,7 +11252,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // printed success receipts but NEVER reached the model in the TUI. Wraps the fully-assembled
           // input (after @-mentions + memory recall) so both the single-agent turn and society members
           // inherit the posture. A no-op string passthrough when nothing is set (default posture).
-          modelInput = applyOperatorFrameFn(modelInput); const endedWork = operatorTurn ? settledLanes.forModel(currentSessionId()) : undefined; // outside text for the model: nothing below may judge it
+          modelInput = applyOperatorFrameFn(modelInput); const reportedWork = operatorTurn ? settledLanes.forModel(currentSessionId()) : undefined; const endedWork = operatorTurn ? jobsForModel.forModel(sessionShellJobs.list(), reportedWork, currentSessionId()) : undefined; // outside text for the model: nothing below may judge it
           // Society routing (Phase F): run the turn through the multi-agent society + live tree and settle the
           // ONE final answer through the SAME stream path (onStreamDelta → onStreamEnd) as a normal turn —
           // single in, single out. Members are still text-only (no tool execution), but both fixed and elastic
@@ -11906,7 +11906,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             parts.push(...imageParts);
             turnInput = parts;
           }
-          const priorHistory = [...(directContinuationHistory ?? liveHistoryContext(history.slice(0, -1))), ...(endedWork !== undefined ? [settledResultsRow(endedWork)] : [])];
+          const priorHistory = [...(directContinuationHistory ?? liveHistoryContext(history.slice(0, -1))), ...(endedWork !== undefined ? [settledResultsRow(endedWork, reportedWork !== undefined)] : [])];
           const routeControl = resolveTuiWorkflowRouteControl({
             route: workflowTurnRoute,
             choice: workflowChoice,
@@ -14667,7 +14667,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 h.onMessage({ id: `worked-${turn}-${createIdentifierSuffix()}`, role: "system", text: workedSeparator });
               }
             }
-            if (operatorTurn && turnError === undefined && !signal.aborted) settledLanes.delivered(currentSessionId()); turnToolCalls = 0; // finding 11 — a settled turn's tool tally must not leak into a later salvage note
+            if (operatorTurn && turnError === undefined && !signal.aborted) { settledLanes.delivered(currentSessionId()); jobsForModel.delivered(); } turnToolCalls = 0; // finding 11 — a settled turn's tool tally must not leak into a later salvage note
             inFlightShellCommands.clear(); // W2-05 — a settled turn's shell hints must not leak into a later Esc
             // W4-04 — a standing `/goal` loop advances on the same genuine settle the queue drain keys
             // on (this whole block is `ownsTurn()`-guarded, and an interrupted turn never reaches it

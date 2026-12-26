@@ -145,7 +145,7 @@ async function submitSlashLine(
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   await settle();
-  const panelOpen = /· esc(?: dismiss)?\s*$/mu;
+  const panelOpen = /(?:· esc(?: dismiss)?|Esc back)\s*$/mu;
   if (panelOpen.test(lastFrame() ?? "")) {
     stdin.write(ESC);
     // Return this soon after an Esc is Alt+Enter, a new line, and the time counts from when the app handles the Esc.
@@ -192,7 +192,7 @@ describe("a waiting browser login: visible status, Esc and /login cancel, honest
     await vi.waitFor(() => expect(calls).toContain("login:openai"));
     await vi.waitFor(() =>
       expect(flat(lastFrame())).toMatch(
-        /◌ waiting for ChatGPT \(OpenAI\) browser login · 0:0\d · esc cancel/u,
+        /waiting for ChatGPT \(OpenAI\) browser login · 0:0\d/u,
       ),
     );
     await settle();
@@ -203,7 +203,7 @@ describe("a waiting browser login: visible status, Esc and /login cancel, honest
         "ChatGPT (OpenAI) browser login cancelled — closed the sign-in listener; nothing was stored. /login to start again.",
       ),
     );
-    expect(flat(lastFrame())).not.toContain("◌ waiting for");
+    expect(flat(lastFrame())).not.toContain("waiting for");
     // Nothing else happened with that Esc: no message was sent and no draft was rewound.
     expect(calls.filter((call) => call.startsWith("submit:"))).toEqual([]);
   });
@@ -215,7 +215,7 @@ describe("a waiting browser login: visible status, Esc and /login cancel, honest
     );
     await startChatGptLogin(stdin, lastFrame);
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
+      expect(flat(lastFrame())).toContain("waiting for ChatGPT (OpenAI) browser login"),
     );
     await settle();
     await submitSlashLine(stdin, lastFrame, "/login cancel");
@@ -223,7 +223,7 @@ describe("a waiting browser login: visible status, Esc and /login cancel, honest
     await vi.waitFor(() =>
       expect(flat(lastFrame())).toContain("ChatGPT (OpenAI) browser login cancelled"),
     );
-    expect(flat(lastFrame())).not.toContain("◌ waiting for");
+    expect(flat(lastFrame())).not.toContain("waiting for");
     expect(flat(lastFrame())).not.toContain("log in / add a provider");
   });
 
@@ -246,7 +246,7 @@ describe("a waiting browser login: visible status, Esc and /login cancel, honest
     );
     await startChatGptLogin(stdin, lastFrame);
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
+      expect(flat(lastFrame())).toContain("waiting for ChatGPT (OpenAI) browser login"),
     );
     scripted.timeOut();
     await vi.waitFor(() =>
@@ -254,7 +254,7 @@ describe("a waiting browser login: visible status, Esc and /login cancel, honest
         "ChatGPT (OpenAI) browser login timed out after 5:00 — the browser never called back; nothing was stored. Type /login to try again (it starts a fresh sign-in), or use an API key.",
       ),
     );
-    expect(flat(lastFrame())).not.toContain("◌ waiting for");
+    expect(flat(lastFrame())).not.toContain("waiting for");
   });
 });
 
@@ -279,7 +279,7 @@ describe("a waiting browser login during first-run setup", () => {
     await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSE_MS + 50)); // each choice is pressed alone
     stdin.write(oauthProviderDigit("openai"));
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
+      expect(flat(lastFrame())).toContain("waiting for ChatGPT (OpenAI) browser login"),
     );
     expect(flat(lastFrame())).not.toMatch(/how do you want to start/i);
     await settle();
@@ -327,7 +327,7 @@ describe("a waiting browser login during first-run setup", () => {
     await new Promise((resolve) => setTimeout(resolve, TYPING_PAUSE_MS + 50)); // each choice is pressed alone
     stdin.write(oauthProviderDigit("openai"));
     await vi.waitFor(() =>
-      expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
+      expect(flat(lastFrame())).toContain("waiting for ChatGPT (OpenAI) browser login"),
     );
     await settle();
     stdin.write(ESC);
@@ -384,9 +384,9 @@ describe("finding where to connect a model", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\b[1-9]\. \+ connect another provider/));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\b[1-9]\. Connect another provider/));
     await settle();
-    stdin.write(/\b([1-9])\. \+ connect another provider/.exec(lastFrame() ?? "")![1]!);
+    stdin.write(/\b([1-9])\. Connect another provider/.exec(lastFrame() ?? "")![1]!);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
   });
 
@@ -505,6 +505,29 @@ describe("typing when the login menu opens by itself", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatch(/ sk-ant-fake$/);
+  });
+
+  it("a service with its own address is one of the ways to sign in: its questions stand in the chat and in the message box", async () => {
+    const { lastFrame, stdin } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    const digit = /(\d)\. Another service with its own address/u.exec(lastFrame() ?? "")?.[1];
+    stdin.write(digit!);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("the address, then Enter"));
+    expect(flat(lastFrame())).toContain("Add another service. First its address:");
+    expect(flat(lastFrame())).not.toMatch(/how do you want to start|log in \/ add a provider/i);
+  });
+
+  it("Esc in the key field goes one step back, to the ways to sign in", async () => {
+    const { lastFrame, stdin, saved } = await open();
+    await pause(CONSENT_SHORTCUT_ARM_MS + 400);
+    stdin.write("1");
+    await vi.waitFor(() => expect(lastFrame()).toContain("enter an API key"));
+    await pause(TYPING_PAUSE_MS + 100);
+    stdin.write(ESC);
+    await vi.waitFor(() => expect(lastFrame()).toContain("log in / add a provider"));
+    expect(lastFrame()).not.toContain("enter an API key");
+    expect(flat(lastFrame())).not.toMatch(/how do you want to start/i);
+    expect(saved).toEqual([]);
   });
 
   const KEY = "sk-fake-0123456789abcdef";

@@ -163,7 +163,7 @@ describe("the first-run login menu in the TUI (X03)", () => {
   it("row 1 is the highlighted API key, followed by Subscription / OAuth, Anthropic Console, and Future AGI AI Gateway", async () => {
     const { terminal } = await openLoginMenu(80, 24);
     const menu = rowsOf(terminal, "viewport").join("\n");
-    expect(menu).toMatch(/▸ {2}1\. Use an API key /);
+    expect(menu).toMatch(/❯ {2}1\. Use an API key /);
     expect(menu).toContain("2. Sign in with a subscription / OAuth");
     expect(menu).toContain("3. Sign in to the Anthropic Console");
     expect(menu).toContain("4. Future AGI AI Gateway");

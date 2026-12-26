@@ -119,7 +119,7 @@ describe("Ctrl-C closes every overlay", () => {
     });
     event(0, "candidate-0-coder");
     event(1, "candidate-1-checker");
-    for (const [keys, shown] of [["", "2 work"], ["/", "Find:"], ["\r", "CODER"], ["x", "Stop Coder?"]] as const) {
+    for (const [keys, shown] of [["", "0 of 2 done"], ["/", "Find:"], ["\r", "Write to it"], ["x", "Stop Coder?"]] as const) {
       const effects: string[] = [];
       const { stdin, lastFrame } = render(
         <TeamBoard theme={defaultTuiTheme} board={board} view={{ current: openedView(FIRST_VIEW, { board }) }} columns={100} rows={24}

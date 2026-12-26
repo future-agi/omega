@@ -99,6 +99,63 @@ describe("shell background start", () => {
 });
 
 describe("persistent shell background jobs", () => {
+  it("sets no time limit of its own: a server runs until it is stopped or the chat ends, and a limit from a minute on holds", async () => {
+    const tools = toolsOf();
+    const jobs = table({ persistent: true });
+    const context = contextOf(local(), jobs);
+    const { jobId, wallClockMs } = await call(tools, "shell", { command: "sleep 30", background: true }, context);
+    expect(wallClockMs).toBe(2_147_483_647);
+    expect(await call(tools, "shell_output", { jobId, waitMs: 200 }, context)).toMatchObject({ state: "running" });
+    await jobs.stop(String(jobId));
+    expect(await call(tools, "shell", { command: "true", background: true, wallClockMs: 60_000 }, context)).toMatchObject({ wallClockMs: 60_000 });
+    // What a real model writes for "run npm run dev and keep it running".
+    const server = await call(tools, "shell", { command: "sleep 30", background: true, wallClockMs: 1_000 }, context);
+    expect(server).toMatchObject({ state: "running", wallClockMs: 2_147_483_647 });
+    expect(await call(tools, "shell_output", { jobId: server.jobId as string, waitMs: 1_500 }, context)).toMatchObject({ state: "running" });
+    await jobs.stop(String(server.jobId));
+  }, 20_000);
+
+  it("returns the first words of a job, so that nothing else has to be asked to see whether it came up", async () => {
+    const tools = toolsOf();
+    const jobs = table({ persistent: true });
+    const context = contextOf(local(), jobs);
+    const server = await call(tools, "shell", { command: "echo starting; sleep 0.3; echo 'Shop on http://localhost:4173'; sleep 30", background: true }, context);
+    expect(server).toMatchObject({ state: "running", stdout: "starting\nShop on http://localhost:4173\n" });
+    expect(server.note).toMatch(/keeps running after this answer.*do not check it.*shell_output.*shell_kill and its jobId, never with pkill/u);
+    // The next look has only what is new.
+    expect(await call(tools, "shell_output", { jobId: server.jobId as string }, context)).toMatchObject({ state: "running", stdout: "" });
+    await jobs.stop(String(server.jobId));
+    const failed = await call(tools, "shell", { command: "echo 'port 4173 is taken' >&2; sleep 0.4; exit 3", background: true }, context);
+    expect(failed).toMatchObject({ state: "exited", exitCode: 3, stderr: "port 4173 is taken\n", note: "It has ended already, so nothing runs." });
+  });
+
+  it("never gives a long first line in two pieces: the half of a key would not be masked", async () => {
+    const tools = toolsOf();
+    const jobs = table({ persistent: true });
+    const context = { ...contextOf(local(), jobs), redactToolResultSecrets: true } as ToolExecutionContext;
+    const key = ["sk", "ant", "api03", "Zq7".repeat(31)].join("-");
+    const started = await call(tools, "shell", { command: `printf 'x%.0s' $(seq 1950); echo ' TOKEN=${key}'; echo ready; sleep 30`, background: true }, context);
+    const next = await call(tools, "shell_output", { jobId: started.jobId as string }, context);
+    const seen = JSON.stringify([started.stdout, next.stdout]);
+    expect(seen).toContain("ready");
+    expect(seen).not.toContain("Zq7Zq7");
+    await jobs.stop(String(started.jobId));
+  });
+
+  it("says that nohup and & leave nothing running, and nothing of the kind about a line that waits", async () => {
+    const tools = toolsOf();
+    const context = contextOf(local(), table({ persistent: true }));
+    const said = async (command: string) => (await call(tools, "shell", { command }, context)).doesNotStay;
+    expect(await said("nohup sleep 20 > /dev/null 2>&1 & echo $!")).toMatch(/Do not say that it is running.*background: true/u);
+    expect(await said("sleep 20 >/dev/null 2>&1 &")).toBeDefined();
+    for (const line of ["cat <<'EOF'\n&copy; a & b\nEOF", "true & true & wait", "echo 'a & b' && echo done 2>&1", 'echo "nohup x &"', "echo 1>&2"]) expect(await said(line), line).toBeUndefined();
+  });
+
+  it("tells the model what the time limit is for", () => {
+    const shell = toolsOf().get("shell")!;
+    expect((shell.inputSchema.properties as Record<string, { description?: string }>).wallClockMs!.description).toMatch(/Leave it out for a server/u);
+  });
+
   it("keeps a job alive when the owning turn aborts, then lets the host stop it", async () => {
     const tools = toolsOf();
     const jobs = table({ persistent: true });

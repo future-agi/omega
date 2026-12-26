@@ -1415,9 +1415,10 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
   it("↓ then Enter submits the chosen value", async () => {
     let submitted = "";
     const { stdin, lastFrame } = render(<SlashArgHarness initial="/effort " onSubmit={(v) => { submitted = v; }} />);
+    stdin.write(DOWN); // the first press marks the first value
     stdin.write(DOWN);
     stdin.write(DOWN);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ medium")); // active row marker
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ medium")); // active row marker
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/effort medium"));
   });
@@ -1468,8 +1469,8 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("elastic");
     expect(frame).not.toContain("direct");
-    // The hint line names the highlighted value, and Enter runs it (Tab is the key that only fills).
-    expect(frame).toContain("⏎ run /route elastic");
+    // The value is marked, and Enter runs it (Tab is the key that only fills).
+    expect(frame).toContain("❯ elastic");
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/route elastic"));
   });
@@ -1480,8 +1481,8 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("elastic");
     expect(frame).not.toContain("auto");
-    // The hint line names the highlighted value, and Enter runs it (Tab is the key that only fills).
-    expect(frame).toContain("⏎ run /society-mode elastic");
+    // The value is marked, and Enter runs it (Tab is the key that only fills).
+    expect(frame).toContain("❯ elastic");
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toBe("/society-mode elastic"));
   });
@@ -1492,11 +1493,11 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("full-access");
     expect(frame).not.toContain("auto-edit");
-    // full-access widens what Omega may do, so from a partial value the first Enter only fills it in (the
-    // hint line says so); with the value whole on the line, the next Enter runs it.
-    expect(frame).toContain("⏎ fill /mode full-access");
+    // full-access widens what Omega may do, so from a partial value the first Enter only fills it in; with the
+    // value whole on the line, the next Enter runs it.
+    expect(frame).toContain("❯ full-access");
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⏎ run /mode full-access"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mode full-access"));
     expect(submitted).toBe("");
     await new Promise((resolve) => setTimeout(resolve, 30));
     stdin.write("\r");

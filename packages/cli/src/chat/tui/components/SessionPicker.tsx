@@ -10,6 +10,7 @@ import {
 import { orderResumableSessions } from "../../session-switch.js";
 import { replaceControlCharsWithSpaces } from "../../terminal-text-sanitizer.js";
 import { cellWidth, cutToCells, padToCells } from "../../cell-width.js";
+import { ChoiceHint, markOf } from "./choice-hint.js";
 import { modelPickerAction } from "./ModelPicker.js";
 import { parseMouseEvent } from "../mouse.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
@@ -373,7 +374,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
             const row = rowTexts[i];
             return (
               <Text key={s.id}>
-                <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
+                <Text color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
                 <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
                   {/* S15: pad the index so 1-9 and 10+ share a column (every column stays aligned). */}
                   {`${String(i + 1).padStart(2)}. ${row?.age ?? ""} · ${row?.summary ?? ""}`}
@@ -404,9 +405,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
         </Box>
       ) : null}
       <Box marginTop={1}>
-        <Text color={theme.dim}>
-          {`↑/↓ select · type to filter · enter resume${loadPeek !== undefined ? " · ctrl+e peek" : ""} · esc ${peek !== undefined ? "close peek" : "cancel"}`}
-        </Text>
+        <ChoiceHint theme={theme} />
       </Box>
     </Box>
   );

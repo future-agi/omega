@@ -84,8 +84,8 @@ describe("wide_research on the team board", () => {
     })
       .rows.map((line) => line.map((piece) => piece.text).join(""))
       .join("\n");
-    expect(text).toContain("These helpers cannot talk to each other.");
-    expect(text).toContain("4 done so far · 1 failed");
+    expect(text).toContain("Read what they found");
+    expect(text).toContain("4 of 5 done · 1 failed");
     expect(text).not.toContain("to come");
     // The tool gives the model what it gave before.
     const other = provider("initech");

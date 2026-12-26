@@ -97,12 +97,15 @@ export function runsAgents(name: string): boolean {
   return screenToolName(ownName(name)) === "Run agents";
 }
 
+/** A call that only looks: how much of it is written says nothing. */
+export const NEXT_STEP = "the next step";
+
 /** What the model writes when it writes a call: `index.html`, `a command`. */
 export function writtenCall(name: string, file: string | undefined): string {
   const kind = kindOfName(name);
   if (kind === "run") return "a command";
   if (kind === "change") return oneLine(file ?? "") || "a file";
-  return "the next step";
+  return NEXT_STEP;
 }
 
 /** Steps that only look. Everything else can change a file, and only for its own edits Omega knows which. */
@@ -144,7 +147,8 @@ export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw
         : `${from} to ${to}`;
     }
     case "list":
-      return detail === "" || detail === "." || detail === "./" ? "this folder" : detail;
+      // Without a path of its own the call shows another argument: `maxEntries=50`.
+      return /^(?:\.?\/?|\w+=\S*(?:\s+\w+=\S*)*)$/u.test(detail) ? "this folder" : detail;
     case "search": {
       if (/web/u.test(name)) return detail === "" ? "the web" : `the web for ${detail}`;
       const place = /"path":\s*"([^"\\]{1,200})"/u.exec(tool.raw?.slice(-2_000) ?? "")?.[1];
@@ -269,7 +273,9 @@ export function readSavedOutput(file: string): string | undefined {
 
 /** What tool-result-summary.ts says of a file outside the open folder. Such a change has no diff on its card. */
 function outsideChange(summary: string | undefined) {
-  const lines = /^(?:new file|changed) outside the open folder · \+(\d+) −(\d+)$/u.exec(summary ?? "");
+  const lines = /^(?:new file|changed) outside the open folder · \+(\d+) −(\d+)$/u.exec(
+    summary ?? "",
+  );
   return lines === null
     ? undefined
     : { totalAdded: Number(lines[1]), totalRemoved: Number(lines[2]) };

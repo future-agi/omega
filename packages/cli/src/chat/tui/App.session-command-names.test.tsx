@@ -139,10 +139,18 @@ async function openChat({ asksForTrust = false, starts = true } = {}) {
   if (starts)
     await vi.waitFor(() => expect(live?.answersSlash?.("/status")).toBe(true), { timeout: 30_000 });
   await vi.waitFor(() => expect(frame()).toContain("type a task"));
-  /** Type a line; the row under the composer names what Enter will do. */
-  const type = async (line: string, hint: string): Promise<void> => {
+  /** Type a line; the menu marks what Enter takes, and nothing (`undefined`) where Enter sends what is typed. */
+  const type = async (line: string, marked: string | undefined): Promise<void> => {
     stdin.write(line);
-    await vi.waitFor(() => expect(frame()).toContain(hint), { timeout: 10_000 });
+    await vi.waitFor(
+      () => {
+        expect(frame()).toContain(`› ${line}`);
+        expect(frame()).toContain("Enter chooses · Esc back");
+        if (marked === undefined) expect(frame()).not.toContain("❯ /");
+        else expect(frame()).toContain(`❯ ${marked}`);
+      },
+      { timeout: 10_000 },
+    );
   };
   return { sent, frame, stdin, type };
 }
@@ -163,7 +171,7 @@ describe("names only the session knows", () => {
   it("a skill, a workflow and a project command run as typed, and half a name still runs the highlighted one", async () => {
     const { sent, frame, stdin, type } = await openChat();
     for (const line of ["/mod", "/stat"]) {
-      await type(line, "⏎ run typed");
+      await type(line, undefined);
       stdin.write("\r");
       await vi.waitFor(() => expect(sent.at(-1)).toBe(line));
     }
@@ -173,16 +181,16 @@ describe("names only the session knows", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(sent).toEqual(["/mod", "/stat", "/user:sum"]));
 
-    await type("/mode", "⏎ run /mode");
+    await type("/mode", "/mode");
     stdin.write("\u0015");
-    await type("/mod", "⏎ run typed");
+    await type("/mod", undefined);
     stdin.write("\t"); // Tab completes the highlighted command, as before
     await vi.waitFor(() => expect(frame()).toMatch(/› \/mode[l]?(?!\S)/u));
     expect(sent).toHaveLength(3);
     stdin.write("\u0015");
 
     setSkillActive({ workspaceRoot: root, sessionId: "fixture", name: "mod", active: false });
-    await type("/mod", "⏎ run /mode"); // no longer a command: half a name again
+    await type("/mod", "/mode"); // no longer a command: half a name again
   }, 90_000);
 
   it("a project command that comes, changes or goes while the chat is open is so in the menu at the next /", async () => {
@@ -218,18 +226,18 @@ describe("names only the session knows", () => {
     write(".omega/workflows/connecto.workflow.json", FIXTURE_WORKFLOW);
     const { sent, stdin, type } = await openChat({ starts: false });
     for (const line of ["/mod", "/stat", "/connecto"]) {
-      await type(line, "⏎ run typed");
+      await type(line, undefined);
       stdin.write("\r");
       await vi.waitFor(() => expect(sent.at(-1)).toBe(line));
     }
-    await type("/connec", "⏎ run /connect "); // half a name still runs the highlighted one
+    await type("/connec", "/connect "); // half a name still runs the highlighted one
   }, 90_000);
 
   it("in a folder trusted at the start card, a workflow typed before the session has started runs as typed", async () => {
     rmSync(home, { recursive: true, force: true });
     mkdirSync(home);
     const { sent, stdin, type } = await openChat({ asksForTrust: true, starts: false });
-    await type("/stat", "⏎ run typed");
+    await type("/stat", undefined);
     stdin.write("\r");
     await vi.waitFor(() => expect(sent).toEqual(["/stat"]));
   }, 90_000);
@@ -248,23 +256,27 @@ describe("names only the session knows", () => {
     if (!signed.ok) throw new Error(signed.blockedReason);
     installSkill({ workspaceRoot: root, sessionId: "fixture", artifact: signed.artifact });
     const { sent, frame, stdin, type } = await openChat();
-    await type("/pr", "⏎ run /pr ");
-    expect(frame()).toMatch(/▸ \/pr .*skill: My own way/u);
+    await type("/pr", "/pr ");
+    expect(frame()).toMatch(/❯ \/pr .*skill: My own way/u);
     expect(frame()).toMatch(/\/omega:pr .*Omega · push/u);
     expect(frame()).not.toContain("/privacy");
     stdin.write("\r");
     await vi.waitFor(() => expect(sent).toEqual(["/pr"]));
 
-    await type("/pr", "⏎ run /pr ");
+    await type("/pr", "/pr ");
     stdin.write("\u001b[B");
-    await vi.waitFor(() => expect(frame()).toContain("⏎ run /omega:pr"));
+    await vi.waitFor(() => expect(frame()).toContain("❯ /omega:pr"));
     stdin.write("\r");
     await vi.waitFor(() => expect(sent).toEqual(["/pr", "/omega:pr"]));
 
-    await type("/omega:p", "⏎ fill /omega:pr"); // from a part of its name it only fills in, as /pr does
+    await type("/omega:p", "/omega:pr");
     stdin.write("\u0015");
     setSkillActive({ workspaceRoot: root, sessionId: "fixture", name: "pr", active: false });
-    await type("/pr", "⏎ fill /pr "); // the built-in's own first Enter again
+    await type("/pr", "/pr ");
+    await vi.waitFor(() => expect(frame()).not.toContain("skill: My own way"));
+    stdin.write("\r"); // the built-in's own first Enter again: it only fills in
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(sent).toEqual(["/pr", "/omega:pr"]);
   }, 90_000);
 
   it("a workflow of the repository does not take /secret, and the chat says so; an own skill does, and its row says what it is", async () => {
@@ -273,7 +285,7 @@ describe("names only the session knows", () => {
     await vi.waitFor(() =>
       expect(first.frame()).toContain("skipped secret.workflow.json (workspace)"),
     );
-    await first.type("/secret NAME", "/secret NAME");
+    await first.type("/secret NAME", undefined);
     first.stdin.write("\r");
     await vi.waitFor(() => expect(first.frame()).toMatch(/enter the .*secret for NAME/u));
     expect(first.sent).toEqual([]);
@@ -293,7 +305,8 @@ describe("names only the session knows", () => {
     if (!signed.ok) throw new Error(signed.blockedReason);
     installSkill({ workspaceRoot: root, sessionId: "fixture", artifact: signed.artifact });
     const own = await openChat();
-    await own.type("/secret", "yours, not Omega's secret field");
+    await own.type("/secret", "/secret");
+    await vi.waitFor(() => expect(own.frame()).toContain("yours, not Omega's secret field"));
     own.stdin.write(" NAME");
     await vi.waitFor(() => expect(own.frame()).toContain("/secret NAME"));
     own.stdin.write("\r");
@@ -309,8 +322,8 @@ describe("names only the session knows", () => {
     mkdirSync(home);
     write(".omega/workflows/pr.workflow.json", FIXTURE_WORKFLOW);
     const { frame, type } = await openChat({ asksForTrust: true });
-    await type("/pr", "⏎ run /pr ");
-    expect(frame()).toMatch(/▸ \/pr .*workflow: Fixture \(workspace\)/u);
+    await type("/pr", "/pr ");
+    expect(frame()).toMatch(/❯ \/pr .*workflow: Fixture \(workspace\)/u);
     expect(frame()).toContain("/omega:pr");
   }, 90_000);
 
@@ -321,7 +334,7 @@ describe("names only the session knows", () => {
       chmodSync(path.join(root, ".omega"), 0o000);
       try {
         await new Promise((resolve) => setTimeout(resolve, 700));
-        await type("/pr", "⏎ fill /pr ");
+        await type("/pr", "/pr ");
         stdin.write("\u0015");
         expect(isOwnSlashCommand("/pr")).toBe(false);
         expect(readOwnSlashCommands(root, process.env)).toBeDefined();

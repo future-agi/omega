@@ -76,7 +76,7 @@ describe("ApiKeyOverlay (render + masking)", () => {
     const onSubmit = vi.fn();
     const { stdin, lastFrame } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
     stdin.write("gsk_test");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸  Groq"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯  Groq"));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("groq", "gsk_test"));
   });
@@ -85,7 +85,7 @@ describe("ApiKeyOverlay (render + masking)", () => {
     const onSubmit = vi.fn();
     const { stdin, lastFrame } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
     stdin.write("\x1b[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸  OpenAI"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯  OpenAI"));
     stdin.write("gsk_test");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
     stdin.write("\r");
@@ -94,7 +94,7 @@ describe("ApiKeyOverlay (render + masking)", () => {
 
   it("starts on the provider whose key was refused", () => {
     const frame = render(<ApiKeyOverlay theme={defaultTuiTheme} startVendor="mistral" onSubmit={() => {}} />).lastFrame() ?? "";
-    expect(frame).toContain("▸  Mistral");
+    expect(frame).toContain("❯  Mistral");
     expect(frame).toContain("enter an API key");
   });
 
@@ -158,7 +158,7 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     const first = lastFrame() ?? "";
     expect(first).toContain(`↓ ${API_KEY_OVERLAY_VENDORS.length - API_KEY_OVERLAY_VISIBLE_VENDORS} more`);
     expect(first).not.toMatch(/↑ \d+ more/);
-    expect(first).toContain("↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel");
+    expect(first).toContain("Enter saves · Esc back");
     const vendor = API_KEY_OVERLAY_VENDORS.at(-1)!;
     for (let i = 1; i < API_KEY_OVERLAY_VENDORS.length; i += 1) { stdin.write("\x1b[B"); }
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(` ${vendor.label} `));
@@ -180,7 +180,7 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Together AI needs an API key");
     expect(frame).toContain("paste it to switch to meta-llama/Llama-3.3-70B-Instruct-Turbo");
-    expect(frame).toContain("paste key (hidden) · enter save and switch · esc or ctrl-c cancel");
+    expect(frame).toContain("Enter saves · Esc back");
     expect(frame).not.toContain("Anthropic");
     stdin.write("\x1b[B"); // no list: ↓ changes nothing
     stdin.write("2");

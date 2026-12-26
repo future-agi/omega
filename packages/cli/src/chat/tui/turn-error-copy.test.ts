@@ -259,12 +259,12 @@ describe("formatTuiStartupException", () => {
     expect(text).toContain("kernel panic in the flux capacitor");
   });
 
-  it("still redacts credentials and local credential paths out of the details line", () => {
+  it("still redacts credentials out of the details line, and leaves its paths", () => {
     const text = formatTuiStartupException(new Error(
       `boot failed: Bearer ${SECRET} reading /Users/alice/.omega/connect.json`
     ));
     expect(text).not.toContain(SECRET);
-    expect(text).not.toContain("/Users/alice/.omega/connect.json");
+    expect(text).toContain("/Users/alice/.omega/connect.json");
     expect(text).toContain("[TUI-STARTUP-002]");
   });
 });
