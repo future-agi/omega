@@ -405,8 +405,8 @@ class BaseComputeProvider implements ComputeProvider {
     }
 
     const joinedArgs = (ownField(request, "args") ?? []).join(" ");
-    const stdout = `[${this.kind}@${assignment.computeNodeId}] ${request.command} ${joinedArgs}`
-      .trim();
+    const stdout =
+      `[${this.kind}@${assignment.computeNodeId}] ${request.command} ${joinedArgs}`.trim();
     return {
       exitCode: 0,
       stdout,
@@ -740,10 +740,7 @@ export class RemoteNodeProvider extends BaseComputeProvider {
   }
 
   /** Probe `/v1/health` on a configured remote `OmegaNodeDaemon`. */
-  async checkHealth(
-    computeNodeId?: string,
-    signal?: AbortSignal,
-  ): Promise<RemoteNodeHealthResult> {
+  async checkHealth(computeNodeId?: string, signal?: AbortSignal): Promise<RemoteNodeHealthResult> {
     const base =
       (computeNodeId !== undefined ? this.endpointsByNodeId.get(computeNodeId) : undefined) ??
       (this.baseEndpointUrl !== undefined ? stripTrailingSlashes(this.baseEndpointUrl) : undefined);

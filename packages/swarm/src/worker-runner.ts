@@ -220,11 +220,7 @@ function makeDefaultLocalAssignment(
     provider: "local-worktree",
     arch: process.arch === "arm64" ? "arm64" : "amd64",
     os:
-      process.platform === "darwin"
-        ? "darwin"
-        : process.platform === "win32"
-          ? "windows"
-          : "linux",
+      process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "windows" : "linux",
     sharing: "shared-pool",
     worktree,
     assignedAtMs: Date.now(),
@@ -658,11 +654,7 @@ export class SwarmWorkerRunner {
         input.nodeId,
         `${succeeded ? "VERIFIED" : "FAILED"} ${taskId} root=${envelope.merkleRoot.slice(0, 12)}`,
       );
-      this.engine.updateNodeStatus(
-        input.swarmId,
-        input.nodeId,
-        succeeded ? "completed" : "failed",
-      );
+      this.engine.updateNodeStatus(input.swarmId, input.nodeId, succeeded ? "completed" : "failed");
       postBoard(
         input.verifierNodeId,
         succeeded
@@ -984,9 +976,7 @@ export class SwarmWorkerRunner {
             },
           ]);
           merkleRoot = envelope.merkleRoot;
-          proofCard = envelope.sealProofCard(
-            signingKey !== undefined ? { signingKey } : undefined,
-          );
+          proofCard = envelope.sealProofCard(signingKey !== undefined ? { signingKey } : undefined);
           const abortedCount = abortedIds.size;
           const summary = `@${winnerSpec.nodeId} [VERIFIED PASS] ${winnerId} (-${abortedCount})`;
           this.engine.board.post({

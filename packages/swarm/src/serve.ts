@@ -144,8 +144,7 @@ function sendHtml(res: ServerResponse, html: string): void {
 }
 
 type BodyReadOutcome =
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly code: number };
+  { readonly ok: true; readonly text: string } | { readonly ok: false; readonly code: number };
 
 function readRequestBody(req: IncomingMessage, maxBytes: number): Promise<BodyReadOutcome> {
   return new Promise((resolve) => {
@@ -315,12 +314,12 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "  document.getElementById('swarm-list').innerHTML = swarms.map((s) =>",
     "    `<div class=\"row ${s.id === selectedSwarmId ? 'active' : ''}\"` +",
     "    ` onclick=\"selectSwarm('${esc(s.id)}')\">` +",
-    "    `<span><strong>${esc(s.label)}</strong><div class=\"meta\">${esc(s.id)}</div></span>` +",
-    "    `<span class=\"pill\">${esc(s.state)}</span></div>`",
+    '    `<span><strong>${esc(s.label)}</strong><div class="meta">${esc(s.id)}</div></span>` +',
+    '    `<span class="pill">${esc(s.state)}</span></div>`',
     "  ).join('') || '<div class=\"meta\">No swarms yet. Click + New Mission.</div>';",
     "  const nodes = nodesRes.nodes || [];",
     "  document.getElementById('node-list').innerHTML = nodes.map((n) =>",
-    "    `<div class=\"msg mono\">${esc(n.label)} (${esc(n.arch)}/${esc(n.os)})` +",
+    '    `<div class="msg mono">${esc(n.label)} (${esc(n.arch)}/${esc(n.os)})` +',
     "    ` · ${esc(n.provider)}</div>`",
     "  ).join('') || '<div class=\"meta\">No remote nodes registered.</div>';",
     "  if (selectedSwarmId) await refreshSelected(selectedSwarmId);",
@@ -339,17 +338,17 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "    ['Proof %', Math.round((sum.proofPassRate ?? 1) * 100) + '%'],",
     "    ['Spent $', (Number(sum.budgetSpentMicroUsd || 0) / 1e6).toFixed(4)]",
     "  ].map(([k,v]) =>",
-    "    `<div class=\"stat\"><div class=\"k\">${k}</div><div class=\"v\">${esc(v)}</div></div>`",
+    '    `<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`',
     "  ).join('');",
     "  const items = treeRes.items || [];",
     "  document.getElementById('tree-list').innerHTML = items.map((n) =>",
-    "    `<div class=\"row\"><span>${esc(n.label)}` +",
-    "    ` <span class=\"meta\">(${esc(n.role)})</span></span>` +",
-    "    `<span class=\"pill\">${esc(n.state)}</span></div>`",
+    '    `<div class="row"><span>${esc(n.label)}` +',
+    '    ` <span class="meta">(${esc(n.role)})</span></span>` +',
+    '    `<span class="pill">${esc(n.state)}</span></div>`',
     "  ).join('') || '<div class=\"meta\">Root node has no expanded children yet.</div>';",
     "  const msgs = boardRes.messages || [];",
     "  document.getElementById('board-feed').innerHTML = msgs.slice(-20).map((m) =>",
-    "    `<div class=\"msg\"><strong>#${esc(m.seq)} ${esc(m.authorNodeId)}</strong>:` +",
+    '    `<div class="msg"><strong>#${esc(m.seq)} ${esc(m.authorNodeId)}</strong>:` +',
     "    ` ${esc(m.text)}</div>`",
     "  ).join('') || '<div class=\"meta\">Board is quiet.</div>';",
     "  document.getElementById('merkle-box').textContent =",
@@ -358,7 +357,7 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "function renderMcp(list) {",
     "  const recent = (list || []).slice(-12).reverse();",
     "  document.getElementById('mcp-feed').innerHTML = recent.map((a) =>",
-    "    `<div class=\"msg mono\">${esc(a.toolName || a.method)}` +",
+    '    `<div class="msg mono">${esc(a.toolName || a.method)}` +',
     "    ` · ${a.ok ? 'OK' : 'ERR'} · ${esc(a.durationMs)}ms</div>`",
     "  ).join('') || '<div class=\"meta\">Waiting for MCP clients...</div>';",
     "}",
@@ -467,8 +466,7 @@ export class LiveSwarmServeDaemon {
       throw new TypeError(`Non-loopback host "${this.host}" requires a non-empty authToken`);
     }
 
-    this.signingSecret =
-      ownField(options, "signingSecret") ?? `omega-serve-secret-${randomUUID()}`;
+    this.signingSecret = ownField(options, "signingSecret") ?? `omega-serve-secret-${randomUUID()}`;
     this.allowExec = ownField(options, "allowExec") === true;
     this.stateStore = new FileSwarmStateStore(this.stateDir);
     this.engine = new FractalSwarmEngine();
@@ -638,8 +636,7 @@ export class LiveSwarmServeDaemon {
     for (const swarm of this.engine.listSwarms()) {
       const rootInfo = this.engine.getRootRollup(swarm.id);
       totalNodes += rootInfo.totalNodes;
-      activeNodes +=
-        rootInfo.rollup.activeDescendants + (rootInfo.rootState === "running" ? 1 : 0);
+      activeNodes += rootInfo.rollup.activeDescendants + (rootInfo.rootState === "running" ? 1 : 0);
       completedNodes +=
         rootInfo.rollup.completedDescendants + (rootInfo.rootState === "completed" ? 1 : 0);
       const acct = this.engine.budget.getAccount(swarm.rootNodeId);
@@ -827,9 +824,7 @@ export class LiveSwarmServeDaemon {
 
     const sessionId = firstHeader(req, "mcp-session-id") ?? `mcp_${randomUUID()}`;
     const rpcMethod =
-      isPlainRecord(parsed) && typeof parsed["method"] === "string"
-        ? parsed["method"]
-        : "batch";
+      isPlainRecord(parsed) && typeof parsed["method"] === "string" ? parsed["method"] : "batch";
     const toolName =
       isPlainRecord(parsed) &&
       rpcMethod === "tools/call" &&

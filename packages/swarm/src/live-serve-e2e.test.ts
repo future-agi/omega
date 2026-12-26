@@ -144,385 +144,364 @@ function parseMcpToolJson(rpcJson: Record<string, unknown>): Record<string, unkn
 }
 
 describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
-  it(
-    "streams SSE on MCP mutations, serves Console cockpit, and restores full state after restart",
-    async () => {
-      const stateDir = await mkdtemp(join(tmpdir(), "omega-live-serve-e2e-"));
-      let firstRun: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
-      let secondRun: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
-      let sse: ReturnType<typeof createSseCollector> | undefined;
+  it("streams SSE on MCP mutations, serves Console cockpit, and restores full state after restart", async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), "omega-live-serve-e2e-"));
+    let firstRun: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
+    let secondRun: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
+    let sse: ReturnType<typeof createSseCollector> | undefined;
 
-      try {
-        // 1. Boot LiveSwarmServeDaemon on port 0 with persistent stateDir.
-        firstRun = await startLiveSwarmServer({
-          host: "127.0.0.1",
-          port: 0,
-          stateDir,
-          clusterId: "e2e-live-cluster",
-        });
-        expect(firstRun.restoredSwarms).toBe(0);
+    try {
+      // 1. Boot LiveSwarmServeDaemon on port 0 with persistent stateDir.
+      firstRun = await startLiveSwarmServer({
+        host: "127.0.0.1",
+        port: 0,
+        stateDir,
+        clusterId: "e2e-live-cluster",
+      });
+      expect(firstRun.restoredSwarms).toBe(0);
 
-        // 2. Verify GET / serves the self-contained Omega Console cockpit (zero external CDN).
-        const cockpitRes = await fetch(`${firstRun.url}/`);
-        expect(cockpitRes.status).toBe(200);
-        const cockpitHtml = await cockpitRes.text();
-        expect(cockpitHtml).toContain("Omega Swarm Fabric");
-        expect(cockpitHtml).toContain("EventSource");
-        expect(cockpitHtml).not.toMatch(/<script[^>]+src=["']https?:/iu);
+      // 2. Verify GET / serves the self-contained Omega Console cockpit (zero external CDN).
+      const cockpitRes = await fetch(`${firstRun.url}/`);
+      expect(cockpitRes.status).toBe(200);
+      const cockpitHtml = await cockpitRes.text();
+      expect(cockpitHtml).toContain("Omega Swarm Fabric");
+      expect(cockpitHtml).toContain("EventSource");
+      expect(cockpitHtml).not.toMatch(/<script[^>]+src=["']https?:/iu);
 
-        // 3. Connect real streaming SSE reader on /workspace/swarms/fabric/stream.
-        sse = createSseCollector(`${firstRun.fabricUrl}/stream`);
-        await sse.waitForEvent("ready", 2_000);
+      // 3. Connect real streaming SSE reader on /workspace/swarms/fabric/stream.
+      sse = createSseCollector(`${firstRun.fabricUrl}/stream`);
+      await sse.waitForEvent("ready", 2_000);
 
-        // 4. Drive live MCP HTTP client: initialize -> create -> spawn -> post message.
-        const initRes = await mcpPost(firstRun.mcpUrl, {
+      // 4. Drive live MCP HTTP client: initialize -> create -> spawn -> post message.
+      const initRes = await mcpPost(firstRun.mcpUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          clientInfo: { name: "e2e-client", version: "1.0.0" },
+          capabilities: {},
+        },
+      });
+      expect(initRes.status).toBe(200);
+      expect(initRes.sessionId.length).toBeGreaterThan(0);
+
+      const tStart = performance.now();
+      const createRes = await mcpPost(
+        firstRun.mcpUrl,
+        {
           jsonrpc: "2.0",
-          id: 1,
-          method: "initialize",
-          params: {
-            protocolVersion: "2025-03-26",
-            clientInfo: { name: "e2e-client", version: "1.0.0" },
-            capabilities: {},
-          },
-        });
-        expect(initRes.status).toBe(200);
-        expect(initRes.sessionId.length).toBeGreaterThan(0);
-
-        const tStart = performance.now();
-        const createRes = await mcpPost(
-          firstRun.mcpUrl,
-          {
-            jsonrpc: "2.0",
-            id: 2,
-            method: "tools/call",
-            params: {
-              name: "swarm_create",
-              arguments: {
-                name: "persistent-alpha",
-                objective: "Verify live SSE and disk persistence",
-                budgetCapMicroUsd: "12000000",
-                initialWorkers: 3,
-              },
-            },
-          },
-          initRes.sessionId,
-        );
-        expect(createRes.status).toBe(200);
-        const created = parseMcpToolJson(createRes.json);
-        const swarmId = String(created["swarmId"]);
-        const rootNodeId = String(created["rootNodeId"]);
-        expect(swarmId.length).toBeGreaterThan(0);
-
-        const spawnRes = await mcpPost(
-          firstRun.mcpUrl,
-          {
-            jsonrpc: "2.0",
-            id: 3,
-            method: "tools/call",
-            params: {
-              name: "swarm_spawn",
-              arguments: { swarmId, count: 2, role: "builder" },
-            },
-          },
-          initRes.sessionId,
-        );
-        expect(spawnRes.status).toBe(200);
-
-        const postRes = await mcpPost(
-          firstRun.mcpUrl,
-          {
-            jsonrpc: "2.0",
-            id: 4,
-            method: "tools/call",
-            params: {
-              name: "swarm_post_message",
-              arguments: {
-                swarmId,
-                scopeNodeId: rootNodeId,
-                authorNodeId: "mcp-lead",
-                text: "@builder [handover] ship live persistence proof",
-              },
-            },
-          },
-          initRes.sessionId,
-        );
-        expect(postRes.status).toBe(200);
-
-        // Verify live SSE pushed projection + board + mcp.activity well under 500ms.
-        await Promise.all([
-          sse.waitForEvent("projection", 500),
-          sse.waitForEvent("board", 500),
-          sse.waitForEvent("mcp.activity", 500),
-        ]);
-        const ssePushElapsedMs = performance.now() - tStart;
-        expect(ssePushElapsedMs).toBeLessThan(1_500);
-
-        // Seal a blind verifier proof pack via MCP so Merkle root persistence is verified too.
-        const verifyRes = await mcpPost(
-          firstRun.mcpUrl,
-          {
-            jsonrpc: "2.0",
-            id: 5,
-            method: "tools/call",
-            params: {
-              name: "swarm_verify",
-              arguments: {
-                swarmId,
-                taskId: rootNodeId,
-                writerNodeId: "worker-alpha",
-                verifierNodeId: "verifier-beta",
-                checks: [{ name: "unit-suite", passed: true, strong: true, detail: "green" }],
-              },
-            },
-          },
-          initRes.sessionId,
-        );
-        expect(verifyRes.status).toBe(200);
-
-        // Register a compute node over REST.
-        const nodeRegRes = await fetch(`${firstRun.fabricUrl}/nodes/register`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            nodeId: "node-arm64-local",
-            label: "Apple Silicon M4",
-            provider: "shared-host",
-            arch: "arm64",
-            os: "darwin",
-            sharing: "shared-pool",
-            maxSlots: 8,
-            cpuCores: 14,
-            memoryMb: 32768,
-          }),
-        });
-        expect(nodeRegRes.status).toBe(201);
-
-        // Capture pre-restart proof root, budget, board count, and federation rollup.
-        const preProof = (await (
-          await fetch(`${firstRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/merkle-proof`)
-        ).json()) as { readonly merkleRoot: string; readonly leafCount: number };
-        expect(preProof.merkleRoot.length).toBe(64);
-        expect(preProof.leafCount).toBeGreaterThanOrEqual(1);
-
-        const preFed = (await (await fetch(`${firstRun.fabricUrl}/federation/rollup`)).json()) as {
-          readonly rollup: { readonly totalNodes: number };
-        };
-        expect(preFed.rollup.totalNodes).toBeGreaterThanOrEqual(5);
-
-        const preNodeCount = firstRun.daemon.engine.getNodeCount(swarmId);
-
-        // 5. Stop daemon cleanly and restart a BRAND NEW daemon on the SAME stateDir.
-        sse.close();
-        sse = undefined;
-        await firstRun.daemon.stop();
-        firstRun = undefined;
-
-        secondRun = await startLiveSwarmServer({
-          host: "127.0.0.1",
-          port: 0,
-          stateDir,
-          clusterId: "e2e-live-cluster",
-        });
-        expect(secondRun.restoredSwarms).toBe(1);
-
-        // 6. Verify swarms, nodes, budgets, boards, compute nodes, and Merkle proofs survived.
-        const swarmsAfter = (await (await fetch(`${secondRun.fabricUrl}/swarms`)).json()) as {
-          readonly swarms: readonly { readonly id: string; readonly nodeCount: number }[];
-        };
-        expect(swarmsAfter.swarms.length).toBe(1);
-        expect(swarmsAfter.swarms[0]?.id).toBe(swarmId);
-        expect(swarmsAfter.swarms[0]?.nodeCount).toBe(preNodeCount);
-
-        const boardAfter = (await (
-          await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/board`)
-        ).json()) as { readonly messages: readonly { readonly text: string }[] };
-        expect(boardAfter.messages.some((m) => m.text.includes("live persistence proof"))).toBe(
-          true,
-        );
-
-        const zoom0After = (await (
-          await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/tree?zoom=0`)
-        ).json()) as { readonly budgetAllocatedMicroUsd: string; readonly totalNodes: number };
-        expect(zoom0After.budgetAllocatedMicroUsd).toBe("12000000");
-        expect(zoom0After.totalNodes).toBe(preNodeCount);
-
-        const nodesAfter = (await (await fetch(`${secondRun.fabricUrl}/nodes`)).json()) as {
-          readonly nodes: readonly { readonly nodeId: string }[];
-        };
-        expect(nodesAfter.nodes.some((n) => n.nodeId === "node-arm64-local")).toBe(true);
-
-        const postProof = (await (
-          await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/merkle-proof`)
-        ).json()) as { readonly merkleRoot: string; readonly leafCount: number };
-        expect(postProof.leafCount).toBe(preProof.leafCount);
-        expect(postProof.merkleRoot.length).toBe(64);
-
-        // Verify live MCP swarm_federation_status returns real federation cluster metrics.
-        const fedStatusRes = await mcpPost(secondRun.mcpUrl, {
-          jsonrpc: "2.0",
-          id: 9,
+          id: 2,
           method: "tools/call",
           params: {
-            name: "swarm_federation_status",
-            arguments: {},
+            name: "swarm_create",
+            arguments: {
+              name: "persistent-alpha",
+              objective: "Verify live SSE and disk persistence",
+              budgetCapMicroUsd: "12000000",
+              initialWorkers: 3,
+            },
           },
-        });
-        expect(fedStatusRes.status).toBe(200);
-        const fedStatus = parseMcpToolJson(fedStatusRes.json);
-        expect(fedStatus["clusterId"]).toBe("e2e-live-cluster");
-        expect(Number(fedStatus["totalNodes"])).toBeGreaterThanOrEqual(preNodeCount);
+        },
+        initRes.sessionId,
+      );
+      expect(createRes.status).toBe(200);
+      const created = parseMcpToolJson(createRes.json);
+      const swarmId = String(created["swarmId"]);
+      const rootNodeId = String(created["rootNodeId"]);
+      expect(swarmId.length).toBeGreaterThan(0);
 
-        // Verify POST /nodes/:id/exec fails closed (403) unless allowExec is opted in.
-        const deniedExec = await fetch(
-          `${secondRun.fabricUrl}/nodes/node-arm64-local/exec`,
+      const spawnRes = await mcpPost(
+        firstRun.mcpUrl,
+        {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: {
+            name: "swarm_spawn",
+            arguments: { swarmId, count: 2, role: "builder" },
+          },
+        },
+        initRes.sessionId,
+      );
+      expect(spawnRes.status).toBe(200);
+
+      const postRes = await mcpPost(
+        firstRun.mcpUrl,
+        {
+          jsonrpc: "2.0",
+          id: 4,
+          method: "tools/call",
+          params: {
+            name: "swarm_post_message",
+            arguments: {
+              swarmId,
+              scopeNodeId: rootNodeId,
+              authorNodeId: "mcp-lead",
+              text: "@builder [handover] ship live persistence proof",
+            },
+          },
+        },
+        initRes.sessionId,
+      );
+      expect(postRes.status).toBe(200);
+
+      // Verify live SSE pushed projection + board + mcp.activity well under 500ms.
+      await Promise.all([
+        sse.waitForEvent("projection", 500),
+        sse.waitForEvent("board", 500),
+        sse.waitForEvent("mcp.activity", 500),
+      ]);
+      const ssePushElapsedMs = performance.now() - tStart;
+      expect(ssePushElapsedMs).toBeLessThan(1_500);
+
+      // Seal a blind verifier proof pack via MCP so Merkle root persistence is verified too.
+      const verifyRes = await mcpPost(
+        firstRun.mcpUrl,
+        {
+          jsonrpc: "2.0",
+          id: 5,
+          method: "tools/call",
+          params: {
+            name: "swarm_verify",
+            arguments: {
+              swarmId,
+              taskId: rootNodeId,
+              writerNodeId: "worker-alpha",
+              verifierNodeId: "verifier-beta",
+              checks: [{ name: "unit-suite", passed: true, strong: true, detail: "green" }],
+            },
+          },
+        },
+        initRes.sessionId,
+      );
+      expect(verifyRes.status).toBe(200);
+
+      // Register a compute node over REST.
+      const nodeRegRes = await fetch(`${firstRun.fabricUrl}/nodes/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          nodeId: "node-arm64-local",
+          label: "Apple Silicon M4",
+          provider: "shared-host",
+          arch: "arm64",
+          os: "darwin",
+          sharing: "shared-pool",
+          maxSlots: 8,
+          cpuCores: 14,
+          memoryMb: 32768,
+        }),
+      });
+      expect(nodeRegRes.status).toBe(201);
+
+      // Capture pre-restart proof root, budget, board count, and federation rollup.
+      const preProof = (await (
+        await fetch(`${firstRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/merkle-proof`)
+      ).json()) as { readonly merkleRoot: string; readonly leafCount: number };
+      expect(preProof.merkleRoot.length).toBe(64);
+      expect(preProof.leafCount).toBeGreaterThanOrEqual(1);
+
+      const preFed = (await (await fetch(`${firstRun.fabricUrl}/federation/rollup`)).json()) as {
+        readonly rollup: { readonly totalNodes: number };
+      };
+      expect(preFed.rollup.totalNodes).toBeGreaterThanOrEqual(5);
+
+      const preNodeCount = firstRun.daemon.engine.getNodeCount(swarmId);
+
+      // 5. Stop daemon cleanly and restart a BRAND NEW daemon on the SAME stateDir.
+      sse.close();
+      sse = undefined;
+      await firstRun.daemon.stop();
+      firstRun = undefined;
+
+      secondRun = await startLiveSwarmServer({
+        host: "127.0.0.1",
+        port: 0,
+        stateDir,
+        clusterId: "e2e-live-cluster",
+      });
+      expect(secondRun.restoredSwarms).toBe(1);
+
+      // 6. Verify swarms, nodes, budgets, boards, compute nodes, and Merkle proofs survived.
+      const swarmsAfter = (await (await fetch(`${secondRun.fabricUrl}/swarms`)).json()) as {
+        readonly swarms: readonly { readonly id: string; readonly nodeCount: number }[];
+      };
+      expect(swarmsAfter.swarms.length).toBe(1);
+      expect(swarmsAfter.swarms[0]?.id).toBe(swarmId);
+      expect(swarmsAfter.swarms[0]?.nodeCount).toBe(preNodeCount);
+
+      const boardAfter = (await (
+        await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/board`)
+      ).json()) as { readonly messages: readonly { readonly text: string }[] };
+      expect(boardAfter.messages.some((m) => m.text.includes("live persistence proof"))).toBe(true);
+
+      const zoom0After = (await (
+        await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/tree?zoom=0`)
+      ).json()) as { readonly budgetAllocatedMicroUsd: string; readonly totalNodes: number };
+      expect(zoom0After.budgetAllocatedMicroUsd).toBe("12000000");
+      expect(zoom0After.totalNodes).toBe(preNodeCount);
+
+      const nodesAfter = (await (await fetch(`${secondRun.fabricUrl}/nodes`)).json()) as {
+        readonly nodes: readonly { readonly nodeId: string }[];
+      };
+      expect(nodesAfter.nodes.some((n) => n.nodeId === "node-arm64-local")).toBe(true);
+
+      const postProof = (await (
+        await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/merkle-proof`)
+      ).json()) as { readonly merkleRoot: string; readonly leafCount: number };
+      expect(postProof.leafCount).toBe(preProof.leafCount);
+      expect(postProof.merkleRoot.length).toBe(64);
+
+      // Verify live MCP swarm_federation_status returns real federation cluster metrics.
+      const fedStatusRes = await mcpPost(secondRun.mcpUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: {
+          name: "swarm_federation_status",
+          arguments: {},
+        },
+      });
+      expect(fedStatusRes.status).toBe(200);
+      const fedStatus = parseMcpToolJson(fedStatusRes.json);
+      expect(fedStatus["clusterId"]).toBe("e2e-live-cluster");
+      expect(Number(fedStatus["totalNodes"])).toBeGreaterThanOrEqual(preNodeCount);
+
+      // Verify POST /nodes/:id/exec fails closed (403) unless allowExec is opted in.
+      const deniedExec = await fetch(`${secondRun.fabricUrl}/nodes/node-arm64-local/exec`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ command: process.execPath, args: ["-e", "console.log('hi')"] }),
+      });
+      expect(deniedExec.status).toBe(403);
+    } finally {
+      sse?.close();
+      if (firstRun !== undefined) await firstRun.daemon.stop();
+      if (secondRun !== undefined) await secondRun.daemon.stop();
+      await rm(stateDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("supports allowExec opt-in, org launch persistence, node auto-join, and real MCP race", async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), "omega-live-serve-c3-"));
+    const repoDir = await mkdtemp(join(tmpdir(), "omega-live-race-repo-"));
+    let run: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
+    let nodeDaemon: OmegaNodeDaemon | undefined;
+
+    try {
+      // 1. CLI `org launch --state-dir` persists the launched blueprint swarm to disk.
+      let cliOut = "";
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      stdout.on("data", (chunk: Buffer | string) => {
+        cliOut += chunk.toString();
+      });
+      const code = await runSwarmCli(
+        ["org", "launch", "--template", "engineering-swarm", "--state-dir", stateDir, "--json"],
+        { stdout, stderr },
+      );
+      expect(code).toBe(0);
+      const launched = JSON.parse(cliOut) as { readonly swarmId: string };
+      expect(launched.swarmId.length).toBeGreaterThan(0);
+
+      // 2. Booting LiveSwarmServeDaemon on the same stateDir restores the launched org swarm.
+      run = await startLiveSwarmServer({
+        host: "127.0.0.1",
+        port: 0,
+        stateDir,
+        repoDir,
+        allowExec: true,
+        clusterId: "c3-unified-cluster",
+      });
+      expect(run.restoredSwarms).toBe(1);
+
+      // 3. With allowExec: true, POST /nodes/:id/exec runs real bounded commands.
+      const execRes = await fetch(`${run.fabricUrl}/nodes/local-host/exec`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          command: process.execPath,
+          args: ["-e", "process.stdout.write('exec-ok')"],
+        }),
+      });
+      expect(execRes.status).toBe(200);
+      const execJson = (await execRes.json()) as {
+        readonly result: { readonly exitCode: number; readonly stdout: string };
+      };
+      expect(execJson.result.exitCode).toBe(0);
+      expect(execJson.result.stdout).toBe("exec-ok");
+
+      // 4. OmegaNodeDaemon auto-registers onto LiveSwarmServeDaemon via joinFabricUrl.
+      nodeDaemon = new OmegaNodeDaemon({
+        nodeId: "auto-joined-node-1",
+        joinFabricUrl: run.url,
+        heartbeatIntervalMs: 60_000,
+      });
+      await nodeDaemon.start("127.0.0.1", 0);
+      const nodesRes = (await (await fetch(`${run.fabricUrl}/nodes`)).json()) as {
+        readonly nodes: readonly { readonly nodeId: string }[];
+      };
+      expect(nodesRes.nodes.some((n) => n.nodeId === "auto-joined-node-1")).toBe(true);
+
+      // 5. Real MCP `swarm_race_speculative` executes real git worktree candidates.
+      await execFileAsync("git", ["init", "-q"], { cwd: repoDir });
+      await execFileAsync("git", ["config", "user.name", "Test"], { cwd: repoDir });
+      await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir });
+      await writeFile(join(repoDir, "target.txt"), "initial\n", "utf8");
+      await execFileAsync("git", ["add", "target.txt"], { cwd: repoDir });
+      await execFileAsync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
+
+      const { adapter } = createSwarmMcpServer({ engine: run.daemon.engine });
+      const raceOut = (await adapter.raceSpeculative({
+        swarmId: launched.swarmId,
+        taskId: "c3-real-race",
+        repoPath: repoDir,
+        objective: "Write verified winner file",
+        verifyCommand: {
+          command: process.execPath,
+          args: [
+            "-e",
+            "const s = require('node:fs').readFileSync('target.txt', 'utf8'); " +
+              "process.exit(s.includes('winner') ? 0 : 1);",
+          ],
+        },
+        candidates: [
           {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ command: process.execPath, args: ["-e", "console.log('hi')"] }),
-          },
-        );
-        expect(deniedExec.status).toBe(403);
-      } finally {
-        sse?.close();
-        if (firstRun !== undefined) await firstRun.daemon.stop();
-        if (secondRun !== undefined) await secondRun.daemon.stop();
-        await rm(stateDir, { recursive: true, force: true });
-      }
-    },
-    30_000,
-  );
-
-  it(
-    "supports allowExec opt-in, org launch persistence, node auto-join, and real MCP race",
-    async () => {
-      const stateDir = await mkdtemp(join(tmpdir(), "omega-live-serve-c3-"));
-      const repoDir = await mkdtemp(join(tmpdir(), "omega-live-race-repo-"));
-      let run: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
-      let nodeDaemon: OmegaNodeDaemon | undefined;
-
-      try {
-        // 1. CLI `org launch --state-dir` persists the launched blueprint swarm to disk.
-        let cliOut = "";
-        const stdout = new PassThrough();
-        const stderr = new PassThrough();
-        stdout.on("data", (chunk: Buffer | string) => {
-          cliOut += chunk.toString();
-        });
-        const code = await runSwarmCli(
-          [
-            "org",
-            "launch",
-            "--template",
-            "engineering-swarm",
-            "--state-dir",
-            stateDir,
-            "--json",
-          ],
-          { stdout, stderr },
-        );
-        expect(code).toBe(0);
-        const launched = JSON.parse(cliOut) as { readonly swarmId: string };
-        expect(launched.swarmId.length).toBeGreaterThan(0);
-
-        // 2. Booting LiveSwarmServeDaemon on the same stateDir restores the launched org swarm.
-        run = await startLiveSwarmServer({
-          host: "127.0.0.1",
-          port: 0,
-          stateDir,
-          repoDir,
-          allowExec: true,
-          clusterId: "c3-unified-cluster",
-        });
-        expect(run.restoredSwarms).toBe(1);
-
-        // 3. With allowExec: true, POST /nodes/:id/exec runs real bounded commands.
-        const execRes = await fetch(`${run.fabricUrl}/nodes/local-host/exec`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            command: process.execPath,
-            args: ["-e", "process.stdout.write('exec-ok')"],
-          }),
-        });
-        expect(execRes.status).toBe(200);
-        const execJson = (await execRes.json()) as {
-          readonly result: { readonly exitCode: number; readonly stdout: string };
-        };
-        expect(execJson.result.exitCode).toBe(0);
-        expect(execJson.result.stdout).toBe("exec-ok");
-
-        // 4. OmegaNodeDaemon auto-registers onto LiveSwarmServeDaemon via joinFabricUrl.
-        nodeDaemon = new OmegaNodeDaemon({
-          nodeId: "auto-joined-node-1",
-          joinFabricUrl: run.url,
-          heartbeatIntervalMs: 60_000,
-        });
-        await nodeDaemon.start("127.0.0.1", 0);
-        const nodesRes = (await (await fetch(`${run.fabricUrl}/nodes`)).json()) as {
-          readonly nodes: readonly { readonly nodeId: string }[];
-        };
-        expect(nodesRes.nodes.some((n) => n.nodeId === "auto-joined-node-1")).toBe(true);
-
-        // 5. Real MCP `swarm_race_speculative` executes real git worktree candidates.
-        await execFileAsync("git", ["init", "-q"], { cwd: repoDir });
-        await execFileAsync("git", ["config", "user.name", "Test"], { cwd: repoDir });
-        await execFileAsync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir });
-        await writeFile(join(repoDir, "target.txt"), "initial\n", "utf8");
-        await execFileAsync("git", ["add", "target.txt"], { cwd: repoDir });
-        await execFileAsync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
-
-        const { adapter } = createSwarmMcpServer({ engine: run.daemon.engine });
-        const raceOut = (await adapter.raceSpeculative({
-          swarmId: launched.swarmId,
-          taskId: "c3-real-race",
-          repoPath: repoDir,
-          objective: "Write verified winner file",
-          verifyCommand: {
-            command: process.execPath,
-            args: [
-              "-e",
-              "const s = require('node:fs').readFileSync('target.txt', 'utf8'); " +
-                "process.exit(s.includes('winner') ? 0 : 1);",
-            ],
-          },
-          candidates: [
-            {
-              candidateId: "fast-winner",
-              nodeId: "worker-fast",
-              model: "balanced",
-              command: {
-                command: process.execPath,
-                args: ["-e", "require('node:fs').writeFileSync('target.txt','winner\\n');"],
-              },
+            candidateId: "fast-winner",
+            nodeId: "worker-fast",
+            model: "balanced",
+            command: {
+              command: process.execPath,
+              args: ["-e", "require('node:fs').writeFileSync('target.txt','winner\\n');"],
             },
-            {
-              candidateId: "slow-loser",
-              nodeId: "worker-slow",
-              model: "frontier",
-              command: {
-                command: process.execPath,
-                args: ["-e", "setTimeout(()=>{}, 10000);"],
-                timeoutMs: 12_000,
-              },
+          },
+          {
+            candidateId: "slow-loser",
+            nodeId: "worker-slow",
+            model: "frontier",
+            command: {
+              command: process.execPath,
+              args: ["-e", "setTimeout(()=>{}, 10000);"],
+              timeoutMs: 12_000,
             },
-          ],
-        })) as {
-          readonly mode: string;
-          readonly winner: string | null;
-          readonly abortedCandidateIds: readonly string[];
-          readonly merkleRoot?: string;
-        };
-        expect(raceOut.mode).toBe("real-worktree");
-        expect(raceOut.winner).toBe("fast-winner");
-        expect(raceOut.abortedCandidateIds).toContain("slow-loser");
-        expect(raceOut.merkleRoot?.length).toBe(64);
-      } finally {
-        if (nodeDaemon !== undefined) await nodeDaemon.stop();
-        if (run !== undefined) await run.daemon.stop();
-        await rm(stateDir, { recursive: true, force: true });
-        await rm(repoDir, { recursive: true, force: true });
-      }
-    },
-    30_000,
-  );
+          },
+        ],
+      })) as {
+        readonly mode: string;
+        readonly winner: string | null;
+        readonly abortedCandidateIds: readonly string[];
+        readonly merkleRoot?: string;
+      };
+      expect(raceOut.mode).toBe("real-worktree");
+      expect(raceOut.winner).toBe("fast-winner");
+      expect(raceOut.abortedCandidateIds).toContain("slow-loser");
+      expect(raceOut.merkleRoot?.length).toBe(64);
+    } finally {
+      if (nodeDaemon !== undefined) await nodeDaemon.stop();
+      if (run !== undefined) await run.daemon.stop();
+      await rm(stateDir, { recursive: true, force: true });
+      await rm(repoDir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

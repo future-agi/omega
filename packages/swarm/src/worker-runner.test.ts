@@ -32,10 +32,7 @@ function seedGitRepo(root: string): string {
   mkdirSync(join(repo, "src"), { recursive: true });
   mkdirSync(join(repo, "test"), { recursive: true });
   writeFileSync(join(repo, "package.json"), '{"name":"worker-runner-e2e","type":"module"}\n');
-  writeFileSync(
-    join(repo, "src/calc.mjs"),
-    "export function total(a, b) {\n  return a - b;\n}\n",
-  );
+  writeFileSync(join(repo, "src/calc.mjs"), "export function total(a, b) {\n  return a - b;\n}\n");
   writeFileSync(
     join(repo, "test/calc.test.mjs"),
     [
@@ -55,9 +52,7 @@ function seedGitRepo(root: string): string {
 }
 
 describe("SwarmWorkerRunner, real LocalWorktreeProvider & OmegaNodeDaemon auto-join", () => {
-  it(
-    "executes a real git worktree edit, blind node --test check, and Merkle sealing",
-    async () => {
+  it("executes a real git worktree edit, blind node --test check, and Merkle sealing", async () => {
     const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), "omega-worker-runner-")));
     try {
       const repo = seedGitRepo(tempRoot);
@@ -165,9 +160,7 @@ describe("SwarmWorkerRunner, real LocalWorktreeProvider & OmegaNodeDaemon auto-j
     }
   }, 30_000);
 
-  it(
-    "races 2 real git worktrees and aborts the slower loser on winner blind pass",
-    async () => {
+  it("races 2 real git worktrees and aborts the slower loser on winner blind pass", async () => {
     const tempRoot = realpathSync(mkdtempSync(join(tmpdir(), "omega-worktree-race-")));
     try {
       const repo = seedGitRepo(tempRoot);
@@ -244,9 +237,7 @@ describe("SwarmWorkerRunner, real LocalWorktreeProvider & OmegaNodeDaemon auto-j
     }
   }, 30_000);
 
-  it(
-    "auto-registers & heartbeats OmegaNodeDaemon and serves RemoteNodeProvider",
-    async () => {
+  it("auto-registers & heartbeats OmegaNodeDaemon and serves RemoteNodeProvider", async () => {
     const registrations: { readonly auth: string; readonly body: Record<string, unknown> }[] = [];
     const heartbeats: { readonly path: string; readonly body: Record<string, unknown> }[] = [];
 
