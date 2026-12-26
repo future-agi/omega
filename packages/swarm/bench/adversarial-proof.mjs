@@ -558,6 +558,13 @@ async function runProof9BMultiClientMcp(swarmRoot, binPath) {
           taskId: "chaos-race-1",
         });
         const fork = await callHttpTool(16, sid1, "swarm_fork_at", { swarmId, seq: 1 });
+        await callHttpTool(160, sid1, "swarm_verify", {
+          swarmId,
+          taskId: "chaos-verify-1",
+          authorId: "worker-1",
+          verifierId: "blind-verifier-1",
+          checks: [{ checkName: "chaos-unit-1", passed: true, strong: true }],
+        });
         const merkle = await callHttpTool(17, sid1, "swarm_merkle_proof", {
           swarmId,
           action: "build",
@@ -589,6 +596,13 @@ async function runProof9BMultiClientMcp(swarmRoot, binPath) {
           taskId: "chaos-race-2",
         });
         const fork = await callHttpTool(26, sid2, "swarm_fork_at", { swarmId, seq: 1 });
+        await callHttpTool(260, sid2, "swarm_verify", {
+          swarmId,
+          taskId: "chaos-verify-2",
+          authorId: "worker-2",
+          verifierId: "blind-verifier-2",
+          checks: [{ checkName: "chaos-unit-2", passed: true, strong: true }],
+        });
         const merkle = await callHttpTool(27, sid2, "swarm_merkle_proof", {
           swarmId,
           action: "build",
@@ -620,6 +634,13 @@ async function runProof9BMultiClientMcp(swarmRoot, binPath) {
           taskId: "chaos-race-3",
         });
         const fork = await callStdioTool(36, "swarm_fork_at", { swarmId, seq: 1 });
+        await callStdioTool(360, "swarm_verify", {
+          swarmId,
+          taskId: "chaos-verify-3",
+          authorId: "worker-3",
+          verifierId: "blind-verifier-3",
+          checks: [{ checkName: "chaos-unit-3", passed: true, strong: true }],
+        });
         const merkle = await callStdioTool(37, "swarm_merkle_proof", {
           swarmId,
           action: "build",
@@ -694,7 +715,7 @@ async function runProof9BMultiClientMcp(swarmRoot, binPath) {
       distinctHttpSessions: sid1 !== sid2,
       sessionIsolated,
       stateConverged,
-      toolsInvokedPerClient: 9,
+      toolsInvokedPerClient: 10,
       durationMs: Number((performance.now() - started).toFixed(1)),
     };
   } finally {
@@ -1337,7 +1358,7 @@ export async function runAdversarialChaosProof(options = {}) {
       `refunded \`${proof9A.refundedMicroUsd}\` uUSD, failover -> \`${proof9A.failoverNodeId}\` ` +
       `(\`$0.000000\` overshoot, \`${proof9A.lostTasks}\` lost)`;
     const ev9B =
-      "`401` unauth guard, 2 distinct `Mcp-Session-Id`s + `stdio` running 9 tools each, " +
+      "`401` unauth guard, 2 distinct `Mcp-Session-Id`s + `stdio` running 10 tools each, " +
       "100% isolation & state convergence";
     const ev9C =
       `\`${proof9C.attacksBlocked}/5\` attacks blocked (HMAC, expiry, escalation, ` +

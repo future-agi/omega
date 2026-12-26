@@ -500,9 +500,14 @@ describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
       await execFileAsync("git", ["add", "target.txt"], { cwd: repoDir });
       await execFileAsync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
 
+      const raceSwarm = run.daemon.engine.createSwarm({
+        label: "c3-race-swarm",
+        objective: "Write verified winner file",
+        budgetCapMicroUsd: 5_000_000n,
+      });
       const { adapter } = createSwarmMcpServer({ engine: run.daemon.engine, allowExec: true });
       const raceOut = (await adapter.raceSpeculative({
-        swarmId: launched.swarmId,
+        swarmId: raceSwarm.id,
         taskId: "c3-real-race",
         repoPath: repoDir,
         objective: "Write verified winner file",
