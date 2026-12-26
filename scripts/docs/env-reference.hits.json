@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5637,
-    "variables": 707,
+    "filesScanned": 5638,
+    "variables": 709,
     "documented": 533,
-    "undocumented": 174,
-    "namedOnly": 301,
+    "undocumented": 176,
+    "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
     "readSites": 855,
-    "namedSites": 919
+    "namedSites": 921
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -2998,7 +2998,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:1536",
-        "packages/cli/src/fleet-command.ts:1374",
+        "packages/cli/src/fleet-command.ts:1382",
         "packages/sdk/src/fleet.ts:744",
         "packages/sdk/src/remote/client.ts:123",
         "packages/studio/src/keys/routes.ts:119"
@@ -4050,7 +4050,7 @@
         "@omega/sdk"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1357",
+        "packages/cli/src/fleet-command.ts:1365",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [],
@@ -7650,7 +7650,7 @@
       ],
       "reads": [
         "packages/cli/src/account-command.ts:98",
-        "packages/cli/src/fleet-command.ts:1357",
+        "packages/cli/src/fleet-command.ts:1365",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [
@@ -8305,6 +8305,30 @@
       "reads": [],
       "named": [
         "packages/core/src/harness-os/sandbox-conformance/service-cases.ts:215"
+      ],
+      "literals": []
+    },
+    "OMEGA_SWARM_FABRIC_TOKEN": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat/swarm-command-surface.ts:412"
+      ],
+      "literals": []
+    },
+    "OMEGA_SWARM_FABRIC_URL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat/swarm-command-surface.ts:407"
       ],
       "literals": []
     },
@@ -9033,7 +9057,7 @@
         "@omega/studio-ui"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1374",
+        "packages/cli/src/fleet-command.ts:1382",
         "packages/sdk/src/fleet.ts:744",
         "packages/studio-ui/src/run-options/snippet-code.ts:30"
       ],

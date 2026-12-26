@@ -561,7 +561,14 @@ class FleetApproval:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "FleetApproval":
-        obj = _as_dict(data)
+        row = _as_dict(data)
+        obj = row
+        if isinstance(row.get("approval"), Mapping):
+            # A Studio server sends flat rows. A Console server puts what is asked for into "approval", and its tool call
+            # into "review" there.
+            asked = _as_dict(row["approval"])
+            review = _as_dict(asked.get("review"))
+            obj = {"tool": review.get("tool"), "arguments": review.get("arguments"), **asked, **row}
         args = obj.get("arguments")
         return cls(
             id=_first_str(obj, ("id", "approvalId")) or "",
@@ -575,7 +582,7 @@ class FleetApproval:
             arguments=dict(args) if isinstance(args, Mapping) else None,
             requested_at=_first_str(obj, ("requestedAt", "createdAt")),
             decided_at=_first_str(obj, ("decidedAt", "resolvedAt")),
-            raw=obj,
+            raw=row,
         )
 
     def to_dict(self) -> Dict[str, Any]:

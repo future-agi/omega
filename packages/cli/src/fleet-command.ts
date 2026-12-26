@@ -751,7 +751,7 @@ async function runApprovalsList(args: readonly string[], io: FleetCommandIo): Pr
     });
   });
   if (!result.ok) return renderHttpError(ctx, result, "list approvals");
-  const approvals = extractArray(result.value, ["approvals", "items"]);
+  const approvals = extractArray(result.value, ["approvals", "items"]).map(withApprovalFields);
   if (ctx.json) {
     writeOut(io, `${stringifyTerminalSafeJson(approvals, 2)}\n`);
     return 0;
@@ -768,11 +768,19 @@ async function runApprovalsList(args: readonly string[], io: FleetCommandIo): Pr
         firstString(a, ["conversationId", "runId"]) ?? "-",
         firstString(a, ["status", "state"]) ?? "pending",
         firstString(a, ["tool", "toolName", "title"]) ?? "-"
-      ].join("  ")
+      ].map(sanitizeLine).join("  ")
     )
   ];
   writeOut(io, `${sanitizeBlock(lines.join("\n"))}\n`);
   return 0;
+}
+
+/** A Console server puts the id, the title and the tool call one level deeper than a Studio server: the row gets them too. */
+function withApprovalFields(row: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(row.approval)) return row;
+  const { id, title, review } = row.approval;
+  const tool = isRecord(review) ? review.tool : undefined;
+  return { ...(id !== undefined ? { id } : {}), ...(tool !== undefined ? { tool } : {}), ...(title !== undefined ? { title } : {}), ...row };
 }
 
 async function runApprove(args: readonly string[], io: FleetCommandIo): Promise<number> {
