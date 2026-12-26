@@ -154,15 +154,15 @@ describe("Open a deployment thread", () => {
     expect(controls(host!.tree, "import-thread")).toHaveLength(0);
   });
 
-  it("is offered in the rail of a connected omega dev page", async () => {
+  it("is not offered in the rail while this page can read no other server", async () => {
     await connect("omega dev");
     vi.spyOn(connection.api, "listThreads").mockResolvedValue({ threads: [], total: 0, nextOffset: null });
     const props: ThreadsRailProps = { entryId: "support", currentThreadId: undefined, currentRunId: undefined, refresh: "", stateless: false,
       navigate, onChange: vi.fn(), newConversation: false };
     host = new ActionHost(() => <ThreadsRail {...props} />);
     await host.settle();
-    expect(controls(host.tree, "thread-import-open")).toHaveLength(1);
-    expect(html()).toContain("Open a deployment chat…");
+    expect(controls(host.tree, "thread-import-open")).toHaveLength(0);
+    expect(html()).not.toContain("deployment chat");
   });
 
   it("is hidden before the page is connected", async () => {

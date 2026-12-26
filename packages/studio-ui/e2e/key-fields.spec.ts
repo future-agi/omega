@@ -1,6 +1,5 @@
-// The sheets that ask for a key of another service: "Support needs a model" (a provider's key) and "Open a deployment chat" (the
-// deployment's key) mask what is pasted and show it on Show, as the page's own key card does (tt6-key-field-phone). On a phone each
-// field is 44 px high with 16 px text and stays inside its sheet. Chromium, the built omega dev; only the credential check is scripted.
+// The sheet that asks for a key of another service, "Support needs a model" (a provider's key), masks what is pasted and shows it
+// on Show, as the page's own key card does (tt6-key-field-phone). On a phone its field is 44 px high with 16 px text and stays inside its sheet. Chromium, the built omega dev; only the credential check is scripted.
 import { writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Browser, Page } from "playwright";
@@ -56,23 +55,6 @@ const SHEETS = [
     field: "add-model-key",
     open: async (page: Page) => {
       await page.getByRole("button", { name: example, exact: true }).click();
-    },
-  },
-  {
-    sheet: "Open a deployment chat",
-    field: "import-thread-key",
-    open: async (page: Page) => {
-      await page.evaluate(() => {
-        location.hash = "#/e/support";
-      });
-      const chats = page
-        .locator('[data-testid="header-conversations"], [data-testid="rail-toggle"]')
-        .filter({ visible: true })
-        .first();
-      const link = page.getByTestId("thread-import-open").filter({ visible: true });
-      await chats.or(link).first().waitFor();
-      if ((await link.count()) === 0) await chats.click();
-      await link.click();
     },
   },
 ] as const;

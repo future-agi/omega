@@ -134,13 +134,13 @@ afterEach(() => {
 });
 
 describe("the chats rail says chat", () => {
-  it("counts chats, searches chats and opens a deployment chat, with no other noun", async () => {
+  it("counts chats and searches chats, with no other noun, and does not offer a deployment chat, which no page can read", async () => {
     await mount();
     const markup = html();
     expect(markup).toContain(">9 chats<");
     expect(markup).toContain('placeholder="Search chats"');
     expect(markup).toContain(">Search chats<");
-    expect(markup).toContain(">Open a deployment chat…<");
+    expect(markup).not.toContain("deployment chat");
     expect(markup).toContain(`title="${STATELESS_TITLE}"`);
     expect(readable(markup)).not.toMatch(OTHER_NOUN);
   });
