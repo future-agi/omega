@@ -73,7 +73,7 @@ async function withDirectoryLock<T>(
   const deadline = Date.now() + resolveFileStoreLockTimeoutMs();
   let attempt = 0;
   while (true) {
-    if (await takeLock(lockPath, queueKey, token)) {
+    if (await takeLock(lockPath, queueKey, token, deadline)) {
       break;
     }
     const sweepOrphans = attempt === 0 || attempt % ORPHAN_SWEEP_INTERVAL_ATTEMPTS === 0;
@@ -101,12 +101,13 @@ async function withDirectoryLock<T>(
 }
 
 /** Builds the lock under a staging name with its owner record, then renames it into place. False when another holder has the lock. */
-async function takeLock(lockPath: string, queueKey: string, token: string): Promise<boolean> {
+async function takeLock(lockPath: string, queueKey: string, token: string, deadline: number): Promise<boolean> {
   if (hooks()?.beforeTake === undefined && await exists(lockPath)) {
     return false;
   }
   const staging = `${lockPath}.${process.pid}.${token}.stage`;
   await mkdir(staging);
+  let acquired = false;
   try {
     await writeFile(path.join(staging, "owner.json"), JSON.stringify({
       pid: process.pid,
@@ -115,21 +116,34 @@ async function takeLock(lockPath: string, queueKey: string, token: string): Prom
       storePath: queueKey
     }), "utf8");
     await hooks()?.beforeTake?.();
-    // Renaming onto a directory that is empty would replace it, and only an older build leaves one: respect it.
-    if (await exists(lockPath)) {
+    for (let retry = 0; ; retry += 1) {
+      // Recheck before every rename to respect any ownerless directory left by an older build.
+      if (await exists(lockPath)) {
+        return false;
+      }
+      try {
+        await rename(staging, lockPath);
+        acquired = true;
+        return true;
+      } catch (error) {
+        // A competing holder may have already left by the time Windows reports the failed rename.
+        const permissionError = isNodeErrorCode(error, "EPERM");
+        const windowsRenameError = process.platform === "win32" && (permissionError || isNodeErrorCode(error, "EBUSY") || isNodeErrorCode(error, "EACCES"));
+        if (isNodeErrorCode(error, "ENOTEMPTY") || isNodeErrorCode(error, "EEXIST") || ((permissionError || windowsRenameError) && await exists(lockPath))) {
+          return false;
+        }
+        // Retry transient Windows rename failures twice, without changing the lock representation or hiding a persistent error.
+        const delayMs = 10 * (retry + 1);
+        if (!windowsRenameError || retry >= 2 || Date.now() + delayMs >= deadline) {
+          throw error;
+        }
+        await sleep(delayMs);
+      }
+    }
+  } finally {
+    if (!acquired) {
       await rm(staging, { recursive: true, force: true });
-      return false;
     }
-    await rename(staging, lockPath);
-    return true;
-  } catch (error) {
-    await rm(staging, { recursive: true, force: true });
-    // A directory rename onto a lock that holds its owner record fails, also when that holder has already let go again (the caller
-    // tries once more); anything else is a real error.
-    if (isNodeErrorCode(error, "ENOTEMPTY") || isNodeErrorCode(error, "EEXIST") || (isNodeErrorCode(error, "EPERM") && await exists(lockPath))) {
-      return false;
-    }
-    throw error;
   }
 }
 
