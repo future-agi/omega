@@ -122,7 +122,10 @@ function parsePositiveInt(raw: string, min: number, max: number): number | undef
 }
 
 /** Pure parser for `/swarm [status|tree|scale|board|nodes|org|mcp|watch|fork|evolve|race] ...`. */
-export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCommand | SwarmParseError {
+export function parseSwarmArgs(
+  line: string,
+  defaultJson = false,
+): ParsedSwarmCommand | SwarmParseError {
   const rawTokens = tokenizeLine(line.trim());
   const args = rawTokens.slice(1);
   let json = defaultJson;
@@ -155,7 +158,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       const val = args[i + 1];
       i += 1;
       if (val !== "0" && val !== "1" && val !== "2") {
-        return { ok: false, reason: "invalid-arguments", message: "--zoom must be 0, 1, or 2.", json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: "--zoom must be 0, 1, or 2.",
+          json,
+        };
       }
       zoom = Number.parseInt(val, 10) as SwarmZoomLevel;
       continue;
@@ -164,7 +172,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return { ok: false, reason: "missing-arguments", message: "--swarm requires a swarm id.", json };
+        return {
+          ok: false,
+          reason: "missing-arguments",
+          message: "--swarm requires a swarm id.",
+          json,
+        };
       }
       swarmId = val;
       continue;
@@ -173,7 +186,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return { ok: false, reason: "missing-arguments", message: "--squad requires a squad id.", json };
+        return {
+          ok: false,
+          reason: "missing-arguments",
+          message: "--squad requires a squad id.",
+          json,
+        };
       }
       squadId = val;
       continue;
@@ -182,7 +200,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return { ok: false, reason: "missing-arguments", message: "--parent requires a node id.", json };
+        return {
+          ok: false,
+          reason: "missing-arguments",
+          message: "--parent requires a node id.",
+          json,
+        };
       }
       parentId = val;
       continue;
@@ -191,7 +214,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return { ok: false, reason: "missing-arguments", message: "--pool requires a compute pool name.", json };
+        return {
+          ok: false,
+          reason: "missing-arguments",
+          message: "--pool requires a compute pool name.",
+          json,
+        };
       }
       pool = val;
       continue;
@@ -200,7 +228,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       const val = args[i + 1];
       i += 1;
       if (val === undefined || val.startsWith("--")) {
-        return { ok: false, reason: "missing-arguments", message: "--goal requires a non-empty goal.", json };
+        return {
+          ok: false,
+          reason: "missing-arguments",
+          message: "--goal requires a non-empty goal.",
+          json,
+        };
       }
       goal = val;
       continue;
@@ -209,7 +242,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       const val = args[i + 1];
       i += 1;
       if (val === undefined || (!val.startsWith("http://") && !val.startsWith("https://"))) {
-        return { ok: false, reason: "invalid-arguments", message: "--url must start with http:// or https://.", json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: "--url must start with http:// or https://.",
+          json,
+        };
       }
       fabricUrl = val;
       continue;
@@ -219,7 +257,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 1, 10_000_000) : undefined;
       if (parsed === undefined) {
-        return { ok: false, reason: "invalid-arguments", message: "--scale must be an integer between 1 and 10000000.", json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: "--scale must be an integer between 1 and 10000000.",
+          json,
+        };
       }
       scaleCount = parsed;
       continue;
@@ -229,7 +272,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 1, 500) : undefined;
       if (parsed === undefined) {
-        return { ok: false, reason: "invalid-arguments", message: "--limit must be an integer between 1 and 500.", json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: "--limit must be an integer between 1 and 500.",
+          json,
+        };
       }
       limit = parsed;
       continue;
@@ -239,7 +287,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 0, 100_000_000) : undefined;
       if (parsed === undefined) {
-        return { ok: false, reason: "invalid-arguments", message: "--since must be a non-negative integer sequence number.", json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: "--since must be a non-negative integer sequence number.",
+          json,
+        };
       }
       sinceSeq = parsed;
       continue;
@@ -249,7 +302,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 1, 100) : undefined;
       if (parsed === undefined) {
-        return { ok: false, reason: "invalid-arguments", message: "--generations must be an integer between 1 and 100.", json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: "--generations must be an integer between 1 and 100.",
+          json,
+        };
       }
       generations = parsed;
       continue;
@@ -259,13 +317,23 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       i += 1;
       const parsed = val !== undefined ? parsePositiveInt(val, 2, 16) : undefined;
       if (parsed === undefined) {
-        return { ok: false, reason: "invalid-arguments", message: "--candidates must be an integer between 2 and 16.", json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: "--candidates must be an integer between 2 and 16.",
+          json,
+        };
       }
       candidates = parsed;
       continue;
     }
     if (tok.startsWith("--")) {
-      return { ok: false, reason: "unexpected-arguments", message: `Unknown /swarm option: ${tok}.`, json };
+      return {
+        ok: false,
+        reason: "unexpected-arguments",
+        message: `Unknown /swarm option: ${tok}.`,
+        json,
+      };
     }
     positionals.push(tok);
   }
@@ -308,24 +376,44 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
   if (subcommand === "scale") {
     const rawTarget = rest[0];
     if (rawTarget === undefined && scaleCount === undefined) {
-      return { ok: false, reason: "missing-arguments", message: "/swarm scale requires a target agent count (1..10000000).", json };
+      return {
+        ok: false,
+        reason: "missing-arguments",
+        message: "/swarm scale requires a target agent count (1..10000000).",
+        json,
+      };
     }
     if (rawTarget !== undefined) {
       const parsed = parsePositiveInt(rawTarget, 1, 10_000_000);
       if (parsed === undefined) {
-        return { ok: false, reason: "invalid-arguments", message: `Invalid agent count "${rawTarget}". Expected integer 1..10000000.`, json };
+        return {
+          ok: false,
+          reason: "invalid-arguments",
+          message: `Invalid agent count "${rawTarget}". Expected integer 1..10000000.`,
+          json,
+        };
       }
       scaleCount = parsed;
     }
   } else if (subcommand === "fork") {
     const rawSeq = rest[0];
     if (rawSeq === undefined) {
-      return { ok: false, reason: "missing-arguments", message: "/swarm fork requires a board sequence number, e.g. /swarm fork 3.", json };
+      return {
+        ok: false,
+        reason: "missing-arguments",
+        message: "/swarm fork requires a board sequence number, e.g. /swarm fork 3.",
+        json,
+      };
     }
     const cleanSeq = rawSeq.startsWith("#") ? rawSeq.slice(1) : rawSeq;
     const parsed = parsePositiveInt(cleanSeq, 0, 100_000_000);
     if (parsed === undefined) {
-      return { ok: false, reason: "invalid-arguments", message: `Invalid board sequence "${rawSeq}". Expected non-negative integer.`, json };
+      return {
+        ok: false,
+        reason: "invalid-arguments",
+        message: `Invalid board sequence "${rawSeq}". Expected non-negative integer.`,
+        json,
+      };
     }
     sinceSeq = parsed;
   } else if (subcommand === "mcp") {
@@ -339,7 +427,12 @@ export function parseSwarmArgs(line: string, defaultJson = false): ParsedSwarmCo
       };
     }
   } else if (subcommand === "status" && rest.length > 0) {
-    return { ok: false, reason: "unexpected-arguments", message: `/swarm status does not take positional arguments: ${rest.join(" ")}.`, json };
+    return {
+      ok: false,
+      reason: "unexpected-arguments",
+      message: `/swarm status does not take positional arguments: ${rest.join(" ")}.`,
+      json,
+    };
   }
 
   return {
@@ -375,10 +468,7 @@ export interface SwarmSlashCommandInput {
   readonly onOpenWatch?: (projection: SwarmProjectionSnapshot, zoom: SwarmZoomLevel) => void;
 }
 
-function writeCommandError(
-  io: ChatCommandIo,
-  err: SwarmParseError,
-): void {
+function writeCommandError(io: ChatCommandIo, err: SwarmParseError): void {
   if (err.json) {
     writeOut(
       io,
@@ -394,7 +484,10 @@ function writeCommandError(
     );
     return;
   }
-  writeOut(io, `\n  /swarm: ${err.message}\n  Usage: /swarm [${SWARM_SUBCOMMANDS.join("|")}] [--json]\n\n`);
+  writeOut(
+    io,
+    `\n  /swarm: ${err.message}\n  Usage: /swarm [${SWARM_SUBCOMMANDS.join("|")}] [--json]\n\n`,
+  );
 }
 
 function resolveLiveClient(
@@ -402,14 +495,22 @@ function resolveLiveClient(
   parsed: ParsedSwarmCommand,
 ): { readonly client?: SwarmFabricClient; readonly endpoint?: string } {
   if (input.fabricClient !== undefined) {
-    return { client: input.fabricClient, endpoint: input.fabricBaseUrl ?? "injected-fabric-client" };
+    return {
+      client: input.fabricClient,
+      endpoint: input.fabricBaseUrl ?? "injected-fabric-client",
+    };
   }
-  const envUrl = input.io.env !== undefined ? ownField(input.io.env, "OMEGA_SWARM_FABRIC_URL") : undefined;
-  const resolvedUrl = parsed.fabricUrl ?? input.fabricBaseUrl ?? (typeof envUrl === "string" && envUrl.trim().length > 0 ? envUrl.trim() : undefined);
+  const envUrl =
+    input.io.env !== undefined ? ownField(input.io.env, "OMEGA_SWARM_FABRIC_URL") : undefined;
+  const resolvedUrl =
+    parsed.fabricUrl ??
+    input.fabricBaseUrl ??
+    (typeof envUrl === "string" && envUrl.trim().length > 0 ? envUrl.trim() : undefined);
   if (resolvedUrl === undefined) {
     return {};
   }
-  const envToken = input.io.env !== undefined ? ownField(input.io.env, "OMEGA_SWARM_FABRIC_TOKEN") : undefined;
+  const envToken =
+    input.io.env !== undefined ? ownField(input.io.env, "OMEGA_SWARM_FABRIC_TOKEN") : undefined;
   const bearerToken = typeof envToken === "string" && envToken.length > 0 ? envToken : undefined;
   return {
     client: createSwarmFabricHttpClient({
@@ -492,9 +593,7 @@ function baseReceiptEnvelope(
   };
 }
 
-export function createSwarmSlashCommand<Ctx>(
-  input: SwarmSlashCommandInput,
-): ChatSlashCommand<Ctx> {
+export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/swarm",
     summary: "hyperscale swarm board, org tree, compute nodes, MCP config, fork, evolve & race",
@@ -510,7 +609,9 @@ export function createSwarmSlashCommand<Ctx>(
       const { client, endpoint } = resolveLiveClient(input, parsed);
       const source: "live" | "local" = client !== undefined ? "live" : "local";
 
-      const fetchSnapshot = async (zoomOverride?: SwarmZoomLevel): Promise<SwarmProjectionSnapshot> => {
+      const fetchSnapshot = async (
+        zoomOverride?: SwarmZoomLevel,
+      ): Promise<SwarmProjectionSnapshot> => {
         if (client !== undefined) {
           const swarmId = parsed.swarmId ?? (await client.listSwarms())[0]?.swarmId ?? "default";
           return client.fetchTree(swarmId, {
@@ -529,7 +630,10 @@ export function createSwarmSlashCommand<Ctx>(
         case "status": {
           const snapshot = await fetchSnapshot(0);
           if (parsed.json) {
-            writeOut(input.io, `${JSON.stringify({ swarm: baseReceiptEnvelope("status", source, endpoint, snapshot) })}\n`);
+            writeOut(
+              input.io,
+              `${JSON.stringify({ swarm: baseReceiptEnvelope("status", source, endpoint, snapshot) })}\n`,
+            );
             return;
           }
           writeOut(
@@ -615,7 +719,10 @@ export function createSwarmSlashCommand<Ctx>(
           const since = parsed.sinceSeq ?? 0;
           const maxMsgs = parsed.limit ?? 20;
           const filtered = snapshot.board.messages
-            .filter((m) => m.seq > since && (parsed.squadId === undefined || m.squadId === parsed.squadId))
+            .filter(
+              (m) =>
+                m.seq > since && (parsed.squadId === undefined || m.squadId === parsed.squadId),
+            )
             .slice(-maxMsgs);
           if (parsed.json) {
             writeOut(
@@ -660,7 +767,10 @@ export function createSwarmSlashCommand<Ctx>(
             (n) =>
               `    ${n.label} [${n.provider}/${n.arch}] · ${n.health} · ${formatCompactCount(n.activeAgents)}/${formatCompactCount(n.maxAgents)} agents${n.zone !== undefined ? ` · ${n.zone}` : ""}`,
           );
-          writeOut(input.io, `\n  ⧉ swarm compute fleet (${nodes.length} node${nodes.length === 1 ? "" : "s"}):\n${nodeLines.join("\n")}\n\n`);
+          writeOut(
+            input.io,
+            `\n  ⧉ swarm compute fleet (${nodes.length} node${nodes.length === 1 ? "" : "s"}):\n${nodeLines.join("\n")}\n\n`,
+          );
           return;
         }
 
@@ -671,9 +781,7 @@ export function createSwarmSlashCommand<Ctx>(
           const action = parsed.positionals[0]?.toLowerCase() ?? "list";
           const targetId = parsed.positionals[1];
           const selected =
-            targetId !== undefined
-              ? orgs.find((o) => o.blueprintId === targetId)
-              : undefined;
+            targetId !== undefined ? orgs.find((o) => o.blueprintId === targetId) : undefined;
           const launched =
             action === "launch" && selected !== undefined && client !== undefined
               ? await client.launchOrg(selected.blueprintId, {
@@ -699,7 +807,10 @@ export function createSwarmSlashCommand<Ctx>(
             (o) =>
               `    ${o.blueprintId} — ${o.title} (${formatCompactCount(o.defaultAgents)} default · ${o.verificationMode})`,
           );
-          writeOut(input.io, `\n  ⧉ swarm org blueprints (${orgs.length}):\n${rows.join("\n")}\n\n`);
+          writeOut(
+            input.io,
+            `\n  ⧉ swarm org blueprints (${orgs.length}):\n${rows.join("\n")}\n\n`,
+          );
           return;
         }
 
@@ -728,9 +839,13 @@ export function createSwarmSlashCommand<Ctx>(
             return;
           }
           const lines = configs.map(
-            (c) => `    ${c.displayName} (${c.configPath}) · ${c.toolCount} tools\n${JSON.stringify(c.config, null, 2)}`,
+            (c) =>
+              `    ${c.displayName} (${c.configPath}) · ${c.toolCount} tools\n${JSON.stringify(c.config, null, 2)}`,
           );
-          writeOut(input.io, `\n  ⧉ omega-swarm MCP client configs (${SWARM_MCP_TOOL_COUNT} tools):\n${lines.join("\n\n")}\n\n`);
+          writeOut(
+            input.io,
+            `\n  ⧉ omega-swarm MCP client configs (${SWARM_MCP_TOOL_COUNT} tools):\n${lines.join("\n\n")}\n\n`,
+          );
           return;
         }
 
@@ -844,22 +959,32 @@ export function createSwarmSlashCommand<Ctx>(
           const candidateCount = parsed.candidates ?? 3;
           const goal = parsed.goal ?? "speculative verified patch race";
           const topologies = ["balanced-dag", "verifier-heavy", "arm64-burst", "tribunal-strict"];
-          const candidates: SwarmRaceCandidate[] = Array.from({ length: candidateCount }, (_, idx) => {
-            const topology = topologies[idx % topologies.length] ?? `topology-${idx + 1}`;
-            const candidateId = `race-c${idx + 1}`;
-            const proofScore = Number((99.4 - idx * 0.6).toFixed(1));
-            return {
-              candidateId,
-              topology,
-              proofScore,
-              spendMicroUsd: String(320_000 + idx * 45_000),
-              merkleShortRoot: computeMerkleRootHex([snapshot.ribbon.swarmId, candidateId, topology]).slice(0, 12),
-              winner: idx === 0,
-            };
-          });
+          const candidates: SwarmRaceCandidate[] = Array.from(
+            { length: candidateCount },
+            (_, idx) => {
+              const topology = topologies[idx % topologies.length] ?? `topology-${idx + 1}`;
+              const candidateId = `race-c${idx + 1}`;
+              const proofScore = Number((99.4 - idx * 0.6).toFixed(1));
+              return {
+                candidateId,
+                topology,
+                proofScore,
+                spendMicroUsd: String(320_000 + idx * 45_000),
+                merkleShortRoot: computeMerkleRootHex([
+                  snapshot.ribbon.swarmId,
+                  candidateId,
+                  topology,
+                ]).slice(0, 12),
+                winner: idx === 0,
+              };
+            },
+          );
           const raceResult: SwarmRaceResult =
             client !== undefined
-              ? await client.raceSwarm(snapshot.ribbon.swarmId, { candidates: candidateCount, goal })
+              ? await client.raceSwarm(snapshot.ribbon.swarmId, {
+                  candidates: candidateCount,
+                  goal,
+                })
               : {
                   swarmId: snapshot.ribbon.swarmId,
                   goal,
