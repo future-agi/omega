@@ -96,7 +96,7 @@ function StepFacts({ step, tree, openStep }: { readonly step: StudioTraceStep; r
       </dl>
       {step.error !== null && <Part title="Error" testId="trace-error"><pre className="value failure-error">{step.error}</pre></Part>}
       <Part title="Input" testId="trace-input"><Said value={step.input} empty="Nothing was recorded." /></Part>
-      {step.error === null && <Part title="Output" testId="trace-output"><Said value={step.output} empty="It returned nothing." /></Part>}
+      {step.error === null && <Part title="Output" testId="trace-output"><Said value={step.output} empty={step.output === null && step.nodeKind === null ? "Nothing was recorded." : "It returned nothing."} /></Part>}
       {openStep !== undefined && (
         <button type="button" className="link-button" onClick={() => openStep(step.nodeId, step.startedAt)} data-testid="trace-open-step">Open this step</button>
       )}
