@@ -333,10 +333,10 @@ const IMPERATIVE_LEAD_WORDS = new Set([
 
 const LEAD_WORDS = new Set([...DISCOURSE_LEAD_WORDS, ...IMPERATIVE_LEAD_WORDS]);
 
-function stripSentenceInitialLeadWords(text: string): string {
-  return text.replace(/(^|[.?!\n])([\s"'“‘([]*)([\p{L}\p{M}]+)/gu, (full, boundary: string, punct: string, word: string) =>
-    LEAD_WORDS.has(word.toLowerCase()) ? `${boundary}${punct}` : full
-  );
+export function stripSentenceInitialLeadWords(text: string): string { // exported for its tests only; the package does not export it
+  // Each run of letters is tested once, where it starts, so the text is read once. A pattern that began at every
+  // sentence end and line break read a long run of spaces again from each line break in it.
+  return text.replace(/[\p{L}\p{M}]+/gu, (word: string, index: number) => (LEAD_WORDS.has(word.toLowerCase()) && opensSentence(text, index) ? "" : word));
 }
 
 // Start of the text or of a sentence (after . ? ! or a line break), past spaces and opening marks.
