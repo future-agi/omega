@@ -11,7 +11,7 @@
       "packages/core/src/runtime.ts:12427-12445": [{ "text": "/**", "sha": "4946577bd1bf" }],
       "packages/core/src/semantic-goal.ts:124-131": [{ "text": "finish() {", "sha": "ff9fdbd3c695" }],
       "packages/core/src/semantic-goal.ts:3-6": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "9f6198e2adbb" }],
-      "packages/memory/src/stores/memory.ts:10769-10788": [{ "text": "/**", "sha": "93ebe06c0449" }],
+      "packages/memory/src/stores/memory.ts:10769-10788": [{ "text": "/**", "sha": "46c94c1d0d16" }],
       "packages/memory/src/stores/memory.ts:12507-12509": [{ "text": "function estimateTokens(value: string): number {", "sha": "4e531faca7cd" }],
       "packages/memory/src/stores/memory.ts:12569-12571": [{ "text": "if (ownField(filter, \"namespace\") !== undefined && ownField(block, \"namespace\") !== ownField(filter, \"namespace\")) {", "sha": "3fe122515e6f" }],
       "packages/memory/src/stores/memory.ts:12774": [{ "text": "const severity = source.kind === \"missing\" || target.kind === \"missing\" ? \"error\" : kind === \"contradiction\" ? \"error\" : \"warning\";", "sha": "bd10febd3d64" }],
