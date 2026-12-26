@@ -23,7 +23,7 @@ export {
 } from "./process.js";
 export { BridgeDataRootEraseError, eraseBridgeDataRoot, type BridgeDataRootEraseReport, type BridgeDataRootScope } from "./data-root-erase.js";
 export {
-  BRIDGE_DEPLOYED_DATA_ROOT, BRIDGE_HISTORY_MAX, BridgeThreadConflict, BridgeThreadStateError, BridgeThreadStore, bridgeDataRoot, bridgeProcessDataDir, forgetBridgeThread,
+  BRIDGE_DEPLOYED_DATA_ROOT, BRIDGE_HISTORY_MAX, BridgeThreadConflict, BridgeThreadStateError, BridgeThreadStore, bridgeDataRoot, bridgeProcessDataDir, forgetBridgeScan, forgetBridgeThread,
   threadFileOf, type BridgeThreadState
 } from "./thread-state.js";
 export { BRIDGE_ROLLBACK_REASON, bridgeApp, bridgeBreakpointFields, bridgeBreakpointNodes, bridgeEditCheckpoint, bridgeReplayCheckpointId, executeBridgeRun, traceparentOf, type BridgeRunContext, type BridgeRunOptions } from "./events.js";

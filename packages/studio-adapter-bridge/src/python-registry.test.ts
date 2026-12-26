@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BridgeClient } from "./client.js";
 import { bridgeEntryKind, startBridge, type BridgeStart } from "./kind.js";
 import type { BridgeFrame, BridgeRunRequest } from "./protocol.js";
+import { forgetBridgeScan } from "./thread-state.js";
 
 // SYNTHETIC registry seam evidence only. No production SDK adapter is loaded or mocked.
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -216,6 +217,26 @@ describe("synthetic Python registry frozen contract", () => {
     expect(printed).not.toContain("holds none");
     put(root, "helper.py", "value = 1\n");
     expect(await once()).toBe("xx");
+    expect(await once(), "another save").toBe("xx");
+    printed = "";
+    forgetBridgeScan(root, {});
+    expect(await once(), "a new start of omega dev").toBe("xxx");
+    expect(printed).toContain("holds none");
+  }, 30_000);
+
+  it("finds an agent that a file makes only when something beside it is there, at the next start of omega dev", async () => {
+    const root = project();
+    put(root, "seasonal.py", "from pathlib import Path\nimport synthetic_framework\nif Path('season.txt').exists():\n    agent = synthetic_framework.NativeAgent()\n");
+    const entries = async (): Promise<string[]> => {
+      const child = await start(root);
+      child.process.stop();
+      await child.process.exited;
+      return child.description.entries.map((entry) => entry.id);
+    };
+    expect(await entries()).toEqual(["agent.alpha"]);
+    put(root, "season.txt", "winter\n");
+    forgetBridgeScan(root, {});
+    expect(await entries()).toEqual(["agent.alpha", "seasonal.agent"]);
   }, 30_000);
 
   it("runs a file that reads the environment at every start: it can make its agent only when the keys are there", async () => {

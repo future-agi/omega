@@ -1360,6 +1360,9 @@ export function eventStream(body: ReadableStream<Uint8Array>, activity?: () => v
 export function executeBridgeRun(context: BridgeRunContext, workflow: AgentWorkflow, input: AgentWorkflowRunInput["input"], options: BridgeRunOptions, from?: OmegaWorkflowResumeOptions): Promise<AgentWorkflowRunOutput>;
 
 // @public
+export function forgetBridgeScan(root: string, environment: Readonly<Record<string, string | undefined>>): void;
+
+// @public
 export function forgetBridgeThread(dataRoot: string, entryId: string, threadId: string): void;
 
 // @public

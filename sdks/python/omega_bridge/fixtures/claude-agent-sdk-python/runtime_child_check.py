@@ -47,7 +47,7 @@ EXPECTED_PROJECT = {
 # registry.py or adapters/claude_agent_sdk.py; a stale pin fails INPUTS before the child starts.
 EXPECTED_ASSETS = {
     "bootstrap.py": "b2d97503e6027213de3a2e9beadfef237fd46e49cd952730666846fa710c298e",
-    "registry.py": "c0079671fb4ed28da9cbbd61d8c2aedfacffb23513ed53cefd17830d4bfa20ca",
+    "registry.py": "502c99a7f74e64dbd3a372562c25c95f98bd35dcdec7da480878a76f5db1356e",
     "adapters/claude_agent_sdk.py": "cebc3ac3e33a7bcfce37d16529e80184836e760039760a67481f10e99fa7dbe6",
 }
 MODEL_SHA256 = "61a5360b8531b0d6f89192388bd7f20c2d06fcad7f92e9e51dafed3b5e1a8265"

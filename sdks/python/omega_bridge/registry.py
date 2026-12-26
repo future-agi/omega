@@ -302,8 +302,8 @@ def _project_files(root):
 class _Scan:
     """Which files were run to look for agents and hold none. Studio starts this process a second time when the project's keys are
     known, and again at every save of any file: a script beside the agent would do its work each time. It is run once, and again
-    only when a Python file of the project changed. A file that reads the environment is not remembered: it can make its agent
-    only when the keys are there."""
+    when a Python file of the project changed or Studio starts anew (its host then removes the file: forgetBridgeScan). A file that
+    reads the environment is not remembered: it can make its agent only when the keys are there."""
 
     def __init__(self, file, root, adapters):
         self.file, self.without = file, []
@@ -331,7 +331,7 @@ class _Scan:
         os.replace(temporary, self.file)
         for name in self.without:
             print(name + ": this file was run to look for an agent and holds none. It is run again only when a Python file of the "
-                  'project changes. Put work that must not run then under `if __name__ == "__main__":`.', file=sys.stderr)
+                  'project changes or Omega is started again. Put work that must not run then under `if __name__ == "__main__":`.', file=sys.stderr)
 
 
 def candidates(root, roots):

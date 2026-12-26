@@ -35,6 +35,15 @@ export function bridgeProcessDataDir(dataRoot: string): string {
   return path.join(dataRoot, "process");
 }
 
+/**
+ * What a Python bridge remembers of the project's files that hold no agent (registry.py `_Scan`) lasts for one start of Studio:
+ * its later processes, one at each save, leave those files alone. Studio's host calls this as it starts, so a new start looks at
+ * every file again: a script may make its agent only when something beside it is there. Nothing to forget is fine.
+ */
+export function forgetBridgeScan(root: string, environment: Readonly<Record<string, string | undefined>>): void {
+  try { rmSync(path.join(bridgeProcessDataDir(bridgeDataRoot(root, environment)), "scan.json"), { force: true }); } catch { /* the bridge says what is wrong with its folder */ }
+}
+
 /** The file of one thread of one entry. The thread id is hashed, so no id can name a path. */
 export function threadFileOf(dataRoot: string, entryId: string, threadId: string): string {
   return path.join(threadDirOf(dataRoot, entryId), `${threadBaseName(threadId)}.json`);
