@@ -384,12 +384,13 @@ async function executeRealThreeClusterFederationProof(): Promise<LiveFederationP
       engine,
       swarmId: swarm.id,
       metrics: () => {
-        const rollup = engine.getRootRollup(swarm.id);
+        const root = engine.getRootRollup(swarm.id);
+        const budgetSummary = engine.budget.getTreeSummary(swarm.rootNodeId);
         return {
-          totalNodes: 1 + rollup.totalDescendants,
-          activeNodes: rollup.activeCount,
-          completedNodes: rollup.completedCount,
-          budgetSpentMicroUsd: rollup.spentMicroUsd,
+          totalNodes: root.totalNodes,
+          activeNodes: root.rollup.activeDescendants,
+          completedNodes: root.rollup.completedDescendants,
+          budgetSpentMicroUsd: budgetSummary.totalSpentMicroUsd,
           budgetCapMicroUsd,
           merkleRoots: [rootHash],
         };
