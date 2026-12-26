@@ -16,7 +16,7 @@
       "packages/core/src/runtime.ts:9801-9819": [{ "text": "cmEpisodes.length = 0; // the abandoned attempt's episodes die with it", "sha": "4bf314d83ca5" }],
       "packages/core/src/types.ts:1206-1218": [{ "text": "/**", "sha": "b6c147ddd5a3" }],
       "packages/memory/src/guards/contradiction.ts:1-28": [{ "text": "/**", "sha": "6096126d5b95" }],
-      "packages/memory/src/guards/contradiction.ts:112-186": [{ "text": "return true;", "sha": "e16f0232cb5b" }],
+      "packages/memory/src/guards/contradiction.ts:120-234": [{ "text": "/**", "sha": "38a8687b4252" }],
       "packages/memory/src/guards/contradiction.ts:22-27": [{ "text": "* Honest limits, documented on purpose: token overlap cannot see semantics. Paraphrased", "sha": "41db6aee1f27" }],
       "packages/memory/src/guards/contradiction.ts:36-65": [{ "text": "/** Minimum shared (normalized) tokens before two texts can be \"about the same subject\". */", "sha": "ef8ccd8c2ad7" }],
       "packages/memory/src/guards/contradiction.ts:67-78": [{ "text": "export function normalizeTokens(text: string): readonly string[] {", "sha": "154ee7248453" }, { "text": "export function normalizeTokens(text: string): readonly string[] {", "sha": "154ee7248453" }],
