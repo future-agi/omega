@@ -20,3 +20,4 @@ export * from "./compute/node-daemon.js";
 export * from "./fractal-engine.js";
 export * from "./projection.js";
 export * from "./omega-bridge.js";
+export * from "./inventions/index.js";

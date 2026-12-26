@@ -345,3 +345,99 @@ export function proofPackToOmegaAcceptanceInput(proof: ProofPack): SwarmAcceptan
   const strongChecksExpected = proof.checks.some((c) => c.strong);
   return { passed, strongVerified, strongChecksExpected };
 }
+
+// ---------------------------------------------------------------------------
+// 5. Omega AgentMessage & AgentNegotiationMove -> Squad Board Bridge
+// ---------------------------------------------------------------------------
+
+/** Structural mirror of `@omega/core`'s `AgentReference`. */
+export interface OmegaAgentReferenceLike {
+  readonly id: string;
+  readonly kind?: string | undefined;
+  readonly agentId?: string | undefined;
+  readonly name?: string | undefined;
+}
+
+/** Structural mirror of `@omega/core`'s `AgentMessage`. */
+export interface OmegaAgentMessageLike {
+  readonly id: string;
+  readonly conversationId?: string | undefined;
+  readonly taskId?: string | undefined;
+  readonly from: OmegaAgentReferenceLike;
+  readonly to: OmegaAgentReferenceLike;
+  readonly intent: string;
+  readonly content: unknown;
+  readonly contentSummary?: string | undefined;
+  readonly priority?: string | undefined;
+  readonly timestamp: string;
+}
+
+/** Structural mirror of `@omega/core`'s `AgentNegotiationMove`. */
+export interface OmegaAgentNegotiationMoveLike {
+  readonly id: string;
+  readonly taskId?: string | undefined;
+  readonly from: OmegaAgentReferenceLike;
+  readonly to: OmegaAgentReferenceLike;
+  readonly kind: string;
+  readonly message?: string | undefined;
+  readonly timestamp: string;
+}
+
+/** Normalized Squad Board post produced from an Omega message or negotiation move. */
+export interface BridgedBoardEntry {
+  readonly externalId: string;
+  readonly authorId: string;
+  readonly recipientId: string;
+  readonly badge: "[done]" | "[blocked]" | "[handover]" | "[HITL]" | "[info]";
+  readonly text: string;
+  readonly taskId?: string | undefined;
+  readonly timestamp: string;
+}
+
+/** Convert an `@omega/core` `AgentMessage` into a scoped Squad Board entry. */
+export function bridgeAgentMessageToBoardPost(message: OmegaAgentMessageLike): BridgedBoardEntry {
+  const intent = message.intent.toLowerCase();
+  const badge: BridgedBoardEntry["badge"] = intent.includes("escalat")
+    ? "[HITL]"
+    : intent.includes("handoff") || intent.includes("delegate")
+      ? "[handover]"
+      : intent.includes("block") || intent.includes("reject")
+        ? "[blocked]"
+        : intent.includes("complete") || intent.includes("result")
+          ? "[done]"
+          : "[info]";
+  const summary = ownField(message, "contentSummary");
+  const body =
+    summary ??
+    (typeof message.content === "string" ? message.content : JSON.stringify(message.content));
+  const taskId = ownField(message, "taskId");
+  return {
+    externalId: message.id,
+    authorId: message.from.id,
+    recipientId: message.to.id,
+    badge,
+    text: `@${message.to.id} ${badge} ${body}`,
+    ...(taskId !== undefined ? { taskId } : {}),
+    timestamp: message.timestamp,
+  };
+}
+
+/** Convert an `@omega/core` `AgentNegotiationMove` into a scoped Squad Board entry. */
+export function bridgeNegotiationMoveToBoardPost(
+  move: OmegaAgentNegotiationMoveLike,
+): BridgedBoardEntry {
+  const lower = move.kind.toLowerCase();
+  const badge: BridgedBoardEntry["badge"] =
+    lower === "accept" ? "[done]" : lower === "reject" ? "[blocked]" : "[handover]";
+  const note = ownField(move, "message") ?? "";
+  const taskId = ownField(move, "taskId");
+  return {
+    externalId: move.id,
+    authorId: move.from.id,
+    recipientId: move.to.id,
+    badge,
+    text: `@${move.to.id} ${badge} [${move.kind}] ${note}`.trim(),
+    ...(taskId !== undefined ? { taskId } : {}),
+    timestamp: move.timestamp,
+  };
+}
