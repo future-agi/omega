@@ -557,7 +557,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       )}
       {threadId !== undefined && <StopAllTurns threadId={threadId} executing={executing} onStopped={props.onRunChanged} />}
       {canRun && (
-        <Composer entryId={entryId} agent={agent} schema={schema} lastInput={composerLast} example={props.inputExample} where={props.inputWhere} phase={phase} busy={props.busy || bridgedBusy} problem={props.problem}
+        <Composer entryId={entryId} thread={threadId} agent={agent} schema={schema} lastInput={composerLast} example={props.inputExample} where={props.inputWhere} phase={phase} busy={props.busy || bridgedBusy} problem={props.problem}
           secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote}
           onRunSettings={foldRunSettings ? undefined : onRunSettings} onRunMany={foldRunSettings ? undefined : onRunMany} extra={props.composerExtra} earlierMessages={props.earlierMessages} messageAgent={props.messageAgent} startsFresh={props.startsFresh} inspecting={replacing || props.timing === true}
           startsConversation={threadId === undefined && props.stateless !== true}

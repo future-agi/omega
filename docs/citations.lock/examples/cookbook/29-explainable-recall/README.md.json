@@ -26,7 +26,7 @@
       "packages/memory/src/memory-provenance.ts:195-222": [{ "text": "/**", "sha": "b329fbccb4dc" }],
       "packages/memory/src/rank/fusion.ts:217": [{ "text": "contribution: Number(contribution.toFixed(8))", "sha": "c25677e220b8" }],
       "packages/memory/src/rank/fusion.ts:231": [{ "text": "score: Number(value.score.toFixed(8)),", "sha": "213320d87d7b" }],
-      "packages/memory/src/stores/memory.ts:10774-10788": [{ "text": "export function planMemoryRecallSearch(text: string): Pick<MemoryQuery, \"text\" | \"retrieval\"> {", "sha": "6f3ced12f0f4" }],
+      "packages/memory/src/stores/memory.ts:10774-10788": [{ "text": "export function planMemoryRecallSearch(text: string): Pick<MemoryQuery, \"text\" | \"retrieval\"> {", "sha": "4a2a8537f54c" }],
       "packages/memory/src/stores/memory.ts:11303-11348": [{ "text": "// Replace the additive total with the fused one, when fusion is on. The additive number survives in", "sha": "0a6d541d56e1" }],
       "packages/memory/src/stores/memory.ts:11818-11844": [{ "text": "function combineWithGraphScore(", "sha": "6b3e51678c94" }],
       "packages/memory/src/stores/memory.ts:11981-11983": [{ "text": "if (memoryRecordTtlExpired(record.metadata, memoryQueryNowMs(query))) {", "sha": "aa17afe91cd0" }],
