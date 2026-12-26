@@ -18677,6 +18677,7 @@ import { separatedRecallTokens } from "./memory-recall-tokens.js";
 // Declared last so the lines above keep their numbers (docs cite them).
 import { EMPTY_MEMORY_JOURNAL_READ, MEMORY_FILE_JOURNAL_FOLDED_KEY, foldMemoryJournal, memoryFileJournalPath, memoryJournalBaseOf, memoryJournalErasureView, memoryJournalFoldedOf, memoryJournalHasBytes, memoryJournalLimits, memoryJournalLine, memoryJournalSizeInStamp, memoryJournalStampPart, readMemoryJournal, readMemoryJournalBytes, setAsideMemoryJournal, staleMemoryJournals, staleMemoryJournalTagSync, type FileMemoryJournalOptions, type MemoryJournalBase, type MemoryJournalFolded, type MemoryJournalRead } from "./memory-file-journal.js";
 import { writeFileExclusivelyEmptyingJournal, writeMemoryFileExclusively } from "../memory-file-lock.js";
+export type { FileMemoryJournalOptions } from "./memory-file-journal.js";
 
 export interface FileMemoryStoreOptions {
   /**

@@ -77,18 +77,31 @@ export interface MemoryJournalLimits {
 
 /** The limits the option asks for, or `undefined` when the store does not write a journal (the default). Read as own data only. */
 export function memoryJournalLimits(option: unknown): MemoryJournalLimits | undefined {
-  if (option === true) return { maxEntries: MEMORY_FILE_JOURNAL_DEFAULT_MAX_ENTRIES, maxBytes: MEMORY_FILE_JOURNAL_DEFAULT_MAX_BYTES };
+  if (option === true)
+    return {
+      maxEntries: MEMORY_FILE_JOURNAL_DEFAULT_MAX_ENTRIES,
+      maxBytes: MEMORY_FILE_JOURNAL_DEFAULT_MAX_BYTES,
+    };
   if (option === null || typeof option !== "object" || Array.isArray(option)) return undefined;
-  const entries = ownDataNumber(option, "maxEntries"), bytes = ownDataNumber(option, "maxBytes");
+  const entries = ownDataNumber(option, "maxEntries"),
+    bytes = ownDataNumber(option, "maxBytes");
   return {
-    maxEntries: entries !== undefined && Number.isSafeInteger(entries) && entries >= 1 ? entries : MEMORY_FILE_JOURNAL_DEFAULT_MAX_ENTRIES,
-    maxBytes: bytes !== undefined && Number.isSafeInteger(bytes) && bytes >= 1 ? bytes : MEMORY_FILE_JOURNAL_DEFAULT_MAX_BYTES
+    maxEntries:
+      entries !== undefined && Number.isSafeInteger(entries) && entries >= 1
+        ? entries
+        : MEMORY_FILE_JOURNAL_DEFAULT_MAX_ENTRIES,
+    maxBytes:
+      bytes !== undefined && Number.isSafeInteger(bytes) && bytes >= 1
+        ? bytes
+        : MEMORY_FILE_JOURNAL_DEFAULT_MAX_BYTES,
   };
 }
 
 function ownDataNumber(value: object, key: string): number | undefined {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  return descriptor !== undefined && "value" in descriptor && typeof descriptor.value === "number" ? descriptor.value : undefined;
+  return descriptor !== undefined && "value" in descriptor && typeof descriptor.value === "number"
+    ? descriptor.value
+    : undefined;
 }
 
 /** The journal beside the document at `filePath`. */
@@ -106,33 +119,54 @@ export interface MemoryJournalBase {
   readonly sealed: boolean;
 }
 
-const SEALED_PREFIX = "{\"omegaMemoryEncrypted\":";
+const SEALED_PREFIX = '{"omegaMemoryEncrypted":';
 
 /** The version of the document `text` (as read from disk) that a journal line must name; `undefined` for an empty document, which no line can build on. */
 export function memoryJournalBaseOf(text: string): MemoryJournalBase | undefined {
   if (text.trim() === "") return undefined;
-  const sealed = text.startsWith(SEALED_PREFIX) || (text.slice(0, 64).includes("omegaMemoryEncrypted") && isSealedMemoryFile(text));
-  if (!sealed) return { base: createHash("sha256").update(text, "utf8").digest("hex"), doc: "", sealed: false };
+  const sealed =
+    text.startsWith(SEALED_PREFIX) ||
+    (text.slice(0, 64).includes("omegaMemoryEncrypted") && isSealedMemoryFile(text));
+  if (!sealed)
+    return {
+      base: createHash("sha256").update(text, "utf8").digest("hex"),
+      doc: "",
+      sealed: false,
+    };
   const fields = sealedEnvelopeFields(text);
   if (fields === undefined) return undefined;
   const tag = Buffer.from(fields.tag, "base64");
   if (tag.length !== TAG_BYTES) return undefined;
-  return { base: tag.toString("hex"), doc: typeof fields.documentId === "string" && /^[0-9a-f]{32}$/.test(fields.documentId) ? fields.documentId : "", sealed: true };
+  return {
+    base: tag.toString("hex"),
+    doc:
+      typeof fields.documentId === "string" && /^[0-9a-f]{32}$/.test(fields.documentId)
+        ? fields.documentId
+        : "",
+    sealed: true,
+  };
 }
 
 /** The envelope's `tag` and `documentId` without parsing the (large) `data` field when the envelope has the layout `seal` writes. */
-function sealedEnvelopeFields(text: string): { readonly tag: string; readonly documentId?: unknown } | undefined {
+function sealedEnvelopeFields(
+  text: string,
+): { readonly tag: string; readonly documentId?: unknown } | undefined {
   try {
-    const dataAt = text.indexOf(",\"data\":\"");
+    const dataAt = text.indexOf(',"data":"');
     if (dataAt > 0 && dataAt < 1024) {
       const head = JSON.parse(`${text.slice(0, dataAt)}}`) as Record<string, unknown>;
-      const dataEnd = text.indexOf("\"", dataAt + 9);
+      const dataEnd = text.indexOf('"', dataAt + 9);
       const rest = dataEnd < 0 ? "" : text.slice(dataEnd + 1).trim();
-      const tail = rest === "}" || rest === "" ? {} : JSON.parse(`{${rest.slice(1)}`) as Record<string, unknown>;
+      const tail =
+        rest === "}" || rest === ""
+          ? {}
+          : (JSON.parse(`{${rest.slice(1)}`) as Record<string, unknown>);
       if (typeof head.tag === "string") return { tag: head.tag, documentId: tail.documentId };
     }
     const whole = JSON.parse(text) as Record<string, unknown>;
-    return typeof whole.tag === "string" ? { tag: whole.tag, documentId: whole.documentId } : undefined;
+    return typeof whole.tag === "string"
+      ? { tag: whole.tag, documentId: whole.documentId }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -143,9 +177,15 @@ function aad(doc: string, base: string, seq: number): Buffer {
 }
 
 /** The line that journals `entryJson` (an entry's clear JSON) as entry `seq` over `base`: sealed with `key` for a sealed document, clear otherwise. */
-export function memoryJournalLine(base: MemoryJournalBase, seq: number, entryJson: string, key: Buffer | undefined): string {
+export function memoryJournalLine(
+  base: MemoryJournalBase,
+  seq: number,
+  entryJson: string,
+  key: Buffer | undefined,
+): string {
   if (!base.sealed) return `{"v":1,"seq":${seq},"base":"${base.base}","entry":${entryJson}}\n`;
-  if (key === undefined) throw new Error("A sealed memory journal line needs the store's data key.");
+  if (key === undefined)
+    throw new Error("A sealed memory journal line needs the store's data key.");
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(ALGORITHM, key, iv, { authTagLength: TAG_BYTES });
   cipher.setAAD(aad(base.doc, base.base, seq));
@@ -176,29 +216,60 @@ function parseLine(bytes: Buffer): ParsedLine | undefined {
   try {
     const value: unknown = JSON.parse(bytes.toString("utf8"));
     if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
-    return { v: ownField(value, "v"), seq: ownField(value, "seq"), base: ownField(value, "base"), doc: ownField(value, "doc"), value: value as Record<string, unknown> };
+    return {
+      v: ownField(value, "v"),
+      seq: ownField(value, "seq"),
+      base: ownField(value, "base"),
+      doc: ownField(value, "doc"),
+      value: value as Record<string, unknown>,
+    };
   } catch {
     return undefined;
   }
 }
 
 /** The entry a line holds, opened with `key` and the base and identity the line names; `undefined` when it does not open or is not an entry. */
-function openLine(line: ParsedLine, sealed: boolean, key: Buffer | undefined): MemoryJournalEntry | undefined {
-  if (line.v !== 1 || typeof line.seq !== "number" || !Number.isSafeInteger(line.seq) || line.seq < 1 || typeof line.base !== "string") return undefined;
+function openLine(
+  line: ParsedLine,
+  sealed: boolean,
+  key: Buffer | undefined,
+): MemoryJournalEntry | undefined {
+  if (
+    line.v !== 1 ||
+    typeof line.seq !== "number" ||
+    !Number.isSafeInteger(line.seq) ||
+    line.seq < 1 ||
+    typeof line.base !== "string"
+  )
+    return undefined;
   let entry: unknown;
   if (!sealed) {
     if (Object.hasOwn(line.value, "data")) return undefined;
     entry = ownField(line.value, "entry");
   } else {
-    const iv = ownField(line.value, "iv"), tag = ownField(line.value, "tag"), data = ownField(line.value, "data");
-    if (key === undefined || typeof line.doc !== "string" || typeof iv !== "string" || typeof tag !== "string" || typeof data !== "string") return undefined;
+    const iv = ownField(line.value, "iv"),
+      tag = ownField(line.value, "tag"),
+      data = ownField(line.value, "data");
+    if (
+      key === undefined ||
+      typeof line.doc !== "string" ||
+      typeof iv !== "string" ||
+      typeof tag !== "string" ||
+      typeof data !== "string"
+    )
+      return undefined;
     try {
-      const ivBytes = Buffer.from(iv, "base64"), tagBytes = Buffer.from(tag, "base64");
+      const ivBytes = Buffer.from(iv, "base64"),
+        tagBytes = Buffer.from(tag, "base64");
       if (ivBytes.length !== IV_BYTES || tagBytes.length !== TAG_BYTES) return undefined;
       const decipher = createDecipheriv(ALGORITHM, key, ivBytes, { authTagLength: TAG_BYTES });
       decipher.setAAD(aad(line.doc, line.base, line.seq));
       decipher.setAuthTag(tagBytes);
-      entry = JSON.parse(Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8"));
+      entry = JSON.parse(
+        Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString(
+          "utf8",
+        ),
+      );
     } catch {
       return undefined;
     }
@@ -215,11 +286,17 @@ function asEntry(value: unknown): MemoryJournalEntry | undefined {
     if (!Array.isArray(items)) return undefined;
     lists[list] = items;
   }
-  const orgs = ownField(value, LOGGED_ORGS_KEY), carried = ownField(value, RESTORE_CARRIED_KEY);
+  const orgs = ownField(value, LOGGED_ORGS_KEY),
+    carried = ownField(value, RESTORE_CARRIED_KEY);
   return {
-    records: lists.records ?? [], blocks: lists.blocks ?? [], links: lists.links ?? [], operations: lists.operations ?? [],
-    ...(orgs !== null && typeof orgs === "object" && !Array.isArray(orgs) ? { loggedEntryOrgs: orgs as Record<string, unknown> } : {}),
-    ...(Array.isArray(carried) ? { restoreCarriedEntryIds: carried } : {})
+    records: lists.records ?? [],
+    blocks: lists.blocks ?? [],
+    links: lists.links ?? [],
+    operations: lists.operations ?? [],
+    ...(orgs !== null && typeof orgs === "object" && !Array.isArray(orgs)
+      ? { loggedEntryOrgs: orgs as Record<string, unknown> }
+      : {}),
+    ...(Array.isArray(carried) ? { restoreCarriedEntryIds: carried } : {}),
   };
 }
 
@@ -247,7 +324,14 @@ export interface MemoryJournalRead {
 }
 
 /** The read of a missing or empty journal. */
-export const EMPTY_MEMORY_JOURNAL_READ: MemoryJournalRead = Object.freeze({ state: "empty", entries: [], seq: 0, validBytes: 0, totalBytes: 0, validText: "" });
+export const EMPTY_MEMORY_JOURNAL_READ: MemoryJournalRead = Object.freeze({
+  state: "empty",
+  entries: [],
+  seq: 0,
+  validBytes: 0,
+  totalBytes: 0,
+  validText: "",
+});
 
 /** The `journalFolded` value of a parsed document, when it has a well-formed one. */
 export interface MemoryJournalFolded {
@@ -258,43 +342,93 @@ export interface MemoryJournalFolded {
 
 /** The journal a document lists as taken in (`journalFolded`), or `undefined`. */
 export function memoryJournalFoldedOf(raw: unknown): MemoryJournalFolded | undefined {
-  const folded = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? ownField(raw, MEMORY_FILE_JOURNAL_FOLDED_KEY) : undefined;
+  const folded =
+    raw !== null && typeof raw === "object" && !Array.isArray(raw)
+      ? ownField(raw, MEMORY_FILE_JOURNAL_FOLDED_KEY)
+      : undefined;
   if (folded === null || typeof folded !== "object" || Array.isArray(folded)) return undefined;
-  const base = ownField(folded, "base"), doc = ownField(folded, "doc"), seq = ownField(folded, "seq");
-  return typeof base === "string" && typeof doc === "string" && typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 1 ? { base, doc, seq } : undefined;
+  const base = ownField(folded, "base"),
+    doc = ownField(folded, "doc"),
+    seq = ownField(folded, "seq");
+  return typeof base === "string" &&
+    typeof doc === "string" &&
+    typeof seq === "number" &&
+    Number.isSafeInteger(seq) &&
+    seq >= 1
+    ? { base, doc, seq }
+    : undefined;
 }
 
 /**
  * Read `journal` (the file's bytes) against the document version `base` (`undefined`: no document) whose parsed value is `raw`.
  * `key` opens sealed lines.
  */
-export function readMemoryJournal(journal: Buffer, base: MemoryJournalBase | undefined, raw: unknown, key: Buffer | undefined): MemoryJournalRead {
+export function readMemoryJournal(
+  journal: Buffer,
+  base: MemoryJournalBase | undefined,
+  raw: unknown,
+  key: Buffer | undefined,
+): MemoryJournalRead {
   if (journal.length === 0) return EMPTY_MEMORY_JOURNAL_READ;
   const lines = completeLines(journal);
   if (lines.length === 0) return { ...EMPTY_MEMORY_JOURNAL_READ, totalBytes: journal.length };
   const first = parseLine(lines[0]!.bytes);
-  if (first === undefined) return { ...EMPTY_MEMORY_JOURNAL_READ, state: "current", totalBytes: journal.length }; // a torn or damaged first line: nothing to replay; the next append cuts it
-  const onThisBase = base !== undefined && first.v === 1 && first.base === base.base && (!base.sealed || first.doc === base.doc);
+  if (first === undefined)
+    return { ...EMPTY_MEMORY_JOURNAL_READ, state: "current", totalBytes: journal.length }; // a torn or damaged first line: nothing to replay; the next append cuts it
+  const onThisBase =
+    base !== undefined &&
+    first.v === 1 &&
+    first.base === base.base &&
+    (!base.sealed || first.doc === base.doc);
   if (!onThisBase) {
     const folded = memoryJournalFoldedOf(raw);
-    const listed = folded !== undefined && lines.every((line, index) => {
-      const parsed = index === 0 ? first : parseLine(line.bytes);
-      return parsed !== undefined && parsed.base === folded.base && (parsed.doc === undefined ? folded.doc === "" : parsed.doc === folded.doc) && parsed.seq === index + 1 && index + 1 <= folded.seq;
-    });
-    const tag = typeof first.base === "string" && /^[0-9a-f]{8}/.test(first.base) ? first.base.slice(0, 8) : createHash("sha256").update(journal).digest("hex").slice(0, 8);
-    return { ...EMPTY_MEMORY_JOURNAL_READ, state: listed ? "folded" : "stale", totalBytes: journal.length, ...(listed ? {} : { staleTag: tag }) };
+    const listed =
+      folded !== undefined &&
+      lines.every((line, index) => {
+        const parsed = index === 0 ? first : parseLine(line.bytes);
+        return (
+          parsed !== undefined &&
+          parsed.base === folded.base &&
+          (parsed.doc === undefined ? folded.doc === "" : parsed.doc === folded.doc) &&
+          parsed.seq === index + 1 &&
+          index + 1 <= folded.seq
+        );
+      });
+    const tag =
+      typeof first.base === "string" && /^[0-9a-f]{8}/.test(first.base)
+        ? first.base.slice(0, 8)
+        : createHash("sha256").update(journal).digest("hex").slice(0, 8);
+    return {
+      ...EMPTY_MEMORY_JOURNAL_READ,
+      state: listed ? "folded" : "stale",
+      totalBytes: journal.length,
+      ...(listed ? {} : { staleTag: tag }),
+    };
   }
   const entries: MemoryJournalEntry[] = [];
   let validBytes = 0;
   for (const [index, line] of lines.entries()) {
     const parsed = index === 0 ? first : parseLine(line.bytes);
-    if (parsed === undefined || parsed.seq !== index + 1 || parsed.base !== base.base || (base.sealed && parsed.doc !== base.doc)) break;
+    if (
+      parsed === undefined ||
+      parsed.seq !== index + 1 ||
+      parsed.base !== base.base ||
+      (base.sealed && parsed.doc !== base.doc)
+    )
+      break;
     const entry = openLine(parsed, base.sealed, key);
     if (entry === undefined) break;
     entries.push(entry);
     validBytes = line.end;
   }
-  return { state: "current", entries, seq: entries.length, validBytes, totalBytes: journal.length, validText: journal.subarray(0, validBytes).toString("latin1") };
+  return {
+    state: "current",
+    entries,
+    seq: entries.length,
+    validBytes,
+    totalBytes: journal.length,
+    validText: journal.subarray(0, validBytes).toString("latin1"),
+  };
 }
 
 /** The newline-terminated lines of `journal`, with the byte offset after each newline. A final fragment without a newline is not a line. */
@@ -315,7 +449,8 @@ function completeLines(journal: Buffer): Array<{ readonly bytes: Buffer; readonl
  * A value that is not a document object is returned as it is.
  */
 export function foldMemoryJournal(raw: unknown, entries: readonly MemoryJournalEntry[]): unknown {
-  if (entries.length === 0 || raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  if (entries.length === 0 || raw === null || typeof raw !== "object" || Array.isArray(raw))
+    return raw;
   const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
   const added = new Set<string>();
   for (const list of ENTRY_LISTS) {
@@ -323,31 +458,41 @@ export function foldMemoryJournal(raw: unknown, entries: readonly MemoryJournalE
     if (held !== undefined && !Array.isArray(held)) return raw; // a damaged list stays damaged: the reader refuses the document as it is
     const items: unknown[] = Array.isArray(held) ? [...held] : [];
     const ids = new Set<string>();
-    for (const item of items) { const id = idOf(item); if (id !== undefined) ids.add(id); }
+    for (const item of items) {
+      const id = idOf(item);
+      if (id !== undefined) ids.add(id);
+    }
     let grew = false;
     for (const entry of entries) {
       for (const item of entry[list]) {
         const id = idOf(item);
         if (id === undefined || ids.has(id)) continue;
-        ids.add(id); items.push(item); grew = true;
+        ids.add(id);
+        items.push(item);
+        grew = true;
         if (list === "operations") added.add(id);
       }
     }
     if (grew) out[list] = items;
   }
-  const orgs = ownField(raw, LOGGED_ORGS_KEY), carried = ownField(raw, RESTORE_CARRIED_KEY);
+  const orgs = ownField(raw, LOGGED_ORGS_KEY),
+    carried = ownField(raw, RESTORE_CARRIED_KEY);
   if (orgs === undefined || (orgs !== null && typeof orgs === "object" && !Array.isArray(orgs))) {
     const stamps: Record<string, unknown> = { ...((orgs ?? {}) as Record<string, unknown>) };
     let any = false;
-    for (const entry of entries) for (const [id, org] of Object.entries(entry.loggedEntryOrgs ?? {})) {
-      if (!added.has(id) || id === "__proto__") continue;
-      stamps[id] = org; any = true;
-    }
+    for (const entry of entries)
+      for (const [id, org] of Object.entries(entry.loggedEntryOrgs ?? {})) {
+        if (!added.has(id) || id === "__proto__") continue;
+        stamps[id] = org;
+        any = true;
+      }
     if (any) out[LOGGED_ORGS_KEY] = stamps;
   }
   if (carried === undefined || Array.isArray(carried)) {
     const ids: unknown[] = [...((carried ?? []) as unknown[])];
-    for (const entry of entries) for (const id of entry.restoreCarriedEntryIds ?? []) if (typeof id === "string" && added.has(id)) ids.push(id);
+    for (const entry of entries)
+      for (const id of entry.restoreCarriedEntryIds ?? [])
+        if (typeof id === "string" && added.has(id)) ids.push(id);
     if (ids.length > ((carried ?? []) as unknown[]).length) out[RESTORE_CARRIED_KEY] = ids;
   }
   return out;
@@ -361,7 +506,11 @@ function idOf(item: unknown): string | undefined {
 /** The journal's bytes, read no-follow (a link or a second hard link is refused, as for the document); empty when there is no journal. */
 export async function readMemoryJournalBytes(filePath: string): Promise<Buffer> {
   try {
-    return (await readStoreFileDescriptor(path.resolve(memoryFileJournalPath(filePath)), { allowHardlink: false })).bytes;
+    return (
+      await readStoreFileDescriptor(path.resolve(memoryFileJournalPath(filePath)), {
+        allowHardlink: false,
+      })
+    ).bytes;
   } catch (error) {
     if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return Buffer.alloc(0);
     throw error;
@@ -404,11 +553,21 @@ export function setAsideMemoryJournal(filePath: string, tag: string): string | u
   refuseLinkedStorePath(journal);
   const held = HeldStoreDirectory.openSync(path.dirname(journal));
   try {
-    const name = path.basename(journal), safeTag = /^[0-9a-f]{8}$/.test(tag) ? tag : "00000000";
-    try { if (!lstatSync(held.entry(name)).isFile()) return undefined; } catch { return undefined; }
+    const name = path.basename(journal),
+      safeTag = /^[0-9a-f]{8}$/.test(tag) ? tag : "00000000";
+    try {
+      if (!lstatSync(held.entry(name)).isFile()) return undefined;
+    } catch {
+      return undefined;
+    }
     for (let n = 1; n < 10_000; n += 1) {
       const target = `${path.basename(filePath)}${MEMORY_FILE_STALE_JOURNAL_INFIX}${safeTag}${n === 1 ? "" : `-${n}`}`;
-      try { lstatSync(held.entry(target)); continue; } catch { /* free */ }
+      try {
+        lstatSync(held.entry(target));
+        continue;
+      } catch {
+        /* free */
+      }
       held.refuseMovedSync();
       renameSync(held.entry(name), held.entry(target));
       return path.join(path.dirname(journal), target);
@@ -425,7 +584,13 @@ export function setAsideMemoryJournal(filePath: string, tag: string): string | u
 export function staleMemoryJournals(filePath: string): string[] {
   const prefix = `${path.basename(filePath)}${MEMORY_FILE_STALE_JOURNAL_INFIX}`;
   try {
-    return readdirSync(path.dirname(path.resolve(filePath))).filter((name) => name.startsWith(prefix) && /^[0-9a-f]{8}(?:-\d+)?$/.test(name.slice(prefix.length))).sort().map((name) => path.join(path.dirname(filePath), name));
+    return readdirSync(path.dirname(path.resolve(filePath)))
+      .filter(
+        (name) =>
+          name.startsWith(prefix) && /^[0-9a-f]{8}(?:-\d+)?$/.test(name.slice(prefix.length)),
+      )
+      .sort()
+      .map((name) => path.join(path.dirname(filePath), name));
   } catch {
     return [];
   }
@@ -441,8 +606,11 @@ export function staleMemoryJournalTagSync(filePath: string): string | undefined 
     throw error;
   }
   if (bytes.length === 0) return undefined;
-  const end = bytes.indexOf(NEWLINE), first = parseLine(end < 0 ? bytes : bytes.subarray(0, end))?.base;
-  return typeof first === "string" && /^[0-9a-f]{8}/.test(first) ? first.slice(0, 8) : createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+  const end = bytes.indexOf(NEWLINE),
+    first = parseLine(end < 0 ? bytes : bytes.subarray(0, end))?.base;
+  return typeof first === "string" && /^[0-9a-f]{8}/.test(first)
+    ? first.slice(0, 8)
+    : createHash("sha256").update(bytes).digest("hex").slice(0, 8);
 }
 
 /**
@@ -451,7 +619,11 @@ export function staleMemoryJournalTagSync(filePath: string): string | undefined 
  * complete line cannot be opened with `key`, so the check reports the erasure as unverifiable instead of passing over bytes it
  * could not read. A torn final fragment holds no entry this store wrote and is not read.
  */
-export async function memoryJournalErasureView(filePath: string, raw: unknown, key: Buffer | undefined): Promise<unknown> {
+export async function memoryJournalErasureView(
+  filePath: string,
+  raw: unknown,
+  key: Buffer | undefined,
+): Promise<unknown> {
   const files = [path.resolve(memoryFileJournalPath(filePath)), ...staleMemoryJournals(filePath)];
   const entries: MemoryJournalEntry[] = [];
   for (const file of files) {
@@ -464,13 +636,18 @@ export async function memoryJournalErasureView(filePath: string, raw: unknown, k
     }
     for (const line of completeLines(bytes)) {
       const parsed = parseLine(line.bytes);
-      const entry = parsed === undefined ? undefined : openLine(parsed, Object.hasOwn(parsed.value, "data"), key);
-      if (entry === undefined) throw new Error("A memory journal line could not be read for the erase check.");
+      const entry =
+        parsed === undefined
+          ? undefined
+          : openLine(parsed, Object.hasOwn(parsed.value, "data"), key);
+      if (entry === undefined)
+        throw new Error("A memory journal line could not be read for the erase check.");
       entries.push(entry);
     }
   }
   if (entries.length === 0) return raw;
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new Error("The memory document is not an object; its journal cannot be checked.");
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+    throw new Error("The memory document is not an object; its journal cannot be checked.");
   const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
   for (const list of ENTRY_LISTS) {
     const held = ownField(raw, list);
