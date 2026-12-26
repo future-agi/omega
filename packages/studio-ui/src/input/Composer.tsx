@@ -219,7 +219,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   rowsSeen.current = Math.max(rowsSeen.current, jsonRows(raw));
   const running = phase.kind === "running";
   // ⌘. is the Stop button, wherever the cursor is, the ask box included (its title says so).
-  useCancelKey(running, onCancel);
+  useCancelKey(running && refused === null, onCancel);
   const clear = () => { setProblems(new Map()); setProblem(undefined); setMore(false); };
   // The JSON box and the form start from the conversation's last input; it can arrive after the composer (a page opened
   // on a conversation reads its turns first). Until someone edits them, they follow it, so the note "this is the last
@@ -529,9 +529,10 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
         options={messageAgent ? choices : undefined}
         actions={<>
           {!messageAgent && choices}
-        {running && onStopAndUndo !== undefined && <StopAndUndo testId="run-stop-undo" onUndo={onStopAndUndo} />}
+        {running && refused === null && onStopAndUndo !== undefined && <StopAndUndo testId="run-stop-undo" onUndo={onStopAndUndo} />}
         {running
-          ? <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={onCancel} title="Stop this turn (⌘.)">Stop</button>
+          ? <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={refused === null ? onCancel : undefined}
+            title={refused ?? "Stop this turn (⌘.)"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>
           : <button type="submit" className="button" data-variant={secondary ? "secondary" : "primary"} data-testid="run-submit" data-part="send" aria-busy={busy}
             disabled={refused !== null} title={refused ?? `${words} (${mode === "message" ? "Enter" : "⌘↵"})`} {...(refused === null ? {} : { "data-refused": "true" })}>
             {words} <span aria-hidden="true">↵</span></button>}

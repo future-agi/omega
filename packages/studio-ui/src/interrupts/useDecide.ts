@@ -3,6 +3,7 @@
 // the decision could not be sent. A 409 from another decision that won says how it was decided (never an error); a 422
 // names the fields to fix; anything else says omega dev did not take it, in words.
 
+import { isRefusalWords } from "../connection/caller-may.js";
 import { useCallback, useState } from "react";
 import { resolveInterrupt, type StudioInterrupt, type StudioInterruptResolution, type StudioInterruptResolveRequest } from "@omega/studio-protocol/client";
 import { useWaiting } from "../changes/ProjectProvider.js";
@@ -42,6 +43,7 @@ export function notTakenWords(error: unknown): string {
   const stop = stopRefusalOf(error);
   if (stop !== undefined) return stop;
   const text = problemText(error);
+  if (isRefusalWords(text)) return text;
   return /fetch|network|failed to|load failed|ECONNREFUSED|abort/i.test(text)
     ? "omega dev isn't answering. Your edits are kept; press the button again when it is back."
     : `omega dev did not take the decision: ${text}`;

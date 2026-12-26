@@ -6,7 +6,10 @@ import {
   type StudioClient,
   type StudioInfo,
 } from "@omega/studio-protocol/client";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadProblemWords } from "../failure/load-problem.js";
+import { notTakenWords } from "../interrupts/useDecide.js";
+import { setLooksOnly } from "../run/reader-words.js";
 import { listRunsOnly } from "../runs/chat-session-rows.js";
 import {
   CALLER_REFUSED_REASON,
@@ -17,6 +20,7 @@ import {
 } from "./caller-may.js";
 
 const info = { sharedLink: true } as unknown as StudioInfo;
+afterEach(() => setLooksOnly(false));
 
 describe("a shared link", () => {
   it("turns every action off with one sentence, whatever a caller's list says", () => {
@@ -36,6 +40,23 @@ describe("a shared link", () => {
     const refused = new StudioClientError(403, "host_forbidden", SHARED_LINK_REASON);
     expect(refusedOnAttempt(refused, "run", info)).toBe(SHARED_LINK_REASON);
     expect(isRefusalWords(SHARED_LINK_REASON)).toBe(true);
+  });
+
+  it("says so when a decision or the run record is refused, and names no program that they do not run", () => {
+    expect(notTakenWords(new StudioClientError(403, "host_forbidden", SHARED_LINK_REASON))).toBe(
+      SHARED_LINK_REASON,
+    );
+    expect(notTakenWords(new StudioClientError(500, "run_failed", "it broke"))).toBe(
+      "omega dev did not take the decision: it broke",
+    );
+  });
+
+  it("promises neither Send nor a file to save on the card of an agent that does not load", () => {
+    const error = { code: "module_failed", message: "This agent did not load.", hint: null };
+    const next = () => loadProblemWords(error, "./a.ts", { hadTurns: true }).next;
+    expect(next()).toContain("Send comes back");
+    setLooksOnly(true);
+    expect(next()).toBe("This card updates itself as soon as it loads.");
   });
 
   it("lists the runs without the terminal chats", async () => {

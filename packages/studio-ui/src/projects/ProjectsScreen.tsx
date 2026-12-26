@@ -4,6 +4,7 @@
 // count runs (a caller whose runs are scoped) gets no counts. It reads again when the page's key is accepted again. In Studio "project"
 // also means the code project, so the words here say "tracing project" where it could be mistaken.
 
+import { onlyLooks } from "../run/reader-words.js";
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { STUDIO_PROJECT_LIMITS, StudioClientError, type StudioTracingProject } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -171,7 +172,7 @@ export function ProjectsScreen(_props: { readonly navigate: Navigate }): ReactEl
         <header className="projects-head">
           <div>
             <h1 ref={heading} tabIndex={-1} className="home-title">Projects</h1>
-            <p className="muted projects-about">Tracing projects group the runs you start, so you can find them together. {JOIN_WORDS}</p>
+            <p className="muted projects-about">{onlyLooks() ? "Tracing projects group runs, so they can be found together." : <>Tracing projects group the runs you start, so you can find them together. {JOIN_WORDS}</>}</p>
           </div>
           {!empty && form === undefined && list.state !== "failed" && <div>{newButton}</div>}
         </header>

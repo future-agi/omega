@@ -399,6 +399,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   const requestTimeout = options.requestTimeoutMs ?? 20_000;
   const headersTimeout = Math.min(options.headersTimeoutMs ?? 15_000, requestTimeout);
   const connectionsCheckingInterval = Math.min(1_000, Math.max(50, Math.floor(requestTimeout / 2)));
+  const visitorsMask = wantsVisitorDoor(options) ? withoutPlaces(redact, project.root) : redact;
   const serve = (req: IncomingMessage, res: ServerResponse): void => {
     connections.add(res);
     res.once("close", () => connections.delete(res));
@@ -426,7 +427,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     };
     // Already-committed streams finish normally before their sockets are retired.
     res.once("finish", () => { if (closing) { server.closeIdleConnections(); door?.closeIdleConnections(); } });
-    void handleRequest(req, res, state, bindHost, redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined, telemetry);
+    void handleRequest(req, res, state, bindHost, servingVisitor() ? visitorsMask : redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined, telemetry);
   }; const server = createServer({ headersTimeout, requestTimeout, connectionsCheckingInterval }, serve), door = wantsVisitorDoor(options) ? visitorDoor(serve, { headersTimeout, requestTimeout, connectionsCheckingInterval }) : undefined;
   const shutdown = async (stopSweep?: () => Promise<void>): Promise<void> => {
     closing = true;
@@ -704,7 +705,7 @@ function closeServer(server: Server, connections: Set<ServerResponse>): Promise<
 }
 
 import { createStudioTelemetry, recordStudioServerStarted, recordStudioServerStopped, type StudioTelemetryController, type StudioTelemetryOptions } from "../telemetry/routes.js";
-import { assertOpenToVisitors, asVisitor, servingVisitor, VISITOR_PORT, wantsVisitorDoor } from "../auth/visitors.js";
+import { assertOpenToVisitors, asVisitor, servingVisitor, VISITOR_PORT, wantsVisitorDoor, withoutPlaces } from "../auth/visitors.js";
 
 /** The listener of the visitors' door: each request as a visitor's, and no connection that could carry more than requests. */
 function visitorDoor(serve: (req: IncomingMessage, res: ServerResponse) => void, limits: { readonly headersTimeout: number; readonly requestTimeout: number; readonly connectionsCheckingInterval: number }): Server {

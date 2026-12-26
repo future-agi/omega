@@ -6,6 +6,7 @@
 import { useRef, useState, type ReactElement } from "react";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { allowedTakes } from "./approval-edit.js";
+import { useRefusedProps } from "./decision-refused.js";
 
 /** Whether the card offers Respond: the interrupt's own decisions list "respond", its allowedDecisions take it, and it is not a remote MCP call. */
 export function offersRespond(interrupt: StudioInterrupt): boolean {
@@ -37,8 +38,9 @@ export function useRespond({ id, busy, respond, what = "call" }: RespondControlP
   const [text, setText] = useState("");
   const [blank, setBlank] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const refused = useRefusedProps(), off = refused["aria-disabled"] === "true";
   const send = () => {
-    if (busy) return;
+    if (busy || off) return;
     if (text.trim() === "") { setBlank(true); field.current?.focus(); return; }
     respond(text.trim());
   };
@@ -46,13 +48,13 @@ export function useRespond({ id, busy, respond, what = "call" }: RespondControlP
     <div className="decision-respond" data-testid="respond">
       <label htmlFor={id} className="field-label">Instruction for the agent <span className="field-optional">(sent in place of the {what === "call" ? "call's result" : "step's output"})</span></label>
       <textarea ref={field} id={id} className="decision-reason" rows={2} value={text} data-testid="respond-text"
-        aria-invalid={blank} {...(blank ? { "aria-describedby": `${id}-problem` } : {})}
+        readOnly={off} aria-invalid={blank} {...(blank ? { "aria-describedby": `${id}-problem` } : {})}
         onChange={(event) => { setText(event.target.value); if (event.target.value.trim() !== "") setBlank(false); }} />
       {blank && <p id={`${id}-problem`} className="form-problem" role="alert" data-testid="respond-problem">Add an instruction to respond.</p>}
     </div>
   );
   const button = (
-    <button type="button" className="button" data-variant="secondary" data-testid="decision-respond" aria-busy={busy} aria-controls={id} onClick={send}>{respondWords(what)}</button>
+    <button type="button" className="button" data-variant="secondary" data-testid="decision-respond" aria-busy={busy} aria-controls={id} onClick={send} {...refused}>{respondWords(what)}</button>
   );
   return { box, button };
 }

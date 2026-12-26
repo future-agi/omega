@@ -21,6 +21,7 @@
 // explanation and the docs link, before the entries; a withheld entry reads "Instruction withheld (content capture off)"
 // or names each edited argument with "Edited value withheld (content capture off)" (withheld-labels.ts).
 
+import { isRefusalWords } from "../connection/caller-may.js";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
 import {
   listReceipts, StudioClientError, verifyReceipts, type StudioCaller, type StudioListedReceipt, type StudioReceipt, type StudioReceiptVerification, type StudioRunStarter
@@ -164,7 +165,7 @@ export function AuditDrawer({ close, runId, threadId, focus, run }: DrawerProps)
         )}
         {runId !== undefined && <LazyRunProjectLink runId={runId} />}
         {loaded.state === "loading" && <p className="muted">Checking the chain…</p>}
-        {loaded.state === "failed" && <p className="problem" role="alert">Something went wrong: {loaded.message}</p>}
+        {loaded.state === "failed" && <p className="problem" role="alert">{isRefusalWords(loaded.message) ? loaded.message : `Something went wrong: ${loaded.message}`}</p>}
         {loaded.state === "ready" && loaded.check !== null && <ChainLine check={loaded.check} shown={loaded.receipts.length} others={loaded.others} />}
         {loaded.state === "ready" && hasWithheld(loaded.receipts) && <>
           <p className="capture-off-lead" data-testid="capture-off-lead">{captureOffLead(captureOn)}</p>

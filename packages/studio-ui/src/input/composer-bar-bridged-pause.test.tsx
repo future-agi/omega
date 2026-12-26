@@ -61,6 +61,29 @@ describe("the pause bar of a bridged breakpoint", () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
+  it("a turn that was cut off offers them neither Continue nor Stop, and says why beside it", () => {
+    const cutOff = (answerPending: boolean, onCancel = vi.fn(), onContinue = vi.fn()) =>
+      bar({ kind: "interrupted", during: "Tools", cause: undefined, answerPending }, onCancel, onContinue);
+    for (const [pending, id] of [[false, "run-action"], [true, "run-stop"]] as const) {
+      caller.refusal = REFUSED;
+      const onCancel = vi.fn(), onContinue = vi.fn();
+      host = new ActionHost(() => cutOff(pending, onCancel, onContinue));
+      const button = controls(host.tree, id)[0]!;
+      expect(button.props).toMatchObject({ title: REFUSED, "aria-disabled": true });
+      button.props.onClick?.();
+      expect([onCancel.mock.calls.length, onContinue.mock.calls.length]).toEqual([0, 0]);
+      expect(markup(host.tree)).toContain(`data-testid="refused-note">${REFUSED}<`);
+      host.unmount();
+      caller.refusal = null;
+      host = new ActionHost(() => cutOff(pending, onCancel, onContinue));
+      controls(host.tree, id)[0]!.props.onClick?.();
+      expect(onCancel.mock.calls.length + onContinue.mock.calls.length).toBe(1);
+      expect(markup(host.tree)).not.toContain("refused-note");
+      host.unmount();
+    }
+    host = undefined;
+  });
+
   it("a native pause bar reads the same whatever the caller's list says", () => {
     const native = () => {
       const shown = new ActionHost(() => bar({ kind: "paused", before: "Review" }));

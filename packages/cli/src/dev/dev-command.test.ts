@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { signInGuardInstalled, signInGuardNodeOption } from "../../../../scripts/lib/no-sign-in-guard.mjs";
 import { STUDIO_MIN_REDACTED_LENGTH, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio";
 import {
@@ -35,6 +35,9 @@ afterAll(() => {
   if (guardedNodeOptions === undefined) delete process.env.NODE_OPTIONS;
   else process.env.NODE_OPTIONS = guardedNodeOptions;
 });
+
+// Most tests here start a real worker: about 3 s each on a free machine, and over the usual 5 s on a busy one.
+vi.setConfig({ testTimeout: 30_000 });
 
 const handles: StudioDevHandle[] = [];
 const tempRoot = path.join(process.cwd(), ".omega", "studio-cli-tests-");
@@ -341,7 +344,7 @@ export const store = { save: async () => { throw new Error('unused'); }, get: as
       else process.env.FI_BASE_URL = savedBaseUrl;
       await rm(directory, { recursive: true, force: true });
     }
-  }, 10_000); // Two worker startups: the 16-worker suite load exhausted 5 s (up to 5,049 ms).
+  });
 
   it("prints the one link to open, with this start's key in its fragment, and writes the key to a file only when asked", async () => {
     const directory = await tempDirectory();
@@ -516,5 +519,5 @@ describe("omega dev for the Future AGI Studio tab", () => {
       expect(quiet.some((line) => line.includes("may frame Studio"))).toBe(false);
       expect((await fetch(`${unframed.server.url}/`)).headers.get("x-frame-options")).toBe("DENY");
     } finally { await rm(directory, { recursive: true, force: true }); }
-  }, 10_000); // Two worker startups: measured 4,408 ms passing and a 5,002 ms timeout under suite load.
+  });
 });
