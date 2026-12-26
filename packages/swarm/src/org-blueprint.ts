@@ -418,7 +418,9 @@ export class OrgBlueprintRegistry {
   register(blueprint: OrgBlueprint): OrgBlueprintValidation {
     const validation = validateOrgBlueprint(blueprint);
     if (!validation.valid) {
-      throw new Error(`Invalid OrgBlueprint (${blueprint.blueprintId}): ${validation.errors.join("; ")}`);
+      throw new Error(
+        `Invalid OrgBlueprint (${blueprint.blueprintId}): ${validation.errors.join("; ")}`,
+      );
     }
     this.blueprints.set(blueprint.blueprintId, blueprint);
     return validation;

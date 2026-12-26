@@ -5,14 +5,8 @@ export * from "./org-genome.js";
 export * from "./time-machine.js";
 export * from "./merkle-proof.js";
 
-import {
-  runMerkleProofBenchmark,
-  type MerkleProofBenchmarkReport,
-} from "./merkle-proof.js";
-import {
-  runOrgGenomeEvolutionBenchmark,
-  type OrgGenomeBenchmarkReport,
-} from "./org-genome.js";
+import { runMerkleProofBenchmark, type MerkleProofBenchmarkReport } from "./merkle-proof.js";
+import { runOrgGenomeEvolutionBenchmark, type OrgGenomeBenchmarkReport } from "./org-genome.js";
 import {
   runSemanticLeaseBenchmark,
   type SemanticLeaseBenchmarkReport,
@@ -21,10 +15,7 @@ import {
   runSpeculativeArenaBenchmark,
   type SpeculativeArenaBenchmarkReport,
 } from "./speculative-arena.js";
-import {
-  runTimeMachineBenchmark,
-  type TimeMachineBenchmarkReport,
-} from "./time-machine.js";
+import { runTimeMachineBenchmark, type TimeMachineBenchmarkReport } from "./time-machine.js";
 
 export interface AllInventionsBenchmarkReport {
   readonly speculativeArena: SpeculativeArenaBenchmarkReport;

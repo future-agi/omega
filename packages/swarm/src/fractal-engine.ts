@@ -38,7 +38,13 @@ import {
 import { ProofVerifier } from "./verifier.js";
 
 // Compact enum encodings for columnar typed arrays (1 byte per field per node).
-const KIND_LIST: readonly SwarmNodeKind[] = ["root", "department", "squad-lead", "worker", "verifier"];
+const KIND_LIST: readonly SwarmNodeKind[] = [
+  "root",
+  "department",
+  "squad-lead",
+  "worker",
+  "verifier",
+];
 const STATE_LIST: readonly SwarmNodeState[] = [
   "pending",
   "running",
@@ -692,7 +698,9 @@ export class FractalSwarmEngine {
 
     const totalBudget = ownField(options, "budgetCapMicroUsd") ?? blueprint.defaultBudgetMicroUsd;
     const swarm = this.createSwarm({
-      ...(ownField(options, "swarmId") !== undefined ? { swarmId: ownField(options, "swarmId") } : {}),
+      ...(ownField(options, "swarmId") !== undefined
+        ? { swarmId: ownField(options, "swarmId") }
+        : {}),
       label: ownField(options, "label") ?? blueprint.label,
       objective: ownField(options, "objective") ?? blueprint.description,
       branchingFactor: blueprint.branchingFactor,
@@ -796,7 +804,11 @@ export class FractalSwarmEngine {
 
     const nodeId = store.nodeIdFor(idx);
     const subLease = ownField(input, "budgetSubLeaseMicroUsd");
-    if (subLease !== undefined && subLease > 0n && this.budget.getAccount(input.parentId) !== undefined) {
+    if (
+      subLease !== undefined &&
+      subLease > 0n &&
+      this.budget.getAccount(input.parentId) !== undefined
+    ) {
       this.budget.allocateSubLease(input.parentId, nodeId, subLease);
     }
 
@@ -845,7 +857,8 @@ export class FractalSwarmEngine {
     const workerRoleId = store.internRole(ownField(input, "workerRole") ?? "shard-worker");
     const leadRoleId = store.internRole(ownField(input, "leadRole") ?? "squad-lead");
     const tierCode = TIER_TO_CODE.get(ownField(input, "modelTier") ?? "auto-cheap") ?? 0;
-    const stateCode = STATE_TO_CODE.get(ownField(input, "initialState") ?? "running") ?? STATE_RUNNING;
+    const stateCode =
+      STATE_TO_CODE.get(ownField(input, "initialState") ?? "running") ?? STATE_RUNNING;
     const prov = ownField(input, "computeProvider");
     const provCode = prov !== undefined ? (PROVIDER_TO_CODE.get(prov) ?? 0) : 0;
     const workerKind = KIND_TO_CODE.get("worker") ?? 3;
@@ -943,7 +956,11 @@ export class FractalSwarmEngine {
   }
 
   /** Elastic scale up (via `expand`) or scale down (hibernating excess leaves). */
-  scale(swarmId: string, desiredActiveNodes: number, computeProvider?: ComputeProviderKind): ExpandSwarmResult {
+  scale(
+    swarmId: string,
+    desiredActiveNodes: number,
+    computeProvider?: ComputeProviderKind,
+  ): ExpandSwarmResult {
     const start = performance.now();
     const swarm = this.requireSwarm(swarmId);
     const store = this.requireStore(swarmId);

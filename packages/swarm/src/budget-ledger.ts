@@ -252,7 +252,9 @@ export class HierarchicalBudgetLedger {
       return false;
     }
     return (
-      summary.totalSpentMicroUsd + summary.totalReservedMicroUsd + summary.totalAvailableMicroUsd ===
+      summary.totalSpentMicroUsd +
+        summary.totalReservedMicroUsd +
+        summary.totalAvailableMicroUsd ===
       summary.totalAllocatedMicroUsd
     );
   }

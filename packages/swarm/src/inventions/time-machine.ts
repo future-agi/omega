@@ -112,7 +112,9 @@ interface BranchLog {
   readonly reusedReceiptIds: Set<string>;
 }
 
-function cloneNodeMap(source: ReadonlyMap<string, TimelineNodeState>): Map<string, TimelineNodeState> {
+function cloneNodeMap(
+  source: ReadonlyMap<string, TimelineNodeState>,
+): Map<string, TimelineNodeState> {
   const out = new Map<string, TimelineNodeState>();
   for (const [key, value] of source.entries()) {
     out.set(key, {
@@ -266,7 +268,9 @@ export class SwarmTimeMachine {
 
     const baseCheckpoint = branch.checkpoints[bestIdx];
     const nodes =
-      baseCheckpoint !== undefined ? cloneNodeMap(baseCheckpoint.nodes) : new Map<string, TimelineNodeState>();
+      baseCheckpoint !== undefined
+        ? cloneNodeMap(baseCheckpoint.nodes)
+        : new Map<string, TimelineNodeState>();
     const startSeq = baseCheckpoint?.seq ?? 0;
 
     for (let idx = startSeq; idx < boundedSeq; idx += 1) {
@@ -277,7 +281,11 @@ export class SwarmTimeMachine {
     }
 
     let verifiedReceiptCount = 0;
-    const digestEntries: { readonly id: string; readonly model: string; readonly r: string | null }[] = [];
+    const digestEntries: {
+      readonly id: string;
+      readonly model: string;
+      readonly r: string | null;
+    }[] = [];
     for (const node of nodes.values()) {
       if (node.receipt?.verified) verifiedReceiptCount += 1;
       digestEntries.push({
@@ -467,10 +475,7 @@ export class SwarmTimeMachine {
       if (a?.receipt !== undefined) costA += a.receipt.costMicroUsd;
       if (b?.receipt !== undefined) costB += b.receipt.costMicroUsd;
 
-      if (
-        a?.receipt?.receiptId !== undefined &&
-        a.receipt.receiptId === b?.receipt?.receiptId
-      ) {
+      if (a?.receipt?.receiptId !== undefined && a.receipt.receiptId === b?.receipt?.receiptId) {
         sharedReceiptIds.push(a.receipt.receiptId);
       }
 

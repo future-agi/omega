@@ -32,7 +32,9 @@ export interface OmegaNodeDaemonOptions {
   readonly maxSlots?: number | undefined;
   readonly labels?: Readonly<Record<string, string>> | undefined;
   readonly authSecret?: string | undefined;
-  readonly onExec?: ((payload: NodeDaemonExecPayload) => Promise<NodeDaemonExecResponse> | NodeDaemonExecResponse) | undefined;
+  readonly onExec?:
+    | ((payload: NodeDaemonExecPayload) => Promise<NodeDaemonExecResponse> | NodeDaemonExecResponse)
+    | undefined;
 }
 
 /** Job execution payload received by `OmegaNodeDaemon` over HTTP. */
@@ -166,7 +168,9 @@ export class OmegaNodeDaemon {
   readonly memoryMb: number;
   readonly labels: Readonly<Record<string, string>>;
   private readonly authSecret?: string | undefined;
-  private readonly onExec?: ((payload: NodeDaemonExecPayload) => Promise<NodeDaemonExecResponse> | NodeDaemonExecResponse) | undefined;
+  private readonly onExec?:
+    | ((payload: NodeDaemonExecPayload) => Promise<NodeDaemonExecResponse> | NodeDaemonExecResponse)
+    | undefined;
   private server: Server | null = null;
   private boundAddress: string | null = null;
   private activeJobs = 0;
@@ -278,7 +282,8 @@ export class OmegaNodeDaemon {
             ? await this.onExec(payload)
             : {
                 exitCode: 0,
-                stdout: `[omega-node:${this.nodeId}] ${payload.command} ${payload.args.join(" ")}`.trim(),
+                stdout:
+                  `[omega-node:${this.nodeId}] ${payload.command} ${payload.args.join(" ")}`.trim(),
                 stderr: "",
               };
         sendJson(res, 200, result);

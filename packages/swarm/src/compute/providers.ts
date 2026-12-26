@@ -125,7 +125,8 @@ class BaseComputeProvider implements ComputeProvider {
 
     return {
       exitCode: 0,
-      stdout: `[${this.kind}@${assignment.computeNodeId}] ${request.command} ${(request.args ?? []).join(" ")}`.trim(),
+      stdout:
+        `[${this.kind}@${assignment.computeNodeId}] ${request.command} ${(request.args ?? []).join(" ")}`.trim(),
       stderr: "",
       durationMs: Number((performance.now() - start).toFixed(3)),
       provider: this.kind,
@@ -167,13 +168,7 @@ export class SharedHostProvider extends BaseComputeProvider {
 /** Isolated Docker + gVisor sandbox provider for Linux ARM64/AMD64 workloads. */
 export class DockerGvisorProvider extends BaseComputeProvider {
   constructor(options?: BuiltinProviderOptions) {
-    super(
-      "docker-gvisor",
-      ["arm64", "amd64"],
-      ["linux"],
-      ["shared-pool", "dedicated"],
-      options,
-    );
+    super("docker-gvisor", ["arm64", "amd64"], ["linux"], ["shared-pool", "dedicated"], options);
   }
 }
 

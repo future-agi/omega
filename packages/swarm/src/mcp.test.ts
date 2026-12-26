@@ -248,7 +248,10 @@ describe("SwarmMcpServer — 31-tool bidirectional JSON-RPC 2.0 control surface"
         params: { uri },
       });
       expect(readResource?.error, `resource ${uri} failed`).toBeUndefined();
-      const contents = asRecord(readResource?.result)["contents"] as readonly Record<string, unknown>[];
+      const contents = asRecord(readResource?.result)["contents"] as readonly Record<
+        string,
+        unknown
+      >[];
       expect(contents.length).toBe(1);
     }
   });
@@ -287,9 +290,9 @@ describe("MCP Transports (stdio + Streamable HTTP/SSE) and Client Config Generat
 
   it("enforces Bearer auth, Origin guard, body limits, SSE streams, and health over HTTP", async () => {
     const { server } = createSwarmMcpServer();
-    await expect(
-      serveSwarmMcpHttp(server, { host: "0.0.0.0", port: 0 }),
-    ).rejects.toThrow(/authToken/);
+    await expect(serveSwarmMcpHttp(server, { host: "0.0.0.0", port: 0 })).rejects.toThrow(
+      /authToken/,
+    );
 
     const http = await serveSwarmMcpHttp(server, {
       host: "127.0.0.1",
@@ -383,7 +386,9 @@ describe("MCP Transports (stdio + Streamable HTTP/SSE) and Client Config Generat
 describe("VirtualConnectorBridge, AGENTS.md PR Review, Autofix FSM, and CLI", () => {
   it("filters verbose tool output by >85% and enforces least-privilege allowlists", async () => {
     const bridge = createDefaultConnectorBridge();
-    const noisy = Array.from({ length: 400 }, (_, i) => `debug line ${i} payload=verbose`).join("\n");
+    const noisy = Array.from({ length: 400 }, (_, i) => `debug line ${i} payload=verbose`).join(
+      "\n",
+    );
     const filtered = filterVirtualToolOutput(`${noisy}\nERROR: build failed\n`, 600);
     expect(filtered.filteredBytes).toBeLessThan(filtered.rawBytes * 0.15);
 

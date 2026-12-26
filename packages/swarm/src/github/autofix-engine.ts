@@ -18,12 +18,7 @@ export type AutofixState =
   | "halted";
 
 export type AutofixFailureKind =
-  | "ci_lint"
-  | "ci_typecheck"
-  | "ci_test"
-  | "ci_flake"
-  | "review_comment"
-  | "merge_conflict";
+  "ci_lint" | "ci_typecheck" | "ci_test" | "ci_flake" | "review_comment" | "merge_conflict";
 
 export interface AutofixSignal {
   readonly kind: AutofixFailureKind;
@@ -236,11 +231,17 @@ export class SwarmPrAutofixEngine {
         }
 
         if (round >= maxRounds) {
-          transition("escalated_hitl", `Reached maxRounds (${maxRounds}) without green verification.`);
+          transition(
+            "escalated_hitl",
+            `Reached maxRounds (${maxRounds}) without green verification.`,
+          );
           break;
         }
 
-        transition("diagnosing", `Round ${round} verification failed; re-diagnosing for next round.`);
+        transition(
+          "diagnosing",
+          `Round ${round} verification failed; re-diagnosing for next round.`,
+        );
       }
     }
 

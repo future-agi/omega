@@ -78,26 +78,30 @@ export interface PrReviewResult {
 const DEFAULT_MAX_CHANGED_FILES = 60;
 const DEFAULT_MAX_TOTAL_LINES = 4000;
 
-const SECRET_SNIPPET_PATTERNS: readonly { readonly id: string; readonly label: string; readonly regex: RegExp }[] =
-  Object.freeze([
-    {
-      id: "builtin-secret-private-key",
-      label: "Embedded private key block",
-      regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
-    },
-    {
-      id: "builtin-secret-aws-key",
-      label: "Hardcoded AWS access key prefix",
-      regex: /\bAKIA[0-9A-Z]{16}\b/,
-    },
-    {
-      id: "builtin-secret-gh-pat",
-      label: "Hardcoded GitHub personal access token",
-      regex: /\bgh[pousr]_[A-Za-z0-9]{24,}\b/,
-    },
-  ]);
+const SECRET_SNIPPET_PATTERNS: readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly regex: RegExp;
+}[] = Object.freeze([
+  {
+    id: "builtin-secret-private-key",
+    label: "Embedded private key block",
+    regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  },
+  {
+    id: "builtin-secret-aws-key",
+    label: "Hardcoded AWS access key prefix",
+    regex: /\bAKIA[0-9A-Z]{16}\b/,
+  },
+  {
+    id: "builtin-secret-gh-pat",
+    label: "Hardcoded GitHub personal access token",
+    regex: /\bgh[pousr]_[A-Za-z0-9]{24,}\b/,
+  },
+]);
 
-const WEAK_ID_PATTERN = /\b(?:Date\.now\(\)\s*\+\s*Math\.random\(\)|Math\.random\(\)\.toString\(36\))/;
+const WEAK_ID_PATTERN =
+  /\b(?:Date\.now\(\)\s*\+\s*Math\.random\(\)|Math\.random\(\)\.toString\(36\))/;
 
 const CAPTURED_REGEXP_TEST = RegExp.prototype.test;
 
@@ -167,12 +171,18 @@ export function parseAgentsMdRules(markdown: string): readonly AgentsMdRule[] {
       enforcement === "never" &&
       backticked !== undefined &&
       forbiddenPath === undefined &&
-      (lower.includes("use ") || lower.includes("call ") || lower.includes("contain") || lower.includes("commit"))
+      (lower.includes("use ") ||
+        lower.includes("call ") ||
+        lower.includes("contain") ||
+        lower.includes("commit"))
         ? backticked
         : undefined;
 
     const requireTestsForPrefix =
-      enforcement === "must" && lower.includes("test") && backticked !== undefined && backticked.includes("/")
+      enforcement === "must" &&
+      lower.includes("test") &&
+      backticked !== undefined &&
+      backticked.includes("/")
         ? backticked
         : undefined;
 
@@ -231,9 +241,7 @@ function extractAddedLines(file: PrChangedFile): readonly AddedLine[] {
 
 function isTestFilePath(filePath: string): boolean {
   return (
-    filePath.includes(".test.") ||
-    filePath.includes(".spec.") ||
-    filePath.includes("/__tests__/")
+    filePath.includes(".test.") || filePath.includes(".spec.") || filePath.includes("/__tests__/")
   );
 }
 
@@ -379,11 +387,7 @@ export class SwarmPrReviewEngine {
     const infoCount = annotations.filter((item) => item.severity === "info").length;
 
     const verdict: ProofVerdict =
-      !blindVerified || errorCount > 0
-        ? "failed"
-        : warningCount > 0
-          ? "keep-trying"
-          : "verified";
+      !blindVerified || errorCount > 0 ? "failed" : warningCount > 0 ? "keep-trying" : "verified";
 
     const autoMergeEligible = blindVerified && verdict === "verified";
     const createdAt = new Date().toISOString();

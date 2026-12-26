@@ -261,7 +261,11 @@ export interface SwarmMemoryEntry {
 /** Optional external memory backend adapter (e.g. `@omega/memory` bridge). */
 export interface SwarmMemoryBackingStore {
   put(entry: SwarmMemoryEntry): Promise<void> | void;
-  query(memoryScope: string, queryText: string, limit: number): Promise<readonly SwarmMemoryEntry[]> | readonly SwarmMemoryEntry[];
+  query(
+    memoryScope: string,
+    queryText: string,
+    limit: number,
+  ): Promise<readonly SwarmMemoryEntry[]> | readonly SwarmMemoryEntry[];
 }
 
 /** Input for recording a cross-run swarm lesson. */

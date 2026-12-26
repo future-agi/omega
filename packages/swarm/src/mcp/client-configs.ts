@@ -4,12 +4,7 @@
  */
 
 export type McpClientId =
-  | "claude-code"
-  | "cursor"
-  | "codex"
-  | "antigravity"
-  | "windsurf"
-  | "vscode";
+  "claude-code" | "cursor" | "codex" | "antigravity" | "windsurf" | "vscode";
 
 export type McpTransportMode = "stdio" | "http";
 
@@ -59,10 +54,7 @@ function buildStdioServerEntry(command: string, args: readonly string[]): Record
   };
 }
 
-function buildHttpServerEntry(
-  httpUrl: string,
-  authTokenEnvVar: string,
-): Record<string, unknown> {
+function buildHttpServerEntry(httpUrl: string, authTokenEnvVar: string): Record<string, unknown> {
   return {
     type: "http",
     url: httpUrl,

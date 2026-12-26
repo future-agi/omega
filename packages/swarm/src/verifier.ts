@@ -87,15 +87,11 @@ export function failClosedSwarmResult<T extends SwarmAcceptanceInput>(
   return { ...input, passed: false, weakOnly: true };
 }
 
-function computeSealPayload(
-  pack: Omit<ProofPack, "sealSha256" | "signatureHmac">,
-): string {
+function computeSealPayload(pack: Omit<ProofPack, "sealSha256" | "signatureHmac">): string {
   return canonicalJson(pack);
 }
 
-function computeSealSha256(
-  pack: Omit<ProofPack, "sealSha256" | "signatureHmac">,
-): string {
+function computeSealSha256(pack: Omit<ProofPack, "sealSha256" | "signatureHmac">): string {
   return createHash("sha256").update(computeSealPayload(pack), "utf8").digest("hex");
 }
 

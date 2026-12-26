@@ -184,11 +184,7 @@ export class VirtualConnectorBridge {
     maxOutputChars: number = DEFAULT_MAX_OUTPUT_CHARS,
   ): Promise<VirtualConnectorCallReceipt> {
     const allowed = ownField(context, "allowedTools");
-    if (
-      allowed !== undefined &&
-      !allowed.includes("*") &&
-      !allowed.includes(qualifiedName)
-    ) {
+    if (allowed !== undefined && !allowed.includes("*") && !allowed.includes(qualifiedName)) {
       return {
         qualifiedName,
         ok: false,

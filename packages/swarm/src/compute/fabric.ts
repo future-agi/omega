@@ -270,7 +270,10 @@ export class ComputeFabric {
   }
 
   /** Execute a command through the provider owning `assignmentId`. */
-  async execute(assignmentId: string, request: Omit<ComputeExecRequest, "assignmentId">): Promise<ComputeExecResult> {
+  async execute(
+    assignmentId: string,
+    request: Omit<ComputeExecRequest, "assignmentId">,
+  ): Promise<ComputeExecResult> {
     const assignment = this.assignments.get(assignmentId);
     if (assignment === undefined) {
       throw new Error(`Unknown compute assignment: ${assignmentId}`);
@@ -339,9 +342,7 @@ export class ComputeFabric {
       }
     }
     const packingEfficiency =
-      activeSharedCapacity > 0
-        ? Number((activeSharedUsed / activeSharedCapacity).toFixed(4))
-        : 0;
+      activeSharedCapacity > 0 ? Number((activeSharedUsed / activeSharedCapacity).toFixed(4)) : 0;
 
     return {
       totalNodes: this.nodes.size,

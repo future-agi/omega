@@ -14,22 +14,12 @@ import { ownField, sha256Hex } from "./own-fields.js";
  */
 
 export type SemanticSymbolKind =
-  | "function"
-  | "interface"
-  | "type"
-  | "class"
-  | "route"
-  | "schema"
-  | "export";
+  "function" | "interface" | "type" | "class" | "route" | "schema" | "export";
 
 export type SemanticLeaseMode = "read" | "write" | "rename" | "delete";
 
 export type DependencyEdgeKind =
-  | "calls"
-  | "imports-type"
-  | "implements"
-  | "http-route"
-  | "db-schema";
+  "calls" | "imports-type" | "implements" | "http-route" | "db-schema";
 
 export interface SymbolRef {
   readonly filePath: string;
@@ -179,11 +169,13 @@ export class SemanticLeaseGraph {
       edgeKind,
     };
 
-    const consumers = this.providerToConsumers.get(providerKey) ?? new Map<string, DependencyEdge>();
+    const consumers =
+      this.providerToConsumers.get(providerKey) ?? new Map<string, DependencyEdge>();
     consumers.set(consumerKey, edge);
     this.providerToConsumers.set(providerKey, consumers);
 
-    const providers = this.consumerToProviders.get(consumerKey) ?? new Map<string, DependencyEdge>();
+    const providers =
+      this.consumerToProviders.get(consumerKey) ?? new Map<string, DependencyEdge>();
     providers.set(providerKey, edge);
     this.consumerToProviders.set(consumerKey, providers);
 
@@ -638,8 +630,12 @@ export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
     branches.push({
       branchId: `branch-consumer-${c}`,
       authorNodeId: `worker-consumer-${c}`,
-      modifiedSymbols: [{ filePath: `src/consumer-${consumerIdx}.ts`, symbolName: `useService${consumerIdx}` }],
-      consumedSymbols: [{ filePath: `src/provider-${providerIdx}.ts`, symbolName: `serviceApi${providerIdx}` }],
+      modifiedSymbols: [
+        { filePath: `src/consumer-${consumerIdx}.ts`, symbolName: `useService${consumerIdx}` },
+      ],
+      consumedSymbols: [
+        { filePath: `src/provider-${providerIdx}.ts`, symbolName: `serviceApi${providerIdx}` },
+      ],
     });
   }
 

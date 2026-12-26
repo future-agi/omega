@@ -61,15 +61,6 @@ jobs:
             --markdown "$RUNNER_TEMP/swarm-benchmarks/scorecard.md"
           cat "$RUNNER_TEMP/swarm-benchmarks/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Emit Biome format and census reference patches for review
-        if: ${{ always() }}
-        continue-on-error: true
-        run: |
-          mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
-          pnpm exec biome format --write packages/swarm
-          git diff -- packages/swarm > "$RUNNER_TEMP/swarm-benchmarks/biome-format.patch"
-          node scripts/ci/census-rows.mjs > "$RUNNER_TEMP/swarm-benchmarks/census-rows.json"
-
       - name: Upload hyperscale benchmark scorecard and JSON receipts
         if: ${{ always() }}
         continue-on-error: true

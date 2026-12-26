@@ -68,8 +68,7 @@ function normalizeEndpointPath(raw: string): string {
 }
 
 type BodyReadResult =
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly code: number };
+  { readonly ok: true; readonly text: string } | { readonly ok: false; readonly code: number };
 
 async function readBodyWithLimit(req: IncomingMessage, maxBytes: number): Promise<BodyReadResult> {
   return new Promise((resolve) => {

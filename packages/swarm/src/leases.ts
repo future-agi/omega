@@ -191,7 +191,10 @@ export class FileLeaseBroker {
     const eligible = candidates
       .filter((c) => c.verified)
       .slice()
-      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.candidateId.localeCompare(b.candidateId));
+      .sort(
+        (a, b) =>
+          (b.priority ?? 0) - (a.priority ?? 0) || a.candidateId.localeCompare(b.candidateId),
+      );
 
     const waves: { candidates: MergeCandidate[]; paths: string[]; symbols: string[] }[] = [];
 

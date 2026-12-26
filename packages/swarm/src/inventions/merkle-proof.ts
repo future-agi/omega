@@ -180,10 +180,9 @@ export class CapabilityTokenBroker {
     };
 
     const signature = signHmacSha256(this.signingKey, claims);
-    const payloadB64 = Buffer.from(
-      JSON.stringify(canonicalizeForHash(claims)),
-      "utf8",
-    ).toString("base64url");
+    const payloadB64 = Buffer.from(JSON.stringify(canonicalizeForHash(claims)), "utf8").toString(
+      "base64url",
+    );
     return {
       claims,
       signature,
@@ -266,10 +265,9 @@ export class CapabilityTokenBroker {
     };
 
     const signature = signHmacSha256(this.signingKey, claims);
-    const payloadB64 = Buffer.from(
-      JSON.stringify(canonicalizeForHash(claims)),
-      "utf8",
-    ).toString("base64url");
+    const payloadB64 = Buffer.from(JSON.stringify(canonicalizeForHash(claims)), "utf8").toString(
+      "base64url",
+    );
     return {
       claims,
       signature,
@@ -459,9 +457,14 @@ export interface MerkleProofCard {
 
 const LEAF_DOMAIN_PREFIX = Buffer.from([0x00]);
 const NODE_DOMAIN_PREFIX = Buffer.from([0x01]);
-const EMPTY_ROOT_HASH = createHash("sha256").update("omega-empty-merkle-root/v1", "utf8").digest("hex");
+const EMPTY_ROOT_HASH = createHash("sha256")
+  .update("omega-empty-merkle-root/v1", "utf8")
+  .digest("hex");
 
-function hashLeafReceipt(receipt: VerifierLeafReceipt, acceptanceKind: SwarmAcceptanceKind): Buffer {
+function hashLeafReceipt(
+  receipt: VerifierLeafReceipt,
+  acceptanceKind: SwarmAcceptanceKind,
+): Buffer {
   const canonical = JSON.stringify(
     canonicalizeForHash({
       receiptId: receipt.receiptId,
@@ -478,18 +481,11 @@ function hashLeafReceipt(receipt: VerifierLeafReceipt, acceptanceKind: SwarmAcce
       summary: receipt.summary,
     }),
   );
-  return createHash("sha256")
-    .update(LEAF_DOMAIN_PREFIX)
-    .update(canonical, "utf8")
-    .digest();
+  return createHash("sha256").update(LEAF_DOMAIN_PREFIX).update(canonical, "utf8").digest();
 }
 
 function hashInternalNodes(left: Buffer, right: Buffer): Buffer {
-  return createHash("sha256")
-    .update(NODE_DOMAIN_PREFIX)
-    .update(left)
-    .update(right)
-    .digest();
+  return createHash("sha256").update(NODE_DOMAIN_PREFIX).update(left).update(right).digest();
 }
 
 export class MerkleProofEnvelope {
@@ -514,10 +510,7 @@ export class MerkleProofEnvelope {
    * Construct a binary SHA-256 Merkle tree over all child blind verifier receipts in O(N).
    * Enforces writer !== verifier (self-verified leaves are marked failed with blindVerified=false).
    */
-  static build(
-    swarmId: string,
-    receipts: readonly VerifierLeafReceipt[],
-  ): MerkleProofEnvelope {
+  static build(swarmId: string, receipts: readonly VerifierLeafReceipt[]): MerkleProofEnvelope {
     if (receipts.length === 0) {
       return new MerkleProofEnvelope(swarmId, [], [], EMPTY_ROOT_HASH);
     }

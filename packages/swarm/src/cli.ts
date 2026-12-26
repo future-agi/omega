@@ -112,7 +112,10 @@ async function handleMcpCommand(
     const clientRaw = readFlag(subArgs, "--client");
     const client = asClientId(clientRaw);
     if (clientRaw !== undefined && client === undefined) {
-      writeOut(stderr, `Unknown MCP client "${clientRaw}". Expected: ${ALL_MCP_CLIENTS.join(", ")}`);
+      writeOut(
+        stderr,
+        `Unknown MCP client "${clientRaw}". Expected: ${ALL_MCP_CLIENTS.join(", ")}`,
+      );
       return 1;
     }
     const transportRaw = readFlag(subArgs, "--transport");
@@ -202,7 +205,12 @@ async function handleNodeCommand(
               });
               return { exitCode: 0, stdout: res.stdout, stderr: res.stderr };
             } catch (err) {
-              const e = err as { code?: number; stdout?: string; stderr?: string; message?: string };
+              const e = err as {
+                code?: number;
+                stdout?: string;
+                stderr?: string;
+                message?: string;
+              };
               return {
                 exitCode: typeof e.code === "number" ? e.code : 1,
                 stdout: typeof e.stdout === "string" ? e.stdout : "",
@@ -346,8 +354,7 @@ export async function runSwarmCli(
   }
 }
 
-const isMain =
-  process.argv[1] !== undefined && process.argv[1] === fileURLToPath(import.meta.url);
+const isMain = process.argv[1] !== undefined && process.argv[1] === fileURLToPath(import.meta.url);
 if (isMain) {
   const exitCode = await runSwarmCli(process.argv.slice(2));
   process.exitCode = exitCode;

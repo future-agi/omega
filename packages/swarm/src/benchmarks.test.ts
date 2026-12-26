@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatBenchmarkScorecardMarkdown,
-  runHyperscaleBenchmarks,
-} from "./benchmarks.js";
+import { formatBenchmarkScorecardMarkdown, runHyperscaleBenchmarks } from "./benchmarks.js";
 
 describe("7-Suite Hyperscale Swarm Benchmark Harness", () => {
   it("executes all 7 suites with verifiable SHA-256 receipts and satisfies every safety/perf bar", async () => {

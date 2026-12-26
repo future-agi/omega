@@ -114,9 +114,7 @@ export function serveSwarmMcpStdio(
       if (controller.signal.aborted || closed) return null;
       return response;
     } catch (error) {
-      log(
-        `omega-swarm mcp stdio error: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      log(`omega-swarm mcp stdio error: ${error instanceof Error ? error.message : String(error)}`);
       if (requestId === undefined || controller.signal.aborted || closed) return null;
       return {
         jsonrpc: "2.0",

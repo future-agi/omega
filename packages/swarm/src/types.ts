@@ -16,14 +16,7 @@ export const MICRO_USD_PER_USD = 1_000_000n;
 
 /** Lifecycle state of a single node inside a fractal swarm. */
 export type SwarmNodeState =
-  | "pending"
-  | "running"
-  | "waiting"
-  | "hibernated"
-  | "completed"
-  | "failed"
-  | "pruned"
-  | "halted";
+  "pending" | "running" | "waiting" | "hibernated" | "completed" | "failed" | "pruned" | "halted";
 
 /** Functional role of a node inside the holonic hierarchy. */
 export type SwarmNodeKind = "root" | "department" | "squad-lead" | "worker" | "verifier";
@@ -464,10 +457,12 @@ export interface Zoom2SquadBoard {
   readonly latestSeq: number;
   readonly activeLeases: readonly FileLease[];
   readonly recentProofs: readonly ProofPack[];
-  readonly budget?: {
-    readonly allocatedMicroUsd: string;
-    readonly spentMicroUsd: string;
-    readonly reservedMicroUsd: string;
-    readonly availableMicroUsd: string;
-  } | undefined;
+  readonly budget?:
+    | {
+        readonly allocatedMicroUsd: string;
+        readonly spentMicroUsd: string;
+        readonly reservedMicroUsd: string;
+        readonly availableMicroUsd: string;
+      }
+    | undefined;
 }

@@ -158,7 +158,10 @@ function percentile(samples: readonly number[], pct: number): number {
   return round(sorted[idx] ?? 0, 4);
 }
 
-function measureLatencyMs(iterations: number, fn: () => unknown): {
+function measureLatencyMs(
+  iterations: number,
+  fn: () => unknown,
+): {
   readonly p50: number;
   readonly p99: number;
   readonly lastPayloadBytes: number;
@@ -303,9 +306,7 @@ function runSuite1And2(
   }
   const treeSummary = engine.budget.getTreeSummary(swarm.rootNodeId);
   const overshoot =
-    treeSummary.totalSpentMicroUsd > budgetCap
-      ? treeSummary.totalSpentMicroUsd - budgetCap
-      : 0n;
+    treeSummary.totalSpentMicroUsd > budgetCap ? treeSummary.totalSpentMicroUsd - budgetCap : 0n;
 
   return {
     suite1: {
@@ -339,12 +340,54 @@ async function runSuite3(taskCount: number): Promise<Suite3ComputeAndLeasesRepor
     readonly sharing: ComputeSharingMode;
     readonly slots: number;
   }[] = [
-    { id: "mac-arm64-shared", provider: "shared-host", arch: "arm64", os: "darwin", sharing: "shared-with-parent", slots: 2000 },
-    { id: "linux-arm64-pool", provider: "remote-node", arch: "arm64", os: "linux", sharing: "shared-pool", slots: 2500 },
-    { id: "omega-gvisor-pool", provider: "docker-gvisor", arch: "amd64", os: "linux", sharing: "shared-pool", slots: 2000 },
-    { id: "e2b-sandbox-pool", provider: "e2b", arch: "amd64", os: "linux", sharing: "dedicated", slots: 1500 },
-    { id: "daytona-sandbox-pool", provider: "daytona", arch: "amd64", os: "linux", sharing: "dedicated", slots: 1500 },
-    { id: "modal-sandbox-pool", provider: "modal", arch: "arm64", os: "linux", sharing: "dedicated", slots: 1500 },
+    {
+      id: "mac-arm64-shared",
+      provider: "shared-host",
+      arch: "arm64",
+      os: "darwin",
+      sharing: "shared-with-parent",
+      slots: 2000,
+    },
+    {
+      id: "linux-arm64-pool",
+      provider: "remote-node",
+      arch: "arm64",
+      os: "linux",
+      sharing: "shared-pool",
+      slots: 2500,
+    },
+    {
+      id: "omega-gvisor-pool",
+      provider: "docker-gvisor",
+      arch: "amd64",
+      os: "linux",
+      sharing: "shared-pool",
+      slots: 2000,
+    },
+    {
+      id: "e2b-sandbox-pool",
+      provider: "e2b",
+      arch: "amd64",
+      os: "linux",
+      sharing: "dedicated",
+      slots: 1500,
+    },
+    {
+      id: "daytona-sandbox-pool",
+      provider: "daytona",
+      arch: "amd64",
+      os: "linux",
+      sharing: "dedicated",
+      slots: 1500,
+    },
+    {
+      id: "modal-sandbox-pool",
+      provider: "modal",
+      arch: "arm64",
+      os: "linux",
+      sharing: "dedicated",
+      slots: 1500,
+    },
   ];
 
   for (const def of nodeDefs) {
@@ -362,7 +405,12 @@ async function runSuite3(taskCount: number): Promise<Suite3ComputeAndLeasesRepor
   }
 
   const affinities: readonly PlacementAffinity[] = [
-    { arch: "arm64", os: "darwin", sharing: "shared-with-parent", preferredProviders: ["shared-host"] },
+    {
+      arch: "arm64",
+      os: "darwin",
+      sharing: "shared-with-parent",
+      preferredProviders: ["shared-host"],
+    },
     { arch: "arm64", os: "linux", sharing: "shared-pool", preferredProviders: ["remote-node"] },
     { arch: "amd64", os: "linux", sharing: "shared-pool", preferredProviders: ["docker-gvisor"] },
     { arch: "amd64", os: "linux", sharing: "dedicated", preferredProviders: ["e2b"] },
@@ -556,11 +604,31 @@ async function runSuite5(): Promise<Suite5LivingMemoryReport> {
   const memory = new SwarmMemory();
   const scope = "repo:future-agi/omega";
   const lessons = [
-    { kind: "procedural" as const, summary: "Guard optional fields with ownField for check:no-proto-reads", tags: ["ci", "proto", "lint"] },
-    { kind: "procedural" as const, summary: "Use randomUUID for IDs to pass check:weak-identifiers", tags: ["ci", "ids", "security"] },
-    { kind: "semantic" as const, summary: "Exact optional property types require conditional spread omission", tags: ["ts", "typecheck"] },
-    { kind: "taste" as const, summary: "Keep PR diffs surgical with companion unit tests", tags: ["review", "tests"] },
-    { kind: "episodic" as const, summary: "Pin GitHub Actions SHAs against actions.lock.json", tags: ["ci", "workflow"] },
+    {
+      kind: "procedural" as const,
+      summary: "Guard optional fields with ownField for check:no-proto-reads",
+      tags: ["ci", "proto", "lint"],
+    },
+    {
+      kind: "procedural" as const,
+      summary: "Use randomUUID for IDs to pass check:weak-identifiers",
+      tags: ["ci", "ids", "security"],
+    },
+    {
+      kind: "semantic" as const,
+      summary: "Exact optional property types require conditional spread omission",
+      tags: ["ts", "typecheck"],
+    },
+    {
+      kind: "taste" as const,
+      summary: "Keep PR diffs surgical with companion unit tests",
+      tags: ["review", "tests"],
+    },
+    {
+      kind: "episodic" as const,
+      summary: "Pin GitHub Actions SHAs against actions.lock.json",
+      tags: ["ci", "workflow"],
+    },
   ];
 
   let pr1Failures = 0;
@@ -604,9 +672,7 @@ async function runSuite5(): Promise<Suite5LivingMemoryReport> {
   }
 
   const costReductionPct =
-    pr1Cost > 0n
-      ? round((Number(pr1Cost - pr50Cost) / Number(pr1Cost)) * 100, 2)
-      : 0;
+    pr1Cost > 0n ? round((Number(pr1Cost - pr50Cost) / Number(pr1Cost)) * 100, 2) : 0;
 
   return {
     prsSimulated: 50,
@@ -662,7 +728,9 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
     const promise = new Promise<Record<string, unknown>>((resolve) => {
       pendingResolvers.set(id, resolve);
     });
-    stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) })}\n`);
+    stdin.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) })}\n`,
+    );
     const response = await promise;
     return { response, elapsedMs: performance.now() - t0 };
   };
@@ -677,12 +745,16 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
 
   const createResp = await callStdio("tools/call", {
     name: "swarm_create",
-    arguments: { name: "mcp-bench-swarm", objective: "Drive all MCP tools", budgetCapMicroUsd: "20000000" },
+    arguments: {
+      name: "mcp-bench-swarm",
+      objective: "Drive all MCP tools",
+      budgetCapMicroUsd: "20000000",
+    },
   });
   stdioLatencies.push(createResp.elapsedMs);
-  const createdStructured = (
-    (createResp.response["result"] as Record<string, unknown>)?.["structuredContent"] ?? {}
-  ) as Record<string, unknown>;
+  const createdStructured = ((createResp.response["result"] as Record<string, unknown>)?.[
+    "structuredContent"
+  ] ?? {}) as Record<string, unknown>;
   const swarmId = String(createdStructured["swarmId"] ?? "");
 
   // Exercise every single tool in the catalog!
@@ -691,19 +763,38 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
     { name: "swarm_expand", args: { swarmId, count: 6, role: "worker" } },
     { name: "swarm_tree", args: { swarmId, zoom: 1, limit: 10 } },
     { name: "swarm_status", args: { swarmId } },
-    { name: "swarm_board_post", args: { swarmId, sender: "coordinator", text: "@w1 start", badge: "[handover]" } },
+    {
+      name: "swarm_board_post",
+      args: { swarmId, sender: "coordinator", text: "@w1 start", badge: "[handover]" },
+    },
     { name: "swarm_board_read", args: { swarmId, since: 0, limit: 10 } },
     { name: "swarm_steer", args: { swarmId, directive: "prioritize proof cards" } },
     { name: "swarm_scale", args: { swarmId, targetNodes: 10 } },
     { name: "swarm_pause", args: { swarmId } },
     { name: "swarm_resume", args: { swarmId } },
     { name: "swarm_budget", args: { swarmId, action: "inspect" } },
-    { name: "swarm_node_register", args: { nodeId: "mcp-arm64", provider: "shared-host", arch: "arm64", os: "darwin", sharing: "shared-pool", capacity: 8 } },
+    {
+      name: "swarm_node_register",
+      args: {
+        nodeId: "mcp-arm64",
+        provider: "shared-host",
+        arch: "arm64",
+        os: "darwin",
+        sharing: "shared-pool",
+        capacity: 8,
+      },
+    },
     { name: "swarm_nodes", args: { arch: "arm64" } },
-    { name: "swarm_drive_write", args: { swarmId, path: "/SWARM.md", content: "# Swarm Brief\n", author: "coordinator" } },
+    {
+      name: "swarm_drive_write",
+      args: { swarmId, path: "/SWARM.md", content: "# Swarm Brief\n", author: "coordinator" },
+    },
     { name: "swarm_drive_read", args: { swarmId, path: "/SWARM.md" } },
     { name: "swarm_drive_list", args: { swarmId } },
-    { name: "swarm_lease_acquire", args: { swarmId, holderId: "w1", paths: ["packages/swarm/src/mcp/server.ts"] } },
+    {
+      name: "swarm_lease_acquire",
+      args: { swarmId, holderId: "w1", paths: ["packages/swarm/src/mcp/server.ts"] },
+    },
     { name: "swarm_verify", args: { swarmId, taskId: "t1", authorId: "w1", verifierId: "v1" } },
     { name: "swarm_proof_pack", args: { swarmId } },
     {
@@ -724,7 +815,9 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
         prNumber: 1,
         headSha: "a".repeat(40),
         budgetCapMicroUsd: "1000000",
-        signals: [{ kind: "ci_lint", summary: "Biome format fix", files: ["packages/swarm/src/index.ts"] }],
+        signals: [
+          { kind: "ci_lint", summary: "Biome format fix", files: ["packages/swarm/src/index.ts"] },
+        ],
       },
     },
     { name: "swarm_race_speculative", args: { swarmId, taskId: "race-1" } },
@@ -733,7 +826,12 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
     { name: "swarm_merkle_proof", args: { swarmId, action: "build" } },
     {
       name: "swarm_semantic_leases",
-      args: { swarmId, action: "acquire", holderId: "w1", symbols: [{ filePath: "src/a.ts", symbolName: "fnA" }] },
+      args: {
+        swarmId,
+        action: "acquire",
+        holderId: "w1",
+        symbols: [{ filePath: "src/a.ts", symbolName: "fnA" }],
+      },
     },
     { name: "swarm_connectors_list", args: { query: "github", limit: 10 } },
     {
@@ -774,7 +872,9 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
     arguments: { swarmId, leaseId: acquiredLeaseId || "lease-none" },
   });
   stdioLatencies.push(releaseResp.elapsedMs);
-  if ((releaseResp.response["result"] as Record<string, unknown> | undefined)?.["isError"] === false) {
+  if (
+    (releaseResp.response["result"] as Record<string, unknown> | undefined)?.["isError"] === false
+  ) {
     passedCalls += 1;
   }
 

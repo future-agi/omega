@@ -194,7 +194,9 @@ export function fuseVerifiedCandidates(
 
   const withMetrics = passing
     .filter(
-      (c): c is EvaluatedCandidate & {
+      (
+        c,
+      ): c is EvaluatedCandidate & {
         readonly output: SpeculativeCandidateOutput;
         readonly verdict: BlindCandidateVerdict;
       } => c.output !== undefined && c.verdict !== undefined,
@@ -423,7 +425,8 @@ export class SpeculativeArena {
       if (candidate.output !== undefined) {
         totalSpentMicroUsd += candidate.output.costMicroUsd;
         if (candidate.abortedEarly) {
-          const fullTokens = candidate.output.estimatedFullRunTokens ?? candidate.output.tokensUsed * 3;
+          const fullTokens =
+            candidate.output.estimatedFullRunTokens ?? candidate.output.tokensUsed * 3;
           const savedTokens = Math.max(0, fullTokens - candidate.output.tokensUsed);
           tokensSavedByEarlyKill += savedTokens;
           const fullCost =

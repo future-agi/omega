@@ -115,18 +115,12 @@ function serializeResultJson(value: unknown): string {
   );
 }
 
-function readStringField(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): string | undefined {
+function readStringField(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
   const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
   return typeof val === "string" && val.trim().length > 0 ? val : undefined;
 }
 
-function readNumberField(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-): number | undefined {
+function readNumberField(obj: Readonly<Record<string, unknown>>, key: string): number | undefined {
   const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
   return typeof val === "number" && Number.isFinite(val) ? val : undefined;
 }
@@ -147,7 +141,8 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
   return Object.freeze([
     {
       name: "swarm_create",
-      description: "Create a fractal holonic swarm with bounded branching and micro-USD budget cap.",
+      description:
+        "Create a fractal holonic swarm with bounded branching and micro-USD budget cap.",
       inputSchema: {
         type: "object",
         properties: {
@@ -334,7 +329,8 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
     },
     {
       name: "swarm_nodes",
-      description: "List registered compute mesh nodes across ARM64, amd64, local, and cloud pools.",
+      description:
+        "List registered compute mesh nodes across ARM64, amd64, local, and cloud pools.",
       inputSchema: {
         type: "object",
         properties: {
@@ -531,7 +527,8 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
     },
     {
       name: "swarm_evolve_genome",
-      description: "Analyze mission telemetry and propose or rollback governed OrgGenome mutations.",
+      description:
+        "Analyze mission telemetry and propose or rollback governed OrgGenome mutations.",
       inputSchema: {
         type: "object",
         properties: {
@@ -586,7 +583,8 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
     },
     {
       name: "swarm_connector_call",
-      description: "Execute one or more virtual connector tools in Code-Mode with output filtering.",
+      description:
+        "Execute one or more virtual connector tools in Code-Mode with output filtering.",
       inputSchema: {
         type: "object",
         properties: {
@@ -705,8 +703,7 @@ export class SwarmMcpServer implements SwarmMcpRequestHandler {
     this.backend = options.backend;
     this.serverName = ownField(options, "serverName") ?? "omega-swarm";
     this.version = ownField(options, "version") ?? "1.9.0";
-    this.connectorBridge =
-      ownField(options, "connectorBridge") ?? new VirtualConnectorBridge();
+    this.connectorBridge = ownField(options, "connectorBridge") ?? new VirtualConnectorBridge();
     this.reviewEngine = ownField(options, "reviewEngine") ?? new SwarmPrReviewEngine();
     this.autofixEngine = ownField(options, "autofixEngine") ?? new SwarmPrAutofixEngine();
   }
@@ -719,20 +716,14 @@ export class SwarmMcpServer implements SwarmMcpRequestHandler {
     return STATIC_RESOURCES;
   }
 
-  getClientConfigs(
-    transport: McpTransportMode = "stdio",
-    client?: McpClientId,
-  ): unknown {
+  getClientConfigs(transport: McpTransportMode = "stdio", client?: McpClientId): unknown {
     if (client !== undefined) {
       return generateMcpClientConfig(client, { serverName: this.serverName, transport });
     }
     return generateAllMcpClientConfigs({ serverName: this.serverName, transport });
   }
 
-  async handleMessage(
-    message: unknown,
-    signal?: AbortSignal,
-  ): Promise<JsonRpcResponse | null> {
+  async handleMessage(message: unknown, signal?: AbortSignal): Promise<JsonRpcResponse | null> {
     if (!isPlainRecord(message)) {
       return replyErr(null, SWARM_MCP_ERROR_CODES.invalidRequest, "Expected JSON-RPC 2.0 object");
     }
@@ -791,8 +782,7 @@ export class SwarmMcpServer implements SwarmMcpRequestHandler {
             ? ownParams["protocolVersion"]
             : undefined;
         const protocolVersion =
-          requestedVersion !== undefined &&
-          SWARM_MCP_PROTOCOL_VERSIONS.includes(requestedVersion)
+          requestedVersion !== undefined && SWARM_MCP_PROTOCOL_VERSIONS.includes(requestedVersion)
             ? requestedVersion
             : (SWARM_MCP_PROTOCOL_VERSIONS[0] ?? "2025-03-26");
 
@@ -1092,10 +1082,7 @@ export class SwarmMcpServer implements SwarmMcpRequestHandler {
     });
   }
 
-  private async handleResourceRead(
-    id: JsonRpcId,
-    params: unknown,
-  ): Promise<JsonRpcResponse> {
+  private async handleResourceRead(id: JsonRpcId, params: unknown): Promise<JsonRpcResponse> {
     if (!isPlainRecord(params)) {
       return replyErr(
         id,

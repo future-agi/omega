@@ -61,7 +61,10 @@ function runGit(cwd: string, ...args: string[]): string {
   ).trim();
 }
 
-function runNodeTest(cwd: string, testFiles: readonly string[]): {
+function runNodeTest(
+  cwd: string,
+  testFiles: readonly string[],
+): {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -122,7 +125,10 @@ async function stopChild(child: ChildProcess): Promise<number | null> {
   });
 }
 
-async function waitForJsonLine(child: ChildProcess, timeoutMs = 15_000): Promise<Record<string, unknown>> {
+async function waitForJsonLine(
+  child: ChildProcess,
+  timeoutMs = 15_000,
+): Promise<Record<string, unknown>> {
   const stdout = child.stdout;
   const stderr = child.stderr;
   if (stdout === null) {
@@ -240,9 +246,7 @@ class StdioJsonRpcClient {
     const stdin = this.child.stdin;
     if (stdin === null) throw new Error("Stdio MCP subprocess stdin is not piped");
     const msg =
-      params !== undefined
-        ? { jsonrpc: "2.0", method, params }
-        : { jsonrpc: "2.0", method };
+      params !== undefined ? { jsonrpc: "2.0", method, params } : { jsonrpc: "2.0", method };
     stdin.write(`${JSON.stringify(msg)}\n`);
   }
 
@@ -303,7 +307,7 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
       'import { computeTotalCents } from "./pricing.mjs";\n' +
         "export function formatInvoice(subtotalCents, taxBps) {\n" +
         "  const total = computeTotalCents(subtotalCents, taxBps);\n" +
-        '  return `$${(total / 100).toFixed(2)}`;\n' +
+        "  return `$${(total / 100).toFixed(2)}`;\n" +
         "}\n",
     );
     writeFileSync(
@@ -467,7 +471,7 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
       'import { computeTotalCents } from "./pricing.mjs";\n' +
         "export function formatInvoice(subtotalCents, taxBps, label = 'Total') {\n" +
         "  const total = computeTotalCents(subtotalCents, taxBps);\n" +
-        '  return `${label}: $${(total / 100).toFixed(2)}`;\n' +
+        "  return `${label}: $${(total / 100).toFixed(2)}`;\n" +
         "}\n",
     );
     writeFileSync(
@@ -793,7 +797,7 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
           'const fs = require("node:fs"); const c = require("node:crypto"); ' +
             'const raw = fs.readFileSync("SWARM.md", "utf8"); ' +
             'const sha = c.createHash("sha256").update(raw, "utf8").digest("hex"); ' +
-            'const out = JSON.stringify({ sha, bytes: raw.length, pid: process.pid }); ' +
+            "const out = JSON.stringify({ sha, bytes: raw.length, pid: process.pid }); " +
             'fs.writeFileSync("artifact.json", out, "utf8"); ' +
             "process.stdout.write(out);",
         ],
@@ -1533,8 +1537,8 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
     const promotion = genomeEngine.evaluateAndPromote(proposals, heldOutBase, heldOutGen2);
     expect(promotion.promoted).toBe(true);
     expect(genomeEngine.getActiveGenome().generation).toBe(2);
-    expect(promotion.candidateSummary.avgCostMicroUsd).toBeLessThan(
-      promotion.baselineSummary.avgCostMicroUsd,
+    expect(promotion.candidateMetrics.avgCostMicroUsd).toBeLessThan(
+      promotion.baselineMetrics.avgCostMicroUsd,
     );
 
     const rolledBack = genomeEngine.rollbackToGeneration(1, "real-work-rollback-drill");

@@ -32,11 +32,7 @@ import type {
   SwarmModelTier,
   VerificationCheckReceipt,
 } from "../types.js";
-import {
-  SwarmMcpServer,
-  type SwarmMcpBackend,
-  type SwarmMcpServerOptions,
-} from "./server.js";
+import { SwarmMcpServer, type SwarmMcpBackend, type SwarmMcpServerOptions } from "./server.js";
 import { VirtualConnectorBridge } from "./virtual-bridge.js";
 
 export interface SwarmMcpRuntimeAdapterOptions {
@@ -64,11 +60,7 @@ function readNum(obj: Readonly<Record<string, unknown>>, key: string): number | 
   return typeof val === "number" && Number.isFinite(val) ? val : undefined;
 }
 
-function readBigInt(
-  obj: Readonly<Record<string, unknown>>,
-  key: string,
-  fallback: bigint,
-): bigint {
+function readBigInt(obj: Readonly<Record<string, unknown>>, key: string, fallback: bigint): bigint {
   const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
   if (typeof val === "bigint") return val;
   if (typeof val === "number" && Number.isInteger(val)) return BigInt(val);
@@ -162,18 +154,78 @@ function asLeaseMode(raw: string | undefined): SemanticLeaseMode {
 export function createDefaultConnectorBridge(): VirtualConnectorBridge {
   const bridge = new VirtualConnectorBridge();
   const defaults = [
-    { connector: "github", name: "list_pull_requests", description: "List open GitHub PRs.", readOnly: true },
-    { connector: "github", name: "get_check_runs", description: "Inspect GitHub CI check runs.", readOnly: true },
-    { connector: "linear", name: "list_issues", description: "List Linear workspace issues.", readOnly: true },
-    { connector: "slack", name: "post_message", description: "Post a status update to Slack.", readOnly: false },
-    { connector: "postgres", name: "query_readonly", description: "Run read-only SQL diagnostics.", readOnly: true },
-    { connector: "sentry", name: "list_errors", description: "Query recent Sentry error events.", readOnly: true },
-    { connector: "datadog", name: "query_metrics", description: "Query Datadog latency metrics.", readOnly: true },
-    { connector: "aws", name: "describe_instances", description: "Inspect AWS compute pool.", readOnly: true },
-    { connector: "docker", name: "list_containers", description: "List managed containers.", readOnly: true },
-    { connector: "e2b", name: "create_sandbox", description: "Provision an E2B sandbox.", readOnly: false },
-    { connector: "daytona", name: "create_workspace", description: "Provision a Daytona workspace.", readOnly: false },
-    { connector: "modal", name: "run_function", description: "Invoke a Modal GPU/CPU function.", readOnly: false },
+    {
+      connector: "github",
+      name: "list_pull_requests",
+      description: "List open GitHub PRs.",
+      readOnly: true,
+    },
+    {
+      connector: "github",
+      name: "get_check_runs",
+      description: "Inspect GitHub CI check runs.",
+      readOnly: true,
+    },
+    {
+      connector: "linear",
+      name: "list_issues",
+      description: "List Linear workspace issues.",
+      readOnly: true,
+    },
+    {
+      connector: "slack",
+      name: "post_message",
+      description: "Post a status update to Slack.",
+      readOnly: false,
+    },
+    {
+      connector: "postgres",
+      name: "query_readonly",
+      description: "Run read-only SQL diagnostics.",
+      readOnly: true,
+    },
+    {
+      connector: "sentry",
+      name: "list_errors",
+      description: "Query recent Sentry error events.",
+      readOnly: true,
+    },
+    {
+      connector: "datadog",
+      name: "query_metrics",
+      description: "Query Datadog latency metrics.",
+      readOnly: true,
+    },
+    {
+      connector: "aws",
+      name: "describe_instances",
+      description: "Inspect AWS compute pool.",
+      readOnly: true,
+    },
+    {
+      connector: "docker",
+      name: "list_containers",
+      description: "List managed containers.",
+      readOnly: true,
+    },
+    {
+      connector: "e2b",
+      name: "create_sandbox",
+      description: "Provision an E2B sandbox.",
+      readOnly: false,
+    },
+    {
+      connector: "daytona",
+      name: "create_workspace",
+      description: "Provision a Daytona workspace.",
+      readOnly: false,
+    },
+    {
+      connector: "modal",
+      name: "run_function",
+      description: "Invoke a Modal GPU/CPU function.",
+      readOnly: false,
+    },
   ] as const;
 
   for (const item of defaults) {
@@ -594,10 +646,16 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const swarmId = readStr(input, "swarmId");
     const filePath = readStr(input, "path");
     const author = readStr(input, "author");
-    const content = Object.hasOwn(input, "content") && typeof input["content"] === "string"
-      ? input["content"]
-      : undefined;
-    if (swarmId === undefined || filePath === undefined || author === undefined || content === undefined) {
+    const content =
+      Object.hasOwn(input, "content") && typeof input["content"] === "string"
+        ? input["content"]
+        : undefined;
+    if (
+      swarmId === undefined ||
+      filePath === undefined ||
+      author === undefined ||
+      content === undefined
+    ) {
       throw new Error("swarmId, path, content, and author are required.");
     }
     const expectedVersion = readNum(input, "expectedVersion");
@@ -741,11 +799,14 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const swarmId = readStr(input, "swarmId") ?? "default";
     const taskId = readStr(input, "taskId") ?? `task-${randomUUID()}`;
     const rawCandidates = Object.hasOwn(input, "candidates") ? input["candidates"] : undefined;
-    const names = Array.isArray(rawCandidates) && rawCandidates.length > 0
-      ? rawCandidates.map((entry, idx) =>
-          isRecord(entry) ? (readStr(ownCopy(entry), "model") ?? `candidate-${idx + 1}`) : `candidate-${idx + 1}`,
-        )
-      : ["frontier-minimal", "balanced-tests"];
+    const names =
+      Array.isArray(rawCandidates) && rawCandidates.length > 0
+        ? rawCandidates.map((entry, idx) =>
+            isRecord(entry)
+              ? (readStr(ownCopy(entry), "model") ?? `candidate-${idx + 1}`)
+              : `candidate-${idx + 1}`,
+          )
+        : ["frontier-minimal", "balanced-tests"];
 
     const runners = names.map((model, idx) => ({
       runnerId: `runner-${idx + 1}`,
@@ -1013,8 +1074,7 @@ export function createSwarmMcpServer(
   options?: Partial<SwarmMcpServerOptions> & SwarmMcpRuntimeAdapterOptions,
 ): { readonly server: SwarmMcpServer; readonly adapter: SwarmMcpRuntimeAdapter } {
   const adapter = new SwarmMcpRuntimeAdapter(options);
-  const connectorBridge =
-    ownField(options, "connectorBridge") ?? createDefaultConnectorBridge();
+  const connectorBridge = ownField(options, "connectorBridge") ?? createDefaultConnectorBridge();
   const serverName = ownField(options, "serverName");
   const version = ownField(options, "version");
   const reviewEngine = ownField(options, "reviewEngine");

@@ -15,13 +15,7 @@ import { ownField, sha256Hex } from "./own-fields.js";
 export type ModelTier = "nano" | "fast" | "balanced" | "frontier";
 
 export type ComputePoolKind =
-  | "local-arm64"
-  | "cloud-arm64"
-  | "cloud-amd64"
-  | "gvisor"
-  | "e2b"
-  | "daytona"
-  | "modal";
+  "local-arm64" | "cloud-arm64" | "cloud-amd64" | "gvisor" | "e2b" | "daytona" | "modal";
 
 export interface RoleAllele {
   readonly role: string;
@@ -348,7 +342,8 @@ export class OrgGenomeEngine {
         proposalId: `mut-${randomUUID()}`,
         kind: "add-specialized-verifier",
         targetRole: "specialized-blind-verifier",
-        summary: "inject dedicated cross-model blind-verifier allele to cut conflicts and review edits",
+        summary:
+          "inject dedicated cross-model blind-verifier allele to cut conflicts and review edits",
         expectedCostDeltaPct: -15,
         apply: (roles) => [
           ...roles,
@@ -372,10 +367,7 @@ export class OrgGenomeEngine {
   /**
    * Build a candidate genome from proposals without mutating the active generation.
    */
-  previewCandidate(
-    proposals: readonly GenomeMutationProposal[],
-    rationale?: string,
-  ): OrgGenome {
+  previewCandidate(proposals: readonly GenomeMutationProposal[], rationale?: string): OrgGenome {
     const active = this.getActiveGenome();
     let nextRoles: readonly RoleAllele[] = active.roles.map((role) => ({
       ...role,
@@ -411,9 +403,7 @@ export class OrgGenomeEngine {
     const scoreDelta = Number(
       (candidateMetrics.compositeScore - baselineMetrics.compositeScore).toFixed(4),
     );
-    const passRateDelta = Number(
-      (candidateMetrics.passRate - baselineMetrics.passRate).toFixed(4),
-    );
+    const passRateDelta = Number((candidateMetrics.passRate - baselineMetrics.passRate).toFixed(4));
     const proposalIds = proposals.map((p) => p.proposalId);
 
     if (baselineMetrics.sampleCount === 0 || candidateMetrics.sampleCount === 0) {
@@ -568,7 +558,19 @@ export function runOrgGenomeEvolutionBenchmark(): OrgGenomeBenchmarkReport {
   // PR #1..#20: baseline unoptimized genome (frontier on docs, amd64 on rust, no specialized verifier).
   for (let i = 1; i <= 20; i += 1) {
     const split = i <= 14 ? "train" : "held-out";
-    const docsRow = makeRow(i, 1, "docs-and-triage", "frontier", "cloud-amd64", split, 420_000n, 3, 0, 0, true);
+    const docsRow = makeRow(
+      i,
+      1,
+      "docs-and-triage",
+      "frontier",
+      "cloud-amd64",
+      split,
+      420_000n,
+      3,
+      0,
+      0,
+      true,
+    );
     const sysRow = makeRow(
       i,
       1,
@@ -594,8 +596,32 @@ export function runOrgGenomeEvolutionBenchmark(): OrgGenomeBenchmarkReport {
   const gen2HeldOut: MissionRoleTelemetry[] = [];
   for (let i = 21; i <= 35; i += 1) {
     const split = i <= 29 ? "train" : "held-out";
-    const docsRow = makeRow(i, 2, "docs-and-triage", "balanced", "cloud-amd64", split, 210_000n, 2.5, 0, 0, true);
-    const sysRow = makeRow(i, 2, "systems-builder", "balanced", "cloud-arm64", split, 410_000n, 4.0, 0, 0.3, true);
+    const docsRow = makeRow(
+      i,
+      2,
+      "docs-and-triage",
+      "balanced",
+      "cloud-amd64",
+      split,
+      210_000n,
+      2.5,
+      0,
+      0,
+      true,
+    );
+    const sysRow = makeRow(
+      i,
+      2,
+      "systems-builder",
+      "balanced",
+      "cloud-arm64",
+      split,
+      410_000n,
+      4.0,
+      0,
+      0.3,
+      true,
+    );
     if (split === "held-out") gen2HeldOut.push(docsRow, sysRow);
   }
   const promo1 = engine.evaluateAndPromote(round1Proposals, pr1HeldOut, gen2HeldOut);
@@ -603,18 +629,66 @@ export function runOrgGenomeEvolutionBenchmark(): OrgGenomeBenchmarkReport {
   // Feed gen-2 train rows so docs-and-triage steps down once more balanced -> fast by PR #50.
   for (let i = 21; i <= 35; i += 1) {
     engine.recordMissionTelemetry(
-      makeRow(i, promo1.activeGenome.generation, "docs-and-triage", "balanced", "cloud-amd64", "train", 210_000n, 2.5, 0, 0, true),
+      makeRow(
+        i,
+        promo1.activeGenome.generation,
+        "docs-and-triage",
+        "balanced",
+        "cloud-amd64",
+        "train",
+        210_000n,
+        2.5,
+        0,
+        0,
+        true,
+      ),
     );
     engine.recordMissionTelemetry(
-      makeRow(i, promo1.activeGenome.generation, "systems-builder", "balanced", "cloud-arm64", "train", 410_000n, 4.0, 0, 0.3, true),
+      makeRow(
+        i,
+        promo1.activeGenome.generation,
+        "systems-builder",
+        "balanced",
+        "cloud-arm64",
+        "train",
+        410_000n,
+        4.0,
+        0,
+        0.3,
+        true,
+      ),
     );
   }
 
   const round2Proposals = engine.proposeMutations();
   const pr50HeldOut: MissionRoleTelemetry[] = [];
   for (let i = 36; i <= 50; i += 1) {
-    const docsRow = makeRow(i, 3, "docs-and-triage", "fast", "cloud-amd64", "held-out", 95_000n, 2.0, 0, 0, true);
-    const sysRow = makeRow(i, 3, "systems-builder", "balanced", "cloud-arm64", "held-out", 345_000n, 3.2, 0, 0.2, true);
+    const docsRow = makeRow(
+      i,
+      3,
+      "docs-and-triage",
+      "fast",
+      "cloud-amd64",
+      "held-out",
+      95_000n,
+      2.0,
+      0,
+      0,
+      true,
+    );
+    const sysRow = makeRow(
+      i,
+      3,
+      "systems-builder",
+      "balanced",
+      "cloud-arm64",
+      "held-out",
+      345_000n,
+      3.2,
+      0,
+      0.2,
+      true,
+    );
     pr50HeldOut.push(docsRow, sysRow);
   }
   const promo2 = engine.evaluateAndPromote(round2Proposals, gen2HeldOut, pr50HeldOut);

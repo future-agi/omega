@@ -66,7 +66,10 @@ export interface OmegaSocietyTreeSnapshot {
 export function importSocietyToSwarm(
   engine: FractalSwarmEngine,
   society: OmegaSocietyTreeLike,
-  options?: { readonly budgetCapMicroUsd?: bigint | undefined; readonly branchingFactor?: number | undefined },
+  options?: {
+    readonly budgetCapMicroUsd?: bigint | undefined;
+    readonly branchingFactor?: number | undefined;
+  },
 ): { readonly swarmId: string; readonly rootNodeId: string; readonly importedNodeCount: number } {
   const swarm = engine.createSwarm({
     label: ownField(society, "name") ?? society.id,
@@ -84,8 +87,13 @@ export function importSocietyToSwarm(
   const walk = (tree: OmegaSocietyTreeLike, parentNodeId: string): void => {
     const members = ownField(tree, "members") ?? [];
     for (const member of members) {
-      const label = ownField(member, "name") ?? ownField(member, "agentId") ?? ownField(member, "id") ?? member.role;
-      const isVerifier = member.role.toLowerCase().includes("verif") || member.role.toLowerCase().includes("audit");
+      const label =
+        ownField(member, "name") ??
+        ownField(member, "agentId") ??
+        ownField(member, "id") ??
+        member.role;
+      const isVerifier =
+        member.role.toLowerCase().includes("verif") || member.role.toLowerCase().includes("audit");
       const kind: SwarmNodeKind = isVerifier ? "verifier" : "worker";
       engine.spawnNode(swarm.id, {
         parentId: parentNodeId,
@@ -177,7 +185,9 @@ export interface OmegaSandboxExecResultLike {
 /** Structural mirror of `@omega/core`'s `SandboxProvider` (Local, Docker, Daytona, E2B, Modal). */
 export interface OmegaSandboxProviderLike {
   readonly kind: string;
-  createWorkspace(spec?: { readonly label?: string | undefined }): Promise<OmegaSandboxWorkspaceLike>;
+  createWorkspace(spec?: {
+    readonly label?: string | undefined;
+  }): Promise<OmegaSandboxWorkspaceLike>;
   exec(
     workspace: OmegaSandboxWorkspaceLike,
     input: {
@@ -271,8 +281,19 @@ export interface OmegaMemoryStoreLike {
     readonly namespace?: string | undefined;
     readonly text: string;
     readonly limit?: number | undefined;
-  }): Promise<readonly { readonly id: string; readonly content: string; readonly tags?: readonly string[] | undefined }[]>
-    | readonly { readonly id: string; readonly content: string; readonly tags?: readonly string[] | undefined }[];
+  }):
+    | Promise<
+        readonly {
+          readonly id: string;
+          readonly content: string;
+          readonly tags?: readonly string[] | undefined;
+        }[]
+      >
+    | readonly {
+        readonly id: string;
+        readonly content: string;
+        readonly tags?: readonly string[] | undefined;
+      }[];
 }
 
 /** Adapt an `@omega/memory` store into a `SwarmMemoryBackingStore`. */
@@ -326,9 +347,7 @@ export function fromOmegaMemoryStore(store: OmegaMemoryStoreLike): SwarmMemoryBa
 // ---------------------------------------------------------------------------
 
 /** Evaluate an `@omega/core` `AcceptanceInput` using fail-closed `verification-gate.ts` semantics. */
-export function evaluateOmegaVerificationGate(
-  input: SwarmAcceptanceInput,
-): {
+export function evaluateOmegaVerificationGate(input: SwarmAcceptanceInput): {
   readonly decision: SwarmAcceptanceDecision;
   readonly failClosed: SwarmAcceptanceInput & { readonly weakOnly?: boolean };
 } {

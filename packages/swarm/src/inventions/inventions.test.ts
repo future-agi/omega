@@ -59,7 +59,14 @@ describe("Invention #1: SpeculativeArena (EVC Shadow-Fork Racing & Patch Fusion)
           return {
             authorId: "author-fast",
             summary: "clean fix",
-            files: [{ path: "src/a.ts", content: "export const ok = 1;", diffLines: 8, kind: "production" }],
+            files: [
+              {
+                path: "src/a.ts",
+                content: "export const ok = 1;",
+                diffLines: 8,
+                kind: "production",
+              },
+            ],
             tokensUsed: 6_000,
             costMicroUsd: 12_000n,
             durationMs: 5,
@@ -138,7 +145,12 @@ describe("Invention #1: SpeculativeArena (EVC Shadow-Fork Racing & Patch Fusion)
             authorId: "author-prod",
             summary: "5-line surgical patch",
             files: [
-              { path: "src/billing.ts", content: "export const charge = () => 1;", diffLines: 5, kind: "production" },
+              {
+                path: "src/billing.ts",
+                content: "export const charge = () => 1;",
+                diffLines: 5,
+                kind: "production",
+              },
             ],
             tokensUsed: 10_000,
             costMicroUsd: 30_000n,
@@ -156,8 +168,18 @@ describe("Invention #1: SpeculativeArena (EVC Shadow-Fork Racing & Patch Fusion)
             authorId: "author-tests",
             summary: "verbose patch + exhaustive tests",
             files: [
-              { path: "src/billing.ts", content: "export const charge = () => 1; // verbose", diffLines: 45, kind: "production" },
-              { path: "src/billing.edge.test.ts", content: "it('handles edge cases', () => {});", diffLines: 30, kind: "test" },
+              {
+                path: "src/billing.ts",
+                content: "export const charge = () => 1; // verbose",
+                diffLines: 45,
+                kind: "production",
+              },
+              {
+                path: "src/billing.edge.test.ts",
+                content: "it('handles edge cases', () => {});",
+                diffLines: 30,
+                kind: "test",
+              },
             ],
             tokensUsed: 12_000,
             costMicroUsd: 24_000n,
@@ -377,21 +399,36 @@ describe("Invention #3: OrgGenomeEngine (Self-Evolving Swarm DNA)", () => {
     expect(kinds).toContain("relocate-compute-pool");
     expect(kinds).toContain("add-specialized-verifier");
 
-    const baseHeldOut = [mk("h1", "triage", 400_000n, true, "held-out"), mk("h2", "rust-core", 600_000n, true, "held-out")];
+    const baseHeldOut = [
+      mk("h1", "triage", 400_000n, true, "held-out"),
+      mk("h2", "rust-core", 600_000n, true, "held-out"),
+    ];
     // Regressed held-out pass rate MUST be rejected.
-    const badCandidate = [mk("h1", "triage", 100_000n, false, "held-out"), mk("h2", "rust-core", 300_000n, true, "held-out")];
+    const badCandidate = [
+      mk("h1", "triage", 100_000n, false, "held-out"),
+      mk("h2", "rust-core", 300_000n, true, "held-out"),
+    ];
     const rejected = engine.evaluateAndPromote(proposals, baseHeldOut, badCandidate);
     expect(rejected.promoted).toBe(false);
     expect(engine.getActiveGenome().generation).toBe(1);
 
     // Non-regressing cheaper candidate MUST be promoted.
-    const goodCandidate = [mk("h1", "triage", 180_000n, true, "held-out"), mk("h2", "rust-core", 350_000n, true, "held-out")];
+    const goodCandidate = [
+      mk("h1", "triage", 180_000n, true, "held-out"),
+      mk("h2", "rust-core", 350_000n, true, "held-out"),
+    ];
     const promoted = engine.evaluateAndPromote(proposals, baseHeldOut, goodCandidate);
     expect(promoted.promoted).toBe(true);
     expect(engine.getActiveGenome().generation).toBe(2);
-    expect(engine.getActiveGenome().roles.find((r) => r.role === "triage")?.modelTier).toBe("balanced");
-    expect(engine.getActiveGenome().roles.find((r) => r.role === "rust-core")?.computePool).toBe("cloud-arm64");
-    expect(engine.getActiveGenome().roles.some((r) => r.role === "specialized-blind-verifier")).toBe(true);
+    expect(engine.getActiveGenome().roles.find((r) => r.role === "triage")?.modelTier).toBe(
+      "balanced",
+    );
+    expect(engine.getActiveGenome().roles.find((r) => r.role === "rust-core")?.computePool).toBe(
+      "cloud-arm64",
+    );
+    expect(
+      engine.getActiveGenome().roles.some((r) => r.role === "specialized-blind-verifier"),
+    ).toBe(true);
 
     // 1-click rollback restores gen 1 cleanly.
     const restored = engine.rollbackToGeneration(1, "incident-rollback");
@@ -408,28 +445,52 @@ describe("Invention #4: SwarmTimeMachine (Deterministic Replay & Counterfactual 
       nodeId: "root",
       kind: "node.spawn",
       payload: { instruction: "build", model: "frontier" },
-      receipt: { receiptId: "r-root", nodeId: "root", outputDigest: "d-root", costMicroUsd: 50_000n, verified: true },
+      receipt: {
+        receiptId: "r-root",
+        nodeId: "root",
+        outputDigest: "d-root",
+        costMicroUsd: 50_000n,
+        verified: true,
+      },
     });
     tm.append({
       nodeId: "squad-a",
       parentNodeId: "root",
       kind: "node.spawn",
       payload: { instruction: "api", model: "balanced" },
-      receipt: { receiptId: "r-a", nodeId: "squad-a", outputDigest: "d-a", costMicroUsd: 30_000n, verified: true },
+      receipt: {
+        receiptId: "r-a",
+        nodeId: "squad-a",
+        outputDigest: "d-a",
+        costMicroUsd: 30_000n,
+        verified: true,
+      },
     });
     tm.append({
       nodeId: "worker-a1",
       parentNodeId: "squad-a",
       kind: "node.spawn",
       payload: { instruction: "routes", model: "fast" },
-      receipt: { receiptId: "r-a1", nodeId: "worker-a1", outputDigest: "d-a1", costMicroUsd: 15_000n, verified: true },
+      receipt: {
+        receiptId: "r-a1",
+        nodeId: "worker-a1",
+        outputDigest: "d-a1",
+        costMicroUsd: 15_000n,
+        verified: true,
+      },
     });
     tm.append({
       nodeId: "squad-b",
       parentNodeId: "root",
       kind: "node.spawn",
       payload: { instruction: "ui", model: "balanced" },
-      receipt: { receiptId: "r-b", nodeId: "squad-b", outputDigest: "d-b", costMicroUsd: 40_000n, verified: true },
+      receipt: {
+        receiptId: "r-b",
+        nodeId: "squad-b",
+        outputDigest: "d-b",
+        costMicroUsd: 40_000n,
+        verified: true,
+      },
     });
 
     const fork = tm.forkAt(4, {
@@ -485,12 +546,28 @@ describe("Invention #5: CapabilityTokenBroker & MerkleProofEnvelope", () => {
       maxBudgetMicroUsd: 100_000n,
     });
 
-    expect(broker.authorizeAction(child.encoded, { kind: "symbol", symbolKey: "src/a.ts#fnA" }).allowed).toBe(true);
-    expect(broker.authorizeAction(child.encoded, { kind: "symbol", symbolKey: "src/b.ts#fnB" }).allowed).toBe(false);
-    expect(broker.authorizeAction(child.encoded, { kind: "drive", path: "/swarm-drive/sw-1/sub/file.md" }).allowed).toBe(true);
-    expect(broker.authorizeAction(child.encoded, { kind: "drive", path: "/swarm-drive/sw-1/other.md" }).allowed).toBe(false);
-    expect(broker.authorizeAction(child.encoded, { kind: "tool", toolName: "edit_file" }).allowed).toBe(false);
-    expect(broker.authorizeAction(child.encoded, { kind: "budget", amountMicroUsd: 200_000n }).allowed).toBe(false);
+    expect(
+      broker.authorizeAction(child.encoded, { kind: "symbol", symbolKey: "src/a.ts#fnA" }).allowed,
+    ).toBe(true);
+    expect(
+      broker.authorizeAction(child.encoded, { kind: "symbol", symbolKey: "src/b.ts#fnB" }).allowed,
+    ).toBe(false);
+    expect(
+      broker.authorizeAction(child.encoded, {
+        kind: "drive",
+        path: "/swarm-drive/sw-1/sub/file.md",
+      }).allowed,
+    ).toBe(true);
+    expect(
+      broker.authorizeAction(child.encoded, { kind: "drive", path: "/swarm-drive/sw-1/other.md" })
+        .allowed,
+    ).toBe(false);
+    expect(
+      broker.authorizeAction(child.encoded, { kind: "tool", toolName: "edit_file" }).allowed,
+    ).toBe(false);
+    expect(
+      broker.authorizeAction(child.encoded, { kind: "budget", amountMicroUsd: 200_000n }).allowed,
+    ).toBe(false);
 
     // Attempted privilege widening must throw.
     expect(() =>

@@ -142,9 +142,8 @@ export class SwarmDrive {
 
   /** List entries optionally filtered by path prefix. */
   list(prefix?: string): readonly DriveEntry[] {
-    const normalizedPrefix = prefix !== undefined && prefix.length > 0
-      ? normalizeDrivePath(prefix)
-      : undefined;
+    const normalizedPrefix =
+      prefix !== undefined && prefix.length > 0 ? normalizeDrivePath(prefix) : undefined;
     const out: DriveEntry[] = [];
     for (const entry of this.entries.values()) {
       if (
