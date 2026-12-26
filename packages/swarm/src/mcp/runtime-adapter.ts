@@ -290,13 +290,15 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     }
 
     this.timeMachine.append({
-      kind: "spawn",
+      kind: "node.spawn",
       nodeId: record.rootNodeId,
-      role: "root",
-      instruction: objective,
-      model: "balanced",
-      placement: "cloud-arm64",
-      budgetCapMicroUsd,
+      payload: {
+        role: "root",
+        instruction: objective,
+        model: "balanced",
+        placement: "cloud-arm64",
+        budgetCapMicroUsd: budgetCapMicroUsd.toString(),
+      },
     });
 
     return {
@@ -330,7 +332,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       rootNodeId: created.swarm.rootNodeId,
       blueprintId: blueprint.blueprintId,
       nodeCount: this.engine.getNodeCount(created.swarm.id),
-      createdNodes: created.createdNodes.length,
+      createdNodes: created.nodeCount,
     };
   }
 
@@ -798,13 +800,15 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const seq = Math.max(0, Math.floor(readNum(input, "seq") ?? this.timeMachine.headSeq()));
     if (this.timeMachine.headSeq() === 0) {
       this.timeMachine.append({
-        kind: "spawn",
+        kind: "node.spawn",
         nodeId: `${swarmId}-root`,
-        role: "root",
-        instruction: "initial mission",
-        model: "balanced",
-        placement: "cloud-arm64",
-        budgetCapMicroUsd: 10_000_000n,
+        payload: {
+          role: "root",
+          instruction: "initial mission",
+          model: "balanced",
+          placement: "cloud-arm64",
+          budgetCapMicroUsd: "10000000",
+        },
       });
     }
     const targetSeq = Math.min(seq === 0 ? 1 : seq, this.timeMachine.headSeq());
@@ -870,6 +874,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
           conflicts: readNum(own, "conflicts") ?? 0,
           reviewEdits: readNum(own, "reviewEdits") ?? 0,
           durationMs: readNum(own, "durationMs") ?? 500,
+          split: "train",
         };
         this.genome.recordMissionTelemetry(record);
       }
@@ -939,9 +944,12 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       Math.max(0, Math.floor(readNum(input, "leafIndex") ?? 0)),
       Math.max(0, leaves.length - 1),
     );
-    const inclusion = leaves.length > 0 ? envelope.generateInclusionProof(leafIndex) : null;
+    const targetLeaf = leaves[leafIndex];
+    const inclusion = targetLeaf !== undefined ? envelope.generateInclusionProof(leafIndex) : null;
     const verified =
-      inclusion !== null ? MerkleProofEnvelope.verifyInclusionProof(inclusion) : true;
+      targetLeaf !== undefined && inclusion !== null
+        ? MerkleProofEnvelope.verifyInclusionProof(targetLeaf, inclusion, envelope.merkleRoot)
+        : true;
     const card = envelope.sealProofCard({ signingKey: this.signingSecret });
     return {
       swarmId,
@@ -986,8 +994,9 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       }
       const branches = [...byHolder.entries()].map(([branchHolder, symbols]) => ({
         branchId: `branch-${branchHolder}`,
-        workerNodeId: branchHolder,
-        touchedSymbols: symbols,
+        authorNodeId: branchHolder,
+        modifiedSymbols: symbols,
+        consumedSymbols: [],
       }));
       return this.semanticLeases.planTopologicalMergeWaves(branches);
     }
