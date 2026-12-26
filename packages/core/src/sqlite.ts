@@ -103,7 +103,7 @@ import {
   type WorkflowEvalSuiteRecordFilter
 } from "./eval-registry.js";
 import { createId, nowIso } from "./id.js";
-import { runWithColdInitRetry } from "./sqlite-brain-memory.js"; import { checkpointSqliteWal } from "./sqlite-wal-checkpoint.js";
+import { runWithColdInitRetry } from "./sqlite-brain-memory.js"; import { checkpointSqliteWal } from "./sqlite-wal-checkpoint.js"; import { compressWorkflowCheckpoints } from "./workflow-checkpoint-delta.js";
 import { createLearningItem, isLearningItem, learningStoreWriteGate, type LearningStore, type LearningStoreOptions } from "./learning.js"; import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import {
   filterModelRoutePolicyDriftWorkerRuns,
@@ -2092,7 +2092,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
   }
 
   private saveRecord(record: WorkflowRunRecord, preserveDeltaCheckpoints = false): void {
-    const payload = workflowRunRecordToJson(record);
+    const payload = workflowRunRecordToJson(workflowRunRecordAsStored(this, record));
     this.transaction(() => {
       if (!preserveDeltaCheckpoints) {
         this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
@@ -4939,4 +4939,55 @@ async function findLiveSqliteMemoryStore(
   };
   const listed = await memoryCallerList(opts, load, tenancy, scope);
   return applySqliteBoundedLiveWindow(listed, page);
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+
+/** The options {@link openSqliteWorkflowRunStore} takes: the shared SQLite options, plus how saved runs store their checkpoints. */
+export interface SqliteWorkflowRunStoreOptions extends SqliteStoreOptions {
+  /**
+   * How `save`, `saveIf` and `saveIfOwned` write a run's checkpoints into its row. `"full"` writes every checkpoint
+   * whole, as `SqliteWorkflowRunStore.open` does. `"delta"` writes the first checkpoint whole and each later one as
+   * its change from the one before, the encoding the file and Postgres workflow run stores already use: each step is
+   * stored once and a node's output only when it changes, but other state, such as state channels, is copied whole into
+   * every checkpoint. A run whose state is mostly node outputs and steps gets a row many times smaller and a save many
+   * times faster. Reads decode both forms, so one file can hold both, and switching back needs no migration.
+   * Turn on `"delta"` only when every process that opens the file runs a release that has this option: older
+   * releases can misread delta rows without an error. The earliest core releases do not decode them on read, and
+   * Studio servers released before this option copy and trim the stored checkpoints without decoding them. Studio
+   * and the CLI open their stores with the default, so they write full rows. Any other value throws a `RangeError`.
+   *
+   * @default "full"
+   */
+  readonly workflowCheckpointEncoding?: "full" | "delta";
+}
+
+/**
+ * Opens a {@link SqliteWorkflowRunStore} with the workflow-run options. Without `workflowCheckpointEncoding` (or with
+ * `"full"`) the store is the one `SqliteWorkflowRunStore.open` returns, and writes the same rows.
+ */
+export async function openSqliteWorkflowRunStore(
+  databasePath: string,
+  options: SqliteWorkflowRunStoreOptions = {}
+): Promise<SqliteWorkflowRunStore> {
+  const { workflowCheckpointEncoding, ...storeOptions } = options;
+  if (workflowCheckpointEncoding !== undefined && workflowCheckpointEncoding !== "full" && workflowCheckpointEncoding !== "delta") {
+    const got: unknown = workflowCheckpointEncoding;
+    throw new RangeError(`workflowCheckpointEncoding must be "full" or "delta", got ${typeof got === "string" ? JSON.stringify(got) : typeof got}`);
+  }
+  const store = await SqliteWorkflowRunStore.open(databasePath, storeOptions);
+  if (workflowCheckpointEncoding === "delta") deltaCheckpointWorkflowRunStores.add(store);
+  return store;
+}
+
+/** Stores opened with `workflowCheckpointEncoding: "delta"`. */
+const deltaCheckpointWorkflowRunStores = new WeakSet<SqliteWorkflowRunStore>();
+
+/**
+ * The record as `saveRecord` writes it: with delta-encoded checkpoints for a store opened with `"delta"`, else the
+ * record itself. Only the written copy changes; `save` and `saveIf*` still return the record with full checkpoints.
+ */
+function workflowRunRecordAsStored(store: SqliteWorkflowRunStore, record: WorkflowRunRecord): WorkflowRunRecord {
+  if (!deltaCheckpointWorkflowRunStores.has(store)) return record;
+  return { ...record, run: { ...record.run, checkpoints: compressWorkflowCheckpoints(record.run.checkpoints) } };
 }
