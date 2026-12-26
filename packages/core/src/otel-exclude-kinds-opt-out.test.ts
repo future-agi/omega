@@ -1,11 +1,11 @@
 /**
  * The opt-out for per-frame stream events on the two exporters that had none: `OMEGA_OTEL_EXCLUDE_KINDS` for
- * env-configured OTLP, and `FutureAgiTraceSinkOptions.excludeKinds`. Both ADD kinds to
+ * env-configured OTLP, and `FutureAgiTraceSinkOptions.excludeKinds`. Both add kinds to
  * `DEFAULT_OTEL_EXCLUDED_KINDS`; unset, blank or `[]` keeps today's default exactly.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDefaultTraceEgress, resolveDefaultTraceSinkDetail } from "./default-trace-sink.js";
-import { FutureAgiTraceSink } from "./futureagi-tracing.js";
+import { createFutureAgiTraceSinkFromEnv, FutureAgiTraceSink } from "./futureagi-tracing.js";
 import {
   DEFAULT_OTEL_EXCLUDED_KINDS,
   resolveOtelEgressFromEnv,
@@ -229,5 +229,27 @@ describe("FutureAgiTraceSinkOptions.excludeKinds", () => {
     expect(empty.names).toEqual(none.names);
     expect(empty.stats.dropped.kind_excluded).toBe(DELTAS);
     expect(count(empty.names, "omega.model.stream.delta")).toBe(0);
+  });
+
+  it("createFutureAgiTraceSinkFromEnv passes excludeKinds through its overrides", async () => {
+    const { fetch, bodies } = recordingFetch();
+    const sink = createFutureAgiTraceSinkFromEnv(
+      {
+        FI_API_KEY: "fi-api-key-exclude",
+        FI_SECRET_KEY: "fi-secret-key-exclude",
+        FI_TRACES_URL: "http://fi.test/tracer/v1/traces",
+      },
+      { excludeKinds: ["model.stream.raw"], fetch, flushOnExit: false },
+    );
+    expect(sink).toBeDefined();
+    for (const event of streamedRun("trace_fi_env")) sink!.record(event);
+    await sink!.flush();
+    const stats = sink!.stats();
+    sink!.close();
+    const names = wireEventNames(bodies);
+    expect(names).toContain("omega.model.requested");
+    expect(count(names, "omega.model.stream.raw")).toBe(0);
+    expect(count(names, "omega.model.stream.delta")).toBe(0);
+    expect(stats.dropped.kind_excluded).toBe(RAW_FRAMES + DELTAS);
   });
 });

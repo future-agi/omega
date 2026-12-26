@@ -276,7 +276,7 @@ Delivery settings:
 - `excludeKinds`: event kinds never sent, added to the default `model.stream.delta`, `model.stream.token` and `model.stream.chunk`. `["model.stream.raw"]` keeps the one root-span event per provider stream frame out, so a long run's timeline keeps its model and tool events. Unlike `OtelEgressOptions.excludeKinds`, which replaces the list, this only adds to it: absent or `[]` is the default.
 - `fetch` and `sleep`: replace the HTTP call and the wait between retries, for tests.
 
-The sink the runtime attaches from `FI_API_KEY` and `FI_SECRET_KEY` has no variable for `excludeKinds` yet. To use it with those keys, build the sink with `createFutureAgiTraceSinkFromEnv(env, { excludeKinds })` and pass it as `trace`.
+The sink the runtime attaches from `FI_API_KEY` and `FI_SECRET_KEY` has no variable for `excludeKinds` yet. `createFutureAgiTraceSinkFromEnv(env, { excludeKinds })` builds a sink from those variables with the option set.
 
 ### FutureAgiTraceExporterOptions
 
