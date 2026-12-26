@@ -1739,7 +1739,7 @@ export class DreamingEngine {
           try {
             const bytes = await readStoreDocument(storeFilePath);
             priorFileSha256 = sha256Buffer(bytes);
-            if (captureFullBundle && bytes.length <= MAX_DREAM_UNDO_BYTES / 2) {
+            if (captureFullBundle && bytes.length <= MAX_DREAM_UNDO_BYTES / 2 && !(await memoryJournalHasBytes(storeFilePath))) { // with a journal the document's bytes alone are not the store: the rollback restores the bundle instead
               priorFileBytesBase64 = bytes.toString("base64");
             }
           } catch {
@@ -3354,7 +3354,7 @@ export class DreamingEngine {
                     await writeFileExclusively(root === undefined ? storeFilePath : resolvedPath!, async () => { if ((await resolveStorePath(storeFilePath)) !== resolvedPath) throw new DreamingError("DREAM_NOT_REVERSIBLE", "The memory file is no longer where it was when the rollback started; it was not written.", { dreamId });
                       if (expectedPostRestoreBytes !== undefined) {
                         const currentOnDisk = await readStoreDocument(storeFilePath);
-                        if (Buffer.compare(currentOnDisk, expectedPostRestoreBytes) !== 0) {
+                        if (Buffer.compare(currentOnDisk, expectedPostRestoreBytes) !== 0 || await memoryJournalHasBytes(storeFilePath)) { // a journaled write since the restore changed the store without changing these bytes
                           throw skippedConcurrentSentinel;
                         }
                       }
@@ -3970,3 +3970,5 @@ async function withInterruptedDreams(engine: DreamingEngine, items: readonly Dre
   return [...stopped, ...items].sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0)).slice(0, Math.max(0, limit));
 }
 import { textStart } from "../internal/whole-text.js";
+// The opt-in memory journal: declared last so the lines above keep their numbers (docs cite them).
+import { memoryJournalHasBytes } from "../stores/memory-file-journal.js";

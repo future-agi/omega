@@ -197,7 +197,7 @@ export function memoryEncryptionHold(
 }
 
 /** What lies beside a memory file and is read with it, also in clear text. */
-const BESIDE_MEMORY = [".dreams.json", ".dreams.json.undo", ".tombstones.json"];
+const BESIDE_MEMORY = [".dreams.json", ".dreams.json.undo", ".tombstones.json", ".journal"]; // `.journal`: the store's opt-in journal, replayed with the document
 
 /** The files beside a memory file that are in clear text although the store writes them encrypted: a key from the environment says nothing about them. */
 function clearTextBeside(file: string): readonly string[] {
