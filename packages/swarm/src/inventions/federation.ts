@@ -63,6 +63,17 @@ export interface FederatedHealthPayload {
   readonly uptimeMs: number;
 }
 
+export interface ClusterRollupSnapshot {
+  readonly clusterId: string;
+  readonly totalNodes: number;
+  readonly activeNodes: number;
+  readonly completedNodes: number;
+  readonly budgetSpentMicroUsd: string;
+  readonly budgetCapMicroUsd: string;
+  readonly merkleRoots: readonly string[];
+  readonly halted: boolean;
+}
+
 export interface FederatedRollupPayload {
   readonly clusterId: string;
   readonly clustersIncluded: readonly string[];
@@ -74,6 +85,7 @@ export interface FederatedRollupPayload {
   readonly budgetCapMicroUsd: string;
   readonly merkleRoots: readonly string[];
   readonly halted: boolean;
+  readonly clusterSnapshots?: Readonly<Record<string, ClusterRollupSnapshot>>;
 }
 
 export interface FederatedHaltPayload {
@@ -308,16 +320,18 @@ export class LiveSwarmFederationNode {
     nextVisited.add(this.clusterId);
 
     const local = this.getLocalMetrics();
-    const clustersIncluded = new Set<string>([this.clusterId]);
+    const snapshots = new Map<string, ClusterRollupSnapshot>();
+    snapshots.set(this.clusterId, {
+      clusterId: this.clusterId,
+      totalNodes: local.totalNodes,
+      activeNodes: local.activeNodes,
+      completedNodes: local.completedNodes,
+      budgetSpentMicroUsd: local.budgetSpentMicroUsd.toString(),
+      budgetCapMicroUsd: local.budgetCapMicroUsd.toString(),
+      merkleRoots: [...local.merkleRoots],
+      halted: this.halted,
+    });
     const quarantinedPeers = new Set<string>();
-    const merkleRoots = new Set<string>(local.merkleRoots);
-
-    let totalNodes = local.totalNodes;
-    let activeNodes = local.activeNodes;
-    let completedNodes = local.completedNodes;
-    let budgetSpent = local.budgetSpentMicroUsd;
-    let budgetCap = local.budgetCapMicroUsd;
-    let anyHalted = this.halted;
 
     const peerTasks = [...this.peers.values()].map(async (peer) => {
       if (nextVisited.has(peer.peerId)) return;
@@ -346,31 +360,41 @@ export class LiveSwarmFederationNode {
         peer.quarantined = false;
         peer.lastSeenMs = Date.now();
 
-        const peerClusters = ownField(data, "clustersIncluded");
-        if (Array.isArray(peerClusters)) {
-          for (const cid of peerClusters) {
-            if (typeof cid === "string") clustersIncluded.add(cid);
-          }
-        }
         const peerQuarantined = ownField(data, "quarantinedPeers");
         if (Array.isArray(peerQuarantined)) {
           for (const qid of peerQuarantined) {
             if (typeof qid === "string") quarantinedPeers.add(qid);
           }
         }
-        const peerRoots = ownField(data, "merkleRoots");
-        if (Array.isArray(peerRoots)) {
-          for (const root of peerRoots) {
-            if (typeof root === "string") merkleRoots.add(root);
-          }
-        }
 
-        totalNodes += Number(ownField(data, "totalNodes") ?? 0);
-        activeNodes += Number(ownField(data, "activeNodes") ?? 0);
-        completedNodes += Number(ownField(data, "completedNodes") ?? 0);
-        budgetSpent += BigInt(String(ownField(data, "budgetSpentMicroUsd") ?? "0"));
-        budgetCap += BigInt(String(ownField(data, "budgetCapMicroUsd") ?? "0"));
-        if (ownField(data, "halted") === true) anyHalted = true;
+        const peerSnapshots = ownField(data, "clusterSnapshots");
+        if (
+          peerSnapshots !== undefined &&
+          peerSnapshots !== null &&
+          typeof peerSnapshots === "object" &&
+          !Array.isArray(peerSnapshots)
+        ) {
+          for (const cid of Object.keys(peerSnapshots)) {
+            const snap = ownField(peerSnapshots, cid);
+            if (snap !== undefined && !snapshots.has(cid)) {
+              snapshots.set(cid, snap);
+            }
+          }
+        } else if (!snapshots.has(peer.peerId)) {
+          const peerRoots = ownField(data, "merkleRoots");
+          snapshots.set(peer.peerId, {
+            clusterId: peer.peerId,
+            totalNodes: Number(ownField(data, "totalNodes") ?? 0),
+            activeNodes: Number(ownField(data, "activeNodes") ?? 0),
+            completedNodes: Number(ownField(data, "completedNodes") ?? 0),
+            budgetSpentMicroUsd: String(ownField(data, "budgetSpentMicroUsd") ?? "0"),
+            budgetCapMicroUsd: String(ownField(data, "budgetCapMicroUsd") ?? "0"),
+            merkleRoots: Array.isArray(peerRoots)
+              ? peerRoots.filter((r): r is string => typeof r === "string")
+              : [],
+            halted: ownField(data, "halted") === true,
+          });
+        }
       } catch (err) {
         this.markPeerUnhealthy(peer, err instanceof Error ? err.message : String(err));
         quarantinedPeers.add(peer.peerId);
@@ -379,9 +403,35 @@ export class LiveSwarmFederationNode {
 
     await Promise.all(peerTasks);
 
+    const clustersIncluded = [...snapshots.keys()].sort();
+    const merkleRoots = new Set<string>();
+    const clusterSnapshotsObj = Object.create(null) as Record<string, ClusterRollupSnapshot>;
+
+    let totalNodes = 0;
+    let activeNodes = 0;
+    let completedNodes = 0;
+    let budgetSpent = 0n;
+    let budgetCap = 0n;
+    let anyHalted = false;
+
+    for (const cid of clustersIncluded) {
+      const snap = snapshots.get(cid);
+      if (snap === undefined) continue;
+      clusterSnapshotsObj[cid] = snap;
+      totalNodes += snap.totalNodes;
+      activeNodes += snap.activeNodes;
+      completedNodes += snap.completedNodes;
+      budgetSpent += BigInt(snap.budgetSpentMicroUsd);
+      budgetCap += BigInt(snap.budgetCapMicroUsd);
+      if (snap.halted) anyHalted = true;
+      for (const root of snap.merkleRoots) {
+        merkleRoots.add(root);
+      }
+    }
+
     return {
       clusterId: this.clusterId,
-      clustersIncluded: [...clustersIncluded].sort(),
+      clustersIncluded,
       quarantinedPeers: [...quarantinedPeers].sort(),
       totalNodes,
       activeNodes,
@@ -390,6 +440,7 @@ export class LiveSwarmFederationNode {
       budgetCapMicroUsd: budgetCap.toString(),
       merkleRoots: [...merkleRoots].sort(),
       halted: anyHalted,
+      clusterSnapshots: clusterSnapshotsObj,
     };
   }
 

@@ -172,7 +172,6 @@ describe("Phase 2 Zero-Mock Real-Work Proofs (3-Repo Git SAGA + 3-Cluster HTTP F
     async () => {
       const report = await runCrossRepoAndFederationProof();
 
-      expect(report.allPassed).toBe(true);
       expect(report.crossRepoSaga.reposCount).toBe(3);
       expect(report.crossRepoSaga.greenSagaOutcome).toBe("committed");
       expect(report.crossRepoSaga.greenWaveCount).toBe(3);
@@ -199,6 +198,7 @@ describe("Phase 2 Zero-Mock Real-Work Proofs (3-Repo Git SAGA + 3-Cluster HTTP F
       expect(report.federation.quarantinedPeerIds).toContain("cluster-eu-gvisor");
       expect(report.federation.failoverExecutedByCluster).toBe("cluster-local-apple");
       expect(report.federation.globalHaltPropagatedAllLive).toBe(true);
+      expect(report.allPassed).toBe(true);
     },
     30_000,
   );
