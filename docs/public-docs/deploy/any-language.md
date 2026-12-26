@@ -117,7 +117,7 @@ The child's stdin is kept open without input. A cooperative process can watch fo
 
 - Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:226-284`.
 - Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:805-945`.
-- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1446-1482`.
+- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1448-1484`.
 
 </details>
 
@@ -163,7 +163,7 @@ Return a JSON object with `protocol` set to `omega-bridge/1`, an `agent` object 
 <details>
 <summary>Source</summary>
 
-- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1064-1231`.
+- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1064-1233`.
 
 </details>
 
@@ -211,7 +211,7 @@ The bridge entry is a one-step execution envelope, not a reconstruction of a fra
 <details>
 <summary>Source</summary>
 
-- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1317-1444`.
+- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1319-1446`.
 - Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:559-666`.
 - Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:195-268`.
 
@@ -238,8 +238,8 @@ Do not infer rollback, fork, replay-safe side effects or recovery of arbitrary a
 <details>
 <summary>Source</summary>
 
-- Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-39`.
-- State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:98-175`.
+- Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-48`.
+- State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:107-184`.
 - Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:671-686`.
 - Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1781-1787`.
 
@@ -279,7 +279,7 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 - Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:115-146`.
 - Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:212-257`; `sdks/python/omega_bridge/bootstrap.py:387-493`.
 - Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:500-559`.
-- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1515-1551`; `sdks/python/omega_bridge/registry.py:1391-1414`.
+- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1515-1551`; `sdks/python/omega_bridge/registry.py:1450-1473`.
 - Earlier served-acceptance assertions and their explicit exclusions: `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24`; `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69`.
 - The bridge deletion fence and startup cleanup are bound in the preceding state section. Acceptance source defines assertions; it is not itself an execution result.
 

@@ -22,7 +22,7 @@ watch_parent()
 from omega_bridge._orjson_compat import ensure_orjson
 ensure_orjson()
 from omega_bridge.store_migrate import migrate as migrate_legacy_stores, project_store
-from omega_bridge.registry import (ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value,
+from omega_bridge.registry import (ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value, shown_path,
                                    load_adapters, recover_checkpoint_rollbacks, state_parts, supports_native_replay, supports_pending_interrupts, supports_thread_copy, supports_thread_fork, ThreadForkRefused,
                                    supports_state_edit_continue,
                                    thread_scope, thread_state, content_free_native, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit, validate_frame,
@@ -136,7 +136,7 @@ try:
         if not callable(invoke):
             raise TypeError("Export is not callable")
     else:
-        catalog = discover(PROJECT_ROOT, adapters)
+        catalog = discover(PROJECT_ROOT, adapters, DATA_ROOT / "scan.json")
         for entry_id, (selected, adapter, agent) in catalog.items():
             if "loadError" not in selected and hasattr(adapter, "own_store_notice"):
                 adapter.own_store_notice(entry_id, agent)
@@ -552,7 +552,7 @@ class Handler(BaseHTTPRequestHandler):
                     entries.append(described)
             except Exception:
                 return self.reply(500, {"error": "describe_failed"})
-            self.reply(200, {"protocol": PROTOCOL, "agent": {"language": "python", "version": sys.version.split()[0]}, "entries": entries})
+            self.reply(200, {"protocol": PROTOCOL, "agent": {"language": "python", "version": sys.version.split()[0], "path": shown_path(PROJECT_ROOT, sys.executable)}, "entries": entries})
         elif self.path == "/omega-bridge/v1/health":
             self.reply(200, {"ready": True})  # Transport ready; describe carries entry load failures.
         else:

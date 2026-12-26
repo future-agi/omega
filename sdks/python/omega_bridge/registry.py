@@ -288,14 +288,54 @@ def load_adapters():
     return [adapters[key] for key in sorted(adapters)]
 
 
-def candidates(root, roots):
+def _project_files(root):
+    """The project's Python files, without what belongs to an environment, a build or the tests."""
     paths = []
     excluded = {"venv", "env", "node_modules", "__pycache__", "build", "dist", "tests"}
     for directory, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in excluded
                          and not Path(directory, d).is_symlink())
         paths.extend(Path(directory, name) for name in files if name.endswith(".py"))
-    for file in sorted(paths):
+    return sorted(paths)
+
+
+class _Scan:
+    """Which files were run to look for agents and hold none. Studio starts this process a second time when the project's keys are
+    known, and again at every save of any file: a script beside the agent would do its work each time. It is run once, and again
+    when a Python file of the project changed or Studio starts anew (its host then removes the file: forgetBridgeScan). A file that
+    reads the environment is not remembered: it can make its agent only when the keys are there."""
+
+    def __init__(self, file, root, adapters):
+        self.file, self.without = file, []
+        digest = hashlib.sha256(json.dumps([sys.version, [adapter.ADAPTER_ID for adapter in adapters]]).encode())
+        for path in _project_files(root):
+            if path.is_file() and not path.is_symlink():
+                digest.update(json.dumps([str(path.relative_to(root)), hashlib.sha256(path.read_bytes()).hexdigest()]).encode())
+        self.digest = digest.hexdigest()
+        try:
+            kept = json.loads(file.read_bytes())
+            self.known = set(kept["without"]) if kept["files"] == self.digest else set()
+        except (OSError, ValueError, KeyError, TypeError):
+            self.known = set()
+
+    def empty(self, name, source):
+        if not re.search(rb"environ|getenv|dotenv", source):
+            self.without.append(name)
+
+    def keep(self):
+        names = sorted(self.known.union(self.without))
+        if not self.without:
+            return
+        temporary = self.file.with_name(self.file.name + ".new")
+        temporary.write_text(json.dumps({"files": self.digest, "without": names}))
+        os.replace(temporary, self.file)
+        for name in self.without:
+            print(name + ": this file was run to look for an agent and holds none. It is run again only when a Python file of the "
+                  'project changes or Omega is started again. Put work that must not run then under `if __name__ == "__main__":`.', file=sys.stderr)
+
+
+def candidates(root, roots):
+    for file in _project_files(root):
         if (file.is_symlink() or not file.is_file() or file.name == "conftest.py"
                 or file.name.startswith("test_") or file.name.endswith("_test.py")):
             continue
@@ -925,23 +965,38 @@ def selected_catalog(root, config, adapters):
     return dict(sorted(catalog.items()))
 
 
-def discover(root, adapters):
+def shown_path(root, file):
+    """A program's path as typed in the project folder, or from the home folder."""
+    for base, start in ((root, ""), (os.path.expanduser("~"), "~/")):
+        try:
+            return start + str(Path(file).relative_to(base))
+        except ValueError:
+            continue
+    return str(file)
+
+
+def discover(root, adapters, scan_file=None):
     config = root / "langgraph.json"
     if config.exists() or config.is_symlink():
         return selected_catalog(root, config, adapters)
     catalog = {}
     seen = set()
     roots = {root for adapter in adapters for root in adapter.IMPORT_ROOTS}
+    scan = None if scan_file is None else _Scan(scan_file, root, adapters)
     for name, imports, file in candidates(root, roots):
         require(name not in seen)
         seen.add(name)
+        if scan is not None and name in scan.known:
+            continue
         module = importlib.import_module(name)
         require(module.__name__ == name and Path(module.__file__).resolve() == file)
+        holds = False
         for adapter in adapters:
             if not imports.intersection(adapter.IMPORT_ROOTS):
                 continue
             found = adapter.find(module)
             require(isinstance(found, tuple))
+            holds = holds or bool(found)
             for item in found:
                 require(isinstance(item, Found))
                 validate_entry(item.entry)
@@ -952,6 +1007,10 @@ def discover(root, adapters):
                 if getattr(adapter, "ADAPTER_ID", None) == "langgraph":
                     adapter.own_checkpointer_notice(item.entry["id"], item.agent)
                 catalog[item.entry["id"]] = (item.entry, adapter, item.agent)
+        if scan is not None and not holds:
+            scan.empty(name, file.read_bytes())
+    if scan is not None:
+        scan.keep()
     return dict(sorted(catalog.items()))
 
 

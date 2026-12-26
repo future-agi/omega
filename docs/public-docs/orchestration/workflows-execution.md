@@ -360,7 +360,7 @@ Output: {"waiting":{"kind":"wait","nodeId":"refund","reason":"Tool step refund i
 
 <details><summary>Source</summary>
 
-The default store for the run-store commands: `packages/cli/src/workflow-run-store-path.ts:14` and `:72-74`. The dev store file and its printed path: `packages/cli/src/dev/dev-print.ts:96`; it holds core's run records through `SqliteWorkflowRunStore`: `packages/studio/src/store/dev-store.ts:1-4`. The store key: `packages/core/src/store-encryption.ts:25-27`.
+The default store for the run-store commands: `packages/cli/src/workflow-run-store-path.ts:14` and `:72-74`. The dev store file and its printed path: `packages/cli/src/dev/dev-print.ts:97`; it holds core's run records through `SqliteWorkflowRunStore`: `packages/studio/src/store/dev-store.ts:1-4`. The store key: `packages/core/src/store-encryption.ts:25-27`.
 
 </details>
 

@@ -84,7 +84,7 @@ The setting feeds the same sweep as `omega.studio.json`'s `threads: { ttlMinutes
 <details>
 <summary>Source</summary>
 
-- Shape validation and named refusal: `packages/studio/src/langgraph/config.ts:182-198`; `sdks/python/omega_bridge/registry.py:689-707`.
+- Shape validation and named refusal: `packages/studio/src/langgraph/config.ts:182-198`; `sdks/python/omega_bridge/registry.py:729-747`.
 - Python execution eligibility and the mapped sweep settings: `packages/studio/src/project/foreign-sources.ts:146-183`.
 - Serve configuration, conflict refusal and the bounded, resuming sweep: `packages/agent-server/src/serve/thread-ttl.ts:16-120`.
 - Tests: `packages/studio/src/project/foreign-sources-checkpointer-ttl.test.ts:21-78`; `packages/agent-server/src/serve/thread-ttl-checkpointer.test.ts:26-152`.
@@ -122,7 +122,7 @@ A Python LangGraph project can serve its own HTTP routes beside the graph API. S
 
 - Selector rules and the named refusal of other `http` settings: `packages/studio/src/langgraph/config.ts:204-218`; `packages/studio/src/langgraph/config.ts:241-251`.
 - Execution eligibility and the file check: `packages/studio/src/project/foreign-sources.ts:184-187`; `packages/studio/src/project/foreign-sources.ts:233-241`.
-- The graph bridge validates without importing: `sdks/python/omega_bridge/registry.py:850-858`.
+- The graph bridge validates without importing: `sdks/python/omega_bridge/registry.py:890-898`.
 - Module-file guard and routes table: `sdks/python/omega_bridge/_asgi_launch.py:20-48`.
 - Built-in paths, route matching and collisions: `packages/agent-server/src/serve/mounts/custom.ts:20`; `packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:14-86`; the `/deployment` control aliases: `packages/agent-server/src/serve/front-server.ts:368-373`.
 - Caller credentials removed before the app: `packages/agent-server/src/serve/mounts/custom.ts:335`.
@@ -144,7 +144,7 @@ The Python graph bridge accepts these `http` keys beside `app` and a top-level `
 <details>
 <summary>Source</summary>
 
-- The accepted key names, ignored by the graph child: `sdks/python/omega_bridge/registry.py:680-686`; `sdks/python/omega_bridge/registry.py:710-712`; `sdks/python/omega_bridge/registry.py:850-858`.
+- The accepted key names, ignored by the graph child: `sdks/python/omega_bridge/registry.py:720-726`; `sdks/python/omega_bridge/registry.py:750-752`; `sdks/python/omega_bridge/registry.py:890-898`.
 - Assertions: `sdks/python/omega_bridge/test_langgraph_http_app.py`.
 
 </details>
@@ -277,7 +277,7 @@ A returned dict is a metadata filter. Each value is a string or `{"$eq": "<strin
 
 - The accepted `auth` shape and its refusals by name: `packages/studio/src/langgraph/config.ts:153-170`.
 - Python execution with `auth`, and serve's selection: `packages/studio/src/project/foreign-sources.ts:93-104`; `packages/studio/src/project/foreign-sources.ts:289-339`.
-- The bridge child accepts `auth` and ignores it: `sdks/python/omega_bridge/registry.py:808-810`.
+- The bridge child accepts `auth` and ignores it: `sdks/python/omega_bridge/registry.py:848-850`.
 - Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:254-258`, `packages/agent-server/src/serve/agent-server.ts:690-696`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
 - Authentication parameters and users: `sdks/python/omega_bridge/langgraph_auth.py:148-191`; `sdks/python/omega_bridge/langgraph_auth.py:193-246`.
 - Resources, handler order, answers and filters: `sdks/python/omega_bridge/langgraph_auth.py:39-66`; `sdks/python/omega_bridge/langgraph_auth.py:248-427`.

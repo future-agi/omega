@@ -19302,6 +19302,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
               }
             },
             "required": [

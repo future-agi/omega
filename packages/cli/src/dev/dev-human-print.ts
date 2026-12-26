@@ -69,6 +69,21 @@ export function projectLines(project: StudioDevHumanInput["project"], runnable: 
   return lines;
 }
 
+/**
+ * The Python the project's agents run in, one line for each, and the active environment that a project's own .venv goes before:
+ * which one Studio took is the first question when a package is missing.
+ */
+export function pythonLines(entries: readonly Pick<StudioProject["entries"][number], "runtime">[], root: string, env: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  const found = new Map<string, string | null>();
+  for (const { runtime } of entries) if (runtime?.language === "python" && runtime.path !== undefined) found.set(runtime.path, runtime.version);
+  const active = env.VIRTUAL_ENV || env.CONDA_PREFIX;
+  return [...found].map(([program, version]) => {
+    const own = program.startsWith(".venv/") || program.startsWith(".venv\\");
+    const passed = own && active !== undefined && active !== "" && path.resolve(active) !== path.join(root, ".venv");
+    return `Python: ${program}${version === null ? "" : ` (${version})`}${passed ? `. The active environment ${active} is not used, because this folder has a .venv` : ""}`;
+  });
+}
+
 /** One line for an agent that loaded but that the server cannot run: why, and the fix. */
 export function cannotRunLine(label: string, kind: string): string {
   return `${label} can't run here: ${kind === "agent"
@@ -94,6 +109,7 @@ export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
     ...(input.platformLine === undefined ? [] : [input.platformLine]),
     ...(input.keyFile === undefined ? [] : [keyFileLine(input.keyFile)]),
     ...projectLines(input.project, input.runnable),
+    ...pythonLines(input.project.entries, input.root),
     `${input.models} · conversations are kept in ${store} on this machine`,
     `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`,
     ...(input.keys ? ["Press o to open Studio, q to stop"] : [])

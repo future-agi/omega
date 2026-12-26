@@ -8,6 +8,7 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentWorkflowRunOutput, RunSteerOutcome } from "@omega/core";
+import { forgetBridgeScan } from "@omega/studio-adapter-bridge";
 import {
   StudioProtocolError, type StudioDevEvent, type StudioReloadMode,
   type StudioWorkerFailure, type StudioWorkerInfo, type StudioWorkerState
@@ -146,6 +147,8 @@ export class StudioWorkerHost implements StudioDevControl {
   /** Starts the first worker; a project that cannot be loaded fails here with its message. */
   static async start(options: StudioWorkerHostOptions): Promise<StudioWorkerHost> {
     const host = new StudioWorkerHost(options);
+    // A new start looks at every Python file again; the workers after this one, at each save, do not.
+    forgetBridgeScan(options.root, options.env ?? process.env);
     await host.startWorker();
     return host;
   }

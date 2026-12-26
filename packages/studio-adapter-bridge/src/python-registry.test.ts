@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BridgeClient } from "./client.js";
 import { bridgeEntryKind, startBridge, type BridgeStart } from "./kind.js";
 import type { BridgeFrame, BridgeRunRequest } from "./protocol.js";
+import { forgetBridgeScan } from "./thread-state.js";
 
 // SYNTHETIC registry seam evidence only. No production SDK adapter is loaded or mocked.
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -46,11 +47,11 @@ function project(source = "from synthetic_framework import NativeAgent\nzulu = N
   put(root, "agent.py", source);
   return root;
 }
-async function start(root: string, target?: string) {
+async function start(root: string, target?: string, extra: { readonly environment?: Readonly<Record<string, string>>; readonly output?: (text: string) => void } = {}) {
   const started = await startBridge({
-    source: { id: "bridge", module: "synthetic-test", argv: [process.execPath, path.join(root, ".installed/runtimes.js"), ...(target ? [target] : [])], cwd: root, env: [] },
+    source: { id: "bridge", module: "synthetic-test", argv: [process.execPath, path.join(root, ".installed/runtimes.js"), ...(target ? [target] : [])], cwd: root, env: Object.keys(extra.environment ?? {}) },
     root, dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 5_000,
-    environment: { PATH: process.env.PATH ?? "/usr/bin" }, output: () => undefined
+    environment: { PATH: process.env.PATH ?? "/usr/bin", ...extra.environment }, output: extra.output ?? (() => undefined)
   });
   expect(started.ok, "installed runtime reaches authenticated describe").toBe(true);
   if (!started.ok) throw new Error("synthetic bridge did not start");
@@ -194,6 +195,66 @@ describe("synthetic Python registry frozen contract", () => {
       if (where === "find") put(root, ".installed/omega_bridge/adapters/synthetic.py", adapter + "\ndef find(module):\n    raise RuntimeError('private-find-detail')\n");
       await failedCatalog(root);
     }
+  });
+
+  it("runs a script beside the agent once, and again only when a Python file of the project changes", async () => {
+    const root = project();
+    put(root, "send.py", "import synthetic_framework\nwith open('sent', 'a') as log:\n    log.write('x')\n");
+    let printed = "";
+    const once = async (): Promise<string> => {
+      const child = await start(root, undefined, { output: (text) => { printed += text; } });
+      expect(child.description.entries.map((entry) => entry.id)).toEqual(["agent.alpha"]);
+      child.process.stop();
+      await child.process.exited;
+      return readFileSync(path.join(root, "sent"), "utf8");
+    };
+    expect(await once()).toBe("x");
+    expect(printed).toContain("send: this file was run to look for an agent and holds none.");
+    printed = "";
+    expect(await once(), "the second start, with the project's keys").toBe("x");
+    put(root, "notes.md", "a note\n");
+    expect(await once(), "a save of another file").toBe("x");
+    expect(printed).not.toContain("holds none");
+    put(root, "helper.py", "value = 1\n");
+    expect(await once()).toBe("xx");
+    expect(await once(), "another save").toBe("xx");
+    printed = "";
+    forgetBridgeScan(root, {});
+    expect(await once(), "a new start of omega dev").toBe("xxx");
+    expect(printed).toContain("holds none");
+  }, 30_000);
+
+  it("finds an agent that a file makes only when something beside it is there, at the next start of omega dev", async () => {
+    const root = project();
+    put(root, "seasonal.py", "from pathlib import Path\nimport synthetic_framework\nif Path('season.txt').exists():\n    agent = synthetic_framework.NativeAgent()\n");
+    const entries = async (): Promise<string[]> => {
+      const child = await start(root);
+      child.process.stop();
+      await child.process.exited;
+      return child.description.entries.map((entry) => entry.id);
+    };
+    expect(await entries()).toEqual(["agent.alpha"]);
+    put(root, "season.txt", "winter\n");
+    forgetBridgeScan(root, {});
+    expect(await entries()).toEqual(["agent.alpha", "seasonal.agent"]);
+  }, 30_000);
+
+  it("runs a file that reads the environment at every start: it can make its agent only when the keys are there", async () => {
+    const root = project();
+    put(root, "later.py", "import os, synthetic_framework\nif os.environ.get('DEMO_KEY'):\n    agent = synthetic_framework.NativeAgent()\n");
+    const first = await start(root);
+    expect(first.description.entries.map((entry) => entry.id)).toEqual(["agent.alpha"]);
+    first.process.stop();
+    await first.process.exited;
+    const second = await start(root, undefined, { environment: { DEMO_KEY: "present" } });
+    expect(second.description.entries.map((entry) => entry.id)).toEqual(["agent.alpha", "later.agent"]);
+  });
+
+  it("names the Python it runs, from the project folder", async () => {
+    const root = project();
+    const found = (await start(root)).description.agent;
+    expect(found).toMatchObject({ language: "python", version: expect.stringMatching(/^3\.\d+\.\d+/) });
+    expect(found.path).toMatch(/python/);
   });
 
   it("forwards all camelcase state fields unchanged into stable private hashed namespaces", async () => {
