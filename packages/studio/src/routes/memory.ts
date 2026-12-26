@@ -1,9 +1,9 @@
 import { StudioProtocolError, type StudioMemoryRecord, type StudioMemorySearchMode } from "@omega/studio-protocol";
-import { listFixtureMemory, MEMORY_UNAVAILABLE, type StudioRunMemorySearch } from "../runs/memory.js";
+import { listFixtureMemory, MEMORY_OF_EARLIER_CODE, MEMORY_UNAVAILABLE, type StudioRunMemorySearch } from "../runs/memory.js";
 import { readRunView } from "../threads/run-views.js";
 import type { StudioRoute } from "./route.js";
 import { runIdOf } from "./runs.js";
-import { runMemoryStore } from "./memory-store.js";
+import { codeOfRun, runMemoryStore } from "./memory-store.js";
 import { bridgeStoreReader } from "./memory-store-read.js";
 import { withAgentScopeRecords, workflowAgentIds } from "../runs/memory-agents.js";
 
@@ -47,15 +47,8 @@ export const memoryRoutes: readonly StudioRoute[] = [{
     // serve refuses (the Store is entry-wide, so a run's owner check cannot scope it): there it is not offered.
     if (state.identity.mode !== "serve" && entry?.kind === "bridge" && bridgeStoreReader(state, run.entryId) !== undefined) { reply.json(200, { ...MEMORY_UNAVAILABLE, entryStore: true }); return; }
     if (fixture === undefined || input === undefined || entry?.kind === "omega-agent" || entry?.kind === "bridge") { reply.json(200, MEMORY_UNAVAILABLE); return; }
-    // Generations repeat after a host restart; both the host epoch and generation must match the run.
-    if (state.dev !== undefined) {
-      const recorded = await state.devStore.graphRecords.get(run.id);
-      const hostEpoch = Object.hasOwn(state.dev, "hostEpoch") ? state.dev.hostEpoch : undefined;
-      if (hostEpoch === undefined || recorded === undefined ||
-        (Object.hasOwn(recorded, "hostEpoch") ? recorded.hostEpoch : undefined) !== hostEpoch || recorded.generation !== state.dev.info().generation) {
-        reply.json(200, MEMORY_UNAVAILABLE); return;
-      }
-    }
+    const code = await codeOfRun(context, run.id);
+    if (code !== "loaded") { reply.json(200, code === "earlier" ? MEMORY_OF_EARLIER_CODE : MEMORY_UNAVAILABLE); return; }
     const sessionId = (Object.hasOwn(input, "sessionId") ? input.sessionId : undefined) ?? run.threadId;
     const ownerId = Object.hasOwn(input, "userId") ? input.userId : undefined;
     const workspaceId = Object.hasOwn(input, "workspaceId") ? input.workspaceId : undefined;
