@@ -705,6 +705,14 @@ async function main() {
     await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
     nodeBridgeShipped.push(`node_runtime/adapters/${entry.name}`);
   }
+  // The bridge compiles a project's TypeScript with the compiler this bundle already holds as a chunk of its own (the
+  // orchestration parser, above): one line beside it names that chunk.
+  const compilerChunk = Object.entries(result.metafile.outputs).find(([name, output]) =>
+    /[\\/]chunks[\\/]typescript-[^\\/]+\.mjs$/.test(name) && Object.keys(output.inputs).some((input) => /[\\/]typescript\.js$/.test(input)));
+  if (compilerChunk === undefined) throw new Error('the bundle holds no TypeScript compiler chunk for the Node bridge');
+  const bridgeCompilerPath = path.join(nodeRuntimeOut, 'typescript.mjs');
+  const bridgeCompiler = `export { default } from "../chunks/${path.basename(compilerChunk[0])}";\n`;
+  await writeFile(bridgeCompilerPath, bridgeCompiler);
   if (!nodeBridgeShipped.includes('node_runtime/runtime.mjs') ||
       !nodeBridgeShipped.includes('node_runtime/adapters/langgraph-js.js')) {
     throw new Error('the staged Node bridge is missing runtime.mjs or adapters/langgraph-js.js');
@@ -758,6 +766,7 @@ async function main() {
       ...Object.entries(chunkSources), [launcherPath, launcher], [guardPath, await readFile(guardPath, 'utf8')],
       [hubResolvePath, await readFile(hubResolvePath, 'utf8')],
       [swapPath, await readFile(swapPath, 'utf8')], [pythonBridgeLauncherPath, pythonBridgeLauncher],
+      [bridgeCompilerPath, bridgeCompiler],
     ].map(
       ([file, text]) => [path.relative(outDir, file).split(path.sep).join('/'), text],
     ),

@@ -241,7 +241,7 @@ describe("omega deploy P7 experience", () => {
   });
 
   it("control: refuses an unsupported imported foreign-only manifest before Docker", async () => {
-    const fixture = sourceFixture({ image_distro: "wolfi" });
+    const fixture = sourceFixture({ image_distro: "alpine" });
     const imported = capture();
     expect(await deployCommand(["import", fixture.input], imported.io)).toBe(0);
     expect(imported.err).toEqual([]);
