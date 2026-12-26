@@ -6,7 +6,7 @@
       "packages/agent-server/src/serve/crons.ts:457-459": [{ "text": "const entry = project.entries.find((entry) => entry.id === entryId);", "sha": "0ca532ea05e2" }],
       "packages/agent-server/src/serve/crons.ts:480": [{ "text": "return { threadId, entryId, schedule: parsedCron.schedule, request, ...(parsedCron.paused === true ? { paused: true } : {}), createdBy: dispatch?.id ?? createdBy,", "sha": "e1f03b8e4ff5" }],
       "packages/agent-server/src/serve/memory-store-index.ts:5-27": [{ "text": "/**", "sha": "d7d8fc574bb6" }],
-      "packages/agent-server/src/serve/memory-store.ts:383-603": [{ "text": "const fields = listing ? [\"prefix\", \"suffix\", \"max_depth\", \"limit\", \"offset\"] : search ? [\"namespace\", \"namespace_prefix\", \"filter\", \"query\", \"limit\", \"offset\", \"refresh_ttl\"]", "sha": "c152d30b3566" }],
+      "packages/agent-server/src/serve/memory-store.ts:383-603": [{ "text": "const fields = listing ? [\"prefix\", \"suffix\", \"max_depth\", \"limit\", \"offset\"] : search ? [\"namespace\", \"namespace_prefix\", \"filter\", \"query\", \"limit\", \"offset\", \"refresh_ttl\"]", "sha": "9fae40cb0d7f" }],
       "packages/agent-server/src/serve/memory-store.ts:84-131": [{ "text": "const bounded = (value: unknown, bytes: number): value is string =>", "sha": "568e82c5a5b4" }],
       "packages/core/src/workflow-fork.ts:189-222": [{ "text": "/** Plans a fork (a patch) or a replay (none) of a stored run from one of its checkpoints. Throws `WorkflowForkError`. */", "sha": "ae40e860ee26" }],
       "packages/studio-protocol/src/crons.ts:29-30": [{ "text": "/** At most this many crons per deployment. */", "sha": "09a224bcbf9c" }],

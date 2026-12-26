@@ -229,10 +229,11 @@ It checks that the cron is created, listed as one of 50, paused with no next run
 > - A deployment takes at most the `limit` that `list()` returns (50 on `omega serve`); past it, a create is refused with 409 `cron_limit`.
 > - A namespace is an array of up to 8 non-empty strings (128 bytes each), a key is 1 to 256 bytes, and a value is a JSON object. `ttlSeconds` runs from 1 to 31536000.
 > - A `query` is semantic only when the server has an embedder (`OMEGA_STORE_EMBEDDER`, set to `./<file>.js#<export>`); otherwise it is a text match. `found.mode` says which ran.
+> - Setting both `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES` and `OMEGA_STORE_EMBEDDING_CACHE_BYTES` caches document vectors in server memory only.
 
 <details><summary>Source</summary>
 
-The SDK does not forward an Idempotency-Key on a cron create: `packages/sdk/src/remote/client.ts:1779-1782`, `packages/sdk/src/remote/types.ts:1698-1701`. The limit in `list()` and its refusal: `packages/agent-server/src/serve/crons.ts:531-538`, `packages/studio-protocol/src/crons.ts:29-30`, `packages/studio/src/runs/crons.ts:147-155`. Namespace, key, TTL and value checks: `packages/agent-server/src/serve/memory-store.ts:96-99`, `packages/agent-server/src/serve/memory-store.ts:400-411`. The search mode: `packages/agent-server/src/serve/memory-store.ts:571-571`; the embedder setting: `packages/agent-server/src/serve/memory-store-config.ts:12-32`.
+The SDK does not forward an Idempotency-Key on a cron create: `packages/sdk/src/remote/client.ts:1779-1782`, `packages/sdk/src/remote/types.ts:1698-1701`. The limit in `list()` and its refusal: `packages/agent-server/src/serve/crons.ts:531-538`, `packages/studio-protocol/src/crons.ts:29-30`, `packages/studio/src/runs/crons.ts:147-155`. Namespace, key, TTL and value checks: `packages/agent-server/src/serve/memory-store.ts:96-99`, `packages/agent-server/src/serve/memory-store.ts:400-411`. The search mode: `packages/agent-server/src/serve/memory-store.ts:571-571`; the embedder setting: `packages/agent-server/src/serve/memory-store-config.ts:12-32`. The vector cache: `packages/agent-server/src/serve/memory-store-embedding-cache.ts:13-31`, `packages/agent-server/src/serve/memory-store-config.ts:34-50`.
 
 </details>
 
