@@ -4,7 +4,7 @@
     "/studio/v1/threads/import": {
       "post": {
         "operationId": "importThread",
-        "summary": "Make a new local thread from a thread read from another Studio server: one run per source run, holding its checkpoints as given, on the named entry. Imported runs carry no steps, so the thread can be read and continued but not forked step by step.",
+        "summary": "Make a new local thread from a thread read from another Studio server: one run per source run, holding its checkpoints as given, on the named entry. Each run keeps the input and the steps its last checkpoint holds, so a chat shows its turns.",
         "tags": [
           "Threads"
         ],
