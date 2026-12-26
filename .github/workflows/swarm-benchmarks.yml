@@ -81,7 +81,7 @@ jobs:
           import { coverageCounts, manifestText } from "./scripts/reference/model/manifest.mjs";
           const repoRoot = process.cwd();
           const commit = "0".repeat(40);
-          const tsRes = extractTypeScript({ repoRoot, packages: ["omega-swarm"], commit });
+          const tsRes = extractTypeScript({ repoRoot, packageDirs: ["packages/swarm"], commit });
           const bin = readBinaries(repoRoot).find((b) => b.binary === "omega-swarm");
           const scratchRoot = mkdtempSync(path.join(os.tmpdir(), "omega-ref-swarm-"));
           try {
