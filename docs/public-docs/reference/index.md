@@ -52,7 +52,7 @@ Entry points and bins are each `packages/<name>/package.json`'s `exports` and `b
 <details><summary>Source</summary>
 
 - `packages/sdk/src/index.ts:37`; `packages/sdk/src/index.ts:74`: Type exports for agent authoring and managed-agent spec data.
-- `packages/sdk/src/surface.ts:178`: The `_PublicTypeSurface` interface.
+- `packages/sdk/src/surface.ts:215`: The `_PublicTypeSurface` interface.
 
 </details>
 
