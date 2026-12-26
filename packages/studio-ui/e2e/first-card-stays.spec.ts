@@ -107,16 +107,17 @@ describe.each(e2eEngines())("a run that asks three things at once, in %s", (engi
         window.location.hash = "#/runs";
       });
       await page.locator(`[data-testid="runs-row"][data-run-id="${run.id}"]`).click();
-    } else await page.evaluate(
-      (search) => {
-        window.location.hash = `#/e/pays?${search}`;
-      },
-      new URLSearchParams({
-        run: run.id,
-        ...(ask === undefined ? {} : { ask }),
-        ...more,
-      }).toString(),
-    );
+    } else
+      await page.evaluate(
+        (search) => {
+          window.location.hash = `#/e/pays?${search}`;
+        },
+        new URLSearchParams({
+          run: run.id,
+          ...(ask === undefined ? {} : { ask }),
+          ...more,
+        }).toString(),
+      );
     const cards = async () => {
       await page.getByTestId("decision").waitFor();
       await page.waitForTimeout(1_200);
