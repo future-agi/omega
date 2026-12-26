@@ -98,7 +98,7 @@ export interface DevServer {
   readonly token: string;
   /** The link omega dev printed: `<url>/#t=<token>`. */
   readonly link: string;
-  readonly stdout: () => string;
+  readonly stdout: () => string; readonly stderr: () => string;
   readonly exited: Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }>;
   /** GET or POST to the API with this start's token. */
   api<T = any>(route: string, body?: unknown): Promise<T>;
@@ -142,7 +142,7 @@ export function startDev(project: string, env: NodeJS.ProcessEnv, port = 0, args
         if (!response.ok) throw new Error(`${route}: ${response.status} ${await response.text()}`);
         return response.json();
       };
-      resolve({ child, url, port: Number(match[2]), token, link: `${url}/#t=${token}`, stdout: () => out, exited, api });
+      resolve({ child, url, port: Number(match[2]), token, link: `${url}/#t=${token}`, stdout: () => out, stderr: () => err, exited, api });
     });
     child.stderr!.on("data", (chunk) => { err += String(chunk); });
     void exited.then((exit) => reject(new Error(`omega dev exited ${exit.code ?? exit.signal} before listening: ${err}`)));

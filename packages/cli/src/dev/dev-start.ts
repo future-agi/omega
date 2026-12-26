@@ -5,7 +5,7 @@
 
 import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { deployCommand, parseDeployArgs } from "../deploy-command.js";
+import { deployCommand, parseDeployArgs } from "../deploy-command.js"; import { dockerBinaryMissing } from "../deploy-walk-output.js";
 import type { WorkflowRunStore } from "@omega/core";
 import {
   chooseStudioTypeScript, discoverStudioProject, LegacyStudioRuns, loadStudioProject, startStudioServer, studioAuditLocation, StudioDevStore, StudioOriginPolicy, StudioWorkerHost, watchStudioProject,
@@ -123,14 +123,14 @@ function studioDeployEnvironment() {
   }
   return { controlPlane, env, workerEnv: Object.freeze(workerEnv) };
 }
-function projectDeploy(args: StudioDevArgs, root: string, config: ReturnType<typeof studioDeployEnvironment>): Pick<StudioServerOptions, "deploy" | "deployTarget"> {
+function projectDeploy(args: StudioDevArgs, root: string, config: ReturnType<typeof studioDeployEnvironment>): Pick<StudioServerOptions, "deploy" | "deployTarget" | "deployRefusal"> {
   return args.workflowPath === undefined ? {
-    ...(config.controlPlane === undefined ? {} : { deployTarget: "self-hosted" as const }),
+    ...(config.controlPlane === undefined ? { deployRefusal: () => dockerBinaryMissing() ? "docker_missing" as const : undefined } : { deployTarget: "self-hosted" as const }),
     deploy: (onDeploy) => deployCommand([...(config.controlPlane === undefined ? ["--local-docker"] : ["--control-plane", config.controlPlane]), "--project", root], {
       // No terminal behind a Studio deploy: it never prompts (a deploy that would drop a recorded secret refuses instead).
       // Its error lines go to the terminal running omega dev (the panel says to look there); none reaches the browser.
       // An observed session's stderr is captured by its host, so there they stay out of it, as before.
-      print: () => undefined, env: config.env, isTty: false, onDeploy,
+      print: () => undefined, env: config.env, isTty: false, onDeploy, dockerMissing: () => dockerBinaryMissing(),
       printError: "operatorObservation" in args ? () => undefined : (line) => { process.stderr.write(`Studio Deploy: ${line}\n`); }
     }) } : {};
 }

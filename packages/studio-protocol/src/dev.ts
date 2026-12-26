@@ -135,6 +135,6 @@ export interface StudioDeploySnapshot {
   readonly state: "idle" | "running" | "succeeded" | "failed";
   readonly logs: readonly string[];
   readonly url: string | null;
-  /** Fixed, sanitized refusal explanation when state is "failed" and the deploy adapter reported a structured refusal. */
+  /** Fixed, sanitized refusal explanation when state is "failed" and the deploy adapter reported a structured refusal, or when state is "idle" and no deploy can start here now (Docker is missing). */
   readonly failureReason?: string;
 }

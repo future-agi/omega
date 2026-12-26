@@ -108,6 +108,20 @@ describe("dev startup binds project Deploy to trusted roots", () => {
     expect(io.ask).toBeUndefined();
   });
 
+  it.each([false, true])("looks for Docker before a deploy, and when the panel asks (observed=%s)", async (observed) => {
+    vi.stubEnv("OMEGA_DOCKER_BIN", "/unit-fixture/no-docker-here");
+    const handle = await startStudioDev(args(observed)); handles.push(handle);
+    const options = m.listen.mock.calls[0]![0] as { deploy?: Adapter; deployRefusal?: () => unknown };
+    expect(options.deployRefusal!()).toBe("docker_missing");
+    await options.deploy!(() => undefined);
+    const io = m.command.mock.calls[0]![1] as { dockerMissing: () => boolean };
+    expect(io.dockerMissing()).toBe(true);
+    // Installed since: both see it without a restart.
+    vi.stubEnv("OMEGA_DOCKER_BIN", process.execPath);
+    expect(options.deployRefusal!()).toBeUndefined();
+    expect(io.dockerMissing()).toBe(false);
+  });
+
   it.each([false, true])("workflow-only startup never deploys an unrelated cwd manifest (observed=%s)", async (observed) => {
     const handle = await startStudioDev({ ...args(observed), workflowPath: "/unit-fixture/entry.js" }); handles.push(handle);
     expect(m.listen.mock.calls[0]![0].deploy).toBeUndefined();
@@ -131,6 +145,7 @@ describe("fixed remote Studio deployment", () => {
     expect(Object.isFrozen(workerEnv)).toBe(true);
     const options = m.listen.mock.calls[0]![0];
     expect(options.deployTarget).toBe("self-hosted");
+    expect(options.deployRefusal).toBeUndefined();
     await options.deploy(() => undefined);
     expect(m.command.mock.calls[0]![0]).toEqual(["--control-plane", "https://cp.example/omega/api", "--project", observed ? observedRoot : process.cwd()]);
     expect(m.command.mock.calls[0]![1].env.OMEGA_CONTROL_PLANE_TOKEN).toBe("row51-synthetic-management");

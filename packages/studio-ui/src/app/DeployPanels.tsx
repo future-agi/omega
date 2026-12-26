@@ -373,7 +373,7 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
       ?? devLocalItems.find((item) => item.name === project)
       ?? (devLocalItems.length === 1 ? devLocalItems[0] : undefined)
     : undefined;
-  const failure = snapshot?.state === "failed" ? deployFailureCategory(snapshot) : null;
+  const failure = snapshot?.state === "failed" ? deployFailureCategory(snapshot) : null, blocked = snapshot?.state === "idle" ? snapshot.failureReason : undefined;
   const phase = error ?? (running ? logs.at(-1) ?? "Deploying…"
     : snapshot?.state === "succeeded"
       ? (matchedLocal?.status === "stopped" ? "Stopped. New runs are refused until you resume it."
@@ -381,7 +381,7 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
         : matchedLocal?.status === "unknown" ? "Last deploy succeeded, but live container status is unavailable."
         : "Deployed.")
     : snapshot?.state === "failed" ? (snapshot.failureReason ?? failure!.message)
-    : snapshot === null ? "Reading deployment status…" : "Ready to deploy.");
+    : snapshot === null ? "Reading deployment status…" : blocked ?? "Ready to deploy.");
   return <><div className="sheet-backdrop" onClick={close}>
     <div ref={root} className="sheet preset-sheet deploy-sheet" role="dialog" aria-modal="true" aria-labelledby="deploy-title" onClick={(event) => event.stopPropagation()}>
       <header className="sheet-head"><h2 id="deploy-title" className="panel-title">Deploy {project}</h2>
@@ -431,10 +431,10 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
       )}
       <div className="deploy-actions">
         {available && error !== null && <button type="button" className="button" onClick={() => void request("GET")}>Try again</button>}
-        {available && !running && snapshot !== null && <button
-          type="button" className="button" data-variant="primary"
+        {available && (running || snapshot !== null) && <button
+          type="button" className="button" data-variant="primary" disabled={running}
           onClick={() => { closeButton.current?.focus(); void request("POST"); }}>
-          {snapshot.state === "failed" ? "Try again" : snapshot.state === "succeeded" ? "Deploy again" : `Deploy ${project}`}
+          {running ? "Deploying…" : snapshot?.state === "failed" || blocked !== undefined ? "Try again" : snapshot?.state === "succeeded" ? "Deploy again" : `Deploy ${project}`}
         </button>}
         {/* Where Deploy is set up here, or behind omega serve (which lists the project's local deployments). */}
         {(available || served(connection.info)) && <button ref={listButton} type="button" className="button" data-testid="deploy-deployments"
@@ -541,16 +541,16 @@ export interface DeployFailureInfo {
 }
 
 const DEPLOY_PHASE_FAILURES: Readonly<Record<string, DeployFailureInfo>> = {
-  "Bundling project": { category: "bundle_failed", label: "bundle failure", message: "The deployment did not finish. Failure category: bundle failure." },
-  "Building image": { category: "image_build_failed", label: "image build failure", message: "The deployment did not finish. Failure category: image build failure." },
-  "Starting deployment": { category: "start_failed", label: "startup failure", message: "The deployment did not finish. Failure category: startup failure." },
-  "Checking health": { category: "health_check_failed", label: "health check failure", message: "The deployment did not finish. Failure category: health check failure." }
+  "Bundling project": { category: "bundle_failed", label: "bundle failure", message: "The deployment did not finish: the project could not be packed. The terminal that runs omega dev says why." },
+  "Building image": { category: "image_build_failed", label: "image build failure", message: "The deployment did not finish: the image could not be built. The terminal that runs omega dev says why." },
+  "Starting deployment": { category: "start_failed", label: "startup failure", message: "The deployment did not finish: the new version did not start. The terminal that runs omega dev says why." },
+  "Checking health": { category: "health_check_failed", label: "health check failure", message: "The deployment did not finish: the new version started but did not answer. The terminal that runs omega dev says why." }
 };
 
 const DEFAULT_DEPLOY_FAILURE: DeployFailureInfo = {
   category: "deploy_failed",
   label: "deployment failure",
-  message: "The deployment did not finish. Failure category: deployment failure."
+  message: "The deployment did not finish. The terminal that runs omega dev says why."
 };
 
 /** Fixed failure category derived from the last recorded deploy phase when no structured refusal reason is present. */

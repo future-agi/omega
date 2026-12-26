@@ -3814,6 +3814,8 @@ export interface StudioServerOptions {
     // (undocumented)
     readonly deploy?: StudioDeploy;
     // (undocumented)
+    readonly deployRefusal?: () => "docker_missing" | undefined;
+    // (undocumented)
     readonly deployTarget?: "self-hosted";
     readonly dev?: StudioDevControl;
     readonly devStore?: StudioDevStore;

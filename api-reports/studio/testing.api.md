@@ -35,6 +35,7 @@ import { StudioContentLane } from '@omega/studio-protocol';
 import { StudioContinueRequest } from '@omega/studio-protocol';
 import { StudioCronSchedule } from '@omega/studio-protocol';
 import { StudioDeploy } from '@omega/studio-protocol';
+import { StudioDeployEvent } from '@omega/studio-protocol';
 import { StudioDeploySnapshot } from '@omega/studio-protocol';
 import { StudioDevEvent } from '@omega/studio-protocol';
 import type { StudioDocumentIdentity } from '@omega/studio-protocol';
@@ -199,7 +200,7 @@ interface CoreRecordFacts {
 export function createPostgresStudioRunStore(url: string, options?: PostgresStudioRunStoreOptions): Promise<PostgresStudioRunStore>;
 
 // @public (undocumented)
-function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted"): {
+function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted", refusal?: () => DeployRefusalReason | undefined): {
     readonly available: boolean;
     read: () => StudioDeploySnapshot;
     token(attempt: string, attemptId: string): string;
@@ -250,6 +251,11 @@ interface DeploymentControlWrite {
     // (undocumented)
     readonly runtime: RuntimeIdentity;
 }
+
+// @public (undocumented)
+type DeployRefusalReason = Extract<StudioDeployEvent, {
+    readonly refusal: unknown;
+}>["refusal"]["reason"];
 
 // @public
 export function dropPostgresStudioRunStoreSchema(url: string, schema: string): Promise<void>;
