@@ -289,6 +289,7 @@ describe.each(e2eEngines())("W7 Calls in %s (built omega dev; function model, de
     }, { timeout: 15_000 }).toBe(true);
     expect(await page.locator(S.runAction).innerText()).toBe("Continue");
     await page.locator(S.runAction).click();
+    await page.getByTestId("continue-again-confirm").click(); // the step that was at work runs again (run/ContinueAgain.tsx)
     const pending = async () => (await dev.api(`/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`)).interrupts
       .filter((item: { status: string }) => item.status === "pending") as Array<{ id: string }>;
     await expect.poll(async () => (await pending()).length, { timeout: 15_000 }).toBe(1);

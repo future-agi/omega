@@ -83,6 +83,6 @@ describe("a paused fork read back after a reload", () => {
     expect(continues[0]!.props.disabled).not.toBe(true);
     expect(html(host)).not.toContain("Continue below");
     click(host, "run-action");
-    expect(proceed).toHaveBeenCalledExactlyOnceWith("fork");
+    expect(proceed.mock.calls.map(([id]) => id)).toEqual(["fork"]);
   });
 });

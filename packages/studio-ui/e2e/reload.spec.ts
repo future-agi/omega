@@ -152,6 +152,7 @@ describe.each(e2eEngines())("W4 reload and drift in %s (built omega dev; router 
     }, { timeout: 15_000 }).toBe(true);
     const next = (await dev.api("/studio/v1/info")).worker.pid;
     await page.locator(S.runAction).click();
+    await page.getByTestId("continue-again-confirm").click(); // the step that was at work runs again (run/ContinueAgain.tsx)
     await waitForRunStatus(page, "succeeded");
     const done = await dev.api(`/studio/v1/runs/${run.id}`);
     expect(done.steps.find((step: any) => step.nodeId === "lookup").output.content.servedByPid).toBe(next);

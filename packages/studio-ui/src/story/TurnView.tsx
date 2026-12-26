@@ -90,7 +90,7 @@ export interface TurnViewProps {
    * Continues an interrupted or paused run (an earlier turn's; the last turn's is the composer's). Absent while the agent
    * cannot run here (omega dev would refuse it, as while its file does not load): the turn still says where it stopped.
    */
-  readonly onContinue?: ((runId: string) => void) | undefined; readonly continueBusy?: boolean | undefined; // an action in flight: its Continue is off
+  readonly onContinue?: ((runId: string, view?: StudioRunView | undefined) => void) | undefined; readonly continueBusy?: boolean | undefined; // an action in flight: its Continue is off
   /** The run record can open now (its drawer lives with the map). */
   readonly canOpenRecord: boolean;
   /** The input of the turn this run was forked from: the question shown when the run's own record holds none. */
@@ -281,7 +281,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
           {onContinue !== undefined && !awaitsBridgeAnswer(view) && (
             <>
               {" "}
-              <button type="button" className="button" data-variant="secondary" data-testid="run-action" disabled={continueBusy === true} aria-busy={continueBusy === true} onClick={() => onContinue(version.runId)}>{status === "paused" && view?.lineage !== undefined ? "Continue from here" : "Continue"}</button>
+              <button type="button" className="button" data-variant="secondary" data-testid="run-action" disabled={continueBusy === true} aria-busy={continueBusy === true} onClick={() => onContinue(version.runId, view)}>{status === "paused" && view?.lineage !== undefined ? "Continue from here" : "Continue"}</button>
             </>
           )}
         </p>

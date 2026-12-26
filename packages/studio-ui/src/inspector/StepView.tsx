@@ -358,6 +358,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
       {record === undefined && (
         <p className="quiet" data-testid="step-view-not-run">{status === "running" ? "Running now." : status === "paused" || run?.status === "paused" ? "Waiting to run: the run is paused before it."
           : child !== undefined && status !== "not-run" ? stored.reading ? "Reading what it was given and returned…" : "What it was given and returned was not kept."
+          : status === "interrupted" ? "It was at work when this turn was cut off. What it had done by then was not kept."
           : "Not run in this turn."}{about === undefined ? "" : ` ${about}.`}</p>
       )}
       {/* Before it runs: what it is, as declared (its agent's instructions, tools and handoffs, its tool, its retries). */}
