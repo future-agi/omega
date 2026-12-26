@@ -29,7 +29,7 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   assert.equal(summary.publishedPackages, 32);
   assert.equal(summary.unpublishedPackages, 0);
   assert.equal(summary.publishedPackages + summary.unpublishedPackages, expectedPackages.length);
-  assert.equal(summary.latestRelease, "1.13.2");
+  assert.equal(summary.latestRelease, "1.14.0");
 
   // Top-level receipts remain 1-per-published-package for docs generators & publicationSummary
   assert.equal(raw.version, 1);
@@ -37,7 +37,7 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   assert.equal(receipts.length, 32);
 
   // Every published release on registry.npmjs.org is receipted: 8 releases x 25 packages, then 1.7.0,
-  // where the 7 packages added to the release set first published, 1.8.0, 1.8.1, 1.8.2, 1.8.3, 1.9.0, 1.9.1, 1.9.2, 1.9.3, 1.10.0, 1.10.1, 1.12.0, 1.12.1, 1.12.2, 1.12.3, 1.13.0, 1.13.1 and 1.13.2, x 32 (200 + 576 = 776)
+  // where the 7 packages added to the release set first published, 1.8.0, 1.8.1, 1.8.2, 1.8.3, 1.9.0, 1.9.1, 1.9.2, 1.9.3, 1.10.0, 1.10.1, 1.12.0, 1.12.1, 1.12.2, 1.12.3, 1.13.0, 1.13.1, 1.13.2 and 1.14.0, x 32 (200 + 608 = 808)
   const recordedPublishedVersions = raw.releases.map((r) => r.version);
   assert.deepEqual(recordedPublishedVersions, [
     "1.0.0",
@@ -66,10 +66,11 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
     "1.13.0",
     "1.13.1",
     "1.13.2",
+    "1.14.0",
   ]);
-  assert.equal(summary.totalReceipts, 25 * 8 + 32 * 18);
+  assert.equal(summary.totalReceipts, 25 * 8 + 32 * 19);
   for (const rel of raw.releases) {
-    assert.equal(rel.receipts.length, rel.version === "1.7.0" || rel.version === "1.8.0" || rel.version === "1.8.1" || rel.version === "1.8.2" || rel.version === "1.8.3" || rel.version === "1.9.0" || rel.version === "1.9.1" || rel.version === "1.9.2" || rel.version === "1.9.3" || rel.version === "1.10.0" || rel.version === "1.10.1" || rel.version === "1.12.0" || rel.version === "1.12.1" || rel.version === "1.12.2" || rel.version === "1.12.3" || rel.version === "1.13.0" || rel.version === "1.13.1" || rel.version === "1.13.2" ? 32 : 25, rel.version);
+    assert.equal(rel.receipts.length, rel.version === "1.7.0" || rel.version === "1.8.0" || rel.version === "1.8.1" || rel.version === "1.8.2" || rel.version === "1.8.3" || rel.version === "1.9.0" || rel.version === "1.9.1" || rel.version === "1.9.2" || rel.version === "1.9.3" || rel.version === "1.10.0" || rel.version === "1.10.1" || rel.version === "1.12.0" || rel.version === "1.12.1" || rel.version === "1.12.2" || rel.version === "1.12.3" || rel.version === "1.13.0" || rel.version === "1.13.1" || rel.version === "1.13.2" || rel.version === "1.14.0" ? 32 : 25, rel.version);
   }
 
   // 1.1.0 and 1.11.0 were never published to npm, and 1.6.0 published GHCR and PyPI but not npm; all three are explicitly distinguished

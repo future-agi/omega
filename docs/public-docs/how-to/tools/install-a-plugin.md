@@ -120,7 +120,7 @@ Notes (acme.notes@1.0.0)
   publisher: Acme
   root: <dir>/notes-plugin
   integrity: sha256:<fingerprint> over 2 file(s)
-  requires omega >=0.0.1 (running 1.13.2)
+  requires omega >=0.0.1 (running 1.14.0)
 
   Reads configuration from the environment, or asks you and keeps the answers in the Omega home (secrets in a private file):
     NOTES_FILE (required) — The JSON file the notes are kept in.
