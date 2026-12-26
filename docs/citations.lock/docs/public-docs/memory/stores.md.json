@@ -20,7 +20,7 @@
       "packages/core/src/sqlite.ts:420-444": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "157ba2bad400" }],
       "packages/core/src/sqlite.ts:459-462": [{ "text": "* Returns how many entries it scrubbed; a second call finds none.", "sha": "0a0f4bbb56a5" }],
       "packages/core/src/sqlite.ts:488-506": [{ "text": "describe(): MemoryConnectorDescriptor {", "sha": "eeb24a80931e" }],
-      "packages/core/src/sqlite.ts:4947-4993": [{ "text": "export interface SqliteWorkflowRunStoreOptions extends SqliteStoreOptions {", "sha": "d2b6aa489724" }],
+      "packages/core/src/sqlite.ts:4947-4993": [{ "text": "export interface SqliteWorkflowRunStoreOptions extends SqliteStoreOptions {", "sha": "92fc3b0f1bc3" }],
       "packages/core/src/sqlite.ts:517-536": [{ "text": "async updateBlock(id: string, patch: MemoryBlockUpdateInput, actor?: MemoryOperationActor): Promise<MemoryBlock> {", "sha": "1e2f2c71fcbc" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:126-148": [{ "text": "/** Open a `node:sqlite` handle with this program's settings (WAL, defensive, busy timeout). The", "sha": "eead29e38a1d" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:129-138": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "84f82cfc54d0" }],
