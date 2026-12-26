@@ -5,6 +5,8 @@
 //   an approval step that declares its own input shows that, and not the text of the step before, as what is approved
 //   support-tools wants to write a file: changed content and the reason are still there after a look at the Runs page, and
 //   Approve writes the changed content
+//   payout asks for three payments at once: a changed amount goes along when the run asks again after another answer, the row
+//   that is opened is the one that is approved, and Approve all asks before it drops a change. What was paid is in a file.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -31,11 +33,25 @@ export const workflow = defineWorkflow({ id: "fair", name: "Fair", steps: [input
 export const app = createOmega({ tools: [letter], trace: new InMemoryTraceSink() });
 `;
 
+const PAYOUT = `import { appendFileSync } from "node:fs";
+import { approvalStep, createOmega, defineWorkflow, inputStep, InMemoryTraceSink, tool, toolStep, workflowEdge } from "@omega/core";
+const pay = tool({ name: "pay", description: "Pays an amount.", inputSchema: { type: "object", additionalProperties: true },
+  execute: async ({ what, amount }) => { appendFileSync(process.env.OMEGA_STUDIO_FIXTURE_PAID, what + " " + amount + "\\n"); return { what, amount }; } });
+const inputSchema = { type: "object", required: ["amount"], properties: { amount: { type: "number", title: "Amount (EUR)" } }, additionalProperties: false };
+const asks = [["refund", "Refund", 300], ["discount", "Discount", 50], ["shipping", "Shipping", 10]];
+export const workflow = defineWorkflow({ id: "payout", name: "Payout", steps: [inputStep("input"), ...asks.flatMap(([id, label, amount]) => [
+  approvalStep(id, { label, approvalId: id, reason: "Pays " + label + ".", input: { amount }, inputSchema }),
+  toolStep("pay_" + id, pay, { label: "Pay " + label, arguments: { what: label, amount: "{{nodes." + id + ".input.amount}}" } })])],
+  edges: asks.flatMap(([id]) => [workflowEdge("input", id), workflowEdge(id, "pay_" + id)]) });
+export const app = createOmega({ tools: [pay], trace: new InMemoryTraceSink() });
+`;
+
 describe.each(e2eEngines())("a waiting question, in %s", (engine: EngineName) => {
   let ws: Awaited<ReturnType<typeof workspace>>;
   let dev: DevServer;
   let browser: Browser;
   let outbox: string;
+  let paidFile: string;
 
   beforeAll(async () => {
     ws = await workspace(`waiting-row-${engine}`);
@@ -50,8 +66,21 @@ describe.each(e2eEngines())("a waiting question, in %s", (engine: EngineName) =>
       export: "workflow",
       label: "Fair",
     });
+    paidFile = path.join(ws.dir, "paid.txt");
+    writeFileSync(path.join(ws.project, "payout.mjs"), PAYOUT);
+    project.entries.push({
+      id: "payout",
+      kind: "workflow",
+      module: "./payout.mjs",
+      export: "workflow",
+      label: "Payout",
+    });
     writeFileSync(manifest, JSON.stringify(project));
-    dev = await startDev(ws.project, { ...ws.env, OMEGA_STUDIO_FIXTURE_OUT: outbox });
+    dev = await startDev(ws.project, {
+      ...ws.env,
+      OMEGA_STUDIO_FIXTURE_OUT: outbox,
+      OMEGA_STUDIO_FIXTURE_PAID: paidFile,
+    });
     browser = await launchEngine(engine, ws.env);
   }, 120_000);
 
@@ -177,6 +206,120 @@ describe.each(e2eEngines())("a waiting question, in %s", (engine: EngineName) =>
     await expect
       .poll(written, { timeout: 20_000 })
       .toEqual([expect.stringContaining("Pay back 100")]);
+    await close();
+  }, 120_000);
+
+  const paid = () =>
+    existsSync(paidFile) ? readFileSync(paidFile, "utf8").trim().split("\n") : [];
+  const amount = (page: Page) => card(page).locator('[data-field="/amount"]');
+  const head = (page: Page) => card(page).locator(".decision-head strong");
+  /** Opens the row of this run's own question: the runs of the other cases may still wait. */
+  const rowOf = async (page: Page, runId: string, nodeId: string) => {
+    const { interrupts } = await dev.api<{ interrupts: { id: string; nodeId: string }[] }>(
+      `/studio/v1/interrupts?runId=${runId}`,
+    );
+    const { id } = interrupts.find((item) => item.nodeId === nodeId)!;
+    await page.getByTestId("waiting-badge").click();
+    await page.locator(`[data-testid="waiting-row"][data-interrupt-id="${id}"]`).click();
+  };
+  const decide = async (page: Page, words: string) => {
+    await page
+      .locator("p.decision-also")
+      .filter({ hasText: words })
+      .getByTestId("decision-choice")
+      .click();
+    await expect.poll(() => head(page).allInnerTexts()).toEqual([expect.stringContaining(words)]);
+  };
+
+  /** The run's questions with this status, by step. */
+  const asked = async (runId: string, status: "pending" | "resolved") =>
+    Object.fromEntries(
+      (
+        await dev.api<{ interrupts: { id: string; nodeId: string }[] }>(
+          `/studio/v1/interrupts?runId=${runId}&status=${status}`,
+        )
+      ).interrupts.map((item) => [item.nodeId, item.id]),
+    );
+
+  it("pays the changed amount, also when the run asked again after another answer", async () => {
+    writeFileSync(paidFile, "");
+    const { page, runId, close } = await waitingRun("payout", "Order R-2002");
+    /** Waits until the run asks this one anew, as another question: that happens each time another one is answered. */
+    const askedAnew = (step: string, before: string | undefined) =>
+      expect
+        .poll(async () => (await asked(runId, "pending"))[step] ?? before, { timeout: 20_000 })
+        .not.toBe(before);
+    const first = await asked(runId, "pending");
+    await rowOf(page, runId, "refund");
+    await amount(page).fill("100");
+    await decide(page, "Discount");
+    const approve = card(page).getByTestId("decision-approve");
+    await approve.click();
+    await askedAnew("refund", first.refund);
+    expect(Object.keys(await asked(runId, "resolved"))).toEqual(["discount"]);
+    await rowOf(page, runId, "refund");
+    await expect
+      .poll(() => head(page).allInnerTexts())
+      .toEqual([expect.stringContaining("Refund")]);
+    // The change is there, the button says it, and it is what is paid.
+    await expect.poll(() => amount(page).inputValue()).toBe("100");
+    expect(await approve.innerText()).toMatch(/Approve .*100.*was .*300/);
+    if (engine !== "webkit")
+      await page.screenshot({
+        path: path.join(artifactsDir(), `payout-asked-again-${engine}.png`),
+      });
+    const { shipping } = await asked(runId, "pending");
+    await approve.click();
+    await askedAnew("shipping", shipping);
+    await rowOf(page, runId, "shipping");
+    await expect
+      .poll(() => head(page).allInnerTexts())
+      .toEqual([expect.stringContaining("Shipping")]);
+    await approve.click();
+    await expect
+      .poll(() => [...paid()].sort(), { timeout: 20_000 })
+      .toEqual(["Discount 50", "Refund 100", "Shipping 10"]);
+    await close();
+  }, 120_000);
+
+  it("approves the question whose row was opened last, after another one was chosen in the turn", async () => {
+    const { page, runId, close } = await waitingRun("payout", "Order R-2003");
+    await rowOf(page, runId, "refund");
+    await decide(page, "Discount");
+    await rowOf(page, runId, "refund");
+    await expect
+      .poll(() => head(page).allInnerTexts())
+      .toEqual([expect.stringContaining("Refund")]);
+    await card(page).getByTestId("decision-approve").click();
+    await expect
+      .poll(async () => Object.keys(await asked(runId, "resolved")), { timeout: 20_000 })
+      .toEqual(["refund"]);
+    await close();
+  }, 120_000);
+
+  it("asks before Approve all drops a change, and pays nothing until it is answered", async () => {
+    writeFileSync(paidFile, "");
+    const { page, runId, close } = await waitingRun("payout", "Order R-2004");
+    await rowOf(page, runId, "refund");
+    await amount(page).fill("100");
+    await page.getByTestId("decision-approve-all").click();
+    const question = page.getByTestId("approve-all-unsent");
+    expect(await question.locator("p").innerText()).toBe(
+      "What you changed or typed for Refund is not sent. Approve all approves it as first asked, without that.",
+    );
+    if (engine !== "webkit")
+      await page.screenshot({
+        path: path.join(artifactsDir(), `payout-approve-all-${engine}.png`),
+      });
+    await page.getByTestId("approve-all-keep").click();
+    await question.waitFor({ state: "detached" });
+    expect(paid()).toEqual([""]);
+    expect(await amount(page).inputValue()).toBe("100");
+    await page.getByTestId("decision-approve-all").click();
+    await page.getByTestId("approve-all-as-asked").click();
+    await expect
+      .poll(() => [...paid()].sort(), { timeout: 20_000 })
+      .toEqual(["Discount 50", "Refund 300", "Shipping 10"]);
     await close();
   }, 120_000);
 });

@@ -15,7 +15,7 @@
 // the attempt that waits for it, which omega dev still delivers.
 
 import { sendKeyLabels } from "../app/platform-keys.js";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type SyntheticEvent } from "react";
 import { isStudioInterruptedStep, type StudioGraphDocument, type StudioInterrupt, type StudioInterruptResolution, type StudioRunView } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
 import { typingIn } from "../input/send-focus.js";
@@ -32,7 +32,8 @@ import { openStudioDrawer } from "./drawer-events.js";
 import { ledHere, ledStepNumber } from "./led-here.js";
 import { decidedHere } from "./decided-here.js";
 import { useDecide } from "./useDecide.js";
-import { clearDrafts, useDraftWords } from "./kept-drafts.js";
+import { clearDrafts, draftCameFrom, useDraftCameFrom, useDraftWords } from "./kept-drafts.js";
+import { StartedAnew } from "./UnsentChanges.js";
 import { useWaiting } from "../changes/ProjectProvider.js";
 import { refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -271,6 +272,9 @@ export function toolInterruptQuestion(interrupt: Pick<StudioInterrupt, "kind" | 
   return toolInterruptAsk(interrupt)?.question;
 }
 
+/** The question whose card was taken away while the person typed in it. */
+let typedIn: string | undefined;
+
 export function DecisionCard({
   interrupt, asker, view, title, onDecided, onSelectNode, canOpenRecord, turnStatus, askedAgain = false, mayTakeFocus, blockedFile, graph
 }: DecisionCardProps): ReactElement {
@@ -297,10 +301,20 @@ export function DecisionCard({
   // without scrolling: the story brings it into view as it follows, and a scroll of the page's own is never read as the
   // reader scrolling up (that showed "↓ 1 new step" to a reader who had not moved).
   useEffect(() => {
-    if (!pending || mayTakeFocus?.() === false) return;
+    // The same question asked again while the person typed in its card: the next key is meant for that text, not for `a`.
+    const typing = typedIn !== undefined && typedIn === draftCameFrom(interrupt.id);
+    typedIn = undefined;
+    if (typing || !pending || mayTakeFocus?.() === false) return;
     if (!typingIn(document.activeElement)) card.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interrupt.id]);
+
+  useLayoutEffect(() => {
+    const frame = card.current;
+    return () => { if (frame !== null && frame.contains(document.activeElement) && typingIn(document.activeElement)) typedIn = interrupt.id; };
+  }, [interrupt.id, pending]);
+  // A draft that was carried here opens its form anew, with it.
+  const formKey = useDraftCameFrom(interrupt.id) ?? "own";
 
   const resolution = interrupt.resolution ?? state.lost;
   if (resolution !== undefined && resolution !== null) {
@@ -412,6 +426,7 @@ export function DecisionCard({
       <DecisionRefusal.Provider value={refusal}>
       <div className="decision-body">
         {why !== undefined && <p className="decision-why" data-testid="decision-why">{why}</p>}
+        {back === undefined && <StartedAnew id={interrupt.id} />}
         {handoff !== undefined && back === undefined && <p className="decision-why quiet" data-testid="decision-handoff">{handoff}</p>}
         {ask !== undefined && (
           <div className="decision-question" data-testid="decision-question">
@@ -448,11 +463,11 @@ export function DecisionCard({
         )}
         {interrupt.kind === "approval" && led !== undefined && !ledInForm && <UnenforcedGuardrailNotes rules={approving.unenforced} />}
         {interrupt.kind === "tool" && (
-          <ToolDecisionForm interrupt={interrupt} busy={state.busy} problems={state.problems}
+          <ToolDecisionForm key={formKey} interrupt={interrupt} busy={state.busy} problems={state.problems}
             decide={(decision, reason, edits, response) => state.decide(decision, reason, undefined, edits, undefined, response)} />
         )}
-        {back === undefined && interrupt.kind === "approval" && <ApprovalForm interrupt={interrupt} busy={state.busy} problems={state.problems} decide={state.decide} othersWaiting={othersWaiting} othersNames={othersNames} />}
-        {back === undefined && interrupt.kind === "wait" && !state.resumed && <WaitForm interrupt={interrupt} busy={state.busy} problems={state.problems}
+        {back === undefined && interrupt.kind === "approval" && <ApprovalForm key={formKey} interrupt={interrupt} busy={state.busy} problems={state.problems} decide={state.decide} othersWaiting={othersWaiting} othersNames={othersNames} />}
+        {back === undefined && interrupt.kind === "wait" && !state.resumed && <WaitForm key={formKey} interrupt={interrupt} busy={state.busy} problems={state.problems}
           decide={state.decide} command={waitCommandFor(graph, state.decideWithCommand)} />}
         {interrupt.kind === "wait" && state.resumed && <p className="decision-led" data-testid="decision-sent">{COMMAND_SENT_WORDS}</p>}
         {/* The cause card's own quiet line (failure/failure.css), as the map's place says it. */}

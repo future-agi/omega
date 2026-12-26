@@ -14,6 +14,7 @@ import type { ReactElement } from "react";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { DecisionCard } from "../interrupts/DecisionCard.js";
 import { isDecline } from "../interrupts/decline.js";
+import { askedNow } from "../interrupts/kept-drafts.js";
 import { SubagentSpawnAsk, SubagentSpawnDecided } from "../subagents/subagent-chip-loader.js";
 import { SUBAGENT_SPAWN_TOOLS } from "../subagents/spawn-tools.js";
 
@@ -26,7 +27,8 @@ export function pendingAsk(decisions: readonly StudioInterrupt[], known: Readonl
   const run = runId ?? leaf ?? undefined;
   if (threadId === undefined || run === undefined) return undefined;
   const open = decisions.filter((item) => item.threadId === threadId && item.runId === run && known[item.id]?.status !== "resolved");
-  return open.find((item) => item.id === wanted) ?? open[0];
+  const now = askedNow(wanted, open);
+  return open.find((item) => item.id === now) ?? open[0];
 }
 
 export function ChatAsk({ ask, agent }: { readonly ask: StudioInterrupt; readonly agent: string }): ReactElement {

@@ -32,6 +32,7 @@ import { bridgedPause, pausedWhere } from "../interrupts/paused-nodes.js";
 import type { Json } from "../state/json-patch.js";
 import { pageStatusRunId } from "./page-status.js";
 import { conversationLine } from "./run-line.js";
+import { askedNow } from "../interrupts/kept-drafts.js";
 import { activeDecision, isOpenDecision, storyPrimary } from "./primary.js";
 import { LEVEL_WORD, nextLevel, useReadingLevel } from "./reading-level.js";
 import { NewStepsPill } from "./NewStepsPill.js";
@@ -309,9 +310,12 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
 
   // The conversation's one filled button (calm rule 2), decided once here and read by every card and the composer.
   // A "Decide" pressed here counts until the address names another question, as a row of the waiting list does.
-  const [chosenHere, setChosenHere] = useState<{ readonly id: string; readonly asked: string | undefined } | undefined>();
-  const chosenDecision = chosenHere !== undefined && chosenHere.asked === route.ask ? chosenHere.id : route.ask;
-  const setChosenDecision = (id: string) => { setChosenHere({ id, asked: route.ask }); props.onAsk?.(id); };
+  // One place says which question's card is open: the address, where the page keeps it (`onAsk`), else this column. Two could
+  // differ, and the person would approve another question than the one whose row was opened.
+  const [chosenHere, setChosenHere] = useState<string | undefined>();
+  const chosenCard = props.onAsk === undefined ? chosenHere ?? route.ask : route.ask;
+  const chosenDecision = askedNow(chosenCard, plan.shown.flatMap(({ version }) => conversation.runs.get(version.runId)?.decisions ?? []).filter(isOpenDecision));
+  const setChosenDecision = props.onAsk ?? setChosenHere;
   const [refusedRetries, setRefusedRetries] = useState<ReadonlySet<string>>(new Set());
   const onRetryPlan = useCallback((runId: string, refused: boolean) => setRefusedRetries((set) => {
     if (set.has(runId) === refused) return set;

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioClientError, type StudioClient, type StudioInterrupt } from "@omega/studio-protocol/client";
 import { ActionHost, click } from "../presets/actions.test-helpers.js";
 import { DecisionPanel } from "./DecisionPanel.js";
+import { clearAllDrafts, useKept } from "./kept-drafts.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection, gate: connection.gate, epoch: connection.epoch }) }));
@@ -34,7 +35,7 @@ beforeEach(() => {
   connection = { api, epoch: 0, gate: { kind: "ready" }, report: () => undefined, subscribe: () => () => undefined,
     subscribeIdentity: () => () => undefined, call: (request) => request(connection.api) };
 });
-afterEach(() => { host?.unmount(); host = undefined; });
+afterEach(() => { host?.unmount(); host = undefined; clearAllDrafts(); });
 
 const approval = (id: string): StudioInterrupt => ({
   id, runId: "run-a", threadId: "t", entryId: "support", workflowId: "support", kind: "approval", nodeId: id, label: `Step ${id}`, key: id,
@@ -70,6 +71,23 @@ describe("Approve all on the DECISION panel", () => {
     await host!.settle();
     expect(recorded.map((item) => [item.id, item.status, item.resolution?.decision, item.resolution?.receiptId]))
       .toEqual([["a1", "resolved", "approve", "rc-a1"], ["a2", "resolved", "approve", "rc-a2"]]);
+  });
+
+  it("asks first when one of them was changed and not sent, and sends nothing until it is answered", async () => {
+    let type: (next: string) => void = () => undefined;
+    const Refund = () => { const [, set] = useKept("a2", "edit-json", () => "300"); type = set; return null; };
+    const refund = new ActionHost(() => createElement(Refund));
+    type("100");
+    refund.unmount();
+    pending = [approval("a1"), approval("a2")];
+    mount();
+    click(host!, "decision-approve-all");
+    await host!.settle();
+    expect(sent).toEqual([]);
+    expect(html()).toContain("What you changed or typed for Step a2 is not sent.");
+    click(host!, "approve-all-as-asked");
+    await host!.settle();
+    expect(sent).toHaveLength(1);
   });
 
   it("tool calls stay per item: two tool calls offer no Approve all, and approvals beside one batch only the approvals", () => {

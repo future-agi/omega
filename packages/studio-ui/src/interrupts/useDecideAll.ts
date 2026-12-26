@@ -15,6 +15,7 @@ import {
 import { useWaiting } from "../changes/ProjectProvider.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { markDecidedHere, unmarkDecidedHere } from "./decided-here.js";
+import { draftedIds } from "./kept-drafts.js";
 import { notTakenWords } from "./useDecide.js";
 
 const APPROVE: StudioInterruptDecision = "approve";
@@ -52,7 +53,12 @@ export interface DecideAllState {
   readonly busy: boolean;
   /** Why the batch was not taken, in words. */
   readonly problem: string | undefined;
-  approveAll(items: readonly StudioInterrupt[], onDecided: () => void): void;
+  /** Approve all was pressed while one of the questions holds a change that is not sent: nothing went out, the person is asked. */
+  readonly asking: boolean;
+  /** Closes that question without approving. */
+  keepDeciding(): void;
+  /** `asAsked`: the person was asked, and approves the questions without what was changed. */
+  approveAll(items: readonly StudioInterrupt[], onDecided: () => void, asAsked?: boolean): void;
 }
 
 export function useDecideAll(): DecideAllState {
@@ -60,13 +66,17 @@ export function useDecideAll(): DecideAllState {
   const waiting = useWaiting();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
-  const approveAll = useCallback((handed: readonly StudioInterrupt[], onDecided: () => void) => {
+  const [asking, setAsking] = useState(false);
+  const keepDeciding = useCallback(() => setAsking(false), []);
+  const approveAll = useCallback((handed: readonly StudioInterrupt[], onDecided: () => void, asAsked = false) => {
     // The caller may hand us all visible rows. Keep only the first run's rows and identical requests, so a decision
     // across runs never approves a different command or path.
     const items = approvable(handed);
     if (busy || items.length < 2) return;
-    setBusy(true); setProblem(undefined);
     const ids = items.map((item) => item.id);
+    // Each is approved as it was asked: an amount that was changed and not sent would be paid as before.
+    if (!asAsked && draftedIds(ids).length > 0) { setAsking(true); return; }
+    setAsking(false); setBusy(true); setProblem(undefined);
     markDecidedHere(ids);
 
     const recordResolved = (item: StudioInterrupt, at: string, actor: string, receiptId: string) => {
@@ -119,7 +129,7 @@ export function useDecideAll(): DecideAllState {
       })
       .finally(() => setBusy(false));
   }, [busy, connection, waiting]);
-  return { busy, problem, approveAll };
+  return { busy, problem, asking, keepDeciding, approveAll };
 }
 
 import { offersReviewDecision } from "./DecisionForms.js";
