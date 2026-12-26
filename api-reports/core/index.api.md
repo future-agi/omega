@@ -72937,6 +72937,9 @@ export type OpenRouterPlugin = {
     readonly enabled?: boolean;
 };
 
+// @public
+export function openSqliteWorkflowRunStore(databasePath: string, options?: SqliteWorkflowRunStoreOptions): Promise<SqliteWorkflowRunStore>;
+
 // @public (undocumented)
 type Operation = "save" | "saveIf" | "get" | "list" | "append" | "load" | "conflict";
 
@@ -97393,6 +97396,11 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     saveIf(id: string, build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined): Promise<WorkflowRunRecord | undefined>;
     // (undocumented)
     saveIfOwned(id: string, expectedOwner: unknown, build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined): Promise<WorkflowRunRecord | undefined>;
+}
+
+// @public
+export interface SqliteWorkflowRunStoreOptions extends SqliteStoreOptions {
+    readonly workflowCheckpointEncoding?: "full" | "delta";
 }
 
 // @public

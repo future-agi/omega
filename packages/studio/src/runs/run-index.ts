@@ -13,7 +13,7 @@
 // core's saved record, when this store's file holds core's records: a record that settled past the row's last checkpoint
 // settles the row with core's status and its notice reports that outcome; anything else interrupts the run.
 
-import { requestStartMetadata } from "../content-lane/copy-provenance.js";
+import { requestStartMetadata } from "../content-lane/copy-provenance.js"; import { coreRecordWithFullCheckpoints } from "./core-record-checkpoints.js";
 import type {
   AgentWorkflow, AgentWorkflowCheckpoint, AgentWorkflowRunInput, AgentWorkflowStepResult, JsonObject, WorkflowBreakpoints
 } from "@omega/core";
@@ -504,7 +504,7 @@ export class StudioRunIndex {
     try {
       row = this.db.prepare(`SELECT r.last_checkpoint_id AS last_checkpoint_id, c.status AS status, c.ended_at AS ended_at, c.payload_json AS payload_json
         FROM studio_runs AS r JOIN omega_workflow_runs AS c ON c.id = r.id WHERE r.id = ?`).get(id);
-      run = row === undefined ? undefined : (JSON.parse(String(row.payload_json)) as { readonly run?: unknown }).run;
+      run = row === undefined ? undefined : coreRecordWithFullCheckpoints(JSON.parse(String(row.payload_json)) as { readonly run?: unknown }).run; // decoded before it is copied
     } catch {
       return undefined;
     }

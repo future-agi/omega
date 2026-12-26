@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1754,
-    "fields": 14180
+    "types": 1755,
+    "fields": 14183
   },
   "types": [
     {
@@ -39246,6 +39246,26 @@
           "name": "namespace",
           "from": "WorkflowNodeCacheByteStoreOptions",
           "in": "packages/core/src/workflow-node-cache.ts"
+        }
+      ]
+    },
+    {
+      "id": "SqliteWorkflowRunStoreOptions",
+      "name": "SqliteWorkflowRunStoreOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/sqlite.ts",
+      "reachedFrom": "openSqliteWorkflowRunStore(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "workflowCheckpointEncoding",
+        {
+          "name": "timeoutMs",
+          "from": "SqliteStoreOptions",
+          "in": "packages/core/src/sqlite.ts"
+        },
+        {
+          "name": "workflowRunOwnershipGuard",
+          "from": "SqliteStoreOptions",
+          "in": "packages/core/src/sqlite.ts"
         }
       ]
     },
