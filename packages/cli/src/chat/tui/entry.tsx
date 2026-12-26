@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
+import { makeRoomForExitListeners } from "../../exit-listeners.js";
 import { formatTuiBackgroundError, formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -650,6 +651,7 @@ export async function prepareChatTuiLaunch(
   io: ChatCommandIo = {},
   hooks?: PrepareChatTuiHooks,
 ): Promise<PreparedChatTuiLaunch> {
+  makeRoomForExitListeners(); // here too: a plain start does not come through chat-command.ts
   // A floating promise that rejects after its caller moved on must not take the session down with
   // Node's default crash dump — log the legible redacted line and keep running (audit finding).
   const disposeRejectionHandler = installTuiUnhandledRejectionHandler();

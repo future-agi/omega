@@ -1,5 +1,6 @@
 import { cliVersion } from "./cli-version.js";
 import { AsyncScope } from "./async-scope.js";
+import { makeRoomForExitListeners } from "./exit-listeners.js";
 import path from "node:path";
 import { commandOwnsProcess } from "./bin-process.js";
 import {
@@ -510,6 +511,7 @@ export async function chatCommand(
     const { chatSendCommand } = await import("./chat/operator-send.js");
     return chatSendCommand(args.slice(1), io);
   }
+  makeRoomForExitListeners();
   const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   const names = withPlainNames(args, io.env ?? process.env); args = names.args; rememberLaunch(args, names.env);
   if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env }; askTrustForPrograms(io.env, true); if (process.platform === "win32" && !await (await import("./chat/far-folder.js")).chatMayOpen(args, promptText, io)) return 1; // before anything of the folder is read

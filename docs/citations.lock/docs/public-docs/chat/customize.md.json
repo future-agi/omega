@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/customize.md": {
-      "packages/cli/src/chat-command.ts:2698": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/chat-command.ts:2700": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/chat/config.ts:1124-1164": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "fcfdf589d875" }],
       "packages/cli/src/chat/config.ts:1232-1260": [{ "text": "export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {", "sha": "6c9a17326449" }],
       "packages/cli/src/chat/config.ts:133-232": [{ "text": "export interface ChatTerminalPreferencesConfig {", "sha": "32606112c0e7" }],
@@ -38,8 +38,8 @@
       "packages/cli/src/chat/tui/background-question.ts:192-235": [{ "text": "/**", "sha": "9f91ae37b147" }],
       "packages/cli/src/chat/tui/background-question.ts:91-111": [{ "text": "/**", "sha": "907ba116a776" }],
       "packages/cli/src/chat/tui/components/TuiCrashBoundary.tsx:33-60": [{ "text": "/**", "sha": "2c9d6191a44f" }],
-      "packages/cli/src/chat/tui/entry.tsx:848-870": [{ "text": "if (!demo) {", "sha": "bb87d34fa292" }],
-      "packages/cli/src/chat/tui/entry.tsx:875-882": [{ "text": "// R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the", "sha": "643014ad9abe" }],
+      "packages/cli/src/chat/tui/entry.tsx:850-872": [{ "text": "if (!demo) {", "sha": "bb87d34fa292" }],
+      "packages/cli/src/chat/tui/entry.tsx:877-884": [{ "text": "// R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the", "sha": "643014ad9abe" }],
       "packages/cli/src/chat/tui/keybindings.ts:22-83": [{ "text": "export const KEYBINDINGS: readonly KeyBindingGroup[] = [", "sha": "f112660a4b3d" }],
       "packages/cli/src/chat/tui/keymap.ts:1-99": [{ "text": "import { existsSync, mkdirSync, writeFileSync } from \"node:fs\";", "sha": "f6ea7189c97f" }],
       "packages/cli/src/chat/tui/keymap.ts:187-189": [{ "text": "/** The keymap file lives with the other per-user TUI stores (`$OMEGA_HOME` / profile-aware). */", "sha": "962368c115a9" }],

@@ -535,7 +535,7 @@ The first full-screen launch in an unconfigured project opens six steps: welcome
 
 <details><summary>Source</summary>
 
-`omega setup` and its headless flags: `packages/cli/src/setup-command.ts:164-178`. When the wizard opens: `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:565-595`, with the stored credential checked at `packages/cli/src/chat/tui/entry.tsx:698-709` and `packages/cli/src/connect/store.ts:650-655`. Its steps: `packages/cli/src/chat/onboarding-steps.ts:24-32`.
+`omega setup` and its headless flags: `packages/cli/src/setup-command.ts:164-178`. When the wizard opens: `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:566-596`, with the stored credential checked at `packages/cli/src/chat/tui/entry.tsx:700-711` and `packages/cli/src/connect/store.ts:650-655`. Its steps: `packages/cli/src/chat/onboarding-steps.ts:24-32`.
 
 </details>
 

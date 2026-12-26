@@ -883,9 +883,9 @@ function shellsOf(pgid: number): GroupShell[] {
       const field = (name: string): string => new RegExp(`^${name}:\\s*(.*)$`, "mu").exec(status)?.[1] ?? "";
       const has = (mask: string): boolean => (BigInt(`0x${field(mask) || "0"}`) & TERM_BIT) !== 0n;
       const program = path.basename(readlinkSync(`/proc/${pid}/exe`));
-      if (!SHELL_NAME.test(program === "busybox" ? field("Name") : program)) return [];
+      if (!regExpTest(SHELL_NAME, program === "busybox" ? field("Name") : program)) return [];
       const args = readFileSync(`/proc/${pid}/cmdline`, "utf8");
-      const isGivenLine = args.split("\0").slice(1, 4).some((arg) => /^-[a-z]*c[a-z]*$/u.test(arg));
+      const isGivenLine = args.split("\0").slice(1, 4).some((arg) => regExpTest(/^-[a-z]*c[a-z]*$/u, arg));
       const pids = field("NSpid").split(/\s+/u);
       return [{ pid, parent: Number(field("PPid")), isFirst: pids.length > 1 && pids.at(-1) === "1", ignoresTerm: has("SigIgn"), catchesTerm: has("SigCgt"), line: isGivenLine ? args : undefined }];
     } catch {
@@ -926,7 +926,7 @@ function holdCommandLine(pgid: number, args: readonly string[]): ReadonlySet<num
       return isHeld ? [shell.pid] : [];
     });
   };
-  if (process.platform !== "linux" && !args.some((arg) => IGNORES_TERM.test(arg))) return held;
+  if (process.platform !== "linux" && !args.some((arg) => regExpTest(IGNORES_TERM, arg))) return held;
   // A shell can have made one more copy of itself before it stood still.
   for (let looks = 0; looks < 3 && hold(look()); looks += 1);
   return held;
@@ -938,10 +938,11 @@ function linesIgnoringTerm(pgid: number): number[] {
     const rows = execFileSync("ps", ["-axo", "pid=,pgid=,command="], { encoding: "utf8", timeout: 500, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] })
       .split("\n").flatMap((row) => { const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(row); return found !== null && Number(found[2]) === pgid ? [{ pid: Number(found[1]), command: found[3]! }] : []; });
     const leader = rows.find(({ pid }) => pid === pgid);
-    if (leader === undefined || !SHELL_NAME.test(path.basename(leader.command.split(/\s/u, 1)[0]!))) return [];
+    if (leader === undefined || !regExpTest(SHELL_NAME, path.basename(leader.command.split(/\s/u, 1)[0]!))) return [];
     return rows.filter(({ command }) => command === leader.command).map(({ pid }) => pid);
   } catch {
     return [];
   }
 }
 import { readlinkSync } from "node:fs";
+import { regExpTest } from "./own-fields.js";
