@@ -139,6 +139,8 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // How long a key waits to be alone, and how long a "no" waits for a `u`: they decide what a key means.
   "consent-gesture.ts",
   "components/said-no.ts",
+  // Non-animation: the list of what runs is read again after a command of the answer has ended, also with motion off.
+  "use-live-activity.ts",
 ];
 
 /** The animation components this packet routed through motion.ts — they must stay raw-timer-free forever. */

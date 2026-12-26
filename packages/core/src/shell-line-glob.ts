@@ -216,6 +216,21 @@ export function matchGlobSegment(segment: GlobSegment, name: string, leadingDot:
   return places.length > 0 && (star || places.at(-1) === chars.length);
 }
 
+const PARENT: GlobSegment = [{ kind: "char", ch: "." }, { kind: "char", ch: "." }];
+/**
+ * The pattern with `..` in place of each part that an older bash also takes for the folder above, such as `.?`, `.[!a]` and `.*`.
+ * Undefined when there is none. `hidden`: a `.*` or `.?*` at the end is not one of them: so the
+ * hidden files of a folder are listed, and of the folder above a list shows names at most.
+ */
+export function withParents(segments: readonly GlobSegment[], hidden = false): GlobSegment[] | undefined {
+  const isParent = segments.map((segment, index) =>
+    segmentHasWildcard(segment) && matchGlobSegment(segment, "..", true, false) && !(hidden && index === segments.length - 1 && segment.at(-1)!.kind === "star" && segment.slice(1).every((token) => token.kind === "star" || token.kind === "one")));
+  return isParent.includes(true) ? segments.map((segment, index) => (isParent[index] === true ? PARENT : segment)) : undefined;
+}
+
+/** A part of a pattern as text. A sign that stands for others is a `*`. */
+export const textOfSegment = (segment: GlobSegment): string => segment.map((token) => (token.kind === "char" ? token.ch : "*")).join("");
+
 /** Normalise `.` / `..` segments of an absolute pattern (`..` removes the segment before it). */
 export function normalizeGlobSegments(base: string, segments: readonly GlobSegment[]): GlobSegment[] {
   const out: GlobSegment[] = base.split(SEPARATOR).filter(Boolean).map((part) => [...part].map((ch) => ({ kind: "char" as const, ch })));

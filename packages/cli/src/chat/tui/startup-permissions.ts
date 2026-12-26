@@ -16,7 +16,6 @@ import { checkManagedModePolicy, type ManagedSettings } from "../managed-setting
 import {
   CHAT_PERMISSION_MODES,
   createChatOperatorState,
-  describePermissionMode,
   type ChatOperatorState,
   type ChatPermissionMode,
 } from "../operator-state.js";
@@ -28,6 +27,7 @@ import {
   type PermissionPart,
   type SessionPermissionContext,
 } from "../session-permissions.js";
+import { levelChanged, levelWords } from "./bottom-rows.js";
 import { nameHeldWork, returnUnsentWork } from "./startup-hold.js";
 import { formatTuiTurnQueueAddRefusal, type TuiTurnQueue } from "./turn-queue.js";
 
@@ -134,9 +134,7 @@ export function createStartupPermissions(
 
   /** Nothing is sent: the permissions are not the ones the user asked for. */
   const refuse = (why: string): void => {
-    say(
-      `${why} The permission mode is still ${describePermissionMode(now().permissionMode)}. Change it with /mode.`,
-    );
+    say(`${why} Nothing changed: Omega ${levelWords(now().permissionMode)}. /mode changes that.`);
     returnUnsentWork(queue(), say, giveBack());
   };
   /** The same for a folder the chat may not write to: the permission mode has nothing to do with it. */
@@ -168,7 +166,7 @@ export function createStartupPermissions(
     to.setMode(mode);
     to.setBrowser(state.browserAutonomy);
     if (!command.refused && (command.saysMode || mode !== modeBefore)) {
-      say(`permission mode → ${describePermissionMode(mode)}`);
+      say(levelChanged(mode));
     }
   };
   /** Run a command that waited, and check that it did what is read from it. */

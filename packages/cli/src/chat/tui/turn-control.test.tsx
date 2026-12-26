@@ -39,7 +39,7 @@ async function settle(ms = 30): Promise<void> {
 /** The command on the dropdown's highlighted row, read off the PAINTED frame the user is looking at. */
 function selectedRow(frame: string): string | undefined {
   for (const line of frame.split("\n")) {
-    const match = /▸\s+(\/\S+)/.exec(line);
+    const match = /❯\s+(\/\S+)/.exec(line);
     if (match !== null) {
       return match[1];
     }
@@ -273,7 +273,7 @@ describe("T1 — every path that writes the draft is authoritative, not render-l
         await act(async () => { stdin.write("/re"); });
         const frame = lastFrame() ?? "";
         const rows = frame.split("\n").flatMap((line) => {
-          const match = /^\s*│\s*(?:▸\s+)?(\/\S+)\s+\d+\s/.exec(line);
+          const match = /^\s*│\s*(?:❯\s+)?(\/\S+)\s/.exec(line);
           return match === null ? [] : [match[1]];
         });
         expect(rows).toHaveLength(MENU_ENTRIES.length);

@@ -252,15 +252,14 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
     expect(all!.join("\n")).toMatch(
       /\[All \d+\] {2}Chat {2}Code {2}Agents {2}Settings /u,
     );
-    expect(all!.join("\n")).toContain("▸ /model ");
-    expect(all!.join("\n")).toContain("←/→ tabs");
+    expect(all!.join("\n")).toContain("❯ /model ");
     expect(chat!.join("\n")).toMatch(/\[Chat \d+\]/u);
     expect(code!.join("\n")).toMatch(/\[Code \d+\]/u);
     expect(back!.join("\n")).toMatch(/\[All \d+\]/u);
-    // A tab switch lands on the group's first row without choosing it: the hint line says ⏎ fills it.
-    const picked = /▸ (\/[a-z][a-z-]*)/u.exec(chat!.join("\n"))?.[1];
+    // A tab switch lands on the group's first row without choosing it: Enter fills it in.
+    const picked = /❯ (\/[a-z][a-z-]*)/u.exec(chat!.join("\n"))?.[1];
     expect(picked, chat!.join("\n")).toBeDefined();
-    expect(chat!.join("\n")).toMatch(new RegExp(`⏎ (fill|add arguments to) ${picked}`, "u"));
+    expect(chat!.join("\n")).toContain("Enter chooses · Esc back");
     // The tabs never move the composer.
     const rows = [all, chat, code, back].map((viewport) => promptRow(viewport!));
     expect(rows[0], all!.join("\n")).toBeGreaterThan(0);

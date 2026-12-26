@@ -229,13 +229,13 @@ async function submitSlash(session: TerminalSession, line: string): Promise<void
   await session.send(ENTER);
 }
 
-/** The picker's highlighted row: `▸`, the row's status dot when it has one, and its number. */
-const HIGHLIGHTED = /▸ +(?:[●○] +)?(\d+)\. /u;
+/** The picker's highlighted row: `❯`, the row's status dot when it has one, and its number. */
+const HIGHLIGHTED = /❯ +(?:[●○] +)?(\d+)\. /u;
 
-/** The highlighted row's number when the picker is drawn whole on `screen` (header, login row, key line, one `▸`). */
+/** The highlighted row's number when the picker is drawn whole on `screen` (header, login row, key line, one `❯`). */
 function highlightedRow(screen: string): number | undefined {
   const pointers = screen.split("\n").filter((line) => HIGHLIGHTED.test(line));
-  const whole = ["select model", "+ connect", "esc cancel"].every((part) => screen.includes(part));
+  const whole = ["select model", "Connect a", "Esc back"].every((part) => screen.includes(part));
   return whole && pointers.length === 1 ? Number(HIGHLIGHTED.exec(pointers[0]!)![1]) : undefined;
 }
 
@@ -250,7 +250,7 @@ async function movePicker(session: TerminalSession, key: string, from: number | 
 }
 
 /**
- * `/model` → the picker, then ↓ until the highlighted row (the one with `▸`) is `label`'s. It waits for each key to
+ * `/model` → the picker, then ↓ until the highlighted row (the one with `❯`) is `label`'s. It waits for each key to
  * be drawn, so it does not depend on the order the picker lists providers in, nor on how fast the terminal answers.
  * The last highlighted row drawn is the current one.
  */
@@ -311,7 +311,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       // The row says what the server answered once the probe the picker started has come back.
       await session.until(`Ollama (local) ${LOCAL_MODEL} · running · 1 model`);
       const row = (await session.viewport()).split("\n").find((line) => line.includes("Ollama (local)")) ?? "";
-      expect(row).toMatch(/▸ ● \d+\. Ollama \(local\)/);
+      expect(row).toMatch(/❯ ● \d+\. Ollama \(local\)/);
       expect(seen).toContain("GET /api/tags");
       await session.send(ENTER);
       await session.until("Ollama (local) — pick a model");
@@ -397,9 +397,9 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       await submitSlash(session, "/model together");
       await session.until("Together AI needs an API key");
       // The screen once the field is drawn whole (its key line is its last row), not after a fixed pause.
-      const field = await session.untilScreen((screen) => screen.includes("Together AI needs an API key") && flat(screen).includes("esc or ctrl-c cancel"), "the whole key field on screen");
+      const field = await session.untilScreen((screen) => screen.includes("Together AI needs an API key") && flat(screen).includes("Esc back"), "the whole key field on screen");
       expect(field).toContain("Together AI needs an API key");
-      expect(flat(field)).toContain("esc or ctrl-c cancel");
+      expect(flat(field)).toContain("Enter saves · Esc back");
       await session.send(ESC);
       await session.until("no key saved — the model is unchanged.");
     } finally {
@@ -456,22 +456,22 @@ describe.skipIf(process.platform === "win32")("ModelPicker fits the terminal", (
       // after a fixed pause: under load a pause can end before the key is drawn.
       const selected = (screen: string): number => {
         expect(screen).toContain("select model");
-        expect(screen).toMatch(/\+ connect (?:a|another) provider/u);
-        expect(screen).toContain("esc cancel");
+        expect(screen).toMatch(/Connect (?:a|another) provider/u);
+        expect(screen).toContain("Enter chooses · Esc back");
         const pointers = screen.split("\n").filter((line) => HIGHLIGHTED.test(line));
         expect(pointers, screen).toHaveLength(1);
         return Number(HIGHLIGHTED.exec(pointers[0]!)![1]);
       };
       const initial = await session.untilScreen((screen) => highlightedRow(screen) !== undefined, "the picker drawn whole");
-      const login = Number(/(\d+)\. \+ connect/.exec(initial)![1]);
+      const login = Number(/(\d+)\. Connect/.exec(initial)![1]);
       expect(login).toBeGreaterThan(30);
       expect(selected(initial)).toBe(1);
       if (rows === 60) {
         // The original tall rendering carries every row; no window markers or omissions at this size.
         expect(initial).not.toMatch(/select model · \d+/u);
-        // Every vendor row, then the "↻ refresh model list" row, then the login row.
+        // Every vendor row, then the "Refresh the list" line, then the login line.
         for (let i = 1; i < login - 1; i += 1) expect(initial).toMatch(new RegExp(`[●○] ${i}\\. `, "u"));
-        expect(initial).toContain(`${login - 1}. ↻ refresh model list`);
+        expect(initial).toContain(`${login - 1}. Refresh the list`);
       }
       for (let i = 2; i <= login; i += 1) {
         const screen = await movePicker(session, DOWN, i - 1);

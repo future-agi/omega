@@ -76,7 +76,7 @@ export class TuiCrashBoundary extends Component<TuiCrashBoundaryProps, TuiCrashB
   }
 
   override componentDidCatch(error: unknown): void {
-    const detail = safeTuiErrorDetail(error);
+    const detail = safeTuiErrorDetail(error, undefined, "masked"); // for the crash report, not for the card
     const recoverable = this.props.recoverOnce === true && !this.recoveryAttempted;
     try {
       this.props.onCrash?.(detail, error, recoverable);

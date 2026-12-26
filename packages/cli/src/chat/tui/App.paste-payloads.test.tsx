@@ -210,7 +210,7 @@ describe("a big paste that starts with a slash", { timeout: 30_000 }, () => {
   const openWithCommands = async () => {
     const chat = await open();
     await chat.press("/mod");
-    await vi.waitFor(() => expect(chat.lastFrame()).toContain("⏎ run /model"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(chat.lastFrame()).toContain("❯ /model"), { timeout: 20_000 });
     await chat.press(CTRL_U);
     return chat;
   };

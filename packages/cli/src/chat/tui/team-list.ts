@@ -18,6 +18,7 @@ import {
   type TeamHelper,
 } from "./team-rows.js";
 import { countOf, plainNumber, teamClock } from "./team-words.js";
+import { MARKED, UNMARKED } from "./components/choice-hint.js";
 
 export const TEAM_SORTS = [
   "who works for whom",
@@ -41,9 +42,13 @@ export interface TeamListChoice {
   readonly search: string;
 }
 
+/** What a line that can be chosen does: below the list, below an open helper, or for the whole team. */
+export type TeamAct = "write" | "stop" | "stop all" | "messages" | "other team" | "back";
+
 export interface TeamItem {
   readonly key: string;
-  readonly kind: "omega" | "helper" | "team" | "group" | "more";
+  readonly kind: "omega" | "helper" | "team" | "group" | "more" | "act";
+  readonly act?: TeamAct;
   readonly helper?: TeamHelper;
   readonly team?: TeamGroup;
   /** The helpers a closed row stands for. */
@@ -76,6 +81,11 @@ const SIGNS: Readonly<Record<HelperState, readonly [sign: string, word: string, 
   "not begun": ["–", "not begun", "text"],
 };
 
+/** `● working`, `✓ done`. */
+export function stateWords(helper: TeamHelper): string {
+  return SIGNS[stateOf(helper)].slice(0, 2).join(" ");
+}
+
 const ORDER: readonly HelperState[] = [
   "needs you",
   "failed",
@@ -90,6 +100,17 @@ const ORDER: readonly HelperState[] = [
 
 /** What the filter "failed" shows. */
 const NO_RESULT: ReadonlySet<HelperState> = new Set(["failed", "stopped", "no end", "not begun"]);
+
+/** The list in the order in which it matters to a person: who needs you, what failed, who works; what is below a row stays there. */
+export function byNeed(items: readonly TeamItem[]): readonly TeamItem[] {
+  const blocks: TeamItem[][] = [];
+  for (const item of items)
+    if (item.rails === "" || blocks.length === 0) blocks.push([item]);
+    else blocks.at(-1)!.push(item);
+  const rank = ({ kind, state }: TeamItem): number =>
+    kind === "omega" ? -1 : state === undefined ? ORDER.length : ORDER.indexOf(state);
+  return blocks.sort((a, b) => rank(a[0]!) - rank(b[0]!)).flat();
+}
 
 function isDone(helper: TeamHelper): boolean {
   return helper.end === "done" || helper.end === "unconfirmed";
@@ -458,19 +479,23 @@ export function teamHeadRow({ width, tokens }: TeamColumns, title: string): Row 
   ];
 }
 
-/** The one or two rows of `item`; `mark` when it is the chosen one. */
+/** In front of the chosen row while the keys are somewhere else. */
+export const CHOSEN = "• ";
+
+/** The one or two rows of `item`; `mark` when it is the chosen one, `keys` when Up and Down move here. */
 export function itemRows(
   board: TeamBoardModel,
   item: TeamItem,
   columns: TeamColumns,
   now: number,
   mark: boolean,
+  keys = true,
 ): readonly Row[] {
   const { width, inline, tokens } = columns;
   const stateAt =
     item.kind === "omega" ? Math.max(columns.stateAt, item.name.length + 3) : columns.stateAt;
   const head: Row = [
-    { text: mark ? "› " : "  ", tone: "title", bold: true },
+    { text: mark ? (keys ? MARKED : CHOSEN) : UNMARKED, tone: "title", bold: true },
     { text: item.rails + item.branch, tone: "line" },
     {
       text: padEnd(item.name, stateAt - 3 - item.rails.length - item.branch.length),

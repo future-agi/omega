@@ -185,7 +185,7 @@ omega models compaction --auto-compact 85 --strategy keep-recent --keep-recent 6
 omega models validate
 ```
 
-In the chat, `/config` shows the active model's context window and where it came from, its compaction settings and the registry files. From 70 percent on, the row under the input says how full the chat is (`82% full · /compact`); `/verbose` shows the context in use against that window at any time, `ctx 21% (42k / 200k)`. See [Models and providers](../components/models-and-providers.md#edit-the-model-and-provider-list) for every command and [Compaction](../chat/compaction.md) for what the strategies do.
+In the chat, `/config` shows the active model's context window and where it came from, its compaction settings and the registry files. The row under the input always says how much of that window is left, `62% context left`, and with `/verbose` the figures behind it, `(124k of 200k)`. See [Models and providers](../components/models-and-providers.md#edit-the-model-and-provider-list) for every command and [Compaction](../chat/compaction.md) for what the strategies do.
 
 <details><summary>Source</summary>
 

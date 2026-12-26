@@ -74,7 +74,7 @@ export function actIn(word: string): string | undefined {
 export const REACHES_FAR =
   /^(?:aws|gcloud|az|kubectl|helm|terraform|pulumi|vercel|netlify|fly|heroku|ssh|scp|sftp|rsync|psql|mysql|sqlite3|redis-cli|mongosh|docker|podman|crontab|launchctl|systemctl|osascript|twine|gem|gh|glab)$/u;
 /** `NAME=value` in front that changes only how the same script prints. */
-const PLAIN_VARIABLE =
+export const PLAIN_VARIABLE =
   /^(?:(?:CI|NO_COLOR|FORCE_COLOR)=\w*|NODE_ENV=(?:test|development|production)|(?:TZ|LANG|LC_ALL)=[\w./+-]*)$/u;
 /** Somebody else's code, or a hidden place. */
 export const NOT_THE_PROJECTS =

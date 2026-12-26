@@ -266,9 +266,9 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     await pause(150);
     const letter = chord.at(-1)!;
     stdin.write(chord.startsWith("ctrl+") ? String.fromCharCode(letter.charCodeAt(0) & 31) : `\u001b${letter}`);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("←/→ tabs"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("search commands"));
     stdin.write("\u001b");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("←/→ tabs"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("search commands"));
     expect(composerDraft(lastFrame() ?? "")).toBe("");
   });
 

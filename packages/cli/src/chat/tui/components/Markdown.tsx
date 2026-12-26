@@ -8,12 +8,24 @@ import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
 import { INLINE_MARKS_AND_LINKS } from "../inline-marks.js";
+import { fileOfAddress, withFiles, type FindFile } from "../answer-files.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
   readonly text: string;
   /** Terminal width for responsive tables (W2-14); defaults to the live stdout columns. */
   readonly columns?: number;
+  /** Looks up the files that the text names (answer-files.ts). Only for an answer that is finished: a text that grows has no links. */
+  readonly files?: FindFile | undefined;
+}
+
+/** Words of a line; a file among them that is there opens with a click. */
+function words(text: string, files: FindFile | undefined): ReactNode {
+  const parts = withFiles(text, files);
+  if (parts.length === 1 && parts[0]!.href === undefined) return bidiVisualText(text);
+  return parts.map((part, k) => part.href === undefined
+    ? <Fragment key={k}>{bidiVisualText(part.text)}</Fragment>
+    : <Text key={k} underline>{osc8Link(bidiLtrText(part.text), part.href)}</Text>);
 }
 
 // Inline tokens, in priority order. Alternation is leftmost-first, so longer
@@ -32,25 +44,41 @@ function inlineCheck(text: string): (start: number) => boolean {
 }
 
 /** Bold or italic words; code in them, as in **`/cost`**, is drawn as code. */
-function emphasized(theme: WithTheme["theme"], text: string): ReactNode {
-  if (!text.includes("`")) return bidiVisualText(text);
+function emphasized(theme: WithTheme["theme"], text: string, files: FindFile | undefined): ReactNode {
+  if (!text.includes("`")) return words(text, files);
   return text.split(/`([^`]+)`/u).map((part, k) => k % 2 === 1
-    ? <Text key={k} color={theme.accentBright}>{bidiLtrText(part)}</Text>
-    : <Fragment key={k}>{bidiVisualText(part)}</Fragment>);
+    ? <Text key={k} color={theme.accentBright}>{codeWords(part, files)}</Text>
+    : <Fragment key={k}>{words(part, files)}</Fragment>);
+}
+
+/** Code in a line. When it is the name of a file, blanks and all, the whole of it is the link. */
+function codeWords(text: string, files: FindFile | undefined): string {
+  const href = files?.(text)?.href;
+  return href === undefined ? bidiLtrText(text) : osc8Link(bidiLtrText(text), href);
 }
 
 /** Parse one line of inline markdown into styled <Text> fragments (link/bold/italic/code). */
-function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
+function renderInline(theme: WithTheme["theme"], text: string, files: FindFile | undefined): ReactNode {
   const parts: ReactNode[] = [];
   let last = 0;
 
   for (const m of matchesOf(text, INLINE_RE, /[[`*]/g, inlineCheck)) {
     const i = m.index ?? 0;
     if (i > last) {
-      parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last, i))}</Text>);
+      parts.push(<Text key={parts.length}>{words(text.slice(last, i), files)}</Text>);
     }
 
-    if (m[1] !== undefined && m[2] !== undefined) {
+    const file = m[2] === undefined ? undefined : fileOfAddress(m[2]);
+    if (file !== undefined) {
+      // A file on this computer: its name stands there, not the label, which can say anything. It is a link when it is there.
+      const found = files?.(file);
+      const shown = bidiLtrText(found !== undefined && found.href === undefined ? found.full : file);
+      parts.push(
+        <Text key={parts.length} {...(found === undefined ? {} : { color: theme.accent })} underline={found?.href !== undefined}>
+          {found?.href !== undefined ? osc8Link(shown, found.href) : shown}
+        </Text>
+      );
+    } else if (m[1] !== undefined && m[2] !== undefined) {
       // Link: underlined accent label; http/https labels also carry an OSC-8 hyperlink (clickable
       // in supporting terminals — the sequence is zero-width elsewhere). The bare URL stays as a
       // muted suffix when it isn't already the label, so non-supporting terminals lose nothing.
@@ -73,19 +101,19 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
       // Inline code is verbatim — a distinct color, never re-parsed.
       parts.push(
         <Text key={parts.length} color={theme.accentBright}>
-          {bidiLtrText(m[3])}
+          {codeWords(m[3], files)}
         </Text>
       );
     } else if (m[4] !== undefined) {
       parts.push(
         <Text key={parts.length} bold>
-          {emphasized(theme, m[4])}
+          {emphasized(theme, m[4], files)}
         </Text>
       );
     } else if (m[5] !== undefined) {
       parts.push(
         <Text key={parts.length} italic>
-          {emphasized(theme, m[5])}
+          {emphasized(theme, m[5], files)}
         </Text>
       );
     }
@@ -94,7 +122,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   }
 
   if (last < text.length) {
-    parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last))}</Text>);
+    parts.push(<Text key={parts.length}>{words(text.slice(last), files)}</Text>);
   }
 
   // Empty input still needs a child so the row isn't collapsed.
@@ -107,17 +135,17 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
  * normal inline renderer so links/emphasis/code stay intact. The splitter is currency-safe (`$5 and
  * $10` stays literal), so a line with no real inline math renders exactly as before.
  */
-function renderInlineMath(theme: WithTheme["theme"], text: string): ReactNode {
-  if (!hasInlineMath(text)) return renderInline(theme, text);
+function renderInlineMath(theme: WithTheme["theme"], text: string, files: FindFile | undefined): ReactNode {
+  if (!hasInlineMath(text)) return renderInline(theme, text, files);
   const segments = splitInlineMath(text);
   if (segments.length === 1 && segments[0]!.kind === "text") {
-    return renderInline(theme, segments[0]!.value);
+    return renderInline(theme, segments[0]!.value, files);
   }
   const parts: ReactNode[] = segments.map((seg, k) =>
     seg.kind === "math" ? (
       <Text key={k} color={theme.accentBright}>{bidiLtrText(seg.value)}</Text>
     ) : (
-      <Text key={k}>{renderInline(theme, seg.value)}</Text>
+      <Text key={k}>{renderInline(theme, seg.value, files)}</Text>
     )
   );
   return parts;
@@ -230,7 +258,7 @@ const QUOTE_RE = /^\s*>\s?(.*)$/;
  * + the bare URL shown — nothing is fetched), and pictures as one line of text. Inline `$…$`, `\(…\)` and display `$$…$$`, `\[…\]` math render as
  * LaTeX→unicode (W4-07); currency and other non-math `$` stay literal.
  */
-export const Markdown = memo(function Markdown({ theme, text, columns }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ theme, text, columns, files }: MarkdownProps) {
   const { stdout } = useStdout();
   // Width for responsive tables (W2-14). Floor of 20 keeps degenerate widths renderable.
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
@@ -353,7 +381,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           {laid.lines.map((ln, li) => {
             const parts = ln.segments.map((s, si) => (
               <Text key={si} bold={s.kind === "header"} color={segColor(s.kind)}>
-                {s.kind === "border" ? s.text : renderInlineMath(theme, s.text)}
+                {s.kind === "border" ? s.text : renderInlineMath(theme, s.text, files)}
               </Text>
             ));
             // Pieces of their own are placed by their column, so the lines of the table stand also where a terminal
@@ -383,7 +411,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
         <Fragment key={`row-${rows.length}`}>
           {renderWithPictures(theme, heading[2] ?? "", pictureWidth, (prose) => (
             <Text bold color={theme.accent} wrap="wrap">
-              {renderInlineMath(theme, prose)}
+              {renderInlineMath(theme, prose, files)}
             </Text>
           ))}
         </Fragment>
@@ -400,7 +428,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           {renderWithPictures(theme, quote[1] ?? "", pictureWidth, (prose) => (
             <Text color={theme.muted} wrap="wrap">
               <Text color={theme.muted}>{"│ "}</Text>
-              {renderInlineMath(theme, prose)}
+              {renderInlineMath(theme, prose, files)}
             </Text>
           ), "│ ")}
         </Fragment>
@@ -441,7 +469,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
           </Box>
           {renderWithPictures(theme, item.text, pictureWidth - item.indent - item.marker.length, (prose) => (
             <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
-              {renderInlineMath(theme, prose)}
+              {renderInlineMath(theme, prose, files)}
             </Text>
           ))}
         </Box>
@@ -455,7 +483,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns }: Markdow
       <Fragment key={`row-${rows.length}`}>
         {renderWithPictures(theme, line, pictureWidth, (prose) => (
           <Text color={theme.text} wrap="wrap">
-            {renderInlineMath(theme, prose)}
+            {renderInlineMath(theme, prose, files)}
           </Text>
         ))}
       </Fragment>

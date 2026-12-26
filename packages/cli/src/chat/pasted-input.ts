@@ -135,6 +135,16 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
   const state = terminalInput(editor.input);
   let timer: NodeJS.Timeout | undefined;
   let afterReads: NodeJS.Immediate | undefined;
+  /** Set from Ctrl-Z at a question until the keys are read that the terminal kept meanwhile. */
+  let away: NodeJS.Immediate | undefined;
+  /** Those keys are there at once when the process runs again: one turn of the event loop reads them, and one is to spare. */
+  const backAfter = (turns: number): void => {
+    clearImmediate(away);
+    away = setImmediate(() => {
+      away = undefined;
+      if (turns > 1) backAfter(turns - 1);
+    });
+  };
 
   const stopWaiting = (): void => {
     clearTimeout(timer);
@@ -217,6 +227,8 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
   // Runs before readline decodes the same read.
   const onData = (chunk: Buffer | string): void => {
     const read = typeof chunk === "string" ? chunk : chunk.toString("latin1");
+    // Typed while other programs stood on the screen: it does not answer the question that is written again now.
+    if (away !== undefined && read !== "\u0003") return;
     const current = openQuestion();
     const now = performance.now();
     const continues = now - state.lineEndedAt < QUIET_MS && state.lineEndedFor !== current;
@@ -267,6 +279,8 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
     const block = state.block;
     if (key?.sequence === undefined) {
       readlineKey(text, key); // `rl.write()`: Omega editing the line itself
+    } else if (away !== undefined && !(key.ctrl === true && (name === "c" || name === "z"))) {
+      return;
     } else if (name === "paste-start") {
       pasteStart();
     } else if (name === "paste-end") {
@@ -298,14 +312,20 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
     } else if (enter && editor.line.includes("\n")) {
       submitEditedLine(rl);
     } else {
-      if (key.ctrl === true && name === "z") mode.pause();
+      const stops = key.ctrl === true && name === "z";
+      if (stops) mode.pause();
       readlineKey(text, key);
+      if (stops && openQuestion() !== undefined) backAfter(4); // two of them until SIGCONT is told
     }
   };
   rl.on("SIGCONT", mode.refresh);
   goOnAfterStop(rl);
+  rl.on("SIGCONT", () => {
+    if (away !== undefined) backAfter(2);
+  });
   rl.once("close", () => {
     stopWaiting();
+    clearImmediate(away);
     if (state.block?.marked !== true || state.block.ended) state.block = undefined;
     editor.input.removeListener("data", onData);
     mode.release();

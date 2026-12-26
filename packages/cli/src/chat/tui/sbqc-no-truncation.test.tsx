@@ -88,7 +88,9 @@ async function hasTerminalSoftWrap(frame: string, columns: number, rows: number)
 }
 
 describe("sandbox QC 1: trust card footer shows every key hint without ellipsis at 80x24 and 100x40", () => {
-  const EXPECTED_FOOTER: Record<80 | 100, string> = {
+  /** The row about the level, above the keys of the card. */
+const BEFORE_THE_ANSWER = "nothing runs before you answer";
+const EXPECTED_FOOTER: Record<80 | 100, string> = {
     80: "trust card · Enter confirm · ↑/↓/tab move · space remember · esc decide later",
     100: "trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember · esc decide later",
   };
@@ -133,7 +135,7 @@ describe("sandbox QC 1: trust card footer shows every key hint without ellipsis 
       const footerText = squashSpaces(footerLines.join(" "));
 
       expect(footerText).not.toContain("…");
-      expect(footerText).toBe(EXPECTED_FOOTER[columns]);
+      expect(footerText).toBe(`${BEFORE_THE_ANSWER} ${EXPECTED_FOOTER[columns]}`);
       expect(footerText).toContain("Enter confirm");
       expect(footerText).toContain("↑/↓");
       expect(footerText).toContain("tab move");
@@ -154,7 +156,7 @@ describe("sandbox QC 1: trust card footer shows every key hint without ellipsis 
     const lines = frame.split("\n").filter((line) => line.trim().length > 0);
     expect(frame).not.toContain("…");
     for (const line of lines) expect([...line].length).toBeLessThanOrEqual(80);
-    expect(squashSpaces(lines.join(" "))).toBe(fullKeys);
+    expect(squashSpaces(lines.join(" "))).toBe(`${BEFORE_THE_ANSWER} ${fullKeys}`);
   });
 
   it("trustCardFooterKeysForWidth fits /trust footer keys inside 80 columns with every key preserved", () => {
@@ -187,7 +189,8 @@ describe("sandbox QC 1: trust card footer shows every key hint without ellipsis 
         { columns: 61 },
       ),
     );
-    const statusLines = narrowStatusFrame.split("\n").filter((line) => line.trim().length > 0);
+    // The row about the level, and the keys on one row below it.
+    const [, ...statusLines] = narrowStatusFrame.split("\n").filter((line) => line.trim().length > 0);
     expect(statusLines).toHaveLength(1);
     expect([...statusLines[0]!].length).toBeLessThanOrEqual(61);
     expect(narrowStatusFrame).not.toContain("…");
@@ -233,7 +236,8 @@ describe("sandbox QC 1: trust card footer shows every key hint without ellipsis 
     const lines = frame.split("\n");
     const cardBottomIndex = lines.map((line) => line.includes("╰")).lastIndexOf(true);
     expect(cardBottomIndex).toBeGreaterThanOrEqual(0);
-    const footerLines = lines.slice(cardBottomIndex + 1).filter((line) => line.trim().length > 0);
+    const [level, ...footerLines] = lines.slice(cardBottomIndex + 1).filter((line) => line.trim().length > 0);
+    expect(level).toContain("nothing runs before you answer");
     expect(footerLines).toHaveLength(1);
     expect([...footerLines[0]!].length).toBeLessThanOrEqual(61);
     expect(footerLines[0]!.trim()).toBe(

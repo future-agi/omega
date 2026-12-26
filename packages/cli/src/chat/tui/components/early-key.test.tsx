@@ -122,7 +122,7 @@ const KINDS: readonly Kind[] = [
       });
       stdin.write(row);
     },
-    shows: "enter/y switch anyway",
+    shows: "This model costs more",
     key: "\r",
     says: ENTER_AGAIN,
   },
@@ -131,7 +131,7 @@ const KINDS: readonly Kind[] = [
     draw: (chosen) => (
       <SubscriptionTermsCard theme={theme} notice="The terms." onAccept={chosen} onDecline={none} />
     ),
-    shows: "y acknowledge",
+    shows: "Yes, go on",
     key: "y",
     says: /press y again/u,
   },

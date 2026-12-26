@@ -85,7 +85,7 @@ describe("CLTH Pillar 1: ChatCompletionsCompatibleProvider defaultMaxOutputToken
 });
 
 describe("CLTH Pillar 5A: Salience-Preserving Structured Output Compressor", () => {
-  it("collapses carriage-return progress frames and repetitive boilerplate runs while preserving errors", () => {
+  it("keeps the last state of a line that is written over, and joins only lines that are exactly the same", () => {
     const progress = "Downloading 10%\rDownloading 50%\rDownloading 100% done\n";
     const cr = resolveCarriageReturnFrames(progress);
     expect(cr.text).toBe("Downloading 100% done\n");
@@ -97,9 +97,12 @@ describe("CLTH Pillar 5A: Salience-Preserving Structured Output Compressor", () 
       ...Array.from({ length: 10 }, (_, i) => `Unpacking libfoo-${i} (1.0.${i})`)
     ].join("\n");
     const collapsed = collapseTerminalProgressAndRepeats(buildLog);
-    expect(collapsed.repetitiveLinesCollapsed).toBeGreaterThanOrEqual(15);
-    expect(collapsed.text).toContain("error[E0425]: cannot find value `missing_sym` in this scope");
-    expect(collapsed.text).toContain("similar lines collapsed");
+    expect(collapsed).toEqual({ text: buildLog, progressFramesCollapsed: 0, repetitiveLinesCollapsed: 0 });
+    expect(collapseTerminalProgressAndRepeats(`start\n${"waiting\n".repeat(58)}end\n${progress}`)).toEqual({
+      text: "start\nwaiting\n[… the line above 57 times more, lines 3-59 …]\nend\nDownloading 100% done\n[… 2 earlier states of line 61, written over with a carriage return, left out …]\n",
+      progressFramesCollapsed: 2,
+      repetitiveLinesCollapsed: 57
+    });
   });
 
   it("extracts high-salience mid-log diagnostic hunks with exact 1-based line numbers during spillCommandOutput", async () => {

@@ -16,12 +16,11 @@ export interface RunStatusProps extends WithTheme {
 }
 
 /**
- * The rows above the input while the agent works, rewritten in place (run-status.ts finds the words):
+ * The rows above the input while the agent works, rewritten in place (run-block.ts finds the words):
  *
- *   ▌ The test only fails when the clock is behind.                 1m 12s
- *     running   npm test -- login                                       6s
- *     so far    12 steps · nothing changed yet
- *     Nothing needs you · Esc stops · Ctrl+O all steps
+ *   ● Fixing the sign-in check · 24m 05s · Esc stops
+ *     ✓ Changed login.ts and session.ts
+ *     › Running npm test · 12s
  *
  * Every row is one row: the words are fitted to the window before they come here.
  */
@@ -48,10 +47,22 @@ export const RunStatus = memo(function RunStatus({
           wrap="truncate-end"
           color={row.warn ? theme.warn : row.first ? theme.text : theme.muted}
         >
-          <Text color={theme.accent} bold>
-            {row.first ? "▌ " : "  "}
-          </Text>
-          {row.label === "" ? null : <Text color={theme.accent}>{row.label}</Text>}
+          {row.first ? null : "  "}
+          {row.mark === "" ? null : (
+            <Text
+              color={
+                row.warn
+                  ? theme.warn
+                  : row.first
+                    ? theme.accent
+                    : row.mark === "✗"
+                      ? theme.danger
+                      : theme.muted
+              }
+            >
+              {`${row.mark} `}
+            </Text>
+          )}
           {row.text}
         </Text>
       ))}

@@ -407,10 +407,17 @@ describe("a yes right after the window changed its size", () => {
       window.resize(58, 30);
       if (ms > 0) await pause(ms);
       keys.press("1");
-      keys.press("\r"); // at once, without the moment in which "1" could still be the start of a sentence
+      keys.press("\r"); // at once: in the opened text two keys this close are a row of keys, and no answer
       await pause(500);
       expect(answers.filter((answer) => answer.endsWith("UNREAD"))).toEqual([]);
-      if (ms >= 60) expect(answers).toEqual(["once: read"]);
+      if (ms < 60) return;
+      expect(answers).toEqual([]);
+      expect(window.screen()).toContain("let go, wait a moment, then press Enter once");
+      // Nothing is lost: the next "1" is the yes, and by then every line has stood there.
+      await pause(600);
+      keys.press("1");
+      await pause(900);
+      expect(answers).toEqual(["once: read"]);
     },
     30_000,
   );

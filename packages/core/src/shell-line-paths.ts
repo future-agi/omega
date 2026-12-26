@@ -32,7 +32,7 @@ import { tmpdir } from "node:os"; import path from "node:path"; import { askDisk
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
-import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, patternStarts, procLinkPatterns, startsAtDrive, type GlobBudget, type GlobSegment, type PatternStart } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, literalSegments, matchGlobSegment, normalizeGlobSegments, patternCouldReference, procLinkPaths, patternStarts, procLinkPatterns, segmentHasWildcard, startsAtDrive, textOfSegment, withParents, type FieldGlob, type GlobBudget, type GlobSegment, type PatternStart } from "./shell-line-glob.js";
 import { LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -57,6 +57,8 @@ export function literalShellField(text: string): ShellFieldInfo {
 export interface ShellPathPolicy {
   /** The workspace: git reads `REV:FILE` from the top of a repository, a folder between the command's and this one. */
   readonly root?: string;
+  /** See `ShellLineReadingPolicy.namesOnly`. */
+  readonly namesOnly?: true;
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   /** The command runs on another computer, whose paths are read as they are written. */
   readonly elsewhere?: boolean;
@@ -261,13 +263,15 @@ export class ShellPathTracker {
    * word out of a message or a here-document, which counts only for a name protected in every folder. The file of a build secret is judged so too: a build can copy
    * it from its folder anyway. `inside`: which of the paths beside a quote inside it count. `starts`: the file the command starts
    * ({@link startedFile}). `signsIn`: the key it signs in with ({@link keyFiles}): outside the workspace that is no reading of it.
-   * `passedOver`: a word that counts as if it were not there (`wordsPassedOver`), once its value is known.
+   * `passedOver`: a word that counts as if it were not there (`wordsPassedOver`), once its value is known. `asWritten`: a word
+   * whose names are listed (`all`) or printed (`folder`: the shell only looks into the folder of a pattern). Then a link that a `*` happens
+   * to meet is no place that the line names.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean; readonly inside?: QuotedPaths; readonly starts?: boolean; readonly signsIn?: boolean; readonly passedOver?: boolean } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined; readonly patterns?: PatternUse; readonly inText?: boolean; readonly reopens?: boolean; readonly reads?: boolean; readonly changes?: boolean; readonly readableOnly?: boolean; readonly inside?: QuotedPaths; readonly starts?: boolean; readonly signsIn?: boolean; readonly passedOver?: boolean; readonly asWritten?: "all" | "folder" } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
-    if (options.passedOver === true) return;
+    if (options.passedOver === true || (options.asWritten === "folder" && field.literal !== undefined)) return;
     if (field.literal !== undefined) {
       const seen = `${options.mention}:${options.git === true}:${options.opened === true}:${options.excluded === true}:${options.patterns}:${options.inText === true}:${options.reads === true}:${options.changes === true}:${options.readableOnly === true}:${options.starts === true}:${options.signsIn === true}:${options.inside}:${field.literal}`;
       if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
@@ -323,6 +327,24 @@ export class ShellPathTracker {
     }
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
+    const lookAt = async (segments: readonly GlobSegment[]): Promise<void> => {
+      if (segments.length > 0) for (const absolute of await this.resolve(`${glob.absolute ? "/" : ""}${segments.map(textOfSegment).join("/")}`)) await protectedPathOf(absolute);
+    };
+    if (options.asWritten !== undefined) {
+      const named = options.asWritten === "all" ? glob.segments : glob.segments.slice(0, -1), wild = named.findIndex(segmentHasWildcard);
+      await lookAt(wild < 0 ? named : named.slice(0, wild));
+      return lookAt(withParents(named, true) ?? []);
+    }
+    const above = this.policy.namesOnly === true ? withParents(glob.segments, options.mention === "names") : undefined;
+    if (above !== undefined) {
+      await lookAt(above);
+      await this.checkPattern({ ...glob, segments: above }, protectedPathOf, options);
+    }
+    await this.checkPattern(glob, protectedPathOf, options);
+  }
+
+  /** The files a pattern finds, from each folder the line may be in. */
+  private async checkPattern(glob: FieldGlob, protectedPathOf: (absolutePath: string) => Promise<string | undefined>, options: { readonly reads?: boolean; readonly changes?: boolean }): Promise<void> {
     const full = glob.absolute || (this.onWindows && startsAtDrive(glob.segments));
     if (!full && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const reading = { ...options, widened: glob.widened === true };
@@ -431,6 +453,8 @@ export class ShellPathTracker {
       }
       if (!isThere) found.add(field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join(""));
     }
+    const above = this.policy.namesOnly === true ? withParents(glob.segments) : undefined;
+    if (above !== undefined) found.add(`${glob.absolute ? "/" : ""}${above.map(textOfSegment).join("/")}`);
     return [...found];
   }
 

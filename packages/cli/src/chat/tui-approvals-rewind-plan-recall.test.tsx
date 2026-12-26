@@ -91,14 +91,14 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
       })
     );
     await new Promise((r) => setTimeout(r, 600));
-    // Early approval must be refused
+    // Early approval must allow nothing: it opens the whole change
     stdin.write("1"); await keyAlone();
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual([]);
+    expect(lastFrame() ?? "").toContain("the whole change · lines 1–");
+    expect(lastFrame() ?? "").toContain("Nothing has run yet");
 
-    // Open full view and page to the end; digits there are viewer keys, never consent
-    stdin.write("v"); await keyAlone();
-    await new Promise((r) => setTimeout(r, 40));
+    // Page to the end; a digit right behind those keys is no consent
     for (let i = 0; i < 6; i += 1) {
       stdin.write(" ");
       await new Promise((r) => setTimeout(r, 25));
@@ -116,7 +116,7 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
     unmount();
   });
 
-  it("shows the unlock tip up front on long command cards", async () => {
+  it("says up front on long command cards that lines are hidden and which key shows them", async () => {
     const longCmd = Array.from({ length: 40 }, (_, i) => `echo "line_${i + 1}"`).join("\n");
     const { lastFrame, unmount } = render(
       React.createElement(ApprovalOverlay, {
@@ -133,7 +133,9 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
       })
     );
     await new Promise((r) => setTimeout(r, 40));
-    expect(lastFrame() ?? "").toContain("press v or ctrl-o and page through hidden lines");
+    const card = (lastFrame() ?? "").replace(/[\s║]+/gu, " ");
+    expect(card).toMatch(/… \+\d+ more lines .*(?:ctrl-o shows the whole command|v to view)/u);
+    expect(card).not.toContain("to unlock approve");
     unmount();
   });
 });

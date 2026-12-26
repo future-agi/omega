@@ -568,7 +568,7 @@ describe("what must be in force before the first turn", () => {
       timeout: 30_000,
     });
     expect(watched.seen).toMatchObject({ mode: "plan", browser: "approve" });
-    expect(watched.seen.said).toContain("permission mode → plan");
+    expect(watched.seen.said).toContain("Omega now only plans.");
     expect(ui.c().status.some((status) => status.mode === "plan")).toBe(true);
   }, 90_000);
 
@@ -642,10 +642,10 @@ describe("what must be in force before the first turn", () => {
         ); // only the box: nothing was sent, so there is no bubble
         const said = ui.c().messages.map((message) => message.text);
         expect(said).toContainEqual(
-          expect.stringMatching(new RegExp(`${why}.*still default`, "s")),
+          expect.stringMatching(new RegExp(`${why}.*Nothing changed: Omega asks first\\.`, "s")),
         );
         expect(said.some((text) => text.startsWith("Your 2 messages were not sent"))).toBe(true);
-        expect(ui.frame()).not.toMatch(/permission mode → plan/);
+        expect(ui.frame()).not.toMatch(/Omega now only plans/);
         expect(controller.permissionMode!()).toBe("default");
         // The first request is the next one the user sends, with everything that came back.
         ui.stdin.write("\r");
@@ -730,7 +730,7 @@ describe("what must be in force before the first turn", () => {
         `second question: ${mode}`,
       ]);
       const said = ui.c().messages.map((message) => message.text);
-      expect(said.filter((text) => text.startsWith("permission mode →"))).toHaveLength(1);
+      expect(said.filter((text) => text.startsWith("Omega now "))).toHaveLength(1);
     },
     90_000,
   );

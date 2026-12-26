@@ -1099,10 +1099,12 @@ describe("chat omega runtime wiring", () => {
       { input: "fix the abort plumbing so cancellation reaches the skeptic verifier", signal: controller.signal }
     );
     await started;
-    expect(verifierSignal).toBe(controller.signal);
+    // A signal of its own, which also ends a look that says nothing in time (look-clock.ts).
+    expect(verifierSignal?.aborted).toBe(false);
 
     controller.abort(abortError);
     await expect(run).rejects.toBe(abortError);
+    expect(verifierSignal?.reason).toBe(abortError);
     expect(abortObserved).toBe(true);
     completeVerifier();
     await Promise.resolve();

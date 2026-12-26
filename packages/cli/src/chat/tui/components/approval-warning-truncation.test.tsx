@@ -72,7 +72,8 @@ function assertRemovalDisclosure(warning: string, surface: string): void {
 
 async function readEveryPage(view: ReturnType<typeof render>, onDecide: ReturnType<typeof vi.fn>, rows: number,
   checkRemovalDisclosure = false): Promise<string> {
-  view.stdin.write(CTRL_O);
+  // A first yes has opened it already.
+  if (!prose(view.lastFrame() ?? "").includes("the whole request · lines ")) view.stdin.write(CTRL_O);
   await pause();
   const seen = new Map<number, string>();
   let pages = 0;
@@ -114,7 +115,7 @@ async function readEveryPage(view: ReturnType<typeof render>, onDecide: ReturnTy
       seen.set(index, line);
     }
     expect(prose(frame)).not.toContain("more bytes not shown");
-    // These are viewer keys, not consent, even after the arming delay passed.
+    // The clock stands still here: no key counts as consent before the text has stood there for its time.
     for (const key of ["\r", "1", "2"]) {
       view.stdin.write(key);
       await pause();
@@ -197,13 +198,18 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
         expect(returned).toContain("once · runs full command");
         expect(returned).toContain("session · runs full command");
         expect(returned).not.toContain("deny · runs full command");
-        view.stdin.write(`${ESC}[B`); await pause();
-        const selected = prose(view.lastFrame() ?? "");
-        expect(selected).toContain(`once · runs full command: runs the full 962-byte command, the ${input.hidden} bytes not shown included ·`);
-        expect(selected).toContain(WARNING);
+        // This card needs care: after the first `1` the mark stands on "deny" again, so Enter alone is no yes.
+        expect(returned).not.toContain("once · runs full command: runs the full 962-byte command");
         expect((view.lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(38);
         expect(onDecide).not.toHaveBeenCalled();
-        view.stdin.write("\r"); await pause();
+        // Hidden characters always take two keys: the first one shows the command again, with the warning above it.
+        vi.advanceTimersByTime(2_000);
+        view.stdin.write("1"); await keyAlone(); await pause();
+        expect(onDecide).not.toHaveBeenCalled();
+        expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
+        expect(prose(view.lastFrame() ?? "")).toContain("the whole request · lines ");
+        vi.advanceTimersByTime(2_000);
+        view.stdin.write("1"); await keyAlone(); await pause();
         expect(onDecide).toHaveBeenCalledTimes(1);
         expect(onDecide).toHaveBeenCalledWith("once");
       } finally { view.unmount(); }
@@ -280,6 +286,10 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
       view.rerender(card(40)); await pause();
       expect(lastPlan(plans).paintFits).toBe(true);
       expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
+      view.stdin.write("1"); await keyAlone(); await pause();
+      expect(onDecide).not.toHaveBeenCalled(); // hidden characters always take a second key
+      expect(prose(view.lastFrame() ?? "")).toContain(WARNING);
+      vi.advanceTimersByTime(2_000);
       view.stdin.write("1"); await keyAlone(); await pause();
       expect(onDecide).toHaveBeenCalledTimes(1);
       expect(onDecide).toHaveBeenCalledWith("once");

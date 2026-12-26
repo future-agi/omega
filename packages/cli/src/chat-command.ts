@@ -699,6 +699,7 @@ async function runChatCommand(
   io = withTypedOrg(withConfiguredChatStateDirectory(io, stateWorkspace, loadChatConfig(stateWorkspace, io.env ?? process.env).stateDir), launchArgValue(args, "--org"));
 
   const person = personAtTerminal(io, hasFlag(args, "--json")); // read before the surfaces below wrap `io`
+  if (person) lookForFilesIn({ folders: () => [stateWorkspace], env: io.env ?? process.env }); // files that an answer names open with a click
 
   // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
   // explicit `--session <id>` BEFORE surface routing, so the TUI and line mode both open the same
@@ -4342,7 +4343,7 @@ import { toolsCountedInWindow } from "./chat/tool-surface.js";
 import { hasInteractiveApprovalInput } from "./chat/approval-gate.js"; // last, so no line above moves
 import { type AccessChoice, backWords, onlyWayOn, endedAccess, type EndedAccess, endedBefore, newerAccessText, renewalUnanswered, SEND_AGAIN } from "./chat/ended-access.js";
 import { BEGUN_BEFORE, choosing, connectionOf, insteadOfDefaultIn, NOT_CONNECTED, type KeptMessages, lineAccessChoices, type LineAccessQuestion, lineAccessQuestion, lineAccessText, sentAfterQuestion, signInAgain, type SignInAgain, typedAccessChoice, typedAfterQuestion } from "./chat/line-access-ended.js";
-import { questionRow } from "./chat/turn-checkpoint.js"; import { createUnfinishedTurn, type UnfinishedTurn } from "./chat/unfinished-turn.js";
+import { lookForFilesIn } from "./chat/tui/answer-files.js"; import { questionRow } from "./chat/turn-checkpoint.js"; import { createUnfinishedTurn, type UnfinishedTurn } from "./chat/unfinished-turn.js";
 import { createDefaultModelWayOut } from "./chat/refused-default.js";
 import { noteAnswerCheck } from "./chat/answer-check-wait.js";
 import { SettledLaneResults, settledResultsRow } from "./chat/settled-lane-results.js";

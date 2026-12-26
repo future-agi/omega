@@ -4,6 +4,7 @@ import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES, vendorOfApiKey } from "../../auth-actions.js";
 import { truncateText } from "../../utils.js"; import { pastedApiKey } from "../../../auth/pasted-api-key.js";
+import { ChoiceHint, FIELD_HINT, markOf } from "./choice-hint.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 import { usePickerInput } from "../picker-input.js";
 import { terminalQuietBefore } from "../terminal-input-guard.js";
@@ -210,7 +211,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
             const i = start + offset;
             return (
               <Text key={v.id}>
-                <Text color={i === vendorSel ? theme.accentBright : theme.dim}>{i === vendorSel ? "▸ " : "  "}</Text>
+                <Text color={i === vendorSel ? theme.accentBright : theme.dim}>{markOf(i === vendorSel)}</Text>
                 <Text color={i === vendorSel ? theme.accentBright : theme.text} bold={i === vendorSel} inverse={i === vendorSel} wrap="truncate-end">{` ${clip(v.label)} `}</Text>
               </Text>
             );
@@ -236,14 +237,12 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, startVendor, 
       ) : null}
       {/* S25: a "where it's stored" reassurance (the sibling AuthOverlay has one) — local + masked, never in scrollback. */}
       {/* These two rows WRAP inside the card's width instead of being cut: at 60 columns a cut footer lost
-          "esc or ctrl-c cancel", the only way back out of the field. */}
+          the only way back out of the field. */}
       <Box marginTop={1}>
         <Text color={theme.dim} wrap="wrap">{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="wrap">{locked !== undefined
-          ? "paste key (hidden) · enter save and switch · esc or ctrl-c cancel"
-          : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel"}</Text>
+        <ChoiceHint theme={theme} text={FIELD_HINT} />
       </Box>
     </Box>
   );

@@ -77,7 +77,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:76-82`. The memory store path is `packages/cli/src/chat-command.ts:1151-1179`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:106-112`, `:938-942` and `:1934-1937`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:76-82`. The memory store path is `packages/cli/src/chat-command.ts:1152-1180`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:106-112`, `:938-942` and `:1934-1937`; the `scope` object is at `:1083-1090`.
 
 </details>
 

@@ -6,6 +6,7 @@
  * Everything else (the ~250 backend slash commands) is routed to the controller, which bridges them to
  * the real `slashRegistry` (next step). Keeping this resolver pure makes it fully unit-testable.
  */
+import { ownField } from "../../own-fields.js";
 import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js";
 import { parseBrowserCommandIntent } from "./browser-command-intent.js";
 import {
@@ -44,6 +45,8 @@ export type TuiSlashAction =
   | { readonly kind: "focus"; readonly mode: TuiSwitchCommandMode }
   | { readonly kind: "sessions" }
   | { readonly kind: "manage" }
+  /** The list of permission levels: `/permissions` without more. `/mode` without more opens the same list ({@link routeChatSubmit}). */
+  | { readonly kind: "permissions"; readonly text: string }
   | { readonly kind: "continueTurn" }
   /** Typed `/resume <n|id>` (or `/continue <id>`): the App resolves it and runs the picker's resume path. */
   | { readonly kind: "resumeSession"; readonly target: string; readonly json?: boolean }
@@ -692,6 +695,8 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
       const words = slashArgWords(trimmed);
       return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
+    case "/permissions":
+      return !/\s/u.test(trimmed) ? { kind: "permissions", text: trimmed } : { kind: "passthrough", text: trimmed };
     case "/manage":
       return slashArgWords(trimmed).length === 0 ? { kind: "manage" } : usageAction("/manage", trimmed);
     case "/resume":
@@ -992,8 +997,8 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
     // Every spelling of this command now reaches the one native handler and its refusal (and the
     // backend refuses them too, with the same words).
     case "/permission-mode": {
-      // `/mode` (no arg) → SHOW the posture (the palette usage and the backend twin both read it that
-      // way — it used to cycle, so checking the mode changed it); `/mode cycle` steps it like Shift+Tab;
+      // `/mode` (no arg) → the list of levels with the one of now marked, or the level in words where there is no
+      // list; it never changes it. `/mode cycle` steps it like Shift+Tab;
       // `/mode <name>` → set that posture.
       const target = slashArgTail(trimmed).toLowerCase();
       return target.length > 0 ? { kind: "mode", target } : { kind: "mode" };
@@ -1123,6 +1128,8 @@ export interface TuiSubmitHandlers {
   readonly sessions: () => void;
   /** Open the common resource manager. Optional for older hosts that do not expose it. */
   readonly manage?: () => void;
+  /** Open the list of permission levels. Absent, where no level can be set: what the command says in the chat. */
+  readonly permissions?: (() => void) | undefined;
   /**
    * Typed `/resume <n|session-id>` / `/continue <id>`: resolve the target and resume it through the
    * picker's path (switch + transcript reload). Optional: absent ⇒ the line goes to `backendSlash`.
@@ -1268,6 +1275,12 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "focus": handlers.focus?.(action.mode); return "focus";
     case "sessions": handlers.sessions(); return "sessions";
     case "manage": handlers.manage?.(); return "manage";
+    case "permissions": {
+      const openList = ownField(handlers, "permissions");
+      if (openList !== undefined) openList();
+      else handlers.backendSlash(action.text);
+      return "permissions";
+    }
     case "resumeSession": {
       if (handlers.resumeSession === undefined) {
         handlers.backendSlash(`/resume ${action.target}${action.json === true ? " --json" : ""}`);
@@ -1299,7 +1312,13 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
     case "talk": handlers.talk(action.target); return "talk";
-    case "mode": handlers.mode(action.target); return "mode";
+    case "mode": {
+      // Only without a word: every word, the refused ones too, goes to the one native handler.
+      const openList = action.target === undefined ? ownField(handlers, "permissions") : undefined;
+      if (openList !== undefined) openList();
+      else handlers.mode(action.target);
+      return "mode";
+    }
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";
     case "logout": handlers.logout?.(action.requested); return "logout";

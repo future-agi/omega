@@ -81,13 +81,23 @@ for (const count of [6, 7]) for (let rows = 8; rows <= 40; rows += 1) {
         vi.advanceTimersByTime(2_000);
         view.stdin.write(cp(13));
         await pause();
-        const once = view.decisions.includes("once");
-        observations.push({ hidden, allChangedVisible: seen.allChangedVisible, fits: seen.fits, once });
+        let once = view.decisions.includes("once");
         expect.soft(seen.allChangedVisible || !once, `${id}: unseen changed rows cannot receive armed Enter approval`).toBe(true);
         if (rows === count + 4 && hidden) {
           expect.soft(!seen.allChangedVisible && seen.disclosure, `${id}: reviewer boundary hides and discloses changed rows`).toBe(true);
           expect.soft(!once, `${id}: warning-aware opening default is disarmed at reviewer boundary`).toBe(true);
         }
+        if (hidden) expect(!once, `${id}: hidden characters always take a second key`).toBe(true);
+        if (rows >= 30 && hidden) {
+          const opened = view.lastFrame() ?? "";
+          expect(opened.includes(WARNING) && visibility(opened, input.marks, rows).allChangedVisible,
+            `${id}: the second key comes with the warning and every changed row on the screen`).toBe(true);
+          vi.advanceTimersByTime(2_000);
+          view.stdin.write(cp(13));
+          await pause();
+          once = view.decisions.includes("once");
+        }
+        observations.push({ hidden, allChangedVisible: seen.allChangedVisible, fits: seen.fits, once });
         if (rows >= 30) expect(once && seen.allChangedVisible, `${id}: fully visible local edit remains approvable`).toBe(true);
       } finally { view.unmount(); }
     }
@@ -129,6 +139,9 @@ it("AS2-L-SCROLLED", async () => {
     expect(seen.size === input.marks.length, "AS2-L-SCROLLED: every changed row was actually on screen").toBe(true);
     expect(view.decisions.length === 0, "AS2-L-SCROLLED: scrolling never approves").toBe(true);
     view.stdin.write("q"); await pause(); view.stdin.write("1"); await keyAlone(); await pause();
+    expect(view.decisions.length === 0, "AS2-L-SCROLLED: hidden characters always take a second key").toBe(true);
+    vi.advanceTimersByTime(2_000);
+    view.stdin.write("1"); await keyAlone(); await pause();
     expect(view.decisions.length === 1 && view.decisions[0] === "once", "AS2-L-SCROLLED: reviewed edit permits explicit approval").toBe(true);
   } finally { view.unmount(); }
 });

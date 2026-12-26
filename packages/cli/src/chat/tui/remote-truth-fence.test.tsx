@@ -31,13 +31,13 @@ async function submitSlashLine(
   // With no panel on screen — a remote session's catalog does not list backend commands — nothing owns
   // the key, and an idle Esc clears the draft like any other, so it is only pressed when a panel is up.
   await new Promise((resolve) => setTimeout(resolve, 60)); // the panel paints a frame after the text
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) {
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) {
     stdin.write(String.fromCharCode(27));
   }
   const token = line.split(/\s+/, 1)[0]!;
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame.includes("⏎ send") || frame.includes(`No command ${token}`)).toBe(true);
+    expect(!/esc dismiss|Enter chooses/iu.test(frame) || frame.includes(`No command ${token}`)).toBe(true);
   });
   // ESC-then-CR inside COMPOSER_ALT_ENTER_MS is ⌥⏎ (a newline) to the product, because that is how a
   // live PTY delivers Option+Enter. Back-to-back writes therefore typed a newline and the line stayed
@@ -131,16 +131,16 @@ describe("ChatApp remote truth fence", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("remote origin: https://managed.omega.test"));
 
     stdin.write("/connect");
-    // The menu is open on `/connectors`, the only listed name that starts like this. No Esc: Enter meets the menu.
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /connectors"), { timeout: 20_000 });
-    expect(lastFrame() ?? "").toContain("⏎ run typed");
+    // The menu shows `/connectors`, the only listed name that starts like this, and does not mark it. No Esc: Enter meets the menu.
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("  /connectors"), { timeout: 20_000 });
+    expect(lastFrame() ?? "").not.toContain("❯ /");
     stdin.write("\r");
     await vi.waitFor(() => expect(remote.dispatchSlash).toHaveBeenCalled());
     expect(remote.dispatchSlash.mock.calls.map(([line]) => line)).toEqual(["/connect"]);
 
     // An unfinished name still runs the row that the menu shows.
     stdin.write("/connecto");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⏎ run /connectors"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ /connectors"));
     stdin.write("\r");
     await vi.waitFor(() => expect(remote.dispatchSlash).toHaveBeenCalledTimes(2));
     expect(remote.dispatchSlash).toHaveBeenLastCalledWith("/connectors");
@@ -156,12 +156,13 @@ describe("ChatApp remote truth fence", () => {
     const sent = (): readonly string[] => remote.dispatchSlash.mock.calls.map(([line]) => line);
     // Half a name shows that the lists are here: Enter runs the listed command it begins.
     stdin.write("/connecto");
-    await vi.waitFor(() => expect(frame()).toContain("⏎ run /connectors"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(frame()).toContain("❯ /connectors"), { timeout: 20_000 });
     stdin.write("\r");
     await vi.waitFor(() => expect(sent()).toEqual(["/connectors"]));
     for (const name of ["/connect", "/cd", "/start", "/state", "/init"]) {
       stdin.write(name);
-      await vi.waitFor(() => expect(frame()).toContain("⏎ run typed"));
+      await vi.waitFor(() => expect(frame()).toContain("Enter chooses · Esc back"));
+      expect(frame()).not.toContain("❯ /");
       stdin.write("\r");
       await vi.waitFor(() => expect(sent().at(-1)).toBe(name));
     }
@@ -170,7 +171,7 @@ describe("ChatApp remote truth fence", () => {
 
     // The arrows and Tab still choose the listed one.
     stdin.write("/connect");
-    await vi.waitFor(() => expect(frame()).toContain("⏎ run typed"));
+    await vi.waitFor(() => expect(frame()).toContain("  /connectors"));
     stdin.write("\t");
     await vi.waitFor(() => expect(frame()).toContain("› /connectors"));
     expect(sent()).toHaveLength(7);

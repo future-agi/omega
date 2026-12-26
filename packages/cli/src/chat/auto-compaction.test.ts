@@ -216,7 +216,7 @@ describe("copy is true and names the mechanisms", () => {
 
   it("forecast intro says nothing was folded and names the dry-run", () => {
     const line = formatAutoCompactForecastIntro(72);
-    expect(line).toContain("72%");
+    expect(line).toContain("28%");
     expect(line).toContain("/compact --dry-run");
     expect(line).toContain("nothing folded yet");
   });
@@ -224,7 +224,7 @@ describe("copy is true and names the mechanisms", () => {
   it("consent prompt asks the question and names /compact as the ONLY answer that acts", () => {
     const prompt = formatAutoCompactConsentPrompt(91);
     expect(prompt).toContain("compact now? run /compact");
-    expect(prompt).toContain("91%");
+    expect(prompt).toContain("9%");
     expect(prompt).toContain(ANTI_STALE_SUMMARY_FRAMING);
     expect(prompt).toContain("/compact --auto on");
     // It prints right after an assistant reply: an ordinary "yes" belongs to the model, and the
@@ -253,11 +253,11 @@ describe("opted-out and saved-opt-in chats print the K copy byte for byte (CTX-2
   // The 893afe43 strings: a stored /compact --auto off sees the consent prompt it saw before the
   // default changed, and a stored /compact --auto on sees the same auto-run intro.
   const kConsentPrompt = [
-    "■ context 91% — compact now? run /compact",
+    "■ 9% context left — compact now? run /compact",
     "  /compact folds older turns into a summary (reference only — the latest user message wins) · /compact --auto on folds automatically at 90% from now on",
     "  anything else you type goes to the model as usual — nothing is folded unless you run /compact.",
   ].join("\n");
-  const kAutoRunIntro = "■ context 93% — auto-compacting (your saved opt-in · /compact --auto off goes back to asking).";
+  const kAutoRunIntro = "■ 7% context left — auto-compacting (your saved opt-in · /compact --auto off goes back to asking).";
 
   it("a stored autoCompact:false gets the K consent prompt", () => {
     const file = tempStorePath();

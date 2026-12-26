@@ -5,10 +5,13 @@
  */
 import type { Key } from "ink";
 import {
+  actsOf,
   drawTeam,
   feedOf,
   isBackgroundTask,
+  isReachable,
   lifeOf,
+  markedAct,
   markedMessage,
   openHelpers,
   stillWorks,
@@ -16,7 +19,7 @@ import {
   type TeamScreen,
   type TeamView,
 } from "./team-draw.js";
-import { placeOf, TEAM_FILTERS, TEAM_SORTS } from "./team-list.js";
+import { placeOf, TEAM_FILTERS, TEAM_SORTS, type TeamAct } from "./team-list.js";
 import type { TeamHelper } from "./team-rows.js";
 import { teamRow } from "./error-safety.js";
 
@@ -107,7 +110,7 @@ export function pressTeam(before: TeamScreen, ch: string, key: TeamKey): TeamPre
   return pressLetter(screen, ch);
 }
 
-/** Esc: whole width, step, message or helper, search and filter, then the board itself. */
+/** Esc: whole width, step, message, helper or team, the messages, search and filter, then the board itself. */
 function back(screen: TeamScreen, close: boolean): TeamPress {
   const { view, board } = screen;
   const { reader, ...rest } = view;
@@ -124,6 +127,10 @@ function back(screen: TeamScreen, close: boolean): TeamPress {
     }
     if (reader !== undefined && !(reader.kind === "helper" && [...board.current()].length === 1))
       return { view: { ...rest, wide: false } };
+    if (reader === undefined && view.half === "messages") {
+      const { message: _message, top: _top, ...list } = rest;
+      return { view: toHalf(list, "team") };
+    }
     if (view.search !== "" || view.filter !== undefined)
       return { view: { ...rest, search: "", filter: undefined } };
   }
@@ -137,21 +144,52 @@ function closedView(view: TeamView): Partial<TeamView> {
   return { seen: view.seen };
 }
 
+/** The rows of the team as they are drawn, or as they would be. */
 function chosenItem(screen: TeamScreen) {
+  const { reader: _reader, question: _question, ...view } = screen.view;
   const { items } = drawTeam({
     ...screen,
-    view: { ...screen.view, wide: false, keysShown: false, half: "team" },
+    view: { ...toHalf(view, "team"), wide: false, keysShown: false },
   });
   const at = placeOf(items, screen.view.chosen);
   return { items, at, item: items[at] };
 }
 
+/** Takes a line below an open helper, or below the whole team. */
+function act(screen: TeamScreen, what: TeamAct): TeamPress {
+  const { view } = screen;
+  switch (what) {
+    case "write":
+      return view.reader?.kind === "helper"
+        ? { view: { ...view, input: { mode: "write", text: "", to: view.reader.id } } }
+        : { view };
+    case "stop": {
+      const helper =
+        view.reader?.kind === "helper" ? screen.board.helper(view.reader.id) : undefined;
+      return { view: helper === undefined ? view : askToStop(screen, helper) };
+    }
+    case "stop all":
+      return { view: { ...view, question: { at: screen.now } } };
+    case "messages": {
+      const { reader: _, ...list } = view;
+      return { view: toHalf(list, "messages") };
+    }
+    case "other team":
+      return { view, effect: { kind: "other team" } };
+    default:
+      return back(screen, false);
+  }
+}
+
 function enter(screen: TeamScreen): TeamPress {
   const { view, board } = screen;
+  if (view.reader?.kind === "team") return act(screen, markedAct(actsOf(screen), view.reader.act));
   if (view.reader?.kind === "helper" && view.reader.step === undefined) {
+    if (view.reader.at === undefined)
+      return act(screen, markedAct(actsOf(screen), view.reader.act));
     const helper = board.helper(view.reader.id);
     const life = helper === undefined ? [] : lifeOf(board, helper);
-    const chosen = life[view.reader.at ?? life.length - 1];
+    const chosen = life[Math.min(view.reader.at, life.length - 1)];
     if (chosen?.message !== undefined)
       return {
         view: {
@@ -181,11 +219,13 @@ function enter(screen: TeamScreen): TeamPress {
   }
   const { item } = chosenItem(screen);
   if (item === undefined) return { view };
+  if (item.act !== undefined)
+    return act({ ...screen, view: { ...view, chosen: item.key } }, item.act);
   if ((item.kind === "omega" && board.omegaAsks !== undefined) || item.helper?.needs !== undefined)
     return { view, effect: { kind: "question" } };
   if (item.helper !== undefined)
     return { view: { ...view, chosen: item.key, reader: { kind: "helper", id: item.helper.id } } };
-  if (item.kind === "omega") return { view: { ...view, half: "messages" } };
+  if (item.kind === "omega") return { view: { ...view, reader: { kind: "team" } } };
   const key = item.kind === "more" ? item.key.replace(/^more /u, "") : item.key;
   const open = new Set(view.open);
   if (!open.delete(key)) open.add(key);
@@ -202,7 +242,18 @@ function otherHalf(screen: TeamScreen, key: TeamKey): TeamView {
         : view.half === "team"
           ? "messages"
           : "team";
-  return { ...view, half: to };
+  return toHalf(view, to);
+}
+
+/** The half that has the keys; with one page at a time it is the page that is seen, too. */
+function toHalf(view: TeamView, half: TeamView["half"]): TeamView {
+  return { ...view, half, shows: view.shows === "both" ? "both" : half };
+}
+
+/** 0 shows both halves beside each other, 1 and 2 one of them. */
+function show(view: TeamView, shows: TeamView["shows"]): TeamView {
+  const { reader: _reader, from: _from, ...rest } = view;
+  return { ...rest, wide: false, shows, half: shows === "both" ? view.half : shows };
 }
 
 function clamp(at: number, length: number): number {
@@ -212,35 +263,54 @@ function clamp(at: number, length: number): number {
 function move(screen: TeamScreen, by: number): TeamView {
   const { view, board } = screen;
   const { reader } = view;
+  if (reader?.kind === "team") {
+    const acts = actsOf(screen);
+    const at = acts.findIndex(([one]) => one === markedAct(acts, reader.act));
+    return { ...view, reader: { kind: "team", act: acts[clamp(at + by, acts.length)]![0] } };
+  }
+  if (reader !== undefined && (reader.kind === "message" || reader.step !== undefined)) {
+    // A long text is read to its end first; only then the message after it comes.
+    const { scrolls } = drawTeam(screen);
+    const from = Math.min(reader.scroll ?? 0, scrolls);
+    const scroll = Math.max(0, Math.min(scrolls, from + by));
+    if (reader.kind === "helper" || scroll !== from || Math.abs(by) > 1)
+      return { ...view, reader: { ...reader, scroll } };
+  }
   if (reader?.kind === "message") {
     const list = feedOf(screen);
     const near = markedMessage(list, reader.no);
     // One that is opened from a helper need not be in the list: up goes to the one before it.
     const at =
       near === undefined ? 0 : list.indexOf(near) + (near.no !== reader.no && by < 0 ? 1 : 0);
-    // A long text scrolls by the page; up and down go to the message before and after.
-    if (Math.abs(by) > 1 && Number.isFinite(by))
-      return { ...view, reader: { ...reader, scroll: Math.max(0, reader.scroll + by) } };
     const next = list[clamp(at + by, list.length)];
-    return next === undefined
+    return next === undefined || next.no === reader.no
       ? view
       : { ...view, message: next.no, reader: { kind: "message", no: next.no, scroll: 0 } };
   }
-  if (reader?.kind === "helper" && reader.step !== undefined)
-    return {
-      ...view,
-      reader: { ...reader, scroll: Math.max(0, Math.min(1e6, (reader.scroll ?? 0) + by)) },
-    };
   if (reader?.kind === "helper") {
     const helper = board.helper(reader.id);
     const length = helper === undefined ? 0 : lifeOf(board, helper).length;
-    const next = clamp((reader.at ?? length - 1) + by, length);
-    const { at: _, ...rest } = reader;
-    return { ...view, reader: next >= length - 1 ? rest : { ...rest, at: next } };
+    // The steps and messages, and right below them the lines.
+    const acts = actsOf(screen);
+    const now =
+      reader.at === undefined
+        ? length + acts.findIndex(([one]) => one === markedAct(acts, reader.act))
+        : Math.min(reader.at, length - 1);
+    const next = clamp(now + by, length + acts.length);
+    const { at: _at, act: _act, ...rest } = reader;
+    return {
+      ...view,
+      reader: next < length ? { ...rest, at: next } : { ...rest, act: acts[next - length]![0] },
+    };
   }
   if (view.half === "messages") return moveInFeed(screen, by);
   const { items, at } = chosenItem(screen);
-  return { ...view, chosen: items[clamp(at + by, items.length)]?.key ?? "omega" };
+  // From the first one up is the last line, and down from there the first one: a long list has its end near.
+  const next =
+    view.shows !== "both" && Math.abs(by) === 1
+      ? (at + by + items.length) % Math.max(1, items.length)
+      : clamp(at + by, items.length);
+  return { ...view, chosen: items[next]?.key ?? "omega" };
 }
 
 /** In the messages: one step up and the list stands still; at the newest one it follows again. One picture, however long the way. */
@@ -266,6 +336,12 @@ function moveInFeed(screen: TeamScreen, by: number): TeamView {
 function pressLetter(screen: TeamScreen, ch: string): TeamPress {
   const { view, board, controls } = screen;
   switch (ch) {
+    case "0":
+      return { view: show(view, "both") };
+    case "1":
+      return { view: show(view, "team") };
+    case "2":
+      return { view: show(view, "messages") };
     case "?":
       return { view: { ...view, keysShown: true } };
     case "/":
@@ -306,7 +382,7 @@ function pressLetter(screen: TeamScreen, ch: string): TeamPress {
       : { view: { ...view, question: { at: screen.now } } };
   if (ch === "H" || (item?.kind === "omega" && ch === "p"))
     return !controls
-      ? say("This team cannot be held yet. x on Omega's row stops all.")
+      ? say("This team cannot be held yet.")
       : {
           view: {
             ...view,
@@ -327,10 +403,10 @@ function pressLetter(screen: TeamScreen, ch: string): TeamPress {
     );
   if (ch === "x" && isBackgroundTask(helper))
     return { view: { ...view, question: { helper: helper.id, at: screen.now } } };
-  if (!controls || helper.taskId === undefined)
+  if (!isReachable(helper, controls))
     return say(
       ch === "x"
-        ? `${helper.name} cannot be stopped alone yet. x on ${helper.lane === undefined ? "Omega's row stops all" : `${board.nameOf(board.bossOf(helper.team))} stops all of its helpers`}.`
+        ? `${helper.name} cannot be stopped alone yet, only together with the others.`
         : `This helper cannot be ${ch === "m" ? "written to" : "paused"} yet.`,
     );
   if (ch === "m") return { view: { ...view, input: { mode: "write", text: "", to: helper.id } } };
@@ -345,6 +421,11 @@ function pressLetter(screen: TeamScreen, ch: string): TeamPress {
       },
       effect: { kind: helper.paused === true ? "resume" : "pause", helper },
     };
+  return { view: askToStop(screen, helper) };
+}
+
+function askToStop({ view, board, now }: TeamScreen, helper: TeamHelper): TeamView {
+  if (isBackgroundTask(helper)) return { ...view, question: { helper: helper.id, at: now } };
   // A stop ends every task of the same helper, and each task has a row of its own.
   const others = [...board.current()].filter(
     (other) =>
@@ -358,14 +439,8 @@ function pressLetter(screen: TeamScreen, ch: string): TeamPress {
       ? `${others[0]?.name ?? ""}, the same helper`
       : `${others.length} more tasks of the same helper`;
   return {
-    view: {
-      ...view,
-      question: {
-        helper: helper.id,
-        at: screen.now,
-        ...(others.length > 0 ? { also } : {}),
-      },
-    },
+    ...view,
+    question: { helper: helper.id, at: now, ...(others.length > 0 ? { also } : {}) },
   };
 }
 
@@ -374,11 +449,21 @@ function pressAtQuestion(screen: TeamScreen, ch: string, key: TeamKey): TeamPres
   const { question, ...rest } = view;
   if (question === undefined) return { view };
   if (key.escape === true || ch === "n" || ch === "N") return { view: rest };
-  if (ch !== "y" && ch !== "Y")
+  const yes = question.yes === true;
+  if (key.upArrow === true || key.downArrow === true || key.tab === true)
+    return {
+      view: {
+        ...rest,
+        question: { ...question, yes: key.tab === true ? !yes : key.downArrow === true },
+      },
+    };
+  if (key.return === true && !yes) return { view: rest };
+  if (ch !== "y" && ch !== "Y" && key.return !== true)
     return ch === "x" || ch === ""
       ? { view }
       : { view: { ...rest, notice: "Nothing was stopped." } };
-  if (screen.now - question.at < QUESTION_READ_MS) return { view };
+  if (screen.now - question.at < QUESTION_READ_MS)
+    return { view: { ...view, notice: "Too quick to have read it: once more" } };
   if (question.helper === undefined)
     return { view: { ...rest, stopping: "all" }, effect: { kind: "stop all" } };
   const helper = board.helper(question.helper);
@@ -399,7 +484,8 @@ function pressInInput(screen: TeamScreen, ch: string, key: TeamKey): TeamPress {
         (item) => item.kind === "helper",
       );
       return {
-        view: text === "" || hit === undefined ? list : { ...list, half: "team", chosen: hit.key },
+        view:
+          text === "" || hit === undefined ? list : { ...toHalf(list, "team"), chosen: hit.key },
       };
     }
     const helper = board.helper(input.to ?? "");
@@ -471,6 +557,8 @@ export function clickTeam(
     return { view };
   const frame = drawTeam(screen);
   const inRight = frame.rightAt > 0 && at.col > frame.rightAt;
+  const line = frame.acts.get(at.row - 1);
+  if (line !== undefined && (inRight || frame.rightAt === 0)) return act(screen, line);
   const no = frame.right.get(at.row - 1);
   if (no !== undefined && (inRight || frame.rightAt === 0)) {
     const again = view.half === "messages" && view.message === no;
@@ -503,12 +591,17 @@ export function openedView(view: TeamView, screen: Pick<TeamScreen, "board">): T
     (view.chosen === "omega" ||
       board.helper(view.chosen) !== undefined ||
       view.open.has(view.chosen) ||
+      view.chosen.startsWith("act ") ||
       board.group(view.chosen) !== undefined);
   const chosen = known
     ? view.chosen
     : board.endedAt !== undefined || all.length === 0
       ? "omega"
-      : ((all.find((helper) => helper.needs !== undefined) ?? all[0])?.id ?? "omega");
+      : ((
+          all.find((helper) => helper.needs !== undefined) ??
+          (view.shows === "both" ? undefined : all.find((helper) => helper.end === undefined)) ??
+          all[0]
+        )?.id ?? "omega");
   const [only] = all.length === 1 ? all : [];
   return {
     ...view,

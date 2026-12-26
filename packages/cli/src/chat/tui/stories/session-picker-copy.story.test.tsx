@@ -64,8 +64,7 @@ describe("story: session picker copy (render)", () => {
     expect(frame).toContain(`${long.slice(0, 59)}…`);
     expect(frame).not.toContain(long.slice(0, 60));
     expect(frame).toContain("resume a session");
-    expect(frame).toContain("↑/↓ select");
-    expect(frame).toContain("esc cancel");
+    expect(frame).toContain("Enter chooses · Esc back");
   });
 
   it("empty copy tells the operator sessions are saved as they chat", () => {
@@ -96,7 +95,7 @@ describe("story: session picker copy (ChatApp /sessions)", () => {
     expect(frame).toContain("12 turns");
     expect(frame).toContain("1 turn");
     expect(frame).toContain("● current");
-    expect(frame).toContain("esc cancel");
+    expect(frame).toContain("Enter chooses · Esc back");
   });
 
   it("without listSessions, /sessions says the list is unavailable instead of opening an empty picker", async () => {

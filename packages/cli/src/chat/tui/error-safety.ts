@@ -1,4 +1,4 @@
-import { withoutSecretsOnCard, withoutShownSecrets } from "../shown-secrets.js";
+import { withoutSecretsOnCard, withoutShownSecrets, type PathsAre } from "../shown-secrets.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import { currentHeldSecretValues, currentHeldStoreSecretValues } from "../../connect/known-secret-values.js";
@@ -13,15 +13,15 @@ const TUI_ERROR_CAUSE_MAX_CHARS = 240;
 
 /**
  * The redacted, single-line cause of a failure — the SAME derivation the protected lifecycle sink
- * records (`name: message` through `safeTuiText`), collapsed to one line and capped for the
+ * records (`name: message` through `safeTuiText`; the sink has paths masked), collapsed to one line and capped for the
  * terminal. Exported so the controller's lifecycle detail and its user-visible copy can never drift
  * apart: one redaction, one truncation rule, two sinks.
  */
-export function safeTuiErrorDetail(error: unknown, maxChars = TUI_ERROR_CAUSE_MAX_CHARS): string {
+export function safeTuiErrorDetail(error: unknown, maxChars = TUI_ERROR_CAUSE_MAX_CHARS, paths: PathsAre = "shown"): string {
   const raw = error instanceof Error
     ? `${error.name}: ${error.message.trim().length > 0 ? error.message : "no message"}`
     : `UnknownError: ${String(error)}`;
-  return safeTuiDetailText(raw, maxChars);
+  return safeTuiDetailText(raw, maxChars, paths);
 }
 
 /**
@@ -32,8 +32,8 @@ export function safeTuiErrorDetail(error: unknown, maxChars = TUI_ERROR_CAUSE_MA
  * a fabricated `UnknownError:` class name in front of a sentence that is already the diagnosis.
  * {@link safeTuiErrorDetail} keeps its own contract unchanged: it labels a thrown value, always.
  */
-export function safeTuiDetailText(text: string, maxChars = TUI_ERROR_CAUSE_MAX_CHARS): string {
-  const detail = safeTuiText(text).replace(/\s+/g, " ").trim();
+export function safeTuiDetailText(text: string, maxChars = TUI_ERROR_CAUSE_MAX_CHARS, paths: PathsAre = "shown"): string {
+  const detail = safeTuiTextDetailed(text, true, paths).text.replace(/\s+/g, " ").trim();
   if (detail.length === 0) return "no cause reported";
   if (detail.length <= maxChars) return detail;
   // The ellipsis counts against `maxChars` too — a caller sizing a box asked about the TOTAL that
@@ -200,8 +200,8 @@ function incompleteHeldSecretTailStart(text: string, heldValues: readonly string
   return earliest;
 }
 
-function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const text = maskHeldSecretValues(maskLocalPaths ? withoutShownSecrets(value) : withoutSecretsOnCard(value), liveMaskedSecretValues());
+function redactVisibleTextWithCount(value: string, maskLocalPaths = true, paths: PathsAre = "shown"): { readonly text: string; readonly maskedSpans: number } {
+  const text = maskHeldSecretValues(maskLocalPaths ? withoutShownSecrets(value, paths) : withoutSecretsOnCard(value), liveMaskedSecretValues());
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }
@@ -217,7 +217,7 @@ function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { rea
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true): unknown {
+function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true, paths: PathsAre = "shown"): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -225,45 +225,48 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
       }
       return "[redacted]";
     }
-    const next = redactVisibleTextWithCount(value, maskLocalPaths);
+    const next = redactVisibleTextWithCount(value, maskLocalPaths, paths);
     if (masked !== undefined) masked.count += next.maskedSpans;
     return next.text;
   }
   if (Array.isArray(value)) {
     // The key travels into the array so `"credentials": ["sk-…"]` is judged like a bare value.
-    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths));
+    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths, paths));
   }
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths)
+        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths, paths)
       ])
     );
   }
   return value;
 }
 
-function safeTuiTextDetailed(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(value: string, maskLocalPaths = true, paths: PathsAre = "shown"): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
       const masked = { count: 0 };
-      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths), sanitized.includes("\n") ? 2 : undefined);
+      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths, paths), sanitized.includes("\n") ? 2 : undefined);
       return { text: jsonText, maskedSpans: masked.count };
     } catch {
       // Non-JSON external text follows the normal free-text redaction path.
     }
   }
-  return redactVisibleTextWithCount(sanitized, maskLocalPaths);
+  return redactVisibleTextWithCount(sanitized, maskLocalPaths, paths);
 }
 
 /** Sanitize text that is expected to be user-visible, including successful external tool output. */
 export function safeTuiText(value: string): string {
   return safeTuiTextDetailed(value).text;
 }
+
+/** {@link safeTuiText} for what leaves this screen, for a log, a report or another computer: paths are masked as well. */
+export const safeReportText = (value: string): string => safeTuiTextDetailed(value, true, "masked").text;
 
 function safeMessage(message: TuiMessage): TuiMessage {
   return { ...message, text: safeTuiText(message.text) };

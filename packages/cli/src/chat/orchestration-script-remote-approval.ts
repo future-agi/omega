@@ -15,7 +15,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { serverUrl } from "../runs-remote.js";
-import { safeTuiText } from "./tui/error-safety.js";
+import { safeReportText } from "./tui/error-safety.js";
 import { isPathSegment } from "../path-segment.js";
 
 export const SCRIPT_APPROVAL_TEXT_LIMIT = 16384;
@@ -50,7 +50,7 @@ export function scriptApprovalSubject(script: string, name?: string): {
   if (bytes > SCRIPT_APPROVAL_TEXT_LIMIT) shown = { textWithheld: "too_large" };
   else {
     let masked: string | undefined;
-    try { masked = safeTuiText(script); } catch { masked = undefined; }
+    try { masked = safeReportText(script); } catch { masked = undefined; }
     shown = masked === script ? { text: script } : { textWithheld: "unmaskable" };
   }
   return { label, bytes, lines, ...shown, ...(name !== undefined && name.length > 0 ? { name } : {}) };

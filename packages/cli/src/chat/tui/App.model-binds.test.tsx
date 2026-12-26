@@ -132,8 +132,8 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   await settle();
   await pause();
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
-  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\bsend\b/i));
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/esc dismiss|Enter chooses/iu));
   await settle();
   await pause(COMPOSER_ALT_ENTER_MS + 10);
   stdin.write("\r");
@@ -375,6 +375,8 @@ describe("/auth provider changes rebind the current TUI session", () => {
       await submitSlashLine(stdin, lastFrame, "/auth");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Multi-Provider Auth & Subscription Keyring"));
       stdin.write("j");
+      stdin.write("\r"); // what can be done with this login
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ Use this one"));
       stdin.write("\r");
       await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("openai"));
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ Active provider switched to openai for this session"));
@@ -398,6 +400,8 @@ describe("/auth provider changes rebind the current TUI session", () => {
       await submitSlashLine(stdin, lastFrame, "/auth");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Multi-Provider Auth & Subscription Keyring"));
       stdin.write("j");
+      stdin.write("\r"); // what can be done with this login
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ Use this one"));
       stdin.write("\r");
       await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("openai"));
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("current session unchanged"));
@@ -422,6 +426,8 @@ describe("/auth provider changes rebind the current TUI session", () => {
       await submitSlashLine(stdin, lastFrame, "/auth");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Multi-Provider Auth & Subscription Keyring"));
       stdin.write("j");
+      stdin.write("\r"); // what can be done with this login
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ Use this one"));
       stdin.write("\r");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("applies to new sessions"));
       expect(lastFrame() ?? "").toContain("current session unchanged");

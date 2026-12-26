@@ -10,8 +10,8 @@ import { type ChatStart, chatStart, ownFlagValue, readJsonSafe, resolveOmegaDir 
 import { useComposerDraft } from "./composer-draft.js";
 import { Branding } from "./components/Branding.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
-import { StatusBar } from "./components/StatusBar.js";
 import { TipsBar } from "./components/TipsBar.js";
+import { StatusBar } from "./components/StatusBar.js";
 import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "./motion.js";
 import {
   DEFAULT_TUI_THEME_NAME,
@@ -446,6 +446,7 @@ function BootableChatRoot({
           busy={false}
           columns={cols}
           placeholder="type a task, or /help"
+          keysHidden
         />
         {ctrlCHint ? <Text color={theme.warn}>{"press Ctrl-C again to exit"}</Text> : null}
         {/* Same place and rule as the App's tip: above the status bar, hidden while the draft holds text. */}
@@ -475,6 +476,7 @@ function BootableChatRoot({
             statusLabel: seed.statusLabel,
           }}
           columns={cols}
+          rows={rows}
           frames={seed.spinnerFrames}
           motion={seed.motionLevel}
         />

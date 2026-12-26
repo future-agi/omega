@@ -8,6 +8,7 @@
  */
 import { renderAssistant, renderInline } from "../chat-render.js";
 import { chatOutputColumns } from "./terminal-io.js";
+import { fileFinder, type FindFile } from "./tui/answer-files.js";
 import { looksLikeTableRow } from "./tui/markdown-format.js";
 import { withPlainFormulas } from "./tui/math-format.js";
 import type { ChatCommandIo } from "./types.js";
@@ -35,17 +36,23 @@ export function streamLayoutFor(io: ChatCommandIo): StreamLayout | undefined {
   return createStreamLayout((text) => writeOut(io, text), {
     color,
     width: chatOutputColumns(io) ?? 80,
+    files: fileFinder(),
   });
 }
 
 export function createStreamLayout(
   write: (text: string) => void,
-  options: { readonly color: boolean; readonly width: number },
+  options: {
+    readonly color: boolean;
+    readonly width: number;
+    readonly files?: FindFile | undefined;
+  },
 ): StreamLayout {
   let waiting = "";
   /** Part of the current line is on the screen: the rest of it is drawn as words, not as a block. */
   let inLine = false;
-  const words = (text: string): string => renderInline(withPlainFormulas(text), options.color);
+  const words = (text: string): string =>
+    renderInline(withPlainFormulas(text), options.color, options.files);
 
   /** Prints the first `count` of `lines`, each with its line break. */
   const print = (lines: readonly string[]): void => {

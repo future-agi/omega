@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as known from "../../connect/known-secret-values.js";
 import { memberStepHooks } from "../../society/member-watch.js";
 import { TeamBoards } from "./team-boards.js";
-import { drawTeam, FIRST_VIEW } from "./team-draw.js";
+import { drawTeam, FIRST_VIEW, type TeamView } from "./team-draw.js";
 import { teamText } from "./error-safety.js";
 import { openedView, pressTeam } from "./team-keys.js";
 import { readTeamLogs, TeamLogPlayer, TeamLogWriter, type TeamLogPlace } from "./team-log.js";
@@ -23,6 +23,8 @@ import type { TeamBoardModel } from "./team-rows.js";
 import { cleaned, keptTeams, playedLog, recordedTeam } from "./team-recorded.test-helper.js";
 import { savedToolOutputFiles, toolOutputSessionDirectory } from "./tool-output-artifacts.js";
 
+/** Both halves beside each other: the numbers and words of the list and of the messages in one picture. */
+const BOTH: TeamView = { ...FIRST_VIEW, shows: "both" };
 let root = "";
 let place: TeamLogPlace;
 beforeEach(() => {
@@ -49,7 +51,7 @@ function play(until: number, where = place) {
 const shown = (board: TeamBoardModel, now: number): string =>
   drawTeam({
     board,
-    view: openedView(FIRST_VIEW, { board }),
+    view: openedView(BOTH, { board }),
     columns: 110,
     rows: 40,
     now,
@@ -315,7 +317,7 @@ describe("a team on another day", () => {
     expect(missing).toBeGreaterThan(1_000);
     const text = drawTeam({
       board: again!,
-      view: { ...openedView(FIRST_VIEW, { board: again! }), search: "not kept" },
+      view: { ...openedView(BOTH, { board: again! }), search: "not kept" },
       columns: 200,
       rows: 40,
       now: 1_000_000,

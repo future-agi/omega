@@ -143,8 +143,17 @@ const DEFAULT_MAX_RETAINED = 32;
 const DEFAULT_WALL_CLOCK_MS = 1_800_000;
 const MIN_WALL_CLOCK_MS = 1_000;
 const MAX_WALL_CLOCK_MS = 14_400_000;
+/** A job of a chat without a limit of its own: the longest timer there is, about 24 days. It ends with the chat, or when it is stopped. */
+const CHAT_WALL_CLOCK_MS = 2_147_483_647;
+/** A shorter limit counts as left out in a chat: a model writes 1000 for a server that is to keep running, whatever the field says. */
+const CHAT_WALL_CLOCK_FROM_MS = 60_000;
 const MAX_WAIT_MS = 600_000;
 const START_SETTLE_MS = 250;
+/** In a chat a start also returns the first words of the job: this long for them at most, and until it was quiet for so long. */
+const FIRST_WORDS_MS = 2_000;
+const FIRST_WORDS_QUIET_MS = 500;
+const FIRST_WORDS_CHARS = 2_000;
+const STAYS_NOTE = "It keeps running after this answer, until it is stopped. An address that it has printed is up: say so, and do not check it with another command such as curl, because each one asks the person a question. shell_output reads what it prints without a question. Stop exactly this one with shell_kill and its jobId, never with pkill, pgrep or kill: those can end programs of other people.";
 const KILL_SETTLE_MS = 5_000;
 const DEFAULT_REAP_MS = 10_000;
 /** The longest unfinished last line a read holds back for the next one. */
@@ -415,19 +424,20 @@ class ShellJobTable implements RunShellJobs {
   }
 
   /** A blocking call's observer: records the process group it started, and keeps it when the call ends with the group alive. */
-  observeBlocking(name: string): { observer: (spawn: SandboxSpawn) => void; settled: () => void } {
+  observeBlocking(name: string): { observer: (spawn: SandboxSpawn) => void; settled: () => boolean } {
     let pgid: number | undefined;
     return {
       observer: (spawn) => { if (spawn.pid !== undefined) pgid = spawn.pid; },
       settled: () => {
-        if (pgid === undefined) return;
+        if (pgid === undefined) return false;
         const group = recordGroup(pgid);
-        if (group === undefined) return;
+        if (group === undefined) return false;
         if (this.closed) {
           // A command being stopped keeps its time to clean up.
           const stopOver = localCommandStopOver(pgid), end = (): void => { if (!shouldPreserveContainerServices()) killRecordedGroup(group, "SIGKILL"); };
           if (stopOver === undefined) end(); else void stopOver.then(end);
         } else this.orphans.push({ group, name });
+        return true;
       }
     };
   }
@@ -439,6 +449,18 @@ class ShellJobTable implements RunShellJobs {
     job.abort.abort(new Error("Stopped by shell_kill."));
     await settleWithin(job.settled, KILL_SETTLE_MS);
     if (job.orphanGroup !== undefined) await localCommandStopOver(job.orphanGroup.pgid); if (job.orphanGroup !== undefined) { killRecordedGroup(job.orphanGroup, "SIGKILL"); job.orphanGroup = undefined; }
+  }
+
+  /** Waits until the job has said something and was quiet for a moment, has ended, or {@link FIRST_WORDS_MS} have passed. */
+  async firstWords(job: ShellJob, signal: AbortSignal | undefined): Promise<void> {
+    const until = Date.now() + FIRST_WORDS_MS;
+    let seen = 0, quietSince = Date.now();
+    while (job.state === "running" && signal?.aborted !== true && Date.now() < until) {
+      const total = job.stdout.total + job.stderr.total;
+      if (total !== seen) { seen = total; quietSince = Date.now(); }
+      if (seen > 0 && Date.now() - quietSince >= FIRST_WORDS_QUIET_MS) return;
+      await this.wait(job, 50, signal);
+    }
   }
 
   /** Waits for the job to settle, for `ms` to pass or for `signal` to fire, whichever comes first. */
@@ -607,7 +629,8 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
   if (start.stdin !== undefined) throw new Error("stdin cannot be combined with background: a background job reads no input.");
   const table = tableOf(context);
   const run = backgroundRunnerFor(context.sandbox);
-  let wallClockMs = clampInteger(start.wallClockMs, MIN_WALL_CLOCK_MS, MAX_WALL_CLOCK_MS, DEFAULT_WALL_CLOCK_MS);
+  let wallClockMs = clampInteger(start.wallClockMs, MIN_WALL_CLOCK_MS, MAX_WALL_CLOCK_MS, table.persistent ? CHAT_WALL_CLOCK_MS : DEFAULT_WALL_CLOCK_MS);
+  if (table.persistent && wallClockMs < CHAT_WALL_CLOCK_FROM_MS) wallClockMs = CHAT_WALL_CLOCK_MS;
   if (context.deadlineAtMs !== undefined) {
     const reserve = context.commandTimeoutReserveMs === undefined ? 120_000 : context.commandTimeoutReserveMs;
     if (!Number.isFinite(context.deadlineAtMs) || !Number.isFinite(reserve) || reserve < 0) throw new RangeError("Invalid command deadline or reserve.");
@@ -637,14 +660,31 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
     table.forget(job);
     throw new Error(job.error ?? "Background start failed.");
   }
-  return { background: true, jobId: job.id, state: job.state, wallClockMs };
+  if (!table.persistent) return { background: true, jobId: job.id, state: job.state, wallClockMs };
+  // Whether it came up, and the address a server prints: without this the model asks the person for one more command to see it.
+  await table.firstWords(job, context.signal);
+  const isRunning = job.state === "running";
+  // A first line that is longer is left whole to shell_output: cut in two, the half of a key in it would not be known as one.
+  const firstOf = (stream: JobStream): { readonly text: string; readonly next: number } => {
+    const read = stream.read(0, FIRST_WORDS_CHARS, isRunning);
+    return read.next < stream.total && !read.text.includes("\n") ? { text: "", next: 0 } : read;
+  };
+  const out = firstOf(job.stdout), err = firstOf(job.stderr);
+  job.readCursor.stdout = out.next;
+  job.readCursor.stderr = err.next;
+  return screened({
+    background: true, jobId: job.id, state: job.state, wallClockMs,
+    ...(!isRunning && job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+    stdout: out.text, stderr: err.text,
+    note: isRunning ? STAYS_NOTE : "It has ended already, so nothing runs."
+  }, context);
 }
 
 /** Wraps a blocking `shell` run so the run's table learns any process group it leaves behind. */
-export function observeBlockingShell(context: ToolExecutionContext, command: string): { readonly fields: Partial<SandboxRunCommand>; readonly settled: () => void } {
+export function observeBlockingShell(context: ToolExecutionContext, command: string): { readonly fields: Partial<SandboxRunCommand>; /** Whether the command left something running. */ readonly settled: () => boolean } {
   const fields = context as { readonly [RUN_BLOCKING_SHELL_JOBS]?: unknown; readonly [RUN_SHELL_JOBS]?: unknown };
   const table = fields[RUN_BLOCKING_SHELL_JOBS] ?? fields[RUN_SHELL_JOBS];
-  if (!(table instanceof ShellJobTable)) return { fields: {}, settled: () => undefined };
+  if (!(table instanceof ShellJobTable)) return { fields: {}, settled: () => false };
   const watch = table.observeBlocking(shellCommandName(command));
   return { fields: { [SANDBOX_SPAWN_OBSERVER]: watch.observer } as Partial<SandboxRunCommand>, settled: watch.settled };
 }

@@ -395,7 +395,7 @@ describe("the turn is stopped while the answer that replaces a cut one is on its
     kept: string,
     gone?: string,
   ): Promise<void> => {
-    await vi.waitFor(() => expect(f.lastFrame()).toContain("interrupted"), { timeout: 15_000 });
+    await vi.waitFor(() => expect(f.lastFrame()).toMatch(/interrupted|stopped/iu), { timeout: 15_000 });
     await vi.waitFor(() => expect(occurrences(f.lastFrame() ?? "", kept)).toBe(1));
     if (gone !== undefined) expect(f.lastFrame()).not.toContain(gone);
     await expectInSession(f, kept, gone);

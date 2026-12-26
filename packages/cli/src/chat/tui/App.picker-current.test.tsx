@@ -48,20 +48,19 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   // With no panel on screen nothing owns the key, and an idle Esc clears the draft like any other
   // (flow-slash-discovery), so it is pressed only over a panel. The panel paints a frame after the text.
   await new Promise((resolve) => setTimeout(resolve, 60));
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) {
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) {
     stdin.write(String.fromCharCode(27)); // Esc dismisses the slash menu
   }
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/\bsend\b|\bqueue\b|\bsteer\b/i);
-    expect(frame).not.toMatch(/run command|run typed/i);
+    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
   });
   await settleInkInput();
   stdin.write("\r");
 }
 
-/** The picker row carrying the ▸ pointer (the LAST one: the welcome banner's cwd line also starts with ▸). */
-const highlighted = (frame: string): string => frame.split("\n").filter((line) => line.includes("▸")).at(-1) ?? "";
+/** The picker row carrying the pointer (the LAST one: the welcome banner's cwd line starts with ▸). */
+const highlighted = (frame: string): string => frame.split("\n").filter((line) => /[❯▸]/u.test(line)).at(-1) ?? "";
 
 /** The demo controller, with its switch spied and (optionally) a model catalog of the test's choosing. */
 function pickerController(models?: readonly TuiModelOption[]): ChatTuiController & { readonly switchModel: ReturnType<typeof vi.fn> } {

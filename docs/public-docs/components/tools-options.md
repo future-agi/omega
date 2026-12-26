@@ -516,7 +516,7 @@ Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1818-1822`); runtime propagation (`packages/core/src/runtime.ts:8188-8189`) and separate result screening (`packages/core/src/runtime.ts:10903-10917`); shell reader (`packages/core/src/baseline-bash-tools.ts:290-304`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:160-182`), and failure notice (`packages/core/src/command-output-spill.ts:106-119`).
+Declaration (`packages/core/src/types.ts:1818-1822`); runtime propagation (`packages/core/src/runtime.ts:8188-8189`) and separate result screening (`packages/core/src/runtime.ts:10903-10917`); shell reader (`packages/core/src/baseline-bash-tools.ts:290-304`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:161-180`), and failure notice (`packages/core/src/command-output-spill.ts:106-122`).
 
 </details>
 

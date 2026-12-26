@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { contextLeftOf } from "./context-left.js";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
 import { onDiskDirectoryIdentity } from "./directory-trust.js";
@@ -474,7 +475,7 @@ export function buildDiagnosticPerfReport(
     ? currentSession.p95Ms - baselineStats.p95Ms
     : undefined;
   const hint = contextHigh
-    ? `context is ${latestCurrent!.context.pct}% full — run /compact before the next turn`
+    ? `${contextLeftOf(latestCurrent!.context.pct)} — run /compact before the next turn`
     : p95DeltaMs !== undefined && p95DeltaMs > 0
       ? `current-session p95 is ${p95DeltaMs}ms slower than the local baseline`
       : undefined;

@@ -329,13 +329,16 @@ describe("native command arguments do what their usage line says", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("vim mode off — /vim on · /vim off"));
   });
 
-  it("bare /mode shows the permission mode and does not cycle it", async () => {
+  it("bare /mode shows the levels with the one of now marked, and changes nothing", async () => {
     const cycle = vi.fn((): ChatPermissionMode => "auto-edit");
     const controller = scriptedController({ permissionMode: () => "default", cyclePermissionMode: cycle });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitLine(stdin, lastFrame, "/mode");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("permission mode: "));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What may Omega do without asking?"));
+    expect(lastFrame() ?? "").toMatch(/❯ \S[^\n]* · now/u);
+    stdin.write("\u001b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("What may Omega do without asking?"));
     expect(cycle).not.toHaveBeenCalled();
     await submitLine(stdin, lastFrame, "/mode cycle");
     await vi.waitFor(() => expect(cycle).toHaveBeenCalledTimes(1));

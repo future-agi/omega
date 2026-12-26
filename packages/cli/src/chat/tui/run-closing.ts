@@ -6,6 +6,7 @@ import {
   pieces,
   ranParts,
   rowWidth,
+  stepName,
   stepsKeyAfter,
   type DoneStep,
   type Run,
@@ -190,8 +191,9 @@ function cutOffRows(run: Run, words: string, room: number): readonly string[] {
   const end = more > 0 ? ` and ${count(more)} more` : "";
   // The words matter more than the end of a long command, as long as one still sees which it is.
   const left = room - 2 - cells(`${words}: ${end}`);
-  const lead = left >= Math.min(cells(last.about), 24) ? `${words}: ` : "Cut off: ";
-  return [`  ${lead}${fit(last.about, room - 2 - cells(lead) - cells(end))}${end}`];
+  const name = stepName(last);
+  const lead = left >= Math.min(cells(name), 24) ? `${words}: ` : "Cut off: ";
+  return [`  ${lead}${fit(name, room - 2 - cells(lead) - cells(end))}${end}`];
 }
 
 /** The last command or the last change when it failed; of both the later one. */
@@ -237,7 +239,7 @@ function namedSteps(
   }
   if (only?.end.state === "notRun") {
     // The sentence below the row names a file whose path is hidden here.
-    const about = only.about === HIDDEN_PATH && isFileWork(only.kind) ? "a change" : only.about;
+    const about = only.about === HIDDEN_PATH && isFileWork(only.kind) ? "a change" : stepName(only);
     return [`– Not run: ${fit(about, room - cells(only.end.result) - 14)} (${only.end.result})`];
   }
   const bad = failed ?? (only?.end.state === "failed" ? only : undefined);
@@ -261,7 +263,9 @@ function namedSteps(
     only === undefined || bad === undefined ? "" : bad.kind === "run" ? ", failed" : " failed";
   const end = `${how}${facts.map((part) => ` · ${part}`).join("")}`;
   const names = stepNames(run.named, how === "");
-  if (only === undefined && cells(names) + cells(end) + 2 > room) return undefined;
+  // Of a long command only its kind is named: several of those say less than the numbers.
+  const isVague = run.named.some(({ command }) => command?.typed === false);
+  if (only === undefined && (isVague || cells(names) + cells(end) + 2 > room)) return undefined;
   const open = run.named.some((step, index) => isOpenFailure(step, run.named.slice(index + 1)));
   const cut = run.leftCutOff.size > 0;
   const mark = bad !== undefined ? "✗" : open || cut || only?.end.state === "cut" ? "!" : "✓";
@@ -287,7 +291,9 @@ function namedSteps(
  */
 function stepNames(steps: readonly DoneStep[], saysFailed: boolean): string {
   const groups: { readonly word: string; readonly about: string[]; readonly end: string }[] = [];
-  for (const { kind, about, end } of steps) {
+  for (const step of steps) {
+    const { kind, end } = step;
+    const about = stepName(step);
     const failed = end.state === "failed";
     const undone = failed && kind !== "run";
     const word = end.state === "notRun" ? "did not run" : endedWord(kind, end.state);
@@ -346,7 +352,7 @@ function countedSteps(
   rows.push(...cutOffRows(run, "Cut off and not run again", room));
   if (failed !== undefined) {
     const what = isFileWork(failed.kind) ? "change" : "command";
-    rows.push(`  The last ${what} failed: ${failed.about}`, ...failedLines(failed));
+    rows.push(`  The last ${what} failed: ${stepName(failed)}`, ...failedLines(failed));
   }
   return rows;
 }

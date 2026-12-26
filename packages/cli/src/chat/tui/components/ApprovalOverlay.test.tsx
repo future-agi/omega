@@ -30,7 +30,7 @@ import { makeChatApproveTool } from "../../approval-gate.js";
 import { asBuiltInCall } from "../../built-in-request.test-helper.js";
 import type { ChatConfirmRequest } from "../../types.js";
 import { safeTuiHandlers } from "../error-safety.js";
-import { APPROVAL_FULL_VIEW_HINT, APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
+import { APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
 import { QUESTION_NEW_MS, QUESTION_OVER_WINDOW_MS } from "../consent-gesture.js";
 import { defaultTuiTheme } from "../theme.js";
 import { NO_WAITS_MS } from "./said-no.js";
@@ -1661,8 +1661,13 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
       expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(rows) + 1);
       expect(readable(frame)).toMatch(/\+\d+ (?:changed lines hidden — v to view|lines, v shows them)/u);
       stdin.write(ENTER);
-      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/review hidden lines first|Press v first, \d+ lines are not on the screen/u), { timeout: 5_000 });
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/Nothing has run yet · 1 once, also to \d+ lines you have not seen/u), { timeout: 5_000 });
+      expect(strip(lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(approvalCardRowBudget(rows) + 1);
       await alone();
+      expect(onDecide).not.toHaveBeenCalled();
+      stdin.write(ESC); // back to the card, which is no answer
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/\+\d+ (?:changed lines hidden — v to view|lines, v shows them)/u), { timeout: 5_000 });
+      await takesKeys();
       expect(onDecide).not.toHaveBeenCalled();
       stdin.write(ESC);
       await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]), { timeout: 5_000 });
@@ -1700,7 +1705,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the whole change · lines 1–"), { timeout: 5_000 });
     const first = strip(lastFrame() ?? "");
     expect(first.split("\n").length, first).toBeLessThanOrEqual(approvalCardRowBudget(24) + 1);
-    expect(readable(first)).toContain(APPROVAL_FULL_VIEW_HINT);
+    expect(readable(first)).toMatch(/Nothing has run yet · 1 once, also to \d+ lines you have not seen · Space shows more · Esc back/u);
     stdin.write("G");
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("+def step_60(x): return x + 60"), { timeout: 5_000 });
     for (const key of ["q", "v", ESC]) {
@@ -1857,7 +1862,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     detail: [smallEdit.detail!, ...Array.from({ length: 72 }, (_, i) => ` tail ${i + 1}`), "… +40 more diff lines"].join("\n")
   };
 
-  it("a change longer than the gate's preview keeps `… +N more diff lines` on the card and is not approved; v names it as previewed", async () => {
+  it("a change longer than the gate's preview keeps `… +N more diff lines` on the card and is not approved by one key; v names it as previewed", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={longWrite} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
@@ -1875,7 +1880,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("an edit whose every previewed change is on the card is not approved when the preview was cut", async () => {
+  it("an edit whose every previewed change is on the card takes a second key when the preview was cut", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={cutEdit} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
@@ -1883,9 +1888,14 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(card).toContain("+status: ready for review");
     expect(card).toContain("… +40 more diff lines");
     expect(card).not.toMatch(/changed lines? hidden/u);
+    expect(card).not.toContain("allow edits this session"); // one time only
     stdin.write(ENTER);
     await alone();
     expect(onDecide).not.toHaveBeenCalled();
+    expect(readable(lastFrame() ?? "")).toContain("to 40 lines that Omega does not show");
+    await sleep(1_100);
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]), { timeout: 5_000 });
   }, 30_000);
 
   it("a one-line edit is approved at 40x12, where the larger layouts do not fit", async () => {
@@ -1899,15 +1909,21 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
   }, 30_000);
 
   it.each([
-    [4, APPROVAL_WINDOW_TOO_SMALL],
-    [16, "Press v first, 60 lines are not on the screen"],
-  ])("a yes that does not count says why at once: 80x%i", async (rows, reason) => {
+    [4, APPROVAL_WINDOW_TOO_SMALL, false],
+    [16, "Nothing has run yet · 1 once, also to 60 lines you have not seen", true],
+  ])("a yes that does not count says why at once: 80x%i", async (rows, reason, opens) => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={80} rows={rows} />);
     await sleep(ARMED_AFTER_MS);
     stdin.write("1");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "").replace(/\d+ lines are/u, "60 lines are")).toContain(reason), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "").replace(/\d+ lines you/u, "60 lines you")).toContain(reason), { timeout: 5_000 });
     expect(onDecide).not.toHaveBeenCalled();
+    if (opens) {
+      stdin.write(ESC); // back to the card, which is no answer
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).not.toContain("Nothing has run yet"), { timeout: 5_000 });
+      await takesKeys();
+      expect(onDecide).not.toHaveBeenCalled();
+    }
     stdin.write(ESC);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
   }, 30_000);

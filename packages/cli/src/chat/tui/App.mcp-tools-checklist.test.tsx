@@ -55,7 +55,7 @@ describe("/mcp tools checklist", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("opus"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Opus"));
 
     for (const server of ["alpha", "beta"]) {
       stdin.write(`/mcp tools ${server}`);
@@ -99,7 +99,7 @@ describe("/mcp tools checklist", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("opus"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Opus"));
     stdin.write("/mcp tools alpha");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mcp tools alpha"));
     stdin.write("\r");

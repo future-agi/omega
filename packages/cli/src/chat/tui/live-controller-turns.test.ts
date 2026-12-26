@@ -2208,7 +2208,7 @@ describe("live TUI controller (real runtime turn)", () => {
     controller.resolveApproval(approvals[0]!.id, "session");
     await vi.waitFor(() => expect(c.status.at(-1)?.busy).toBe(false), { timeout: 15_000 });
     expect(lifecycle.filter((event) => event.stage === "approval.resolved")).toHaveLength(1);
-    expect(c.messages.some((message) => message.text.includes("permission mode →"))).toBe(false);
+    expect(c.messages.some((message) => message.text.includes("Omega now "))).toBe(false);
     await expect(readFile(path.join(workspaceRoot, "approval-wait.txt"), "utf8")).rejects.toThrow();
   }, 30000);
 

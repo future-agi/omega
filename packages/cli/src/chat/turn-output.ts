@@ -1,6 +1,7 @@
 import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput } from "@omega/core";
 import type { ChatCompletionFileCheck } from "./completion-contract-surface.js";
 import { outputTruncationNotice } from "../output-truncation.js";
+import { fileFinder, type FindFile } from "./tui/answer-files.js";
 import { renderAssistant, renderCostCard, renderWeaveCard } from "../chat-render.js";
 import { formatSocietyBudgetStops, type ChatSessionUsageBreakdown } from "./turn-cost.js";
 import { renderRecallStrip } from "../chat-recall-strip.js";
@@ -409,9 +410,9 @@ export function renderPostTurnActions(io: ChatCommandIo, options: { readonly jso
 }
 
 /** A chat lays tables and formulas out; the answer of a one-shot (`-p`) keeps the form it has. */
-function answerLayout(io: ChatCommandIo, color: boolean): { readonly color: boolean; readonly width: number; readonly laidOut?: true } {
+function answerLayout(io: ChatCommandIo, color: boolean): { readonly color: boolean; readonly width: number; readonly laidOut?: true; readonly files?: FindFile | undefined } {
   const width = chatOutputColumns(io) ?? 80;
-  return io.oneShot === true ? { color, width } : { color, width, laidOut: true };
+  return io.oneShot === true ? { color, width } : { color, width, laidOut: true, files: fileFinder() };
 }
 
 function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {

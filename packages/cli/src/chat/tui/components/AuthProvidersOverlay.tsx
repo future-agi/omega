@@ -4,6 +4,8 @@ import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyrin
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
 import { usePickerInput } from "../picker-input.js";
+import { useLiveState } from "../live-state.js";
+import { ChoiceHint, markOf } from "./choice-hint.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface AuthProvidersOverlayProps extends WithTheme {
@@ -57,10 +59,36 @@ export function AuthProvidersOverlay({
   const selectedRef = useRef(initialIdx);
   const tokens = asDesignerThemeTokens(theme);
   const clampedIdx = providers.length === 0 ? 0 : Math.min(selectedIdx, providers.length - 1);
+  /** The login whose choices are open, and whether it is asked if that one shall go. Enter opens them; `s`, `r` and `d` still do it at once. */
+  const [open, setOpen, liveOpen] = useLiveState<{ readonly login: PublicProviderSummary; readonly asks: boolean } | undefined>(undefined);
+  const [line, setLine, liveLine] = useLiveState(0);
+  const choicesOf = (now: NonNullable<typeof open>): readonly (readonly [words: string, take?: () => void])[] => now.asks
+    ? [["No, keep it"], [`Yes, remove ${now.login.label}`, () => onRemove?.(now.login.provider)]]
+    : [["Use this one", () => onSwitch?.(now.login.provider)],
+      ...(now.login.connected && now.login.hasRefreshToken ? [["Refresh the sign-in", () => onRefresh?.(now.login.provider)] as const] : []),
+      ...(now.login.connected ? [["Remove it"] as const] : [])];
 
   usePickerInput(
     (ch, key, pasted) => {
       if (pasted) return;
+      const now = liveOpen();
+      if (now !== undefined) {
+        const choices = choicesOf(now);
+        if (key.escape || (key.ctrl && ch === "c")) {
+          setLine(0);
+          setOpen(now.asks ? { ...now, asks: false } : undefined);
+        }
+        else if (key.upArrow) setLine(Math.max(0, liveLine() - 1));
+        else if (key.downArrow) setLine(Math.min(choices.length - 1, liveLine() + 1));
+        else if (key.return) {
+          const [words, take] = choices[liveLine()]!;
+          setLine(0);
+          setOpen(words === "Remove it" ? { ...now, asks: true } : undefined);
+          take?.();
+          return "drop"; // an Enter in the same read came before the next lines were on the screen
+        } else if (ch.length > 0) return "drop";
+        return;
+      }
       if (key.escape || (key.ctrl && ch === "c")) {
         onClose?.();
         return "closed";
@@ -77,7 +105,12 @@ export function AuthProvidersOverlay({
         return;
       }
       const selected = providers[Math.min(selectedRef.current, last)];
-      if ((key.return || ch === "s" || ch === "S") && selected) {
+      if (key.return && selected) {
+        setLine(0);
+        setOpen({ login: selected, asks: false });
+        return "drop";
+      }
+      if ((ch === "s" || ch === "S") && selected) {
         onSwitch?.(selected.provider);
         return;
       }
@@ -129,7 +162,7 @@ export function AuthProvidersOverlay({
             : `omega login --provider ${item.provider}`;
           return (
             <Text key={item.provider} wrap="truncate-end">
-              <Text color={isSel ? tokens.accentBright : tokens.dim}>{isSel ? "▸ " : "  "}</Text>
+              <Text color={isSel ? tokens.accentBright : tokens.dim}>{markOf(isSel)}</Text>
               <Text
                 color={isSel ? tokens.accentBright : tokens.text}
                 bold={isSel || isAct}
@@ -156,10 +189,17 @@ export function AuthProvidersOverlay({
         </Box>
       ) : null}
 
+      {open !== undefined ? (
+        <Box marginTop={1} flexDirection="column">
+          <Text color={tokens.text} bold>{open.asks ? `Remove the login of ${open.login.label}?` : open.login.label}</Text>
+          {choicesOf(open).map(([words], index) => (
+            <Text key={words} color={tokens.text} bold={index === line}>{`${markOf(index === line)}${words}`}</Text>
+          ))}
+        </Box>
+      ) : null}
+
       <Box marginTop={1}>
-        <Text color={tokens.dim}>
-          {"↑/↓ select · [Enter/s] active · [r] refresh OAuth · [d] remove · [Esc] close · 0 raw secrets"}
-        </Text>
+        <ChoiceHint theme={theme} />
       </Box>
     </Box>
   );

@@ -379,6 +379,160 @@ describe("the switch of each kind of yes", () => {
       expect(await cardOf("shell", { command }, true), command).toBeDefined();
   });
 
+  describe("a command that writes a file, wherever it stands in the line", () => {
+    const asks = async (command: string, trusted = true) =>
+      (await cardOf("shell", { command }, trusted))?.yes;
+
+    it.each(["env", "env CI=1", "command", "nice", "nice -n 5", "timeout 5", "time", "nohup"])(
+      "%s in front changes no answer, before and after a yes",
+      async (front) => {
+        const lines = [
+          "cp notes.txt b.txt",
+          "touch d.txt",
+          "sed -i s/x/y/ notes.txt",
+          "tee e.txt < notes.txt",
+          "cp notes.txt AGENTS.md",
+          "tee package.json < notes.txt",
+          "ls",
+          "cat notes.txt",
+        ];
+        for (const line of lines) {
+          answers = new SessionToolApprovals();
+          const plain = await asks(line);
+          answers = new SessionToolApprovals();
+          const own = await asks(`${front} ${line}`);
+          expect([own?.because, own?.always, own?.again], `${front} ${line}`).toEqual([
+            plain?.because,
+            plain?.always,
+            plain?.again,
+          ]);
+        }
+        answers = new SessionToolApprovals();
+        await asks("cp notes.txt b.txt");
+        for (const line of ["cp notes.txt f.txt", "touch g.txt"])
+          expect(await asks(`${front} ${line}`), line).toBeUndefined();
+        expect(await asks(`${front} cp notes.txt AGENTS.md`)).toBeDefined();
+      },
+    );
+
+    it("asks behind a bracket, in a condition and in a loop, and the usual loops do not", async () => {
+      for (const line of [
+        "(cp notes.txt b.txt)",
+        "(cp notes.txt AGENTS.md)",
+        "while true; do cp notes.txt b.txt; done",
+        "{ tee package.json < notes.txt; }",
+        "if true; then cp notes.txt b.txt; fi",
+        "for f in 1 2; do touch b.txt; done",
+        "exec cp notes.txt b.txt",
+        "stdbuf -oL tee b.txt",
+      ]) {
+        answers = new SessionToolApprovals();
+        expect(JSON.stringify(await asks(line)), line).toContain("this writes a file");
+      }
+      for (const line of [
+        "(npm test)",
+        "for f in 1 2; do echo a; done",
+        "if [ -f a ]; then cat notes.txt; fi",
+        "(cd src && ls)",
+      ])
+        expect(await asks(line), line).toBeUndefined();
+    });
+
+    it("a yes for the plain command counts in brackets, conditions and loops, and only for what it covers", async () => {
+      await asks("cp notes.txt b.txt");
+      for (const line of [
+        "(cp notes.txt c1.txt)",
+        "{ touch c2.txt; }",
+        "if [ -f notes.txt ]; then cp notes.txt c3.txt; fi",
+        "A=1 cp notes.txt c4.txt",
+        "for i in 1 2 3; do touch d$i.txt; done",
+        "for i in 1 2; do echo $i > e$i.txt; done",
+        "(cd src && cp a.js b.js)",
+      ])
+        expect(await asks(line), line).toBeUndefined();
+      for (const line of [
+        "(cp notes.txt AGENTS.md)",
+        "for f in AGENTS.md package.json; do cp notes.txt $f; done",
+        "if true; then cp src/a.js notes.txt; fi",
+        "for f in *.txt; do cp $f src/; done",
+        "(tee package.json < notes.txt)",
+        "PATH=src cp notes.txt c5.txt",
+        "(cp notes.txt c6.txt; npm install left-pad)",
+        "while true; do touch c7.txt; break; done",
+      ])
+        expect(await asks(line), line).toBeDefined();
+    });
+
+    it("a move asks where a name may not be a folder", async () => {
+      for (const file of ["one", "two", "there"]) writeFileSync(path.join(root, file), file);
+      await asks("cp notes.txt b.txt");
+      for (const line of [
+        "mkdir there; mv one there",
+        "mkdir -p there && cp one there",
+        "mv one new; mkdir new; mv two new",
+        "touch new; mkdir new; mv one new",
+        "echo a > new; mkdir new; mv one new",
+        "true || mkdir new; mv one new; mv two new",
+        "true || mkdir new && mv one new && mv two new",
+        "ls no && mkdir new; mv one new; mv two new",
+        "ls no && mkdir new || true && mv one new && mv two new",
+        "if [ ! -d there ]; then mkdir there; fi; mv one there",
+        "if [ -d no ]; then mkdir new; fi; mv one new; mv two new",
+        "if [ -d no ]; then mkdir -p new && cp one new; fi; mv two new",
+        "(true || mkdir new); mv one new; mv two new",
+        "false && (mkdir new); mv one new; mv two new",
+        "for i in 1 2; do ls no && mkdir new; mv one new; mv two new; done",
+        "mkdir new > notes.txt/x; mv one new; mv two new",
+        "mkdir new/x; mkdir new; mv one new/x; mv two new/x",
+        "mkdir no/../new; mv one new; mv two new",
+        "mkdir NEW; mv one new; mv two new",
+        "mkdir no there; mv one there",
+        "timeout 5 mkdir ./there/; mv one there",
+        "{ mkdir there; } && mv one there",
+      ])
+        expect(await asks(line), line).toBeDefined();
+      for (const line of [
+        "mkdir new; mv one new; mv two new",
+        "mkdir -p new && mv one new && mv two new",
+        "ls && mkdir new && cp one new && cp two new",
+        "mkdir new; mkdir -p new; cp one new; cp two new",
+        "mkdir new || true; mv one new; mv two new",
+        "mkdir -p src; cp one src; cp two src",
+        "mkdir -p new/x && cp one new/x && cp two new/x",
+        "mkdir new; mkdir new/x; cp one new/x; cp two new/x",
+        "mkdir new new/x; cp one new/x; cp two new/x",
+        "ls no || mkdir src; cp one src; cp two src",
+        "(mkdir new; cp one new; cp two new)",
+        "(mkdir -p new && cp one new && cp two new)",
+        "for f in one two; do mkdir -p new; cp $f new; done",
+        "if true; then mkdir -p new && cp one new && cp two new; fi",
+        "if [ ! -d src ]; then mkdir src; fi; cp one src; cp two src",
+      ])
+        expect(await asks(line), line).toBeUndefined();
+      expect((await asks("true || mkdir new; mv one new"))?.because).toBe("this may replace new");
+    });
+
+    it("the first card for one offers the same as the plain command", async () => {
+      const plain = await asks("cp notes.txt b.txt");
+      answers = new SessionToolApprovals();
+      expect(await asks("(cp notes.txt b.txt)")).toMatchObject({
+        because: plain!.because,
+        again: plain!.again,
+      });
+    });
+
+    it("other forms in front ask each time", async () => {
+      await asks("cp notes.txt b.txt");
+      for (const line of [
+        "env -C src cp a.js b.js",
+        "env PATH=/x cp notes.txt h.txt",
+        "ls | xargs cp notes.txt",
+        "timeout -k 1 5 cp notes.txt i.txt",
+      ])
+        expect(await asks(line), line).toBeDefined();
+    });
+  });
+
   it("git: a dry run of git clean only shows, so nobody is asked in a trusted folder", async () => {
     for (const command of [
       "git clean -n",

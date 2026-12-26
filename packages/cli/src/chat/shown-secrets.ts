@@ -40,12 +40,19 @@ export function withoutSecretsInText(text: string): string {
   return redactSecretsInText(marked).replaceAll(gap, "");
 }
 
+/** Paths stand as they are for a person. "masked": a log, a report or another computer gets `~` for a home folder and a mark for a folder of keys. */
+export type PathsAre = "shown" | "masked";
+
 /**
- * `value` as a person sees it in the full screen: its secrets are masked and the private paths in it too. The keys that this
- * program holds are masked by the caller.
+ * `value` as a person sees it in the full screen: its secrets are masked and its paths stay. With `~` for `/home/operator` a
+ * command reads, and runs, as another one. The keys that this program holds are masked by the caller.
  */
-export function withoutShownSecrets(value: string): string {
-  return withoutSecretsInText(redactVisibleCredentialAndPathText(value, isStandIn));
+export function withoutShownSecrets(value: string, paths: PathsAre = "shown"): string {
+  return withoutSecretsInText(
+    paths === "masked"
+      ? redactVisibleCredentialAndPathText(value, isStandIn)
+      : redactApprovalVisibleText(value, isStandIn),
+  );
 }
 
 /**

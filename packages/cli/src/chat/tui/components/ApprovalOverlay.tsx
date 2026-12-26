@@ -354,7 +354,9 @@ export function ApprovalOverlay({
 }: ApprovalOverlayProps) {
   const { paintPending } = useStdout();
   const browserLoginTakeover = request.takeover?.kind === "browser_login_takeover";
-  const opts = approvalOptionsForRequest(request);
+  const notShownAtAll = linesNotShownAtAll(request);
+  // What the card cannot show to its end is allowed one time only.
+  const opts = notShownAtAll === 0 ? approvalOptionsForRequest(request) : approvalOptionsForRequest(request).filter((option) => option === "once" || option === "deny");
   const panelWidth = Math.max(1, Math.floor(columns || 1));
   const cardKind = approvalCardKind(browserLoginTakeover ? undefined : request.kind, request.allowedDecisions);
   const isEdit = cardKind === "file_edit";
@@ -458,11 +460,13 @@ export function ApprovalOverlay({
   const digitsWork = takesKeys && typed.line.trim().length === 0;
   const [reviewAllowed, setReviewAllowed] = useState(true);
   const isScriptCard = cardKind === "orchestration-script";
+  /** Nobody can take this back, so all of it is on the terminal before a yes counts. */
+  const needsCare = approvalNeedsCare(request);
+  // What goes out after private data was read is read to its end as well.
+  const readsToTheEnd = needsCare || request.factor === "trifecta_egress";
   const tipText = browserLoginTakeover
     ? undefined
-    : !reviewAllowed && !isScriptCard
-      ? "tip: press v or ctrl-o and page through hidden lines with Space to unlock approve"
-      : yes !== undefined ? undefined : approvalTip(cardKind, opts.includes("always"), digitsWork && reviewAllowed && opts.includes("session"));
+    : !reviewAllowed && !isScriptCard ? undefined : yes !== undefined ? undefined : approvalTip(cardKind, opts.includes("always"), digitsWork && reviewAllowed && opts.includes("session"));
   const pillOf = (opt: TuiApprovalDecision, shown: { readonly digits: boolean; readonly esc: boolean }, size: "whole" | "brief" | "small" = "whole"): string => {
     const optionKey = approvalOptionKey(opt, shown);
     return optionKey !== undefined ? ` ${optionKey} ${labelOf(opt, size)} ` : ` ${labelOf(opt, size)} `;
@@ -538,11 +542,20 @@ export function ApprovalOverlay({
   const viewScopeRef = useRef<"request" | "transaction">("request");
   /** Why a key did nothing in the full view. */
   const [viewNote, setViewNote] = useState<string | undefined>(undefined);
+  /**
+   * What the opened text is for: the choice that opened it, or "read" when the person opened it to read. A yes there is the
+   * second key, and only then something runs. Undefined: another key, another size or a stop took the first one back.
+   */
+  const openedFor = useRef<TuiApprovalDecision | "read" | undefined>(undefined);
+  /** When its first page was on the terminal. */
+  const openedAt = useRef<number | undefined>(undefined);
+  /** The last key in the opened text. A yes there is a key of its own, never one of a row or one that is held down. */
+  const viewKeyAt = useRef(Number.NEGATIVE_INFINITY);
   /** Written on each render: the card hides something `v` can show, and the full view's size. */
   const fullViewAvailableRef = useRef(false);
-  const fullViewSizeRef = useRef({ total: 0, page: 1 });
+  const fullViewSizeRef = useRef<{ readonly total: number; readonly page: number; readonly unseen: () => number | undefined }>({ total: 0, page: 1, unseen: () => undefined });
   // Only committed on-screen rows count as reviewed, never a keypress or an unpainted scroll target.
-  const editReviewRef = useRef<EditReview>({ key: "", seen: new Set(), allowed: false });
+  const editReviewRef = useRef<EditReview>({ key: "", seen: new Set(), allowed: false, read: false });
   /** The full view's page in the last drawn frame. */
   const drawnViewRef = useRef<{ readonly top: number; readonly rows: number } | undefined>(undefined);
   const warningVisibleRef = useRef(false);
@@ -575,6 +588,7 @@ export function ApprovalOverlay({
     setViewTop(undefined);
     viewScopeRef.current = "request";
     setViewScope("request");
+    openedFor.current = undefined;
     const no = saidNo.current;
     // The card can go without an answer from here. What was typed on it is not lost.
     return () => {
@@ -649,7 +663,20 @@ export function ApprovalOverlay({
     setViewTop(undefined);
     viewScopeRef.current = "request";
     setViewScope("request");
+    openedFor.current = undefined;
   };
+  // The first key was for what stood there then: another size of the window and a stop of the process take it back.
+  useEffect(() => {
+    const takeBack = (): void => {
+      openedFor.current = undefined;
+      openedAt.current = undefined;
+    };
+    takeBack();
+    process.on("SIGCONT", takeBack);
+    return () => {
+      process.off("SIGCONT", takeBack);
+    };
+  }, [panelWidth, rows]);
 
   /** The keys that answer this card, in words. */
   const keysInWords = (): string => [
@@ -686,11 +713,39 @@ export function ApprovalOverlay({
     onDecide(decision);
     return decisionPending.current;
   };
-  /** A yes. Only what could be read on this card is allowed, whichever key asks for it. */
+  /**
+   * A yes, whichever key asks for it. When something is not on the card, the first one opens the whole text, with the yes
+   * below it, and only the second one allows: nobody allows what they never had in front of them, and nobody is refused.
+   */
   const allow = (decision: TuiApprovalDecision): boolean => {
-    if (!warningVisibleRef.current || !paintFitsRef.current || !editReviewRef.current.allowed) {
-      return say(browserLoginTakeover ? APPROVAL_UNREVIEWABLE_HINT : !paintFitsRef.current ? APPROVAL_WINDOW_TOO_SMALL
-        : fullViewAvailableRef.current ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
+    if (!paintFitsRef.current || !warningVisibleRef.current) return say(browserLoginTakeover ? APPROVAL_UNREVIEWABLE_HINT : APPROVAL_WINDOW_TOO_SMALL);
+    // A script is read to its end, on a card of its own; a sign-in page cannot be opened here.
+    if ((browserLoginTakeover || isScriptCard) && !editReviewRef.current.allowed) return say(isScriptCard && fullViewAvailableRef.current ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
+    if (!browserLoginTakeover && !isScriptCard && (hidden || !editReviewRef.current.allowed)) {
+      const isOpen = viewTopRef.current !== undefined;
+      const isSecond = isOpen && openedAt.current !== undefined && (openedFor.current === decision || openedFor.current === "read");
+      if (!isSecond) {
+        if (!isOpen) openView("request");
+        openedFor.current = decision;
+        openedAt.current = isOpen ? Date.now() : undefined;
+        clock.restart();
+        // Nobody can take this back: there the mark stands on "no" again, and only a key of the person moves it.
+        if (needsCare) mark(SAFE_DECISION);
+        else mark(decision);
+        chosenRef.current = true;
+        return say(undefined);
+      }
+      // What cannot be undone is read to the end: each yes shows the next page, and the last one allows.
+      if (readsToTheEnd && !editReviewRef.current.read) {
+        const { total, page, unseen } = fullViewSizeRef.current;
+        // To the first line that was never on the screen, with one line before it: who jumped to the end still has the middle to read.
+        const next = Math.min(Math.max(0, total - page), Math.max(0, (unseen() ?? 0) - (page > 1 ? 1 : 0)));
+        openedAt.current = undefined;
+        viewTopRef.current = next;
+        setViewTop(next);
+        clock.restart();
+        return false;
+      }
     }
     if (PERSISTED_DECISIONS.includes(decision) && awaitingRef.current !== decision) {
       awaitingRef.current = decision;
@@ -701,6 +756,8 @@ export function ApprovalOverlay({
     return decide(decision);
   };
   const openView = (scope: "request" | "transaction"): void => {
+    openedFor.current = "read";
+    openedAt.current = undefined;
     viewScopeRef.current = scope;
     setViewScope(scope);
     viewTopRef.current = 0;
@@ -843,10 +900,30 @@ export function ApprovalOverlay({
     if (viewTopRef.current !== undefined) {
       // All of the command and the diff is open in the card: keys scroll it, and v, q or Esc go back to the choice.
       clock.tookKey();
+      const sinceKey = msSince(viewKeyAt.current);
+      viewKeyAt.current = Date.now();
       const { total, page } = fullViewSizeRef.current;
       const last = Math.max(0, total - page);
       const at = Math.min(viewTopRef.current, last); // the lines can have become fewer
       const step = Math.max(1, page - 1);
+      // The choices stand below the text, so their keys work here as on the card: alone, not held, and not at once.
+      if (!isScriptCard && key.meta !== true && key.ctrl !== true && (key.return === true || (/^\d+$/u.test(ch) && approvalDigitDecision(ch[0]!, opts) !== undefined))) {
+        const digit = approvalDigitDecision(ch[0] ?? "", opts);
+        // It counts from the moment it could be read, so a key before that is not kept for later either.
+        const isEarly = openedFor.current !== undefined && (openedAt.current === undefined || msSince(openedAt.current) < OPENED_FOR_MS);
+        const isRun = sinceKey < KEY_OF_ITS_OWN_MS || ch.length > 1;
+        if (isEarly || isRun || (key.return === true && opts[selRef.current] === SAFE_DECISION)) {
+          keys.dropWaiting();
+          const pressed = key.return === true ? ENTER_KEY : ch[0];
+          setViewNote(isEarly ? `too early, this had only just opened: press ${pressed} again` : isRun ? `let go, wait a moment, then press ${pressed} once` : "Enter is no answer here");
+          return;
+        }
+        if (digit !== undefined && openedFor.current !== "read" && openedFor.current !== digit) openedFor.current = undefined;
+        setViewNote(undefined);
+        keys.press(ch, key);
+        return;
+      }
+      keys.dropWaiting();
       if (key.escape === true || ch === "q" || ch === "v" || (key.ctrl === true && ch === "o")) {
         closeReview();
         if (key.escape === true) clock.restart(); // a key right behind it was not aimed at the choice
@@ -859,8 +936,13 @@ export function ApprovalOverlay({
               : ch === "g" ? 0
                 : ch === "G" ? last
                   : undefined;
-      setViewNote(next === undefined ? "answer on the card: q first" : undefined);
-      if (next === undefined) return;
+      setViewNote(undefined);
+      if (next === undefined) {
+        // Anything else is no answer to this text. It is for the card, where what Omega should do instead is written.
+        closeReview();
+        if (ch.length > 0 && key.ctrl !== true && key.meta !== true && key.tab !== true) keys.press(ch.replace(NAKED_SGR_MOUSE_REPORT, ""), key);
+        return;
+      }
       // On a slow screen a second key can come before the page of the first one is drawn. Scrolling on from there
       // would leave rows out that were never on screen, so the key does nothing until that page is drawn.
       const drawn = drawnViewRef.current;
@@ -914,7 +996,7 @@ export function ApprovalOverlay({
   const makePills = (size: "whole" | "brief" | "small" = "whole", keyed = false) => opts.map((opt) => pillOf(opt, keyed ? { digits: true, esc: true } : {
     // UXC-7: identical cell shape for active + inactive (only color/inverse differ) so the option
     // widths don't JUMP as you tab through. Each pill names its key while that key works.
-    digits: digitsWork && reviewAllowed,
+    digits: digitsWork,
     esc: !preempted || ready()
   }, size));
   // No error excerpt: the same complete sanitized notice is measured and painted.
@@ -1014,14 +1096,32 @@ export function ApprovalOverlay({
   // Measure the exact page (including its actual position string), not a maximum
   // digit-count estimate. Every entry below is painted as its own Text node.
   const viewHeadline = transactionViewOpen ? "Review all pending file changes" : plan.tier === "full" ? displayHeadline.full : displayHeadline.short;
-  const viewHint = viewNote !== undefined ? `${viewNote} · ${APPROVAL_FULL_VIEW_HINT}` : isScriptCard && takesKeys ? `a approve · d deny · ${APPROVAL_FULL_VIEW_HINT}` : APPROVAL_FULL_VIEW_HINT;
+  const viewDecision = openedFor.current === undefined || openedFor.current === "read" || !opts.includes(openedFor.current) ? "once" : openedFor.current;
+  const requiredRows = requestViewRows.flatMap((row, index) => !isEdit || row.main === true
+    || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
+  const viewYes = (rowsShown: number): string => {
+    const from = viewTop ?? 0;
+    const notSeen = requiredRows.filter((index) => (index < from || index >= from + rowsShown) && !editReviewRef.current.seen.has(index - metaInView)).length;
+    if (readsToTheEnd && notSeen > 0) return `${APPROVAL_SHORTCUT_DIGITS[viewDecision]} shows the next lines, ${notSeen} are left`;
+    const also = [
+      ...(notSeen > 0 ? [`to ${notSeen} line${notSeen === 1 ? "" : "s"} you have not seen`] : []),
+      ...(notShownAtAll > 0 ? [Number.isFinite(notShownAtAll) ? `to ${notShownAtAll} line${notShownAtAll === 1 ? "" : "s"} that Omega does not show` : "to a change that is too large to show"] : [])
+    ];
+    return `${APPROVAL_SHORTCUT_DIGITS[viewDecision]} ${labelOf(viewDecision, "short")}${also.length === 0 ? "" : `, also ${also.join(" and ")}`}`;
+  };
+  const viewHintFor = (rowsShown: number): string => isScriptCard
+    ? `${viewNote !== undefined ? `${viewNote} · ` : ""}${takesKeys ? "a approve · d deny · " : ""}${APPROVAL_FULL_VIEW_HINT}`
+    : [viewNote ?? (pressed !== undefined ? keyArrivedNotice(typed.pressed!, labelOf(pressed, "short"), panelWidth, draftNow().trim().length === 0) : refusal ?? "Nothing has run yet"),
+      ...(opts.includes("once") ? [viewYes(rowsShown)] : []), "Space shows more", "Esc back"].join(" · ");
   const viewLabel = transactionViewOpen
     ? "pending file changes"
     : isEdit ? (plan.notPreviewed > 0 ? "the change as previewed" : "the whole change") : "the whole request";
-  const page = (count: number, small: boolean) => {
+  const page = (count: number, small: boolean, isBare = false) => {
     const start = viewTop === undefined ? 0 : Math.max(0, Math.min(viewTop, Math.max(0, fullViewRows.length - count)));
     const end = Math.min(fullViewRows.length, start + count);
-    const position = small ? `${start + 1}-${end} of ${fullViewRows.length}, ${viewNote ?? smallViewHint(end === fullViewRows.length)}`
+    const viewHint = viewHintFor(end - start);
+    const counted = `${start + 1}-${end} of ${fullViewRows.length}`;
+    const position = small ? isBare ? counted : `${counted}, ${isScriptCard ? viewNote ?? smallViewHint(end === fullViewRows.length) : viewHint}`
       : `${viewLabel} · lines ${start + 1}–${end} of ${fullViewRows.length}`;
     const chrome = [...(small ? [] : [viewHeadline]), ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
       ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : []),
@@ -1031,20 +1131,23 @@ export function ApprovalOverlay({
       + body.reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0) <= approvalCardRowBudget(rows)
       && chrome.every((text) => wrapApprovalText(text, inner).every((row) => approvalCellWidth(row) <= inner))
       && body.every((row) => wrapApprovalText(row.text || " ", plan.bodyWidth).every((text) => approvalCellWidth(text) <= plan.bodyWidth));
-    return { start, position, fits };
+    return { start, position, fits, viewHint };
   };
-  const viewRowsIn = (small: boolean): number => {
+  const viewRowsIn = (small: boolean, isBare = false): number => {
     let count = Math.min(fullViewRows.length, approvalCardRowBudget(rows));
-    while (count > 0 && !page(count, small).fits) count -= 1;
+    while (count > 0 && !page(count, small, isBare).fits) count -= 1;
     return count;
   };
   // In a window with few rows the frame, the headline and the long key line would leave next to nothing to read in.
   const wholeView = viewRowsIn(false);
   const smallView = wholeView < Math.min(FULL_VIEW_ROWS, fullViewRows.length);
-  const viewRows = smallView ? viewRowsIn(true) : wholeView;
-  const viewPage = page(viewRows, smallView);
+  const smallRows = smallView ? viewRowsIn(true) : 0;
+  // Where the long line would leave no row for the text, there is only the count.
+  const isBare = smallView && smallRows === 0;
+  const viewRows = isBare ? viewRowsIn(true, true) : smallView ? smallRows : wholeView;
+  const viewPage = page(viewRows, smallView, isBare);
   const viewStart = viewPage.start;
-  fullViewSizeRef.current = { total: fullViewRows.length, page: viewRows };
+  fullViewSizeRef.current = { total: fullViewRows.length, page: viewRows, unseen: () => requiredRows.find((index) => !editReviewRef.current.seen.has(index - metaInView)) };
   // Row identities are positional, counted from the first row of the request; the rows above it are -1, -2 and so on. Same-looking additions and revisits never
   // stand in for an unseen continuation. Authority and width changes reset them.
   const readMeta = JSON.stringify(layoutInput.readMeta);
@@ -1053,14 +1156,12 @@ export function ApprovalOverlay({
     [request, plan.bodyWidth, readMeta]
   );
   if (editReviewRef.current.key !== reviewKey) {
-    editReviewRef.current = { key: reviewKey, seen: new Set(), allowed: false };
+    editReviewRef.current = { key: reviewKey, seen: new Set(), allowed: false, read: false };
   }
   const review = editReviewRef.current;
-  const requiredRows = requestViewRows.flatMap((row, index) => !isEdit || row.main === true
-    || row.tone === "add" || row.tone === "del" || row.tone === "note" ? [index] : []);
   // What a key decides on is on the terminal first: the highlight, the typed text, a notice, and the rows the review below counts as seen. Frames wait their turn on a slow screen; these do not.
   const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
-  usePaintAtOnce(JSON.stringify([reviewKey, shownRows, sel, typed, refusal]));
+  usePaintAtOnce(JSON.stringify([reviewKey, shownRows, sel, typed, refusal, viewNote]));
   useLayoutEffect(() => {
     if (review.shown !== shownRows) {
       review.shown = shownRows;
@@ -1069,6 +1170,7 @@ export function ApprovalOverlay({
       else review.seen = new Set((review.before ??= review.seen));
     }
     drawnViewRef.current = viewTop === undefined ? undefined : { top: viewStart, rows: viewRows };
+    if (viewTop !== undefined && viewPage.fits && openedFor.current !== undefined) openedAt.current ??= Date.now();
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
     warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;
     if (viewTop !== undefined && viewPage.fits) {
@@ -1085,8 +1187,8 @@ export function ApprovalOverlay({
         for (const index of requiredRows) review.seen.add(index - metaInView);
       }
     }
-    review.allowed = browserLoginTakeover ? plan.paintFits : plan.reviewable && plan.notPreviewed === 0
-      && requiredRows.every((index) => review.seen.has(index - metaInView));
+    review.read = requiredRows.every((index) => review.seen.has(index - metaInView));
+    review.allowed = browserLoginTakeover ? plan.paintFits : plan.reviewable && plan.notPreviewed === 0 && review.read;
     setReviewAllowed((prev) => (prev === review.allowed ? prev : review.allowed));
   });
 
@@ -1110,7 +1212,7 @@ export function ApprovalOverlay({
           ))}
         </Box>
         {smallView ? null : <Box width={inner} flexShrink={0}>
-          <Text color={theme.dim} wrap="wrap">{wrapApprovalText(viewHint, inner).join("\n")}</Text>
+          <Text color={theme.dim} wrap="wrap">{wrapApprovalText(viewPage.viewHint, inner).join("\n")}</Text>
         </Box>}
       </Box>
     );
@@ -1161,13 +1263,31 @@ export function browserLoginDestination(value: string | undefined): string | und
 interface EditReview {
   key: string;
   seen: Set<number>;
+  /** Nothing is left out, so one yes is enough. */
   allowed: boolean;
+  /** Every row that Omega can show was on the terminal. */
+  read: boolean;
   /** The rows that the last render drew. */
   shown?: string;
   /** What was seen before the window began to change its size. */
   before?: Set<number> | undefined;
 }
 
+/** How long the whole text stands there before a yes to it counts: who pressed twice did not see it. */
+const OPENED_FOR_MS = 1_000;
+
+/** A key this close behind another one is one of a row, or one that is held down. */
+const KEY_OF_ITS_OWN_MS = 500;
+
+/** Lines of the change that Omega leaves out of its own preview, and that nothing here can show; infinite when it shows none of them. */
+function linesNotShownAtAll(request: TuiApprovalRequest): number {
+  if (request.kind !== "file_edit" || request.detail === undefined) return 0;
+  if (/^@@ rewrites the file · \d+ → \d+ lines \(too large to diff here\) @@$/u.test(request.detail)) return Number.POSITIVE_INFINITY;
+  return splitApprovalPreviewCap(request.detail).notPreviewed;
+}
+
+import { splitApprovalPreviewCap } from "./approval-card-text.js";
+import { msSince } from "../typing-pause.js";
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asAnswerKey, lastAnsweringKey, missedAnswerKey } from "../terminal-input-guard.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";

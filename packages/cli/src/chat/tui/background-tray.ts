@@ -113,6 +113,27 @@ export function trayEntriesFromProcesses(
   return out;
 }
 
+/** Without what the answer itself waits for: the rows above the input name that command. `commands` are those that run now. */
+export function besideTheAnswer(entries: readonly TrayEntry[], commands: readonly string[]): readonly TrayEntry[] {
+  const words = (text: string): string => text.replace(/["'\\]/gu, "").replace(/\s+/gu, " ").replace(/…$/u, "").trim();
+  const waited = commands.map(words).filter((command) => command !== "");
+  return entries.filter(({ id, kind, label }) => {
+    if (kind !== "shell") return true;
+    if (id.startsWith("shell:tool-")) return false;
+    return !(id.startsWith("shell:pid-") && waited.some((command) => words(label).includes(command)));
+  });
+}
+
+/** The names of connected tools that do not answer. */
+export function brokenToolsOf(processes: readonly RunningProcess[]): readonly string[] {
+  return processes.filter((p) => p.kind === "mcp" && p.status === "failed").map((p) => plainLine(p.label));
+}
+
+/** The schedules that wait for their time. */
+export function schedulesOf(processes: readonly RunningProcess[]): number {
+  return processes.filter((p) => p.kind === "scheduled" && p.status === "running").length;
+}
+
 function attentionCounts(entries: readonly TrayEntry[]): TrayAttentionCounts {
   let needsYou = 0;
   let readyToReview = 0;
@@ -138,11 +159,16 @@ export function advanceTray(
   now: number,
 ): TrayState {
   const before = new Map(prev.entries.map((e) => [e.id, e]));
+  const ids = new Set(observed.map((e) => e.id));
+  // A command that is listed under another id a moment later is the same command: it did not end, and its clock goes on.
+  const goesOn = (entry: TrayEntry): TrayEntry | undefined =>
+    prev.entries.find((e) => e.status === "running" && e.kind === entry.kind && e.label === entry.label && !ids.has(e.id) && !seen.has(e.id));
   const seen = new Set<string>();
   const next: TrayEntry[] = [];
   for (const entry of observed) {
+    const earlier = before.get(entry.id) ?? (entry.status === "running" ? goesOn(entry) : undefined);
     seen.add(entry.id);
-    const earlier = before.get(entry.id);
+    if (earlier !== undefined) seen.add(earlier.id);
     if (entry.status === "running") {
       next.push(
         earlier !== undefined && earlier.status === "running"
@@ -160,6 +186,8 @@ export function advanceTray(
   }
   for (const earlier of prev.entries) {
     if (seen.has(earlier.id)) continue;
+    // Listed under two ids for a moment, as its process and as the job of the chat: one of them is left.
+    if (earlier.status === "running" && observed.some((e) => e.status === "running" && e.kind === earlier.kind && e.label === earlier.label)) continue;
     if (earlier.status === "running") {
       // It vanished while running: it finished (a shell exits, an MCP server finishes connecting).
       next.push({ ...earlier, status: "done", endedAt: now });

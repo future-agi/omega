@@ -29,8 +29,8 @@ async function menu(stdin: { write(s: string): void }, lastFrame: () => string |
   stdin.write("/login");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/login"));
   await tick(); await new Promise((r) => setTimeout(r, 80));
-  if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
-  await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/\bsend\b/));
+  if (/(?:· esc(?: dismiss)?|Esc back)\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/esc dismiss|Enter chooses/iu));
   await new Promise((r) => setTimeout(r, COMPOSER_ALT_ENTER_MS + 10)); stdin.write("\r");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key")); await tick();
 }
@@ -40,8 +40,8 @@ function controller(extra: Partial<ChatTuiController> = {}): ChatTuiController {
 
 describe("TUI2 adaptation: supported auth surface", () => {
   it("the default and detected-editor menus offer API key, Subscription/OAuth, Console, Gateway, and reuse", () => {
-    expect(AUTH_METHODS.map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse"]);
-    expect(orderAuthMethods("Continue with your Copilot login").map((m) => m.method)).toEqual(["apikey", "reuse", "oauth", "browser-anthropic", "gateway"]);
+    expect(AUTH_METHODS.map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse", "own-address"]);
+    expect(orderAuthMethods("Continue with your Copilot login").map((m) => m.method)).toEqual(["apikey", "reuse", "oauth", "browser-anthropic", "gateway", "own-address"]);
   });
   it("a detected Codex store does not claim a newly detected editor login", async () => {
     const { stdin, lastFrame } = mount(controller()); await menu(stdin, lastFrame);

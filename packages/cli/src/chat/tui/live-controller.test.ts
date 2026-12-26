@@ -1364,7 +1364,7 @@ describe("live TUI controller (real runtime turn)", () => {
     30000,
   );
 
-  it("uses stable copy for a slash exception carrying provider and filesystem secrets", () => {
+  it("uses stable copy for a slash exception carrying a provider's secret", () => {
     const secret = "sk-ant-controller-secret-424242";
     const copy = formatSlashCommandFailure(
       "/tools",
@@ -1372,7 +1372,7 @@ describe("live TUI controller (real runtime turn)", () => {
     );
     expect(copy).toContain("TUI-COMMAND-001");
     expect(copy).not.toContain(secret);
-    expect(copy).not.toContain("/Users/alice/.omega/connect.json");
+    expect(copy).toContain("/Users/alice/.omega/connect.json");
   });
 
   it("redacts protected lifecycle error detail while preserving the diagnostic cause", () => {

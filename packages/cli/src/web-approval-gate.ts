@@ -39,8 +39,8 @@
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
 import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
-import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideAsTheShellReads, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
-import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
+import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, extractShellPathCandidates, notOmegasCommandRefusal, outsideAsTheShellReads, outsideWorkspacePathForWorkspace, refuseWithoutShell, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js"; import { refuseTooManyWords } from "./chat/too-many-words.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
 import { commandLineFromArgs } from "./chat/utils.js"; import { quotedCommandLineFromArgs } from "./chat/quoted-command-line.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
@@ -133,7 +133,7 @@ export function createWebApprovalHandler(
     if (command.length === 0) {
       return { approved: true, reason: "Empty command." };
     }
-    let inspection: SandboxCommandInspection | undefined; try { inspection = await options.inspect?.(request); } catch (error) { return refuseWithoutShell(error); } // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
+    const tooMany = refuseTooManyWords(request, extractShellPathCandidates); if (tooMany !== undefined) return tooMany; let inspection: SandboxCommandInspection | undefined; try { inspection = await options.inspect?.(request); } catch (error) { return refuseWithoutShell(error); } // a command line a tool that is not Omega's own carries gets Omega's own command tools' checks first
     if (inspection?.refusal !== undefined) {
       return { approved: false, reason: notOmegas ? notOmegasCommandRefusal(request, inspection.refusal) : inspection.refusal, metadata: { posture: "sandbox-policy" } };
     }

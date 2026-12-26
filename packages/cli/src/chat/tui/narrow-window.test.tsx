@@ -383,7 +383,7 @@ describe("the chat in a window full of answers that becomes narrower", () => {
         // A terminal that keeps the cursor on its row leaves an old input row above the new box: going up for it could
         // take an answer in the others.
         if (kind !== "cursor on its row") expect(text.split("type a task")).toHaveLength(2);
-        expect(text.split("@ files")).toHaveLength(2);
+        expect(text.split("sim-model")).toHaveLength(2);
       }
       // The next step comes before the chat has drawn itself for the one before.
       for (const columns of [68, 66, 64, 62, 60, 58, 56, 54, 52, 50]) {
@@ -392,7 +392,7 @@ describe("the chat in a window full of answers that becomes narrower", () => {
       }
       const text = (await settled(stdout)).join("\n");
       for (let i = 1; i <= 12; i += 1) expect(text).toContain(`reply number ${i} is here`);
-      expect(text.split("@ files")).toHaveLength(2);
+      expect(text.split("sim-model")).toHaveLength(2);
     },
     20_000,
   );

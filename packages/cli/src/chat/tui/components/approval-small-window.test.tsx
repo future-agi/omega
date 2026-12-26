@@ -138,13 +138,24 @@ it.each(OUTSIDE)("%s: an ordinary path has its room in the smallest window", asy
   for (const line of standing) expect(card.screen()).toContain(packed(line));
   expect(card.screen()).not.toContain(packed("window too small"));
   await card.press("v");
-  // Page by page: a jump to the end leaves lines unread, and then `1` is no yes.
-  for (let page = 0; page < 12 && !card.screen().includes(packed("that is all")); page += 1)
-    await card.press(" ");
+  await readToTheEnd(card, 8);
   await card.press("q");
   await card.press("1");
   expect(card.onDecide.mock.calls).toEqual([["once"]]);
 }, 30_000);
+
+/** Page by page through the opened text: a jump to the end leaves lines unread. No page is higher than the window. */
+async function readToTheEnd(card: Awaited<ReturnType<typeof open>>, rows: number): Promise<void> {
+  for (let page = 0; page < 80; page += 1) {
+    expect(card.rows().length).toBeLessThanOrEqual(approvalCardRowBudget(rows));
+    const [, last, all] = /\d+[-–](\d+)of(\d+)/u.exec(card.screen()) ?? [];
+    expect(last).toBeDefined();
+    if (last === all) return;
+    card.view.stdin.write(" ");
+    await vi.waitFor(() => expect(card.screen()).not.toMatch(new RegExp(`[-–]${last}of`, "u")));
+  }
+  throw new Error("the text has no end");
+}
 
 it("a path without room for all of it takes no yes", async () => {
   const card = cards["file outside"];
@@ -168,16 +179,19 @@ it("the card of a file outside opens on no", async () => {
   await vi.waitFor(() => expect(card.screen()).toContain(packed("you said no")));
 });
 
-it("no key is silent: a yes before `v` and an answer inside `v` both say why nothing happened", async () => {
+it("no key is silent: a first yes and a yes too early inside `v` both say why nothing happened", async () => {
   const card = await open("many lines", 10, 80);
   await card.press("1");
-  const [, counted] = /\+(\d+)lines,vshowsthem/u.exec(card.screen()) ?? [];
-  expect(card.screen()).toContain(packed(`Press v first, ${counted} lines are not on the screen`));
-  await card.press("v");
-  await card.press("1");
-  expect(card.screen()).toContain(packed("answer on the card: q first"));
+  expect(card.screen()).toMatch(/Nothinghasrunyet·1[a-z]+,alsoto\d+linesyouhavenotseen/u);
+  await card.press("q");
+  expect(card.screen()).toMatch(/\+\d+lines,vshowsthem/u);
+  card.view.stdin.write("v");
+  await vi.waitFor(() => expect(card.screen()).toContain(packed("Nothing has run yet")));
+  card.view.stdin.write("1");
+  await vi.waitFor(() => expect(card.screen()).toContain(packed("too early, this had only just opened: press 1 again")));
   card.view.stdin.write("G");
-  await vi.waitFor(() => expect(card.screen()).toContain(packed("that is all, q back")));
+  await vi.waitFor(() => expect(card.screen()).toMatch(/-(\d+)of\1,/u));
+  await keyAlone();
   expect(card.onDecide).not.toHaveBeenCalled();
 });
 
@@ -201,22 +215,12 @@ describe.each(SMALL_WINDOW_CARDS)("%s", (name) => {
       expect(card.screen()).not.toContain(packed(APPROVAL_WINDOW_TOO_SMALL.slice(0, 27)));
       await card.press("1");
       if (card.onDecide.mock.calls.length === 0) {
-        // Something that has to be read has no row here. The card says so, and `v` shows it.
-        const [, counted] = /(?:\+|Pressvfirst,)(\d+)lines?/u.exec(card.screen()) ?? [];
-        const said = packed(`Press v first, ${counted} lines are not on the screen`);
-        expect(card.screen()).toContain(said.slice(0, 24));
-        await card.press("v");
-        for (let page = 0; page < 80 && card.onDecide.mock.calls.length === 0; page += 1) {
-          expect(card.rows().length).toBeLessThanOrEqual(approvalCardRowBudget(rows));
-          const [, last, all] = /\d+[-–](\d+)of(\d+)/u.exec(card.screen()) ?? [];
-          expect(last).toBeDefined();
-          if (last === all) break;
-          card.view.stdin.write(" ");
-          await vi.waitFor(() =>
-            expect(card.screen()).not.toMatch(new RegExp(`[-–]${last}of`, "u")),
-          );
-        }
-        await card.press("q");
+        // Something that has to be read has no row here. The first yes opens all of it and says that nothing has run,
+        // every page fits the window, and the second yes on the last page allows.
+        expect(card.screen()).toContain(packed("Nothing has run yet · 1 "));
+        await readToTheEnd(card, rows);
+        expect(card.screen()).not.toMatch(/youhavenotseen|areleft/u);
+        expect(card.onDecide).not.toHaveBeenCalled();
         await card.press("1");
       }
       expect(card.onDecide.mock.calls).toEqual([["once"]]);

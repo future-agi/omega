@@ -4,6 +4,7 @@ import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
 import { useLiveState } from "../live-state.js";
 import { usePickerInput } from "../picker-input.js";
 import { truncateText } from "../../utils.js";
+import { ChoiceHint, FIELD_HINT } from "./choice-hint.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface ProviderKeyOverlayProps extends WithTheme {
@@ -92,9 +93,7 @@ export function ProviderKeyOverlay({
         </Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">
-          {clip("paste key (hidden) · Enter save · Esc or Ctrl-C cancel")}
-        </Text>
+        <ChoiceHint theme={theme} text={FIELD_HINT} />
       </Box>
     </Box>
   );

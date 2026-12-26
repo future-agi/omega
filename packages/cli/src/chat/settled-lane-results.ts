@@ -21,6 +21,8 @@ const WAITING_RESULTS = 5;
 /** The tag of rows that Omega wrote, not the person (transcript-turns.ts). */
 const ROW_TAG = "omegaSyntheticTurn";
 const RESULTS_ROW = "background-results";
+/** On a row that holds only Omega's own list of running commands (tui/jobs-for-model.ts). */
+const OWN_LIST = "omegaOwnList";
 
 interface SettledLane {
   readonly sessionId: string;
@@ -70,17 +72,22 @@ export class SettledLaneResults {
   }
 }
 
-/** The row in front of the person's message that takes `results` to the model. */
-export function settledResultsRow(results: string): Message {
+/** The row in front of the person's message that takes `results` to the model. `outside`: a task reported some of it. */
+export function settledResultsRow(results: string, outside = true): Message {
   return {
     role: "user",
     content: `${results} The user's message follows.`,
-    metadata: { [ROW_TAG]: RESULTS_ROW },
+    metadata: { [ROW_TAG]: RESULTS_ROW, ...(outside ? {} : { [OWN_LIST]: true }) },
   };
 }
 
 export function isSettledResultsRow(message: Message): boolean {
   return message.metadata !== undefined && ownField(message.metadata, ROW_TAG) === RESULTS_ROW;
+}
+
+/** A row with what a task reported: text of any file or web page. */
+export function bringsOutsideText(message: Message): boolean {
+  return isSettledResultsRow(message) && ownField(message.metadata!, OWN_LIST) !== true;
 }
 
 /** The steps of a task tree, a script and a best-of group report to what started them. */

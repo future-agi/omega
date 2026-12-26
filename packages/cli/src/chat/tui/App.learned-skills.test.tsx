@@ -39,9 +39,9 @@ async function submitLine(stdin: { write: (s: string) => void }, lastFrame: () =
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   await settleInkInput();
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⏎ run")); // the menu, which Escape closes
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter chooses")); // the menu, which Escape closes
   stdin.write(String.fromCharCode(27));
-  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/run command/i));
+  await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Enter chooses/i));
   await settleInkInput();
   await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
   stdin.write("\r");

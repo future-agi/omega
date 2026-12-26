@@ -197,7 +197,7 @@ function isUnaskedReceipt({ id, text }: Pick<TuiMessage, "id" | "text">): boolea
     /^evidence-\d+$/u.test(id) ||
     id.startsWith("dream-ready-") ||
     id.startsWith("autocompact-plan-") ||
-    /^▲ context \d+% full — /u.test(text) ||
+    /^▲ (?:context \d+% full|\d+% context left) — /u.test(text) ||
     (id.startsWith("completion-file-check-") && fileCheckProblems(text).length === 0)
   );
 }

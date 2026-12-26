@@ -6,12 +6,12 @@ const SECRET = "sk-ant-supersecret-token-424242";
 const POISON = `${SECRET} Bearer oauth-secret-424242 https://alice:password@example.test/x /Users/alice/.omega/connect.json`;
 
 describe("TUI error safety", () => {
-  it("strips controls, credentials, URL userinfo, and local credential paths from external text", () => {
+  it("strips controls, credentials and URL userinfo from external text, and leaves its paths", () => {
     const safe = safeTuiText(`before\u001b]0;spoof\u0007 ${POISON}`);
     expect(safe).not.toContain(SECRET);
     expect(safe).not.toContain("oauth-secret-424242");
     expect(safe).not.toContain("alice:password");
-    expect(safe).not.toContain("/Users/alice/.omega/connect.json");
+    expect(safe).toContain("/Users/alice/.omega/connect.json");
     expect(safe).not.toContain("\u001b");
   });
 
@@ -36,14 +36,14 @@ describe("TUI error safety", () => {
     expect(copy).toContain("Check the connection and configuration, then retry.");
   });
 
-  it("redacts credentials, URL userinfo, and local paths out of a visible cause", () => {
+  it("redacts credentials and URL userinfo out of a visible cause, and leaves its paths", () => {
     const copy = safeTuiError("TUI-TURN-001", "The turn", new Error(
       `request failed with Bearer ${SECRET} for https://alice:password@example.test/x from /Users/alice/.omega/connect.json`,
     ));
 
     expect(copy).not.toContain(SECRET);
     expect(copy).not.toContain("alice:password");
-    expect(copy).not.toContain("/Users/alice/.omega/connect.json");
+    expect(copy).toContain("/Users/alice/.omega/connect.json");
     expect(copy).toContain("Bearer [redacted]");
   });
 
@@ -142,7 +142,7 @@ describe("TUI error safety", () => {
     expect(parsed.now).toEqual({ workflow: { route: "auto" }, tokens: { input: 12, output: 4 } });
     expect(parsed.credential).toBe("[redacted]");
     expect(parsed.detail).not.toContain(SECRET);
-    expect(parsed.detail).not.toContain("/Users/alice/.omega/connect.json");
+    expect(parsed.detail).toContain("/Users/alice/.omega/connect.json");
   });
 
   // OMEGA-QA-040 — the readiness receipt's `placeholders[].token` fields hold the strings a user must
@@ -207,7 +207,7 @@ describe("TUI error safety", () => {
     );
     expect(nonApproval).not.toContain(SECRET);
     expect(nonApproval).not.toContain("oauth-secret-424242");
-    expect(nonApproval).not.toContain("/Users/alice/.omega/connect.json");
+    expect(nonApproval).toContain("/Users/alice/.omega/connect.json");
     // Approval cards mask credential values and escapes only, while preserving paths so operators can inspect targets.
     const approval = events.approval.mock.calls[0]?.[0] as { command?: string; detail?: string; maskedSpanCount?: number } | undefined;
     expect(approval?.command ?? "").toContain("/Users/alice/.omega/connect.json");

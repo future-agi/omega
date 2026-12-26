@@ -222,7 +222,7 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       const menu = viewport(harness.terminal);
       // The whole menu is on screen: its top border, the tabs right under it (a bare "/" opens on All), the first
       // row, the line that counts the rest, the composer.
-      expect(menu, "the menu's top was cut").toMatch(/╭─+╮\n│ \[All \d+\] {2}Chat [^\n]*\n│ ▸ \/model/u);
+      expect(menu, "the menu's top was cut").toMatch(/╭─+╮\n│ \[All \d+\] {2}Chat [^\n]*\n│ ❯ \/model/u);
       expect(menu, "the menu's end was cut").toMatch(/│ +↓ \d+ more +│\n╰─+╯/u);
       expect(menu).toMatch(/│ › \//u);
       expect(lastRow(menu), "the status bar was cut").toContain(STATUS.model);
@@ -245,10 +245,10 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await press(harness, "\r");
       // 35 providers are taller than every size here: the frame keeps its BOTTOM, so the picker's last row,
       // its key line and the status bar are on screen (its first rows are what is not painted).
-      await vi.waitFor(() => expect(viewport(harness.terminal), "the picker is open").toContain("+ connect another provider"), { timeout: 5_000 });
+      await vi.waitFor(() => expect(viewport(harness.terminal), "the picker is open").toContain("Connect another provider"), { timeout: 5_000 });
       await pause(150);
       const picker = viewport(harness.terminal);
-      expect(picker, "the picker's key line was cut").toContain("esc cancel");
+      expect(picker, "the picker's key line was cut").toContain("Enter chooses · Esc back");
       expect(lastRow(picker), "the status bar was cut").toContain(STATUS.model);
       await expectIntact(harness, "/model open", { list: "open" });
       await press(harness, ...Array.from({ length: 17 }, () => `${ESC}[B`));
@@ -267,7 +267,7 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await expectIntact(harness, "everything closed");
     }, 30_000);
 
-    it(`a draft taller than the terminal keeps the line being typed, the composer's hints and the status bar at ${columns}x${rows}`, async () => {
+    it(`a draft taller than the terminal keeps the line being typed and the rows at the bottom at ${columns}x${rows}`, async () => {
       const harness = await mountApp(columns, rows);
       // `\` then Enter continues the draft on a new line: rows + 7 lines, then the line being typed.
       for (let line = 1; line <= rows + 7; line += 1) {
@@ -278,7 +278,7 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await pause(150);
       const screen = viewport(harness.terminal);
       expect(screen, "the line being typed was cut").toContain("LASTLINE");
-      expect(screen, "the composer's key hints were cut").toContain("⏎ send");
+      expect(screen, "the permission level was cut").toMatch(/reading your settings|asks first/u);
       expect(lastRow(screen), "the status bar was cut").toContain(STATUS.model);
       // What gives way is the top of the draft, not its end.
       expect(screen).toContain(`draft line ${rows + 7} `);

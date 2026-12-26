@@ -8,16 +8,16 @@ import path from "node:path";
 import { guardShellCommand } from "@omega/core";
 import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
 
-/** What only a shell reads: a variable, `~+`, braces, a pattern, an escape, or another folder on the way. */
-const SHELL_READS = /[$~{*?[\\]|\b(?:cd|pushd)\b/;
+/** What only a shell reads: a variable, `~+`, braces, a pattern, an escape, another folder on the way, or folders for programs. */
+const SHELL_READS = /[$~{*?[\\]|\b(?:cd|pushd)\b|\bPATH\+?=/;
 /** Whether a shell reads anything in the line in another way than it stands there. */
 export const isReadByShell = (line: string): boolean => regExpTest(SHELL_READS, line);
 const OTHER_FOLDER = /\b(?:cd|pushd|popd)\b/;
 const THIS_FOLDER = /^(?:\$PWD|\$\{PWD\}|~\+)(?=[\\/]|$)/;
 /** A pattern for the name of a folder that an older bash also takes for `..`. */
 const MAY_BE_PARENT = /(?<![^/])\.(?:\?|\[[^\]/]*\])(?=\/)/g;
-/** A lone slash in quotes is a sign between two parts, as in `awk 'BEGIN{FS="/"}'`. */
-const SLASH_AS_SIGN = /(["'])\/\1/;
+/** A lone slash in quotes is a sign between two parts, as in `awk 'BEGIN{FS="/"}'`. `$'/'` is the top of the disk. */
+const SLASH_AS_SIGN = /(?<!\$)(["'])\/\1/;
 const SLASH_OPTION = /^-\w\/$/;
 /** What follows a place in one word: `$PWD:/app` of a container, `$PWD/bin:$PATH`. */
 const NEXT_PLACE = /(?<=.{2})[:;].*$/s;
@@ -25,8 +25,13 @@ const NEXT_PLACE = /(?<=.{2})[:;].*$/s;
 const PART_OF_PATH = /\$\{[!#]?PATH(?!\}|:?[-+=?])/;
 /** What a reader of the line takes for the end of a place: the blank of `Program Files`, a comma, the `:` of a drive. */
 const ENDS_A_PLACE = /[^\w.+~\\/-]/g;
+/** `w/tools` at the top of a disk: Git Bash writes `/w` for the drive W, so such a name would be read as another place too. */
+const LIKE_A_DRIVE = /^(?:[a-z]|mnt|cygdrive|tmp)(?:[\\/]|$)/i;
 /** The way from a folder to a place that is not in it. */
 const LEADS_AWAY = /^\.\.(?:[\\/]|$)|^(?:[a-z]:|[\\/])/i;
+
+/** Stands among the places when not all of them were looked at. */
+export const TOO_MANY_PLACES = "perhaps, the line names more places than Omega can look at";
 
 export interface LineOfAShell {
   /** The shell with its line, as it is started. */
@@ -41,7 +46,10 @@ export interface LineOfAShell {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
-const MADE_UP = `${path.sep}omega-program-folder`;
+const MADE_UP = "/omega-program-folder";
+/** With `/`, as Git Bash writes it: `echo` takes the `\n` of `Files\nodejs` for the end of a line. */
+const inBash = (place: string): string =>
+  path.sep === "\\" ? regExpReplace(place, /\\/gu, "/") : place;
 /** Windows takes `c:\Tools` and `C:\tools` for one place. */
 const sameName = (place: string): string => (path.sep === "\\" ? place.toLowerCase() : place);
 
@@ -52,7 +60,10 @@ function inOnePiece(folder: string, cwd: string): string {
   const name = full.slice(root.length);
   const plain = regExpReplace(name, ENDS_A_PLACE, "_");
   const isOnThisDisk = sameName(root) === sameName(path.parse(path.resolve(cwd)).root);
-  return plain === name && isOnThisDisk ? `${path.sep}${name}` : `${MADE_UP}${path.sep}${plain}`;
+  // Only there: a link such as `/tmp/a/link` keeps its name, for a `..` behind it goes up from where it leads.
+  const isLikeADrive = path.sep === "\\" && regExpTest(LIKE_A_DRIVE, name);
+  const isWhole = plain === name && isOnThisDisk && !isLikeADrive;
+  return isWhole ? `/${inBash(name)}` : `${MADE_UP}/${inBash(plain)}`;
 }
 
 /** The place itself, when `place` was made from a name of {@link inOnePiece}. */
@@ -103,7 +114,9 @@ export async function placesTheShellMakes(line: LineOfAShell): Promise<ReadonlyS
     // A link that a program meets on its way through the folder stands in no line.
     namesOnly: true as const,
   };
-  await guardShellCommand(argv, policy);
+  const { protectedPath, unfinished } = await guardShellCommand(argv, policy);
+  // Nothing is protected here, so this only says that the check gave up.
+  if (protectedPath !== undefined || unfinished !== undefined) found.add(TOO_MANY_PLACES);
   if (regExpTest(OTHER_FOLDER, text)) return found;
   for (const word of line.words) {
     // A command that only lists names, such as `ls`, opens nothing for the line check.

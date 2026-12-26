@@ -21,7 +21,7 @@ import { serverUrl } from "../runs-remote.js";
 import { orchestrationApprovalOwner, type OrchestrationApprovalContext, type OrchestrationApprovalOwner } from "./orchestration-script-approval.js";
 import type { OrchestrationInterpreterHost } from "./orchestration-script-host.js";
 import { newOrchestrationRunId, type OrchestrationSandboxReceipt } from "./orchestration-script-journal.js";
-import { safeTuiText } from "./tui/error-safety.js";
+import { safeReportText } from "./tui/error-safety.js";
 import { createOrchestrationScriptRemoteApprovals, type OrchestrationScriptRemoteApprovals } from "./orchestration-script-remote-approval.js";
 
 /** The title of a run whose script does not start with a comment line. */
@@ -115,7 +115,7 @@ export function orchestrationScriptRunTitle(script: string): string {
     .replace(/\s+/gu, " ")
     .trim();
   if (plain.length === 0) return ORCHESTRATION_SCRIPT_RUN_DEFAULT_TITLE;
-  const masked = safeTuiText(plain).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim();
+  const masked = safeReportText(plain).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim();
   if (masked.length === 0) return ORCHESTRATION_SCRIPT_RUN_DEFAULT_TITLE;
   const points = Array.from(masked); if (points.length <= TITLE_MAX) return masked;
   const cut = points.slice(0, TITLE_MAX - 1).join("");

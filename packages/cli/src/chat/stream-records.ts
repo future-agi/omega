@@ -31,7 +31,7 @@ import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTru
 import { withoutHeldSecrets } from "./tui/error-safety.js"; import { withoutSecretsInText } from "./shown-secrets.js";
 import { isOwnTool, screenCause, screenToolDetail, screenToolName, screenToolOutcome } from "./tui/plain-screen.js";
 import { salientToolDetail } from "./tui/tool-format.js"; import type { StreamLayout } from "./stream-layout.js";
-import { summarizeToolResult } from "./tui/tool-result-summary.js"; import { formatTuiToolNotRun, whyToolDidNotRun } from "./tui/turn-error-copy.js"; import { outsideFolderSentence } from "./own-folder-refusal.js";
+import { summarizeToolResult } from "./tui/tool-result-summary.js"; import { formatTuiToolNotRun, whyToolDidNotRun } from "./tui/turn-error-copy.js"; import { outsideFolderSentence } from "./own-folder-refusal.js"; import { TOO_MANY_WORDS } from "./line-of-shell.js";
 import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js"; import { pathChangeOf } from "./kept-result.js";
 
 export function handleStreamRender(
@@ -147,7 +147,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
       ].join("\n") + "\n";
     }
     // The sentence says why nobody was asked and what helps, so all of it stands there. For a person at the chat the card below has it.
-    const outside = options.person !== true && /^(?:file_(?:write|delete|move)|edit_file)$/u.test(result.name) ? outsideFolderSentence(result.error ?? "") : undefined;
+    const outside = options.person !== true && (result.error === TOO_MANY_WORDS || /^(?:file_(?:write|delete|move)|edit_file)$/u.test(result.name)) ? outsideFolderSentence(result.error ?? "") : undefined;
     if (outside !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} was not run`), ...wrapCardText("  │ ", outside)].join("\n") + "\n";
     // Directory trust withheld a project skill: a refusal with its code, cause and next step, not a failure.
     const trust = loadSkillTrustRefusal(result.name, result.error, "line"); if (trust !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} did not load that skill [${trust.code}]`), renderBoundedLine("  │ ", trust.cause), renderBoundedLine("  │ ", `Next: ${trust.next}`)].join("\n") + "\n";

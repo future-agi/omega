@@ -9,7 +9,8 @@ import type { TuiApprovalRequest } from "./tui/types.js";
 
 /** Long enough for a busy machine; each wait ends as soon as the screen shows what it waits for. */
 const WAIT = { timeout: 20_000, interval: 5 } as const;
-const REFUSED = "review hidden lines first";
+/** What the first yes says below the change that it opened. This card is read to its end, so no yes counts before that. */
+const NOT_YET = "Nothing has run yet";
 type View = ReturnType<typeof render>;
 
 const shows = (view: View, text: string): Promise<void> =>
@@ -18,10 +19,9 @@ const shows = (view: View, text: string): Promise<void> =>
 const firstLine = (view: View): number =>
   Number(/ · lines (\d+)–/u.exec(view.lastFrame() ?? "")?.[1] ?? 0);
 
-/** Opens the full view, pages with Space until the last line is on screen, and goes back to the choice. */
+/** In the whole change that the first yes opened: pages with Space until the last line is on screen, and goes back to the choice. */
 async function pageToEnd(view: View, lastMarker: string): Promise<void> {
-  view.stdin.write("v");
-  await vi.waitFor(() => expect(firstLine(view)).toBe(1), WAIT);
+  expect(firstLine(view)).toBe(1);
   for (let step = 0; step < 40 && !(view.lastFrame() ?? "").includes(lastMarker); step += 1) {
     const from = firstLine(view);
     view.stdin.write(" ");
@@ -30,6 +30,7 @@ async function pageToEnd(view: View, lastMarker: string): Promise<void> {
   expect(view.lastFrame()).toContain(lastMarker);
   view.stdin.write("q");
   await vi.waitFor(() => expect(firstLine(view)).toBe(0), WAIT);
+  vi.advanceTimersByTime(2_000);
 }
 
 function makeWriteCard(
@@ -106,9 +107,9 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
           const lastMarker = `VALUE_${String(lines).padStart(3, "0")}`;
           const initiallyVisible = (view.lastFrame() ?? "").includes(lastMarker);
           if (!initiallyVisible) {
-            // Early approval must be refused while hidden lines remain.
+            // Early approval must allow nothing while hidden lines remain.
             view.stdin.write(key);
-            await shows(view, REFUSED);
+            await shows(view, NOT_YET);
             expect(onDecide).not.toHaveBeenCalled();
             await pageToEnd(view, lastMarker);
           }
@@ -141,7 +142,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       await keyAlone(); // the card counts its time from the frame on the screen
       vi.advanceTimersByTime(2_000);
       view.stdin.write("1");
-      await shows(view, REFUSED);
+      await shows(view, NOT_YET);
       expect(onDecide).not.toHaveBeenCalled();
 
       await pageToEnd(view, "VALUE_100");

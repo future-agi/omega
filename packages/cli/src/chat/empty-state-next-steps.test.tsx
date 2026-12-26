@@ -68,7 +68,7 @@ async function submitSlashLine(
   stdin.write(String.fromCharCode(27)); // Esc dismisses the slash menu
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/\bsend\b/i);
+    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
     expect(frame).not.toMatch(/run command/i);
   });
   await new Promise((resolve) => setImmediate(resolve));

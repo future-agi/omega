@@ -6,6 +6,7 @@ import type { GatewayCatalogModel } from "../../../gateway-client.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
+import { ChoiceHint, markOf } from "./choice-hint.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface GatewayModelPickerProps extends WithTheme {
@@ -156,7 +157,7 @@ export function GatewayModelPicker({
                 : undefined;
             return (
               <Text key={m.id} wrap="truncate-end">
-                <Text color={active ? tokens.accentBright : tokens.dim}>{active ? "▸ " : "  "}</Text>
+                <Text color={active ? tokens.accentBright : tokens.dim}>{markOf(active)}</Text>
                 <Text color={isCurrent ? tokens.success : tokens.dim}>{isCurrent ? "● " : "○ "}</Text>
                 <Text color={active ? tokens.accentBright : tokens.text} bold={active} inverse={active}>
                   {m.id}
@@ -187,7 +188,7 @@ export function GatewayModelPicker({
       </Box>
 
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"Type to filter · ↑/↓ navigate · Enter switch model · Esc close"}</Text>
+        <ChoiceHint theme={theme} />
       </Box>
     </Box>
   );

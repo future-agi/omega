@@ -55,7 +55,7 @@ describe("CommandPalette", () => {
     // The old duplicated coach block is gone.
     expect(flattened).not.toContain("do select /review");
     expect(flattened).not.toContain("goal ");
-    expect(frame).toContain("enter fill args");
+    expect(frame).toContain("Enter chooses · Esc back");
   });
 
   it("switches group tabs and returns the selected command object", async () => {
@@ -70,7 +70,7 @@ describe("CommandPalette", () => {
     // The rare command is in no other tab: round the strip it is found in All, at the end.
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[All 2]"));
     stdin.write("\x1B[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/▸ \/forge/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/❯ \/forge/u));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith(CMDS[1]));
   });
@@ -105,9 +105,9 @@ describe("CommandPalette", () => {
         <CommandPalette theme={defaultTuiTheme} commands={wordy} onSelect={() => {}} onCancel={() => {}} columns={columns} />
       ).lastFrame() ?? "";
       const lines = frame.split("\n");
-      // A LIST row is "│ " + gutter("▸ " | "  ") + name — the detail card's "about /actions" and
+      // A LIST row is "│ " + gutter("❯ " | "  ") + name — the detail card's "about /actions" and
       // "usage /actions" lines do not have that shape.
-      const rowLines = lines.filter((line) => /^│ (▸ |  )\/(actions|activity|ask)\b/.test(line));
+      const rowLines = lines.filter((line) => /^│ (❯ |  )\/(actions|activity|ask)\b/.test(line));
       // One line per command — a wrapped row would produce a second, gutter-less fragment.
       expect(rowLines.length, `columns=${columns}`).toBe(3);
       // No orphaned continuation: the tail words of the long summaries never appear alone on a line.
@@ -149,7 +149,7 @@ describe("CommandPalette", () => {
       const lines = frame.split("\n");
       expect(lines.length, `${columns}x${rows}:\n${frame}`).toBeLessThanOrEqual(rows - 2);
       expect(lines[1], `${columns}x${rows}`).toContain("search commands");
-      expect(lines.at(-2), `${columns}x${rows}`).toContain("esc close");
+      expect(lines.at(-2), `${columns}x${rows}`).toContain("Esc back");
     }
   });
 
@@ -158,14 +158,14 @@ describe("CommandPalette", () => {
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={60} rows={12} />
     );
-    const first = (lastFrame() ?? "").split("\n").filter((line) => /^│ (▸ |  )\//u.test(line));
+    const first = (lastFrame() ?? "").split("\n").filter((line) => /^│ (❯ |  )\//u.test(line));
     expect(first.length).toBeLessThan(10);
     for (let i = 0; i < first.length; i += 1) {
       stdin.write("\x1B[B");
     }
     await vi.waitFor(() => {
-      const rowsNow = (lastFrame() ?? "").split("\n").filter((line) => /^│ (▸ |  )\//u.test(line));
-      expect(rowsNow.at(-1)).toMatch(/^│ ▸ /u);
+      const rowsNow = (lastFrame() ?? "").split("\n").filter((line) => /^│ (❯ |  )\//u.test(line));
+      expect(rowsNow.at(-1)).toMatch(/^│ ❯ /u);
       expect(rowsNow[0]).not.toBe(first[0]);
     });
   });
@@ -177,7 +177,7 @@ describe("CommandPalette", () => {
     ).lastFrame() ?? "";
     const offered = commands.filter((command) => command.isAlias !== true && slashMenuOffers(command));
     expect(frame).toContain(`[All ${offered.length}]  Chat  Code  Agents  Settings`);
-    const rows = [...frame.matchAll(/^│ (?:▸ | {2})(\/[\w-]+) +(.*?) *│$/gmu)];
+    const rows = [...frame.matchAll(/^│ (?:❯ | {2})(\/[\w-]+) +(.*?) *│$/gmu)];
     expect(rows.map((row) => row[1])).toEqual(SLASH_MENU_FIRST.slice(0, 10));
     expect(rows[0]?.[2]).toBe("choose the AI model");
   });
@@ -189,7 +189,7 @@ describe("CommandPalette", () => {
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={onSelect} onCancel={() => {}} columns={100} rows={40} />
     );
-    const selectedName = () => /^│ ▸ (\/[\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
+    const selectedName = () => /^│ ❯ (\/[\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
     for (const label of ["Chat", "Code", "Agents"]) {
       stdin.write("\x1B[C");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`[${label} `));
@@ -204,9 +204,9 @@ describe("CommandPalette", () => {
     }
     expect(new Set(seen).size).toBe(count);
     // At most ten rows are on screen at once; the window moved down to the last row.
-    const rowsOnScreen = (lastFrame() ?? "").split("\n").filter((line) => /^│ (▸ |  )\//u.test(line));
+    const rowsOnScreen = (lastFrame() ?? "").split("\n").filter((line) => /^│ (❯ |  )\//u.test(line));
     expect(rowsOnScreen.length).toBeLessThanOrEqual(10);
-    expect(rowsOnScreen.at(-1)).toMatch(/^│ ▸ /u);
+    expect(rowsOnScreen.at(-1)).toMatch(/^│ ❯ /u);
     stdin.write("\x1B[B");
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
@@ -220,7 +220,7 @@ describe("CommandPalette", () => {
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />
     );
-    const selectedName = () => /^│ ▸ (\/[\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
+    const selectedName = () => /^│ ❯ (\/[\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
     stdin.write("se");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⌘ se"));
     const seen = [selectedName()];
@@ -240,7 +240,7 @@ describe("CommandPalette", () => {
     stdin.write("perm");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⌘ perm"));
     const names = (lastFrame() ?? "").split("\n")
-      .map((line) => /^│ (?:▸ | {2})(\/[\w-]+)/u.exec(line)?.[1])
+      .map((line) => /^│ (?:❯ | {2})(\/[\w-]+)/u.exec(line)?.[1])
       .filter((name): name is string => name !== undefined);
     expect(names.slice(0, 3)).toEqual(["/permissions", "/permission-profile", "/mode"]);
     expect(names).not.toContain("/experimental");
@@ -261,7 +261,7 @@ describe("DX8-CORE-06 palette paste", () => {
       await vi.waitFor(() => {
         expect(lastFrame() ?? "").toContain("⌘ model");
         expect(lastFrame() ?? "").not.toMatch(/20[01]~/);
-        expect(lastFrame() ?? "").toContain("▸ /model");
+        expect(lastFrame() ?? "").toContain("❯ /model");
       });
       expect(onSelect).not.toHaveBeenCalled();
       expect(onCancel).not.toHaveBeenCalled();

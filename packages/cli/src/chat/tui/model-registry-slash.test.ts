@@ -109,12 +109,12 @@ describe("inline prompts", () => {
   ])("/provider add asks for the base URL again when it has %s", (_what, baseUrl) => {
     const { slash, lines, runs } = harness();
     slash.start(["providers", "add"], "/provider add");
-    expect(lines.at(-1)).toContain("Base URL?");
+    expect(lines.at(-1)).toContain("For example https://api.example.com/v1");
     slash.answer(baseUrl);
     expect(lines.join("\n")).toContain("must not contain spaces, invisible characters or a backslash");
-    expect(lines.at(-1)).toContain("Base URL?");
+    expect(lines.at(-1)).toContain("For example https://api.example.com/v1");
     slash.answer("https://llm.example.net/v1");
-    expect(lines.at(-1)).toContain("Provider id?");
+    expect(lines.at(-1)).toContain("A short name for it?");
     expect(runs).toEqual([]);
   });
 
@@ -135,7 +135,7 @@ describe("inline prompts", () => {
     slash.start(["providers", "add"], "/provider add");
     slash.answer("https://vllm.example.com/v1");
     slash.answer("");
-    expect(lines.at(-1)).toContain("Credential?");
+    expect(lines.at(-1)).toContain("Does it need a key?");
     slash.answer("key");
     expect(secretPrompts).toEqual([expect.stringContaining("API key")]);
     const key = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789";
@@ -293,5 +293,58 @@ describe("the TUI runs the same command", () => {
     );
     expect(text).toContain("No key on stdin");
     expect(existsSync(path.join(root, "home", "models.json"))).toBe(false);
+  });
+});
+
+describe("a service with its own address", () => {
+  it("the message box says what each question wants, and at the end the chat says how to choose a model", async () => {
+    const boxes: (string | undefined)[] = [];
+    const lines: string[] = [];
+    const runs: (readonly string[])[] = [];
+    const slash = createModelRegistrySlash(() => ({
+      echo: () => {},
+      say: (text) => void lines.push(text),
+      asks: (words) => void boxes.push(words),
+      requestSecret: () => {},
+      run: async (argv, stdin) => {
+        runs.push([...argv, `stdin: ${stdin}`]);
+        return "Added provider example (https://api.example.com/v1, key) to models.json\nDiscovered 2 model(s)";
+      },
+    }));
+    slash.start(["providers", "add"]);
+    expect(lines[0]).toBe("Add another service. First its address:");
+    for (const answer of ["https://api.example.com/v1", "", "key"]) slash.answer(answer);
+    expect(boxes.at(-1)).toBeUndefined(); // the key has its own field
+    slash.submitSecret("test-key-0001");
+    slash.answer("");
+    expect(boxes).toEqual([
+      "the address, then Enter",
+      "a short name, or Enter",
+      "key, a variable's name, or Enter for none",
+      undefined,
+      "Enter lists its models, n leaves it",
+      undefined,
+    ]);
+    await flush();
+    expect(runs[0]).toContain("stdin: test-key-0001");
+    expect(lines.at(-1)).toMatch(/\nChoose a model now: \/model$/u);
+    expect(lines.join("\n")).not.toContain("test-key-0001");
+  });
+
+  it("a question that is stopped leaves the message box, and another receipt gets no sentence", async () => {
+    const boxes: (string | undefined)[] = [];
+    const lines: string[] = [];
+    const slash = createModelRegistrySlash(() => ({
+      echo: () => {},
+      say: (text) => void lines.push(text),
+      asks: (words) => void boxes.push(words),
+      run: async () => "example  https://api.example.com/v1",
+    }));
+    slash.start(["providers", "add"]);
+    slash.answer("cancel");
+    expect(boxes).toEqual(["the address, then Enter", undefined]);
+    slash.start(["providers", "list"]);
+    await flush();
+    expect(lines.at(-1)).toBe("example  https://api.example.com/v1");
   });
 });

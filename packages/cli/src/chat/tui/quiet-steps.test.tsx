@@ -199,7 +199,7 @@ describe("the chat with closed steps", () => {
     const few = await until(5);
     const many = await until(5_000);
     const most = await until(100_000);
-    expect(frame()).toMatch(/so far {4}100,000 steps · changed b\.ts/u);
+    expect(frame()).toMatch(/● .* · (?:\d+m )?\d+s · Esc stops/u);
     expect([many.lines, most.lines]).toEqual([few.lines, few.lines]);
     expect(most.heap - many.heap).toBeLessThan(40);
     expect(most.ms).toBeLessThan(few.ms * 3 + 10);
@@ -213,8 +213,9 @@ describe("the chat with closed steps", () => {
     await begin();
     await step(shell("npm run lint"));
     await pause(500);
-    expect(frame()).toContain("Nothing needs you · Esc stops · Ctrl+O all steps");
-    expect(frame()).toMatch(/so far {4}1 step · ran 1 command/u);
+    expect(frame()).toMatch(/● Trying it with commands · \d+s · Esc stops/u);
+    expect(frame()).toMatch(/ {2}› Thinking · \d+s/u);
+    expect(frame()).not.toMatch(/▌ Working|so far|Nothing needs you/u);
     expect(frame()).toContain("write here: Enter sends it when this is done");
     expect(frame()).not.toMatch(/esc to interrupt|agent working|tip ·/iu);
   });
@@ -226,15 +227,15 @@ describe("the chat with closed steps", () => {
     await begin();
     await step(shell("npm test"));
     await pause(2_300);
-    expect(frame()).toMatch(/no word from the model for \ds/u);
+    expect(frame()).toMatch(/No word from the model for \ds/u);
     const loaded = noteLocalModelWait("stub-model", "the server is loading the model");
     await pause(1_300);
-    expect(frame()).toContain("the server is loading the model");
+    expect(frame()).toContain("The server is loading the model");
     loaded();
     h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
     h.onStatus({ busy: true, statusLabel: "running /status" });
     await pause(400);
-    expect(frame()).toContain("Running /status · Esc stops");
+    expect(frame()).toMatch(/● Running \/status · \ds · Esc stops/u);
     await type("still here");
   });
 
@@ -247,7 +248,7 @@ describe("the chat with closed steps", () => {
     expect(frame()).toContain("✓ Shell · npm test");
     expect(frame()).toContain("output line 200");
     expect(frame()).not.toContain("✓ Ran npm test");
-    expect(frame()).not.toContain("so far");
+    expect(frame()).not.toContain("Esc stops");
   });
 
   it("/verbose in the middle of a run: steps from then on are printed, and the closing row counts all of them", async () => {
@@ -310,14 +311,15 @@ describe("the chat with closed steps", () => {
     expect(second.frame()).not.toContain("Steps are one line now");
   });
 
-  it("an action that /keymap put on Ctrl+O keeps the key, and the rows name /steps", async () => {
+  it("an action that /keymap put on Ctrl+O keeps the key, and the rows name no key but Esc", async () => {
     const { begin, step, frame, key } = await chat({
       keymapStore: { load: () => ({ palette: "ctrl+o" }), save: () => {} },
     });
     await begin();
     await step(shell("npm test"));
     await pause(500);
-    expect(frame()).toContain("/steps shows all");
+    expect(frame()).toContain("Esc stops");
+    expect(frame()).not.toMatch(/\/steps|Ctrl\+O/u);
     await key(CTRL_O);
     expect(frame()).not.toContain("All steps");
   });
@@ -377,7 +379,7 @@ describe("the chat with closed steps", () => {
     await pause(500);
     expect(frame()).toContain("Stopped by you");
     expect(frame()).toContain(
-      "cut off   npm run migrate, after 9s. It may have done a part of its work.",
+      "Cut off: npm run migrate, after 9s. It may have done a part of its work.",
     );
     expect(frame()).not.toContain("⊘ interrupted");
     await type("what did you do?");
@@ -404,7 +406,7 @@ describe("the chat with closed steps", () => {
     expect(readTuiExitEpilogue(controller)).toBe(words); // asked again, it says the same
   });
 
-  it("a stop by Omega itself is no success, in the chat and in the status line", async () => {
+  it("a stop by Omega itself is no success", async () => {
     const { h, begin, step, frame } = await chat();
     await begin();
     await step(shell("test -f ready.txt"));
@@ -416,8 +418,7 @@ describe("the chat with closed steps", () => {
     });
     h.onStreamEnd();
     h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
-    await vi.waitFor(() => expect(frame()).toMatch(/failed after \d+s — stopped by itself/u));
-    expect(frame()).toMatch(/■ Omega stopped by itself after 1 step in \d+s: no progress/u);
+    await vi.waitFor(() => expect(frame()).toMatch(/■ Omega stopped by itself after 1 step in \d+s: no progress/u));
     expect(frame()).not.toContain("✓");
   });
 

@@ -104,12 +104,14 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
 
     const quiet = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={140} />).lastFrame() ?? "");
     expect(quiet).toContain("Alex · Future AGI");
-    expect(quiet).not.toMatch(/\$|tools|dream|ctx/u);
+    expect(quiet).toContain("84% context left");
+    expect(quiet).toContain("$24.82 credit left");
+    expect(quiet).not.toMatch(/tools|dream|ctx/u);
     const bar = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={140} details />).lastFrame() ?? "");
     expect(bar).toContain("Alex · Future AGI");
-    expect(bar).toContain("$24.82 cr · -$0.014");
+    expect(bar).toContain("$24.82 credit left");
     expect(bar).toContain("2,048 tools");
-    expect(bar).toContain("ctx 16%");
+    expect(bar).toContain("84% context left (168k of 200k)");
   });
 
   it("renders graceful inline 402 Insufficient Credits card with zero stack traces", () => {

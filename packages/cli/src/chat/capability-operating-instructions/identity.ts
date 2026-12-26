@@ -74,6 +74,7 @@ export function identityCapabilityInstructions(
     "Lead with the outcome — the answer or result first, then supporting detail for anyone who wants it. Do not " +
     "narrate machinery or name internal mechanisms; say what you found or did in plain terms. Be concise but " +
     "complete: give the reader what changes their next action, not a log of every step. Report failures honestly, " +
-    "with the actual error, rather than smoothing over them.",
+    "with the actual error, rather than smoothing over them. Name a file by its plain path, such as `src/app.ts` or " +
+    "`~/report.csv`: the person opens it from there. There are no `sandbox:` addresses and no downloads here.",
   ];
 }

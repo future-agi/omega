@@ -1,6 +1,6 @@
 import { Box, Text, useInput, type Key } from "ink";
 import { useEffect, useRef, useState } from "react";
-import { useShownAt } from "../use-shown-at.js";
+import { useLiveState } from "../live-state.js"; import { useShownAt } from "../use-shown-at.js";
 import type { WithTheme } from "../types.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 import { reusableLoginEntryHint, reusableLoginEntryLabel, reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
@@ -12,6 +12,7 @@ import {
   providerSignInMethods,
   reuseMethodToVendor,
   vendorToReuseMethod,
+  OWN_ADDRESS,
   type AuthMethod,
   type OAuthProviderCoverage,
   type OAuthProviderMenuEntry,
@@ -25,6 +26,7 @@ import { regExpTest } from "../../../own-fields.js";
 import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js"; import { notYet } from "./approval-keys.js";
 import { asConsentKey, mayStillBeHeld, terminalQuietBefore, wasPressedAgain } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
+import { CHOICE_HINT, markOf } from "./choice-hint.js";
 import { boundedOverlayWidth } from "./overlay-width.js";
 
 // The menu and import guidance share a non-UI rule; retain the existing public import path.
@@ -105,6 +107,11 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
     method: "reuse",
     label: "Reuse existing login",
     hint: `use a ${AUTH_MENU_REUSABLE_LOGINS.map(reusableLoginLabel).join(" / ")} login already saved on this machine — instant if one exists`
+  },
+  {
+    method: "own-address",
+    label: OWN_ADDRESS,
+    hint: "any OpenAI-compatible service: asks for its address and key, then lists its models"
   }
 ] satisfies readonly AuthMethodEntry[]).filter((entry) => authMenuOffers({ method: entry.method }));
 
@@ -413,9 +420,6 @@ function AuthMenu({
   const clip = (text: string, reserve = 0): string => contentWidth === undefined
     ? text
     : truncateText(text, Math.max(1, contentWidth - reserve));
-  const footer = typed
-    ? `↑/↓ select · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`
-    : `↑/↓ select · 1-${methods.length} quick-pick · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`;
 
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
@@ -427,7 +431,7 @@ function AuthMenu({
           const active = sel === i;
           return (
             <Text key={m.method}>
-              <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
+              <Text color={active ? theme.accentBright : theme.dim}>{markOf(active)}</Text>
               <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active} wrap="truncate-end">{` ${i + 1}. ${clip(m.label, 6)} `}</Text>
             </Text>
           );
@@ -461,29 +465,33 @@ function AuthMenu({
         </Box>
       ) : null}
       <Box marginTop={1}>
-        <Text color={tooEarly === undefined ? theme.dim : theme.warn} wrap="truncate-end">{clip(tooEarly ?? footer)}</Text>
+        <Text color={tooEarly === undefined ? theme.dim : theme.warn} wrap="truncate-end">{clip(tooEarly ?? CHOICE_HINT)}</Text>
       </Box>
     </Box>
   );
 }
 
 interface TermsKey {
+  readonly return?: boolean;
+  readonly upArrow?: boolean;
+  readonly downArrow?: boolean;
   readonly escape?: boolean;
   readonly ctrl?: boolean;
   readonly meta?: boolean;
 }
 
 /**
- * Pure key dispatch for {@link SubscriptionTermsCard}: `y` acknowledges; `n`, Esc and Ctrl-C go back;
- * every other key, Enter included, does nothing — an acknowledgment is never the stray Enter that chose
- * the menu row.
+ * Pure key dispatch for {@link SubscriptionTermsCard}: Enter takes the marked line (`onYes`: it is the yes), Esc and Ctrl-C go back, and
+ * so do `y` and `n` from before. A yes counts only when the card has been there for a moment: an acknowledgment is never the stray Enter
+ * that chose the menu row.
  */
-export function subscriptionTermsAction(ch: string, key: TermsKey, armed = true): "accept" | "decline" | "noop" {
+export function subscriptionTermsAction(ch: string, key: TermsKey, armed = true, onYes = true): "accept" | "decline" | "move" | "noop" {
   if (key.escape === true || (key.ctrl === true && ch === "c")) { return "decline"; }
   if (key.ctrl === true || key.meta === true) { return "noop"; }
-  if (ch === "n" || ch === "N") { return "decline"; }
+  if (key.upArrow === true || key.downArrow === true) { return "move"; }
+  if (ch === "n" || ch === "N" || (key.return === true && !onYes)) { return "decline"; }
   if (!armed) { return "noop"; }
-  if (ch === "y" || ch === "Y") { return "accept"; }
+  if (ch === "y" || ch === "Y" || key.return === true) { return "accept"; }
   return "noop";
 }
 
@@ -506,12 +514,14 @@ export function SubscriptionTermsCard({ theme, notice, vendor, keyHome, onAccept
   const shownAtRef = useRef(Date.now());
   /** Why the last key did not answer. */
   const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
+  const [onYes, setOnYes, liveOnYes] = useLiveState(true);
   useInput((ch, inkKey) => {
     if (answered.current) { return; }
     const key = asConsentKey(inkKey);
     const armed = consentShortcutsArmed({ shownMs: Date.now() - shownAtRef.current, keyHeld: mayStillBeHeld(), again: wasPressedAgain() });
-    const action = subscriptionTermsAction(ch, key, armed);
-    setTooEarly(action === "noop" && subscriptionTermsAction(ch, key, true) !== "noop" ? notYet(ch, mayStillBeHeld() ? CONSENT_SHORTCUT_ARM_MS : 0) : undefined);
+    const action = subscriptionTermsAction(ch, key, armed, liveOnYes());
+    setTooEarly(action === "noop" && subscriptionTermsAction(ch, key, true, liveOnYes()) !== "noop" ? notYet(key.return === true ? "Enter" : ch, mayStillBeHeld() ? CONSENT_SHORTCUT_ARM_MS : 0) : undefined);
+    if (action === "move") { setOnYes(key.upArrow === true); return; }
     if (action === "accept") { answered.current = true; onAccept(); }
     else if (action === "decline") { answered.current = true; onDecline(); }
   });
@@ -527,8 +537,13 @@ export function SubscriptionTermsCard({ theme, notice, vendor, keyHome, onAccept
       <Box marginTop={1}>
         <Text color={theme.muted}>{`your acknowledgment is saved in ${keyHome === undefined ? "~/.omega/connect.json (or $OMEGA_HOME)" : `${keyHome}/connect.json`}; later logins for this vendor do not ask again`}</Text>
       </Box>
+      <Box marginTop={1} flexDirection="column">
+        {["Yes, go on", "No, go back"].map((words, index) => (
+          <Text key={words} color={theme.text} bold={onYes === (index === 0)}>{`${markOf(onYes === (index === 0))}${words}`}</Text>
+        ))}
+      </Box>
       <Box marginTop={1}>
-        <Text color={tooEarly === undefined ? theme.dim : theme.warn}>{tooEarly ?? "y acknowledge and continue · n or esc go back"}</Text>
+        <Text color={tooEarly === undefined ? theme.dim : theme.warn}>{tooEarly ?? CHOICE_HINT}</Text>
       </Box>
     </Box>
   );

@@ -20,6 +20,8 @@ import type { TeamLogPlace } from "./team-log.js";
 import { cleaned } from "./team-recorded.test-helper.js";
 import { stateOf, type TeamBoardModel } from "./team-rows.js";
 
+/** Both halves beside each other: the numbers and words of the list and of the messages in one picture. */
+const BOTH: TeamView = { ...FIRST_VIEW, shows: "both" };
 const WISH = "please use five agents to compare these five laptops for me";
 const LAPTOPS = ["MacBook Air M4", "Dell XPS 13", "Lenovo Yoga", "HP Spectre", "ASUS Zenbook"];
 const MINUTE = 60_000;
@@ -27,7 +29,7 @@ const MINUTE = 60_000;
 const text = (row: readonly { readonly text: string }[]): string =>
   row.map((piece) => piece.text).join("");
 function drawn(board: TeamBoardModel, view: Partial<TeamView> = {}, now = Date.now()): string {
-  const shown = { ...FIRST_VIEW, chosen: "omega", ...view };
+  const shown = { ...BOTH, chosen: "omega", ...view };
   return drawTeam({ board, view: shown, columns: 110, rows: 34, now, controls: false })
     .rows.map(text)
     .join("\n");
@@ -168,7 +170,7 @@ describe("a background task that has not had its turn", () => {
     expect(board.feed.kept.filter(({ from }) => silent.includes(from))).toEqual([]);
     expect(drawn(board, { filter: "failed" })).toMatch(/HP Spectre +– not begun/u);
     const [, , third] = [...board.helpers.values()];
-    const view = { ...FIRST_VIEW, chosen: third!.id };
+    const view = { ...BOTH, chosen: third!.id };
     const screen = { board, view, columns: 110, rows: 34, now: Date.now(), controls: false };
     expect(pressTeam(screen, "x", {}).view.notice).toBe("This team has ended.");
   });

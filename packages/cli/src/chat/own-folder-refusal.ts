@@ -1,5 +1,6 @@
 import path from "node:path";
 import { regExpExec, regExpTest } from "../own-fields.js";
+import { TOO_MANY_WORDS } from "./line-of-shell.js";
 
 /** The sandbox's refusal of a protected path, up to the path it names (packages/core/src/sandbox.ts). */
 export const PROTECTED_PATH_REFUSAL =
@@ -108,7 +109,8 @@ export function outsideFolderSentence(text: string): string | undefined {
         line.includes(LIES_OUTSIDE) ||
         line.startsWith(ONE_FOLDER_ONLY) ||
         line.startsWith(DID_NOT_RUN) ||
-        line.startsWith(DID_NOT_CHANGE),
+        line.startsWith(DID_NOT_CHANGE) ||
+        line === TOO_MANY_WORDS,
     );
 }
 
@@ -132,6 +134,7 @@ export function outsideFolderWords(text: string): string | undefined {
   if (known !== undefined) return known[1];
   if (sentence.startsWith(DID_NOT_RUN)) return "type it yourself";
   if (sentence.startsWith(DID_NOT_CHANGE)) return "change it yourself";
+  if (sentence === TOO_MANY_WORDS) return "too long to be checked";
   return sentence.startsWith(ONE_FOLDER_ONLY) ? "between two folders" : "outside the open folder";
 }
 

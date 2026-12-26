@@ -303,7 +303,7 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
       const barFrame = stripAnsi(
         render(createElement(StatusBar, { theme: t, status, columns: 114, details: true })).lastFrame() ?? ""
       );
-      expect(barFrame).toContain("ctx 19%");
+      expect(barFrame).toContain("81% context left");
     }
   });
 });

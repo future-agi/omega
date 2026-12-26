@@ -221,6 +221,7 @@ describe("the line of a shell that terminal_exec starts", () => {
       (line: string) => `echo a && (${line}) && echo b`,
       (line: string) => `if true; then (${line}); fi`,
       (line: string) => `{ (${line}); }`,
+      (line: string) => `!(${line})`,
       (line: string) => `case a in a) ${line};; esac`,
     ];
     const PLACES = ["..", "../..", "~", "/", "/etc", "/tmp", "/home", "../other", "../other/b.js"];

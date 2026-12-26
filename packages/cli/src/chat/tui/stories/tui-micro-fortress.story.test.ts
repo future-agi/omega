@@ -69,7 +69,8 @@ describe("story: auth overlay is OAuth/key/gateway only — email-code/password 
       "oauth",
       "browser-anthropic",
       "gateway",
-      "reuse"
+      "reuse",
+      "own-address"
     ]);
     expect(AUTH_METHODS.some((m) => /email|password|otp|magic/i.test(`${m.label} ${m.hint}`))).toBe(false);
   });

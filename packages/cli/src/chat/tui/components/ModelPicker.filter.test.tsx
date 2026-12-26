@@ -57,18 +57,18 @@ describe("ModelPicker provider-list filter", () => {
       ]} onSelect={() => {}} onSelectModel={onSelectModel} onLogin={() => {}} />
     );
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Name: ▏"));
     stdin.write("[200~open[201~");
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
-      expect(frame).toContain("filter: open▏");
+      expect(frame).toContain("Name: open▏");
       expect(frame).toContain("1. OpenAI");
       expect(frame).not.toContain("2. Anthropic");
       expect(frame).not.toContain("2. Google");
-      expect(frame).toContain("2. + connect another provider");
+      expect(frame).toContain("2. Connect another provider");
     });
     stdin.write("\u0015"); // Ctrl-U
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Name: ▏"));
     stdin.write("gpt");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("1. OpenAI"));
     stdin.write("\r");
@@ -87,14 +87,14 @@ describe("ModelPicker model-list filter", () => {
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toMatch(/pick a model · \d+ models/);
-      expect(f).toContain("/ filter");
+      expect(f).toContain("Enter chooses · Esc back");
     });
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Name: ▏"));
     stdin.write("sonnet");
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
-      expect(f).toContain("filter: sonnet▏");
+      expect(f).toContain("Name: sonnet▏");
       expect(f).toMatch(/showing \d+ of \d+/);
       expect(f).toContain("claude-sonnet-4-6");
       expect(f).not.toContain("claude-opus-4-8");
@@ -102,14 +102,14 @@ describe("ModelPicker model-list filter", () => {
     stdin.write("\u001b"); // Esc clears the filter but stays on the model list
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
-      expect(f).not.toContain("filter: ");
+      expect(f).not.toContain("Name: ");
       expect(f).toContain("claude-opus-4-8");
       expect(f).toContain("pick a model");
     });
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Name: ▏"));
     stdin.write("sonnet");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: sonnet▏"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Name: sonnet▏"));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledTimes(1));
     expect(onSelectModel.mock.calls[0]?.[0]).toBe("anthropic");
@@ -141,17 +141,17 @@ describe("ModelPicker model-list filter with cost-aware picking", () => {
     stdin.write("\r"); // open Google's model list
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Name: ▏"));
     stdin.write("2.5-pro");
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
-      expect(f).toContain("filter: 2.5-pro▏");
+      expect(f).toContain("Name: 2.5-pro▏");
       expect(f).not.toContain("gemini-2.5-flash");
     });
     stdin.write("\r"); // gemini-2.5-pro is expensive → confirm
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
-      expect(f).toContain("confirm model switch");
+      expect(f).toContain("This model costs more");
       expect(f).toContain("cheaper: gemini-2.5-flash");
     });
     expect(onSelectModel).not.toHaveBeenCalled();
@@ -180,20 +180,20 @@ describe("ModelPicker model-list filter with cost-aware picking", () => {
       />
     );
     stdin.write("\r"); // open Google's model list
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter chooses · Esc back"));
     const paint = stdout.write;
     let typed = false;
     stdout.write = (frame: string) => {
       paint(frame);
-      if (!typed && frame.includes("filter: ▏")) {
+      if (!typed && frame.includes("Name: ▏")) {
         typed = true;
         stdin.write("2.5-pro"); // `2` would quick-pick row 2 (gemini-2.5-pro) in the list's previous handler
       }
     };
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: 2.5-pro▏"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Name: 2.5-pro▏"));
     expect(typed).toBe(true);
-    expect(lastFrame() ?? "").not.toContain("confirm model switch");
+    expect(lastFrame() ?? "").not.toContain("This model costs more");
     expect(onSelectModel).not.toHaveBeenCalled();
   });
 });
@@ -211,7 +211,7 @@ describe("ModelPicker model list: keys that arrive in one read", () => {
       <ModelPicker theme={defaultTuiTheme} options={google} onSelect={() => {}} onSelectModel={onSelectModel} onCancel={onCancel} />
     );
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Enter chooses · Esc back"));
     return { ...view, onSelectModel, onCancel };
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 80));

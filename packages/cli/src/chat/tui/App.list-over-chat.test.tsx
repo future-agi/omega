@@ -330,7 +330,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
       await until(() => window.shows("npm run migrate"));
       await pause(300);
       // The chat above the card is what the person decides on: its last row stands right there.
-      const rows = window.screen().filter((row) => row.trim() !== "" && !row.startsWith("▌"));
+      const rows = window.screen().filter((row) => row.trim() !== "" && !/^[▌●]/u.test(row));
       const card = rows.findIndex((row) => row.startsWith("╔"));
       expect(rows.slice(0, card).at(-1)).toContain("a45.");
       once("a", 45);

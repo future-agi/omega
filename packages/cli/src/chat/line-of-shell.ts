@@ -11,6 +11,12 @@ const RUN_BY_FISH = /^(?:-C|--(?:init-)?command)(?:=(.*))?$/s;
 /** The longest line that is rated beside the call that starts it. */
 export const LONGEST_RATED_LINE = 16_000;
 
+/** A command of more words is not checked, so it does not run (too-many-words.ts). Linux starts no shell with a line of that size. */
+export const MOST_WORDS = 125_000;
+/** What the person reads then. It is the whole text of the refusal, and the chat's row about the step knows it by that. */
+export const TOO_MANY_WORDS =
+  "This command is too long to be checked: it has more than 125,000 words. It did not run, and nobody was asked.";
+
 /** The text the shell reads as commands. Undefined for any other program and for a shell without a line. */
 export function lineOfShell(argv: readonly string[]): string | undefined {
   // `wsl bash -lc LINE` and `wsl -d Ubuntu -- bash -lc LINE`: the shell of the Linux beside this Windows.
@@ -54,7 +60,9 @@ const nameOf = (program: string | undefined): string =>
  * brackets of `f()` and `$(` stay in their word, and so does `}`: glued to a word it is a letter of the name for the shell.
  */
 export function isShellBracket(sign: string, word: string | undefined, open: boolean[]): boolean {
-  if (sign === "(") open.push(word === undefined);
-  if (sign === "(") return word === undefined;
+  // `!(ls ..)` is `! (ls ..)`.
+  const opens = word === undefined || word === "!";
+  if (sign === "(") open.push(opens);
+  if (sign === "(") return opens;
   return sign === ")" && ((open.pop() ?? true) || word === undefined || !word.includes("("));
 }

@@ -85,6 +85,9 @@ describe("settled turn feedback", () => {
     const links = answerLinks(
       "https://example.org/news. `src/index.ts` ../core/package.json missing.json",
       fileURLToPath(new URL("../../../", import.meta.url)),
+      [],
+      undefined,
+      { TERM_PROGRAM: "iTerm.app" },
     );
     expect(links.map((link) => link.label)).toEqual(["https://example.org/news", "src/index.ts"]);
     expect(links[1]?.href).toMatch(/^file:/u);
@@ -101,11 +104,12 @@ describe("settled turn feedback", () => {
         workspace,
         [],
         home,
+        { TERM_PROGRAM: "iTerm.app" },
       );
       expect(links.map((link) => link.label)).toEqual(["docs/My Report.pdf", "~/project/notes.md"]);
-      expect(links.map((link) => decodeURIComponent(new URL(link.href).pathname))).toEqual([
-        path.join(workspace, "docs", "My Report.pdf"),
-        path.join(workspace, "notes.md"),
+      expect(links.map((link) => decodeURIComponent(new URL(link.href!).pathname))).toEqual([
+        path.join(realpathSync(workspace), "docs", "My Report.pdf"),
+        path.join(realpathSync(workspace), "notes.md"),
       ]);
     } finally {
       rmSync(home, { recursive: true, force: true });

@@ -66,7 +66,7 @@ import {
   type ChatTurnReview,
   type ChatTurnReviewSource, hasWorkToCheck, needsNoCheck,
 } from "./interactive-verification.js";
-import { SEND_BACK, sendBackWords, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
+import { startLookClock, type LookClock } from "./look-clock.js"; import { endInPlainWords } from "./team-notice.js"; import { SEND_BACK, sendBackWords, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
 import { chatBenchmarkAssembly } from "./completion-audit-posture.js";
 import {
   chatSkepticInstructions, chatSkepticPrompt,
@@ -459,7 +459,7 @@ export function buildLocalSurfaceOrgans(options: {
   /** See {@link createChatModelSkepticVerifier}. */
   readonly onRefused?: (refused: RefusedAnswer) => boolean; /** See {@link createChatModelSkepticVerifier}. */ readonly getPagesSeen?: () => string | undefined;
   /** See {@link createChatModelSkepticVerifier}. */
-  readonly onCheck?: () => (() => void) | undefined;
+  readonly onCheck?: () => (() => void) | undefined; /** See {@link createChatModelSkepticVerifier}. */ readonly endsInTime?: boolean;
 }): OrganWiring {
   const getProvider = options.getProvider ?? ((): ModelProvider => options.provider);
   return {
@@ -478,7 +478,7 @@ export function buildLocalSurfaceOrgans(options: {
       ...(options.onRefused !== undefined ? { onRefused: options.onRefused } : {}), ...(options.getPagesSeen !== undefined ? { getPagesSeen: options.getPagesSeen } : {}),
       ...(options.onCheck !== undefined ? { onCheck: options.onCheck } : {}),
       ...(options.skepticEffort !== undefined ? { reasoningEffort: options.skepticEffort } : {}),
-      ...(options.compactSkepticVerdict === true ? { compactVerdict: true } : {})
+      ...(options.compactSkepticVerdict === true ? { compactVerdict: true } : {}), ...(options.endsInTime === true ? { endsInTime: true } : {})
     })
   };
 }
@@ -575,6 +575,8 @@ function chatSkepticVerifierUnavailable(providerId: string): boolean {
 
 /** The check's call failed, or its reply held no judgement: nobody has looked at the answer. */
 const gaveNoJudgement = (verdict: AdversarialVerifyResult): boolean => verdict.verificationUnavailable === "verifier_judgement";
+/** The look was dropped: the answer stands, unverified, as where no look can run (the echo stub below). */
+const NOBODY_LOOKED: AdversarialVerifyResult = { protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL, verdict: "uncertain", accept: true, verificationUnavailable: "verifier_judgement" };
 
 /** A limit holds for every request of this model. Asked again at once, it only refuses again. */
 const namesALimit = regExpTester(/\b429\b|\brate[ _-]?limit|\btoo many requests\b/iu);
@@ -606,7 +608,7 @@ export function createChatModelSkepticVerifier(options: {
    */
   readonly onRefused?: (refused: RefusedAnswer) => boolean;
   /** Called when the check asks its model; what it returns is called when the check has ended, however it ended. */
-  readonly onCheck?: () => (() => void) | undefined;
+  readonly onCheck?: () => (() => void) | undefined; /** A look that says nothing for 20 seconds is dropped, and the answer stands (look-clock.ts). */ readonly endsInTime?: boolean;
 }): AdversarialVerifyRuntimeOptions {
   const alphaConfig = alphaAdversarialVerifyConfig();
   const skeptic = createDynamicChatProviderAgentSpec({
@@ -616,8 +618,8 @@ export function createChatModelSkepticVerifier(options: {
     model: options.model,
     sandbox: { mode: "none" }
   }, options.getProvider);
-  const requestFor = (prompt: string): ModelRequest => {
-    const signal = options.getRunSignal();
+  const requestFor = (prompt: string, clock: LookClock | undefined): ModelRequest => {
+    const signal = clock?.signal ?? options.getRunSignal();
     return {
       agent: skeptic,
       messages: [
@@ -629,41 +631,45 @@ export function createChatModelSkepticVerifier(options: {
       ...(signal !== undefined ? { signal } : {})
     };
   };
-  const ask = async (prompt: string): Promise<string> => {
+  const ask = async (prompt: string, clock: LookClock | undefined): Promise<string> => {
     // Read per call: `/model` and `/login` rebind the provider this skeptic asks.
     const reasoningEffort = chatSkepticRequestEffort(options.reasoningEffort, options.provider.id);
-    const response = await options.provider.generate({ ...requestFor(prompt), ...(reasoningEffort !== undefined ? { reasoningEffort } : {}) });
+    const response = await options.provider.generate({ ...requestFor(prompt, clock), ...(reasoningEffort !== undefined ? { reasoningEffort } : {}) });
     // Missing content is no reply: "" takes core's failed-call path, where the string "null" would
     // be parsed as a reply without a verdict (core reads a bare "null" as no reply too).
     if (typeof response.content === "string") return response.content;
     return response.content == null ? "" : JSON.stringify(response.content);
   };
   /** The same question the way the chat's own requests go: streamed, and with no effort of its own. */
-  const askLikeTheChat = async (prompt: string): Promise<string> => {
-    if (options.provider.stream === undefined) return ask(prompt);
+  const askLikeTheChat = async (prompt: string, clock: LookClock | undefined): Promise<string> => {
+    if (options.provider.stream === undefined) return ask(prompt, clock);
     let text = "";
-    for await (const event of options.provider.stream(requestFor(prompt))) {
+    for await (const event of options.provider.stream(requestFor(prompt, clock))) {
       const whole = event.kind === "model.stream.completed" ? event.response?.content : undefined;
       if (typeof whole === "string" && whole !== "") text = whole;
       else if (event.kind === "model.stream.delta" && typeof event.content === "string") text += event.content;
+      if (text !== "") clock?.heard();
     }
     return text;
   };
   const onError = alphaConfig.onError ?? "block";
   /** The runs in which only that way brought a judgement: the check's own form is not tried there again. */
   const onlyLikeTheChat = new WeakSet<AbortSignal>();
+  /** The runs in which a look has found something: there a later look that is late does not end in silence. */
+  const hasFound = new WeakSet<AbortSignal>();
   /**
    * One check. When it gave no judgement after its tries, the same question goes once more the way the chat's own requests
    * go. That way has just answered in this turn, so a provider that refuses only the check's own form answers it. When that
    * gives none either, nobody has looked: the answer goes out with the line that says so. The agent is not sent back, as
    * nothing was found.
    */
-  const check = async (input: AdversarialVerifyInput): Promise<AdversarialVerifyResult> => {
+  const check = async (input: AdversarialVerifyInput, clock: LookClock | undefined): Promise<AdversarialVerifyResult> => {
     const worded = (prompt: string): string => options.compactVerdict === true ? chatSkepticPrompt(input.task, prompt, input.evidence) : prompt;
+    const heard = (reply: Promise<string>): Promise<string> => clock === undefined ? reply : clock.within(reply);
     let failure: unknown;
     const generate = async (prompt: string): Promise<string> => {
       try {
-        return await ask(worded(prompt));
+        return await heard(ask(worded(prompt), clock));
       } catch (error) {
         failure = error;
         throw error;
@@ -672,19 +678,29 @@ export function createChatModelSkepticVerifier(options: {
     const run = options.getRunSignal();
     const first = run !== undefined && onlyLikeTheChat.has(run) ? undefined
       : await createModelAdversarialVerifier({ generate, onError }).verify(input);
-    if (first !== undefined && !gaveNoJudgement(first)) return first;
+    /** What was found before stands until a look has gone over it: core then shows it again, or says that nobody has looked. */
+    const dropped = (noJudgement: AdversarialVerifyResult): AdversarialVerifyResult =>
+      run !== undefined && hasFound.has(run) ? { ...noJudgement, repair: "none" } : NOBODY_LOOKED;
+    const judged = (verdict: AdversarialVerifyResult): AdversarialVerifyResult => {
+      if (run !== undefined && !verdict.accept) hasFound.add(run);
+      return verdict;
+    };
+    if (first !== undefined && !gaveNoJudgement(first)) return judged(first);
+    if (first !== undefined && clock?.isLate() === true) return dropped(first);
     const isOver = run?.aborted === true || isAtItsLimit(failure);
     const verdict = first !== undefined && isOver ? first
-      : await createModelAdversarialVerifier({ generate: (prompt) => askLikeTheChat(worded(prompt)), onError }).verify(input);
-    if (gaveNoJudgement(verdict)) return { ...verdict, repair: "none" };
+      : await createModelAdversarialVerifier({ generate: (prompt) => heard(askLikeTheChat(worded(prompt), clock)), onError }).verify(input);
+    if (gaveNoJudgement(verdict)) return clock?.isLate() === true ? dropped(verdict) : { ...verdict, repair: "none" };
     if (run !== undefined) onlyLikeTheChat.add(run);
-    return verdict;
+    return judged(verdict);
   };
   const saidCheck = async (input: AdversarialVerifyInput): Promise<AdversarialVerifyResult> => {
     const hasEnded = options.onCheck?.();
+    const clock = options.endsInTime === true ? startLookClock(options.getRunSignal()) : undefined;
     try {
-      return await check(input);
+      return await check(input, clock);
     } finally {
+      clock?.stop();
       hasEnded?.();
     }
   };
@@ -1131,7 +1147,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             model: options.model,
             env: options.io.env ?? process.env,
             verifyRetries: chatVerifyRetries, getPagesSeen: () => madePages?.seen(),
-            ...interactiveSkepticPosture,
+            ...interactiveSkepticPosture, endsInTime: interactiveSkepticPosture.compactSkepticVerdict === true,
             ...(turnReview !== undefined
               ? { getTurnReview: () => turnReview(activeRunIdentity.getStore()) }
               : {}),
@@ -1442,7 +1458,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
-  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity); endWithAnAnswer(app.runtime);
+  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity); endWithAnAnswer(app.runtime); if (options.json !== true && benchmarkAssembly === undefined) endInPlainWords(app.runtime);
   if (rewindCheckpoints !== undefined) {
     bindRewindCheckpointStoreToApp(app, rewindCheckpoints);
   }

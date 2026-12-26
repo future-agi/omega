@@ -43,7 +43,7 @@ describe("/mode full-access --task typed in the composer", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("opus"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Opus"));
     stdin.write("/mode full-access --task");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("--task"));
     stdin.write("\r");

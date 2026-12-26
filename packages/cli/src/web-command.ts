@@ -447,7 +447,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const runSignal = createWebRunSignal(), makeOrgans = () => buildLocalSurfaceOrgans({
     provider,
     model,
-    env: options.env ?? process.env, onRefused: pageShowsRefused, onCheck: pageSaysCheck, getRunSignal: runSignal.get
+    env: options.env ?? process.env, onRefused: pageShowsRefused, onCheck: pageSaysCheck, endsInTime: true, getRunSignal: runSignal.get
   }); const organs = makeOrgans(); const turnMemory = createWebTurnMemory(() => makeOrgans().embodiment);
   const app = createOmega({
     ...organs, ...turnMemory.organ,
@@ -1677,7 +1677,7 @@ async function webPageTurn(
     request.onRefused({ answer: text.settle(answer), note: refusedAnswerLine(flaw) });
     text.beginAgain();
   };
-  const output = await inPageTurn({ onNote: request.onNote, onShown: request.onShown, onChecking: request.onChecking, onRefused }, () => app.runtime.run(
+  const output = withPlainTeamWords(await inPageTurn({ onNote: request.onNote, onShown: request.onShown, onChecking: request.onChecking, onRefused }, () => app.runtime.run(
     agent.spec,
     {
       input: buildTurnInput(request.message, request.image),
@@ -1689,7 +1689,7 @@ async function webPageTurn(
       completionContract: { checkClaimedFiles: true, maxContinuations: 0 },
       onModelStreamEvent: (event, context) => text.onEvent(event, context)
     }
-  ));
+  )));
   const answer = text.settle(webTextOf(output.content));
   const totalTokens = output.usage?.totalTokens;
   pushRunLog(runLog, {
@@ -1719,7 +1719,7 @@ async function webPageTurn(
 import { createWebConversations, type WebTurnRequest, type WebTurnResult } from "./web-conversations.js";
 import { ignoreNewAddressSignal, offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
 import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js"; import { createWebRunSignal } from "./web-run-signal.js"; import { providerFailureWords } from "./chat/auth-error-hint.js"; import { knownChatTurnCause } from "./chat/known-turn-cause.js";
-import { createWebPageText, inPageTurn, listenForRefused, pageSaysCheck, pageShowsRefused, rememberWhatNeededAYes, webTextOf } from "./web-page-turn.js"; import { refusedAnswerLine, type RefusedAnswer } from "./chat/refused-answer.js"; import { createWebTurnMemory, DEFAULT_WEB_SESSION } from "./web-turn-memory.js"; import { endWithAnAnswer, STOPPED_IN_A_CIRCLE, stoppedInACircle } from "./chat/last-answer.js"; import { createWebViews, type WebView } from "./web-views.js";
+import { createWebPageText, inPageTurn, listenForRefused, pageSaysCheck, pageShowsRefused, rememberWhatNeededAYes, webTextOf } from "./web-page-turn.js"; import { refusedAnswerLine, type RefusedAnswer } from "./chat/refused-answer.js"; import { withPlainTeamWords } from "./chat/team-notice.js"; import { createWebTurnMemory, DEFAULT_WEB_SESSION } from "./web-turn-memory.js"; import { endWithAnAnswer, STOPPED_IN_A_CIRCLE, stoppedInACircle } from "./chat/last-answer.js"; import { createWebViews, type WebView } from "./web-views.js";
 
 export interface WebChatServerHandle {
   /** A new address to open, with a new one-time token. It replaces the last one, and opening it ends the login before it. */

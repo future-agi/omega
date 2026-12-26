@@ -159,9 +159,9 @@ describe("without OMEGA_MAINTAINER: no list offers a maintainer command, and typ
     30_000
   );
 
-  it("a half-typed user command runs the highlighted row the hint line names (control)", async () => {
+  it("a half-typed user command runs the marked row (control)", async () => {
     const result = await enterInComposer("/mod", { catalog, names, unlisted });
-    expect(result.frame).toContain("⏎ run /model");
+    expect(result.frame).toContain("❯ /model");
     expect(result.submitted).toEqual([["/model"]]);
   });
 

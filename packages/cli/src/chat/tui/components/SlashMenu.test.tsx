@@ -11,7 +11,6 @@ import {
   slashMenuDetailRows,
   slashMenuNextCategory,
   slashMenuNoMatchSuggestions,
-  slashMenuKeyLine,
   slashMenuTabLine,
   slashMenuTabRows,
   slashMenuWindow,
@@ -255,17 +254,6 @@ describe("SlashMenu tabs (pure)", () => {
     expect(line(4, 40)).toBe("‹ [Settings 35]");
   });
 
-  it("the key line drops a key in a narrow window, never the end of the command that Enter acts on", () => {
-    const browse = { tabs: true, digits: false };
-    expect(slashMenuKeyLine("⏎ fill /model", browse)).toBe("↑/↓ select · ←/→ tabs · ⇥ complete · ⏎ fill /model · esc dismiss");
-    expect(slashMenuKeyLine("⏎ fill /model", browse, 60)).toBe("↑/↓ · ←/→ tabs · ⇥ complete · ⏎ fill /model · esc dismiss");
-    expect(slashMenuKeyLine("⏎ fill /model", browse, 50)).toBe("↑/↓ · ←/→ tabs · ⏎ fill /model · esc dismiss");
-    expect(slashMenuKeyLine("⏎ add arguments to /background", browse, 50)).toBe("⏎ add arguments to /background · esc dismiss");
-    const typed = { tabs: false, digits: true };
-    expect(slashMenuKeyLine("⏎ run /model", typed, 80)).toBe("↑/↓ select · 1-9 pick · ⇥ complete · ⏎ run /model · esc dismiss");
-    expect(slashMenuKeyLine("⏎ run /model", typed, 60)).toBe("↑/↓ select · ⇥ complete · ⏎ run /model · esc dismiss");
-  });
-
   it("suggests likely commands for typo-heavy no-match tokens", () => {
     const commandCenterEntries: readonly SlashMenuEntry[] = [
       { name: "/home", summary: "command center", category: "core", categoryLabel: "Core" },
@@ -323,7 +311,7 @@ describe("SlashMenu (render)", () => {
     expect(frame).toContain("/model");
     expect(frame).toContain("switch the model");
     expect(frame).toContain("/models");
-    expect(frame).toContain("▸"); // highlight marker
+    expect(frame).toContain("❯"); // the marked line
     expect(frame).toContain("[All 3]  Chat  Settings");
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
     // The detail card is compact: usage + example + next + one plain-words meta line.
@@ -405,17 +393,14 @@ describe("SlashMenu (render)", () => {
       const lines = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={list} selected={0} columns={columns} />).lastFrame()).split("\n");
       expect(lines).toHaveLength(2 + 1 + 5);
       expect(lines[1]).toMatch(/^│ \[All 5\] {2}Chat {2}Settings +│$/u);
-      expect(lines[2]).toMatch(/^│ ▸ \/model +1? +choose the AI model +│$/u);
+      expect(lines[2]).toMatch(/^│ ❯ \/model +choose the AI model +│$/u);
       // The longest name is shown whole, because it is what a person types.
-      expect(lines.at(-2)).toMatch(/^│ {3}\/sandbox-add-read-dir +\d +read one more folder +│$/u);
+      expect(lines.at(-2)).toMatch(/^│ {3}\/sandbox-add-read-dir +read one more folder +│$/u);
     }
   });
 
-  // The `@`-file list is the same widget, but `mention-menu.ts` deliberately has no digit branch
-  // (digits are path characters: `@v2`, `@file1.ts`). Rendering the ordinal there advertised a key
-  // that typed a literal "1" into the path and closed the menu, and the footer promised "Enter run"
-  // for a list where Enter inserts a reference and nothing runs.
-  it("the file surface shows no ordinal column and names what Enter actually does", () => {
+  // The keys are said once, under the draft: no list names them again, and no row carries a number.
+  it("the file list shows the files and nothing about keys", () => {
     const files: readonly SlashMenuEntry[] = [
       { name: "@api.ts", summary: "" },
       { name: "@notes.txt", summary: "" },
@@ -423,32 +408,22 @@ describe("SlashMenu (render)", () => {
     ];
     const frame = render(<SlashMenu theme={defaultTuiTheme} entries={files} selected={0} columns={80} surface="file" />).lastFrame() ?? "";
     expect(frame).toContain("@api.ts");
-    expect(frame).toContain("insert the file");
-    expect(frame).not.toContain("Enter run");
+    expect(frame).not.toContain("Enter");
     expect(frame).not.toContain("/help all"); // browses slash commands, not the file list on screen
     // No bare ordinals next to the rows.
     expect(frame).not.toMatch(/@api\.ts\s+1\b/);
     expect(frame).not.toMatch(/@notes\.txt\s+2\b/);
   });
 
-  // The value picker DOES implement 1-9 (`slashMenuAction`), so it keeps the ordinals — and the
-  // footer names them rather than leaving a numeric column unexplained.
-  it("the value surface keeps the ordinals and labels them, and says Enter uses a CHOSEN value", () => {
+  it("the list of values shows the values and nothing about keys", () => {
     const values: readonly SlashMenuEntry[] = [
       { name: "low", summary: "least native reasoning" },
       { name: "medium", summary: "default native reasoning" },
     ];
     const frame = render(<SlashMenu theme={defaultTuiTheme} entries={values} selected={0} columns={80} surface="value" />).lastFrame() ?? "";
-    expect(frame).toMatch(/low\s+1\b/);
-    expect(frame).toContain("1-9 jump");
-    // …and a scrolling list drops BOTH the ordinals and the footer that names them, together.
-    const many = Array.from({ length: 20 }, (_unused, i) => ({ name: `v${i}`, summary: `value ${i}` }));
-    const scrolled = render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={0} columns={80} surface="value" />).lastFrame() ?? "";
-    expect(scrolled).not.toContain("1-9 jump");
-    expect(scrolled).not.toMatch(/v0\s+1\b/);
-    expect(frame).toContain("↑↓ + Enter use a value");
-    expect(frame).toContain("⇥ fill in");
-    expect(frame).not.toContain("Enter run");
+    expect(frame).toMatch(/low +least native reasoning/);
+    expect(frame).toMatch(/medium +default native reasoning/);
+    expect(frame).not.toMatch(/Enter|1-9|⇥/);
   });
 
   it("renders passive argument help for a chosen slash command", () => {
@@ -520,9 +495,7 @@ describe("SlashMenu (render)", () => {
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
     expect(flattened).toContain("No command /watsap — did you mean:");
     expect(flattened).toContain("/connect connect apps and tools /platforms platform parity");
-    // GATE-TUI-001..004 — the hint said `Enter accept` while Enter silently replaced the typed
-    // token. Enter now runs what was typed; ⇥ applies a suggestion.
-    expect(flattened).toContain("⏎ run typed · ⇥ use suggestion · Esc dismiss · /help to browse");
+    expect(flattened).not.toMatch(/Enter|⏎|⇥/);
     // The heavy recovery apparatus is gone.
     expect(flattened).not.toContain("command recovery");
     expect(flattened).not.toContain("suggest /connect");
@@ -577,9 +550,9 @@ describe("Composer slash dropdown (integration)", () => {
     expect(frame).toContain("/model");
     expect(frame).toContain("/models");
     expect(frame).toContain("list models");
-    // The menu-mode hint row names what Enter will do on the highlighted row. ←/→ browse the group tabs
-    // only on a bare "/", so a typed query's row does not offer them (they move the cursor).
-    expect(frame).toContain("↑/↓ select · ⇥ complete · ⏎ run /model · esc dismiss");
+    // The line that Enter takes is marked, and the keys are said once.
+    expect(frame).toContain("❯ /model");
+    expect(frame).toContain("Enter chooses · Esc back");
     expect(frame.match(/⏎|Enter/gu)).toHaveLength(1);
   });
 
@@ -696,10 +669,10 @@ describe("Composer slash dropdown (integration)", () => {
     const { lastFrame, stdin } = render(
       <Composer theme={defaultTuiTheme} value="/" onChange={onChange} onSubmit={onSubmit} commandEntries={entries} columns={80} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ /model"));
     await settleInkInput();
     stdin.write("\x1B[C"); // right arrow: All -> Chat
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /memory"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ /memory"));
     await settleInkInput();
     stdin.write("\r");
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/memory"));
@@ -724,7 +697,7 @@ describe("Composer slash dropdown (integration)", () => {
     const frame = render(
       <Composer theme={defaultTuiTheme} value="/" onChange={() => {}} onSubmit={() => {}} commandEntries={catalog} columns={80} />
     ).lastFrame() ?? "";
-    expect([...frame.matchAll(/^│ (?:▸ | {2})(\/[\w-]+)/gmu)].map((match) => match[1])).toEqual(["/model", "/login", "/help", "/exit"]);
+    expect([...frame.matchAll(/^│ (?:❯ | {2})(\/[\w-]+)/gmu)].map((match) => match[1])).toEqual(["/model", "/login", "/help", "/exit"]);
     expect(frame).toContain("[All 4]");
     expect(frame).not.toContain("/heapdump");
     // One line names the keys, under the draft; the list has none of its own.
@@ -747,7 +720,7 @@ describe("Composer slash dropdown (integration)", () => {
     await settleInkInput();
     stdin.write("\x1B[C");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[Agents 2]"));
-    expect(lastFrame() ?? "").toContain("▸ /tasks");
+    expect(lastFrame() ?? "").toContain("❯ /tasks");
     await settleInkInput();
     stdin.write("\r");
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("/tasks "));
@@ -767,7 +740,7 @@ describe("Composer slash dropdown (integration)", () => {
     ).lastFrame() ?? "";
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
     expect(flattened).toContain("No command /watsap");
-    expect(frame).toContain("⌫ edit · /commands search · esc dismiss");
+    expect(frame).toContain("Enter chooses · Esc back");
     expect(frame).not.toContain("list models");
   });
 
@@ -787,7 +760,8 @@ describe("Composer slash dropdown (integration)", () => {
     // did-you-mean card is for what the letters cannot reach).
     expect(flattened).toContain("No command /wrokflow — did you mean:");
     expect(flattened).toContain("/workflow choose route");
-    expect(lastFrame() ?? "").toContain("↑/↓ pick suggestion");
+    // Nothing is marked before an arrow key: Enter sends what is typed.
+    expect(lastFrame() ?? "").not.toContain("❯ /");
     // GATE-TUI-001..004 — Enter used to APPLY the suggestion here, rewriting the composer to
     // `/workflow ` in argument mode. The menu cannot tell a typo from a real command it simply does
     // not list, and it was wrong about the second: `/changelog`, `/offload`, `/privacy` and
@@ -846,7 +820,9 @@ describe("Composer slash dropdown (integration)", () => {
       <Composer theme={defaultTuiTheme} value="/watsap" onChange={onChange} onSubmit={onSubmit} commandEntries={commandEntries} columns={80} />
     );
     stdin.write("\x1B[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("▸ /platforms"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ /connect"));
+    stdin.write("\x1B[B");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ /platforms"));
     stdin.write("\r");
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("/platforms "));
     expect(onSubmit).not.toHaveBeenCalled();
@@ -875,7 +851,7 @@ describe("Composer slash dropdown (integration)", () => {
     expect(flattened).toContain("usage /review [--uncommitted|--staged|scope]");
     expect(flattened).toContain("asks the AI");
     expect(flattened).toContain("try /review --staged");
-    expect(frame).toContain("⏎ run command");
+    expect(frame).toContain("Enter chooses · Esc back");
   });
 });
 
@@ -907,7 +883,7 @@ describe("SlashMenu scrolling render", () => {
     // With the OLD fixed first-8 window, selecting row 15 showed nothing highlighted and /cmd15 was absent.
     const frame = render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={15} columns={60} />).lastFrame() ?? "";
     expect(frame).toContain("/cmd15");           // the selected row is now visible
-    expect(frame).toContain("▸ ");               // and highlighted
+    expect(frame).toContain("❯ ");               // and highlighted
     expect(frame).not.toContain("/cmd0");        // the top rows scrolled off
   });
 
@@ -932,7 +908,7 @@ describe("SlashMenu — long-name truncation (S8)", () => {
     const frame = (render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={100} />).lastFrame() ?? "").replace(/\x1b\[[0-9;]*m/g, "");
     expect(frame).toContain("…");                                   // long name was truncated
     expect(frame).toContain("learn /a-very-long-command-name-here"); // preview keeps the exact command visible
-    expect(frame).toContain("▸ /a-very-long-co…");                    // list row stays aligned
+    expect(frame).toContain("❯ /a-very-long-co…");                    // list row stays aligned
     expect(frame).toContain("short one");
   });
 });
@@ -981,10 +957,9 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
         const frame = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={selected} surface={surface} columns={columns} maxRows={rows} lockedRows={rows} {...context} />).lastFrame());
         const lines = frame.split("\n");
         expect(lines.length, frame).toBe(rows);
-        expect(lines.filter((line) => line.startsWith(`│ ▸ ${name} `)).length, frame).toBe(1);
+        expect(lines.filter((line) => line.startsWith(`│ ❯ ${name} `)).length, frame).toBe(1);
         expect(frame).not.toMatch(/more\d/u);
-        // The keys come back as soon as there is a row for them; the command menu leaves them to the composer's hint line.
-        expect(/Enter|⏎/u.test(frame), frame).toBe(surface !== "command" && rows >= 4);
+        expect(frame).not.toMatch(/Enter|⏎/u); // the keys are said once, by the composer
       }
     }
   });
@@ -995,19 +970,18 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
       const frame = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={0} columns={100} maxRows={budget} />).lastFrame());
       expect(frame.split("\n").length, frame).toBeLessThanOrEqual(budget);
       expect(frame).toMatch(/↓ \d+ more/);
-      expect(frame).toContain("▸ /cmd0");
+      expect(frame).toContain("❯ /cmd0");
     }
     const scrolled = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={many} selected={9} columns={100} maxRows={8} />).lastFrame());
-    expect(scrolled).toContain("▸ /cmd9");
+    expect(scrolled).toContain("❯ /cmd9");
     expect(scrolled).toMatch(/↑ \d+ more/);
   });
 
-  it("a list of 8 or fewer stays whole at 100x18 (ordinals 1 to 7, nothing scrolled away): a digit picks a row on screen", () => {
+  it("a list of 8 or fewer stays whole at 100x18: nothing is scrolled away", () => {
     const seven: readonly SlashMenuEntry[] = Array.from({ length: 7 }, (_, i) => ({ name: `/me${i + 1}`, summary: `memory ${i + 1}`, usage: `/me${i + 1} <arg>`, examples: [`/me${i + 1} one`], safeNext: ["/help"] }));
     const frame = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={seven} selected={0} columns={100} maxRows={slashMenuRowBudget(18)} />).lastFrame());
     expect(frame.split("\n").length, frame).toBeLessThanOrEqual(slashMenuRowBudget(18));
-    // Each row: the name, its argument hint, then the ordinal the digit picks.
-    for (let i = 1; i <= 7; i += 1) expect(frame).toMatch(new RegExp(`/me${i}\\s+<arg>\\s+${i}\\s`));
+    for (let i = 1; i <= 7; i += 1) expect(frame).toMatch(new RegExp(`/me${i}\\s+<arg>\\s+memory ${i}`));
     expect(frame).not.toMatch(/↓ \d+ more/);
   });
 
@@ -1022,7 +996,7 @@ describe("SlashMenu fits the terminal height (X01: ROB-04)", () => {
     // One row left: the card is dropped, and every entry is still on screen.
     const dropped = plainFrame(render(<SlashMenu theme={defaultTuiTheme} entries={entries} selected={0} columns={100} maxRows={entries.length + 4} />).lastFrame());
     expect(dropped).not.toContain("learn /model");
-    expect(dropped).toContain("▸ /model");
+    expect(dropped).toContain("❯ /model");
     expect(dropped).toContain("/clear");
   });
 });

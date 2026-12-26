@@ -180,7 +180,7 @@ describe("settle lane — Ctrl-C and Esc hold the queue the same way", () => {
 
     stdin.write("\u0003"); // Ctrl-C
 
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("interrupted"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/Esc stops|esc to interrupt/iu));
     await vi.waitFor(() => {
       expect(turnQueue.size()).toBe(0);
       // Back in the composer as editable text (not in the ⏳ panel).
