@@ -444,3 +444,21 @@ export {
   type ReasoningEffortDropSignal,
 } from "@omega/core/framework";
 export type { OmegaTribunalConfig } from "@omega/core/framework";
+
+// ── Society deliberation, capability acquisition, EVC routing, failover & shadow undo ──
+export {
+  CapabilityAcquisitionEngine,
+  SocietyDeliberationOrchestrator,
+  createAcquireCapabilityTool,
+  createCapabilityAcquisitionEngine,
+  createCognitiveAutoRouter,
+  createResilientProviderRouter,
+  createShadowUndoManager,
+  createSocietyDeliberationOrchestrator,
+  routeTaskCognitively,
+  shouldAutoEnableDeliberation,
+  type CapabilityAcquisitionResult,
+  type CognitiveRoutingDecision,
+  type DeliberationResult,
+  type ShadowUndoManager,
+} from "@omega/core/framework";

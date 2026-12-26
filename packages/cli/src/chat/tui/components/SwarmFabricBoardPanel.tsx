@@ -104,16 +104,20 @@ function badgeColor(theme: WithTheme["theme"], badge: SwarmBoardBadge): string {
 
 function formatComputeMixSummary(ribbon: SwarmCommandRibbon): string {
   const parts: string[] = [];
-  if (ribbon.computeMix.arm64 > 0) parts.push(`ARM64:${formatCompactCount(ribbon.computeMix.arm64)}`);
-  if (ribbon.computeMix.cloud > 0) parts.push(`Cloud:${formatCompactCount(ribbon.computeMix.cloud)}`);
+  if (ribbon.computeMix.arm64 > 0)
+    parts.push(`ARM64:${formatCompactCount(ribbon.computeMix.arm64)}`);
+  if (ribbon.computeMix.cloud > 0)
+    parts.push(`Cloud:${formatCompactCount(ribbon.computeMix.cloud)}`);
   if (ribbon.computeMix.e2b > 0) parts.push(`E2B:${formatCompactCount(ribbon.computeMix.e2b)}`);
-  if (ribbon.computeMix.shared > 0) parts.push(`Shared:${formatCompactCount(ribbon.computeMix.shared)}`);
+  if (ribbon.computeMix.shared > 0)
+    parts.push(`Shared:${formatCompactCount(ribbon.computeMix.shared)}`);
   return parts.length > 0 ? parts.join(" ") : "local";
 }
 
 function formatBurnSummary(ribbon: SwarmCommandRibbon): string {
   const spend = formatMicroUsd(ribbon.spendMicroUsd);
-  const cap = ribbon.budgetCapMicroUsd !== "0" ? `/${formatMicroUsd(ribbon.budgetCapMicroUsd)}` : "";
+  const cap =
+    ribbon.budgetCapMicroUsd !== "0" ? `/${formatMicroUsd(ribbon.budgetCapMicroUsd)}` : "";
   return `${spend}${cap}`;
 }
 
@@ -125,15 +129,13 @@ export function SwarmCommandRibbonRow({
   const merkleOk = ribbon.merkleProof.verified;
   const countLabel = `${formatCompactCount(ribbon.totalAgents)} agent${ribbon.totalAgents === 1 ? "" : "s"}`;
   const stateColor =
-    ribbon.failedAgents > 0
-      ? theme.danger
-      : ribbon.activeAgents > 0
-        ? theme.accent
-        : theme.success;
+    ribbon.failedAgents > 0 ? theme.danger : ribbon.activeAgents > 0 ? theme.accent : theme.success;
 
   return (
     <Box>
-      <Text color={theme.highlight} bold>{"⧉ swarm"}</Text>
+      <Text color={theme.highlight} bold>
+        {"⧉ swarm"}
+      </Text>
       <Text color={theme.text}>{`  ${countLabel}`}</Text>
       <Text color={stateColor}>
         {`  (${formatCompactCount(ribbon.activeAgents)} active · ${formatCompactCount(ribbon.doneAgents)} done${ribbon.failedAgents > 0 ? ` · ${formatCompactCount(ribbon.failedAgents)} failed` : ""})`}
@@ -236,7 +238,9 @@ function MessageRow({
   return (
     <Box>
       <Text color={theme.dim}>{`  #${message.seq} `}</Text>
-      <Text color={theme.accentBright} bold>{message.author}</Text>
+      <Text color={theme.accentBright} bold>
+        {message.author}
+      </Text>
       {hostTag.length > 0 ? <Text color={theme.dim}>{hostTag}</Text> : null}
       {message.badges.map((badge) => (
         <Text key={`${message.seq}:${badge}`} color={badgeColor(theme, badge)}>
@@ -254,9 +258,15 @@ function WorkerRow({
 }: WithTheme & { readonly worker: SwarmWorkerRow }): ReactElement {
   return (
     <Box>
-      <Text color={nodeStateColor(theme, worker.state)}>{`  ${nodeStateGlyph(worker.state)} `}</Text>
-      <Text color={theme.text} bold>{worker.label}</Text>
-      <Text color={theme.accent}>{` [${worker.provider}/${worker.arch}@${worker.computeNode}]`}</Text>
+      <Text
+        color={nodeStateColor(theme, worker.state)}
+      >{`  ${nodeStateGlyph(worker.state)} `}</Text>
+      <Text color={theme.text} bold>
+        {worker.label}
+      </Text>
+      <Text
+        color={theme.accent}
+      >{` [${worker.provider}/${worker.arch}@${worker.computeNode}]`}</Text>
       <Text color={theme.dim}>{` · ${worker.modelTier}`}</Text>
       {worker.currentTask !== undefined ? (
         <Text color={theme.muted} wrap="truncate-end">{` · ${worker.currentTask}`}</Text>
@@ -278,7 +288,9 @@ function LeaseRow({
       <Text color={theme.muted}>{`  ⚿ ${lease.pathPattern}`}</Text>
       <Text color={theme.dim}>{` (${lease.mode} · ${lease.holderId})`}</Text>
       {lease.conflictCount > 0 ? (
-        <Text color={conflictColor}>{` · ${lease.conflictCount} conflict${lease.conflictCount === 1 ? "" : "s"}`}</Text>
+        <Text
+          color={conflictColor}
+        >{` · ${lease.conflictCount} conflict${lease.conflictCount === 1 ? "" : "s"}`}</Text>
       ) : null}
     </Box>
   );
@@ -315,7 +327,9 @@ export function SwarmSquadBoardView({
 
       {shownWorkers.length > 0 ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={theme.muted} bold>{"  workers"}</Text>
+          <Text color={theme.muted} bold>
+            {"  workers"}
+          </Text>
           {shownWorkers.map((worker) => (
             <WorkerRow key={`worker:${worker.id}`} theme={theme} worker={worker} />
           ))}
@@ -326,9 +340,13 @@ export function SwarmSquadBoardView({
       ) : null}
 
       <Box flexDirection="column" marginTop={1}>
-        <Text color={theme.muted} bold>{"  messages"}</Text>
+        <Text color={theme.muted} bold>
+          {"  messages"}
+        </Text>
         {hiddenMessages > 0 ? (
-          <Text color={theme.dim}>{`  … ${formatCompactCount(hiddenMessages)} earlier messages`}</Text>
+          <Text
+            color={theme.dim}
+          >{`  … ${formatCompactCount(hiddenMessages)} earlier messages`}</Text>
         ) : null}
         {shownMessages.length === 0 ? (
           <Text color={theme.dim}>{"  no board messages yet"}</Text>
@@ -341,7 +359,9 @@ export function SwarmSquadBoardView({
 
       {board.leases.length > 0 ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={theme.muted} bold>{"  leases"}</Text>
+          <Text color={theme.muted} bold>
+            {"  leases"}
+          </Text>
           {board.leases.map((lease) => (
             <LeaseRow key={`lease:${lease.leaseId}`} theme={theme} lease={lease} />
           ))}
@@ -457,7 +477,13 @@ export function SwarmFabricWatchOverlay({
   );
 
   const visible = useMemo(
-    () => buildVisibleOrgRows(projection.tree.nodes, expandedIds, maxRows, projection.tree.totalNodeCount),
+    () =>
+      buildVisibleOrgRows(
+        projection.tree.nodes,
+        expandedIds,
+        maxRows,
+        projection.tree.totalNodeCount,
+      ),
     [projection.tree.nodes, expandedIds, maxRows, projection.tree.totalNodeCount],
   );
   const clampedSelection =
@@ -523,7 +549,9 @@ export function SwarmFabricWatchOverlay({
     >
       <Box justifyContent="space-between">
         <Text color={theme.highlight} bold>{`⧉ swarm watch · zoom ${zoom}`}</Text>
-        <Text color={theme.dim}>{"0 ribbon · 1 tree · 2 board · ↑↓/jk · Enter expand · q close"}</Text>
+        <Text color={theme.dim}>
+          {"0 ribbon · 1 tree · 2 board · ↑↓/jk · Enter expand · q close"}
+        </Text>
       </Box>
       <SwarmFabricBoardPanel
         theme={theme}

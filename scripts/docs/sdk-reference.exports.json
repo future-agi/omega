@@ -1,8 +1,8 @@
 {
   "generator": "scripts/docs/generate-sdk-reference.mjs",
   "counts": {
-    "sdkValueExports": 43,
-    "sdkWithSummary": 43,
+    "sdkValueExports": 53,
+    "sdkWithSummary": 53,
     "sdkDeclarationNotFound": 0,
     "sdkEeLabelled": 0,
     "coreEntryPoints": 83,
@@ -495,6 +495,116 @@
       "chain": [
         "packages/core/src/framework.ts",
         "packages/core/src/dual-family-tribunal.ts"
+      ]
+    },
+    {
+      "name": "CapabilityAcquisitionEngine",
+      "kind": "class",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/autonomous-runtime.ts:418",
+      "summary": "Universal 5-tier demand-driven capability acquisition & self-evolving toolbelt engine.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/autonomous-runtime.ts"
+      ]
+    },
+    {
+      "name": "SocietyDeliberationOrchestrator",
+      "kind": "class",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/society-deliberation.ts:796",
+      "summary": "Generalized N-agent society deliberation orchestrator supporting both `answer` mode (quality-gated quorum, anonymized peer cross-exam, orthogonal adjudication) and `patch` mode (parallel build proposals, N x N adversarial cross-testing matrix, policy pre-mutation verification, and patch synthesis).",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/society-deliberation.ts"
+      ]
+    },
+    {
+      "name": "createAcquireCapabilityTool",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/autonomous-runtime.ts:868",
+      "summary": "Produces a standard `ToolDefinition` (`name: \"acquire_capability\"`) that lets any Omega agent request missing capabilities mid-task and hot-mount tools live into the active `ToolRegistry`.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/autonomous-runtime.ts"
+      ]
+    },
+    {
+      "name": "createCapabilityAcquisitionEngine",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/autonomous-runtime.ts:857",
+      "summary": "Creates a `CapabilityAcquisitionEngine` instance.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/autonomous-runtime.ts"
+      ]
+    },
+    {
+      "name": "createCognitiveAutoRouter",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/autonomous-runtime.ts:1486",
+      "summary": "Create a reusable `CognitiveAutoRouter` with optional default weights and workspace signals.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/autonomous-runtime.ts"
+      ]
+    },
+    {
+      "name": "createResilientProviderRouter",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/autonomous-runtime.ts:1703",
+      "summary": "Create a self-healing `ModelProvider` router over an ordered list of providers.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/autonomous-runtime.ts"
+      ]
+    },
+    {
+      "name": "createShadowUndoManager",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/autonomous-runtime.ts:1978",
+      "summary": "Create a `ShadowUndoManager` bound to a git repository root.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/autonomous-runtime.ts"
+      ]
+    },
+    {
+      "name": "createSocietyDeliberationOrchestrator",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/society-deliberation.ts:1376",
+      "summary": "Creates a `SocietyDeliberationOrchestrator` instance.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/society-deliberation.ts"
+      ]
+    },
+    {
+      "name": "routeTaskCognitively",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/autonomous-runtime.ts:1361",
+      "summary": "Compute the Expected Value of Computation across all 5 tiers and select the optimal zero-flag execution tier in <50 ms.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/autonomous-runtime.ts"
+      ]
+    },
+    {
+      "name": "shouldAutoEnableDeliberation",
+      "kind": "function",
+      "from": "@omega/core/framework",
+      "declaredAt": "packages/core/src/society-deliberation.ts:511",
+      "summary": "Returns true when multi-model society deliberation should auto-activate.",
+      "chain": [
+        "packages/core/src/framework.ts",
+        "packages/core/src/society-deliberation.ts"
       ]
     }
   ],

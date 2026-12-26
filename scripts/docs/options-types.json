@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1747,
-    "fields": 14136
+    "types": 1754,
+    "fields": 14180
   },
   "types": [
     {
@@ -4055,6 +4055,23 @@
       ]
     },
     {
+      "id": "CapabilityAcquisitionEngineOptions",
+      "name": "CapabilityAcquisitionEngineOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/autonomous-runtime.ts",
+      "reachedFrom": "CapabilityAcquisitionEngine(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "registry",
+        "searchDeferredTools",
+        "providers",
+        "resolvers",
+        "forge",
+        "tier0MinScore",
+        "onEvolutionPublish",
+        "clock"
+      ]
+    },
+    {
       "id": "CapabilityHandlerOptions",
       "name": "CapabilityHandlerOptions",
       "module": "@omega/core",
@@ -4667,6 +4684,31 @@
         "datasetName",
         "limit",
         "tenant"
+      ]
+    },
+    {
+      "id": "CognitiveAutoRouterOptions",
+      "name": "CognitiveAutoRouterOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/autonomous-runtime.ts",
+      "reachedFrom": "createCognitiveAutoRouter(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "latencyWeight",
+        "costWeight",
+        "defaultWorkspaceSignals"
+      ]
+    },
+    {
+      "id": "CognitiveRoutingInput",
+      "name": "CognitiveRoutingInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/autonomous-runtime.ts",
+      "reachedFrom": "createCognitiveAutoRouter().route(input) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "prompt",
+        "workspaceSignals",
+        "latencyWeight",
+        "costWeight"
       ]
     },
     {
@@ -35391,6 +35433,21 @@
       ]
     },
     {
+      "id": "ResilientProviderRouterOptions",
+      "name": "ResilientProviderRouterOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/autonomous-runtime.ts",
+      "reachedFrom": "createResilientProviderRouter(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "id",
+        "cooldownMs",
+        "maxFailovers",
+        "detectEffortDrop",
+        "now",
+        "onFailover"
+      ]
+    },
+    {
       "id": "ResolveMultiHopFactsOptions",
       "name": "ResolveMultiHopFactsOptions",
       "module": "@omega/memory",
@@ -38094,6 +38151,18 @@
       ]
     },
     {
+      "id": "ShadowUndoManagerOptions",
+      "name": "ShadowUndoManagerOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/autonomous-runtime.ts",
+      "reachedFrom": "createShadowUndoManager(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "refPrefix",
+        "maxCheckpoints",
+        "gitBin"
+      ]
+    },
+    {
       "id": "SharedMemoryLeasePolicy",
       "name": "SharedMemoryLeasePolicy",
       "module": "@omega/memory",
@@ -38537,6 +38606,44 @@
       "fields": [
         "name",
         "members"
+      ]
+    },
+    {
+      "id": "SocietyDeliberationAutoOptions",
+      "name": "SocietyDeliberationAutoOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/society-deliberation.ts",
+      "reachedFrom": "shouldAutoEnableDeliberation(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "enabled",
+        "minDistinctModels",
+        "mode",
+        "maxRounds",
+        "quorumThreshold",
+        "trigger"
+      ]
+    },
+    {
+      "id": "SocietyDeliberationOptions",
+      "name": "SocietyDeliberationOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/society-deliberation.ts",
+      "reachedFrom": "SocietyDeliberationOrchestrator(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "members",
+        "patchMembers",
+        "synthesizer",
+        "fallbackSynthesizer",
+        "runPatchTest",
+        "patchSynthesizer",
+        "policyVerifier",
+        "quorumThreshold",
+        "maxRounds",
+        "answersEqual",
+        "maxDerivationChars",
+        "synthesizerSystemPrompt",
+        "onEvent",
+        "clock"
       ]
     },
     {
