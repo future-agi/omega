@@ -121,9 +121,9 @@ for (const engine of e2eEngines()) it(`built CLI ${engine}: actual ids, todos, c
   expect(await asked.locator('[data-kind="added"]').allInnerTexts()).toEqual([expect.stringContaining("counter:1")]);
   const exact = page.locator('[data-testid="omega-agent-exact-request"]');
   expect(await exact.isVisible()).toBe(false);
-  await page.getByText("The exact request", { exact: true }).click();
+  await page.getByText("The exact request, with the ids of the session and its calls", { exact: true }).click();
   expect(JSON.parse(await exact.innerText())).toEqual((await listInterrupts(client, { runId: waiting.id })).interrupts[0]!.input);
-  await page.getByText("The exact request", { exact: true }).click();
+  await page.getByText("The exact request, with the ids of the session and its calls", { exact: true }).click();
   await screenshotAsIs(page, engine, path.join(artifactsDir(), `${engine}-decision.png`), watched);
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });
