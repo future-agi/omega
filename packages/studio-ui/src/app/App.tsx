@@ -32,6 +32,7 @@ import { DeploymentStopReader } from "../deployment/DeploymentStopNotice.js";
 import { StopAction } from "./StopAction.js";
 import { SchedulesAction } from "../schedules/SchedulesAction.js";
 import { MonitorAction } from "../monitor/MonitorAction.js";
+import { PageDrawers } from "./PageDrawers.js";
 import { Header } from "./Header.js";
 import { importChunk, lazyChunk } from "./lazy-chunk.js";
 import { pageTitle } from "./page-title.js";
@@ -225,6 +226,7 @@ export function App(): ReactElement {
         </main>
       )}
       {ready && models.sheet}
+      {ready && <PageDrawers />}
       {seen && helpOpen && <LazyHelpSheet close={closeHelp} />}
     </div>
   );

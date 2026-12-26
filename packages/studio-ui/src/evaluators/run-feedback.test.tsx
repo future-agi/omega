@@ -48,6 +48,22 @@ describe("feedback on a run", () => {
     click(mounted, "run-feedback-up"); await mounted.settle();
     expect(vi.mocked(api.addRunFeedback).mock.calls[0]?.[2]).toEqual({ source: "studio" });
   });
+  it("tells the answer's own review card of a rating that was given and of one that was removed", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    try {
+      const { onReviewSaved } = await import("../annotation-queues/review-events.js");
+      const told = vi.fn(), stop = onReviewSaved(told);
+      const mounted = await mount();
+      click(mounted, "run-feedback-up"); await mounted.settle();
+      expect(told).toHaveBeenCalledTimes(1);
+      click(mounted, "run-feedback-remove"); await mounted.settle();
+      expect(told).toHaveBeenCalledTimes(2);
+      vi.mocked(api.addRunFeedback).mockRejectedValueOnce(new Error("offline"));
+      click(mounted, "run-feedback-down"); await mounted.settle();
+      expect(told).toHaveBeenCalledTimes(2);
+      stop();
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("the form is one control, Rate this run, until a person opens it; its comment is kept while it is closed", async () => {
     const mounted = await mount();
     const expanded = () => (controls(mounted.tree, "run-feedback-open")[0]!.props as Record<string, unknown>)["aria-expanded"];

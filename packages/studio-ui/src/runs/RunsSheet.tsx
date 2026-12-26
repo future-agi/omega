@@ -19,6 +19,7 @@ import { relativeTime, runOrigin, runRole } from "../annotation-queues/run-words
 import { originTitle, runFallbackTitle, useRunRowTitles } from "./run-title.js";
 import { useQueuedRuns } from "../annotation-queues/queued-runs.js";
 import { AddToQueue } from "../annotation-queues/AddToQueue.js";
+import { unfinishedWords } from "../annotation-queues/queue-words.js";
 import { ADD_TO_QUEUE_LABEL } from "../annotation-queues/AddToQueueRowItem.js";
 import { openStudioDrawer } from "../interrupts/drawer-events.js";
 import { readAllProjects } from "../projects/read-projects.js";
@@ -446,7 +447,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     {!readOnly && picked.length > 0 && addRefused === null && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
       <p ref={toolbar} tabIndex={-1} className="sheet-text runs-toolbar-title" data-testid="runs-add-selected">{`Add ${picked.length} selected to a review queue`}</p>
       {picked.length > 100 && <p className="form-problem">You can add at most 100 runs at once. Select fewer runs.</p>}
-      {picked.length <= 100 && <AddToQueue runIds={picked} queued={queued} onDone={(result, queueId) => { setPicked([]); say(result, queueId); setNoticeAsked((count) => count + 1); refreshQueued(); }} />}
+      {picked.length <= 100 && <AddToQueue runIds={picked} queued={queued} unfinished={new Set(rows.filter((row) => unfinishedWords(row.status) !== undefined).map((row) => row.id))} onDone={(result, queueId) => { setPicked([]); say(result, queueId); setNoticeAsked((count) => count + 1); refreshQueued(); }} />}
     </div>}
     {/* The checkboxes that pick runs for a review queue are off for a caller who may not add to one: the reason is said once, in words, above them. */}
     {!readOnly && pickRefused !== null && shown.length > 0 && <p className="quiet refused-note runs-select-refused" data-testid="runs-select-refused">{pickRefused}</p>}

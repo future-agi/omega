@@ -3,22 +3,19 @@
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { parseStudioAnnotationQueueRequest, type StudioAnnotationQueue } from "@omega/studio-protocol/client";
-import { STUDIO_ANNOTATION_QUEUE_NAME_PATTERN } from "@omega/studio-protocol/client";
 import type { DrawerProps } from "../app/registry.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
 import { QueueReviewer } from "./QueueReviewer.js";
-import { queueErrorWords, reviewedWords } from "./queue-words.js";
+import { NAME_RULE, queueErrorWords, queueNameProblem, reviewedWords } from "./queue-words.js";
 import { criterionKey, criterionNameFrom, criterionTitle, parseCriterion, type Scale } from "./queue-scales.js";
 import "../presets/presets.css";
 import "./review.css";
 import { ownsModalFocus } from "../app/modal-stack.js";
 
 const PAGE_SIZE = 50;
-const NAME_RULE = "A queue name is 1 to 128 letters, digits, spaces or . _ : -, starting with a letter or digit.";
-const nameOk = RegExp.prototype.test.bind(new RegExp(STUDIO_ANNOTATION_QUEUE_NAME_PATTERN));
 const own = <T extends object, K extends keyof T>(value: T, key: K): T[K] | undefined => Object.hasOwn(value, key) ? value[key] : undefined;
 
 const MAX_CRITERIA = 20;
@@ -102,7 +99,8 @@ export function ReviewSheet(props: SheetProps): ReactElement {
   const submit = async () => {
     if (saving || !ready) return;
     const trimmed = name.trim();
-    if (trimmed === "" || !nameOk(trimmed)) { setFormProblem(`${NAME_RULE} Please change the name.`); return; }
+    const badName = queueNameProblem(trimmed);
+    if (badName !== undefined) { setFormProblem(badName); return; }
     const keyList: string[] = [], seen = new Set<string>();
     for (const row of criteria) {
       if (row.text.trim() === "") continue;

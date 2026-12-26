@@ -52,6 +52,11 @@ describe("review summary on a run", () => {
       expect(html()).toContain("Reviewed");
     } finally { vi.unstubAllGlobals(); }
   });
+  it("names a thumb once, without its key", async () => {
+    vi.spyOn(api, "listRunFeedback").mockResolvedValue(list(item("f1", { key: "thumbs", value: false, score: 0 })));
+    await mount();
+    expect(html()).toContain("<p><strong>Thumbs down</strong></p>");
+  });
   it("opens the Review sheet from its button", async () => {
     vi.spyOn(api, "listRunFeedback").mockResolvedValue(list(item("f1")));
     await mount();

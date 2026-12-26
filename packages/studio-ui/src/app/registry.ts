@@ -82,6 +82,8 @@ export interface DrawerProps {
   readonly focus: string | undefined;
   /** The entry's graph as the page read it, for the steps' declared labels; undefined where the page has none. */
   readonly graph?: StudioGraphDocument | undefined;
+  /** Opened by the page itself (PageDrawers.tsx), which can be over a sheet: it takes the keyboard as a sheet does. */
+  readonly over?: boolean | undefined;
 }
 
 export interface DrawerRegistration {

@@ -9,11 +9,11 @@ import { ProjectScreen } from "../projects/ProjectScreen.js";
 import { QueueReviewer } from "../annotation-queues/QueueReviewer.js";
 import { RunsSheet } from "./RunsSheet.js";
 
-const h = vi.hoisted(() => ({ openDrawer: vi.fn() }));
+const h = vi.hoisted(() => ({ openDrawer: vi.fn(), openRecord: vi.fn() }));
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }), useOptionalConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }) }));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
-vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await original<typeof import("../interrupts/drawer-events.js")>()), openStudioDrawer: h.openDrawer }));
+vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await original<typeof import("../interrupts/drawer-events.js")>()), openStudioDrawer: h.openDrawer, openRecordOver: h.openRecord }));
 
 const CREATED = "2026-11-19T10:00:00.000Z";
 const item = (id: string, extra: Partial<StudioRunListItem> = {}): StudioRunListItem => ({
@@ -82,7 +82,7 @@ function rowControl(row: ReactNode, title: string) {
 }
 const opened = () => h.openDrawer.mock.calls.map((call) => call[2]);
 
-beforeEach(() => { h.openDrawer.mockClear(); claims = []; vi.stubGlobal("location", { hash: "" }); });
+beforeEach(() => { h.openDrawer.mockClear(); h.openRecord.mockClear(); claims = []; vi.stubGlobal("location", { hash: "" }); });
 afterEach(() => { host?.unmount(); host = undefined; vi.unstubAllGlobals(); });
 
 describe("project page rows", () => {
@@ -134,6 +134,7 @@ describe("review queue skipped rows", () => {
     expect(items.map((li) => RUNS.findIndex((r) => li.includes(EXPECTED[r.id]!)))).toEqual([0, 1, 2, 3]);
     const control = rowControl(list, EXPECTED[NAMED.id]!);
     control.props.onClick!();
-    expect(opened()).toContain(NAMED.id);
+    // Over the review, which stays as it is.
+    expect(h.openRecord.mock.calls.map((call) => call[0])).toEqual([NAMED.id]);
   });
 });

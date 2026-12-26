@@ -7,11 +7,11 @@ import { StudioClient, type StudioAnnotationQueue } from "@omega/studio-protocol
 import { ActionHost, change, click, controls, deferred } from "../presets/actions.test-helpers.js";
 import { QueueReviewer } from "./QueueReviewer.js";
 
-const h = vi.hoisted(() => ({ openDrawer: vi.fn(), onBack: vi.fn() }));
+const h = vi.hoisted(() => ({ openRecord: vi.fn(), onBack: vi.fn() }));
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }) }));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
-vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await original<typeof import("../interrupts/drawer-events.js")>()), openStudioDrawer: h.openDrawer }));
+vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await original<typeof import("../interrupts/drawer-events.js")>()), openRecordOver: h.openRecord }));
 
 const PROTOCOL = "studio-annotation-queue/1";
 const queueOf = (extra: Partial<StudioAnnotationQueue> = {}): StudioAnnotationQueue => ({
@@ -38,6 +38,7 @@ let calls: { method: string; path: string; search: string; body: unknown; header
 let claims: Reply[] = [];
 let reviews: Reply[] = [];
 let views: Record<string, unknown> = {};
+let counts: { pending: number; done: number } | undefined;
 const json = (reply: Reply) => reply.body === undefined ? new Response(null, { status: reply.status }) : new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } });
 const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> => {
   const url = new URL(input), method = (init?.method ?? "GET").toUpperCase();
@@ -46,6 +47,8 @@ const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> =
   if (method === "POST" && url.pathname === "/studio/v1/annotation-queues/queue_1/next") return json(claims.shift() ?? { status: 204 });
   if (method === "POST" && /\/items\/[^/]+\/review$/.test(url.pathname)) return json(reviews.shift() ?? { status: 200, body: { protocol: PROTOCOL, item: {}, feedback: [] } });
   const run = /^\/studio\/v1\/runs\/([^/]+)$/.exec(url.pathname);
+  if (method === "GET" && url.pathname === "/studio/v1/annotation-queues/queue_1" && counts !== undefined)
+    return json({ status: 200, body: { protocol: PROTOCOL, queue: queueOf({ counts }) } });
   if (method === "GET" && run !== null && views[run[1]!] !== undefined) return json({ status: 200, body: views[run[1]!] });
   return json({ status: 404, body: { error: { code: "not_found", message: "Not in this fixture" } } });
 };
@@ -82,7 +85,7 @@ const press = (key: string, options: { ctrl?: boolean; meta?: boolean; target?: 
 const feedbackSent = () => (reviewCalls().at(-1)!.body as { feedback: Array<Record<string, unknown>>; note?: string });
 
 beforeEach(() => {
-  vi.clearAllMocks(); calls = []; claims = []; reviews = [];
+  vi.clearAllMocks(); calls = []; claims = []; reviews = []; counts = undefined;
   views = { run_a: runView("run_a", "Where is my parcel?", "It left the depot today."), run_b: runView("run_b", "Cancel my order", "Done, it is cancelled.") };
 });
 afterEach(() => { host?.unmount(); host = undefined; vi.restoreAllMocks(); });
@@ -140,12 +143,51 @@ describe("Queue reviewer", () => {
     expect(calls.some((call) => call.method === "GET" && call.path === "/studio/v1/runs/run_a")).toBe(true);
   });
 
-  it("Open the full run opens the run record on the run's thread", async () => {
+  it("Open the full run opens the run record on the run's thread, over the review", async () => {
     claims = [{ status: 200, body: claimOf("item_a", "run_a", "thread-9") }];
     await mount();
     await claimNext();
     click(host!, "reviewer-open-run");
-    expect(h.openDrawer).toHaveBeenLastCalledWith("audit", undefined, "run_a", "thread-9");
+    expect(h.openRecord.mock.calls).toEqual([["run_a", "thread-9"]]);
+    expect(controls(host!.tree, "reviewer-done")).toHaveLength(1);
+  });
+
+  it("shows no output and takes no rating for a run that has not ended, and shows the answer once it has", async () => {
+    const waiting = { ...runView("run_a", "Please refund it.", "x"), status: "waiting", output: { message: "Please refund it." } };
+    claims = [{ status: 200, body: { ...claimOf("item_a", "run_a"), run: { ...listItem("run_a"), status: "running" } } }];
+    views["run_a"] = waiting;
+    await mount();
+    await claimNext();
+    expect(controls(host!.tree, "reviewer-no-answer").map((line) => line.props.children)).toEqual([
+      "No answer yet: it waits for an approval or an answer. There is nothing to rate; skip it, or look again when it has ended."
+    ]);
+    expect(html()).toContain("<dd>Waiting</dd>");
+    expect(html()).not.toContain('id="reviewer-output"');
+    for (const id of ["reviewer-up", "reviewer-note", "reviewer-done", "reviewer-hint"]) expect(controls(host!.tree, id), id).toHaveLength(0);
+    expect(controls(host!.tree, "reviewer-skip")).toHaveLength(1);
+    views["run_a"] = { ...waiting, status: "succeeded", output: "Refunded 89.50 EUR." };
+    click(host!, "reviewer-look-again");
+    await settle();
+    expect(controls(host!.tree, "reviewer-no-answer")).toHaveLength(0);
+    expect(html()).toContain("Refunded 89.50 EUR.");
+    expect(controls(host!.tree, "reviewer-done")).toHaveLength(1);
+    expect(reviewCalls()).toHaveLength(0);
+  });
+
+  it("reads the queue's counts again with each run, so what others reviewed is counted", async () => {
+    claims = [{ status: 200, body: claimOf("item_a", "run_a") }, { status: 204 }];
+    counts = { pending: 1, done: 6 };
+    await mount();
+    expect(html()).toContain("4 of 7 reviewed, 3 waiting");
+    await claimNext();
+    expect(html()).toContain("6 of 7 reviewed, 1 waiting");
+    counts = { pending: 0, done: 7 };
+    click(host!, "reviewer-up");
+    click(host!, "reviewer-done");
+    await settle();
+    expect(html()).toContain("7 of 7 reviewed, 0 waiting");
+    expect(html()).toContain("Nothing is waiting for review. 7 done.");
+    expect(html()).toContain("Reviewed in this session: 1");
   });
 
   it("refuses an empty review with a plain message and sends nothing", async () => {

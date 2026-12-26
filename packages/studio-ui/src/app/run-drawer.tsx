@@ -76,8 +76,10 @@ export function useRunDrawer(runId: string | undefined): RunDrawerControl {
   const hiddenOpener = useRef<HTMLElement | null>(null);
   const show = useCallback((next: OpenDrawer) => { opener.current = focusedNow(); hiddenOpener.current = null; setOpen(next); }, []);
   useEffect(() => onDrawerRequest((request) => {
-    if (STUDIO_DRAWERS.some((drawer) => drawer.id === request.drawer)) show({ id: request.drawer, focus: request.focus, runId: request.runId,
+    if (!STUDIO_DRAWERS.some((drawer) => drawer.id === request.drawer)) return false;
+    show({ id: request.drawer, focus: request.focus, runId: request.runId,
       ...(Object.hasOwn(request, "threadId") ? { threadId: request.threadId } : {}) });
+    return true;
   }), [show]);
   // Another run closes the drawer, unless it is the run the drawer let the page move to (follow).
   useEffect(() => { setOpen((current) => current !== undefined && current.stays !== undefined && current.stays === runId ? current : undefined); }, [runId]);

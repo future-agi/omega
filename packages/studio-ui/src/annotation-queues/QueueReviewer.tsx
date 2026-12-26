@@ -4,11 +4,11 @@ import type { StudioAnnotationQueue, StudioAnnotationQueueClaim, StudioRunFeedba
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
-import { openStudioDrawer } from "../interrupts/drawer-events.js";
+import { openRecordOver } from "../interrupts/drawer-events.js";
 import "../presets/presets.css";
-import { FIVE_STEP_LABELS, criterionTitle, parseCriterion, type Criterion } from "./queue-scales.js";
+import { FIVE_STEP_LABELS, THUMBS_KEY, criterionTitle, parseCriterion, type Criterion } from "./queue-scales.js";
 import { announceReviewSaved } from "./review-events.js";
-import { queueErrorWords, reviewedWords } from "./queue-words.js";
+import { queueErrorWords, reviewedWords, unfinishedWords } from "./queue-words.js";
 import { relativeTime } from "./run-words.js";
 import { runFallbackTitle, useRunRowTitles } from "../runs/run-title.js";
 import { useEntryNames } from "../presets/run-assistants.js";
@@ -29,7 +29,7 @@ export interface QueueReviewerProps {
 const EMPTY_THUMBS = "Choose a thumbs up or down, or add a note, before Done. Skip leaves the run waiting.";
 const EMPTY_RATED = "Rate at least one thing, or add a note, before Done. Skip leaves the run waiting.";
 const NOTE_KEY = "team_note";
-const DEFAULT_CRITERION: Criterion = { name: "thumbs", scale: "thumbs" };
+const DEFAULT_CRITERION: Criterion = { name: THUMBS_KEY, scale: "thumbs" };
 
 const ownText = (value: unknown, key: string): string | undefined => { const found = own(value, key); return typeof found === "string" ? found : undefined; };
 const capital = (text: string) => text === "" ? "" : text.charAt(0).toUpperCase() + text.slice(1);
@@ -40,7 +40,7 @@ type Skipped = { readonly itemId: string; readonly run: StudioRunListItem };
 type Held = { readonly run: StudioRunListItem; readonly itemId: string; readonly runId: string; readonly threadId: string | null; readonly status: string; readonly entry: string;
   /** A run reopened from Reviewed runs: its saved review, which Done replaces through the run's feedback. */
   readonly reopened?: readonly StudioRunFeedback[] };
-type Detail = { readonly itemId: string; readonly state: "loading" | "failed" | "ready"; readonly input: Reading; readonly output: Reading; readonly steps: readonly { name: string; status: string }[] };
+type Detail = { readonly itemId: string; readonly state: "loading" | "failed" | "ready"; /** The run's own status as it was just read; the claim's can be older. */ readonly status?: string; readonly input: Reading; readonly output: Reading; readonly steps: readonly { name: string; status: string }[] };
 
 function heldOf(claim: StudioAnnotationQueueClaim): Held {
   const item = own(claim, "item"), run = own(claim, "run");
@@ -56,7 +56,7 @@ function detailOf(itemId: string, view: StudioRunView): Detail {
   const list = Array.isArray(steps) ? steps as unknown[] : [];
   const first = list.length > 0 ? list[0] : undefined;
   return {
-    itemId, state: "ready", input: readInput(own(first, "input")), output: readOutput(own(view, "output")),
+    itemId, state: "ready", status: ownText(view, "status") ?? "", input: readInput(own(first, "input")), output: readOutput(own(view, "output")),
     steps: list.map((step) => ({ name: ownText(step, "nodeId") ?? "step", status: ownText(step, "status") ?? "" }))
   };
 }
@@ -87,6 +87,9 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
   const [comments, setComments] = useState<Record<string, string>>({});
   const [picking, setPicking] = useState(false);
   const [addedHere, setAddedHere] = useState(0);
+  // The queue's counts as the server had them last, with what this page had reviewed and added by then: other people review it too.
+  const [read, setRead] = useState<{ readonly counts: StudioAnnotationQueue["counts"]; readonly reviewed: number; readonly added: number }>({ counts: queue.counts, reviewed: 0, added: 0 });
+  const mine = useRef({ reviewed: 0, added: 0 });
   const [corrected, setCorrected] = useState(0);
   // Each run's place in this pass, given the first time it is shown: a run reopened from Skipped keeps its number.
   const [numbers, setNumbers] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -131,6 +134,7 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
       if (add !== undefined) setSkipped((now) => [...now, add]);
       if (options.item !== undefined) { const taken = options.item; setSkipped((now) => now.filter((entry) => entry.itemId !== taken)); setShowSkipped(false); }
       resetForm();
+      readCounts();
       if (claim === null || claim === undefined) {
         setHeld(undefined); setDetail(undefined); setEmpty(true);
         // "Saved. Next run:" would promise a run that is not there.
@@ -151,6 +155,11 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
       }
       return false;
     } finally { if (active.current) setClaiming(false); }
+  };
+  // The counts are read again with every run that is taken; a read that fails keeps the last ones.
+  const readCounts = () => {
+    const then = { ...mine.current };
+    connection.call((api) => api.annotationQueues.get(queue.id)).then((now) => { if (active.current) setRead({ counts: now.counts, ...then }); }, () => undefined);
   };
   const show = (next: Held) => {
     setHeld(next); setDetail({ itemId: next.itemId, state: "loading", input: EMPTY_READING, output: EMPTY_READING, steps: [] });
@@ -202,8 +211,11 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
   };
   const reviewSkipped = (itemId: string) => { if (!claiming && !saving) void claimNext(undefined, { item: itemId }); };
 
+  const shown = held !== undefined && detail !== undefined && detail.itemId === held.itemId ? detail : undefined;
+  // A run can be in a queue before it has ended: what its last step gave is not its answer, and a rating would stay with the real one.
+  const unfinished = shown?.state === "ready" ? unfinishedWords(shown.status ?? "") : undefined;
   const done = async () => {
-    if (held === undefined || busy.current || claiming) return;
+    if (held === undefined || busy.current || claiming || unfinished !== undefined) return;
     const feedback: StudioRunFeedbackRequest[] = [];
     for (const criterion of criteria) {
       const rating = Object.hasOwn(ratings, criterion.name) ? ratings[criterion.name]! : "";
@@ -264,10 +276,11 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
     }
     busy.current = false;
     if (!active.current) return;
-    setSaving(false); setSaved(extra === "" ? undefined : extra); setReviewed((n) => n + 1); announceReviewSaved();
+    setSaving(false); setSaved(extra === "" ? undefined : extra); setReviewed((n) => n + 1); mine.current.reviewed++; announceReviewSaved();
     await claimNext("Saved. Next run:");
   };
   latest.current = () => { void done(); };
+  const lookAgain = () => { if (held !== undefined && !claiming) show(held); };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (readOnly || held === undefined) return;
@@ -282,12 +295,14 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
     else if (thumbed !== undefined && (key === "y" || key === "n")) rate(thumbed.name, key === "y" ? "up" : "down");
   };
 
-  const counts = queue.counts === null || queue.counts === undefined ? null : { pending: Math.max(0, queue.counts.pending + addedHere - reviewed), done: queue.counts.done + reviewed };
+  const counts = read.counts === null || read.counts === undefined ? null
+    : { pending: Math.max(0, read.counts.pending + addedHere - read.added - (reviewed - read.reviewed)), done: read.counts.done + reviewed - read.reviewed };
+  /** How many other people have reviewed since this queue was opened. */
+  const byOthers = Math.max(0, (counts?.done ?? 0) - reviewed - (queue.counts?.done ?? 0));
   // Nothing waiting is known only when the counts are; hidden counts keep the button. No runs at all (or a claim that came back empty with none done) says what to do.
   const nothingWaiting = counts !== null && counts.pending === 0 && skipped.length === 0;
   const noRuns = counts !== null && counts.done === 0 && skipped.length === 0 && (counts.pending === 0 || empty);
   const instructions = typeof queue.instructions === "string" && queue.instructions !== "" ? queue.instructions : null;
-  const shown = held !== undefined && detail !== undefined && detail.itemId === held.itemId ? detail : undefined;
   const lock = saving || claiming;
   const keyHints = [criteria.some((c) => c.scale === "1-5") ? "1-5 score" : "", criteria.some((c) => c.scale === "thumbs") ? "y/n thumbs" : "", "Ctrl+Enter done"].filter((part) => part !== "");
   const hint = `Keys: ${keyHints.join(", ")}`;
@@ -308,7 +323,7 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
         {!readOnly ? <RefusedNote reason={addRefused} /> : null}
       </div>
       {picking && !readOnly ? <AddRunsPicker queue={queue} onClose={() => setPicking(false)} {...(props.onLeave !== undefined ? { onLeave: props.onLeave } : {})}
-        onAdded={(count) => { setAddedHere((now) => now + count); setEmpty(false); }}
+        onAdded={(count) => { setAddedHere((now) => now + count); mine.current.added += count; setEmpty(false); }}
         onReviewFirst={() => { setPicking(false); if (held === undefined) void claimNext(); }} /> : null}
       {instructions !== null ? <p className="reviewer-instructions" data-testid="reviewer-instructions">{instructions}</p> : null}
       {counts !== null ? <p className="reviewer-counts" data-testid="reviewer-counts">{reviewedWords(counts)}, {counts.pending} waiting</p> : null}
@@ -336,7 +351,7 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
             <strong data-testid="reviewer-run-title">{titles.get(held.runId) ?? runFallbackTitle(held.runId)}</strong></p>
           <dl>
             <dt>Agent</dt><dd data-testid="reviewer-run-agent">{entryNames.get(held.entry) ?? held.entry}</dd>
-            <dt>Status</dt><dd>{capital(held.status)}</dd>
+            <dt>Status</dt><dd>{capital(shown?.status || held.status)}</dd>
           </dl>
           {shown === undefined || shown.state === "loading" ? <p className="reviewer-muted">Loading the run…</p> : null}
           {shown?.state === "failed" ? <p className="problem" role="alert">The run could not be loaded.</p> : null}
@@ -345,20 +360,21 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
               <h4>Input</h4>
               <Words reading={shown.input} id="reviewer-input" />
               <h4>Output</h4>
-              <Words reading={shown.output} id="reviewer-output" />
+              {unfinished === undefined ? <Words reading={shown.output} id="reviewer-output" />
+                : <p role="status" data-testid="reviewer-no-answer">{`No answer yet: ${unfinished}. There is nothing to rate; skip it, or look again when it has ended.`}</p>}
               <h4>Steps</h4>
               <ol className="reviewer-steps" data-testid="reviewer-steps">
                 {shown.steps.map((step, index) => <li key={index}>{step.name}: {capital(step.status)}</li>)}
               </ol>
             </>
           ) : null}
-          <button type="button" className="link-button" onClick={() => openStudioDrawer("audit", undefined, held.runId, held.threadId)} data-testid="reviewer-open-run">Open the full run</button>
+          <button type="button" className="link-button" onClick={() => openRecordOver(held.runId, held.threadId)} data-testid="reviewer-open-run">Open the full run</button>
           {held.reopened !== undefined && readOnly ? <button type="button" className="button" data-variant="secondary" onClick={closeReopened} data-testid="reviewer-reopen-close">Close</button> : null}
         </section>
       ) : null}
       {held !== undefined && !readOnly ? (
         <div className="reviewer-form">
-          {criteria.map((criterion, index) => {
+          {unfinished === undefined && criteria.map((criterion, index) => {
             const name = criterion.name;
             const rating = Object.hasOwn(ratings, name) ? ratings[name]! : "";
             const said = Object.hasOwn(comments, name) ? comments[name]! : "";
@@ -390,20 +406,22 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
               </fieldset>
             );
           })}
-          <label className="preset-field">{keys === null ? "Note (optional)" : "Overall note (optional)"}
+          {unfinished === undefined && <label className="preset-field">{keys === null ? "Note (optional)" : "Overall note (optional)"}
             <textarea value={note} onChange={(event) => { const value = event.target.value; setProblem((now) => now === emptyForm ? undefined : now); setNote(value); }} rows={3} data-testid="reviewer-note" />
-          </label>
+          </label>}
           <div className="reviewer-actions" data-testid="reviewer-actions">
             {problem !== undefined ? <p ref={problemRef} className="problem reviewer-alert" role="alert" data-testid="reviewer-problem">{problem}</p> : null}
-            <button type="button" className="button" data-variant="primary" onClick={() => { void done(); }} disabled={lock} data-testid="reviewer-done">Done</button>
+            {unfinished === undefined
+              ? <button type="button" className="button" data-variant="primary" onClick={() => { void done(); }} disabled={lock} data-testid="reviewer-done">Done</button>
+              : <button type="button" className="button" data-variant="primary" onClick={lookAgain} disabled={lock} data-testid="reviewer-look-again">Look again</button>}
             <button type="button" className="button" data-variant="secondary" onClick={skipThis} disabled={lock} data-testid="reviewer-skip">{held.reopened !== undefined ? "Cancel" : "Skip"}</button>
             {claimedByOther ? <button type="button" className="button" data-variant="secondary" onClick={skipThis} disabled={lock} data-testid="reviewer-another">Try another run</button> : null}
           </div>
-          <p className="reviewer-hint" data-testid="reviewer-hint">{hint}</p>
+          {unfinished === undefined && <p className="reviewer-hint" data-testid="reviewer-hint">{hint}</p>}
           {held.reopened === undefined ? <p className="reviewer-muted">Skipped runs stay in the queue. Find them under Skipped.</p> : null}
         </div>
       ) : null}
-      {counts === null || counts.done > 0 || reviewed > 0 ? <ReviewedList queueId={queue.id} refresh={reviewed + corrected} onReopen={reopen} /> : null}
+      {counts === null || counts.done > 0 || reviewed > 0 ? <ReviewedList queueId={queue.id} refresh={reviewed + corrected + byOthers} onReopen={reopen} /> : null}
       {skipped.length > 0 && (empty || showSkipped) ? (
         <section className="reviewer-skipped" aria-label={`Skipped runs (${skipped.length})`} data-testid="reviewer-skipped-list">
           <h4>Skipped runs</h4>
@@ -411,7 +429,7 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
             {skipped.map((entry) => (
               <li key={entry.itemId}>
                 <div className="reviewer-skipped-text">
-                  <button type="button" className="link-button" data-testid="reviewer-skipped-open" onClick={() => openStudioDrawer("audit", undefined, entry.run.id, entry.run.threadId ?? null)}><strong>{titles.get(entry.run.id) ?? runFallbackTitle(entry.run.id)}</strong></button>
+                  <button type="button" className="link-button" data-testid="reviewer-skipped-open" onClick={() => openRecordOver(entry.run.id, entry.run.threadId ?? null)}><strong>{titles.get(entry.run.id) ?? runFallbackTitle(entry.run.id)}</strong></button>
                   <span className="reviewer-muted" data-testid="reviewer-skipped-detail">{(entry.run.entryId == null ? undefined : entryNames.get(entry.run.entryId)) ?? entry.run.entryId ?? entry.run.workflowId}, {relativeTime(entry.run.createdAt, Date.now())}</span>
                 </div>
                 {!readOnly ? <button type="button" className="button" data-variant="secondary" onClick={() => reviewSkipped(entry.itemId)} disabled={lock} data-testid="reviewer-review-skipped">Review this one</button> : null}

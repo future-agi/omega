@@ -4,6 +4,8 @@
 // needs no knowledge of the queue.
 
 export type Scale = "thumbs" | "1-5";
+/** The feedback key of a plain thumbs up or down: its words name it, so the key is not shown. */
+export const THUMBS_KEY = "thumbs";
 export interface Criterion { readonly name: string; readonly scale: Scale }
 
 /** The labels of the five steps, lowest first. */

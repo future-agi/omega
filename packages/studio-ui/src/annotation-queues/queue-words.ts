@@ -1,6 +1,6 @@
 // Plain-words helpers for annotation queue errors and add-run results, shared by the queue sheets.
 
-import type { StudioCallerAbility, StudioInfo } from "@omega/studio-protocol/client";
+import { STUDIO_ANNOTATION_QUEUE_NAME_PATTERN, type StudioCallerAbility, type StudioInfo } from "@omega/studio-protocol/client";
 import { refusedOnAttempt, serverRefusedWords } from "../connection/caller-may.js";
 
 const KNOWN: Readonly<Record<string, string>> = {
@@ -13,6 +13,29 @@ const KNOWN: Readonly<Record<string, string>> = {
   invalid_request: "Some of what you entered is not allowed. Check the fields and try again."
 };
 const FALLBACK = "Something went wrong. Please try again.";
+
+export const NAME_RULE = "A queue name is 1 to 128 letters, digits, spaces or . _ : -, starting with a letter or digit.";
+const nameOk = new RegExp(STUDIO_ANNOTATION_QUEUE_NAME_PATTERN);
+/** Why a queue cannot have this name, or undefined. */
+export function queueNameProblem(name: string): string | undefined {
+  return nameOk.test(name) ? undefined : `${NAME_RULE} Please change the name.`;
+}
+
+/** The statuses of a run that has not ended: its last step's output is not its answer, so there is nothing to review yet. */
+const UNFINISHED: Readonly<Record<string, string>> = {
+  queued: "it has not started",
+  running: "it is still running",
+  waiting: "it waits for an approval or an answer",
+  paused: "it is paused"
+};
+/** Why a run has no answer yet, or undefined when it has ended. */
+export function unfinishedWords(status: string): string | undefined {
+  return Object.hasOwn(UNFINISHED, status) ? UNFINISHED[status] : undefined;
+}
+/** Says that runs without an answer do not go into the queue. */
+export function leftOutWords(count: number): string {
+  return count === 1 ? "1 run has not ended, so it has no answer to review yet. It is left out." : `${count} runs have not ended, so they have no answer to review yet. They are left out.`;
+}
 
 function ownText(value: unknown, key: string): string | undefined {
   if (typeof value !== "object" || value === null || !Object.hasOwn(value, key)) return undefined;
