@@ -1,10 +1,11 @@
 // Home's pieces as markup (STUDIO-10X §6.2): a card shows only what is declared and true; the lists say what waits and
 // what ran with no id in sight; Needs attention starts collapsed; an empty project names no framework as supported.
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StudioEntry, StudioInterrupt } from "@omega/studio-protocol/client";
 import { AgentCard } from "./AgentCard.js";
-import { EmptyProject, MANIFEST_SNIPPET, NOT_YET } from "./EmptyProject.js";
+import { EmptyProject, MANIFEST_SNIPPET, NOT_YET, OWN_PROCESS_DOCS } from "./EmptyProject.js";
 import {
   StartSampleCard, StartSampleNotice, SAMPLES_EMPTY, SAMPLES_FAILED, SAMPLES_LOADING, SAMPLES_RETRY, type StartSampleCardProps
 } from "./StartSampleCard.js";
@@ -146,6 +147,13 @@ describe("an empty project", () => {
     expect(NOT_YET.map(([what]) => what).join("\n")).not.toMatch(/OpenAI Agents|CrewAI|memory store/i);
     expect(shown).not.toContain("or TypeScript sources");
     expect(shown).toContain("--debug-port (debugpy)");
+  });
+
+  it("says how an agent runs that Studio does not find: in a process of its own, with a link to the page about it", () => {
+    const html = renderToStaticMarkup(<EmptyProject project="llama" />);
+    expect(text(html)).toContain("An agent in another framework or another language can run in a process of its own: omega.studio.json names the command that starts it. How to run any agent");
+    expect(html).toContain(`href="${OWN_PROCESS_DOCS}"`);
+    expect(readFileSync(new URL(`../../../../${OWN_PROCESS_DOCS.split("/blob/main/")[1]!}`, import.meta.url), "utf8")).toContain("bridge.command");
   });
 
   it("names a langgraph.json it found, in one line, and says which LangGraph configs still do not open", () => {

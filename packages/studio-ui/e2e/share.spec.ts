@@ -5,7 +5,8 @@
 //   - open the link in a fresh signed-out context: a readable page, no ids, no script, under its own CSP
 //   - revoke from the dialog (confirmed in words), reopen the link: "This link has expired or was revoked"
 //   - a run that has not finished shows Share disabled with the reason
-//   - a server with sharing off says "Sharing is turned off on this server." in the dialog
+//   - a server with sharing off says "Sharing is turned off on this server." in the dialog; in Chromium, Firefox and WebKit,
+//     with where the keyboard is when the dialog opens, and Esc
 //
 // Shots go to STUDIO_SHARE_WALK_DIR (default: a walk-share-ui folder under the OS temp directory).
 
@@ -15,7 +16,7 @@ import { tmpdir } from "node:os";
 import { rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
-import { killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer } from "./harness.js";
+import { e2eEngines, killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer } from "./harness.js";
 
 const SHOTS = process.env.STUDIO_SHARE_WALK_DIR ?? path.join(tmpdir(), "walk-share-ui");
 const WARNING = "Anyone with this link can see this run's input, its answer and its steps, until it expires or you revoke it.";
@@ -70,6 +71,8 @@ describe.each(VIEWPORTS)("Share a run at $name ($width x $height)", ({ name, wid
     await shot(page, "01-answered-turn-with-share");
     await openShare(page);
     await page.waitForSelector('[data-testid="share-sheet"]');
+    // The dialog has the keyboard, not the button behind it.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("share-title");
     // The warning is on the screen before any link exists.
     expect(await page.locator('[data-testid="share-warning"]').innerText()).toBe(WARNING);
     expect(await page.locator('[data-testid="share-link"]').count()).toBe(0);
@@ -170,14 +173,14 @@ describe.each(VIEWPORTS)("Share a run at $name ($width x $height)", ({ name, wid
   }, 120_000);
 });
 
-describe("Share on a server with sharing off", () => {
+describe.each(e2eEngines())("Share on a server with sharing off, in %s", (engine) => {
   let ws: Awaited<ReturnType<typeof workspace>>;
   let dev: DevServer;
   let browser: Browser;
   beforeAll(async () => {
-    ws = await workspace("share-off");
+    ws = await workspace(`share-off-${engine}`);
     dev = await startDev(ws.project, { ...ws.env, OMEGA_SERVE_RUN_SHARE: "off" });
-    browser = await launchEngine("chromium", ws.env);
+    browser = await launchEngine(engine, ws.env);
   }, 120_000);
   afterAll(async () => {
     killAllDevServers();
@@ -196,12 +199,15 @@ describe("Share on a server with sharing off", () => {
     await page.keyboard.press("Enter");
     await page.waitForSelector('[data-testid="turn"][data-status="succeeded"]', { timeout: 30_000 });
     await openShare(page);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("share-title");
     await page.waitForSelector('[data-testid="share-off"]');
     expect(await page.locator('[data-testid="share-off"]').innerText()).toBe("Sharing is turned off on this server.");
     expect(await page.locator('[data-testid="share-create"]').count()).toBe(0);
     expect(await page.locator("body").innerText()).not.toMatch(/route not found/i);
     mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: path.join(SHOTS, "desktop-11-sharing-off.png") });
+    await page.screenshot({ path: path.join(SHOTS, `desktop-11-sharing-off-${engine}.png`) });
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[data-testid="share-sheet"]', { state: "detached" });
     await watched.context.close();
   }, 120_000);
 });

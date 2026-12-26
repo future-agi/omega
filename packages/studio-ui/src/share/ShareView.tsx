@@ -39,7 +39,7 @@ export function ShareView(props: ShareViewProps): ReactElement {
   const refused = props.refused ?? null;
   return (
     <>
-      <h2 id="share-title" className="panel-title">Share this run</h2>
+      <h2 id="share-title" className="panel-title" tabIndex={-1}>Share this run</h2>
       {props.state === "loading" && <p className="quiet" role="status">Reading this run's links…</p>}
       {props.state === "off" && <p className="share-off" role="status" data-testid="share-off">{SHARE_OFF_WORDS}</p>}
       {props.state === "failed" && <p className="share-problem" role="alert" data-testid="share-problem">{props.problem}</p>}
