@@ -38208,6 +38208,11 @@ export interface FutureAgiTraceSinkOptions extends FutureAgiSpanOptions {
     readonly url?: string;
 }
 
+// @public (undocumented)
+export interface FutureAgiTraceSinkOptions {
+    readonly excludeKinds?: readonly string[];
+}
+
 // @public
 export function futureAgiTracesUrl(baseUrl?: string): string;
 
