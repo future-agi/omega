@@ -63,7 +63,7 @@ export function ContinueAgainSheet({
           >
             {names === "" ? "Continue" : one ? "Run it again" : "Run them again"}
           </button>
-          {look !== undefined && one && (
+          {look !== undefined && one && names !== "" && (
             <button
               type="button"
               className="button"
@@ -101,7 +101,7 @@ export interface ContinueGuard {
 
 /**
  * `go` continues a run; `ask` puts the question before it. `shown` is the run on screen, whose view is taken when `ask` gets
- * none. A run that is not read yet is asked about in general words.
+ * none. A run whose reading is older than its stop is read again first, and asked about in general words when it cannot be.
  */
 export function useContinueGuard({
   shown,
@@ -136,17 +136,24 @@ export function useContinueGuard({
   }, [shownId]);
   const ask = useCallback(
     (runId: string, given?: StudioRunView | undefined) => {
-      const now = latest.current;
-      const here = now.shown?.runId === runId ? now.shown : undefined;
-      const view = given ?? here?.view;
-      const kept = keepsCalls(now.entry, connection.info?.server?.name);
-      const steps = cutOffSteps(view, now.graph).filter(
-        (step) => step.acts && !(kept && step.agent),
-      );
-      const again =
-        view !== undefined ? steps.length > 0 : here === undefined || here.status === "interrupted";
-      if (again) setAsked({ runId, steps });
-      else now.go(runId);
+      const here = latest.current.shown?.runId === runId ? latest.current.shown : undefined;
+      const decide = (view: StudioRunView) => {
+        const kept = keepsCalls(latest.current.entry, connection.info?.server?.name);
+        const steps = cutOffSteps(view, latest.current.graph).filter(
+          (step) => step.acts && !(kept && step.agent),
+        );
+        if (steps.length > 0) setAsked({ runId, steps });
+        else latest.current.go(runId);
+      };
+      const read = given ?? here?.view;
+      if (read?.status === "interrupted") decide(read);
+      else if ((here?.status ?? read?.status) === "paused") latest.current.go(runId);
+      // Continue is offered as soon as the run is known to be cut off; what the page holds of it can be from before that. Then
+      // it is read again: an older reading names the wrong step, or none.
+      else
+        void connection
+          .call((api) => api.getRun(runId))
+          .then(decide, () => setAsked({ runId, steps: [] }));
     },
     [connection],
   );

@@ -4,6 +4,8 @@
 //
 //   kill -9: Continue asks, Not now pays nothing, the keyboard's Continue asks too, the answer pays Ben a second time
 //   an ordinary stop (SIGTERM): the step is named as well
+//   a loop: the step that had been done in the pass before is asked about; two side by side: the ones that are paid twice are named
+//   a page that was open all along: it asks from the first moment
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -23,7 +25,7 @@ import {
 } from "./harness.js";
 
 const PAYDAY = `import { appendFileSync } from "node:fs";
-import { createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep, InMemoryTraceSink } from "@omega/core";
+import { createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep, workflowEdge, workflowLoopEdge, InMemoryTraceSink } from "@omega/core";
 const pay = tool({
   name: "pay", description: "Pays one person.",
   inputSchema: { type: "object", properties: { person: { type: "string" } }, required: ["person"] },
@@ -35,7 +37,12 @@ const pay = tool({
 });
 const to = (id, person) => toolStep(id, pay, { label: "Pay " + person, arguments: { person } });
 export const workflow = defineWorkflow({ id: "payday", name: "Payday", steps: [inputStep("input"), to("ana", "Ana"), to("ben", "Ben"), to("cleo", "Cleo"), outputStep("done")] });
-export const app = createOmega({ tools: [pay], trace: new InMemoryTraceSink() });
+const count = tool({ name: "count", description: "Never satisfied.", inputSchema: { type: "object", properties: {} }, annotations: { readOnly: true }, execute: async () => ({ done: false }) });
+export const rounds = defineWorkflow({ id: "rounds", name: "Rounds", steps: [inputStep("input"), to("ben", "Ben"), toolStep("count", count, { label: "Count" }), outputStep("done")],
+  edges: [workflowEdge("input", "ben"), workflowEdge("ben", "count"), workflowEdge("count", "done"), workflowLoopEdge("count", "ben", { until: { path: "output.content.done", equals: true }, maxPasses: 2 })] });
+export const pair = defineWorkflow({ id: "pair", name: "Pair", steps: [inputStep("input"), to("ana", "Ana"), to("ben", "Ben"), outputStep("done")],
+  edges: [workflowEdge("input", "ana"), workflowEdge("input", "ben"), workflowEdge("ana", "done"), workflowEdge("ben", "done")] });
+export const app = createOmega({ tools: [pay, count], trace: new InMemoryTraceSink() });
 `;
 
 describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine: EngineName) => {
@@ -53,14 +60,16 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
       JSON.stringify({
         name: "payday",
         entries: [
-          {
-            id: "payday",
-            kind: "workflow",
-            module: "./payday.mjs",
-            export: "workflow",
-            label: "Payday",
-          },
-        ],
+          ["payday", "workflow"],
+          ["rounds", "rounds"],
+          ["pair", "pair"],
+        ].map(([id, name]) => ({
+          id,
+          kind: "workflow",
+          module: "./payday.mjs",
+          export: name,
+          label: id,
+        })),
       }),
     );
     browser = await launchEngine(engine, ws.env);
@@ -73,19 +82,14 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
   });
 
   const paid = () => (existsSync(book) ? readFileSync(book, "utf8").trim().split("\n") : []);
-  const start = async () => {
-    dev = await startDev(ws.project, { ...ws.env, PAYDAY_BOOK: book });
+  const start = async (port?: number) => {
+    dev = await startDev(ws.project, { ...ws.env, PAYDAY_BOOK: book }, port);
   };
 
-  /** Runs Payday until Ben is being paid, stops omega dev with `signal`, starts it again and opens the run at `width`. */
-  async function cutOff(
-    signal: NodeJS.Signals,
-    width: number,
-  ): Promise<{ readonly page: Page; readonly close: () => Promise<void> }> {
+  /** Starts a run of `entry` and waits until `book` holds `until`, in any order. */
+  async function payUntil(entry: string, until: readonly string[]): Promise<string> {
     writeFileSync(book, "");
-    await start();
-    const thread = await dev.api<{ id: string }>("/studio/v1/threads", { entryId: "payday" });
-    const body = JSON.stringify({ input: "December" });
+    const thread = await dev.api<{ id: string }>("/studio/v1/threads", { entryId: entry });
     const answer = await fetch(`${dev.url}/studio/v1/threads/${thread.id}/runs`, {
       method: "POST",
       headers: {
@@ -93,13 +97,19 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
         "content-type": "application/json",
         prefer: "respond-async",
       },
-      body,
+      body: JSON.stringify({ input: "December" }),
     });
     const run = (await answer.json()) as { id: string };
-    await expect.poll(paid, { timeout: 20_000, interval: 50 }).toEqual(["Ana", "Ben"]);
-    dev.child.kill(signal);
-    await dev.exited;
-    await start();
+    await expect
+      .poll(() => [...paid()].sort(), { timeout: 20_000, interval: 50 })
+      .toEqual([...until].sort());
+    return `#/t/${encodeURIComponent(thread.id)}?run=${encodeURIComponent(run.id)}`;
+  }
+
+  async function openAt(
+    hash: string,
+    width: number,
+  ): Promise<{ readonly page: Page; readonly close: () => Promise<void> }> {
     const watched = await watchedContext(browser, {
       viewport: { width, height: width < 600 ? 844 : 900 },
     });
@@ -107,13 +117,9 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     page.setDefaultTimeout(20_000);
     await page.goto(dev.link);
     await page.waitForSelector('[data-testid="studio"][data-gate="ready"]');
-    await page.evaluate(
-      (hash) => {
-        window.location.hash = hash;
-      },
-      `#/t/${encodeURIComponent(thread.id)}?run=${encodeURIComponent(run.id)}`,
-    );
-    await page.getByTestId("interrupted-line").waitFor();
+    await page.evaluate((to) => {
+      window.location.hash = to;
+    }, hash);
     return {
       page,
       close: async () => {
@@ -124,9 +130,32 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     };
   }
 
+  /** Runs `entry` until those payments are made, stops omega dev with `signal`, starts it again and opens the run at `width`. */
+  async function cutOff(
+    signal: NodeJS.Signals,
+    width: number,
+    entry = "payday",
+    until: readonly string[] = ["Ana", "Ben"],
+    settle = 0,
+  ) {
+    await start();
+    const hash = await payUntil(entry, until);
+    await new Promise((resolve) => setTimeout(resolve, settle));
+    dev.child.kill(signal);
+    await dev.exited;
+    await start();
+    const opened = await openAt(hash, width);
+    await opened.page.getByTestId("interrupted-line").waitFor();
+    return opened;
+  }
+  const line = (page: Page) => page.getByTestId("interrupted-line").innerText();
+  const press = (page: Page) => page.locator('.composer [data-testid="run-action"]').click();
+  const finished = (page: Page) =>
+    page.waitForSelector('[data-testid="turn"][data-status="succeeded"]', { timeout: 30_000 });
+
   it("asks after a kill, whichever way Continue is pressed, and pays again only on the answer", async () => {
     const { page, close } = await cutOff("SIGKILL", 1440);
-    expect(await page.getByTestId("interrupted-line").innerText()).toContain("during Pay Ben.");
+    await expect.poll(() => line(page)).toContain("during Pay Ben.");
     const sheet = page.getByTestId("continue-again");
     await page.locator('.composer [data-testid="run-action"]').click();
     await sheet.waitFor();
@@ -157,7 +186,7 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
 
   it("names the step after an ordinary stop too, on a phone", async () => {
     const { page, close } = await cutOff("SIGTERM", 390);
-    expect(await page.getByTestId("interrupted-line").innerText()).toContain("during Pay Ben.");
+    await expect.poll(() => line(page)).toContain("during Pay Ben.");
     await page.locator('.composer [data-testid="run-action"]').click();
     const sheet = page.getByTestId("continue-again");
     await sheet.waitFor();
@@ -174,6 +203,52 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
         path: path.join(artifactsDir(), `continue-again-390-${engine}.png`),
       });
     await page.getByTestId("continue-again-keep").click();
+    expect(paid()).toEqual(["Ana", "Ben"]);
+    await close();
+  }, 120_000);
+
+  it("asks in a loop too, where the step had been done before", async () => {
+    const { page, close } = await cutOff("SIGKILL", 1440, "rounds", ["Ben", "Ben"]);
+    await expect.poll(() => line(page)).toContain("during Pay Ben.");
+    await press(page);
+    await page.getByTestId("continue-again").waitFor();
+    expect(await page.getByTestId("continue-again").innerText()).toContain("Run Pay Ben again?");
+    expect(paid()).toEqual(["Ben", "Ben"]);
+    await page.getByTestId("continue-again-confirm").click();
+    await finished(page);
+    expect(paid()).toEqual(["Ben", "Ben", "Ben"]);
+    await close();
+  }, 120_000);
+
+  it("names exactly the steps that happen a second time when two ran side by side and one had finished", async () => {
+    const { page, close } = await cutOff("SIGKILL", 1440, "pair", ["Ana", "Ben"], 1_000);
+    await press(page);
+    const sheet = page.getByTestId("continue-again");
+    await sheet.waitFor();
+    const asked = await sheet.innerText();
+    await page.getByTestId("continue-again-confirm").click();
+    await finished(page);
+    const twice = ["Ana", "Ben"].filter(
+      (name) => paid().filter((line) => line === name).length === 2,
+    );
+    expect(["Ana", "Ben"].filter((name) => asked.includes(`Pay ${name}`))).toEqual(twice);
+    expect(twice).toContain("Ben");
+    await close();
+  }, 120_000);
+
+  it("asks on a page that was open all along, pressed as soon as Continue is there", async () => {
+    await start();
+    const { page, close } = await openAt(await payUntil("payday", ["Ana", "Ben"]), 1440);
+    await page.waitForSelector('[data-testid="turn"][data-status="running"]');
+    const { port } = dev;
+    dev.child.kill("SIGKILL");
+    await dev.exited;
+    await start(port);
+    const button = page.locator('.composer [data-testid="run-action"]', { hasText: "Continue" });
+    await button.waitFor({ timeout: 30_000 });
+    await button.click();
+    await page.getByTestId("continue-again").waitFor();
+    expect(await page.getByTestId("continue-again").innerText()).toContain("Run Pay Ben again?");
     expect(paid()).toEqual(["Ana", "Ben"]);
     await close();
   }, 120_000);

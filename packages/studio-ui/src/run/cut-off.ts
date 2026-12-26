@@ -35,29 +35,47 @@ const STAYS_INSIDE: ReadonlySet<string> = new Set([
   "output",
 ]);
 
-/** The steps at work when the run was cut off, in the order the run reached them; none for a run that was not. */
+/**
+ * What Continue starts with: the steps its newest checkpoint was about to run, whether or not they had run before (a loop
+ * goes round to a step that is done). A checkpoint that closed the run as "failed" names none, and an ordinary stop can
+ * leave one, so the one before it counts; a "finished" one leaves nothing to run. Without any, the steps the server closed
+ * with the run.
+ */
+function startsWith(view: StudioRunView): readonly string[] {
+  const from = [...view.checkpoints].reverse().find((item) => item.phase !== "failed");
+  if (from?.phase === "finished") return [];
+  if (from !== undefined && from.nextNodeIds.length > 0) return [...new Set(from.nextNodeIds)];
+  const statuses = statusesFromView(view);
+  return Object.keys(statuses).filter((id) => statuses[id] === "interrupted");
+}
+
+/**
+ * The steps Continue starts again in a run that was cut off; none for a run that was not. A step the graph does not know is
+ * Studio's own record of a whole graph, not a step of it: it is left out, and alone it stands for a step without a name.
+ */
 export function cutOffSteps(
   view: StudioRunView | undefined,
   graph: StudioGraphDocument | undefined,
 ): readonly CutOffStep[] {
   if (view?.status !== "interrupted") return [];
-  const statuses = statusesFromView(view);
-  return Object.keys(statuses)
-    .filter((id) => statuses[id] === "interrupted")
-    .map((id) => {
-      const kind = graph?.nodes.find((node) => node.id === id)?.kind;
-      return {
-        id,
-        name: nodeTitle(graph, id),
-        acts: kind === undefined || !STAYS_INSIDE.has(kind),
-        agent: kind === "agent",
-      };
-    });
+  const ids = startsWith(view);
+  const known =
+    graph === undefined ? ids : ids.filter((id) => graph.nodes.some((node) => node.id === id));
+  if (known.length === 0 && ids.length > 0) return [{ id: "", name: "", acts: true, agent: false }];
+  return known.map((id) => {
+    const kind = graph?.nodes.find((node) => node.id === id)?.kind;
+    return {
+      id,
+      name: nodeTitle(graph, id),
+      acts: kind === undefined || !STAYS_INSIDE.has(kind),
+      agent: kind === "agent",
+    };
+  });
 }
 
 /** "Pay Ben", "Pay Ben and Pay Cleo", "Pay Ben, Pay Cleo and 3 more". */
 export function stepNames(steps: readonly Pick<CutOffStep, "name">[]): string {
-  const names = steps.map((step) => step.name);
+  const names = steps.map((step) => step.name).filter((name) => name !== "");
   if (names.length <= 1) return names[0] ?? "";
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
   return names.length === 3

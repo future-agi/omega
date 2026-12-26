@@ -43,16 +43,37 @@ describe("the steps a cut-off run was at", () => {
     ).toEqual(["Pay Ben"]);
   });
 
-  it("names steps that ran side by side, without the one that had finished", () => {
-    const both = view(
-      [step("ana", "succeeded"), step("ben", "failed", STOPPED)],
-      ["ana", "ben", "cleo"],
-    );
+  it("names what the newest checkpoint was about to run, a step that a loop had done before too", () => {
+    const loop = view([step("ben", "succeeded"), step("cleo", "succeeded")], ["ben"]);
+    expect(cutOffSteps(loop, graph).map((item) => item.name)).toEqual(["Pay Ben"]);
+  });
+
+  it("goes past the checkpoint an ordinary stop closed the run with, which names no next step", () => {
+    const closed = {
+      ...view([step("ben", "failed", STOPPED)], []),
+      checkpoints: [
+        { id: "c1", phase: "after_superstep", nextNodeIds: ["ana"] },
+        { id: "c2", phase: "after_superstep", nextNodeIds: ["ben"] },
+        { id: "c3", phase: "failed", nextNodeIds: [] },
+      ],
+    } as unknown as StudioRunView;
+    expect(cutOffSteps(closed, graph).map((item) => item.id)).toEqual(["ben"]);
+    const done = {
+      ...closed,
+      checkpoints: [closed.checkpoints[1]!, { id: "c3", phase: "finished", nextNodeIds: [] }],
+    } as unknown as StudioRunView;
+    expect(cutOffSteps(done, graph)).toEqual([]);
+  });
+
+  it("leaves out Studio's own record of a whole graph, and asks without a name when there is nothing else", () => {
     expect(
-      cutOffSteps(both, graph)
-        .map((item) => item.id)
-        .sort(),
-    ).toEqual(["ben", "cleo"]);
+      cutOffSteps(view([step("agent", "waiting")], ["agent", "ben"]), graph).map(
+        (item) => item.name,
+      ),
+    ).toEqual(["Pay Ben"]);
+    const alone = cutOffSteps(view([], ["agent"]), graph);
+    expect(alone).toEqual([{ id: "", name: "", acts: true, agent: false }]);
+    expect(stepNames(alone)).toBe("");
   });
 
   it("tells a step that stays inside the run from one that can act outside, and takes an unknown one for the latter", () => {

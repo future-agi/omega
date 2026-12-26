@@ -8,12 +8,13 @@ import { againWords, useContinueGuard } from "./ContinueAgain.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const h = vi.hoisted(() => ({ server: "omega dev", entry: {} as object }));
+const h = vi.hoisted(() => ({ server: "omega dev", entry: {} as object, getRun: vi.fn() }));
 vi.mock("../connection/ConnectionProvider.js", () => {
   const connection = {
     get info() {
       return { server: { name: h.server } };
     },
+    call: (work: (api: unknown) => Promise<unknown>) => work({ getRun: h.getRun }),
   };
   return { useConnection: () => ({ connection }) };
 });
@@ -59,6 +60,7 @@ const sheet = () => host.querySelector('[data-testid="continue-again"]');
 beforeEach(() => {
   h.server = "omega dev";
   h.entry = {};
+  h.getRun.mockReset();
   go.mockReset();
   look.mockReset();
   host = document.createElement("div");
@@ -140,11 +142,18 @@ describe("Continue of a run that was cut off", () => {
     expect(sheet()).toBeNull();
   });
 
-  it("asks about an earlier turn by its own record, and in general words about a run that is not read yet", async () => {
+  it("reads a run again whose reading is from before its stop, and asks in general words when it cannot", async () => {
     await draw(view("run_2", []));
     await act(async () => ask("run_1", view("run_1", ["ben"])));
     expect(sheet()?.textContent).toContain("Run Pay Ben again?");
+    expect(h.getRun).not.toHaveBeenCalled();
     await press("continue-again-keep");
+    h.getRun.mockResolvedValueOnce(view("run_1", ["ben"]));
+    await act(async () => ask("run_1", view("run_1", ["route"], "running")));
+    expect(h.getRun).toHaveBeenCalledWith("run_1");
+    expect(sheet()?.textContent).toContain("Run Pay Ben again?");
+    await press("continue-again-keep");
+    h.getRun.mockRejectedValueOnce(new Error("offline"));
     await act(async () => ask("run_1"));
     expect(sheet()?.textContent).toContain("Continue this run?");
     expect(go).not.toHaveBeenCalled();

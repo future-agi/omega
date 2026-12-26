@@ -118,6 +118,7 @@ describe.each(e2eEngines())("U2 times after a Continue add up, and ⌘. cancels,
     expect((await mapCards(page)).step2?.time ?? null, "Step2's card time while interrupted").toBeNull();
     expect((await mapCards(page)).step1?.time ?? null, "Step1 finished: its card keeps its time").not.toBeNull();
     await page.locator('.composer [data-testid="run-action"]').click();
+    await page.getByTestId("continue-again-confirm").click(); // the step that was at work runs again (run/ContinueAgain.tsx)
     await page.waitForSelector(`[data-testid="turn"][data-run-id="${runId}"][data-status="succeeded"]`, { timeout: 30_000 });
     const totals = await totalsOf(runId);
     // The scenario holds: the totals have the cut attempt (it never ended) and the one Continue ran.
