@@ -13,9 +13,10 @@
 
 import { ownsModalFocus } from "../app/modal-stack.js";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import type { JsonValue } from "@omega/studio-protocol";
 import type { Json } from "../state/json-patch.js";
 import type { FormField } from "./form-schema.js";
-import { draftFromValue, draftValue, emptyDraft, formValue, setDraft, textPath, valueProblems, type Draft } from "./form-value.js";
+import { draftFromValue, draftHolding, draftValue, editedDraftValue, emptyDraft, formValue, setDraft, textPath, valueProblems, type Draft } from "./form-value.js";
 import {
   composerShape, foldedSummary, PLAIN_MESSAGE_SHAPE, jsonRows, messageBack, messageInput, messageOf, notJsonMessage, plainText, plainTextHint, textHome, type InputSchema
 } from "./composer-shape.js";
@@ -29,7 +30,7 @@ import { commandKeyLabel } from "../app/platform-keys.js";
 import { fieldId, SchemaForm } from "./SchemaForm.js";
 import { clearSent, markSent } from "./send-focus.js";
 import { useCancelKey } from "./useCancelKey.js";
-import { takeCarried } from "./carried-text.js";
+import { useUnsentText, type Unsent } from "./carried-text.js";
 import { useMessageBox } from "./useMessageBox.js";
 import { useRecall } from "./useRecall.js";
 import "./input.css";
@@ -43,6 +44,8 @@ import { DeploymentStopNotice } from "../deployment/DeploymentStopNotice.js";
 
 export interface ComposerProps {
   readonly entryId: string;
+  /** The conversation the next turn goes to: text typed here and not sent is kept for it, or for a new one. */
+  readonly thread?: string | undefined;
   readonly agent: string;
   /** The agent's declared input schema; null when it declares none, undefined while it is read. */
   readonly schema: InputSchema | null | undefined;
@@ -109,6 +112,13 @@ function notAMessage(input: unknown): boolean {
   return typeof input !== "string" || input.trim() === "";
 }
 
+/** The text at a form's text field (form-value.ts textPath), when it holds some. */
+function wordsAt(value: Json, path: string): string | undefined {
+  let at: unknown = value;
+  for (const key of path.split("/").slice(1)) at = at !== null && typeof at === "object" ? (at as Record<string, unknown>)[key.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined;
+  return typeof at === "string" ? at : undefined;
+}
+
 /** What the JSON box would send, as far as its kind goes: an object when it is not JSON yet. */
 function rawValue(raw: string): unknown {
   try { return JSON.parse(raw) as unknown; } catch { return {}; }
@@ -135,7 +145,7 @@ export function Composer(props: ComposerProps): ReactElement {
   return <ComposerEditor key={props.entryId} {...props} schema={props.schema} />;
 }
 
-function ComposerEditor({ entryId, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, onRunSettings, onRunMany, extra,
+function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, onRunSettings, onRunMany, extra,
   inspecting = false, onStopAndUndo, earlierMessages = false, messageAgent = false, startsFresh = notAMessage, startsConversation = false }: ComposerProps & { readonly schema: InputSchema | null }): ReactElement {
   const shape = messageAgent && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, lastInput);
   const plain = shape.kind === "message" && shape.plain === true;
@@ -150,12 +160,23 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
   const initial: Mode = shape.kind === "message" ? "message" : field !== undefined ? "form" : "raw";
   const [mode, setMode] = useState<Mode>(initial);
   const { ref: messageRef, read: readMessage, write: writeMessage } = useMessageBox();
-  // What was typed on Home's card for this agent is in the box when the conversation opens.
-  useEffect(() => {
-    const carried = takeCarried(entryId);
-    if (carried !== undefined && mode === "message") writeMessage(carried);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // What was typed for this agent and not sent (on its card on Home, in Chat, here before) is in the box when it opens, and
+  // what the box still holds is kept when it closes.
+  const going = useRef(false);
+  const handBack = useUnsentText(entryId, agent, {
+    thread,
+    show: (unsent) => {
+      touched.current = true;
+      if (unsent.raw === undefined && mode === "message") { writeMessage(unsent.text); return; }
+      // A form takes it in the field the card named; a form without such a field, and an agent that declares nothing, in the JSON box.
+      const value = unsent.input as Json;
+      const shown = field === undefined || unsent.raw !== undefined ? undefined : draftFromValue(field, value) ?? draftHolding(field, value);
+      if (shown !== undefined) { setDraftState(shown); setEditing(true); return; }
+      setRaw(unsent.raw ?? JSON.stringify(value, null, 2));
+      setMode("raw");
+    },
+    left: () => going.current ? undefined : unsentHere()
+  });
   const [draft, setDraftState] = useState<Draft>(() => (field === undefined ? null : draftFromValue(field, lastInput as Json) ?? emptyDraft(field)));
   const [raw, setRaw] = useState(() => JSON.stringify(lastInput ?? example ?? (shape.kind === "message" ? messageInput(shape, "") : {}), null, 2));
   const [editing, setEditing] = useState(lastInput === undefined);
@@ -221,6 +242,24 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the shape moving matters
   }, [shape.kind === "message" && shape.list === true]);
 
+  const unsentHere = (): Unsent | undefined => {
+    if (mode === "message" && shape.kind === "message") {
+      const said = readMessage();
+      return said.trim() === "" ? undefined : { text: said, input: messageInput(shape, said) as JsonValue };
+    }
+    if (!touched.current) return undefined;
+    if (mode === "form" && field !== undefined) {
+      const value = editedDraftValue(field, draft);
+      if (JSON.stringify(value) === JSON.stringify(editedDraftValue(field, emptyDraft(field)))) return undefined;
+      const words = textAt === undefined ? undefined : wordsAt(value, textAt);
+      return { text: words ?? "", input: value as JsonValue };
+    }
+    if (raw.trim() === "") return undefined;
+    const value = rawValue(raw);
+    const words = typeof value === "string" ? value : shape.kind === "message" ? messageOf(value as Json, shape.key) : undefined;
+    return { text: words ?? "", input: value as JsonValue, raw };
+  };
+
   const show = useCallback((value: Json) => {
     touched.current = true;
     if (shape.kind === "message" && mode === "message") {
@@ -279,14 +318,17 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
       if (wrong.length > 0) { setProblem(wrong.map((item) => item.message).join(" ")); return; }
     }
     clear();
+    const unsent = unsentHere();
     touched.current = false;
     rememberInput(entryId, value);
     // The box keeps focus for the next message, yet a card this turn raises may take it until the box is used again
     // (send-focus.ts, K5). Marked before the send: the turn can fail before the send's answer is in.
     markSent(box.current, document.activeElement);
+    going.current = true;
     const sent = onSend(value);
-    const settle = () => { if (mode === "message") writeMessage(""); if (mode === "form") setEditing(false); };
-    if (sent instanceof Promise) void sent.then((went) => { if (went) settle(); else clearSent(box.current); }, () => undefined); else settle();
+    const settle = () => { going.current = false; if (mode === "message") writeMessage(""); if (mode === "form") setEditing(false); };
+    const kept = () => { going.current = false; touched.current = unsent !== undefined; if (unsent !== undefined) handBack(unsent); };
+    if (sent instanceof Promise) void sent.then((went) => { if (went) settle(); else { kept(); clearSent(box.current); } }, kept); else settle();
   };
 
   // A sentence in the JSON box, taken as it is by the mode that takes text: the message box, or the form's text field.
