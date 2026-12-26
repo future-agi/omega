@@ -7738,7 +7738,7 @@
       "reads": [],
       "named": [
         "packages/agent-server/src/serve/front-server.ts:243",
-        "packages/cli/src/serve-command.ts:472"
+        "packages/cli/src/serve-command.ts:474"
       ],
       "literals": []
     },
