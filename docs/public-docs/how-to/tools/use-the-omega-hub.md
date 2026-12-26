@@ -184,12 +184,12 @@ A hosted Hub registry is optional; checkout and `--from github:<owner>/<repo>@<s
 
 ## The rules CI runs
 
-CI runs `omega hub check` on every entry:
+CI runs `omega hub check` on every entry. It needs an Omega checkout; the Hub itself checks every upload:
 
 | Rule | What it checks |
 | --- | --- |
 | R1-R2 | The manifest's shape, and that its `id` is its folder name |
-| R3-R4 | The files: sizes, no links, no `node_modules`, no `.env` with values, a `package.json` with `"type": "module"` that names no other packages than Omega's, each by its published name, such as `"@omega/core": "npm:@future-agi/omega-core@^1"`, no lock files and no settings of a package manager, and `.env.example` naming every key |
+| R3-R4 | The files: sizes, no links, no `node_modules`, no `.env` with values, a `package.json` with `"type": "module"` that asks only for Omega's packages, by published names such as `"@omega/core": "npm:@future-agi/omega-core@^1"`, scripts only by the names `build`, `dev`, `format`, `lint`, `start`, `test` and `typecheck`, no lock files or package manager settings, and `.env.example` naming every key |
 | R5-R6 | The entry imports only `node:*` built-ins and Omega workspace packages (the packages under `packages/*`); every key a model needs is documented; no file matches its credential-value patterns |
 | R7-R8 | Wording (no claims of adoption or guarantees, no exclamation marks) and the README's five sections |
 | R9-R13 | The recording, remixes, `source`, dates and the license |

@@ -20,7 +20,7 @@ import {
   type ChatCompletionsCompatibleOptions,
   type StructuredResponsesOptions
 } from "./models.js";
-import type { ModelLimits } from "./model-registry/capabilities.js";
+import type { ModelLimits } from "./model-registry/capabilities.js"; import { normalizeOpenAIBaseUrl } from "./openai-base-url.js"; export { normalizeOpenAIBaseUrl };
 import { declareRequestServiceTier, modelRequestServiceTier, readRequestReasoning } from "./model-request-reasoning.js"; import { ownField } from "./own-fields.js";
 import { toolWireAliasRouteDeclaration } from "./tool-wire-aliases.js";
 import { modelServerEndpoints, providerAppliedDefaults, providerAppliedDefaultsReaders } from "./trace-context/embedding-telemetry-fields.js";
@@ -63,20 +63,6 @@ export function isResponsesPreferredModel(model: string): boolean {
   const sepIdx = Math.max(slashIdx, colonIdx);
   const bare = sepIdx >= 0 ? trimmed.slice(sepIdx + 1) : trimmed;
   return bare.startsWith("gpt-6") || bare.startsWith("gpt-5") || bare.startsWith("codex");
-}
-
-/**
- * Normalize an OpenAI-compatible base URL so appending `/responses` or `/chat/completions` yields
- * a clean endpoint URL (handles trailing slashes or callers that already appended an endpoint path).
- */
-export function normalizeOpenAIBaseUrl(baseUrl: string): string {
-  let normalized = baseUrl.trim().replace(/\/+$/u, "");
-  if (normalized.endsWith("/chat/completions")) {
-    normalized = normalized.slice(0, -"/chat/completions".length);
-  } else if (normalized.endsWith("/responses")) {
-    normalized = normalized.slice(0, -"/responses".length);
-  }
-  return normalized.replace(/\/+$/u, "");
 }
 
 /** Derive `<baseUrl>/responses` cleanly from any OpenAI-compatible base URL. */

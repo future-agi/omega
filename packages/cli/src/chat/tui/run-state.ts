@@ -23,20 +23,29 @@ export const LONG_TEXTS_IN_A_RUN = 3;
 export const NAMES_KEPT = 10_000;
 export const FIRST_TIME_ROW_MS = 10 * 60_000;
 
-export interface TeamCounts {
-  readonly working: number;
-  readonly done: number;
-  readonly failed: number;
-  /** Those that the board of agents puts first: they failed, wait for an answer, or stand still. */
-  readonly needYou?: number;
-  /** Model calls that were refused: how many, and when the next one is sent again. */
-  readonly again?: { readonly calls: number; readonly at: number } | undefined;
+/** The team of the message, in the words of its board (team-draw.ts); the same key opens that board. */
+export interface TeamInRun {
+  /** `team` or `helper`, then the numbers and what one of them said last, in at most `room` cells. Asked for at each drawing: its times run. */
+  readonly words: (room: number) => readonly [label: string, text: string];
+  /** Helpers work or wait for their turn; after them the second row is Omega's own again. */
+  readonly atWork: boolean;
+  /** Some of them work on while others wait for your answer. */
+  readonly othersWork?: boolean;
+  /** `6 helpers done, 1 failed`, for the time after that. */
+  readonly ended?: string | undefined;
+  readonly needYou: number;
+  /** The one that needs you, when it is only one. */
+  readonly asker?: string | undefined;
+  /** Helpers of the message are at work: the first Esc asks, because one that was stopped cannot go on. */
+  readonly asksFirst: boolean;
+  /** That question, while it stands. */
+  readonly asked?: ((room: number) => string) | undefined;
 }
 
 /** What the app knows beside the steps. */
 export interface RunFacts {
   readonly plan?: { readonly done: number; readonly total: number } | undefined;
-  readonly team?: TeamCounts | undefined;
+  readonly team?: TeamInRun | undefined;
   readonly helpers?: number;
   readonly money?: { readonly spent: number; readonly limit: number } | undefined;
   /** What the chat has used up to now; the dollars only where the price of the model is known. */
@@ -87,14 +96,21 @@ export class FileWork {
   /** The new places; the old ones are in {@link from}. */
   readonly moved = new Names();
   private readonly from = new Map<string, string>();
+  /** Changed files that lie outside the open folder. */
+  private readonly outside = new Names();
 
+  /** Whether `/diff` shows anything of it. */
+  get inDiff(): boolean {
+    return this.size > this.outside.size;
+  }
   get size(): number {
     return this.changed.size + this.deleted.size + this.moved.size;
   }
-  change(file: string): void {
+  change(file: string, isOutside = false): void {
     const name = plainPath(file);
     this.deleted.delete(name);
     this.changed.add(name);
+    if (isOutside) this.outside.add(name);
   }
   delete(file: string): void {
     const name = plainPath(file);
@@ -127,7 +143,11 @@ export class FileWork {
   names(): readonly string[] {
     const list = (word: string, names: readonly string[]): readonly string[] =>
       names.length === 0 ? [] : [`${word}${names.join(", ")}`];
-    const short = shortNames([...this.changed.all, ...this.deleted.all]);
+    const all = [...this.changed.all, ...this.deleted.all];
+    // A file outside the open folder keeps its whole path: its bare name would stand for one inside.
+    const short = shortNames(all).map((name, at) =>
+      this.outside.all.has(all[at]!) ? all[at]! : name,
+    );
     return [
       ...list("changed ", short.slice(0, this.changed.size)),
       ...list("deleted ", short.slice(this.changed.size)),
@@ -404,11 +424,19 @@ export function pieces(parts: readonly (string | undefined)[], room: number): st
   return kept.join(" · ");
 }
 
-/** Where all steps are. */
+/** Where all steps are; for a message with a team the key leads to the team. */
 export function stepsKeyWords(state: Pick<RunState, "window" | "facts">, short = false): string {
-  if (!state.window.key) return "/steps shows all";
-  const what = state.facts.team === undefined ? "steps" : "agents";
-  return short ? `Ctrl+O ${what}` : `Ctrl+O all ${what}`;
+  const { team } = state.facts;
+  if (!state.window.key) return team === undefined ? "/steps shows all" : "/team shows the team";
+  if (team !== undefined) return short ? "Ctrl+O team" : "Ctrl+O team · /steps all steps";
+  return short ? "Ctrl+O steps" : "Ctrl+O all steps";
+}
+
+/** The same in a row that stays: the team has a row of its own above the input, and the key is the next message's soon. */
+export function stepsKeyAfter(state: Pick<RunState, "window" | "facts">): string {
+  return state.facts.team !== undefined && state.window.key
+    ? "/steps all steps"
+    : stepsKeyWords({ window: state.window, facts: {} });
 }
 
 /** A time without its seconds: `3m`, `13h 42m`. */

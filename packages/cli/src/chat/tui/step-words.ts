@@ -92,7 +92,7 @@ export function isOwnStep(name: string): boolean {
   return isOwnTool(ownName(name));
 }
 
-/** The call that hands the work to agents and waits for them. */
+/** The call that hands the work to helpers and waits for them. */
 export function runsAgents(name: string): boolean {
   return screenToolName(ownName(name)) === "Run agents";
 }
@@ -155,7 +155,9 @@ export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw
     case "open":
       return detail || "a page";
     default:
-      return [screenToolName(name), detail].filter((part) => part !== "").join(" · ");
+      return [runsAgents(name) ? "Run helpers" : screenToolName(name), detail]
+        .filter((part) => part !== "")
+        .join(" · ");
   }
 }
 
@@ -245,6 +247,8 @@ export interface StepEnd {
   readonly tail: readonly string[];
   readonly added?: number;
   readonly removed?: number;
+  /** The changed file lies outside the open folder: `/diff` does not show it. */
+  readonly outside?: true;
   /** The files that were written or deleted; those of a writer are from its own evidence. */
   readonly files: readonly string[];
   /** The old and the new place of a file that was moved or copied. */
@@ -263,6 +267,14 @@ export function readSavedOutput(file: string): string | undefined {
   }
 }
 
+/** What tool-result-summary.ts says of a file outside the open folder. Such a change has no diff on its card. */
+function outsideChange(summary: string | undefined) {
+  const lines = /^(?:new file|changed) outside the open folder · \+(\d+) −(\d+)$/u.exec(summary ?? "");
+  return lines === null
+    ? undefined
+    : { totalAdded: Number(lines[1]), totalRemoved: Number(lines[2]) };
+}
+
 export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | undefined): StepEnd {
   const kind = stepKind(tool);
   const output = plainOutput(tool.output ?? "");
@@ -278,13 +290,15 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
       // The event carries only the beginning of a long change: its counts come from the saved whole.
       const isCut = output.endsWith("\n…(truncated)") && tool.outputPath !== undefined;
       const whole = (isCut ? readOutput(tool.outputPath) : undefined) ?? output;
-      const { totalAdded: added, totalRemoved: removed } = summarizeDiff(whole);
+      const outside = outsideChange(tool.summary);
+      const { totalAdded: added, totalRemoved: removed } = outside ?? summarizeDiff(whole);
       return {
         state: "ok",
         result: added + removed > 0 ? `+${added} −${removed}` : "",
         added,
         removed,
         ...none,
+        ...(outside === undefined ? {} : { outside: true as const }),
       };
     }
     if (kind === "delete") return { state: "ok", result: "", tail: [], files: [stepAbout(tool)] };

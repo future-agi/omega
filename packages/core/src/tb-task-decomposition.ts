@@ -406,7 +406,7 @@ export const OBJECTIVE_DUPLICATE_THRESHOLD = 0.85;
 
 /** Lowercase, strip punctuation, collapse whitespace. */
 export function normalizeObjectiveText(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  return comparedText(text);
 }
 
 /**
@@ -438,8 +438,8 @@ export function authoredObjectiveText(objective: string): string {
  * 1 = identical wording, 0 = no shared token. PURE.
  */
 export function objectiveSimilarity(a: string, b: string): number {
-  const ta = new Set(normalizeObjectiveText(a).split(" ").filter((t) => t.length > 0));
-  const tb = new Set(normalizeObjectiveText(b).split(" ").filter((t) => t.length > 0));
+  const ta = comparedWords(a);
+  const tb = comparedWords(b);
   if (ta.size === 0 && tb.size === 0) return 1;
   if (ta.size === 0 || tb.size === 0) return 0;
   let shared = 0;
@@ -905,3 +905,6 @@ export function planSocietyDispatch(decomposition: TbTaskDecompositionSociety): 
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 import { notePlannerCallFailure } from "./planner-call-failure.js";
+
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { comparedText, comparedWords } from "./compared-words.js";

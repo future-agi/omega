@@ -65,6 +65,16 @@ const answered = (response: string): string => JSON.stringify({ approval: "respo
 const report = (result: unknown) => (result as { writeGuard?: ReturnType<ReturnType<typeof createWriteGuard>["report"]> }).writeGuard;
 
 describe("write guard in the harness loop", () => {
+  it("takes lookups that differ in a callId of the model's for different ones, and stops the same one", async () => {
+    const lookups = async (...callIds: readonly string[]) => {
+      const f = fixture();
+      await run(f.tools, [...callIds.map((callId, at) => call(`c${at}`, "lookup_bookings", { callId })), { content: "done" }], "Read the calls", true);
+      return f.executed.length;
+    };
+    expect(await lookups("phone-1", "phone-2", "phone-3", "phone-4")).toBe(4);
+    expect(await lookups("phone-1", "phone-1", "phone-1")).toBe(2);
+  });
+
   it("RED 1: refuses a mutating call whose id only the user stated; counts it; does not execute", async () => {
     const f = fixture();
     const result = await run(f.tools, [call("c1", "cancel_booking", { booking_id: "B-100" }), { content: "done" }], "Cancel booking B-100", true);

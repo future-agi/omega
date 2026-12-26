@@ -151,7 +151,7 @@ You can also call these components from your own loop. [Context engineering opti
 
 <!-- /fields -->
 
-`skipUnreadMetacognition` (default `false`): Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+Leave `skipUnreadMetacognition` at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 One manager instance keeps state throughout its lifetime. It counts fresh starts used and consecutive compactions that changed nothing, and through `goalStack` holds open subgoals. Without a relevance judge it also remembers where its view of each transcript starts, with the `[EARLIER IN THIS TASK]` digest of what that view leaves out ([The working set](#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
 
@@ -608,7 +608,7 @@ The manager's options and defaults are declared in `packages/core/src/runtime-co
 
 1. **Budget**: the prompt is at least `compactAtTokenFraction` of the window. Compact.
 2. **Consolidation**: the episode count is at least `consolidateAtEpisodicPressure`. Consolidate.
-3. **Stuck or stalled**: the same tool calls with the same outcome `stuckRepeatCount` turns in a row, or `stallTurns` tool turns in a row without a new successful result. Start fresh, or stop when `maxFreshStarts` fresh starts have been used since the last new result. A changed outcome, a wait and a new failure count little; a circle of several calls counts as a stall.
+3. **Stuck or stalled**: the same tool calls with the same outcome `stuckRepeatCount` turns in a row, or `stallTurns` tool turns in a row without a new successful result. Start fresh, or stop when `maxFreshStarts` fresh starts have been used since the last new result. A changed outcome and a wait count little, a new failure for a half; a circle of several calls counts as a stall.
 4. **Rot**: a context-rot signal at least as severe as `escalateRotSeverity`. Start fresh, or stop.
 5. **Low confidence**: the confidence estimate is below `lowConfidence`. Stop if recall found nothing; otherwise start fresh, or stop.
 6. Otherwise, continue.
@@ -1223,7 +1223,7 @@ The packing functions at a glance:
 
 <details><summary>Source</summary>
 
-The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-353`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5112-5323`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
+The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:181-364`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5112-5323`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
 
 </details>
 
@@ -1512,7 +1512,7 @@ A running `omega serve`, `omega chat` session or `omega worker --watch` applies 
 
 <details><summary>Source</summary>
 
-The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9863-9896`, `packages/core/src/contexts.ts:4219-4252`). The policy chosen (`packages/core/src/contexts.ts:4051-4082`) and the context it pins (`packages/core/src/contexts.ts:4100-4200`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4377-4425`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4492-4550`, `packages/core/src/contexts.ts:4591-4615`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:92-95`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1947-1970`, `packages/core/src/contexts.ts:4706-4729`).
+The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9863-9896`, `packages/core/src/contexts.ts:4230-4263`). The policy chosen (`packages/core/src/contexts.ts:4062-4093`) and the context it pins (`packages/core/src/contexts.ts:4111-4211`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4388-4436`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4503-4561`, `packages/core/src/contexts.ts:4602-4626`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:92-95`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1958-1981`, `packages/core/src/contexts.ts:4717-4740`).
 
 </details>
 

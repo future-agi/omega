@@ -26,6 +26,7 @@ import {
   workflowTaskTreeExecutionCapabilitiesFromJsonObjects,
 } from "./workflow-task-tree-execution-capabilities.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { freeSearchGaveNoAnswer, NO_SEARCH_ANSWER } from "./free-search-notice.js";
 import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTrustRefusal } from "./load-skill-trust-refusal.js"; import { toolAllowlistRefusal } from "./tool-allowlist-refusal.js";
 import { withoutHeldSecrets } from "./tui/error-safety.js"; import { withoutSecretsInText } from "./shown-secrets.js";
 import { isOwnTool, screenCause, screenToolDetail, screenToolName, screenToolOutcome } from "./tui/plain-screen.js";
@@ -169,6 +170,7 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
   const content = isJsonObject(result.content) ? result.content : {};
   const continuationRefusal = releasedWorktreeContinuation(result.name, content);
   if (continuationRefusal !== undefined) return `${renderBoundedLine("\n  ↳ ", continuationRefusal)}\n`;
+  if (freeSearchGaveNoAnswer(result.name, content)) return `${renderBoundedLine("\n  ↳ ", `${options.person === true ? screenToolName(result.name) : result.name} · ${NO_SEARCH_ANSWER}`)}\n`;
   const forgeCard = forgeToolCardSummary(result.name, content); if (forgeCard !== undefined) return `${renderBoundedLine("\n  ↳ ", `${result.name} ${forgeCard}`)}\n`; // forge-surface.ts: "not adopted: <reason>", never "ok"
   if (result.name === "file_write") {
     if (content.ok === false) return renderBoxedResult(`refused, nothing written: ${(stringField(content, "error") ?? "no reason given").replace(/^Not written: /u, "")}`); const bytes = numberField(content, "bytes");
@@ -309,6 +311,12 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
     const tool = stringField(content, "tool") ?? result.name.slice("society:".length);
     const objective = stringField(content, "objective") ?? stringField(content, "subtaskId");
     return renderBoxedResult(`society ${tool}${objective !== undefined ? ` · ${truncateText(oneLine(withoutKeys(objective)), 120)}` : ""}`);
+  }
+  // A tool can end well and return that it did not work, such as web_fetch for an address that it refuses.
+  const failed = content.ok === false ? stringField(content, "error") : undefined;
+  if (failed !== undefined) {
+    const named = `${result.name} failed: `; // the line below says the name itself
+    return renderFailedToolResult(result.name, failed.startsWith(named) ? failed.slice(named.length) : failed, options);
   }
   return `${renderBoundedLine("\n  ↳ ", `${result.name} ok`)}\n`;
 }

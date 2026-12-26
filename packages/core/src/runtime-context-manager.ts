@@ -81,7 +81,7 @@ import {
 } from "./context-budget.js"; import { fencedJsonString } from "@omega/memory/stores"; import { SUMMARY_FENCE_HEADER } from "./summary-buffer-thread-store.js";
 import type { GoalStack } from "./goal-stack.js";
 import { ContextViewWindow } from "./context-view-window.js";
-import { isUserTurn } from "./context-dropped-digest.js"; import { QUOTED_CHAR_STEPS, addedByRun, conversationUserTurns, firstRequest, isGuarded, quotedCharsWithin, quotedRequests } from "./conversation-request.js";
+import { isUserTurn } from "./context-dropped-digest.js"; import { QUOTED_CHAR_STEPS, addedByRun, conversationUserTurns, isGuarded, quotedCharsWithin, quotedRequests, steadyQuestion } from "./conversation-request.js";
 import { replayedReasoningChars } from "./chat-completions-reasoning.js";
 import type { ContextAdmissionGate } from "./context-admission.js";
 import { modelContextWindow, type ModelContextWindow } from "./model-context-window.js";
@@ -975,7 +975,7 @@ export class RuntimeContextManager {
     // NOTHING above the try may throw; everything else runs inside it so no unexpected
     // input shape can ever escape assemble() into the turn loop (a circular event payload
     // in the estimator did exactly that before this structure).
-    try { const transcript = input.messages; const said = conversationUserTurns(transcript); input = withFencedPinnedSummaries(input);
+    try { const transcript = input.messages; input = withFencedPinnedSummaries(input);
       const windowTokens = this.contextWindow.tokens;
       let engaged = true;
       if (this.options.engageMinTokens !== undefined) {
@@ -1048,7 +1048,7 @@ export class RuntimeContextManager {
         ws
       };
 
-      const recall = engaged ? steadyRecall(input.recall ?? this.options.recall, said) : undefined;
+      const recall = engaged ? steadyRecall(input.recall ?? this.options.recall, transcript) : undefined;
       const assembled: AssembledContext = await assembleTurnContextAsync(
         state,
         recall,
@@ -1569,8 +1569,8 @@ function viewBesideQuotes(window: ContextViewWindow, messages: readonly Message[
   }
 }
 
-/** In a multi-turn run memory is asked with the first request on every turn: its answers stand at the start of the request, which stays the same from turn to turn. */
-function steadyRecall(recall: ContextRecall | undefined, said: readonly Message[] | undefined): ContextRecall | undefined {
-  const first = said !== undefined && said.length > 1 ? firstRequest(said) : undefined;
+/** Memory is asked with the same question on every turn: its answers stand at the start of the request, which stays the same from turn to turn. */
+function steadyRecall(recall: ContextRecall | undefined, transcript: readonly Message[]): ContextRecall | undefined {
+  const first = steadyQuestion(transcript);
   return recall === undefined || first === undefined ? recall : (_goal, k) => recall(first, k);
 }

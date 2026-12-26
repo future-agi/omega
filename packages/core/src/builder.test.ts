@@ -243,7 +243,7 @@ describe("AgentBlueprint", () => {
     // The model credential is still named as the one to set, for the runtime rather than for commands.
     expect(createAgentBuilderPlanFromBrief("Handle refund tickets.").firstRun.items.find((item) => item.id === "model-credential")?.evidence)
       .toContain("OMEGA_MODEL_API_KEY");
-  });
+  }, 30_000); // the first plan of a process asks the machine, and Docker, how commands can be confined
 
   it("the first-run proof has every template export the model key, listing tool secrets after it", () => {
     const credential = (spec: AgentSpec) =>

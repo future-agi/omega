@@ -25,7 +25,7 @@
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:11038-11054": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11040-11056": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
       "packages/core/src/runtime.ts:4025-4039": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "bf67c6e23f09" }],
       "packages/core/src/runtime.ts:6270-6292": [{ "text": "if (streamCollected && firstChunkMs !== undefined) await this.trace.record(", "sha": "f320061b2edb" }],
       "packages/core/src/runtime.ts:9377-9391": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "0ecadc5e6a39" }],

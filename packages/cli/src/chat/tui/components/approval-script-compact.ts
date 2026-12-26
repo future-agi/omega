@@ -4,6 +4,7 @@
  * row that says how to see the rest. The full card text is untouched: `v` opens it, and an approval still waits for
  * every row of it to have been on screen. Pure, no Ink.
  */
+import type { ApprovalTyped } from "./approval-card-layout.js";
 
 /** Script lines the compact card shows before its toggle row. */
 export const SCRIPT_COMPACT_LINES = 4;
@@ -42,7 +43,8 @@ export function scriptCardToggleRow(scriptLines: number, shownRows: readonly { r
 }
 
 /** The footer of a script card: the one-key choices once they work; Tab and Enter work throughout. */
-export function approvalScriptFooterHint(label: string, armed: boolean, typed: boolean): string {
+export function approvalScriptFooterHint(label: string, armed: boolean, typed: ApprovalTyped): string {
+  if (typed === "asks") return "⌫ takes it back · esc deny · ctrl-c stop";
   if (typed) return "⏎ answers with what you typed · ⌫ deletes · esc deny · ctrl-c stop";
   return armed
     ? `a approve · d deny · v view all · ↑/↓/tab select · ⏎ ${label} · ctrl-c stop`

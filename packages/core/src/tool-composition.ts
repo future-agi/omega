@@ -781,7 +781,7 @@ export function createComposedToolFromProposal(
         const outcome = component === undefined
           ? await runNestedToolCall(ctx, step.sourceToolId, currentInput)
           : await runNestedToolCall(ctx, component, currentInput, async (input) => {
-            const res = await registry.execute(step.sourceToolId, { ...input, callId: `${proposal.composedName}_${step.stepIndex}` }, ctx);
+            const res = await registry.execute(step.sourceToolId, inputOfCall(input, `${proposal.composedName}_${step.stepIndex}`), ctx);
             if (!res.ok) throw new Error(res.error ?? "tool returned an error");
             return res.content;
           });
@@ -812,3 +812,6 @@ export function createComposedToolFromProposal(
     }
   };
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { inputOfCall } from "./given-call-id.js";

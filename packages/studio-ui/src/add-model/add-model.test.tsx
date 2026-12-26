@@ -8,9 +8,9 @@ import { describe, expect, it } from "vitest";
 import { StudioClientError, type StudioClient } from "@omega/studio-protocol/client";
 import { ConnectionProvider } from "../connection/ConnectionProvider.js";
 import { StudioConnection } from "../connection/connection.js";
-import { afterFailure, afterKeyCheck, initialSheet, isTyping, keyFieldType, needLine, phaseLine, waysFor, wayTitle } from "./add-model-state.js";
+import { afterFailure, afterKeyCheck, initialSheet, isTyping, keyFieldType, needLine, ownAddress, phaseLine, waysFor, wayTitle } from "./add-model-state.js";
 import { AddModelSheet } from "./AddModelSheet.js";
-import { chooseModel, choicePath, giveSessionKey, KEYS_PATH, needPath, readModelNeed, type StudioModelNeed } from "./model-access.js";
+import { chooseModel, choicePath, giveSessionKey, KEYS_PATH, needPath, readKeyLabels, readModelNeed, type StudioModelNeed } from "./model-access.js";
 
 const NEED: StudioModelNeed = {
   entryId: "support", model: "vertex:gemini-3.5-flash", ready: false, provider: { id: "google", name: "Google", keyLabel: "Gemini API key" },
@@ -104,6 +104,16 @@ describe("what the sheet asks omega dev", () => {
       results.push(await giveSessionKey(api, "google", SECRET).catch((error: Error) => `threw ${error.message}`));
     }
     expect(results).toEqual(["refused", "unreachable", "unreachable", "threw bad", "threw no valid token"]);
+  });
+
+  it("names the address of one's own that a key goes to: in the way, a refusal and a check that did not come through", async () => {
+    const moved = { ...NEED, provider: { id: "openai", name: "OpenAI", keyLabel: "API key for http://gateway.example.com:8080" } } as never;
+    expect(wayTitle("paste", moved)).toBe("Paste an API key for http://gateway.example.com:8080 for this session");
+    expect(phaseLine("refused", moved)).toBe("http://gateway.example.com:8080 refused this key.");
+    expect(phaseLine("unreachable", moved)).toBe("Couldn't check this key with http://gateway.example.com:8080 just now. It is kept for this session: press Send anyway to use it, or Continue to check it again.");
+    expect([ownAddress("API key for gateway.example.com"), ownAddress("OpenAI API key"), ownAddress(undefined)]).toEqual(["gateway.example.com", undefined, undefined]);
+    const { api } = fakeClient(() => ({ providers: [{ id: "google", keyLabel: "Gemini API key" }, { id: "openai", keyLabel: "API key for gateway.example.com" }, { id: "old" }] }));
+    expect([...await readKeyLabels(api)]).toEqual([["google", "Gemini API key"], ["openai", "API key for gateway.example.com"]]);
   });
 
   it("never touches browser storage, cookies or URLs anywhere in the add-model module", () => {

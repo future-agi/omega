@@ -43,6 +43,7 @@ import {
   CHAT_WORKFLOW_ROUTE_DISCOVERY_ORDER,
 } from "../workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
+import { agentsInStatus, chosenRoutes } from "../agents-in-status.js";
 
 interface OrganismStatusReceiptInput {
   readonly workspaceRoot: string;
@@ -67,6 +68,7 @@ const FORGE_CONTROL = "forge_tool";
 export function organismStatusReceipt(input: OrganismStatusReceiptInput): OrganismStatusToolResult {
   const runtimeManifest = input.runtimeManifest ?? resolveChatRuntimeCapabilityManifest(input.tools);
   const names = runtimeToolNames(input.tools, runtimeManifest);
+  const agents = agentsInStatus(names, input.route);
   const legacyFlagshipEnabled = input.flags.flagshipOrgans ?? false;
   const legacyForgeEnabled = input.flags.forgeEnabled
     ?? names.has(FORGE_CONTROL);
@@ -99,6 +101,7 @@ export function organismStatusReceipt(input: OrganismStatusReceiptInput): Organi
     ok: true,
     protocol: CHAT_ORGANISM_STATUS_TOOL_PROTOCOL,
     capability: "full Omega organism integration status",
+    ...(agents !== undefined ? { agents } : {}),
     projectId: input.projectId,
     sessionId: input.sessionId,
     workspaceRoot: input.workspaceRoot,
@@ -117,9 +120,7 @@ export function organismStatusReceipt(input: OrganismStatusReceiptInput): Organi
     route: {
       mode: input.route.mode,
       ...(input.route.override !== undefined ? { override: input.route.override } : {}),
-      ...(input.route.societyModeOn !== undefined ? { societyModeOn: input.route.societyModeOn } : {}),
-      ...(input.route.societyAutoMode !== undefined ? { societyAutoMode: input.route.societyAutoMode } : {}),
-      ...(input.route.societyElasticMode !== undefined ? { societyElasticMode: input.route.societyElasticMode } : {}),
+      ...chosenRoutes(input.route),
       ...(input.route.preferredOrganismTaskTreeRoute !== undefined ? { preferredOrganismTaskTreeRoute: input.route.preferredOrganismTaskTreeRoute } : {}),
       valid: [...CHAT_WORKFLOW_ROUTE_DISCOVERY_ORDER],
       recommended: "elastic",

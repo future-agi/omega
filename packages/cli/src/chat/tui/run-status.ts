@@ -668,7 +668,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       run.times[kind] += 1;
       if (kind === "read") run.read.add(about);
       const files = end.files.length > 0 ? end.files : [about];
-      if (kind === "change") for (const file of files) run.files.change(file);
+      if (kind === "change") for (const file of files) run.files.change(file, end.outside);
       if (kind === "delete") for (const file of files) run.files.delete(file);
       if (kind === "move" && end.moved !== undefined) run.files.move(...end.moved);
       else if (kind === "move" || kind === "copy") run.files.change(end.moved?.[1] ?? about);
@@ -790,9 +790,11 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     },
     facts: (facts) => {
       const teamCameOrWent = (s.facts.team === undefined) !== (facts.team === undefined);
+      const asks = facts.team?.asked !== undefined;
+      const askedOrNot = (s.facts.team?.asked !== undefined) !== asks;
       s.facts = facts;
       noteOthersAtWork();
-      if (teamCameOrWent) changedNow();
+      if (teamCameOrWent || askedOrNot) changedNow();
       else changed();
     },
     setOpen: (open) => {

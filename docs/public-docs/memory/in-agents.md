@@ -562,7 +562,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:181-352`. The system prompt: `packages/core/src/runtime.ts:9969-9975`. The `memory.recalled` event: `packages/core/src/runtime.ts:9919-9958`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5085-5139`, `packages/memory/src/stores/memory.ts:5354-5412`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:9049-9052`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-363`. The system prompt: `packages/core/src/runtime.ts:9969-9975`. The `memory.recalled` event: `packages/core/src/runtime.ts:9919-9958`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5085-5139`, `packages/memory/src/stores/memory.ts:5354-5412`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:9049-9052`.
 
 </details>
 
@@ -811,7 +811,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-270`. The automatic writes await `put`: `packages/core/src/runtime.ts:10134-10177`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12172-12182`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12322-12332`, from `packages/core/src/runtime.ts:3653` and `packages/core/src/runtime.ts:7305`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-281`. The automatic writes await `put`: `packages/core/src/runtime.ts:10134-10177`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:12168-12178`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:12318-12328`, from `packages/core/src/runtime.ts:3653` and `packages/core/src/runtime.ts:7305`.
 
 </details>
 

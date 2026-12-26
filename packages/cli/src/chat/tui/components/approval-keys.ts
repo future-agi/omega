@@ -90,22 +90,29 @@ export type ApprovalWords =
 /** `draft` is what stands in the message line under the card. */
 export function approvalWords(line: string, draft: string): ApprovalWords {
   const text = line.trim();
-  // Behind a message that was begun before the card no word answers: "only then deplo" and "y" are one word.
-  if (/^[/!]/u.test(text) || draft.trim().length > 0) return { kind: "message" };
+  if (/^[/!]/u.test(text)) return { kind: "message" };
   const answer = answerInWords(text);
   if (answer !== undefined) return { kind: answer };
   if (saysNo(text)) return { kind: "no" };
+  // Every other text goes on with a message that was begun before the card.
+  if (draft.trim().length > 0) return { kind: "message" };
   if (soundsLikeYes(text)) return { kind: "agrees" };
   const digit = Object.hasOwn(APPROVAL_SHORTCUT_DIGITS, text.toLowerCase()) ? APPROVAL_SHORTCUT_DIGITS[text.toLowerCase() as TuiApprovalDecision] : undefined;
   if (digit !== undefined) return { kind: "none", digit };
   return { kind: saysSomething(text) && !couldBeYes(text) ? "wish" : "none" };
 }
 
-/** Said at the moment a key arrives that still waits to be alone, so that nobody thinks the card is dead. */
-export const keyArrivedNotice = (key: string, does: string, columns = 80): string =>
+/**
+ * Said at the moment a key arrives that still waits to be alone, so that nobody thinks the card is dead. `enterNow`: false
+ * while a message waits in the box, because Enter does not answer at once then.
+ */
+export const keyArrivedNotice = (key: string, does: string, columns = 80, enterNow = true): string =>
   columns < 60
-    ? `${key}: ${does} · ⏎ now · other key: back`
-    : `${key}: ${does} · counts in a moment, with Enter at once · any other key takes it back`;
+    ? `${key}: ${does} · ${enterNow ? "⏎ now · " : ""}other key: back`
+    : `${key}: ${does} · counts in a moment${enterNow ? ", with Enter at once" : ""} · any other key takes it back`;
+
+/** Said when Enter came behind an answer while a message waits: a second one gives the answer. */
+export const enterAgainNotice = (does: string): string => `Enter again: ${does} · or write on, and it goes into your message`;
 
 /**
  * The same for the own question of a form or a list (`consentShortcutsArmed`): the key came too early, or it is held down.
@@ -118,16 +125,21 @@ export function notYet(key: string, shownMs: number): string {
     : `${key} came again too soon: let go, wait a moment, then press it once`;
 }
 
+/** Said about a digit that went on in the message of somebody who was typing: how it answers the card after all. */
+export const wentIntoMessage = (key: string): string => `${key} went into your message: press ${key} again`;
+
 /** What the card says about a key that it did not use. `keys` names the keys that answer it. */
 export function keyNotUsedNotice(key: string, why: KeyNotUsed, keys: string): string {
   const it = key.length > 0 ? key : "the key";
   switch (why) {
     case "new":
       return `too early, this had only just opened: press ${it} again`;
+    case "stop":
+      return `${it} was typed while the chat was stopped: press it again`;
     case "arrow":
       return "the arrow came too early and moved nothing: press it again, then Enter";
     case "held":
-      return `${it} is held down: let go, then press it again`;
+      return `${it} is held down or came too fast: let go, wait a moment, then press it once`;
     case "typing":
       return `your message is kept${key === ENTER_KEY ? ", not sent" : ""} · ${keys}`;
     case "alt":

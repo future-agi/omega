@@ -9,7 +9,10 @@ import { OmegaRuntime, type OmegaRuntimeOptions } from "./runtime.js";
 import { LocalSandbox } from "./sandbox.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
 import { createCoreAgentToolkit } from "./baseline-bash-tools.js";
-import { APPROVAL_REJECTION_CONTINUATION_INSTRUCTION as NOTE_AFTER_A_NO } from "./tool-approval-rejection.js";
+import {
+  APPROVAL_REJECTION_CONTINUATION_INSTRUCTION as NOTE_AFTER_A_NO,
+  refusalNote,
+} from "./tool-approval-rejection.js";
 import { ToolRegistry } from "./tools.js";
 import type { AgentSpec, Message, ToolApprovalDecision, ToolCall, ToolResult } from "./types.js";
 
@@ -267,6 +270,24 @@ describe("a refusal by a rule", () => {
   });
 });
 
+describe("a result that says itself that it did not work", () => {
+  it.each<[unknown, boolean]>([
+    [{ ok: false, error: "no answer" }, false],
+    [{ ok: true }, true],
+    [{ ran: true }, true],
+    [[{ ok: false }], true],
+    ['{"ok":false}', true],
+  ])("%j counts for the tool as: worked %s", async (content, worked) => {
+    const { results, seen } = await run(
+      [[line("a")]],
+      () => YES,
+      () => content,
+    );
+    expect(results[0]!.ok).toBe(true);
+    expect(seen).toContain(`skill shell ${worked}`);
+  });
+});
+
 describe("a hook that sees the result", () => {
   const refusedRead = async (middleware: RuntimeMiddleware): Promise<Told> =>
     run([[read(".env")]], () => YES, undefined, [middleware]);
@@ -376,12 +397,55 @@ describe("the note behind a refusal before a question", () => {
     expect(told).not.toContain("approval gate");
   });
 
-  it("names the exception only when the host says that there is another way", async () => {
-    const { requests } = await run([[line("a")]], () =>
-      other({ ...RULE.metadata, offersAnotherWay: true }),
+  const TAKE_IT =
+    "The person was not asked about it. Omega offers another way for this call, named in its result: take that way now. Where it needs a yes, the person is asked then. Do not repeat the refused call, and try no way that is not named there.";
+  const WITH_WAY = other({ ...RULE.metadata, offersAnotherWay: true, isSameEffect: true });
+  const OTHER_EFFECT = other({ ...RULE.metadata, offersAnotherWay: true });
+
+  it("tells the model to take the other way when the host says that it does the same, for every refused call", async () => {
+    const { requests } = await run([[line("a"), line("b")]], () => WITH_WAY);
+    const told = textOf(requests[1]!);
+    expect(told).toContain(TAKE_IT);
+    expect(told).not.toContain("do not try for the same effect");
+    expect(told).not.toContain("a valid way to end this turn");
+    expect(told).toContain("Do not claim that it took effect.");
+  });
+
+  it.each([
+    ["b has no other way", ["a", "b"], RULE],
+    ["b has no other way", ["b", "a"], RULE],
+    ["the way of b does something else", ["a", "b"], OTHER_EFFECT],
+    ["the only way does something else", ["b"], OTHER_EFFECT],
+  ] as const)("%s (%j): the exception, and no order to take it", async (_name, order, ofB) => {
+    const { requests } = await run([order.map(line)], (call) => (call === "b" ? ofB : WITH_WAY));
+    const told = textOf(requests[1]!);
+    expect(told).toContain(NOT_ASKED);
+    expect(told).toContain(EXCEPTION);
+    expect(told).not.toContain("take that way now");
+  });
+
+  it("a call beside it that ran changes nothing", async () => {
+    const { requests } = await run([[line("a"), line("b")]], (call) =>
+      call === "a" ? YES : WITH_WAY,
     );
-    expect(textOf(requests[1]!)).toContain(NOT_ASKED);
-    expect(textOf(requests[1]!)).toContain(EXCEPTION);
+    expect(textOf(requests[1]!)).toContain(TAKE_IT);
+  });
+
+  it("at the end of a run it is no order any more: the model may have taken that way long ago", () => {
+    const refused = {
+      id: "c",
+      name: "shell",
+      ok: false,
+      content: null,
+      metadata: {
+        approval: { required: true, approved: false, metadata: { ...WITH_WAY.metadata } },
+      },
+    } as ToolResult;
+    expect(refusalNote([refused])).toContain("take that way now");
+    const atTheEnd = refusalNote([refused], false, "at the end");
+    expect(atTheEnd).toContain(EXCEPTION);
+    expect(atTheEnd).not.toContain("take that way now");
+    expect(refusalNote([refused], true)).not.toContain("another way");
   });
 
   it("a reason that sounds like another way offers none", async () => {
@@ -413,9 +477,7 @@ describe("the note behind a refusal before a question", () => {
   it.each([[["a", "b"]], [["b", "a"]]])(
     "a no and a refusal in one step, in either order: only today's note",
     async (order) => {
-      const { requests } = await run([order.map(line)], (call) =>
-        call === "a" ? NO : other({ ...RULE.metadata, offersAnotherWay: true }),
-      );
+      const { requests } = await run([order.map(line)], (call) => (call === "a" ? NO : WITH_WAY));
       const told = textOf(requests[1]!);
       expect(told).toContain(NOTE_AFTER_A_NO);
       expect(told).not.toContain(EXCEPTION);
@@ -428,7 +490,7 @@ describe("a person's no in an earlier step", () => {
   it("a refusal that offers another way offers none then: that way may be the call they said no to", async () => {
     const RULE_WITH_WAY: ToolApprovalDecision = {
       ...RULE,
-      metadata: { ...RULE.metadata, offersAnotherWay: true },
+      metadata: { ...RULE.metadata, offersAnotherWay: true, isSameEffect: true },
     };
     const { requests } = await run([[line("a")], [line("b")]], (call) =>
       call === "a" ? NO : RULE_WITH_WAY,

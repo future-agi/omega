@@ -5,7 +5,7 @@
     "docs/public-docs/reference/cli/run.md": {
       "packages/cli/src/bin-process.ts:6-16": [{ "text": "let binOwnsProcess = false;", "sha": "29d780bc4d61" }],
       "packages/cli/src/chat-command.ts:1097-1099": [{ "text": "getSocietyMemberCopies: () => resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: true, workspaceRoot, ...refusedTeamChanges.card((request) => requestChatConfirmation(promptIo, isTty, request), (line) => { process.stderr.write(`\\n${line}\\n`); }) } : undefined,", "sha": "90caa9e79552" }],
-      "packages/cli/src/chat-command.ts:1210-1271": [{ "text": "// Outside the promise: a write that throws reaches the caller as an unwrapped write does.", "sha": "5740048e82f7" }],
+      "packages/cli/src/chat-command.ts:1210-1271": [{ "text": "// Outside the promise: a write that throws reaches the caller as an unwrapped write does.", "sha": "e04f04626555" }],
       "packages/cli/src/chat-command.ts:1219": [{ "text": "const shutdownDeadline = (): Promise<void> => new Promise<void>((resolve) => {", "sha": "ce4bb10cf683" }],
       "packages/cli/src/chat-command.ts:1256-1258": [{ "text": "inputCoordinator.close();", "sha": "34eb023dd3be" }],
       "packages/cli/src/chat-command.ts:1302-1302": [{ "text": "shutdownWith(code, (writeFinal) => eventStream?.finish(\"interrupted\", undefined, undefined, writeFinal));", "sha": "a70340fde56c" }],

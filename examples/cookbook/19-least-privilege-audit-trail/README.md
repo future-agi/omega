@@ -147,7 +147,7 @@ These annotations set no `risk` or `destructive` flag at the tool level, and no 
 
 <details><summary>Source</summary>
 
-The surfaces and grants: `packages/core/src/types.ts:1891-1922`. The built-in declarations: `packages/core/src/baseline-bash-tools.ts:257-259`, `packages/core/src/baseline-bash-tools.ts:634`. The annotation-based approval rule reads tool-level `risk`, `destructive` and `approval`, not the risk of an individual permission; the runtime also supports `unannotatedTools` and an `approvalRequired` callback (`packages/core/src/runtime.ts:11798-11831`, `packages/core/src/runtime.ts:10921`).
+The surfaces and grants: `packages/core/src/types.ts:1891-1922`. The built-in declarations: `packages/core/src/baseline-bash-tools.ts:257-259`, `packages/core/src/baseline-bash-tools.ts:634`. The annotation-based approval rule reads tool-level `risk`, `destructive` and `approval`, not the risk of an individual permission; the runtime also supports `unannotatedTools` and an `approvalRequired` callback (`packages/core/src/runtime.ts:11800-11833`, `packages/core/src/runtime.ts:10921`).
 
 </details>
 

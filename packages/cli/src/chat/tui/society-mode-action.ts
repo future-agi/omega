@@ -10,16 +10,17 @@ export interface TuiSocietyRoutingReceiptInput {
   readonly memberCopies?: boolean;
 }
 
+/** What a person reads about who works from now on. It says what `societyFanOutPlan` decides for each message. */
 export function renderSocietyModeSetReceipt(mode: TuiSocietyModeReceiptMode): string {
-  const summary = societyModeSummary(mode);
-  return [
-    `society mode -> ${summary.mode}`,
-    `live lane: ${summary.liveLane}`,
-    `full organism: ${summary.fullOrganism}`,
-    "task distribution: /task-tree run <task> --route elastic | /task-tree drive --route elastic",
-    "inspect: /society --json | /agents --json | /route last --json",
-  ].join("\n");
+  return `${WHO_WORKS[mode]}\nWho works now: /agents · what is set: /society-config · change it: /society-mode on, off, auto or elastic`;
 }
+
+export const WHO_WORKS: Readonly<Record<TuiSocietyModeReceiptMode, string>> = {
+  on: "From now on a team works on questions and research that can be split, and you get one answer. One agent still does small talk, and work that changes files or runs commands (unless /society-config member-copies is on).",
+  off: "One agent answers each message from now on. Omega still starts helpers when you ask for them.",
+  auto: "Omega decides for each message whether a team works on it.",
+  elastic: "From now on a team works on questions and research that can be split, with more agents for more parts, and you get one answer. One agent still does small talk, and work that changes files or runs commands.",
+};
 
 export function renderSocietyConfigInspect(input: TuiSocietyRoutingReceiptInput): string {
   return [
@@ -49,39 +50,6 @@ export function renderSocietyConfigSetReceipt(input: {
     "full organism routes: /workflow elastic | /workflow society",
     "inspect: /society --json | /agents --json",
   ].join("\n");
-}
-
-function societyModeSummary(mode: TuiSocietyModeReceiptMode): {
-  readonly mode: TuiSocietyRoutingReceiptMode;
-  readonly liveLane: string;
-  readonly fullOrganism: string;
-} {
-  switch (mode) {
-    case "on":
-      return {
-        mode: "ON",
-        liveLane: "fixed society team for direct team turns; one input, one merged answer",
-        fullOrganism: "/workflow society proves the fixed-society task-tree lane",
-      };
-    case "off":
-      return {
-        mode: "OFF",
-        liveLane: "direct single-coordinator turns unless /workflow selects organism or society",
-        fullOrganism: "/workflow elastic or /workflow organism still starts task distribution when needed",
-      };
-    case "auto":
-      return {
-        mode: "AUTO",
-        liveLane: "gate chooses direct, fixed society, or elastic society per turn",
-        fullOrganism: "/workflow elastic uses adaptive task distribution; /workflow society forces fixed-society task distribution",
-      };
-    case "elastic":
-      return {
-        mode: "ELASTIC",
-        liveLane: "adaptive fork-join society for direct team turns; one merged answer",
-        fullOrganism: "/workflow elastic routes complex work through run_task_tree with elastic society",
-      };
-  }
 }
 
 function societyRoutingDescription(mode: TuiSocietyRoutingReceiptMode): string {

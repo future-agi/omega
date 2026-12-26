@@ -382,6 +382,71 @@ const assignedSecretDetector: GuardDetector = {
   }
 };
 
+/** An address with one word before its host. `ssh://` names an account there. */
+const LONE_USERINFO = /\bhttps?:\/\/([^\s/:@"']{20,512}):?@([^\s"']+)/gi;
+/** What a browser sends to Sentry: `https://<32 hex digits>@host/<number>`. It is public. */
+const isPublicKey = (word: string, rest: string): boolean => isHex32(word) && isHostAndNumber(rest);
+
+/** A token that stands alone in an address (`https://TOKEN@host/…`): `git clone` takes it like a user and a password. */
+const loneTokenDetector: GuardDetector = {
+  id: "secret.basic-auth-url",
+  class: "secret",
+  scan(text: string): readonly GuardFinding[] {
+    const { clean, origin } = stripInvisibleForSecretScan(text);
+    return regExpMatchAll(clean, LONE_USERINFO).flatMap((match): GuardFinding[] => {
+      const [whole, word, rest] = match;
+      if (word === undefined || rest === undefined || !looksLikeSecretValue(word, false) || isReadableName(word) || isPublicKey(word, rest)) return [];
+      return [
+        {
+          detector: "secret.basic-auth-url",
+          class: "secret",
+          span: mapSpanToOrigin(match.index, match.index + whole.length, origin),
+          redactedPreview: redactedPreviewOf(whole)
+        }
+      ];
+    });
+  }
+};
+
+/** `Authorization: Basic …`, also as `extraheader = AUTHORIZATION: basic …` in a git configuration and as a field in code. */
+const AUTHORIZATION =
+  /(?<![A-Za-z0-9_])authorization(?:\\?["'])?\s{0,8}[:=]\s{0,8}(?:\\?["'`])?(?:(basic|bearer|token|apikey|oauth|ssws|bot|key|negotiate)[ \t]{1,8})?(?!AWS4-)([A-Za-z0-9+/_.~-]{8,}={0,2})(?!\()/gi;
+
+/** The value of a sign-in header. The name and the scheme stay, so the line still reads. */
+const authorizationDetector: GuardDetector = {
+  id: "secret.assigned-value",
+  class: "secret",
+  scan(text: string): readonly GuardFinding[] {
+    return regExpMatchAll(text, AUTHORIZATION).flatMap((match): GuardFinding[] => {
+      const [whole, scheme, value] = match;
+      if (value === undefined) return [];
+      if (!(scheme?.toLowerCase() === "basic" ? isUserAndPassword(value) : looksLikeSecretValue(value, false))) return [];
+      const end = match.index + whole.length;
+      return [
+        {
+          detector: "secret.assigned-value",
+          class: "secret",
+          span: { start: end - value.length, end },
+          redactedPreview: `…(${value.length} chars)`
+        }
+      ];
+    });
+  }
+};
+
+/** Whether this is `user:password` in base64, and no example such as `user:password`. The user can be the token. */
+function isUserAndPassword(value: string): boolean {
+  let plain: string;
+  try {
+    plain = atob(value);
+  } catch {
+    return false;
+  }
+  const colon = plain.indexOf(":");
+  if (colon === -1 || !isPrintable(plain)) return false;
+  return !isExamplePassword(plain.slice(colon + 1)) || looksLikeSecretValue(plain.slice(0, colon), false);
+}
+
 /** An AWS access key id (long-lived `AKIA`, temporary `ASIA`). */
 const AWS_ACCESS_KEY_ID = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
 /**
@@ -560,10 +625,12 @@ export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
   knownKeyDetector,
   pemPrivateKeyDetector,
   assignedSecretDetector,
+  authorizationDetector,
   // JWTs: three base64url segments, the first starting with `eyJ` (base64 of `{"`), including line-wrapped or zero-width-padded forms.
   jwtDetector,
   // Credentials embedded in URLs: scheme://user:password@host...
   regexDetector("secret.basic-auth-url", "secret", /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi),
+  loneTokenDetector,
   regexDetector("pii.email", "pii", /\b[A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)?/g, "@"), // a run without an address is read once
   // Compact E.164 phone numbers (+ country code, 8-15 digits total).
   regexDetector("pii.phone-e164", "pii", /\+[1-9]\d{7,14}\b/g),
@@ -651,6 +718,12 @@ const isPasswordName = regExpTester(/passw|pwd/i);
 const isIsoDateOrTimestamp = regExpTester(/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
 const isVersionString = regExpTester(/^v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/);
 const isFilePath = regExpTester(/^(?:\.{1,2}|~)?\/[A-Za-z0-9._/-]+\/[A-Za-z0-9._-]+$/);
+const isHex32 = regExpTester(/^[0-9a-f]{32}$/i);
+const isHostAndNumber = regExpTester(/^[^/]+\/(?:[\w-]+\/)*\d+\/?$/);
+const isPrintable = regExpTester(/^[ -~\u0080-\u00ff]+$/);
+const isExamplePassword = regExpTester(/^(?:|pass(?:word|wd)?|secret|open ?sesame|change-?me|example|test|token|123456?|<[^<>]*>|\$\w+|\$?\{\{?[^{}]*\}\}?|%\w+%|x+|\*+)$/i);
+/** `contoso-engineering-2024`: words and short numbers. Azure puts the name of the firm before the host. */
+const isReadableName = regExpTester(/^(?:[a-z]+|\d{1,4})(?:[-_.](?:[a-z]+|\d{1,4}))+$/i);
 const isCredentialFreeUrl = regExpTester(/^https?:\/\/[^@\s]+$/i);
 
 function isBenignStructuredValue(value: string): boolean {

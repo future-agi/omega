@@ -49,6 +49,25 @@ describe("dedupeToolCalls", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("does NOT collapse two calls that differ in the callId the model gave to a connected tool", async () => {
+    const { tool, calls } = countingTool("read_call", "text");
+    const [wrapped] = dedupeToolCalls([tool], { cacheableToolNames: new Set(["read_call"]) });
+    const given = (callId: string) => ({ [Symbol.for("omega.tool.given-call-id")]: callId }) as unknown as ToolExecutionContext;
+    await wrapped!.execute({ callId: "call-1" }, given("phone-42"));
+    await wrapped!.execute({ callId: "call-2" }, given("phone-43"));
+    await wrapped!.execute({ callId: "call-3" }, given("phone-42"));
+    expect(calls).toHaveLength(2);
+  });
+
+  it("takes a call without a context for one without such a callId", async () => {
+    const { tool, calls } = countingTool("read_call", "text");
+    const [wrapped] = dedupeToolCalls([tool], { cacheableToolNames: new Set(["read_call"]) });
+    const execute = wrapped!.execute as (input: JsonObject) => unknown;
+    expect(await execute({ part: "a" })).toBe("text");
+    expect(await execute({ part: "a" })).toBe("text");
+    expect(calls).toHaveLength(1);
+  });
+
   it("does NOT collapse genuinely different arguments", async () => {
     const { tool, calls } = countingTool("get_weather", { tempC: 20 });
     const [wrapped] = dedupeToolCalls([tool], { cacheableToolNames: new Set(["get_weather"]) });

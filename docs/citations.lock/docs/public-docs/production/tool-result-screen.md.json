@@ -21,7 +21,7 @@
       "packages/core/src/models.ts:3499": [{ "text": "*", "sha": "684888c0ebb1" }],
       "packages/core/src/models.ts:3602-3604": [{ "text": "* @default true", "sha": "9e6c0873ac5e" }],
       "packages/core/src/models.ts:703": [{ "text": "readonly webSearchOptions?: true | ChatCompletionsWebSearchOptions;", "sha": "05384e518268" }],
-      "packages/core/src/nested-tool-call.ts:135": [{ "text": "return result.ok ? { ok: true, content: result.content } : { ok: false, refused: false, error: result.error ?? `Tool ${result.name} failed.` };", "sha": "9e7057f51711" }],
+      "packages/core/src/nested-tool-call.ts:136": [{ "text": "return result.ok ? { ok: true, content: result.content } : { ok: false, refused: false, error: result.error ?? `Tool ${result.name} failed.` };", "sha": "9e7057f51711" }],
       "packages/core/src/open-router-options.ts:179-183": [{ "text": "const plugin: JsonObject = { id: \"auto-router\" };", "sha": "ff399a625bb9" }],
       "packages/core/src/open-router-options.ts:237-250": [{ "text": "wire.image_size = imageSize;", "sha": "d8db30a73d72" }],
       "packages/core/src/openai-responses-mcp.ts:112": [{ "text": "labels.add(label);", "sha": "93d128bfa8a2" }],

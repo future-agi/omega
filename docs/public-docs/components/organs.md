@@ -331,7 +331,7 @@ The full set made one extra model call: its completion check is a model skeptic,
 
 <details><summary>Source</summary>
 
-The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:237`, `packages/cli/src/chat/omega-runtime.ts:311-330`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:486-488`, `packages/cli/src/chat/omega-runtime.ts:1172-1185`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
+The profiles (`packages/agent-harness/src/agent/profiles.ts:370-497`). The composition the local, managed and benchmark runtimes share (`packages/agent-harness/src/agent/runtime-composition.ts:22-24`). The chat's organs (`packages/cli/src/chat/omega-runtime.ts:235`, `packages/cli/src/chat/omega-runtime.ts:309-328`) and the forge flag (`packages/cli/src/chat/omega-runtime.ts:484-486`, `packages/cli/src/chat/omega-runtime.ts:1170-1183`). A fresh set per task (`packages/agent-harness/src/agent/create-harness-agent.ts:5-8`), and society members run through that runner (`packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:1-9`). The posture rule (`packages/core/src/surface-organ-posture.ts:20-45`).
 
 </details>
 
@@ -592,7 +592,7 @@ Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/c
 >
 <details><summary>Source</summary>
 
-Foraging's query and page reads (`packages/core/src/runtime.ts:9850-9856`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). The ports `buildOrgans` sets (`packages/agent-harness/src/agent/organs.ts:200-220`) and the engine choice (`packages/core/src/web-search-providers.ts:739-792`). The full profile turns foraging on, and the society profile extends it (`packages/agent-harness/src/agent/profiles.ts:370-395`, `packages/agent-harness/src/agent/profiles.ts:495-497`).
+Foraging's query and page reads (`packages/core/src/runtime.ts:9850-9856`, `packages/core/src/runtime-foraging.ts:156`, `packages/core/src/runtime-foraging.ts:186-194`). The ports `buildOrgans` sets (`packages/agent-harness/src/agent/organs.ts:200-220`) and the engine choice (`packages/core/src/web-search-providers.ts:760-813`). The full profile turns foraging on, and the society profile extends it (`packages/agent-harness/src/agent/profiles.ts:370-395`, `packages/agent-harness/src/agent/profiles.ts:495-497`).
 
 </details>
 

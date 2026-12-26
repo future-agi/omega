@@ -841,7 +841,7 @@ export function createToolPermissionApprovalRequest<TInput extends JsonObject = 
   context: RuntimeContext,
   options: ToolPermissionEnforcementOptions = {}
 ): ToolApprovalRequest {
-  const args = toolArgumentsForPermission(input);
+  const args = withGivenCallId(toolArgumentsForPermission(input), context); // a connected tool's own callId is part of what is approved
   const callId = toolPermissionCallId(tool.name, input, context, args);
   const reason =
     optionReason(options) ?? // the guard's reason as declared (PPOLL-GRANTS)
@@ -2109,3 +2109,6 @@ function decidedApproval(approved: unknown): boolean {
   if (answer === "unclear") throw new TypeError("The permission decision's approved is neither yes nor no, so nothing was recorded. Pass approved: true or approved: false.");
   return answer === "yes";
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { withGivenCallId } from "./given-call-id.js";

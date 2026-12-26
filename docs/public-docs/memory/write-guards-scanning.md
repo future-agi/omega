@@ -135,7 +135,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 | `secret.openai-key` | secret | `sk-` and 20 or more characters, other than an `sk-ant-` key |
 | `secret.pem-private-key` | secret | A PEM private-key block, to its end marker or the end of the text |
 | `secret.jwt` | secret | Three base64url segments, the first starting `eyJ` |
-| `secret.basic-auth-url` | secret | A URL with a user and password (`scheme://user:pass@host`) |
+| `secret.basic-auth-url` | secret | A URL with a user and password (`scheme://user:pass@host`), or with a token alone (`https://TOKEN@host`) |
 | `secret.stripe-key` | secret | `sk_live_` or `rk_live_` keys, and `whsec_` webhook secrets |
 | `secret.groq-key` | secret | `gsk_` and 20 or more characters |
 | `secret.xai-key` | secret | `xai-` and 20 or more characters |
@@ -151,7 +151,7 @@ An AWS secret access key has no prefix, so `secret.aws-secret-access-key` pairs 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:255-573`.
+`packages/memory/src/guards/secret-scan.ts:255-640`.
 
 </details>
 
@@ -208,7 +208,7 @@ Ship it. Key [REDACTED:secret.aws-access-key-id], mail [REDACTED:pii.email], cal
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:574-617`, `packages/memory/src/guards/poison-heuristics.ts:138-141`.
+`packages/memory/src/guards/secret-scan.ts:641-684`, `packages/memory/src/guards/poison-heuristics.ts:138-141`.
 
 </details>
 

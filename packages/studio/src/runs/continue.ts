@@ -10,10 +10,10 @@ import {
   type WorkflowRunRecord, type WorkflowRunStore
 } from "@omega/core";
 import { publishedRequestMetadata, StudioProtocolError, type StudioContinueRequest, type StudioResumeRequest, type StudioRunStatus } from "@omega/studio-protocol";
-import { bridgeEditCheckpoint, isBridgeWorkflow, type BridgePendingInterruptsApp } from "@omega/studio-adapter-bridge";
+import { bridgeEditCheckpoint, isBridgeWorkflow, type BridgePendingInterruptsApp, type BridgeThreadHistoryApp } from "@omega/studio-adapter-bridge";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { boundApprovalReceipts } from "../interrupts/bound-approvals.js";
-import { langGraphInterruptKeys, langGraphPausesAt, STUDIO_LANGGRAPH_ANSWERS } from "../interrupts/langgraph-pause.js";
+import { isLangGraphCommandKey, langGraphInterruptKeys, langGraphPausesAt, STUDIO_LANGGRAPH_ANSWERS } from "../interrupts/langgraph-pause.js";
 import { ownField } from "../own-fields.js";
 import type { StudioSelectedApproval } from "../resume-input.js";
 import type { StudioWorkflowFixture } from "../server.js";
@@ -21,6 +21,7 @@ import { revisionOwner } from "../store/revision-ownership.js";
 import { pendingApprovalDecisions, reaskHandoffApprovals, reaskOmegaAgentApproval, type StudioIndexedApprovalInput } from "./approval-recovery.js";
 import { assertAdapterBreakpoints, assertStudioBreakpoints, discardUnsupportedBreakpoints, type StudioBreakpointSource } from "./breakpoint-source.js";
 import type { StudioResumePoint } from "./executor.js";
+import { answersToSend, asksUnrecorded, continuedCuts, cutOffAnswer, fromThreadState, newestStep, withNewestAnswers } from "./cut-off-answer.js";
 import { recoverInterruptedRun } from "./interrupted-recovery.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./legacy-runs.js";
 import { recordToSave } from "./long-run-record.js";
@@ -136,7 +137,7 @@ export async function claimStudioContinuation(
     }
   }
   if (entry.status !== "interrupted" && entry.status !== "paused") throw conflict(notContinuable(runId, entry.status), { status: entry.status });
-  const checkpoint = entry.checkpoints.at(-1);
+  const checkpoint = newestStep(entry);
   const markedEdit = entry.input.metadata?.studioBridgeStateEdit !== undefined;
   const legacyEdit = entry.workflow.metadata?.bridgeFramework === "langgraph" && entry.workflow.metadata.bridgeState === "native"
     && nativeStateEditEnvelope(entry.input.input);
@@ -187,15 +188,20 @@ export async function claimStudioContinuation(
   // dispatch the run's original input. Only a decision on that question carries the run on.
   // Refused after the read-only checks and before the first write (dropping breakpoints the adapter cannot run).
   // A LangGraph breakpoint pause ({ breakpoint, node }) asks nothing: Continue carries it on as before. An interrupted
-  // answer-resume is refused too: Studio cannot show the native thread is still at that question (the answer may already
-  // have been applied and the graph moved on), so re-sending it could answer a different question.
-  const pauses = langGraphPausesAt(entry.workflow, entry.steps, checkpoint)?.pauses;
+  // answer-resume is refused too, unless the native thread has shown what became of its answer (continuedCuts, by the request).
+  // Such an attempt records the checkpoint it began at, the one the question was asked at: the run still stands at the question.
+  const sent = answer === undefined ? continuedCuts.get(request) : undefined;
+  const goesOn = sent !== undefined && sent.keys.length === 0;
+  const start = goesOn || (answer === undefined && sent === undefined) ? checkpoint : cutOffAnswer(entry)?.checkpoint ?? checkpoint;
+  const pauses = langGraphPausesAt(entry.workflow, entry.steps, start)?.pauses;
   const breakpointOnly = pauses !== undefined && pauses.every((pause) => pause.kind === "breakpoint");
-  const answering = answer !== undefined && langGraphInterruptKeys(entry.workflow, entry.steps, checkpoint).includes(answer.key);
-  if (answer !== undefined && !answering) {
+  const keys = answer === undefined ? sent?.keys ?? [] : [answer.key];
+  const waitsFor = langGraphInterruptKeys(entry.workflow, entry.steps, start);
+  const answering = keys.length > 0 && keys.every((key) => waitsFor.includes(key) || (sent !== undefined && isLangGraphCommandKey(key)));
+  if ((answer !== undefined || sent !== undefined) && !answering && !goesOn) {
     throw conflict(`Run ${runId} no longer waits for this question; nothing was sent.`, { refusal: "bridge_answer_not_pending", runId });
   }
-  if (isBridgeWorkflow(entry.workflow) && ownField(checkpoint, "phase") === "waiting" && !breakpointOnly && !answering) {
+  if (isBridgeWorkflow(entry.workflow) && ownField(start, "phase") === "waiting" && !breakpointOnly && !answering && !goesOn) {
     // K1: Continue never answers. The pending interrupt ids and the answer route are named; nothing ran, nothing changed.
     // (Studio's decision path above carries its own answer for the same question, checked against the native thread.)
     throw interruptPending(runId, entry.lastCheckpointId, pausesPendingIds(pauses));
@@ -239,9 +245,9 @@ export async function claimStudioContinuation(
       }));
     }
     const { studioApprovalRecovery: recovery, ...indexedInput } = owned.input as StudioIndexedApprovalInput;
-    const recoveringAtSource = core?.taken === false && record?.run.checkpoints.at(-1)?.id === checkpoint.id;
+    const recoveringAtSource = core?.taken === false && record?.run.checkpoints.at(-1)?.id === start.id;
     // Only a versioned pending record for this claim and checkpoint proves dispatch did not start.
-    const decisions = recoveringAtSource ? pendingApprovalDecisions(recovery, core?.claimId, checkpoint.id) : undefined;
+    const decisions = recoveringAtSource ? pendingApprovalDecisions(recovery, core?.claimId, start.id) : undefined;
     const approvals = decisions !== undefined && record !== undefined ? workflowRunApprovalRequests(record).flatMap((gate) => {
       const value = ownField(decisions, gate.id);
       return value === undefined ? [] : [{ gate, value }];
@@ -251,20 +257,20 @@ export async function claimStudioContinuation(
     const source = record?.run.checkpoints.at(-1);
     const reask = core?.taken === false && source !== undefined && isOmegaAgentWorkflow(owned.workflow)
       ? reaskOmegaAgentApproval(source, runId, recovery, core.claimId) : undefined;
-    const index = owned.checkpoints.findIndex((item) => item.id === checkpoint.id);
+    const index = owned.checkpoints.findIndex((item) => item.id === start.id);
     const from: StudioResumePoint = {
-      checkpoint: reask ?? (recoveringAtSource && decisions === undefined ? reaskHandoffApprovals(checkpoint) : checkpoint),
-      previousSteps: owned.steps.filter((step) => step.superstep <= checkpoint.superstep),
+      checkpoint: goesOn ? fromThreadState(start) : reask ?? (recoveringAtSource && decisions === undefined ? reaskHandoffApprovals(start) : start),
+      previousSteps: owned.steps.filter((step) => step.superstep <= start.superstep),
       previousCheckpoints: owned.checkpoints.slice(0, index + 1),
       ...(reask === undefined ? {} : { runId }),
-      ...(answering ? { answers: [answer.key] } : {}),
+      ...(answering ? { answers: keys } : {}),
       ...(ownField(request, "allowUnfingerprintedCheckpoint") === true ? { allowUnfingerprintedCheckpoint: true } : {})
     };
     const priorResumes = indexedInput.metadata === undefined ? undefined : ownField(indexedInput.metadata, "workflowResumes");
-    const input: AgentWorkflowRunInput = !answering ? indexedInput : { ...indexedInput, metadata: {
+    const input: AgentWorkflowRunInput = answer === undefined ? withNewestAnswers(indexedInput, sent?.newest) : { ...indexedInput, metadata: {
       ...indexedInput.metadata,
       workflowResumes: { ...(isJsonObject(priorResumes) ? priorResumes : {}), [answer.key]: answer.value },
-      [STUDIO_LANGGRAPH_ANSWERS]: { checkpointId: checkpoint.id, keys: [answer.key] }
+      [STUDIO_LANGGRAPH_ANSWERS]: { checkpointId: start.id, keys: [answer.key] }
     } };
     // The record the result is written onto carries every event the log holds, so a stored replay of the
     // finished run shows exactly the ids its live viewers saw (including an interrupted attempt's events).
@@ -517,16 +523,17 @@ const breakpointUnknown = (runId: string, checkpointId: string | undefined) =>
  * (head-v1). Continue with any native interrupt pending is 409 interrupt_pending naming the NATIVE ids (even where Studio's
  * record shows only a breakpoint). An explicit answer must name an id pending at the native head and the native head must
  * still be the checkpoint the run recorded. An unreadable head fails closed. An entry without the capability keeps the
- * recorded-head check alone.
+ * recorded-head check alone. A run that was cut off with an answer on its way is the exception: the thread shows whether the graph has
+ * used it, and what is returned is what the Continue sends of it, by its keys (cut-off-answer.ts).
  */
 export async function assertNativeHeadForContinue(
-  app: BridgePendingInterruptsApp | undefined, entry: StudioRunIndexEntry | undefined, runId: string, threadId: string, request: StudioContinueRequest,
-  older: () => Promise<void> = nobodyElse
-): Promise<void> {
-  if (app?.readBridgePendingInterrupts === undefined || entry === undefined) return older();
+  app: (BridgePendingInterruptsApp & BridgeThreadHistoryApp) | undefined, entry: StudioRunIndexEntry | undefined, runId: string, threadId: string,
+  request: StudioContinueRequest, older: () => Promise<void> = nobodyElse
+): Promise<readonly string[] | undefined> {
+  if (app?.readBridgePendingInterrupts === undefined || entry === undefined) { await older(); return undefined; }
   const native = await app.readBridgePendingInterrupts(threadId);
   if (!("interruptIds" in native)) {
-    if (native.status === "unsupported") return older();
+    if (native.status === "unsupported") { await older(); return undefined; }
     throw conflict(`Run ${runId}'s native head could not be read (${native.status}); Continue was not dispatched. Try again.`,
       { refusal: "native_head_unreadable", runId });
   }
@@ -538,10 +545,13 @@ export async function assertNativeHeadForContinue(
     if (sdk !== null && typeof sdk === "object" && !Array.isArray(sdk) && typeof sdk.checkpointId === "string") { recorded = sdk.checkpointId; break; }
   }
   if (request.answer === undefined) {
+    const cut = cutOffAnswer(entry), keys = cut === undefined ? undefined : await answersToSend(app, cut, threadId, native);
+    if (keys !== undefined) { await older(); return keys; }
+    if (native.interruptIds.length > 0 && await asksUnrecorded(app, entry, threadId, native)) { await older(); return []; }
     if (native.interruptIds.length > 0) { await older(); throw interruptPending(runId, entry.lastCheckpointId ?? "", native.interruptIds); }
-    const last = entry.checkpoints.at(-1);
+    const last = newestStep(entry);
     if (ownField(last, "phase") === "waiting" && nativeHeadNow(entry, last, recorded, native) === "unknown") { await older(); throw breakpointUnknown(runId, entry.lastCheckpointId); }
-    return;
+    return undefined;
   }
   if (nativeHeadNow(entry, entry.checkpoints.at(-1), recorded, native) !== "here") {
     await older();
@@ -552,6 +562,7 @@ export async function assertNativeHeadForContinue(
     throw conflict(`Run ${runId} has no pending interrupt ${request.answer.interruptId}.`,
       { refusal: "interrupt_not_pending", runId, checkpointId: entry.lastCheckpointId, pendingInterruptIds: native.interruptIds });
   }
+  return undefined;
 }
 
 /**

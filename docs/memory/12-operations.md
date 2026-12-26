@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1315-1324`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1317-1326`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:934-966`, `packages/cli/src/memory-command.ts:976-988`.
+`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:936-968`, `packages/cli/src/memory-command.ts:978-990`.
 
 </details>
 
@@ -1770,7 +1770,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:976-988`.
+`packages/memory/src/stores/memory.ts:11719-11721`, `packages/cli/src/memory-command.ts:978-990`.
 
 </details>
 

@@ -41,20 +41,38 @@ function decisionField(result: ToolResult, name: string): unknown {
  * The note for the model behind calls of which some were refused, or undefined when none was. A person's no decides when
  * both came together. The other note stands only where every refusal came before a question and the host says its own reason
  * to the model. `personDecided`: earlier in the run a person has kept a call from running. Then the note offers no other way,
- * since that way may be the call they said no to.
+ * since that way may be the call they said no to. `when`: right behind the calls, or at the end of a run, where the model may
+ * have taken the other way long ago.
  */
-export function refusalNote(results: readonly ToolResult[], personDecided = false): string | undefined {
+export function refusalNote(
+  results: readonly ToolResult[], personDecided = false, when: "now" | "at the end" = "now"
+): string | undefined {
   const refused = results.filter(toolApprovalWasRejected);
   if (refused.length === 0) return undefined;
   const isRule = (result: ToolResult): boolean =>
     decisionField(result, "posture") === "sandbox-policy" && typeof decisionField(result, "reasonForModel") === "string";
   if (!refused.every(isRule)) return APPROVAL_REJECTION_CONTINUATION_INSTRUCTION;
-  const offersAnotherWay = !personDecided && refused.some((result) => decisionField(result, "offersAnotherWay") === true);
-  return [...NOT_RUN, ...(offersAnotherWay ? [ANOTHER_WAY] : []), ...THEN].join(" ");
+  const offers = (result: ToolResult): boolean => decisionField(result, "offersAnotherWay") === true;
+  const isSame = (result: ToolResult): boolean => offers(result) && decisionField(result, "isSameEffect") === true;
+  if (!personDecided && when === "now" && refused.every(isSame)) return [NOT_RUN, ...TAKE_THAT_WAY].join(" ");
+  return [NOT_RUN, ...NOT_AGAIN, ...(!personDecided && refused.some(offers) ? [ANOTHER_WAY] : []), ...THEN].join(" ");
 }
 
-const NOT_RUN = [
-  "[Omega host instruction — not run] A call did not run, for the reason in its result. The person was not asked about it.",
+const NOT_RUN =
+  "[Omega host instruction — not run] A call did not run, for the reason in its result. The person was not asked about it.";
+/**
+ * Where the host names a call that does just what was refused, for every refused call of the step. With the longer text below,
+ * most models told the person to do it by hand. A way that does something else, such as a commit first, is only allowed: there
+ * the person may want to choose.
+ */
+const TAKE_THAT_WAY = [
+  "Omega offers another way for this call, named in its result: take that way now.",
+  "Where it needs a yes, the person is asked then.",
+  "Do not repeat the refused call, and try no way that is not named there.",
+  "When the named way does not do what the person wants, tell them in plain words why it did not run and what they can do.",
+  "Do not claim that it took effect.",
+];
+const NOT_AGAIN = [
   "Do not repeat the call, do not ask for it again, and do not try for the same effect through another tool, command or file,",
   "until the person tells you to.",
 ];

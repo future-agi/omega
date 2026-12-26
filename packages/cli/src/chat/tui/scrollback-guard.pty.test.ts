@@ -193,13 +193,21 @@ async function press(harness: Harness, ...keys: string[]): Promise<void> {
   }
 }
 
-/** Nothing has wiped the scrollback, and every earlier line is still in the terminal, once each. */
-async function expectIntact(harness: Harness, step: string): Promise<void> {
+/**
+ * Nothing has wiped the scrollback, and every earlier line is still in the terminal, once each. An open list may stand
+ * over the last rows that Omega printed itself (`list: "open"`); it never stands over the shell's, and after it they are back.
+ */
+async function expectIntact(
+  harness: Harness,
+  step: string,
+  { list }: { readonly list?: "open" } = {},
+): Promise<void> {
   await new Promise<void>((resolve) => harness.terminal.write("", resolve));
   const text = bufferText(harness.terminal);
   expect.soft(count(harness.stdout.written, CLEAR_SCROLLBACK), `${step}: Ink cleared the scrollback\n${viewport(harness.terminal)}`).toBe(0);
   expect.soft(count(text, PRE_LINE), `${step}: earlier shell output lost`).toBe(PRE_LINES);
-  expect.soft(text, `${step}: the previous transcript line was erased`).toContain(MARKER);
+  if (list === "open") return;
+  expect.soft(count(text, MARKER), `${step}: the previous transcript line was erased or doubled`).toBe(1);
 }
 
 const SIZES: readonly (readonly [number, number])[] = [[100, 18], [80, 24], [60, 20]];
@@ -218,13 +226,17 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       expect(menu, "the menu's end was cut").toMatch(/│ +↓ \d+ more +│\n╰─+╯/u);
       expect(menu).toMatch(/│ › \//u);
       expect(lastRow(menu), "the status bar was cut").toContain(STATUS.model);
-      await expectIntact(harness, "slash menu");
+      await expectIntact(harness, "slash menu", { list: "open" });
       await press(harness, "h", "e");
       await pause(150);
-      await expectIntact(harness, "typing /he");
+      await expectIntact(harness, "typing /he", { list: "open" });
       await press(harness, "l", "p", "\r");
       await pause(300);
-      await expectIntact(harness, "/help");
+      await expectIntact(harness, "/help", { list: "open" });
+      await press(harness, ESC);
+      await pause(300);
+      expect(viewport(harness.terminal), "/help is closed").toContain("type a task");
+      await expectIntact(harness, "/help closed");
     }, 30_000);
 
     it(`opening /model, picking a provider and leaving keep the scrollback and the transcript at ${columns}x${rows}`, async () => {
@@ -238,7 +250,7 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       const picker = viewport(harness.terminal);
       expect(picker, "the picker's key line was cut").toContain("esc cancel");
       expect(lastRow(picker), "the status bar was cut").toContain(STATUS.model);
-      await expectIntact(harness, "/model open");
+      await expectIntact(harness, "/model open", { list: "open" });
       await press(harness, ...Array.from({ length: 17 }, () => `${ESC}[B`));
       await press(harness, "\r");
       await pause(250);
@@ -248,7 +260,11 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await pause(200);
       await press(harness, ESC);
       await pause(300);
-      await expectIntact(harness, "/model pick");
+      await expectIntact(harness, "/model pick", { list: "open" });
+      // The last of these keys brought back `/model` in the input line, and with it the command list.
+      await press(harness, ESC);
+      await pause(300);
+      await expectIntact(harness, "everything closed");
     }, 30_000);
 
     it(`a draft taller than the terminal keeps the line being typed, the composer's hints and the status bar at ${columns}x${rows}`, async () => {

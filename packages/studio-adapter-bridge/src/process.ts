@@ -146,8 +146,13 @@ export async function stopAllBridgeProcesses(options: { readonly refuseStarts?: 
 /** Lifts ONE refusal that stopAllBridgeProcesses({ refuseStarts: true }) set; starts resume when every refusal is lifted. */
 export function allowBridgeStarts(): void { startRefusals = Math.max(0, startRefusals - 1); }
 let finishTermination: (() => void) | undefined;
+let signalled = false;
+
+/** Whether a signal to stop has reached this process while it owned an agent's process, which it stops then. */
+export function stoppedBySignal(): boolean { return signalled; }
 
 function onOwnerSignal(signal: NodeJS.Signals): void {
+  signalled = true;
   if (finishTermination !== undefined) { finishTermination(); return; }
   const signalOwned = (next: NodeJS.Signals): void => {
     for (const signalTree of ownedBridgeGroups) {

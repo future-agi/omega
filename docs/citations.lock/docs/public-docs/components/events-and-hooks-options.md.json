@@ -49,7 +49,7 @@
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2160-2167": [{ "text": "taskCtx.spec,", "sha": "5d300b73bc72" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2179-2193": [{ "text": "// thinking on that turn's first step (or, for the closing turn, on `finalMessage`). Bound it to the", "sha": "8f877dc70b40" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2262-2264": [{ "text": "//       legible as a `tool.preaction.authorized allowed:false` trace rather than a generic unknown-tool miss).", "sha": "5227f9cb914f" }],
-      "packages/core/src/harness-os/managed/agent-loop/executor.ts:2263-2291": [{ "text": "const allowlist = ctx.spec.allowedTools;", "sha": "45e00c918f7b" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:2263-2291": [{ "text": "const allowlist = ctx.spec.allowedTools;", "sha": "379cf585aeb3" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2299-2302": [{ "text": "const approveTool =", "sha": "4968d0a0abd4" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2319-2324": [{ "text": "const runtimeSandbox = (signal: AbortSignal | undefined, interposeAgentEffects: boolean) => createManagedRuntimeSandbox(taskCtx, {", "sha": "39e1ad35a9b5" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:2381": [{ "text": "approvalRiskThreshold: \"high\",", "sha": "8afe884950fa" }],

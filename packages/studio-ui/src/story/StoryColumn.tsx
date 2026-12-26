@@ -6,7 +6,7 @@
 // scrolled to its end. Its last line is a slot of its own, held open, where a reload is said ("Code reloaded"): what
 // it shows comes and goes there without moving anything, wherever the reader is.
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { keysReach } from "../app/modal-stack.js";
 import type { StudioCheckpoint, StudioGraphDocument, StudioInterrupt } from "@omega/studio-protocol/client";
 import { useMediaQuery } from "../app/hooks.js";
@@ -24,9 +24,10 @@ import { composerShape, messageInput, PLAIN_MESSAGE_SHAPE, type InputSchema } fr
 import { useAgentLastInput } from "../input/useAgentLastInput.js";
 import { composerRefusal } from "../input/composer-refusal.js";
 import { readerLine } from "../chat/viewer-words.js";
-import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js";
+import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js"; import { graphPass } from "../run/graph-steps.js";
 import { routeHash, STEP_TABS, type GraphRoute } from "../router/routes.js";
 import { stepCheckpoints, type RunModel } from "../run/run-model.js";
+import { startsAgainWords } from "../run/continue-words.js";
 import { awaitsBridgeAnswer, isRunExecuting } from "../run/status.js";
 import { bridgedPause, pausedWhere } from "../interrupts/paused-nodes.js";
 import type { Json } from "../state/json-patch.js";
@@ -55,7 +56,7 @@ import type { TurnAction } from "./turn-actions.js";
 import "./story.css";
 
 // What reviewers said about the run loads on demand, so it adds nothing to the page's first load.
-const ReviewSummary = lazy(() => import("../annotation-queues/ReviewSummary.js").then((found) => ({ default: found.ReviewSummary })));
+const ReviewSummary = lazyPart("What reviewers said", () => import("../annotation-queues/ReviewSummary.js").then((found) => found.ReviewSummary));
 
 /** The map's own message box's way to send (MapHead): off (`busy`) while the composer's Send is. */
 export interface MapSend { readonly send: (message: string) => void; readonly busy: boolean }
@@ -170,7 +171,7 @@ export type StepMove = "previous" | "next" | "first" | "last";
 
 /** The route's step (1-based) a selection in the story goes to; undefined for the newest point. */
 export interface StepAt {
-  readonly step: number | undefined;
+  readonly step: number | undefined; /** The run of its node, where no step shows it (routes.ts `pass`). */ readonly pass?: number | undefined;
 }
 
 /** The strip's steps of a turn's run, as the page numbers them: the live model's checkpoints, else its record's. */
@@ -184,7 +185,7 @@ export const readyLine = (agent: string, message: boolean): string => message ? 
 /** Where a step row's own run of its node is: the step that shows it, none for the node's newest run (node-record.ts). */
 function occurrenceAt(record: ConversationRunRecord, nodeId: string, occurrence: number): StepAt {
   const index = occurrenceStep(record.view, stripOf(record), nodeId, occurrence);
-  return { step: index === undefined ? undefined : index + 1 };
+  return index === undefined ? { step: undefined, pass: graphPass(record.view, nodeId, occurrence) } : { step: index + 1 };
 }
 
 /**
@@ -192,8 +193,8 @@ function occurrenceAt(record: ConversationRunRecord, nodeId: string, occurrence:
  * no step is selected, so its newest.
  */
 function routeOccurrence(record: ConversationRunRecord, route: GraphRoute): number | undefined {
-  if (record.runId !== route.runId || route.nodeId === undefined || route.step === undefined) return undefined;
-  const checkpoint = stripOf(record)[route.step - 1];
+  if (record.runId !== route.runId || route.nodeId === undefined || (route.step === undefined && route.pass === undefined)) return undefined;
+  const checkpoint = route.step === undefined ? undefined : stripOf(record)[route.step - 1]; if (route.pass !== undefined) return route.pass;
   return checkpoint === undefined ? undefined : recordOccurrence(record.view, route.nodeId, checkpoint) ?? 0;
 }
 
@@ -294,7 +295,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
             // from: the turn says so, and the composer sends again.
             : lastRecord.status === "interrupted" && !noCheckpointsSaved(lastRecord.view)
               ? { kind: "interrupted", during: interruptedDuring(lastRecord, title), cause: whyOf(lastRecord)?.cause, files: whyOf(lastRecord)?.files,
-                ...(awaitsBridgeAnswer(lastRecord.view) ? { answerPending: true } : {}) }
+                startsAgain: startsAgainWords(lastRecord.view, title), ...(awaitsBridgeAnswer(lastRecord.view, lastRecord.decisions) ? { answerPending: true } : {}) }
               : { kind: "idle" };
   const barRunId = canRun && phase.kind === "paused" ? last?.version.runId : undefined;
   // While the breakpoint's Continue is in flight, the bar keeps the pause with Continue busy.
@@ -354,7 +355,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
 
   // [ ] Home End: along the selected turn's step rows, selecting each as a click does (the row, its run of its node,
   // its panel).
-  const stepAt = useRef<{ readonly runId: string; readonly index: number; readonly step: number | undefined } | undefined>(undefined);
+  const stepAt = useRef<{ readonly runId: string; readonly index: number; readonly step: number | undefined; readonly pass: number | undefined } | undefined>(undefined);
   const stepState = useRef({ shown: plan.shown, runs: conversation.runs, route, onSelectNode: props.onSelectNode });
   stepState.current = { shown: plan.shown, runs: conversation.runs, route, onSelectNode: props.onSelectNode };
   const { stepper } = props;
@@ -371,14 +372,14 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       // run of it with no checkpoint of its own has no step to tell it apart), else the row the route selects: the
       // selected node's run at the selected step, else its newest row.
       const last = stepAt.current;
-      const kept = last?.runId === runId && rows[last.index]?.nodeId === now.nodeId && last.step === now.step ? last.index : undefined;
+      const kept = last?.runId === runId && rows[last.index]?.nodeId === now.nodeId && last.step === now.step && last.pass === now.pass ? last.index : undefined;
       const key = selectedRowKey(rows, now.nodeId, routeOccurrence(record, now));
       const selected = kept ?? rows.findIndex((row) => row.key === key);
       const index = movedStep(rows.length, selected < 0 ? undefined : selected, move);
       if (index === undefined) return;
       const row = rows[index]!;
       const at = occurrenceAt(record, row.nodeId, row.occurrence);
-      stepAt.current = { runId, index, step: at.step };
+      stepAt.current = { runId, index, step: at.step, pass: at.pass };
       onSelectNode(runId, row.nodeId, at);
     };
     return () => { stepper.current = undefined; };
@@ -445,6 +446,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   // can read instead, and offers no example chip (each one sends).
   const reader = composerRefusal(connection.info, threadId === undefined && props.stateless !== true) !== null;
   const examples = shape.kind === "message" && !reader ? shape.examples : [];
+  // Before the first answer there is no ⋯ yet: the agent's settings, tests and evaluators are one quiet link each, when they exist.
+  const restActions = (props.turnActions ?? []).filter((item) => (item.id === "settings" || item.id === "tests" || item.id === "evaluators") && !Object.hasOwn(item, "menuOnly"));
   const empty = conversation.ready && plan.shown.length === 0 && route.runId === undefined;
   const statusRunId = pageStatusRunId(route.runId, last?.version.runId, live?.runId);
   // The step view takes the turns' place and gives it back where the reader was (the scroll is kept while it is out of sight).
@@ -493,10 +496,9 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
                 ))}
               </div>
             )}
-            {/* Before the first answer there is no ⋯ yet: the agent's settings and tests are one quiet link each, when they exist. */}
-            {canRun && (props.turnActions ?? []).some((item) => item.id === "settings" || item.id === "tests" || item.id === "evaluators") && (
+            {canRun && restActions.length > 0 && (
               <p className="story-empty-actions">
-                {(props.turnActions ?? []).filter((item) => item.id === "settings" || item.id === "tests" || item.id === "evaluators").map((item) => (
+                {restActions.map((item) => (
                   <button key={item.id} type="button" className="text-button" data-testid={`story-action-${item.id}`} onClick={() => item.select("")}>
                     {item.label}
                   </button>

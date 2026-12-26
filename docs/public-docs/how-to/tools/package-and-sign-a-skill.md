@@ -205,7 +205,7 @@ The two listed tools ran. `cancel_order` was refused before its body ran, and th
 
 <details><summary>Source</summary>
 
-The permission list declares `allowExec`, `allowNetwork` and `memoryScopes` (`packages/core/src/skill-artifact.ts:20-38`); the artifact authorizer reads `allowedTools`, `allowExec` and `allowNetwork` (`packages/core/src/skill-artifact.ts:131-165`) and checks each tool's declared permissions (`packages/core/src/skill-capability-gate.ts:38-85`), tested in `packages/core/src/skill-artifact-permissions.test.ts`. The runtime reads only the `instructions` of the skills an agent names (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11110`). The artifact authorizer is a default-deny authorizer over `allowedTools`; it does not read a call's arguments (`packages/core/src/skill-capability-gate.ts:65-85`).
+The permission list declares `allowExec`, `allowNetwork` and `memoryScopes` (`packages/core/src/skill-artifact.ts:20-38`); the artifact authorizer reads `allowedTools`, `allowExec` and `allowNetwork` (`packages/core/src/skill-artifact.ts:131-165`) and checks each tool's declared permissions (`packages/core/src/skill-capability-gate.ts:38-85`), tested in `packages/core/src/skill-artifact-permissions.test.ts`. The runtime reads only the `instructions` of the skills an agent names (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11112`). The artifact authorizer is a default-deny authorizer over `allowedTools`; it does not read a call's arguments (`packages/core/src/skill-capability-gate.ts:65-85`).
 
 </details>
 

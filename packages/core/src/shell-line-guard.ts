@@ -120,6 +120,8 @@ export interface ShellLineReadingPolicy extends ShellLineGuardPolicy {
   readonly elsewhere?: true;
   /** See `ShellPathPolicy.mayStart`. */
   readonly mayStart?: (absolutePath: string) => Promise<boolean>;
+  /** A person is asked about git commands. Then a repository that the line or its surroundings name for git (`GIT_DIR`) counts as `protectedGitDirectory` too. */
+  readonly asksAboutGit?: boolean;
   /** What a value that is not known counts as, so that `$X tool` is told as `tool`. Omitted: it stays unknown, and `$X tool` starts a program that is not known. */
   readonly unknownAs?: UnknownAs;
   /** Variables that {@link env} leaves out although they have a value. */
@@ -128,6 +130,8 @@ export interface ShellLineReadingPolicy extends ShellLineGuardPolicy {
   readonly cwdOnHost?: string;
   /** The name that leads from a folder of the container above its workspace to the workspace, for a glob: the host does not list it. */
   readonly nameTowardsWorkspace?: (directory: string) => Promise<string | undefined>;
+  /** Only what the line names counts, not what a program meets behind the links of a folder it goes through. */
+  readonly namesOnly?: true;
 }
 
 /** How {@link ShellPathTracker.check} is to read a word. */
@@ -348,7 +352,7 @@ async function walkShellCommand(argv: readonly string[], policy: ShellLineReadin
   let stopped: string | undefined;
   if (inBash.early && inBash.verdict.denied === undefined && policy.denylist.length > 0) {
     // Bash 3.2 also runs part of a here-document's text: of that, only a program of the denylist counts, for no other shell runs it.
-    const { onProgram: _told, onScriptProgram: _toldToo, onUnresolvableConstruct: _heard, protectedGitDirectory: _git, ...rest } = ownCopy<ShellLineReadingPolicy>(policy);
+    const { onProgram: _told, onScriptProgram: _toldToo, onUnresolvableConstruct: _heard, protectedGitDirectory: _git, asksAboutGit: _named, ...rest } = ownCopy<ShellLineReadingPolicy>(policy);
     for (const end of EARLY_ENDS) {
       const { denied, unfinished } = (await walkAs("simple", argv, rest, reads, search, 0, end)).verdict;
       if (denied !== undefined) return { ...inBash.verdict, denied };
@@ -563,9 +567,10 @@ class ShellLineWalk implements ShellProgramHost {
 
   readonly denylist: readonly string[];
   readonly gitTargetsProtectedRepository: ShellProgramHost["gitTargetsProtectedRepository"];
+  readonly asksAboutGit: boolean;
 
   constructor(private readonly policy: ShellLineReadingPolicy, private rawAll: string, private readonly reads: PathReads, private readonly outside?: ShellLineWalk) {
-    this.denylist = policy.denylist;
+    this.denylist = policy.denylist; this.asksAboutGit = policy.asksAboutGit === true;
     const protectedGit = policy.protectedGitDirectory;
     const kindOf = reads.lookup(async (candidate): Promise<PathKind> => {
       const info = await stat(candidate); // through `lookup`, so never on another computer
@@ -573,7 +578,8 @@ class ShellLineWalk implements ShellProgramHost {
     });
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
-      if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || this.matches(NAMES_A_GIT_FOLDER)) return false;
+      if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || this.matches(NAMES_A_GIT_FOLDER)) return policy.asksAboutGit === true;
+      if (target.isNamed === true && policy.asksAboutGit === true) return true;
       const bases = this.paths.possibleCwds(this.gitIsCommand);
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, kindOf);
@@ -602,7 +608,7 @@ class ShellLineWalk implements ShellProgramHost {
 
   /** Remembers a walk, to be looked at once the line is read ({@link refuseFollowedLinks}). `wrapped`: `xargs` and others started it. */
   private noteWalk(words: readonly (string | undefined)[], wrapped: boolean, inText?: readonly string[], fields?: readonly ShellFieldInfo[]): void {
-    if (this.policy.elsewhere === true || this.policy.protectedPathOf === undefined || words === UNFOLLOWED_PROGRAMS || this.walksCut) return;
+    if (this.policy.elsewhere === true || this.policy.namesOnly === true || this.policy.protectedPathOf === undefined || words === UNFOLLOWED_PROGRAMS || this.walksCut) return;
     if (words[0] === undefined || (wrapped && words.length < 2)) return;
     // A pattern of file names keeps its text: it is part of an option (`--include=*.ts`), or stands for names in a folder.
     const texts = words.map((word, index) => word ?? patternText(fields?.[index]));
@@ -673,7 +679,7 @@ class ShellLineWalk implements ShellProgramHost {
           const opens = (place: FolderPlace): boolean =>
             (pattern === undefined || isInPattern(pattern.parts, { ...place, folder: "" })) && walk.rule?.opens({ ...place, folder: pattern === undefined ? name : pattern.folder === "." ? "" : pattern.folder }) !== false;
           const way = { opens, goesIn: walk.staysOut !== true, within: this.policy.root, dependsOnPath: pattern !== undefined || walk.rule?.dependsOnPath === true };
-          const { start, links, unclear, isIncomplete } = await this.linksBelow(key, root, way);
+          const { start, links, unclear, far, isIncomplete } = await this.linksBelow(key, root, way);
           for (const { below, target, leadsToFolder } of links) {
             // What lies in the folder itself is reached without the link as well, unless the command leaves it out there.
             if (walk.passesSome !== true && start !== undefined && isInFolder(start, target) && opens({ below: path.relative(start, target) || ".", isLink: false, isFolder: leadsToFolder })) continue;
@@ -691,6 +697,7 @@ class ShellLineWalk implements ShellProgramHost {
             break;
           }
           for (const below of unclear) ask(`the link ${path.join(path.relative(this.policy.root, root), below)} leads through /proc or /dev, to another place for each program`);
+          if (isSure && far[0] !== undefined) ask(`the link ${path.join(path.relative(this.policy.root, root), far[0])} leads to another computer, and the command goes there`);
           if (isIncomplete) ask(`the folder ${path.relative(this.policy.root, root) || "."} could not be looked through for links to protected files`);
         }
       }

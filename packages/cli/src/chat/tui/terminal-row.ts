@@ -70,5 +70,8 @@ function textOf(node: TextNodeLike): string {
 
 /** The rows that stay after a run (run-status.ts): a click on them opens the steps. */
 export function isClosingRow(text: string | undefined): boolean {
-  return text !== undefined && (/^[✓✗!■–] /u.test(text) || text.includes("Ctrl+O all steps"));
+  return (
+    text !== undefined &&
+    (/^[✓✗!■–] /u.test(text) || /Ctrl\+O all steps|\/steps all steps/u.test(text))
+  );
 }

@@ -32,20 +32,34 @@ export function noteTurnsFromAnotherWindow(
   );
 }
 
-/** Another window deleted the session (`/delete confirm`), so its messages left this one too. Said each time. */
-export function noteDeletedElsewhere(store: object, recordId: string): void {
+/**
+ * Another window deleted the session (`/delete confirm`), so its messages left this one too. Said each time. `isForgotten`:
+ * whether what memory had kept of it is gone as well.
+ */
+export function noteDeletedElsewhere(
+  store: object,
+  recordId: string,
+  isForgotten: boolean | undefined,
+): void {
   const notices = noticesByStore.get(store) ?? new Map<string, string | undefined>();
   noticesByStore.set(store, notices);
   notices.set(
     `deleted:${recordId}`,
-    "This chat was deleted in another window (/delete confirm). Its messages are gone from this window too. The project memory was not deleted, so Omega can still know parts of them. An answer that was under way is not kept in the chat. What you write from now on is saved.",
+    `This chat was deleted in another window (/delete confirm). Its messages are gone from this window too${isForgotten === true ? ", and memory gives nothing of them any more" : ""}.${isForgotten === false ? " What memory had kept of them could not be taken out, so Omega can still know parts of them; it tries again before your next message." : ""} An answer that was under way is not kept. What you write from now on is saved.`,
   );
+}
+
+/** An erase that went on by itself after `/delete confirm` could not take everything out of memory. */
+export function noteMemoryLeft(store: object, recordId: string, text: string): void {
+  const notices = noticesByStore.get(store) ?? new Map<string, string | undefined>();
+  noticesByStore.set(store, notices);
+  notices.set(`memory:${recordId}`, text);
 }
 
 /** The notice to print now; undefined when there is none or it was already printed. */
 export function takeSharedSessionNotice(store: object, recordId: string): string | undefined {
   const notices = noticesByStore.get(store);
-  for (const key of [`deleted:${recordId}`, `older:${recordId}`, recordId]) {
+  for (const key of [`deleted:${recordId}`, `memory:${recordId}`, `older:${recordId}`, recordId]) {
     const text = notices?.get(key);
     if (text === undefined) continue;
     notices?.set(key, undefined);

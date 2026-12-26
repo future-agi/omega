@@ -98,7 +98,7 @@ export interface CreateChatAutonomyToolsOptions {
   readonly getSessionSpend?: () => Pick<ChatSessionSpend, "add" | "society" | "reserve"> | undefined;
   readonly mergeCoordinator?: BackgroundMergeRequestCoordinator;
   readonly createElasticMemberRunner?: (hooks?: {
-    readonly toolCallBudget?: RuntimeToolCallBudget;
+    readonly toolCallBudget?: RuntimeToolCallBudget; readonly runId?: string;
     readonly onToolResult?: (event: ElasticMemberToolEvent) => Promise<void> | void;
   }) => ElasticMemberRunner | undefined;
   readonly onElasticMemberToolResult?: (event: ElasticMemberToolEvent) => Promise<void> | void;
@@ -119,6 +119,8 @@ export interface CreateChatAutonomyToolsOptions {
   readonly onSocietyTree?: (tree: SocietyTree) => Promise<void> | void;
   /** The canonical events of a society or elastic node, as they happen (Society Watch's board). */
   readonly onSocietyStreamEvent?: SocietyChatTurnInput["onStreamEvent"];
+  /** Hears that a team is being put together, before its first event. */
+  readonly onTeamWatch?: TeamWatch;
   readonly getElasticBrain?: () => ElasticChatTurnInput["brain"] | undefined;
   readonly getElasticSessionId?: () => string | undefined;
   readonly getElasticVerifyNode?: () => ElasticChatTurnInput["verifyNode"] | undefined;
@@ -209,6 +211,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
     });
     const laneHooks = options.getSocietyTaskTreeHooks?.();
     const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: `task-tree:${input.node.id}` });
+    const teamOver = announceTeam(options.onTeamWatch, { ...teamForming(false, options.getSocietyMemberCopies?.()?.memberCopies === true), planned: true });
     const result = await runSocietyChatTurn({
       text: input.task,
       successCriteria: input.node.successCriteria,
@@ -233,7 +236,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         : {}),
       ...(options.onSocietyTree !== undefined ? { onTree: (tree: SocietyTree) => { void options.onSocietyTree?.(tree); } } : {}),
       ...(options.onSocietyStreamEvent !== undefined ? { onStreamEvent: options.onSocietyStreamEvent } : {}),
-    });
+    }).finally(teamOver);
     await options.onSocietyTree?.(result.tree);
     return {
       ok: result.deliverable !== false && result.text.trim().length > 0,
@@ -281,8 +284,9 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       deferredReason: "tool_budget_exhausted" as const,
     };
     const signal = options.getElasticRunSignal?.();
+    const streamEvents = options.onSocietyStreamEvent !== undefined ? elasticStreamEvents(options.onSocietyStreamEvent) : undefined;
     const memberRunner = options.createElasticMemberRunner?.({
-      ...(toolCallBudget !== undefined ? { toolCallBudget } : {}),
+      ...(toolCallBudget !== undefined ? { toolCallBudget } : {}), ...(streamEvents !== undefined ? { runId: streamEvents.runId } : {}),
       ...(options.onElasticMemberToolResult !== undefined ? { onToolResult: options.onElasticMemberToolResult } : {}),
     });
     const brain = options.getElasticBrain?.() ?? options.getSocietyBrain?.();
@@ -292,6 +296,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       try { void Promise.resolve(options.onSocietyTree?.(tree)).catch(() => undefined); } catch { /* presentation only */ }
     };
     const spend = options.getSessionSpend?.()?.society({ live: true, childPrefix: "task-tree:elastic" });
+    const teamOver = announceTeam(options.onTeamWatch, { ...teamForming(true), planned: true, ...(streamEvents !== undefined ? { runId: streamEvents.runId } : {}) });
     const result = await runElasticSocietyChatTurn({
       text: input.text,
       provider: budgetedProvider,
@@ -304,15 +309,15 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(verifyNode !== undefined ? { verifyNode } : {}),
       ...(memberRunner !== undefined ? { memberRunner } : {}),
-      // Feed the live tree UI (SocietyActivityPanel / SocietySummaryLine / TodoPanel checklist) on the
+      // Feed the live tree UI (the team board and the TodoPanel checklist) on the
       // ELASTIC route too. Previously only the society-delegate route emitted onSocietyTree, so an
       // elastic task-tree run starved the tree state → the user saw only the raw `route=elastic` receipt
       // instead of the dynamic checklist. The elastic turn already streams `onTree`; we just wire it.
       ...(options.onSocietyTree !== undefined
         ? { onTree: observeTree }
         : {}),
-      ...(options.onSocietyStreamEvent !== undefined ? { onEvent: elasticStreamEvents(options.onSocietyStreamEvent) } : {}),
-    });
+      ...(streamEvents !== undefined ? { onEvent: streamEvents, onTasks: (tasks: number) => options.onTeamWatch?.({ kind: "tasks", at: Date.now(), runId: streamEvents.runId, tasks }) } : {}),
+    }).finally(teamOver);
     // Final snapshot so the checklist reflects the settled state even if the last onTree was throttled.
     observeTree(result.tree);
     return {
@@ -523,3 +528,5 @@ export interface CreateChatAutonomyToolsOptions {
    */
   readonly getSocietyMemberCopies?: () => Pick<SocietyChatTurnInput, "memberCopies" | "maxConcurrentSubtasks" | "integratorMode" | "workspaceRoot" | "confirmMemberCopies" | "onMemberCopiesSettled"> | undefined;
 }
+import { announceTeam, type TeamWatch } from "../society/member-watch.js";
+import { teamForming } from "../society/run-society.js";

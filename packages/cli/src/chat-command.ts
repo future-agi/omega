@@ -260,7 +260,7 @@ import {
   directoryTrustWithheldLine,
   resolveGitRoot
 , askTrustForPrograms } from "./chat/directory-trust.js";
-import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet, withheldSkillsNotice } from "./chat/learned-skills-loader.js";
+import { saysGitLeftAlone } from "./chat/git-left-alone.js"; import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet, withheldSkillsNotice } from "./chat/learned-skills-loader.js";
 import { sanitizeSkillToken } from "./chat/skills-registry.js";
 import {
   shouldEmitSentinel,
@@ -512,7 +512,7 @@ export async function chatCommand(
   }
   const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   const names = withPlainNames(args, io.env ?? process.env); args = names.args; rememberLaunch(args, names.env);
-  if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env }; askTrustForPrograms(io.env, true);
+  if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env }; askTrustForPrograms(io.env, true); if (process.platform === "win32" && !await (await import("./chat/far-folder.js")).chatMayOpen(args, promptText, io)) return 1; // before anything of the folder is read
   if (names.changed.length > 0) {
     stopStartupProgress(); // or the notice lands on the end of its line
     (io.stderr ?? process.stderr).write(plainNamesNotice(names.changed));
@@ -1252,7 +1252,7 @@ async function runChatCommand(
    * `finishEvents` writes the event stream's terminal record in --events mode.
    */
   const shutdownWith = (code: number, finishEvents: (writeFinal?: (line: string) => void) => void): void => {
-    stopping = true;
+    stopping = true; sayIfStillStopping(io);
     inputCoordinator.close();
     // A natural drain of the event loop ends with this code too.
     process.exitCode = code;
@@ -1341,11 +1341,11 @@ async function runChatCommand(
       }
     });
   }
-  const memory: MemoryStore = withRankedRecall(withChatUserMemory(withKnownCredentialMemoryWrites(
+  const memory: MemoryStore = withRankedRecall(withoutDeletedChats(withOwnWordsOnly(withChatUserMemory(withKnownCredentialMemoryWrites(
     io.memory === undefined ? createChatMemoryStore(resolvedChatMemoryPath, io.env ?? process.env, readNamedMemory, namedMemory) : withChatMemoryWritePolicy(io.memory),
     io.env ?? process.env
-  ), resolveChatUserId(args)));
-  sharedSocietyBrain = withChatUserBrain(openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env }), resolveChatUserId(args));
+  ), resolveChatUserId(args)))));
+  sharedSocietyBrain = brainWithoutDeletedChats(withChatUserBrain(openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env }), resolveChatUserId(args)), memory, workspaceRoot, () => dropWhatWasDeleted(sessionStore, sessionRecord.id));
   const toolWorkspaceId = resolveProjectId(args, workspaceRoot);
   // the one resolved `--user` value for every run, tool and session call of this chat.
   const userId = resolveChatUserId(args);
@@ -1724,7 +1724,7 @@ async function runChatCommand(
     && config.trajectdb?.storePath === undefined
     && effectiveEnv["OMEGA_TRAJECTDB_URL"] === undefined
     && effectiveEnv["TRAJECTDB_URL"] === undefined;
-  const trajectDbBridge = createTrajectDbBridge({
+  const trajectDbBridge = pastTurnsWithoutDeletedChats(createTrajectDbBridge({
     workspaceRoot,
     env: effectiveEnv,
     ...(userId !== undefined ? { userId } : {}),
@@ -1735,7 +1735,7 @@ async function runChatCommand(
         ? { storePath: vitestIsolatedTrajectoryStore }
         : {}),
     persistConfig: isInteractiveChatIo(io), notice: (line) => { (io.stderr ?? process.stderr).write(`${line}\n`); }
-  });
+  }), memory, () => dropWhatWasDeleted(sessionStore, sessionRecord.id));
   if (
     io.provider === undefined
     || effectiveEnv["OMEGA_TRAJECTDB_URL"] !== undefined
@@ -1991,7 +1991,7 @@ async function runChatCommand(
     const networkNoneNotice = await chatSessionSandboxStartLine(workspaceRoot, (project) => chatSandboxNetworkHost(project, io.sandboxNetworkHost), chatOwnShell(workspaceRoot, toolRuntime, io), chatOrchestrationScriptsRequested(args, io.env ?? process.env));
     if (networkNoneNotice !== undefined && (!plainStart || networkNoneNotice.includes("this project's"))) writeOut(io, `  ${networkNoneNotice}\n`); sandboxLine = networkNoneNotice;
   }
-  if (plainStart) writeOut(io, `  ${startSafetyLine({ mode: operatorState.permissionMode, trusted: directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env }), sandboxLine, withheldFiles: directoryTrustWithheldFiles(projectInstructionStatus), trustFix: "/trust" })}\n`);
+  if (plainStart) writeOut(io, `  ${startSafetyLine({ mode: operatorState.permissionMode, trusted: directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env }), sandboxLine, withheldFiles: directoryTrustWithheldFiles(projectInstructionStatus), trustFix: "/trust" })}\n`); const gitLeftAlone = saysGitLeftAlone(workspaceRoot);
   if (!json && isTty && restoredTurns === 0 && !setupCompleted && io.oneShot !== true && (!plainStart || keylessFallback)) {
     // Setup-mode guidance is only needed before setup is complete; the Sandbox: line above remains useful afterward.
     const setupBackend = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
@@ -2277,7 +2277,7 @@ async function runChatCommand(
     setLastTraceSink: (next) => { lastTraceSink = next; },
     getLastCognitionClass: () => lastCognitionClass,
     setLastCognitionClass: (next) => { lastCognitionClass = next; },
-    getRealtimeAttachment: () => realtimeAttachment,
+    getRealtimeAttachment: () => realtimeAttachment, getSocietyBrain: () => sharedSocietyBrain,
     setRealtimeAttachment: (next) => { realtimeAttachment = next; },
     setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next; },
     getWorkflowOverride: workflowRouteState.getMode,
@@ -2297,12 +2297,12 @@ async function runChatCommand(
     app.registerAgent(agent);
     refreshMemberToolBridge();
   }
-  const dispatchLineCommand = async (line: string): Promise<boolean> => {
+  const dispatchLineCommand = async (line: string, isBesideTurn = false): Promise<boolean> => {
     const command = new AbortController();
     liveSlashCommands.add(command);
     const trimmed = line.trim();
     const slashName = trimmed.startsWith("/") ? trimmed.split(/\s+/u)[0]!.toLowerCase() : undefined;
-    const prevMode = operatorState.permissionMode; await dropWhatWasDeleted(sessionStore, sessionRecord.id); const gone = json || oneShot ? undefined : takeSharedSessionNotice(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id)); if (gone !== undefined) writeOut(io, `  ${gone}\n`);
+    const prevMode = operatorState.permissionMode; await dropWhatWasDeleted(sessionStore, sessionRecord.id); if (!isBesideTurn) memoryWorkBegins(memory); const gone = json || oneShot ? undefined : takeSharedSessionNotice(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id)); if (gone !== undefined) writeOut(io, `  ${gone}\n`);
     try {
       const handled = await slashSignals.run(command.signal, () => slashRegistry.dispatch(line, slashCtx));
       if (slashName !== undefined) {
@@ -2356,7 +2356,7 @@ async function runChatCommand(
       try {
         slashCtx.pendingTurnInput = undefined;
         slashCtx.replaceLatestTurn = undefined;
-        const handled = await dispatchHoldingReducedRunStop(() => dispatchLineCommand(activeLine), reducedRunStop); // a stop is held for the turn to end on
+        const handled = await dispatchHoldingReducedRunStop(() => dispatchLineCommand(activeLine, true), reducedRunStop); // a stop is held for the turn to end on
         slashCtx.pendingTurnInput = undefined;
         slashCtx.replaceLatestTurn = undefined;
         if (!handled && activeLine.startsWith("/") && detectCorrection(activeLine) === undefined) {
@@ -2792,7 +2792,7 @@ async function runChatCommand(
     pendingLaunchAttachments = [];
     const contextResult = await applyPinnedContext(mentionResult.input, pinnedContexts, mentionSandbox);
     if (stopping) break;
-    const turnNotices = [...mentionResult.notices, ...launchAttachmentResult.notices, ...contextResult.notices];
+    const turnNotices = [...(plainStart ? [gitLeftAlone() ?? []].flat().map((line) => `  ${line}`) : []), ...mentionResult.notices, ...launchAttachmentResult.notices, ...contextResult.notices];
     // Two-lane steering (consume): if the PREVIOUS turn was interrupted, fold a barge-in frame so
     // the model treats this line as a course-correction over the preserved partial work. The frame
     // is applied to the MODEL's input only — the durable transcript stores the clean `prompt`/`line`
@@ -4138,7 +4138,7 @@ import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/p
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
 import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
-import { withChatUserBrain, withChatUserMemory } from "./chat/chat-user-memory.js"; import { withRankedRecall } from "./chat/ranked-recall.js";
+import { withChatUserBrain, withChatUserMemory } from "./chat/chat-user-memory.js"; import { withRankedRecall } from "./chat/ranked-recall.js"; import { withOwnWordsOnly } from "./chat/own-words-memory.js"; import { brainWithoutDeletedChats, memoryWorkBegins, pastTurnsWithoutDeletedChats, withoutDeletedChats } from "./chat/deleted-chat-memory.js";
 import { chatLivingTenant, createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
@@ -4346,3 +4346,16 @@ import { noteAnswerCheck } from "./chat/answer-check-wait.js";
 import { SettledLaneResults, settledResultsRow } from "./chat/settled-lane-results.js";
 import { savedChatLine } from "./chat/chat-to-copy.js"; import type { OnPageLook } from "./chat/made-pages.js";
 import { onNextLine, rememberLaunch } from "./chat/go-on-command.js";
+
+/** A command that is told to stop has 1.5 s to clean up. After this time the end of the chat says what it waits for. */
+const STOPPING_SAID_AFTER_MS = 400;
+/** So that nobody presses Ctrl+C again in doubt. Core's sandbox keeps what it is stopping under this key (service-process-groups.ts). */
+function sayIfStillStopping(io: ChatCommandIo): void {
+  setTimeout(() => {
+    const held = (process as unknown as Record<symbol, { readonly ends?: ReadonlySet<unknown> } | undefined>)[Symbol.for("@omega/core/sandbox-service-process-groups")];
+    if ((held?.ends?.size ?? 0) === 0) return;
+    pauseChatActivity(io); // the moving row would write into the line; the chat ends behind it
+    (io.stderr ?? process.stderr).write("Stopping the command ...\n");
+  }, STOPPING_SAID_AFTER_MS).unref();
+}
+import { pauseChatActivity } from "./chat/activity-indicator.js";

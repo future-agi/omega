@@ -4,12 +4,12 @@
 // composer's footer, §6.4). One concern: which items apply
 // now (an item that would not work is absent, calm rule 5) and the one sheet open at a time.
 
-import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType, type ReactElement } from "react";
+import { Suspense, useEffect, useMemo, useState, type ComponentType, type ReactElement } from "react"; import { lazyPart } from "./lazy-part.js";
 import type { StudioEntrySchemas, StudioGraphDocument } from "@omega/studio-protocol/client";
 import type { Loaded } from "./hooks.js";
 import type { InputSchema } from "../input/composer-shape.js";
 import { LazyEvaluatorsSheet, LazyKeyedStoreSheet } from "./lazy-sheets.js";
-import { agentDatasets } from "../datasets/test-words.js";
+import { agentDatasets, openDatasets } from "../datasets/test-words.js";
 import { useDatasetList } from "../datasets/useDatasets.js";
 import { loadProblemFile, type EntryLoadProblem } from "../failure/load-problem.js";
 import { takesConfigurable } from "../presets/preset-form.js";
@@ -24,12 +24,12 @@ import { SHARE_RUNNING_WORDS } from "../share/share-running.js";
 import { useCallerRefusal } from "../connection/caller-may.js";
 
 // The Share dialog is fetched when it is first opened, so the page's first load does not carry it.
-const ShareSheet = lazy(() => import("../share/ShareSheet.js").then((module) => ({ default: module.ShareSheet })));
+const ShareSheet = lazyPart("Share", () => import("../share/ShareSheet.js").then((module) => module.ShareSheet), true);
 const SHARE_TERMINAL = new Set(["succeeded", "failed", "cancelled"]);
 const SHARE_EXECUTING = new Set(["running", "starting", "queued"]);
 
 // The Datasets sheet loads the first time it opens, so its code stays out of the first page; Evaluators and Keyed store do the same in lazy-sheets.tsx.
-const DatasetsSheet = lazy(async () => ({ default: (await import("../datasets/DatasetsSheet.js")).DatasetsSheet }));
+const DatasetsSheet = lazyPart("Datasets", async () => (await import("../datasets/DatasetsSheet.js")).DatasetsSheet, true);
 
 // Fetch the sheet on open and reuse its component on later opens.
 function deferredSheet<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
@@ -81,7 +81,7 @@ export interface WorkspaceActionsInput {
   readonly setStateless: (next: boolean) => void;
   /** A turn can start from the conversation's saved state here (Run settings offers the choice only then). */
   readonly canSeedFromThreadState?: boolean | undefined;
-  /** The run's model takes a reasoning effort (an `openai:` model): Run settings offers the choice only then. */
+  /** The run's model takes a reasoning effort: Run settings offers the choice only then. */
   readonly reasoning?: boolean | undefined;
   /** The agent's input schema (undefined while it is read, null when it declares none): Run several inputs reads its shape. */
   readonly inputSchema?: InputSchema | null | undefined;
@@ -126,8 +126,12 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
   // configurable values, or a kept one.
   const settable = options !== undefined && (options.agents.some((agent) => !agent.inline) || options.contextSchema !== null
     || options.nodes.length > 0 || takesConfigurable(options) || (presets.catalog?.presets.length ?? 0) > 0);
-  // Tests… shows once this agent has a test (kept from it, or written by hand): another agent's never count.
-  const tests = datasets.state === "ready" && agentDatasets(datasets.value.datasets, entryId).length > 0;
+  // Tests… shows once this agent has a test (kept from it, or written by hand: another agent's never count), and before
+  // that to somebody who may write or import the first ones here.
+  const refusedTests = useCallerRefusal("datasets:update");
+  // A set that names no agent counts too: the sheet asks whose it is.
+  const kept = datasets.state === "ready" && agentDatasets(datasets.value.datasets, entryId).length + openDatasets(datasets.value.datasets, []).length > 0;
+  const tests = kept || (datasets.state === "ready" && !readOnly && refusedTests === null);
   const refusedRun = useCallerRefusal("run");
   const refusedCreate = useCallerRefusal("threads:create");
   const refusedShare = useCallerRefusal("shares:create");
@@ -149,14 +153,14 @@ export function useWorkspaceActions(input: WorkspaceActionsInput): WorkspaceActi
     if (!readOnly) items.push({ id: "run-again", label: "Run this turn again", group: "turn", select: runAgain, ...offWith(refusedRun) });
     if (!readOnly && settable) items.push({ id: "settings", label: "Agents…", group: "agent", select: () => setSheet("settings") });
     // Tests… at every width (P10: Compare works at 390): where nothing can be started here, the sheet reads and compares only.
-    if (tests) items.push({ id: "tests", label: "Tests…", group: "agent", select: () => setSheet("tests") });
+    if (tests) items.push({ id: "tests", label: "Tests…", group: "agent", select: () => setSheet("tests"), ...(kept ? {} : { menuOnly: true as const }) });
     items.push({ id: "evaluators", label: "Evaluators…", group: "agent", select: () => setSheet("evaluators") });
     if (input.schemas !== undefined) items.push({ id: "schemas", label: "Schemas…", group: "agent", select: () => setSheet("schemas") });
     items.push({ id: "keyed-store", label: "Keyed store…", group: "agent", select: () => setSheet("keyed-store") });
     if (!readOnly && newConversation !== undefined) items.push({ id: "new-conversation", label: "New chat", group: "agent", select: () => newConversation(), ...offWith(refusedCreate) });
     if (canListConversations) items.push({ id: "conversations", label: "Show chats", key: "\\", group: "agent", select: () => requestRailOpen() });
     return items;
-  }, [canOpenRecord, openDrawer, runAgain, readOnly, settable, tests, canListConversations, newConversation, input.schemas !== undefined, refusedRun, refusedCreate, refusedShare]);
+  }, [canOpenRecord, openDrawer, runAgain, readOnly, settable, tests, kept, canListConversations, newConversation, input.schemas !== undefined, refusedRun, refusedCreate, refusedShare]);
   const close = () => setSheet(undefined);
   const share = sharing === undefined ? null : (
     <Suspense fallback={null}><ShareSheet runId={sharing} close={() => setSharing(undefined)} /></Suspense>

@@ -9,7 +9,7 @@
 // under each; choosing a model for the next run is not a change of the conversation and stays. A 403 that still comes back is
 // said in the same voice (refusedOnAttempt); any other failure keeps its own words.
 
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from "react";
+import { Suspense, useCallback, useEffect, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
@@ -19,7 +19,7 @@ import { usePresets } from "./usePresets.js";
 import { useModelChoice, useReadModels } from "./useModelChoice.js";
 import "./presets.css";
 
-const LazySwitchModelSheet = lazy(() => import("../add-model/SwitchModelSheet.js").then((found) => ({ default: found.SwitchModelSheet })));
+const LazySwitchModelSheet = lazyPart("Switch to a real model", () => import("../add-model/SwitchModelSheet.js").then((found) => found.SwitchModelSheet), true);
 
 export interface ModelPickerProps {
   readonly entryId: string;

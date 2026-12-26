@@ -92,6 +92,8 @@ export interface ShellProgramHost {
    * it from every directory the line may be in (then a writing subcommand is denied before it runs).
    */
   readonly gitTargetsProtectedRepository?: ((target: GitRepositoryTarget) => Promise<boolean>) | undefined;
+  /** A person is asked about git commands, each by itself: what git does to files in any other line is refused. */
+  readonly asksAboutGit?: boolean;
   /** Analyse a command line built from `words` (not static when any is undefined); always reported. */
   nestedText(words: readonly (string | undefined)[], positional: readonly string[] | undefined, why: string, namesAsWritten?: boolean): Promise<void>;
   /** Check the programs of a command line with a part that is decided only when the line runs, given as an empty `$()`, against the rules that refuse or ask. */
@@ -195,7 +197,7 @@ export async function checkShellPrograms(
       return;
     }
     if (name === "find") { await find(host, fields, i + 1); return; }
-    if (name === "git") { await checkGitLauncher(host, words, i + 1); return; }
+    if (name === "git") { await checkGitLauncher(host, words, i + 1, fed); return; }
     if (GENERIC_LAUNCHERS.has(name)) {
       if (fed && fields.length <= i + 1) host.unresolve("unresolvable_shell_construct", `xargs runs ${name} with a program named by its input`);
       await generic(host, fields, i + 1);

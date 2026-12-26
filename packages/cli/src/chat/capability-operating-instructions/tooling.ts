@@ -13,9 +13,9 @@ export function toolingCapabilityInstructions(input: CapabilityInstructionInput)
     statusNextActionsClaimBlocker({
       toolName: "tooling_status",
       claimScope: "tools/MCP/apps/plugins/skills work",
-      examples: "tool_search, MCP bridge, browser-driver, or connector evidence is missing, or write/action tools require safety_status before use",
+      examples: `${names.has("tool_search") ? "tool_search, " : ""}MCP bridge, browser-driver, or connector evidence is missing, or write/action tools require safety_status before use`,
     }),
-    "Use `tool_search` for choosing a specific callable tool, but use `tooling_status` for integration posture " +
+    `Use ${names.has("tool_search") ? "`tool_search` for choosing a specific callable tool, but use " : ""}\`tooling_status\` for integration posture ` +
     "and safety boundaries such as no default MCP probes, no secret reads, and human-reviewed resources/prompts.",
   ];
 }

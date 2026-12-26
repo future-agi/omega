@@ -85,7 +85,7 @@
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
       "packages/core/src/open-router-options.ts:307-379": [{ "text": "else reasoning.effort = reasoningEffort;", "sha": "5ee3a4beaac0" }],
       "packages/core/src/runtime.ts:10567-10570": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }, { "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }],
-      "packages/core/src/runtime.ts:11965-12009": [{ "text": "function modelResponseRouteEvidence(response: ModelResponse): JsonObject {", "sha": "8c49735a9e80" }],
+      "packages/core/src/runtime.ts:11961-12005": [{ "text": "function modelResponseRouteEvidence(response: ModelResponse): JsonObject {", "sha": "8c49735a9e80" }],
       "packages/core/src/runtime.ts:1376-1377": [{ "text": "/** Per-call options for `OmegaRuntime.run`: hooks into the loop, resume state and limits for one invocation. */", "sha": "9aee0125891d" }],
       "packages/core/src/runtime.ts:1459-1464": [{ "text": "/**", "sha": "22241885b4d7" }],
       "packages/core/src/runtime.ts:1988-1998": [{ "text": "* a blocked tool result. When absent, no pre-action check runs.", "sha": "dc6839269105" }],

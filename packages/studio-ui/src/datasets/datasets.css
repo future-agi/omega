@@ -95,3 +95,5 @@
    and its reason in words on its own line under it. */
 :is(.dataset-view, .dataset-add) [data-refused]:disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; opacity: 1; }
 :is(.dataset-view, .dataset-add) .refused-line { display: block; margin-top: 4px; }
+/* The sets that name no agent, under this agent's own. */
+.dataset-open-title { margin: 8px 0 0; font-size: 13px; }

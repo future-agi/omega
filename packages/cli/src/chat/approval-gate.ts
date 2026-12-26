@@ -53,8 +53,8 @@ import {
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 import { DELETE_CAN_BE_UNDONE, DELETE_IS_FINAL, describeApprovalFactor } from "./approval-risk-gloss.js";
-import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpExec, regExpTest } from "../own-fields.js";
-import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js"; import { refusalWords } from "./refusal-words.js"; import { outsideWriteRefusal, protectedFileRefusal } from "./refused-anyway.js"; import { errorOfTheCall } from "./call-error.js";
+import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { placeElsewhere, programElsewhere } from "./other-computer.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpExec, regExpTest } from "../own-fields.js";
+import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js"; import { refusalWords } from "./refusal-words.js"; import { outsideWriteRefusal, protectedFileRefusal, wordsForStartOutside } from "./refused-anyway.js"; import { errorOfTheCall } from "./call-error.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
 import { chatShellConfined, chatShellUnconfined, rateLineWhereItRuns } from "./shell-confinement-posture.js";
@@ -1070,7 +1070,7 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSan
 export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<SandboxCommandInspection | undefined> {
   const spawn = sandboxSpawnForRequest(request, sandbox);
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
-  return sandbox.inspectCommand(spawn);
+  return sandbox.inspectCommand(lookFor(request.callId, spawn));
 }
 
 /**
@@ -1228,7 +1228,7 @@ async function approveTerminalCommand(
   const given = options.shellEvaluatesCommand === true ? undefined : lineInsideCall(request), isTooLong = given !== undefined && given.length > LONGEST_RATED_LINE;
   const inside = isTooLong ? undefined : given, texts = inside === undefined ? [command] : [command, inside];
   const behindCd = (): string | undefined => firstDefined(texts, (text) => placeBehindCd(text, cwd, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io)));
-  const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io) ?? (personAnswers(io, isTty) ? behindCd() : undefined);
+  const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io) ?? (personAnswers(io, isTty) ? behindCd() : undefined) ?? await outsideAsTheShellReads(sandboxSpawnForRequest(request, sandbox), sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io));
   const stdinEscalated = texts.some((text) => looksInterpreterWithStdin(text, stdin));
   const untrustedArtifactEscalated = texts.some((text) => looksUntrustedArtifactExecution(stripQuotedDataHeredocBodies(text), cwd));
   // Keep original input in detail: the card's existing sanitizer and whole-request
@@ -1257,7 +1257,7 @@ async function approveTerminalCommand(
     // Said as what it is: a POLICY refusal before any prompt — never "the approval gate refused it"
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw). The model reads it in plain words.
     const reason = sandboxPolicyRefusalReason(refusal);
-    return { approved: false, reason, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy", ...refusalWords(refusal, reason) } };
+    return { approved: false, reason, reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy", ...(wordsForStartOutside(refusal, rawCommand, cwd, sandbox) ?? refusalWords(refusal, reason, rawCommand)) } };
   }
   // Where the system holds the writes of a command inside the open folder, a yes does not let it write outside.
   const refusedOutside = outsideWriteRefusal(rawCommand, cwd, sandbox);
@@ -1271,7 +1271,7 @@ async function approveTerminalCommand(
   const named = (inspection?.unresolved ?? []).flatMap((entry) => (entry.path !== undefined ? [`protected path: ${entry.path} (${entry.detail})`] : entry.detail.startsWith("a path through a share of this computer") ? [entry.detail] : []));
   const spawn = sandboxSpawnForRequest(request, sandbox);
   const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
-  const { git, others } = readGitWork(inspection), judged = git?.outline ?? command, unresolved = others[0]
+  const { git, others } = readGitWork(inspection), judged = git?.outline ?? dryClean(command) ?? command, unresolved = others[0]
     ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
   // A program that an option of git names (`git clone --upload-pack=…`), as the sandbox's guard reads it.
   const gitStarts = (inspection?.unresolved ?? []).flatMap((entry) => entry.detail.startsWith("git starts ") ? [entry.detail] : []);
@@ -1905,7 +1905,8 @@ const URL_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 function tryRealpath(target: string): string | undefined {
   try {
-    return lookupSpelling(target) === target ? realpathSync(target) : undefined; // never on another computer
+    if (lookupSpelling(target) !== target) return undefined; // never on another computer
+    return placeElsewhere(target) ?? realpathSync(target);
   } catch {
     return undefined;
   }
@@ -1943,7 +1944,7 @@ function expandKnownHomeToken(token: string): string | undefined {
   return undefined;
 }
 
-function extractShellPathCandidates(commandLine: string, programs: string[] = []): string[] {
+function extractShellPathCandidates(commandLine: string, programs: string[] = [], all: string[] = []): string[] {
   const candidates: string[] = [];
   const rawTokens: string[] = [];
   let current = "";
@@ -1952,7 +1953,7 @@ function extractShellPathCandidates(commandLine: string, programs: string[] = []
   // fd prefix (`2>`, `1>>`). A quoted or escaped `"2"` is an ordinary argument.
   let tokenBare = true;
   let quote: "'" | '"' | undefined;
-  let escape = false;
+  let escape = false; const brackets: boolean[] = [];
   const flush = (): void => {
     if (hasToken) {
       rawTokens.push(current);
@@ -1987,7 +1988,7 @@ function extractShellPathCandidates(commandLine: string, programs: string[] = []
       tokenBare = false;
       continue;
     }
-    if (/\s/.test(ch)) {
+    if (/\s/.test(ch) || isShellBracket(ch, hasToken ? current : undefined, brackets)) {
       flush();
       continue;
     }
@@ -2022,7 +2023,7 @@ function extractShellPathCandidates(commandLine: string, programs: string[] = []
     current += ch;
     hasToken = true;
   }
-  flush();
+  flush(); all.push(...rawTokens);
 
   let commandPosition = true;
   let afterRedirect = false;
@@ -2258,7 +2259,7 @@ function checkTokenOutsideWorkspace(
     }
     const resolved = path.resolve(effectiveCwd, token);
     if (!isInsideDirectory(resolvedRoot, resolved)) return token;
-    const real = tryRealpath(resolved);
+    const real = outsideOf(canonicalRoot, tryRealpath(resolved), throughLinks(effectiveCwd, token));
     if (real !== undefined && !isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
     return undefined;
   }
@@ -2283,7 +2284,7 @@ function checkTokenOutsideWorkspace(
   // 4. Relative path inside workspace that is or traverses a symlink resolving outside the workspace.
   if (effectiveCwd !== undefined && canonicalRoot !== undefined) {
     const candidatePath = path.resolve(effectiveCwd, token);
-    const real = tryRealpath(candidatePath);
+    const real = tryRealpath(candidatePath) ?? (process.platform === "win32" ? tryRealpath(withoutTheEnds(candidatePath)) : undefined) ?? outsideOf(canonicalRoot, folderOfNew(resolvedRoot ?? canonicalRoot, candidatePath));
     if (real !== undefined) {
       if (!isInsideDirectory(canonicalRoot, real)) {
         return `${token} -> ${real}`;
@@ -2292,7 +2293,7 @@ function checkTokenOutsideWorkspace(
     }
     // Handle dangling symlinks pointing outside the workspace.
     try {
-      const stat = lookupSpelling(candidatePath) === candidatePath ? lstatSync(candidatePath) : undefined;
+      const stat = lookupSpelling(candidatePath) === candidatePath && placeElsewhere(path.dirname(candidatePath)) === undefined ? lstatSync(candidatePath) : undefined;
       if (stat?.isSymbolicLink() === true) {
         const linkTarget = path.resolve(path.dirname(candidatePath), readlinkSync(candidatePath));
         if (!isInsideDirectory(canonicalRoot, linkTarget)) {
@@ -2337,28 +2338,28 @@ export function outsideWorkspacePathForWorkspace(
     : undefined;
 
   const builtIn = builtInToolCallName(request);
-  const rawCandidates: string[] = [], programs: string[] = [];
+  const rawCandidates: string[] = [], programs: string[] = [], all: string[] = [];
   if (builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments)) {
     // The words that the tool will start: without `args` it takes the text of `command` apart itself.
     const plan = terminalExecPlanOf(request.arguments);
     if (plan?.kind === "argv") {
-      programs.push(plan.argv[0] ?? "");
+      programs.push(plan.argv[0] ?? ""); all.push(...plan.argv.slice(1));
       // `bash -lc LINE` runs the line as the shell tool does, so its paths are found as in a line of that tool.
       const inside = lineOfShell(plan.argv);
-      if (inside !== undefined && inside.length <= LONGEST_RATED_LINE) rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(inside), programs));
+      if (inside !== undefined && inside.length <= LONGEST_RATED_LINE) rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(inside), programs, all));
       rawCandidates.push(...filterCommandArgPathCandidates(plan.argv[0] ?? "", plan.argv.slice(1)));
     }
   } else {
-    rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(commandLineFromArgs(request.arguments)), programs));
+    rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(commandLineFromArgs(request.arguments)), programs, all));
   }
 
-  for (const raw of new Set(rawCandidates)) {
+  for (const raw of new Set([...rawCandidates, ...attachedPaths(all)])) {
     for (const token of normalizeCandidatePathValues(raw)) {
       const outside = checkTokenOutsideWorkspace(token, resolvedRoot, canonicalRoot, effectiveCwd);
       if (outside !== undefined) return outside;
     }
   }
-  return onAnotherComputer(programs, rawCandidates, canonicalRoot);
+  return onAnotherComputer(programs, rawCandidates, canonicalRoot, effectiveCwd) ?? programOutside(programs, resolvedRoot, canonicalRoot, effectiveCwd);
 }
 
 // B4 follow-through: `shell` runs its `command` string through the resolved POSIX shell with `-lc`; `terminal_exec` execs a
@@ -3267,6 +3268,8 @@ function sensitivePathSource(value: string, key?: string): string | undefined {
   const commandValue = key !== undefined && COMMAND_VALUE_KEYS.has(key);
   const found = sensitivePathSpelling(value, key) ?? (commandValue ? sensitivePathSpelling(unquotedShellLine(value), key) : undefined);
   if (found !== undefined || !commandValue || !globCanNameSensitiveFile(unquotedShellLine(value))) return found;
+  const isOneWordSensitive = (text: string): boolean => globCanNameSensitiveFile(text.replace(/[\s;&|<>()=]/gu, "_"));
+  if (!globCanNameSensitiveFile(unquotedShellLine(withoutSearchPatterns(value, isOneWordSensitive)))) return undefined;
   return compactReadSource(value.trim());
 }
 
@@ -3302,6 +3305,20 @@ function sensitivePathSpelling(value: string, key?: string): string | undefined 
   return undefined;
 }
 
+/** Whether each line is one pattern or a remark, so it does nothing as a script either. */
+const isIgnoreList = (text: string): boolean =>
+  text.split("\n").map((row) => row.trim()).every((row) => row.startsWith("#") || !regExpTest(/[\s;&|<>$`{}]/u, row));
+
+function writesIgnoreList(call: Pick<ToolCall, "name" | "arguments">): boolean {
+  if (call.name !== "file_write" && call.name !== "edit_file") return false;
+  const { path: file, ...texts } = call.arguments as Record<string, unknown>;
+  return (
+    typeof file === "string" &&
+    regExpTest(/(?:^|[\\/])\.[a-z]+ignore$/u, file) &&
+    Object.values(texts).every((text) => (typeof text === "string" ? isIgnoreList(text) : typeof text !== "object"))
+  );
+}
+
 function sensitiveSourceFromCall(call: Pick<ToolCall, "name" | "arguments">): string | undefined {
   const visit = (value: unknown, key?: string): string | undefined => {
     if (typeof value === "string") return sensitivePathSource(value, key);
@@ -3319,6 +3336,8 @@ function sensitiveSourceFromCall(call: Pick<ToolCall, "name" | "arguments">): st
     }
     return undefined;
   };
+  // A list of files to leave out names `.env` and reads nothing.
+  if (writesIgnoreList(call)) return sensitivePathSource(ownField(call.arguments as Record<string, unknown>, "path") as string, "path");
   return visit(call.arguments) ?? (SHELL_LIKE_TOOL_NAMES.has(call.name) ? sensitivePathSource(commandLineFromArgs(call.arguments), "command") : undefined);
 }
 
@@ -3410,6 +3429,29 @@ export function isUntrustedTurnReadTool(tool: Pick<ToolDefinition, "annotations"
   return kind === "mcp" || kind === "remote" || kind === "a2a" || kind === "openapi";
 }
 
+/** What Omega puts in the place of a secret. A key that only looks like such a mark is none. */
+const MARK_OF_A_SECRET = /^\[(?:redacted(?::sha256:[0-9a-f]{12})?|REDACTED:(?:secret|pii)\.[a-z0-9-]{1,60})\]$/u;
+
+/** Whether a tool brought a secret in. A field for one that holds nothing (`secret: null`, `password: ""`) or a mark is no secret. */
+function holdsSecret(content: JsonValue): boolean {
+  const { redactions, fields } = screenToolResultSecrets(content);
+  if (redactions === 0) return false;
+  // Found in a text, also in one that the injection screen masked before: the screen knows that one by its object only.
+  if (redactions > fields) return true;
+  const isNothing = (value: JsonValue): boolean =>
+    value === null || value === "" || (typeof value === "string" && regExpTest(MARK_OF_A_SECRET, value));
+  const withoutNothing = (value: JsonValue): JsonValue => {
+    if (Array.isArray(value)) return value.map(withoutNothing);
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => (isNothing(item!) ? [] : [[key, withoutNothing(item!)]])));
+  };
+  try {
+    return screenToolResultSecrets(withoutNothing(JSON.parse(JSON.stringify(content)) as JsonValue)).redactions > 0;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Tracks whether the active foreground turn has consumed untrusted tool output so `remember`
  * requires explicit operator approval before persisting facts after untrusted reads.
@@ -3483,7 +3525,7 @@ export function createUntrustedTurnReadTracker(
       return activeToolRootRun.run(rootRunId, async () => {
         const result = await next();
         try {
-          if (screenToolResultSecrets(result.content as JsonValue).redactions > 0) {
+          if (holdsSecret(result.content as JsonValue)) {
             markEvidence(context.runId, "sensitive", `${call.name} output (secret redacted)`);
           }
         } catch {
@@ -3694,12 +3736,13 @@ function withoutRememberedAnswers(
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ASKED_FOR_LACK_OF_TRUST, SAVED_ANSWER_NEEDS_TRUST } from "./approval-decline-copy.js"; import type { TrustOrRefusal } from "./declined-write-gate.js";
-import { answerToCommand, SAME_COMMAND } from "./command-yes.js"; import { HELD } from "./held-kinds.js"; import { allSaid, answerForGitWork, canLoseWork, factorOfGitWork, ratingBesideGit, readGitWork, saysMore } from "./git-work-card.js";
+import { answerToCommand, SAME_COMMAND } from "./command-yes.js"; import { dryClean, lookFor } from "./git-work-card.js"; import { HELD } from "./held-kinds.js"; import { allSaid, answerForGitWork, canLoseWork, factorOfGitWork, ratingBesideGit, readGitWork, saysMore } from "./git-work-card.js";
 import { answerToEdit, answerToMoves, isOwnFileMove, type EditAnswer, type MoveCall } from "./edit-yes.js"; import { outsideFolderRefusal } from "./outside-folder-refusal.js"; import { outsideChange, type OutsideChange } from "./outside-file-yes.js";
-import { answerToWeb, type WebAnswer } from "./web-yes.js"; import { LONGEST_RATED_LINE, lineOfShell } from "./line-of-shell.js";
+import { answerToWeb, type WebAnswer } from "./web-yes.js"; import { isShellBracket, LONGEST_RATED_LINE, lineOfShell } from "./line-of-shell.js";
 import { isSettledResultsRow } from "./settled-lane-results.js";
 import { changeNextRun } from "./changed-run.js";
 import { keptFamilies } from "./kept-families.js";
+import { withoutSearchPatterns } from "./search-patterns.js";
 import { withReplacedParts } from "./plain-command-line.js";
 import { openFolder, type LineChange } from "./looking-commands.js";
 import { outsideBehindCd } from "./yes-kinds.js";
@@ -3767,14 +3810,18 @@ function withoutReason({ always: _always, ...card }: CardYes): CardYes {
  * What of a line lies on another computer although no argument names a file there: a program, a folder of programs in `PATH=`,
  * and `file://server/...`. Windows only, and from the text alone: a look would already sign in there.
  */
-function onAnotherComputer(programs: readonly string[], words: readonly string[], root: string | undefined): string | undefined {
+function onAnotherComputer(programs: readonly string[], words: readonly string[], root: string | undefined, cwd: string | undefined): string | undefined {
   if (process.platform !== "win32") return undefined;
   const isOutside = (place: string): boolean => root === undefined || !isInsideDirectory(root, path.resolve(place));
   // `(//server/x)`, `{//server/x,-v}` and `$'//server/x'` start the same program.
   const bare = (word: string): string => (/^\(/.test(word) ? word.replace(/\)+$/, "") : word).replace(/^(?:[({]+|\$(?=[\\/]))/, "");
-  for (const program of programs.map((word) => bare(word.trim())))
+  for (const program of new Set(programs.map((word) => bare(word.trim())))) {
     // `//$HOST/x`: the shell makes the rest of it, so nobody can say that it stays here.
     if (/^[\\/]{2}[^\\/]/.test(program) && (namesShare(program) || /[$`{}*?[\]]/.test(program)) && isOutside(program)) return program;
+    // A link in the project can lead there too.
+    const place = cwd === undefined ? undefined : programElsewhere(program, cwd);
+    if (place !== undefined && isOutside(place)) return `${program} -> ${place}`;
+  }
   for (const word of words) {
     const file = /^(?:--?[\w-]+=)?(file:\/\/+(?!localhost[\\/])[^\\/:]+[\\/].*)$/i.exec(word)?.[1];
     if (file !== undefined && !/^file:\/{3}[^\\/]/i.test(file)) return file;
@@ -3784,4 +3831,157 @@ function onAnotherComputer(programs: readonly string[], words: readonly string[]
     if (share !== undefined) return share;
   }
   return undefined;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { isReadByShell, placesTheShellMakes } from "./outside-as-the-shell-reads.js";
+
+/** A path as Windows programs open it: without the dots and spaces at the end of a name. Elsewhere they belong to the name. */
+const withoutTheEnds = (file: string): string => process.platform === "win32" ? file.split(path.sep).map((name) => name.replace(/(?<=[^. ])[. ]+$/, "")).join(path.sep) : file;
+
+/**
+ * Where the system and its package managers keep programs. One in there by its whole path is no news to the person who installed
+ * it. On Windows `/usr/bin/env` is one of Git Bash, and reads as `C:/usr/bin/env`.
+ */
+const PROGRAM_FOLDER = /^(?:\/(?:usr|bin|sbin|lib|lib64|opt|snap|nix\/store|Applications|Library|System|data\/data\/com\.termux\/files\/usr)\/|\/(?:home\/linuxbrew|run\/(?:current-system|wrappers)|etc\/profiles|var\/lib)\/(?:.+\/)?s?bin\/[^/]+$|[a-z]:\/(?:Windows|Program Files(?: \(x86\))?|ProgramData|usr|bin|mingw64)\/)|\/_bazel_[^/]+\/.+\/bin\/|\/node_modules\/\.bin\/[^/]+$/i;
+/** The same below the home folder: `~/.cargo/bin/cargo`, `~/flutter/bin/flutter`, `~/Android/Sdk/platform-tools/adb`. */
+const OWN_PROGRAM = /^(?!\.\.(?:\/|$))(?:(?:.+\/)?(?:s?bin|shims|platform-tools)\/[^/]+|\.dotnet\/.+|AppData\/(?:Local\/(?:Programs\/.+|Microsoft\/WindowsApps\/[^/]+)|Roaming\/npm\/[^/]+))$/i;
+function isInstalled(full: string): boolean {
+  const slashed = full.replaceAll("\\", "/"), below = path.relative(os.homedir(), full).replaceAll("\\", "/");
+  return PROGRAM_FOLDER.test(slashed) || OWN_PROGRAM.test(below) || (process.env["PATH"] ?? "").split(path.delimiter).some((folder) => folder !== "" && path.resolve(folder) === path.dirname(full));
+}
+
+/** Folders of the system and of package managers. `gcc -I/usr/include` reads them, and that is no news. */
+const SYSTEM_FOLDER = /^(?:\/(?:usr|opt|bin|sbin|lib|lib64|snap|nix|Applications|Library|System)\/|[a-z]:[\\/](?:Windows|Program Files(?: \(x86\))?|ProgramData)[\\/])/i;
+/** The options that take a file or a folder, also one inside, and whose value may stand right behind them. */
+const TAKES_PATH = /[CfILoT]/;
+/** Paths that stand in one word with their option, as in `make -C../other`, `awk -f../other/x.awk` and `tar -xzflink/a.tgz`. */
+const attachedPaths = (words: readonly string[]): string[] => words.flatMap((word) => {
+  const letters = /^-([A-Za-z]+)/.exec(word)?.[1] ?? "";
+  return [...letters].flatMap((letter, index) => {
+    const value = word.slice(index + 2);
+    if (value === "" || SYSTEM_FOLDER.test(value)) return [];
+    // Any option may name a place that leads up. `cut -d/usr` splits at a sign.
+    return /^(?:\.\.(?:[\\/]|$)|~[\\/])/.test(value) || (regExpTest(TAKES_PATH, letter) && value.trim() !== "/") ? [value] : [];
+  });
+});
+
+/** What Windows adds to the name of a program when it looks for one. */
+const ENDINGS = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat", ".com"] : [""];
+/** Without the signs of a group of commands: `(cd src && ../run.sh)`. */
+const withoutGroup = (word: string): string => word.trim().replace(/^[({]+|[)}]+$/g, "");
+/**
+ * An installed program. One that is named from here (`../other/bin/run`) belongs to another project, unless a link such as
+ * `.venv/bin/python` stands for an installed one, or a package manager put it there.
+ */
+function isKnownProgram(word: string, cwd = "."): boolean {
+  const file = path.resolve(tryRealpath(cwd) ?? cwd, expandKnownHomeToken(word) ?? word), real = tryRealpath(file);
+  if (path.isAbsolute(expandKnownHomeToken(word) ?? word)) return isInstalled(file) || (real !== undefined && isInstalled(real));
+  return /[\\/]node_modules[\\/]\.bin[\\/]/.test(file) || (real !== undefined && real !== file && isInstalled(real));
+}
+/** `../run.sh`, `bin/run`, `$PWD/../run.sh`: not from the top of the disk or from the home folder. */
+const NAMED_FROM_HERE = /^(?:[^~$\\/]|\$\{?PWD|~\+)/;
+/** Behind a `cd` a name such as `../run.sh` counts from another folder: {@link placesTheShellMakes} reads it from there. */
+const isMoved = (programs: readonly string[]): boolean => programs.some((word) => /^(?:cd|pushd)$/.test(withoutGroup(word)));
+
+/** The first word of a command that is a program outside the open folder, such as `../run.sh`. */
+function programOutside(programs: readonly string[], resolvedRoot: string | undefined, canonicalRoot: string | undefined, cwd: string | undefined): string | undefined {
+  if (isMoved(programs)) return undefined;
+  for (const program of new Set(programs.map(withoutGroup))) {
+    if (!/[\\/]/.test(program) || /[$`{}*?[\]]/.test(program)) continue;
+    const outside = checkTokenOutsideWorkspace(program, resolvedRoot, canonicalRoot, cwd);
+    if (outside !== undefined && !isKnownProgram(program, cwd)) return outside;
+  }
+  return undefined;
+}
+
+/** The first of `places` that is not in `root`. A name such as `...` is one in it. */
+const outsideOf = (root: string, ...places: readonly (string | undefined)[]): string | undefined => places.find((place) => place !== undefined && /^\.\.(?:[\\/]|$)|^(?:[a-z]:|[\\/])/i.test(path.relative(root, place)));
+/** The last folder on the way from `root` to `file` that is there: something new lies behind it. */
+function folderOfNew(root: string, file: string): string | undefined {
+  const folder = path.dirname(file);
+  if (outsideOf(root, folder) !== undefined) return undefined;
+  let last = tryRealpath(root), at = root;
+  for (const name of path.relative(root, folder).split(path.sep)) {
+    at = path.join(at, name);
+    const real = last === undefined ? undefined : tryRealpath(at);
+    if (real === undefined) break;
+    last = real;
+  }
+  return last;
+}
+/** Where `token` ends when each `..` goes up from the folder behind a link, as a shell and most programs do it. */
+function throughLinks(from: string, token: string): string | undefined {
+  const parts = token.split(/[\\/]+/).filter((name) => name !== "" && name !== ".");
+  let at = path.isAbsolute(token) ? path.parse(token).root : tryRealpath(from) ?? from;
+  for (const [index, part] of parts.entries()) {
+    const next = path.join(at, part), real = part === ".." ? next : tryRealpath(next);
+    // The last name can be one that is not there yet.
+    if (real === undefined && index < parts.length - 1) return undefined;
+    at = real ?? next;
+  }
+  return at;
+}
+
+/** A place outside the open folder that no word of the line shows: see {@link placesTheShellMakes}. */
+export async function outsideAsTheShellReads(spawn: Pick<SandboxRunCommand, "command" | "args" | "cwd"> | undefined, workspaceRoot: string | undefined): Promise<string | undefined> {
+  const [option, line, ...more] = spawn?.args ?? [];
+  if (spawn === undefined || workspaceRoot === undefined || line === undefined || more.length > 0 || !/^-l?c$/.test(option!) || !isReadByShell(line)) return undefined;
+  const root = path.resolve(workspaceRoot), canonicalRoot = tryRealpath(root) ?? root, programs: string[] = [], words: string[] = [];
+  extractShellPathCandidates(stripQuotedDataHeredocBodies(line), programs, words);
+  const cwd = path.resolve(root, spawn.cwd ?? "."), hasMoved = isMoved(programs);
+  // A word that leads outside as it stands was asked about, unless nobody looked at it: a pattern of `grep`, a program behind a `cd`.
+  const looks = new Map<string, boolean>();
+  const isInside = (word: string): boolean => looks.get(word) ?? (looks.set(word, checkTokenOutsideWorkspace(word, root, canonicalRoot, cwd) === undefined), looks.get(word)!);
+  const isNoNews = (word: string, isProgram: boolean): boolean => isInside(word)
+    || (isProgram && (isKnownProgram(word, cwd) || (hasMoved && ENDINGS.every((ending) => tryRealpath(path.resolve(cwd, word + ending)) === undefined))));
+  const started = new Set(programs), written = [...new Set(words)].flatMap((word) => {
+    const plain = withoutGroup(word), isProgram = started.has(word), value = /^-[A-Za-z]+((?:[a-z]:)?[\\/].+)$/i.exec(word)?.[1];
+    // `--out=/x` and `host:/srv` hold a text that is taken for a place as well.
+    return [...[word, plain, ...word.split(/[=:]/)].filter((part) => isNoNews(part, isProgram)), ...(value !== undefined && SYSTEM_FOLDER.test(value) ? [value] : [])];
+  });
+  // A pattern can stand for thousands of files: their folder is looked up once, and a file only when it is a link.
+  const folders = new Map<string, string | undefined>();
+  const realOf = (place: string): string => {
+    const folder = path.dirname(place);
+    if (!folders.has(folder)) folders.set(folder, tryRealpath(folder));
+    const real = folders.get(folder), plain = withoutTheEnds(place);
+    if (real === undefined || isLink(place)) return tryRealpath(place) ?? tryRealpath(plain) ?? place;
+    return (plain === place ? undefined : tryRealpath(plain)) ?? path.join(real, path.basename(place));
+  };
+  // `sqlite3 a.db "select * from t where p like '/x/%'"`, `awk '$1=="/x"' a.txt`: a piece of a longer text that is no file.
+  const isText = (word: string): boolean => /[\s"']/.test(word), texts = words.filter(isText);
+  const made = new Set(words.filter((word) => !isText(word) && /[$~{]/.test(word)).map((word) => path.basename(word)));
+  const isOnlyText = (place: string): boolean => texts.length > 0 && !made.has(path.basename(place)) && tryRealpath(place) === undefined && texts.some((text) => text.includes(place.replace(/^[a-z]:/i, "").replaceAll("\\", "/")));
+  // Below `C:\\w` the line check reads a place as one of the drive `W:` as well, because Git Bash writes that drive as `/w`.
+  const looked = new Set(written.map((word) => path.resolve(cwd, word)));
+  const isOtherDrive = (place: string): boolean => {
+    if (process.platform !== "win32" || !/^[a-z]:/i.test(place) || tryRealpath(place) !== undefined) return false;
+    const here = path.join(path.parse(root).root, place[0]!.toLowerCase(), place.slice(2));
+    return [...looked].some((one) => one.toLowerCase() === here.toLowerCase()) || outsideOf(root, here) === undefined;
+  };
+  // The programs of the line, as the shell reads them: `"$HOME/.local/bin/uv" run`, `cd src && ../.venv/bin/python a.py`.
+  const places = await placesTheShellMakes({ argv: [spawn.command, option!, line], words, written, root, cwd, env: process.env });
+  const names = [...new Set(programs.map(withoutGroup))], known = new Set([...places].filter((place) => names.some((word) => endsAs(place, word) && isKnownProgram(NAMED_FROM_HERE.test(word) ? path.relative(cwd, place) : place, cwd))));
+  for (const place of places) {
+    if (isSafeVirtualDevice(place) || known.has(place) || isOnlyText(place) || isOtherDrive(place)) continue;
+    const real = realOf(place);
+    if (outsideOf(canonicalRoot, real) !== undefined) return real === place ? place : `${place} -> ${real}`;
+  }
+  return undefined;
+}
+
+/** Whether the program that `word` names can lie at `place`: `$HOME/.local/bin/uv` ends with `.local/bin/uv`. */
+function endsAs(place: string, word: string): boolean {
+  const names = word.split(/[\\/]+/), tail = names.slice(names.reduce((last, name, index) => (/^\.{0,2}$|[$~{}*?[\]]/.test(name) ? index + 1 : last), 0));
+  return names.length > 1 && tail.length > 0 && place.replaceAll("\\", "/").endsWith(`/${tail.join("/")}`);
+}
+
+/** Whether `place` is a link, or one that nobody can look at. */
+function isLink(place: string): boolean {
+  try {
+    return lookupSpelling(place) !== place || placeElsewhere(place) !== undefined || lstatSync(place, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  } catch {
+    return true;
+  }
 }

@@ -13,11 +13,12 @@ import {
 import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
 import { entryFromRoute } from "../routes/entry-lookup.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
-import { checkStudioKey } from "./key-check.js";
+import { checkStudioKey, ownKeyAddress } from "./key-check.js";
+import { langGraphAddressOf } from "./langgraph-address.js";
 import { modelNeedOf } from "./model-need.js";
 import { studioModelLeg } from "./model-leg.js";
 import { CORE_ONE_KEY_ROUTE_AVAILABLE, ONE_KEY_PROVIDER_ID, studioKeyProvider, studioKeyProviderOfModel } from "./one-key.js";
-import type { StudioProviderDefinition } from "./providers.js";
+import { publicProvider, type StudioProviderDefinition } from "./providers.js";
 
 function providerOf(id: string, oneKeyRoute: boolean): StudioProviderDefinition {
   const provider = studioKeyProvider(id, oneKeyRoute);
@@ -25,8 +26,18 @@ function providerOf(id: string, oneKeyRoute: boolean): StudioProviderDefinition 
   return provider;
 }
 
+/** The address of one's own that runs send the provider's key to, for the page to name; omega serve takes no key from the page. */
+function ownAddressOf(context: StudioRouteContext, provider: StudioProviderDefinition | undefined): string | undefined {
+  return provider === undefined || provider.id === ONE_KEY_PROVIDER_ID || context.state.identity.mode === "serve" ? undefined
+    : ownKeyAddress(provider, context.state.calls.keys.check.env);
+}
+
 function keys(context: StudioRouteContext): StudioModelKeys {
-  return { providers: context.state.calls.keys.statuses() };
+  const { keys: sessionKeys } = context.state.calls;
+  return { providers: sessionKeys.statuses().map((status) => {
+    const provider = studioKeyProvider(status.id, sessionKeys.oneKeyRoute), own = ownAddressOf(context, provider);
+    return own === undefined ? status : { ...status, keyLabel: publicProvider(provider!, own).keyLabel };
+  }) };
 }
 
 /** Only execution registrations, in studioProviderLookup order; never prices or credential prefixes. */
@@ -49,7 +60,10 @@ async function giveKey(context: StudioRouteContext): Promise<void> {
   const request = parseStudioModelKeyRequest(parseJsonBody(await readBody(context.req, context.state.maxBodyBytes)));
   const sessionKeys = context.state.calls.keys;
   const provider = providerOf(request.provider, sessionKeys.oneKeyRoute);
-  const check = await checkStudioKey(provider, request.key, sessionKeys.check);
+  // The agents of a langgraph.json send the key where that file says, every other agent where the shell says: no one place to ask.
+  const elsewhere = langGraphAddressOf(context.state.project.root, provider);
+  const check = elsewhere === undefined ? await checkStudioKey(provider, request.key, sessionKeys.check)
+    : { outcome: "unreachable" as const, why: `The project's langgraph.json sends this key somewhere else (${elsewhere}), so Studio did not check it.` };
   if (check.outcome === "invalid") throw new StudioProtocolError("invalid_request", check.why, 400, { field: "key", provider: provider.id });
   // 422, never 401: a 401 means this API's own token is missing or wrong, and the page reconnects on one.
   if (check.outcome === "refused") throw new StudioProtocolError("key_refused", check.why, 422, { provider: provider.id });
@@ -127,7 +141,8 @@ export const keyRoutes: readonly StudioRoute[] = [
         (provider) => sessionKeys.setupCommand(provider),
         (model) => studioKeyProviderOfModel(model, sessionKeys.oneKeyRoute),
         (_provider, model) => (namesOnly ? undefined : sessionKeys.oneKeyNotReadyReason(model)),
-        (model) => studioModelLeg(model, env, sessionKeys.oneKeyRoute)
+        (model) => studioModelLeg(model, env, sessionKeys.oneKeyRoute),
+        (provider) => ownAddressOf(context, provider)
       ));
     }
   }

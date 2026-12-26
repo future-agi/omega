@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { canonicalJson, type Message } from "@omega/core";
-import { ownField } from "../own-fields.js";
+import { ownField, regExpReplace, regExpTest } from "../own-fields.js";
 import { REQUIRED_OMEGA_STATUS_ORGANS } from "./status-organ-catalog.js";
 
 /**
- * A message has no number of steps, and neither has a background task or a helper. This is what ends one that goes round
+ * A message has no number of steps, and neither has any other run of the program. This is what ends one that goes round
  * in a circle: so many steps in a row that bring nothing new. A message had this many steps in all before.
  */
 export const STEPS_WITHOUT_NEWS = 32;
@@ -31,6 +31,50 @@ const WAITS_ON_PURPOSE = /(?:\b|_)(?:sleep|wait)/iu;
 const WAIT_MS = 1_000;
 const LONG_STEP_MS = 10_000;
 const FULL_WEIGHT = 100;
+/**
+ * A step that is new and finds nothing: the part of a file behind its end, a search without a hit, a failure. After so
+ * many of them in a row, repeated steps among them, the model is asked once what it looks for. When it says so it goes on,
+ * and is asked again after four times as many. When it goes on without a word it has a few steps more, counted from its
+ * next reply on, and then its last answer. One step that brings something begins the count anew.
+ */
+export const STEPS_THAT_FIND_NOTHING = 50;
+const PATIENCE_AFTER_A_WORD = 4;
+const STEPS_WITHOUT_A_WORD = 16;
+/**
+ * A step that says nothing and is not known to only look, such as a command that writes a file or a tool that saves
+ * something, may have done its work. Many hundreds of them are worth the question too, and never the end.
+ */
+const SILENT_WORK = 10;
+/** Omega's own tools that only look. */
+const LOOKING_TOOLS: ReadonlySet<string> = new Set([
+  "archive_search",
+  "extract_pdf",
+  "extract_spreadsheet",
+  "fetch_url",
+  "file_list",
+  "file_read",
+  "file_search",
+  "find_files",
+  "grep",
+  "read_file",
+  "recall",
+  "session_search",
+  "tool_search",
+  "view_image",
+  "web_fetch",
+  "web_search",
+  "workspace_search",
+]);
+/** What makes no difference to whether a command only looks: words in quotes, and an output that is thrown away. */
+const QUOTED = /'[^']*'|"(?:[^"\\$`]|\\.|\$(?!\())*"/gu;
+const THROWN_AWAY = /(?:\d|&)?>+\s*(?:&\d|\/dev\/null)/gu;
+const MAY_WRITE =
+  /[>`]|\$\(|\s-(?:exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)\b|\s--(?:output|in-place)\b|\bsort\b[^|;&\n]*\s-\w*o|\bsed\b[^|;&\n]*\s-\w*i|\buniq\s+(?:-\S+\s+)*[^-\s|;&]\S*\s+[^\s|;&]/u;
+/** awk writes with a ">" and sed with a "w" that stand in quotes. */
+const MAY_WRITE_IN_QUOTES = /\bawk\b[^\n]*>|\bsed\b[^\n]*w\s/u;
+const PARTS = /\n|;|&&|\|\|?|&/u;
+const LOOK =
+  /^\s*(?:$|(?:cd|echo|true|cat|sed\s+-n|head|tail|grep|egrep|fgrep|rg|ag|find|fd|ls|tree|awk|cut|sort|uniq|tr|wc|nl|jq|stat|file|diff|cmp|test|\[|git\s+(?:grep|log|show|diff|status|blame|ls-files|rev-parse))(?:\s|$))/u;
 const READ_CHARS = 200_000;
 
 /**
@@ -81,6 +125,15 @@ export interface NoProgressWatch {
   record(call: StepCall | undefined, result: StepResult, tookMs?: number): boolean;
   /** Steps in a row that brought nothing new; once it stopped, as many as there were then. */
   inARow(): number;
+  /** True when it stopped because its steps, new ones among them, found nothing. */
+  foundNothing(): boolean;
+  /** How many steps in a row found nothing, once each time when that is so many that the model is to say what it looks for. */
+  takeQuestion(): number | undefined;
+  /**
+   * What the model wrote in a reply, "" for none. Words in the next reply after a question are its answer, and it goes on.
+   * Words that come later are none: many models write a line beside a call now and then, also in a circle.
+   */
+  heard(text: string): void;
   /** True once {@link NoProgressWatch.record} was. */
   stopped(): boolean;
   /** The last step waited for something on purpose, or the one before it did. */
@@ -96,6 +149,14 @@ export function createNoProgressWatch(limit = STEPS_WITHOUT_NEWS): NoProgressWat
   let weight = FULL_WEIGHT;
   let weightBefore = FULL_WEIGHT;
   let stoppedAt: number | undefined;
+  let stoppedForNothing = false;
+  let empty = 0;
+  let emptyWeight = 0;
+  let patience = STEPS_THAT_FIND_NOTHING * FULL_WEIGHT;
+  let asksAt = patience;
+  let isAsked = false;
+  /** What the steps weigh that found nothing since the model read the question and went on without a word. */
+  let unanswered: number | undefined;
   return {
     began(id) {
       beginnings.set(id, performance.now());
@@ -128,9 +189,44 @@ export function createNoProgressWatch(limit = STEPS_WITHOUT_NEWS): NoProgressWat
         inARow += 1;
         weightInARow += Math.min(weight, weightBefore);
       }
+      const brought = whatCameOf(call, result);
+      if (times === 0 && brought === "something") {
+        empty = 0;
+        emptyWeight = 0;
+        patience = STEPS_THAT_FIND_NOTHING * FULL_WEIGHT;
+        asksAt = patience;
+        isAsked = false;
+        unanswered = undefined;
+      } else if (times === 0 || times > REPEATS_FOR_FREE) {
+        empty += 1;
+        const isSilent = brought === "silence";
+        const counts = Math.min(weight, weightBefore, isSilent ? SILENT_WORK : FULL_WEIGHT);
+        emptyWeight += counts;
+        if (unanswered !== undefined) unanswered = isSilent ? 0 : unanswered + counts;
+      }
       if (weightInARow >= limit * FULL_WEIGHT) stoppedAt = inARow;
+      else if (unanswered !== undefined && unanswered >= STEPS_WITHOUT_A_WORD * FULL_WEIGHT) {
+        stoppedAt = empty;
+        stoppedForNothing = true;
+      }
       return stoppedAt !== undefined;
     },
+    takeQuestion() {
+      if (stoppedAt !== undefined || isAsked || emptyWeight < asksAt) return undefined;
+      isAsked = true;
+      return empty;
+    },
+    heard(text) {
+      if (!isAsked || unanswered !== undefined || stoppedAt !== undefined) return;
+      if (text.trim() === "") {
+        unanswered = 0;
+        return;
+      }
+      isAsked = false;
+      patience *= PATIENCE_AFTER_A_WORD;
+      asksAt = emptyWeight + patience;
+    },
+    foundNothing: () => stoppedForNothing,
     inARow: () => stoppedAt ?? inARow,
     stopped: () => stoppedAt !== undefined,
     isWaiting: () => Math.min(weight, weightBefore) === 1,
@@ -201,6 +297,46 @@ function foundNothingAtAll(content: unknown): boolean {
   );
 }
 
+/**
+ * What came of a step. "silence" is no outcome from a step that may have done something; only one that is known to look
+ * and nothing else can find nothing. A failure found nothing, whatever it says.
+ */
+function whatCameOf(
+  call: StepCall | undefined,
+  result: StepResult,
+): "something" | "silence" | "nothing" {
+  if (result.ok === false) return "nothing";
+  if (!isEmptyOutcome(result.content ?? null)) return "something";
+  if (LOOKING_TOOLS.has(String(call?.name ?? result.name))) return "nothing";
+  const command = fieldsOf(argumentsOf(call))?.command;
+  return typeof command === "string" && onlyLooks(command) ? "nothing" : "silence";
+}
+
+function isEmptyOutcome(content: unknown): boolean {
+  if (content === null || isBlank(content)) return true;
+  if (Array.isArray(content)) return content.every((part) => isBlank(fieldsOf(part)?.text));
+  const fields = fieldsOf(content);
+  // The answer of a database to a change: no rows, and how many it changed.
+  if (fields === undefined || CHANGED.some((name) => Number(fields[name]) > 0)) return false;
+  if (foundNothingAtAll(content) || fields.matchCount === 0) return true;
+  if (["results", "matches", "hits", "items", "rows"].some((name) => isEmptyList(fields[name])))
+    return true;
+  if (isBlank(fields.stdout)) return fields.stderr === undefined || isBlank(fields.stderr);
+  // The part of a file behind its end. A file that is attached as a picture has no text either.
+  return isBlank(fields.content) && fields.attached !== true;
+}
+
+const CHANGED = ["rowCount", "changes", "affected", "affectedRows", "rowsAffected"];
+const isBlank = (value: unknown): boolean => typeof value === "string" && value.trim() === "";
+const isEmptyList = (value: unknown): boolean => Array.isArray(value) && value.length === 0;
+
+/** Whether every part of a command only looks. In doubt it does not: work without a word is nothing to stop for. */
+function onlyLooks(command: string): boolean {
+  if (regExpTest(MAY_WRITE_IN_QUOTES, regExpReplace(command, THROWN_AWAY, " "))) return false;
+  const bare = regExpReplace(regExpReplace(command, QUOTED, "Q"), THROWN_AWAY, " ");
+  return !regExpTest(MAY_WRITE, bare) && bare.split(PARTS).every((part) => regExpTest(LOOK, part));
+}
+
 /** Omega adds a hint of its own to an outcome now and then (`exploration-budget.ts`). */
 function withoutHint(content: unknown): unknown {
   const fields = fieldsOf(content);
@@ -228,11 +364,12 @@ function withoutTimes(json: string): string {
 }
 
 /** What the model is told when a run ends so; its next answer is the last one and has no tools. */
-export function noProgressInstruction(count: number): Message {
+export function noProgressInstruction(count: number, foundNothing = false): Message {
+  const why = foundNothing ? "found nothing" : "repeated earlier ones and brought nothing new";
   return {
     role: "user",
     content:
-      `[no progress] Your last ${count} steps repeated earlier ones and brought nothing new, so the work stops here. ` +
+      `[no progress] Your last ${count} steps ${why}, so the work stops here. ` +
       "Say in plain words what is done, what you tried again and again and what came back, and what you need to go on. Do not call another tool.",
     metadata: { omegaSyntheticTurn: "steering" },
   };
@@ -270,8 +407,26 @@ export function noProgressStop(
   }
   const wasStopped = watch.stopped();
   if (!watch.record(call, result, tookMs)) return undefined;
-  const messages = wasStopped ? [] : [noProgressInstruction(watch.inARow())];
+  const messages = wasStopped ? [] : [noProgressInstruction(watch.inARow(), watch.foundNothing())];
   return { action: "finalize", reason: "no_progress", messages };
+}
+
+/**
+ * What the step hook tells the model beside the outcome of a step, before anything is ended: after many steps that found
+ * nothing it says what it looks for, or it finishes. Good long work answers and goes on.
+ */
+export function noProgressQuestion(watch: NoProgressWatch): Message[] {
+  const count = watch.takeQuestion();
+  if (count === undefined) return [];
+  return [
+    {
+      role: "user",
+      content:
+        `[nothing found] Your last ${count} steps found nothing. Say in one sentence what you look for and where it can still be, and go on; ` +
+        "or finish now, with what is done and what is missing.",
+      metadata: { omegaSyntheticTurn: "steering" },
+    },
+  ];
 }
 
 /** The row in the chat; `run-status.ts` reads its number. */

@@ -10,7 +10,7 @@
 
 import { mkdir, rmdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { completionContractReceiptToJson, createCapabilityScorerProvider, createSocietyExecutorAskTools, createSocietyPhaseTiming, getAbortedSocietyRunResult, keepInternalCallsOnGenerate, LocalSandbox, priceTokensUsd, resolveFanOutConcurrency, runSociety, SOCIETY_INTEGRATOR_MODE_DEFAULT, societyExecutorAskNote, societyRequiredOutputsVerifier, type ModelProvider, type ModelRequest, type ModelResponse, type OmegaSpendBudgetLedger, type SocietyCandidate, type SocietyCompletionCheckDecision, type SocietyCompletionCheckInput, type SocietyIntegrationInput, type SocietyIntegrationPart, type SocietyIntegrationVerifier, type SocietyIntegratorMode, type SocietyMemberApproval, type SocietyRunResult, type SocietyRunTelemetry, type SocietyTelemetryFigure, type SocietyTelemetrySpend, type SocietyWorkDirectoryReport, type ToolDefinition } from "@omega/core";
+import { completionContractReceiptToJson, createCapabilityScorerProvider, createSocietyExecutorAskTools, createSocietyPhaseTiming, getAbortedSocietyRunResult, keepInternalCallsOnGenerate, LocalSandbox, normalizeObjectiveText, priceTokensUsd, resolveFanOutConcurrency, runSociety, SOCIETY_INTEGRATOR_MODE_DEFAULT, societyExecutorAskNote, societyRequiredOutputsVerifier, type ModelProvider, type ModelRequest, type ModelResponse, type OmegaSpendBudgetLedger, type SocietyCandidate, type SocietyCompletionCheckDecision, type SocietyCompletionCheckInput, type SocietyIntegrationInput, type SocietyIntegrationPart, type SocietyIntegrationVerifier, type SocietyIntegratorMode, type SocietyMemberApproval, type SocietyRunResult, type SocietyRunTelemetry, type SocietyTelemetryFigure, type SocietyTelemetrySpend, type SocietyWorkDirectoryReport, type ToolDefinition } from "@omega/core";
 import type { AgentRunner, AgentSeedFile, AgentSocietyTelemetry, AgentSocietyTelemetrySpend, AgentSocietyWork, AgentTaskCheckReceipt, AgentTaskCompletionCheck, AgentTaskCompletionVerdict, AgentTaskInput, AgentTaskResult, AgentUsage } from "./contract.js";
 import type { SocietyConfig } from "./profiles.js";
 import { JsonlFileTraceSink } from "./trace.js";
@@ -1198,8 +1198,8 @@ function givenPartsPlan(parts: SocietyConfig["parts"], candidates: readonly Soci
     const owner: unknown = Object.getOwnPropertyDescriptor(part, "owner")?.value;
     const goal = typeof rawGoal === "string" ? rawGoal.trim() : "";
     if (goal.length === 0) throw new RangeError(`Part ${index + 1} of parts has no goal.`);
-    // Goals compared as core compares objectives (normalizeObjectiveText): core runs only one of two equal goals.
-    const key = goal.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    // Goals compared as core compares objectives: core runs only one of two equal goals.
+    const key = normalizeObjectiveText(goal);
     const first = goals.get(key);
     if (first !== undefined) throw new RangeError(`Parts ${first} and ${index + 1} of parts have the same goal.`);
     goals.set(key, index + 1);

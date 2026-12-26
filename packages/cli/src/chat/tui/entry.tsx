@@ -903,7 +903,7 @@ export async function prepareChatTuiLaunch(
     beforeExit: exitText.flush,
     output: out,
     input: process.stdin,
-    get alternateScreen() { return altScreen && hooks?.leftAltScreen?.() !== true; },
+    get alternateScreen() { return viewHasOwnScreen() || (altScreen && hooks?.leftAltScreen?.() !== true); },
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
@@ -1160,3 +1160,4 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
 import { addedEndpointChoice, agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
 import { startModel } from "../start-default-model.js";
 import { startedWithArgs } from "../kept-backend.js"; import { argsWithNamedProvider, savedProviderLeft, savedSignInLine } from "../line-model-target.js";
+import { viewHasOwnScreen } from "./use-own-screen.js";

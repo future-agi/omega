@@ -10,7 +10,7 @@ import {
 import { asAnswerKey, lastAnsweringKey } from "../terminal-input-guard.js";
 import type { WithTheme } from "../types.js";
 import { approvalTypedRow } from "./approval-card-text.js";
-import { keyArrivedNotice, keyNotUsedNotice } from "./approval-keys.js";
+import { enterAgainNotice, keyArrivedNotice, keyNotUsedNotice } from "./approval-keys.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
 export interface YesNoQuestionProps extends WithTheme {
@@ -58,6 +58,11 @@ export function YesNoQuestion({
     onAnswer(said === "yes");
     return true;
   };
+  /** What `text` with Enter does. */
+  const doesOf = (text: string): string => {
+    const said = text.trim() === "1" ? "yes" : answerOf(text);
+    return said === undefined ? "kept for your message" : said === "yes" ? yes : no;
+  };
   const say = (text: string | undefined): false => {
     setNotice(text);
     return false;
@@ -67,7 +72,7 @@ export function YesNoQuestion({
     switch (input.kind) {
       case "line":
         setLine(keys.line);
-        return say(keys.pressed() === "1" ? keyArrivedNotice("1", yes, columns) : undefined);
+        return say(keys.pressed() === "1" ? keyArrivedNotice("1", yes, columns, draft().trim().length === 0) : undefined);
       case "message":
         onStrayInput(input.text);
         return say(keyNotUsedNotice("", "typing", keysInWords));
@@ -76,14 +81,16 @@ export function YesNoQuestion({
           ? answer("yes")
           : say(`there is no ${input.key} here · ${keysInWords}`);
       case "words": {
-        const begun = draft();
-        const said = begun.trim().length > 0 ? undefined : answerOf(input.text);
+        const said = answerOf(input.text);
         keys.line = "";
         setLine("");
         if (said !== undefined) return answer(said);
         onStrayInput(input.text);
         return say(keyNotUsedNotice(ENTER_KEY, "typing", keysInWords));
       }
+      case "again":
+        setLine(keys.line);
+        return say(enterAgainNotice(doesOf(input.text)));
       case "enter":
         return answer(markedRef.current);
       case "esc":
@@ -110,7 +117,8 @@ export function YesNoQuestion({
     typedOn: clock.typedOn,
     begun: () => draftRef.current().trim().length > 0,
     sinceSameKey: clock.sinceSameKey,
-    answeredLast: lastAnsweringKey,
+    asksAgain: (text) => text === "1" || answerOf(text) !== undefined,
+    answeredLast: () => lastAnsweringKey(Number.POSITIVE_INFINITY), // it asks about what cannot be taken back
     isKey: (key) => /^\d$/u.test(key),
     on: (input) => latest.current(input),
   });
@@ -131,8 +139,8 @@ export function YesNoQuestion({
     keys.press(ch, key);
   });
   usePaintAtOnce(JSON.stringify([marked, line, notice]));
-  const word = draft().trim().length > 0 ? undefined : answerOf(line);
-  const whatEnterDoes = word === undefined ? "kept for your message" : word === "yes" ? yes : no;
+  const does = doesOf(line);
+  const twice = draft().trim().length > 0 && does !== doesOf("") && notice === undefined;
   const row = (said: "yes" | "no", key: string, does: string) => (
     <Text
       color={marked === said ? theme.warn : theme.muted}
@@ -149,7 +157,7 @@ export function YesNoQuestion({
       {row("yes", "1", yes)}
       <Text color={line.trim().length > 0 || notice !== undefined ? theme.warn : theme.muted}>
         {line.trim().length > 0
-          ? `${approvalTypedRow(line, Math.max(8, columns - 40))}  Enter: ${whatEnterDoes}`
+          ? `${approvalTypedRow(line, Math.max(8, columns - 40))}  ${notice ?? `Enter${twice ? " twice" : ""}: ${does}`}`
           : (notice ?? "Enter takes the marked answer")}
       </Text>
     </Box>

@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/document-qa.md": {
-      "packages/core/src/contexts.ts:181-186": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "17c5cc12f6df" }],
+      "packages/core/src/contexts.ts:181-186": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "592291d9822d" }],
       "packages/core/src/contexts.ts:215-254": [{ "text": "const searchLimit = () => {", "sha": "e60d2e1c07fd" }],
       "packages/core/src/runtime.ts:10182-10184": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
       "packages/core/src/runtime.ts:10218": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
       "packages/core/src/runtime.ts:10303-10305": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
-      "packages/core/src/runtime.ts:11168": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
+      "packages/core/src/runtime.ts:11170": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
       "packages/core/src/types.ts:1709-1736": [{ "text": "/** Who and what a run is for: its ids, its agent, and the caller's identity and metadata. */", "sha": "b5095982d87b" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:260-280": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "98eca5d49000" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:345-382": [{ "text": "async indexVectors(): Promise<number> {", "sha": "43825b6c2afc" }],

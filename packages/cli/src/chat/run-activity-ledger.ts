@@ -106,6 +106,8 @@ export interface ChatRunActivityLedger {
   recordToolStart(id: string, name: string): void;
   recordToolResult(result: ChatRunActivityToolResultInput): void;
   settleTurn(input: ChatRunActivitySettleInput): void;
+  /** The chat of the turns so far was deleted: what was asked in them is not told any more. */
+  forgetRequests(): void;
   snapshot(): ChatRunActivitySnapshot;
 }
 
@@ -301,6 +303,11 @@ export function createChatRunActivityLedger(
         current.agents = Math.max(0, Math.round(input.agents));
       }
       inFlight.clear();
+    },
+
+    forgetRequests() {
+      settled.length = 0;
+      lastError = undefined;
     },
 
     snapshot() {

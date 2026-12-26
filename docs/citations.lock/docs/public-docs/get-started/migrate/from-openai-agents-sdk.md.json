@@ -19,7 +19,7 @@
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:11265-11306": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
+      "packages/core/src/runtime.ts:11267-11308": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
       "packages/core/src/runtime.ts:4025-4038": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "ca2681214647" }],
       "packages/core/src/runtime.ts:9378-9391": [{ "text": "// After the model called forge_tool, the engine has adopted a real callable tool (one that", "sha": "e43709d5d0df" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],

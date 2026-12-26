@@ -14,7 +14,6 @@ import {
   existsSync,
   lstatSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -33,11 +32,17 @@ import {
   LEFT,
   lose,
   OVER,
+  PUT_ASIDE,
   REPLACES,
+  SAVED,
   TAGS,
+  THERE,
+  UNKNOWN,
 } from "./git-commands.js";
+import { hasFarRepositoryBelow, repositoryLeadsAway } from "./git-leads-away.js";
+import { type GitStore, isSame, storeOf } from "./git-store.js";
 import { regExpExec, regExpReplace, regExpTest } from "./own-fields.js";
-import { spawnSync } from "./own-programs.js";
+import { gitInFolder, spawnSync } from "./own-programs.js";
 import { pinnedPathDirectories } from "./sandbox-allowlist-guard.js";
 import type { LocalSandboxPolicy, SandboxAntiLeakPolicy } from "./sandbox.js";
 import { gitConfigKeyRunsCode } from "./shell-line-git-config.js";
@@ -163,14 +168,15 @@ function textOfPart(part: ShellPart): string | undefined {
 }
 /** `HEAD~1` and `stash@{0}` stay as they are; `~/x`, `{a,b}` and `*.ts` do not. */
 const isPlainText = (text: string): boolean =>
-  !/[*?[]|(?:^|[=:])~/.test(text) && !/[{}]/.test(text.replace(/@\{[\w./-]*\}/g, ""));
+  text === "[" ||
+  (!/[*?[]|(?:^|[=:])~/.test(text) && !/[{}]/.test(text.replace(/@\{[\w./-]*\}/g, "")));
 
 /** `src/*.ts`: a pattern of files, which never reads as an option once it says where it starts. */
 function patternOf(word: ShellWord): string | undefined {
   const [part] = word.parts;
   if (word.parts.length !== 1 || part!.kind !== "text" || part!.quoted) return undefined;
   const { text } = part as { readonly text: string };
-  return /^[\w./*?@+[\]][\w./*?@+[\]-]*$/.test(text) && /[*?[]/.test(text)
+  return /^[\w./*?@+[\]][\w./*?@+[\]-]*$/.test(text) && /[*?[]/.test(text) && text !== "["
     ? /^[*?[]/.test(text)
       ? `./${text}`
       : text
@@ -207,6 +213,8 @@ interface Step {
   hasOr: boolean;
   /** A here-document belongs to it, whose text stands further down in the line. */
   hasText: boolean;
+  /** A whole `if … fi` in which each command only looks or prints: how it is written anew. */
+  block?: string;
 }
 const newCommand = (): Command => ({ words: [], places: [], end: 0, after: "", sign: "" });
 const newStep = (before: string): Step => ({
@@ -273,8 +281,86 @@ function stepsOf(line: string): Step[] | undefined {
     step.source = [step.source?.[0] ?? span[0], span[1]];
     reached = span[1];
   }
-  return steps.filter((step) => step.source !== undefined || step.odd);
+  return withBlocks(
+    steps.filter((step) => step.source !== undefined || step.odd),
+    line,
+  );
 }
+
+/** What may stand behind each part of an `if`. */
+const BEHIND: ReadonlySet<string> = new Set([
+  "if then",
+  "elif then",
+  "then elif",
+  "then else",
+  "then fi",
+  "else fi",
+]);
+/** Each `if [ -e a ]; then echo yes; else echo no; fi` as one step, where every command in it only looks or prints. */
+function withBlocks(steps: readonly Step[], line: string): Step[] {
+  const all: Step[] = [];
+  for (let at = 0; at < steps.length; at += 1) {
+    const found = blockAt(steps, at, line);
+    all.push(found?.[0] ?? steps[at]!);
+    at = found?.[1] ?? at;
+  }
+  return all;
+}
+/** The block that begins with the step `from`, and the number of its last step. */
+function blockAt(steps: readonly Step[], from: number, line: string): [Step, number] | undefined {
+  const commands: Command[] = [];
+  let text = "";
+  let part = "";
+  let isFilled = true;
+  for (let at = from; at < steps.length; at += 1) {
+    const step = steps[at]!;
+    const [first, ...rest] = step.commands;
+    const place = first!.places[0];
+    // The word as it stands in the line: in quotes it is none of these.
+    const word = place === undefined ? "" : line.slice(...place);
+    const isKey = /^(?:if|then|elif|else|fi)$/.test(word);
+    if (at === from ? word !== "if" : isKey && !BEHIND.has(`${part} ${word}`)) return undefined;
+    if (step.odd || step.hasText || (isKey && !isFilled)) return undefined;
+    const joint = at === from ? "" : !isFilled ? " " : step.before === "&&" ? " && " : "; ";
+    if (isKey) {
+      if (at !== from && step.before === "&&") return undefined;
+      part = word;
+      isFilled = false;
+    }
+    const own = isKey
+      ? { ...first!, words: first!.words.slice(1), places: first!.places.slice(1) }
+      : first!;
+    const inside = own.words.length === 0 && rest.length === 0 ? [] : [own, ...rest];
+    if (!inside.every(onlyLooks)) return undefined;
+    commands.push(...inside);
+    isFilled ||= inside.length > 0;
+    text += `${joint}${isKey ? word : ""}${isKey && inside.length > 0 ? " " : ""}${wordsOfStep(inside)}`;
+    if (word !== "fi") continue;
+    if (inside.length > 0 || own.after !== "") return undefined;
+    const source: Step["source"] = [steps[from]!.source![0], step.source![1]];
+    return [{ ...newStep(steps[from]!.before), commands, source, block: text }, at];
+  }
+  return undefined;
+}
+const onlyLooks = ({ words, after }: Command): boolean => {
+  const isKnown = after !== undefined && !words.includes(undefined);
+  return (
+    isKnown &&
+    onlyPrints(words as GitWord[]) &&
+    !words.some((word) => regExpTest(SETS_OR_TAKES, word!.shown))
+  );
+};
+/** `[ -v a[…] ]` runs what stands between those signs, so a test with one of them does more than look. */
+const onlyPrints = (words: readonly GitWord[]): boolean => {
+  const [program, ...rest] = words.map(({ text }) => text);
+  const isTest = program === "[" || program === "test";
+  return (
+    regExpTest(ONLY_PRINTS, program ?? "") &&
+    !setsVariable(words) &&
+    !(isTest && rest.some((text) => regExpTest(/^-v$|[[$`]/, text))) &&
+    (program !== "[" || rest.at(-1) === "]")
+  );
+};
 
 /** `2>&1` and output that is thrown away. `sign`: how the redirect stands in the line, up to its target. */
 function redirectOf(redirect: ShellRedirect, sign: string): string | undefined {
@@ -286,8 +372,9 @@ function redirectOf(redirect: ShellRedirect, sign: string): string | undefined {
 }
 
 /** The step as it runs: written anew from the words that were read. */
-const written = (step: Step): string =>
-  step.commands
+const written = (step: Step): string => step.block ?? wordsOfStep(step.commands);
+const wordsOfStep = (commands: readonly Command[]): string =>
+  commands
     .map(({ words, act, after, sign }) => {
       const own = (act?.words ?? (words as GitWord[])).map(({ shown }) => shown).join(" ");
       return `${own}${after}${sign === "" ? "" : ` ${sign} `}`;
@@ -299,7 +386,7 @@ const written = (step: Step): string =>
 const GIT = /^(?:(?:\/usr(?:\/local)?|\/opt\/homebrew)?\/bin\/)?git(?:\.exe)?$/;
 const SHELL = /^(?:ba|z)?sh(?:\.exe)?$/;
 /** Programs that write no file, whatever their words are. */
-const ONLY_PRINTS = /^(?:cat|echo|false|grep|head|ls|printf|pwd|sleep|tail|true|wc|:)$/;
+const ONLY_PRINTS = /^(?:\[|cat|echo|false|grep|head|ls|printf|pwd|sleep|tail|test|true|wc|:)$/;
 const ONLY_SPEAKS = /^(?:echo|false|printf|pwd|sleep|true|:)$/;
 /** Commands that change what the rest of the line means. */
 const CHANGES_THE_SHELL =
@@ -352,17 +439,27 @@ export function gitWorkOf(
   if (work !== undefined && typeof work !== "string") return work;
   const cleans = cleansIn(argv, root, cwd);
   if (cleans === "shows") return undefined;
-  return work ?? (cleans === "deletes" ? CLEAN_BY_ITSELF : undefined);
+  return work ?? cleans;
 }
-const CLEAN_BY_ITSELF =
-  "Sandbox command is refused: Omega cannot promise that git clean leaves the protected files alone in this line. What works after one yes is `git clean` with -f, -d, -x, -i, -e and the names of files, each word written out, in a call of its own. For everything else say so, and that the person can run this command in a terminal of their own.";
-/** Whether a `git clean` for the repository in `root` stands in the line, by its words; `shows` when the line asks git for nothing else. */
-function cleansIn(argv: readonly string[], root: string, cwd: string): ReturnType<typeof cleanOf> {
+const LEADS_ELSEWHERE =
+  "Sandbox command is refused: `.git` here leads to no repository that belongs to this folder, so Omega cannot tell what git would change. Reading works. Say so, and that the person can run this command in a terminal of their own.";
+/** `words`: the command, where it can be read. Then the model has it back, ready to be run before the rest of its line. */
+function cleanByItself(words: readonly GitWord[] | undefined): string {
+  const works =
+    words === undefined
+      ? "`git clean` with -f, -d, -x, -i, -e and the names of files, each word written out, in a call of its own"
+      : `\`${words.map(({ shown }) => shown).join(" ")}\` in a call of its own, and after it the rest of this line in another one`;
+  return `Sandbox command is refused: Omega cannot promise that git clean leaves the protected files alone in this line. What works after one yes is ${works}. For everything else say so, and that the person can run this command in a terminal of their own.`;
+}
+/**
+ * Why a line with a `git clean` for the repository in `root` does not run, by its words. Undefined without one; `shows` when it only
+ * shows and the line asks git for nothing else.
+ */
+function cleansIn(argv: readonly string[], root: string, cwd: string): string | undefined {
   if (!argv.some((text) => /\bclean\b/.test(text))) return undefined;
   const top = real(root);
   const start = real(cwd);
-  if (top === undefined || start === undefined || !isFolder(path.join(top, ".git")))
-    return undefined;
+  if (top === undefined || start === undefined || storeOf(top)?.isBare !== false) return undefined;
   const direct = newStep(";");
   direct.commands[0]!.words.push(...argv.map(gitWord));
   const shell = argv[0]?.split(/[\\/]/).at(-1) ?? "";
@@ -388,7 +485,9 @@ function cleansIn(argv: readonly string[], root: string, cwd: string): ReturnTyp
             ? undefined
             : gitActOf(words as GitWord[], { root: top, cwd: dir, paths: [], names: [] });
         if (act === undefined || repositoryOf(top, real(act.target) ?? act.target) === top)
-          return kind;
+          return cleanByItself(
+            act === undefined || act.never !== undefined ? undefined : (words as GitWord[]),
+          );
       }
     }
   }
@@ -416,10 +515,13 @@ function workOfLine(
   if (all.some(({ words }) => namesAnotherComputer(words, start))) return undefined;
   // A plain `sh` knows no `<<<`.
   if (/^sh\b/.test(shell) && steps.some(({ hasText }) => hasText)) return undefined;
-  const isMade = isFolder(path.join(top, ".git"));
+  const store = storeOf(top);
+  const isMade = store !== undefined;
+  // Its files lie in the worktrees below, and each of them is a repository of its own for the lines here.
+  if (store?.isBare === true) return undefined;
   if (!isMade && isThere(path.join(top, ".git"))) return undefined;
   // First of all: the words of a git command are read with the settings and the branches of the repository.
-  if (isMade && leadsToAnotherComputer(top)) return undefined;
+  if (isMade && leadsToAnotherComputer(store, top)) return undefined;
 
   const acts: GitAct[] = [];
   const parts: Part[] = [];
@@ -466,6 +568,10 @@ function workOfLine(
   }
   const commands = [...new Set(acts.flatMap(({ name, shows }) => (shows ? [] : (name ?? []))))];
   if (commands.length === 0 && !acts.some(({ shows }) => shows)) return undefined;
+  // Nobody is asked about a `git clean -n`. With anything else beside it the line is one like any other, and nothing in it finds `.git` open.
+  if (commands.length === 0 && all.filter(({ words }) => words[0]?.text !== "cd").length > 1)
+    return undefined;
+  if (store?.isOurs === false) return commands.length === 0 ? undefined : LEADS_ELSEWHERE;
   const over = acts.find(({ brings }) => brings);
   if (over !== undefined && !isAlone(over, steps, quiet))
     return over.way === undefined ? notYet(over) : byItself(over, acts);
@@ -475,6 +581,8 @@ function workOfLine(
   const goes = wayOf(acts, settings, top);
   if (typeof goes === "string") return legible(goes);
   const says = new Set([...goes, ...acts.flatMap((act) => act.says)]);
+  if (store?.isOnlyNamed === true && commands.length > 0)
+    says.add(`git keeps the repository of this folder in ${store.own}`);
   let notes: readonly string[] = [];
   let leaves: readonly string[] = [];
   let secrets: readonly string[] = [COULD_NOT_LOOK];
@@ -482,6 +590,16 @@ function workOfLine(
     const hooks = hooksOf(acts, settings, top);
     const against = objection(hooks, settings, top);
     if (against !== undefined) return legible(against);
+    const loses = acts.find((act) => act.says.some((text) => LOSES.has(text)));
+    if (loses !== undefined && isFirst(loses, steps, quiet)) {
+      const gone = LOSES.get(loses.says[0]!)!(loses, secret, top);
+      if (gone !== undefined && typeof gone !== "string")
+        return `Sandbox command is refused: ${gone.why}. What works is ${gone.works}. ${ELSE}`;
+      if (gone !== undefined) {
+        for (const text of loses.says) says.delete(text);
+        says.add(gone);
+      }
+    }
     if (over !== undefined) {
       if (isNowhere(over, top))
         return legible(
@@ -565,7 +683,9 @@ function shortOf(steps: readonly Step[], line: string): string {
       if (first === undefined) continue;
       const sign = index === 0 ? step.before : step.commands[index - 1]!.sign;
       const at = end === 0 ? -1 : line.indexOf(sign, end);
-      if (at >= 0 && sign === "\n") kept[at] = ";";
+      // Within an `if` no sign is kept, but each of its commands is still one of its own.
+      if (sign === "") kept[end] = ";";
+      else if (at >= 0 && sign === "\n") kept[at] = ";";
       else if (at >= 0) keep(at, at + sign.length);
       end = command.end;
       const { act, words, places } = command;
@@ -598,13 +718,14 @@ function folderAfter(step: Step, dir: string, top: string): string | null | unde
 
 function actsOf(step: Step, place: Parameters<typeof gitActOf>[1]): GitAct[] | undefined {
   if (step.odd) return undefined;
+  if (step.block !== undefined) return [];
   const acts: GitAct[] = [];
   for (const command of step.commands) {
     if (command.after === undefined || command.words.includes(undefined)) return undefined;
     const words = command.words as GitWord[];
     const [program] = words;
     if (program === undefined) return undefined;
-    if (regExpTest(ONLY_PRINTS, program.text) && !setsVariable(words)) continue;
+    if (onlyPrints(words)) continue;
     command.act = regExpTest(GIT, program.text) ? gitActOf(words, place) : undefined;
     if (command.act === undefined) return undefined;
     acts.push(command.act);
@@ -668,41 +789,22 @@ function namesAnotherComputer(words: readonly (GitWord | undefined)[], dir: stri
     return [...places].some((place) => !isOnThisComputer(place));
   });
 }
-/** What git, or Omega itself, reads of a repository as soon as it starts there. Each can be a link. */
-const READ_FIRST: readonly string[] =
-  "HEAD commondir config config.worktree hooks index info info/attributes info/exclude logs logs/HEAD objects objects/info objects/info/alternates objects/pack packed-refs refs refs/heads refs/remotes refs/tags shallow".split(
-    " ",
-  );
-/** Folders in `.git` that hold other repositories, or files of git-lfs. */
-const NOT_ITS_OWN = /^(?:lfs|modules|worktrees)$/;
-/** Whether a link anywhere in `.git` leads to another computer: branches, packs and objects can be links too. */
-function hasLinkThere(folder: string): boolean {
-  const waiting = [folder];
-  try {
-    for (const at of waiting)
-      for (const entry of readdirSync(at, { withFileTypes: true })) {
-        const place = path.join(at, entry.name);
-        const isOther = at === folder && regExpTest(NOT_ITS_OWN, entry.name);
-        if (entry.isDirectory() && !isOther) waiting.push(place);
-        else if (entry.isSymbolicLink() && !isOnThisComputer(place)) return true;
-      }
-    return false;
-  } catch {
-    return true; // what cannot be read is not followed
-  }
-}
 const NAMES_A_FILE = /(?:^|\])\s*(?:path|worktree|excludesfile|attributesfile)\s*=\s*(.*)$/i;
 const INCLUDES = /\[\s*include(?:if)?\b/i;
 /**
  * Whether something in `.git` leads git to another computer, by what stands there. Asked before anything in there is read. On Windows an
  * included file and another store of objects count as well: each can name others, and nobody reads them here.
  */
-function leadsToAnotherComputer(root: string): boolean {
-  const folder = path.join(root, ".git");
+const leadsToAnotherComputer = ({ own, common }: GitStore, top: string): boolean =>
+  repositoryLeadsAway(top, undefined, process.platform === "win32") ||
+  leadsAway(own) ||
+  (common !== own && leadsAway(common));
+function leadsAway(folder: string): boolean {
   const isAway = (place: string): boolean => !isOnThisComputer(path.resolve(folder, place));
   const textOfFile = (name: string): string => {
+    const file = path.join(folder, name);
     try {
-      return readFileSync(path.join(folder, name), "utf8").replaceAll("\r\n", "\n");
+      return statSync(file).isFile() ? readFileSync(file, "utf8").replaceAll("\r\n", "\n") : "";
     } catch {
       return ""; // git says what is wrong with it
     }
@@ -713,7 +815,6 @@ function leadsToAnotherComputer(root: string): boolean {
       .split("\n")
       .flatMap((row) => regExpExec(NAMES_A_FILE, row)?.[1] ?? [])
       .map((value) => value.trim().replaceAll('"', "").replaceAll("\\\\", "\\"));
-  if (READ_FIRST.some(isAway)) return true;
   const settings = ["config", "config.worktree"].map(textOfFile);
   const stores = textOfFile("objects/info/alternates").split("\n");
   const others = stores.filter((row) => row !== "" && !row.startsWith("#"));
@@ -721,9 +822,7 @@ function leadsToAnotherComputer(root: string): boolean {
     [textOfFile("commondir").trim(), ...settings.flatMap(named)].some(isAway) ||
     others.some((row) => isAway(path.resolve(folder, "objects", row.replaceAll('"', "")))) ||
     (process.platform === "win32" &&
-      (others.length > 0 ||
-        settings.some((text) => regExpTest(INCLUDES, text)) ||
-        hasLinkThere(folder)))
+      (others.length > 0 || settings.some((text) => regExpTest(INCLUDES, text))))
   );
 }
 function isFolder(target: string): boolean {
@@ -774,6 +873,8 @@ const ask = (root: string, ...args: readonly string[]): string | undefined =>
   askWithin(5_000, root, ...args);
 const askWithin = (ms: number, root: string, ...args: readonly string[]): string | undefined =>
   askGit(root, args, { ms });
+/** Questions for which git goes through the folder. It follows the `.git` of each repository in there. */
+const GOES_THROUGH = /^(?:ls-files\b.* -[om] |diff (?!.*--cached ))/;
 /** `more`: what git gets beside its surroundings. `good`: the codes of an answer; 1 says that there are conflicts. */
 function askGit(
   root: string,
@@ -788,6 +889,9 @@ function askGit(
     readonly good?: readonly number[];
   },
 ): string | undefined {
+  if (regExpTest(GOES_THROUGH, args.join(" ")) && hasFarRepositoryBelow(root)) return undefined;
+  // In a folder that nobody trusts the names in the index and the links of the project count too.
+  if (gitInFolder(root) !== "open") return undefined;
   const folders = programFolders(root);
   const git = gitOutside(root, folders);
   if (git === undefined) return undefined;
@@ -815,6 +919,8 @@ interface Setting {
   readonly value: string;
   /** It stands in the repository, and not in the settings of the person or the computer. */
   readonly isOwn: boolean;
+  /** It is one for this worktree alone. */
+  readonly isOfWorktree: boolean;
 }
 function settingsOf(root: string): readonly Setting[] | undefined {
   const said = ask(root, "config", "--list", "--show-scope", "-z");
@@ -823,8 +929,9 @@ function settingsOf(root: string): readonly Setting[] | undefined {
   const settings: Setting[] = [];
   for (let at = 0; at + 1 < fields.length; at += 2) {
     const [key, ...value] = fields[at + 1]!.split("\n");
-    const isOwn = fields[at] === "local" || fields[at] === "worktree";
-    settings.push({ key: key!.toLowerCase(), value: value.join("\n"), isOwn });
+    const isOfWorktree = fields[at] === "worktree";
+    const isOwn = fields[at] === "local" || isOfWorktree;
+    settings.push({ key: key!.toLowerCase(), value: value.join("\n"), isOwn, isOfWorktree });
   }
   return settings;
 }
@@ -843,8 +950,13 @@ function isSecret(place: string, secret: Protected, root: string): boolean {
 }
 /** Whether a word is only a name: no pattern, and not one of git's own ways to write a place (`:/`, `:!x`, `:(top)x`). */
 const isName = (word: string): boolean => !/^:|[*?[\\]/.test(word);
-const isFile = (place: string): boolean =>
-  isOnThisComputer(place) && lstatSync(place, { throwIfNoEntry: false })?.isDirectory() === false;
+const isFile = (place: string): boolean => {
+  try {
+    return isOnThisComputer(place) && !lstatSync(place).isDirectory();
+  } catch {
+    return false; // not there, or a file stands where a folder of its path should be
+  }
+};
 
 /**
  * `act` with the words it runs with. In a folder that git does not know at all it takes nothing where an exclusion stands beside
@@ -992,14 +1104,166 @@ const someOf = (files: readonly string[]): string =>
     ? `${files.slice(0, 3).join(", ")} and ${files.length - 3} more`
     : files.join(", ");
 
+// What goes with a command that can lose work -----------------------------------------------------------------------
+
+/** The options of git itself before the command of `act`, without the folder; the command and its options; and its places. */
+function partsOf({ words }: GitAct): readonly [string[], string[], string[]] {
+  const texts = words.map(({ text }) => text);
+  const before: string[] = [];
+  let at = 1;
+  for (; texts[at]!.startsWith("-"); at += 1) {
+    if (texts[at] === "-C") at += 1;
+    else before.push(texts[at]!, ...(texts[at] === "-c" ? [texts[(at += 1)]!] : []));
+  }
+  const end = texts.indexOf("--", at);
+  return [before, texts.slice(at, end < 0 ? undefined : end), end < 0 ? [] : texts.slice(end)];
+}
+/** Asks git about the places of `act`, from the folder it works in, as it reads them itself. */
+const askAt = (
+  act: GitAct,
+  root: string,
+  before: readonly string[],
+  ...args: readonly string[]
+): string | undefined =>
+  askGit(
+    root,
+    [
+      "-C",
+      path.relative(root, act.target) || ".",
+      "-c",
+      "core.quotePath=false",
+      ...before,
+      ...args,
+    ],
+    { more: { LC_ALL: "C", LANGUAGE: "" } },
+  );
+/** What is said where git finds nothing to do. The chat asks nobody then (git-work-card.ts), and git says so itself. */
+const NOTHING = {
+  toBringBack: "there is no stash to bring back",
+  toDelete: "nothing is there that this would delete",
+  toPutAside: "this puts nothing aside, because nothing is changed",
+};
+const findsNothing = ({ says }: GitWork): boolean =>
+  says.length === 1 && Object.values(NOTHING).includes(says[0]!);
+type Goes = (act: GitAct, secret: Protected, root: string) => string | GitStop | undefined;
+/** The files that `git clean` deletes, as it says itself. */
+const goesUnknown: Goes = (act, secret, root) => {
+  const own = withWords(act, secret, root);
+  if (typeof own === "string") return undefined;
+  const [before, command, places] = partsOf(own);
+  // Asked for its answers git prints a heading as well.
+  const alone = command.filter((word) => word !== "-i" && word !== "--interactive");
+  const said = askAt(act, root, before, ...alone, "--dry-run", "--no-quiet", ...places);
+  if (said === undefined) return undefined;
+  const under = path.relative(root, act.target).split(path.sep).join("/");
+  const files = said
+    .split("\n")
+    .flatMap((row) => regExpExec(/^Would remove (.+)$/, row)?.[1] ?? [])
+    .map((file) => path.posix.normalize(path.posix.join(under, file)));
+  if (files.length === 0) return NOTHING.toDelete;
+  // A folder goes with all that is in it: whoever says yes should know when a key is among that.
+  const inside = files.filter((file) => file.endsWith("/"));
+  const folders = inside.map((file) => `:(top,literal)${file}`);
+  const listed =
+    inside.length === 0
+      ? []
+      : namesOf(askWithin(LOOK_MS, root, "ls-files", "-z", "-o", "--", ...folders));
+  const keys = (listed ?? []).filter(
+    (file) => secret.holds(file) || isSecret(path.join(root, file), secret, root),
+  );
+  const shown = files.map((file) => {
+    const own = file.endsWith("/") ? keys.filter((one) => one.startsWith(file)) : [];
+    return own.length === 0
+      ? { file, first: false }
+      : {
+          file: `${file} (with ${someOf(own.map((one) => one.slice(file.length)))} in it)`,
+          first: true,
+        };
+  });
+  const names = [...shown.filter(({ first }) => first), ...shown.filter(({ first }) => !first)];
+  const which = someOf(names.map(({ file }) => file));
+  return lose(`${which}, which ${files.length === 1 ? "is" : "are"} in no commit`);
+};
+/** The files that are written over with what the index has. */
+const goesChanged: Goes = (act, secret, root) => {
+  const own = withWords(act, secret, root);
+  if (typeof own === "string") return undefined;
+  const [before, , places] = partsOf(own);
+  const only = ["--no-ext-diff", "--ignore-submodules=all", "--name-only"];
+  const args = ["-c", "diff.relative=false", "diff", ...only, ...DIFFERS, ...places];
+  const changed = namesOf(askAt(act, root, before, ...args));
+  const marked = namesOf(
+    askAt(act, root, before, "ls-files", "-z", "-v", "--full-name", ...places),
+  );
+  if (changed === undefined || marked === undefined) return undefined;
+  // A file that is gone here loses nothing, but something else can stand in its place by now.
+  const all = [...new Set([...changed, ...unwatched(marked)])];
+  const files = all.flatMap((file) => goneFor(file, root) ?? [file]);
+  if (all.length === 0) return "git sees no change there";
+  return files.length === 0
+    ? `this writes ${someOf(all)} again, which ${all.length === 1 ? "is" : "are"} gone here`
+    : lose(changesOfYours([...new Set(files)]));
+};
+/** The commits that no other branch holds, and no tag. */
+const goesWithBranch: Goes = (act, _secret, root) => {
+  const names = act.files.map(({ text }) => nameOf(text, root));
+  const tips = names.flatMap((name) => tipOf(name, root) ?? []);
+  if (names.length === 0 || tips.length < names.length || partsOf(act)[1].includes("-r"))
+    return undefined;
+  const but = names.map((name) => `--exclude=${name}`);
+  const held = ["--not", ...but, "--branches", "--tags", "--remotes", "HEAD"];
+  const said = ask(root, "log", "--no-show-signature", "--format=%s", ...tips, ...held, "--");
+  if (said === undefined) return undefined;
+  const [newest, ...more] = said.split("\n").slice(0, -1).map(named);
+  if (newest === undefined)
+    return `this deletes ${someOf(names)}, and its commits stand elsewhere too`;
+  const where = `only on ${names.length === 1 ? "that branch" : "those branches"}`;
+  return more.length === 0
+    ? lose(`the commit ${newest}, which is ${where}`)
+    : lose(`${more.length + 1} commits (${newest} and ${more.length} more) that are ${where}`);
+};
+/** What was put aside, and which of them it is: a newer one can come while a person reads. */
+const goesWithStash: Goes = (act, _secret, root) => {
+  const at = Number(regExpExec(/\d+/, act.files[0]?.text ?? "0")![0]);
+  const commit = commitOf(`stash@{${at}}`, root);
+  if (commit === undefined) return NO_STASH;
+  const format = ["--no-show-signature", "--format=%gs"];
+  const titles = ask(root, "log", "-g", ...format, "refs/stash", "--")
+    ?.split("\n")
+    .slice(0, -1);
+  const changed = between(`${commit}^1`, commit, root)?.files;
+  if (titles?.[at] === undefined || changed === undefined) return undefined;
+  const unknown = ask(root, "ls-tree", "-r", "-z", "--name-only", `${commit}^3`);
+  const files = [...changed, ...(namesOf(unknown) ?? [])];
+  const which =
+    titles.length === 1
+      ? "the only stash"
+      : at === 0
+        ? `the newest of ${titles.length} stashes`
+        : `stash@{${at}}, one of ${titles.length} stashes`;
+  return lose(`what is in ${which} (${named(titles[at])}): ${someOf(files)}`);
+};
+const NO_STASH: GitStop = {
+  why: "there is no such stash",
+  works: "`git stash list`, which shows them",
+};
+/** What is said before one of these commands when it cannot be looked at, or not before the line runs; and how to look at it. */
+const LOSES: ReadonlyMap<string, Goes> = new Map([
+  [lose(UNKNOWN), goesUnknown],
+  [lose(SAVED), goesChanged],
+  [lose(THERE), goesWithBranch],
+  [lose(PUT_ASIDE), goesWithStash],
+]);
+
 // Another version of the files --------------------------------------------------------------------------------------
 
 /** Whether `over` is the one command of the line that changes something so far, and nothing hides how it ends. */
-const isAlone = (over: GitAct, steps: readonly Step[], quiet: ReadonlySet<Step>): boolean => {
+const isAlone = (over: GitAct, steps: readonly Step[], quiet: ReadonlySet<Step>): boolean =>
+  over.way !== undefined && isFirst(over, steps, quiet);
+const isFirst = (over: GitAct, steps: readonly Step[], quiet: ReadonlySet<Step>): boolean => {
   const at = steps.findIndex(({ commands }) => commands.some(({ act }) => act === over));
   const others = steps.flatMap(({ commands }) => commands.flatMap(({ act }) => act?.name ?? []));
   return (
-    over.way !== undefined &&
     others.length === 1 &&
     steps[at]!.commands.length === 1 &&
     steps.slice(0, at).every((step) => quiet.has(step)) &&
@@ -1147,7 +1411,8 @@ const changedHere = (root: string, ...where: readonly string[]): readonly string
 /** Questions for which git makes objects: they go to a folder of their own, and the repository stays as it is. */
 function apart<T>(root: string, act: (more: NodeJS.ProcessEnv) => T): T | undefined {
   const folder = mkdtempSync(path.join(tmpdir(), "omega-git-look-"));
-  const own = path.join(root, ".git", "objects").replaceAll(/["\\]/g, "\\$&");
+  const store = storeOf(root)!;
+  const own = path.join(store.common, "objects").replaceAll(/["\\]/g, "\\$&");
   const who = Object.fromEntries(
     ["AUTHOR", "COMMITTER"].flatMap((one) => [
       [`GIT_${one}_NAME`, "omega"],
@@ -1155,7 +1420,7 @@ function apart<T>(root: string, act: (more: NodeJS.ProcessEnv) => T): T | undefi
     ]),
   );
   try {
-    copyFileSync(path.join(root, ".git", "index"), path.join(folder, "index"));
+    copyFileSync(path.join(store.own, "index"), path.join(folder, "index"));
     return act({
       ...who,
       GIT_INDEX_FILE: path.join(folder, "index"),
@@ -1271,7 +1536,7 @@ function changesOf(
   }
   if (way === "hard" || way === "keep") {
     const isHard = way === "hard";
-    const lost = isHard ? [...new Set([...mine, ...unwatched(marked).filter(isThereNow)])] : [];
+    const lost = isHard ? standsFor([...mine, ...unwatched(marked).filter(isThereNow)], root) : [];
     const gone = [
       ...(isHeldElsewhere(commit, root) ? [] : ["commits that are only on this branch"]),
       ...(lost.length > 0 ? [changesOfYours(lost)] : []),
@@ -1281,7 +1546,7 @@ function changesOf(
   }
   if (way === "files") {
     const unseen = unwatched(marked, true);
-    const lost = [...new Set([...mine, ...unseen])];
+    const lost = standsFor([...mine, ...unseen], root);
     const files = [...new Set([...all.files, ...unseen])];
     const as = files.length === 1 ? "it is" : "they are";
     const says = [
@@ -1300,7 +1565,7 @@ function changesOf(
   const aside = [...all.files, ...unknown];
   const says =
     aside.length === 0
-      ? "this puts nothing aside, because nothing is changed"
+      ? NOTHING.toPutAside
       : `this puts the changes of ${someOf(aside)} aside; \`git stash pop\` brings them back`;
   return { ...all, files: aside, says: [says] };
 }
@@ -1356,12 +1621,15 @@ function lookAt(
   const name = way === "switch" ? nameOf(act.from!, root) : act.from!;
   const commit = way === "switch" ? tipOf(name, root) : commitOf(name, root);
   if (commit === undefined && way === "apply")
-    return { why: "there is no such stash", works: "`git stash list`, which shows them" };
+    return name === "stash@{0}" && !ask(root, "rev-parse", "--verify", "-q", "refs/stash")
+      ? { act, name, commit: "", says: [NOTHING.toBringBack] }
+      : NO_STASH;
   if (commit === undefined)
     return way === "switch"
       ? "only the other side has this branch"
       : `git knows no commit ${named(name)} here`;
-  const has = (file: string): boolean => isThere(path.join(root, ".git", file));
+  const folder = storeOf(root)!.own;
+  const has = (file: string): boolean => isThere(path.join(folder, file));
   const hasWord = (word: string): boolean => act.bare.some(({ text }) => text === word);
   if (way === "moves")
     return has("MERGE_HEAD") && hasWord("--soft")
@@ -1431,6 +1699,15 @@ function lookAt(
     tells.length === 0 ? [] : [`this changes ${someOf(tells)}, which tells Omega how to work`];
   return { act, name, commit, says: [...(found.says ?? []), ...orders] };
 }
+/** `files` by the names of what stands in their places now: a folder with other files, or a file where a folder was. */
+const standsFor = (files: readonly string[], root: string): readonly string[] => [
+  ...new Set(
+    files.flatMap((file) => {
+      const gone = goneFor(file, root) ?? [];
+      return gone.length === 0 ? [file] : gone;
+    }),
+  ),
+];
 /** What goes when `name` is written: what lies there, a repository on the way, or everything in a folder that git does not know. */
 function goneFor(name: string, root: string): readonly string[] | undefined {
   const parts = name.split("/");
@@ -1626,7 +1903,8 @@ const COVERED = [{ name: "git commit" }, { name: "git switch" }];
 function hookFile(name: string, settings: readonly Setting[], root: string): string | undefined {
   const folder = settings.filter(({ key }) => key === "core.hookspath").at(-1)?.value;
   const home = folder?.replace(/^~(?=\/|$)/, homedir());
-  const place = path.resolve(root, home === undefined || home === "" ? ".git/hooks" : home);
+  const usual = path.join(storeOf(root)?.common ?? path.join(root, ".git"), "hooks");
+  const place = home === undefined || home === "" ? usual : path.resolve(root, home);
   if (!isOnThisComputer(place)) return place; // what lies there is not known here
   // husky keeps a file for every hook there, and each starts the one of the same name in the folder above, if it is there.
   const isHusky = path.basename(place) === "_" && isFile(path.join(place, "h"));
@@ -1761,9 +2039,21 @@ function objection(
   const large = hooks.find(({ name, isForLargeFiles }) => name === "pre-push" && isForLargeFiles);
   if (large !== undefined)
     return `Sandbox command is refused: git-lfs sends the large files of this project from the hook ${named(large.file)}, and Omega does not start hooks yet, so this push would leave them out. Say so, and that the person can run this command in a terminal of their own.`;
+  const store = storeOf(root)!;
+  // A linked worktree has its own place, whatever the settings say that it shares with the others: git leaves that one out, but
+  // not any more once worktrees may have settings of their own.
+  const areMixed = settings.some(
+    ({ key, value }) => key === "extensions.worktreeconfig" && !/^(?:false|no|off|0)$/i.test(value),
+  );
+  const isShared = ({ isOfWorktree }: Setting): boolean =>
+    store.common !== store.own && !isOfWorktree && !areMixed;
+  const isHere = ({ value }: Setting): boolean =>
+    store.isApart && isSame(path.resolve(store.own, value), root);
   if (
-    settings.some(({ key, isOwn }) => isOwn && key === "core.worktree") ||
-    existsSync(path.join(root, ".git", "commondir"))
+    settings.some(
+      (one) => one.isOwn && one.key === "core.worktree" && !isShared(one) && !isHere(one),
+    ) ||
+    (!store.isApart && existsSync(path.join(store.own, "commondir")))
   )
     return "Sandbox command is refused: the settings of this repository keep its files in another folder, which Omega cannot check. Say so, and that the person can run this command in a terminal of their own.";
   const own = settings.find(
@@ -1818,7 +2108,10 @@ const FIXED_SETTINGS: readonly (readonly [string, string])[] = [
   ["fetch.recurseSubmodules", "false"],
 ];
 
-/** `policy` for the git commands of a line: `.git` is open, everything else is as before. */
+/**
+ * `policy` for the git commands of a line: the folder `.git` is open, everything else is as before. A file `.git` is for nobody to
+ * change, and the repository that it names is as open or closed there as for any other command.
+ */
 export function policyForGitWork(
   policy: LocalSandboxPolicy,
   root: string,
@@ -1834,7 +2127,7 @@ export function policyForGitWork(
   };
   // A file that a shell reads before the line belongs to the project's own commands, not to git.
   const { BASH_ENV: _bash, ENV: _sh, ...env } = policy.env ?? {};
-  const folder = path.join(root, ".git");
+  const folder = storeOf(root)?.isApart === true ? undefined : path.join(root, ".git");
   const fixed = FIXED_SETTINGS.flatMap(([key, value], index) => [
     [`GIT_CONFIG_KEY_${index}`, key],
     [`GIT_CONFIG_VALUE_${index}`, value],
@@ -1874,6 +2167,9 @@ function protectedBy({ antiLeak }: LocalSandboxPolicy, root: string): Protected 
   };
 }
 
+const OUT_OF_REACH =
+  "Sandbox command is refused: git can only read here, because this folder is a linked worktree or a submodule, and its repository lies in another folder. The files are as they were. Say so, and that the person can run this command in a terminal of their own.";
+
 // Asking and running ------------------------------------------------------------------------------------------------
 
 interface OneSandbox {
@@ -1888,10 +2184,51 @@ interface GitWorkHost {
   readonly isProtected: boolean;
   /** A sandbox beside this one, with another policy. */
   sandbox(policy: LocalSandboxPolicy): OneSandbox;
+  /** Whether no command can write in `folder`, whatever a person answers. */
+  isClosed(folder: string): boolean;
   /** `error` with the result of the whole line, when it holds one of a command that ran. */
   withResult(error: unknown, all: (one: SandboxCommandResult) => SandboxCommandResult): unknown;
 }
 
+const NOT_IDLE_ANY_MORE =
+  "Sandbox command is refused: there was nothing to do for it when Omega looked, and now there is, so the person has to be asked. Try it once more.";
+/** The call that a look belongs to, set by the chat (git-work-card.ts): two calls can have the same line. */
+const CALL: unique symbol = Symbol.for("omega.sandbox.git-call");
+/**
+ * The commands that found nothing to do when they were looked at, and for which calls: maybe nobody was asked. For all sandboxes of
+ * the program, since one can look and another one run.
+ */
+const idle = new Map<string, Set<unknown>>();
+const keyOf = (root: string, { command, args = [], cwd = "." }: SandboxRunCommand): string =>
+  [path.resolve(root, cwd), command, ...args].join("\0");
+function noteIdle(
+  root: string,
+  command: SandboxRunCommand,
+  work: GitWork | string | undefined,
+): void {
+  if (work === undefined) return;
+  const key = keyOf(root, command);
+  const call = (command as { readonly [CALL]?: unknown })[CALL];
+  const calls = idle.get(key) ?? new Set();
+  if (typeof work === "object" && findsNothing(work)) calls.add(call);
+  else calls.delete(call);
+  idle.delete(key);
+  if (calls.size > 0) idle.set(key, calls);
+  // A look that no run came after. The oldest goes first.
+  if (idle.size > 1_000) idle.delete(idle.keys().next().value!);
+}
+/** Whether a call with this command found nothing to do. The next call with it asks for itself. */
+function wasIdle(root: string, command: SandboxRunCommand): boolean {
+  const key = keyOf(root, command);
+  const calls = idle.get(key);
+  if (calls === undefined) return false;
+  for (const call of calls) {
+    calls.delete(call);
+    break;
+  }
+  if (calls.size === 0) idle.delete(key);
+  return true;
+}
 const REFRESH = { command: "git", args: ["update-index", "-q", "--refresh"], timeoutMs: 10_000 };
 /** Runs a command, and its git commands where git may work. For any other command it is the sandbox itself. */
 export class GitWorkRunner {
@@ -1901,7 +2238,12 @@ export class GitWorkRunner {
     if (!host.isProtected || !handsOnGitWork(host.policy.antiLeak)) return undefined;
     const argv = [command.command, ...(command.args ?? [])];
     const cwd = path.resolve(host.root, command.cwd ?? ".");
-    return gitWorkOf(argv, host.root, cwd, protectedBy(host.policy, host.root));
+    const work = gitWorkOf(argv, host.root, cwd, protectedBy(host.policy, host.root));
+    if (work === undefined || typeof work === "string") return work;
+    // A question is of no use where the command fails after a yes too.
+    const store = storeOf(real(host.root) ?? host.root);
+    const writes = work.commands.some((name) => !/^git (?:clean|push)$/.test(name));
+    return writes && store?.isApart === true && host.isClosed(store.own) ? OUT_OF_REACH : work;
   }
 
   async inspect(
@@ -1910,6 +2252,7 @@ export class GitWorkRunner {
   ): Promise<SandboxCommandInspection> {
     const host = this.host();
     const work = this.workOf(host, command);
+    noteIdle(host.root, command, work);
     if (typeof work === "string") return { refusal: work, unresolved: [] };
     if (work === undefined) {
       const inspection = await itself(command);
@@ -1958,6 +2301,7 @@ export class GitWorkRunner {
     const work = this.workOf(host, command);
     if (typeof work === "string") throw new Error(work);
     if (work === undefined) return itself(command);
+    if (wasIdle(host.root, command) && !findsNothing(work)) throw new Error(NOT_IDLE_ANY_MORE);
     const started = performance.now();
     // No part runs when a later one is refused.
     if (work.parts.length > 1) {
@@ -2034,7 +2378,7 @@ async function leftOutBy(
   adds: readonly GitAdd[],
 ): Promise<readonly string[]> {
   const paths = protectedBy(policy, root).paths.filter((entry) => entry !== ".omega");
-  if (!paths.some((entry) => existsSync(path.join(root, entry)))) return [];
+  if (!paths.some((entry) => isThere(path.join(root, entry)))) return [];
   const left = new Set<string>();
   for (const { cwd, files } of adds) {
     const args = ["--no-pager", "status", "--porcelain", "-z", "-unormal", "--no-renames", "--"];
@@ -2055,8 +2399,10 @@ const isKnownText = (detail: string): boolean =>
   detail.startsWith("quoted text holds a command") ||
   detail.startsWith("git -c sets configuration");
 
+const REFUSED_IN_THIS_LINE =
+  /(?:writes \.git, which this sandbox protects|changes files here, and this sandbox protects some of them)\)$/;
 const withWay = (refusal: string, { command, args = [] }: SandboxRunCommand): string => {
-  if (!refusal.endsWith("writes .git, which this sandbox protects)")) return refusal;
+  if (!regExpTest(REFUSED_IN_THIS_LINE, refusal)) return refusal;
   const isPull = regExpTest(/\bgit pull\b/, [command, ...args].join(" "));
   return `${refusal}. ${GIT_ALONE}${isPull ? ` \`git pull\` itself does not run here: use ${WORKS["git pull"]}, each in a call of its own.` : ""}`;
 };

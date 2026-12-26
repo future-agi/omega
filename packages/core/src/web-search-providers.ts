@@ -30,6 +30,9 @@ import {
   type WebSearchPort,
   type WebSearchResult
 } from "./web-research.js";
+import { FreeSearchError } from "./free-search-error.js";
+import { FREE_SEARCH_PORT_ID, FREE_SEARCH_STOP, freeSearchTurns, turnsAway, type FreeSearchPage } from "./free-search-turns.js";
+import { ownField } from "./own-fields.js";
 import { createSerpApiSearchPort, createSerperSearchPort } from "./serp-search-providers.js";
 import { createContextSearchPort } from "./context-search-provider.js";
 import type { ToolDefinition } from "./types.js";
@@ -81,11 +84,18 @@ export const KEYLESS_SEARCH_DID_NOT_RUN_FIRST_SENTENCE =
   "Web search did not run: the free search service did not answer this machine.";
 
 /**
- * The words the `web_search` tool's failed result carries when keyless search could not run: the first
- * sentence, then how to set a search provider. The HTTP statuses stay in the error detail, not in these words.
+ * The words of the port's error when keyless search could not run, for whoever runs it: the first sentence, then how
+ * to set a search provider. The HTTP statuses stand in front of them. The `web_search` tool's failed result carries
+ * the first sentence and what the model does without a search.
  */
 export const KEYLESS_SEARCH_DID_NOT_RUN =
   `${KEYLESS_SEARCH_DID_NOT_RUN_FIRST_SENTENCE} To search from here, set a search provider key (for example TAVILY_API_KEY or OMEGA_BRAVE_API_KEY), or choose a provider with OMEGA_SEARCH_PROVIDER.`;
+
+/** What the model reads when the free search gave no answer. Without it, it guesses one address after the other. */
+const noFreeSearchForTheModel = (why: string): string =>
+  `${why} The web search does not work now: do not search again for this question, and do not guess addresses. ` +
+  "Open only a page that the person named or that you know to exist, or answer from what you know. Say in the answer what you could not look up.";
+const TOO_MANY_WAIT = "Web search did not run: too many searches wait for the free search service.";
 
 /** Minimal HTML-entity decode for the handful that appear in DDG result titles/snippets. */
 function decodeHtmlEntities(s: string): string {
@@ -185,12 +195,15 @@ function flattenDdgTopics(raw: unknown, out: WebSearchResult[], limit: number, s
  * Maps the instant `AbstractText` (when present) plus `Results` and (flattened) `RelatedTopics` into
  * WebSearchResult[]. Fail-closed: when nothing came back and the HTML results page did not really answer,
  * `search()` throws with both HTTP statuses and {@link KEYLESS_SEARCH_DID_NOT_RUN} (the tool wrapper turns the
- * error into a failed result), so a search that never ran does not look like a search that found nothing.
+ * error into a failed result with words for the model), so a search that never ran does not look like a search that
+ * found nothing.
  */
 export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: SearchFetch; readonly endpoint?: string; readonly htmlEndpoint?: string } = {}): WebSearchPort {
   const endpoint = options.endpoint ?? DDG_ENDPOINT;
   const htmlEndpoint = options.htmlEndpoint ?? DDG_HTML_ENDPOINT;
   const fetchImpl: SearchFetch = options.fetchImpl ?? defaultFetch();
+  // A caller with a transport or a server of its own sees to its pace itself.
+  const takesTurns = options.fetchImpl === undefined && options.htmlEndpoint === undefined;
   // Best-effort HTML top-up: POST the query to the DDG HTML results page and parse real web results.
   // NEVER throws — a scrape can rate-limit or drift. `ok` says whether the page REALLY answered: HTTP 200
   // with a result link or the no-results block (DDG_HTML_ANSWERED). A 202 (DDG's challenge), another 2xx or a
@@ -211,7 +224,7 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
   }
   return {
     // Kept for the surfaced-backend contract even though the port now also reads the HTML results page.
-    id: "duckduckgo-instant-answer",
+    id: FREE_SEARCH_PORT_ID,
     async search(query, opts) {
       const count = Math.max(1, Math.min(20, opts?.count ?? 5));
       const out: WebSearchResult[] = [];
@@ -241,16 +254,24 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
       } catch { /* fall through to the HTML results endpoint */ }
       // 2. Top up with REAL ranked web results whenever the IA API came up short (the common case for
       //    research-style queries, where the IA API returns nothing). This is what makes keyless search work.
-      let html: { ok: boolean; status?: number; unrecognized?: true } = { ok: false };
+      let html: FreeSearchPage & { readonly unrecognized?: true } = { ok: false };
       if (out.length < count) {
-        html = await htmlTopUp(query, out, count, seen);
+        const ask = () => htmlTopUp(query, out, count, seen);
+        const stop = opts === undefined ? undefined : (ownField(opts, FREE_SEARCH_STOP) as AbortSignal | undefined);
+        html = takesTurns ? await freeSearchTurns.take(ask, stop) : await ask();
       }
       // Fail closed when nothing came back and the HTML page did not really answer. An empty 200 from the
       // Instant Answer API does not mean "found nothing" (it knows only entities): [] is honest only when the
       // HTML page answered with its results or its no-results block.
       if (out.length === 0 && !html.ok) {
-        const htmlStatus = `${html.status ?? "error"}${html.unrecognized === true ? " without a results page" : ""}`;
-        throw new Error(`DuckDuckGo search failed (Instant Answer HTTP ${iaStatus ?? "error"}, HTML HTTP ${htmlStatus}). ${KEYLESS_SEARCH_DID_NOT_RUN}`);
+        const status = ownField(html, "status");
+        const tooMany = html.notAsked === true && status === undefined;
+        const notAsked = tooMany ? ", not asked: too many searches wait" : html.notAsked === true ? ", not asked again" : "";
+        const htmlStatus = `${status ?? "error"}${html.unrecognized === true ? " without a results page" : ""}${notAsked}`;
+        const detail = `DuckDuckGo search failed (Instant Answer HTTP ${iaStatus ?? "error"}, HTML HTTP ${htmlStatus})`;
+        const reason = status === 403 ? "free_search_refused" : turnsAway(status) ? "free_search_blocked" : "free_search_no_answer";
+        const forModel = noFreeSearchForTheModel(tooMany ? TOO_MANY_WAIT : KEYLESS_SEARCH_DID_NOT_RUN_FIRST_SENTENCE);
+        throw new FreeSearchError(`${detail}. ${KEYLESS_SEARCH_DID_NOT_RUN}`, reason, forModel, detail);
       }
       return out.slice(0, count);
     }

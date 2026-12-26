@@ -20,6 +20,11 @@ const DID_NOT_RUN = "Omega did not run it: ";
  * away and adds that nobody was asked (`sandboxPolicyRefusalReason`).
  */
 export function refusedGitSentence(error: string): string | undefined {
+  const among = regExpExec(
+    /^Sandbox command is denied by policy: git \((git (?:clean|restore)) changes files here,/u,
+    error,
+  )?.[1];
+  if (among !== undefined) return `${DID_NOT_RUN}${amongOthers(among)}`;
   const reason =
     regExpExec(/^Sandbox command is refused: ([^\n]+)/u, error)?.[1]?.split(
       " — the sandbox policy refused this ",
@@ -32,6 +37,8 @@ export function refusedGitSentence(error: string): string | undefined {
   return undefined;
 }
 
+const amongOthers = (command: string): string =>
+  `with other words around it, ${command} could reach protected files. Omega can run it in a line by itself.`;
 /** How such a reason ends, and what the person reads for it: the reason itself, and the command that it names. */
 const GIT_FORMS: readonly (readonly [RegExp, (why: string, named?: string) => string])[] = [
   [
@@ -39,8 +46,13 @@ const GIT_FORMS: readonly (readonly [RegExp, (why: string, named?: string) => st
     (why) => `${why} You can type it in a terminal of your own.`,
   ],
   [
+    // The command could be read, so the model has it back to run it first.
+    /^Omega cannot promise that (git clean) .+ after it the rest of this line in another one\. .+$/u,
+    amongOthers,
+  ],
+  [
     // Between the reason and the end stands what the model may do instead; the person reads the reason.
-    /^(.+? that is not in the chat yet\.) .+ For everything else say so, and that the person can run this command in a terminal of their own\.?$/u,
+    /^(.+?(?: that is not in the chat yet| the protected files alone in this line)\.) .+ For everything else say so, and that the person can run this command in a terminal of their own\.?$/u,
     (why) => `${why} You can type it in a terminal of your own.`,
   ],
   [
@@ -108,6 +120,7 @@ const SHORT: readonly (readonly [RegExp, string])[] = [
   [/^git would write over .+, which it was told not to look at\.$/u, "your changes are in the way"],
   [/^git would stop here, /u, "git would stop"],
   [/^git [a-z-]+ runs only in a call of its own here, /u, "one at a time"],
+  [/^with other words around it, /u, "one at a time"],
 ];
 
 /** The few words for the row of such a call. */

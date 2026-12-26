@@ -30,7 +30,7 @@
  */
 import { gitConfigSetting } from "./shell-line-git-config.js";
 import { checkGitSubcommand } from "./shell-line-git-subcommands.js";
-import { gitSubcommandWritesRepository, gitWriteTarget } from "./shell-line-git-writes.js";
+import { gitCleanDeletes, gitSubcommandWritesRepository, gitWriteTarget } from "./shell-line-git-writes.js";
 import type { ShellProgramHost } from "./shell-line-programs.js";
 
 /** Global `git` options that take their argument as the NEXT word. */
@@ -43,7 +43,9 @@ const GLOBAL_WITH_ARG = new Set(["-C", "-c", "--git-dir", "--work-tree", "--name
 export async function checkGitLauncher(
   host: ShellProgramHost,
   words: readonly (string | undefined)[],
-  start: number
+  start: number,
+  /** `xargs` starts it, and puts more words behind these. */
+  getsMore = false
 ): Promise<void> {
   let i = start;
   // Where the command looks for its repository: `-C` hops and `--git-dir`; `false` once one is built at run time.
@@ -65,10 +67,18 @@ export async function checkGitLauncher(
       const args = words.slice(i + 1);
       if (host.gitTargetsProtectedRepository !== undefined && targetKnown && gitSubcommandWritesRepository(word, args)) {
         const target = gitWriteTarget(word, args, chdirs, gitDir);
-        if (target !== undefined && await host.gitTargetsProtectedRepository(target)) {
+        if (target !== undefined && await host.gitTargetsProtectedRepository(gitDir === undefined ? target : { ...target, isNamed: true })) {
           host.deny("git", `git ${word} writes .git, which this sandbox protects`);
           return;
         }
+      }
+      // These two take files away or write over them. Alone in a line they run without the protected ones (`sandbox-git-work.ts`).
+      // A dry run counts only when git gets no other words than these: one from outside can turn it into a real one.
+      const isOpen = getsMore || args.some((arg, at) => arg === undefined || (/[*?[{]/.test(arg) && !/^(?:-\w*e|--exclude)$/.test(args[at - 1] ?? "") && !arg.startsWith("--exclude=")));
+      const changesFiles = (word === "clean" && (isOpen || gitCleanDeletes(args))) || word === "restore";
+      if (changesFiles && host.asksAboutGit === true && targetKnown && await host.gitTargetsProtectedRepository?.({ chdirs, isItself: true, ...(gitDir === undefined ? {} : { gitDir, isNamed: true }) })) {
+        host.deny("git", `git ${word} changes files here, and this sandbox protects some of them`);
+        return;
       }
       await checkGitSubcommand(host, words, i);
       return;

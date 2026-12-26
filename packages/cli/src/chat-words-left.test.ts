@@ -344,7 +344,11 @@ describe("the words of an erased chat that stay in local files", () => {
     for (const text of ["/exit", "/delete --all confirm"])
       fileTuiInputHistoryStore(prompts).append(text);
     const result = await erase("--sessions", "s1", "--blocks", "--transcripts");
-    expect([result.code, result.lines.at(-1)]).toEqual([0, "not erased here: nothing"]);
+    // Only the chosen chat was erased: what the project remembers for all of them stays, and the line says so.
+    expect([result.code, result.lines.at(-1)]).toEqual([
+      0,
+      `not erased here: what the project remembers for all its chats, with the same words in its other chats (--workspace-id <project> without --sessions erases that too) ${DOCS}`,
+    ]);
     expect(result.text).not.toContain("by hand");
     const { text } = await erase("--sessions", "s2", "--blocks", "--transcripts", "--json");
     expect(

@@ -54,7 +54,7 @@ describe("the default web_search tool says when it fell back", () => {
 
       const failed = await createDefaultWebSearchTool({ ...options, fetchImpl: fetchAnswering(403) }).execute({ query: "omega" }, CTX) as JsonObject;
       expect(failed).toMatchObject({ ok: false, note });
-      expect(String(failed.error)).toContain("HTTP 403");
+      expect(String(failed.detail)).toContain("HTTP 403");
     }
   });
 

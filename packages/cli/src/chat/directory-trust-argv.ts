@@ -235,3 +235,7 @@ export function trustCeremonyNeededAfterArgv(
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { confirmProviderCommand, keepProvidersOfEarlierRelease, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { printableText } from "./directory-trust-inventory.js";
+
+/** Whether the command line itself trusts the folder. It allows nothing: `applyDirectoryTrustArgv` records it, or refuses. */
+export const trustsByArgv = (args: readonly string[]): boolean =>
+  readDirectoryTrustArgv(args).decision === "trusted";

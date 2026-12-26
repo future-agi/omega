@@ -1190,7 +1190,7 @@ describe("ChatApp — society mode (Phase F)", () => {
 
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("explicit Society routing is unavailable"));
     expect((lastFrame() ?? "").replace(/\s+/g, "")).toContain("managedrunsselectautonomousdelegationpertask");
-    expect(lastFrame() ?? "").not.toContain("society mode -> ON");
+    expect(lastFrame() ?? "").not.toContain("From now on a team works");
   });
 
   it("/society-mode toggles routing on and confirms it in the transcript", async () => {
@@ -1200,8 +1200,7 @@ describe("ChatApp — society mode (Phase F)", () => {
     // Drive the App's REAL slash routing — the bare `/society` would hit the backend registry; `/society-mode`
     // is the TUI-native toggle. (Robust input via state-transition waits, not fixed sleeps.)
     await submitSlashLine(stdin, lastFrame, "/society-mode");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society mode -> ON"));
-    expect(lastFrame() ?? "").toContain("/workflow society proves the fixed-society task-tree lane");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("From now on a team works"));
     expect(controller.societyMode?.()).toBe(true);
   });
 
@@ -1210,8 +1209,7 @@ describe("ChatApp — society mode (Phase F)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/society-mode auto");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society mode -> AUTO"));
-    expect(lastFrame() ?? "").toContain("/workflow elastic uses adaptive task distribution");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega decides for each message"));
     expect(controller.societyMode?.()).toBe(true); // routing active (gate decides per turn)
   });
 
@@ -1222,10 +1220,7 @@ describe("ChatApp — society mode (Phase F)", () => {
 
     await submitSlashLine(stdin, lastFrame, "/society-mode elastic");
 
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society mode -> ELASTIC"));
-    expect(lastFrame() ?? "").toContain("/workflow elastic routes complex work through run_task_tree");
-    expect(lastFrame() ?? "").toContain("/task-tree drive --route elastic");
-    expect(lastFrame() ?? "").not.toContain("/task-tree drive --route auto");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("with more agents for more parts"));
     expect(controller.societyRoutingMode?.()).toBe("elastic");
   });
 
@@ -1239,7 +1234,7 @@ describe("ChatApp — society mode (Phase F)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
 
     await submitSlashLine(stdin, lastFrame, "/society-mode elastic");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society mode -> ELASTIC"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("with more agents for more parts"));
     await submitSlashLine(stdin, lastFrame, "/society-config");
 
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society config"));
@@ -1248,6 +1243,9 @@ describe("ChatApp — society mode (Phase F)", () => {
     expect(lastFrame() ?? "").toContain("task distribution: /task-tree run <task> --route elastic");
   });
 
+  /** The row about the team: `team    2 work` or, with one, `helper  Web scout works`. */
+  const TEAM_WORKS = / {2}(?:team {4}|helper {2}).*\bworks?\b/u;
+
   it("renders the live society BOARD during a society turn, then settles ONE final answer", async () => {
     // A queued scheduler so we can pause BEFORE the final event and observe the live board.
     const queue: Array<() => void> = [];
@@ -1255,17 +1253,17 @@ describe("ChatApp — society mode (Phase F)", () => {
     const { lastFrame, rerender } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     controller.setSocietyMode?.(true);
     controller.submit("research the market");
-    // CALM DEFAULT (2026-07-05): the live society view is now ONE quiet line — `◷ N members working` —
-    // and it renders only WHILE a member is active. Drain events until that summary shows a working
-    // member (mid-turn), then stop with events still queued.
+    // While a team works one row says how many work. Drain events until it does (mid-turn), then stop with
+    // events still queued.
     let mid = "";
     while (queue.length > 1) {
       queue.shift()!();
       rerender(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
       mid = lastFrame() ?? "";
-      if (/agents +\d+ working/u.test(mid)) break;
+      if (TEAM_WORKS.test(mid)) break;
     }
-    expect(mid).toMatch(/agents +\d+ working · \d+ done/u); // the team is one of the running rows
+    expect(mid).toMatch(TEAM_WORKS); // the team is one of the running rows
+    expect(mid).toContain("Ctrl+O team");
     // Now run the remaining events → the single answer settles and the (turn-scoped) tree clears.
     while (queue.length > 0) { queue.shift()!(); }
     await tick();
@@ -1291,7 +1289,7 @@ describe("ChatApp — society mode (Phase F)", () => {
       submit() {}, interrupt() {}, resolveApproval() {}, stop() {}
     } as unknown as ChatTuiController);
     const withSoc = render(<ChatApp controller={mk(true)} initialStatus={{ ...STATUS, busy: true }} columns={100} />);
-    await vi.waitFor(() => expect(withSoc.lastFrame() ?? "").toMatch(/agents +\d+ working · \d+ done/u)); // the team is one of the running rows
+    await vi.waitFor(() => expect(withSoc.lastFrame() ?? "").toMatch(TEAM_WORKS)); // the team is one of the running rows
     expect(withSoc.lastFrame()).not.toMatch(/esc to interrupt|Thinking/u); // standalone spinner suppressed
     const noSoc = render(<ChatApp controller={mk(false)} initialStatus={{ ...STATUS, busy: true }} columns={100} />);
     await vi.waitFor(() => expect(noSoc.lastFrame() ?? "").toContain("Thinking · Esc stops")); // ...but a normal busy turn still shows it

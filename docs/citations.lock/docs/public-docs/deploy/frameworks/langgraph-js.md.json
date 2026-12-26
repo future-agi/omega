@@ -42,7 +42,7 @@
       "packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62": [{ "text": "it(\"says why on stderr, answers /health 503 with the refusal reason, and reports it in /studio/v1/info\", { timeout: 60_000 }, async () => {", "sha": "04904c944c55" }],
       "packages/cli/src/serve-command.ts:212-220": [{ "text": "let parsed: ServeArgs;", "sha": "5d7747d9c9c6" }],
       "packages/cli/src/serve-command.ts:79-80": [{ "text": "{ names: [\"--token-file\"], value: \"<path>\", help: `read the bearer token from this file (else ${SERVE_TOKEN_ENV})`, apply: (d, v) => { d.tokenFile = v; } },", "sha": "8954100ca3f9" }],
-      "packages/studio-adapter-bridge/src/process.ts:1004-1021": [{ "text": "* are set, then each declared name with the SERVER's value when the operator allows it (no limit, or the name is on the allowlist) and", "sha": "90b36a6caf75" }],
+      "packages/studio-adapter-bridge/src/process.ts:1009-1026": [{ "text": "* are set, then each declared name with the SERVER's value when the operator allows it (no limit, or the name is on the allowlist) and", "sha": "90b36a6caf75" }],
       "packages/studio/src/boundary/protected-project-loader.ts:632-644": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "f7204b9fbe33" }],
       "packages/studio/src/langgraph/config.ts:267-285": [{ "text": "return Object.entries(graphs).map(([id, spec]): ForeignGraphDescriptor => {", "sha": "6fc072050011" }],
       "packages/studio/src/project/foreign-sources.ts:284-297": [{ "text": "return undefined;", "sha": "2e32b771c517" }],

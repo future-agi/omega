@@ -61,10 +61,10 @@ function streamPartOf(event: SocietyEvent):
  */
 export function elasticStreamEvents(
   onStreamEvent: (event: SocietyTreeStreamEvent) => void,
-): (event: SocietyEvent) => void {
+): ((event: SocietyEvent) => void) & { readonly runId: string } {
   const runId = `elastic-${randomUUID()}`;
   let sequence = 0;
-  return (event) => {
+  const tell = (event: SocietyEvent): void => {
     const part = streamPartOf(event);
     if (part === undefined) return;
     const at = "at" in event && event.at !== undefined ? event.at : Date.now();
@@ -76,4 +76,5 @@ export function elasticStreamEvents(
       ...part,
     });
   };
+  return Object.assign(tell, { runId });
 }

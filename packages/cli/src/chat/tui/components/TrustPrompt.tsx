@@ -182,12 +182,15 @@ export const TRUST_TEXT_KEPT = "your text is kept for your next message; this st
 export const TRUST_TEXT_KEPT_COMPACT = "text kept for your next message";
 /** A key that came before the card could be read. Fits the 40-column short card on one row. */
 export const TRUST_TOO_EARLY = "too early: press it again";
+/** The same for a key that was typed while the chat was stopped from another window. */
+export const TRUST_AFTER_STOP = "the chat was stopped: press it again";
 /** The same for an Enter behind an arrow that came too early. */
 export const TRUST_ARROW_EARLY = "the arrow was too early: press it again";
 /** The same for a key that was held down since before that. */
 export const TRUST_KEY_HELD = "let go, then press it again";
 const TRUST_NOT_USED: Readonly<Record<KeyNotUsed, string>> = {
   new: TRUST_TOO_EARLY,
+  stop: TRUST_AFTER_STOP,
   arrow: TRUST_ARROW_EARLY,
   held: TRUST_KEY_HELD,
   typing: TRUST_TEXT_KEPT,
@@ -307,6 +310,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         onStrayInput?.(input.text);
         return say(TRUST_TEXT_KEPT);
       }
+      case "again":
+        return false; // only a card that asks for a second Enter gets this, and this one does not
       default:
         setPressed(undefined);
         if (input.key === " ") {
@@ -327,15 +332,18 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   draftRef.current = draft;
   const latest = useRef(onInput);
   latest.current = onInput;
+  const stops = useStops();
   const keysRef = useRef<QuestionKeys>(undefined);
   keysRef.current ??= new QuestionKeys({
     shownMs: () => (keysWereTaken ? clock.readMs() : clock.shownMs()),
+    sinceStopMs: stops.sinceStopMs,
+    mayHaveStopped: stops.mayHaveStopped,
     newForMs: () => (keysWereTaken ? CONSENT_SHORTCUT_ARM_MS : QUESTION_NEW_MS),
     typing: () => clock.typing(),
     typedOn: () => clock.typedOn(),
     begun: () => (draftRef.current?.() ?? "").trim().length > 0,
     sinceSameKey: () => clock.sinceSameKey(),
-    answeredLast: lastAnsweringKey,
+    answeredLast: () => lastAnsweringKey(Number.POSITIVE_INFINITY),
     isKey: (key) => /^[\dpP ]$/u.test(key),
     on: (input) => latest.current(input)
   });
@@ -784,5 +792,5 @@ import { maskForDisplay } from "../../../display-cut.js";
 import { printableLine } from "../../terminal-text-sanitizer.js";
 import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
-import { shareRows, useRowsLeft } from "../trust-card-rows.js";
+import { shareRows, useRowsLeft } from "../trust-card-rows.js"; import { useStops } from "./use-stops.js";
 import { textOnCard } from "../theme.js";

@@ -219,7 +219,7 @@ export function redactedSecretMarker(value: JsonValue, mode: SecretRedactionMode
  * destroy public structure that merely shares a name with a secret. An A2A agent
  * card declares `securitySchemes: { apiKey: { type, name, in } }` — the scheme is
  * named `apiKey` and carries no secret at all. Walking into it redacts a nested
- * `password` while leaving the declaration readable.
+ * `password` while leaving the declaration readable. A yes, a no and a count of tokens stay too.
  */
 export function redactSecretsInJsonValue(
   value: JsonValue,
@@ -232,6 +232,7 @@ export function redactSecretsInJsonValue(
   // The decoded auth user is personal data as a whole: its subtree is withheld, containers included.
   if (key !== undefined && isAuthUserFieldName(key)) return REDACTED_PLACEHOLDER;
   if (key !== undefined && isSensitiveSecretFieldName(key, additional) && isScalarLeaf(normalized)) {
+    if (holdsNoSecret(key, normalized, additional)) return normalized;
     return redactedSecretMarker(normalized, mode);
   }
   if (Array.isArray(normalized)) {
@@ -540,3 +541,23 @@ function isKeyMaterialName(normalized: string): boolean {
 function assignedValueFindings(text: string): GuardFinding[] {
   return SECRET_AND_PII_DETECTORS.filter((detector) => detector.id === "secret.assigned-value").flatMap((detector) => [...detector.scan(text)]);
 }
+
+/**
+ * A value that cannot be a secret although the built-in rules know the name of its field: `readsSecrets: false`, and a count
+ * such as `inputTokens: 1200`. Any other number may be a PIN, a one-time code or a numeric password, and `null` stays masked:
+ * it would tell that there is none. A field that the caller named is masked whatever it holds, as the caller means its value.
+ * Declared last so the lines above keep their numbers.
+ */
+function holdsNoSecret(key: string, value: JsonValue, named: readonly string[]): boolean {
+  const name = normalizeFieldName(key);
+  if (named.some((one) => normalizeFieldName(one) === name)) return false;
+  return typeof value === "boolean" || (typeof value === "number" && isCountOfTokens(name));
+}
+/** `tokens`, `totalTokens`, `cacheReadInputTokens`: what models are measured in. `backupTokens` and `otpTokens` are codes. */
+function isCountOfTokens(name: string): boolean {
+  countOfTokensTest ??= regExpTester(
+    /^(?:input|output|total|prompt|completion|cached?|read|write|creation|reasoning|thinking|max|min|context|window|budget|used|left|remaining|estimated|est|engage|limit|available|actual|billed|(?:un)?reserved?|default|target|trigger|floor|cap|current|reported|suggested|projected|saved|folded|mean|history|content|text|audio|image|prediction|accepted|rejected)*tokens$/
+  );
+  return countOfTokensTest(name);
+}
+let countOfTokensTest: ReturnType<typeof regExpTester> | undefined;

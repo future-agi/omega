@@ -92,6 +92,8 @@ export interface ChatDelegateSocietyWiring {
   /** Receives the society's canonical events as they happen (Society Watch's board). */
   attachSocietyStreamSink(sink: (event: SocietyTreeStreamEvent) => void): void;
   attachMemberToolResultSink(sink: (event: SocietyMemberToolEvent) => void): void;
+  /** Hears that a team is being put together, and of each step its helpers really take. */
+  attachTeamWatchSink(sink: TeamWatch): void;
   /**
    * Attach the live turn's interrupt signal as a LAZY GETTER (the turn's AbortController is recreated
    * per submission, so a static snapshot would pin the society to a stale/dead signal). Read fresh per
@@ -109,6 +111,7 @@ export interface ChatDelegateSocietyWiring {
   societyTreeSink(): ((tree: SocietyTree) => void) | undefined;
   societyStreamSink(): ((event: SocietyTreeStreamEvent) => void) | undefined;
   memberToolResultSink(): ((event: SocietyMemberToolEvent) => void) | undefined;
+  teamWatchSink(): TeamWatch | undefined;
   signal(): AbortSignal | undefined;
   taskTreeHooks(): SocietyLaneTreeHooks | undefined;
 }
@@ -118,6 +121,7 @@ export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
   let treeSink: ((tree: SocietyTree) => void) | undefined;
   let streamSink: ((event: SocietyTreeStreamEvent) => void) | undefined;
   let toolResultSink: ((event: SocietyMemberToolEvent) => void) | undefined;
+  let teamWatchSink: TeamWatch | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
   let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
   return {
@@ -125,12 +129,14 @@ export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
     attachSocietyTreeSink(next) { treeSink = next; },
     attachSocietyStreamSink(next) { streamSink = next; },
     attachMemberToolResultSink(next) { toolResultSink = next; },
+    attachTeamWatchSink(next) { teamWatchSink = next; },
     attachSignal(next) { signal = next; },
     attachTaskTreeHooks(next) { taskTreeHooks = next; },
     memberBinding: () => (typeof binding === "function" ? binding() : binding),
     societyTreeSink: () => treeSink,
     societyStreamSink: () => streamSink,
     memberToolResultSink: () => toolResultSink,
+    teamWatchSink: () => teamWatchSink,
     signal: () => signal?.(),
     taskTreeHooks: () => taskTreeHooks?.(),
   };
@@ -339,6 +345,9 @@ export function createCooperativeDelegateSocietyTool(
       const bridge = sink !== undefined ? createSocietyEventBridge(rootTitle, sink) : undefined;
       const streamSink = wiring?.societyStreamSink();
       const toolResultSink = wiring?.memberToolResultSink();
+      const watch = wiring?.teamWatchSink();
+      const helperLimitMs = options.termination?.perSubtaskMs, teamLimitMs = options.termination?.maxWallClockMs;
+      const tellParts = partsTeller(watch, input); const teamOver = announceTeam(watch, { kind: "forming", at: Date.now(), talk: true, ...(helperLimitMs !== undefined ? { helperLimitMs } : {}), ...(teamLimitMs !== undefined ? { teamLimitMs } : {}) });
       const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
       const runner = binding === undefined
         ? undefined
@@ -352,6 +361,7 @@ export function createCooperativeDelegateSocietyTool(
             ...(binding.toolCallBudget !== undefined
               ? { toolCallBudget: delegatedToolCallBudget(binding.toolCallBudget)! }
               : {}),
+            ...(watch !== undefined ? { watch } : {}),
             onToolResult: (event) => {
               bridge?.onMemberToolResult(event);
               toolResultSink?.(event);
@@ -370,8 +380,8 @@ export function createCooperativeDelegateSocietyTool(
       const engineTool = buildEngineTool(options, {
         ...(runner !== undefined ? { workerExecutor: runner } : {}),
         ...(ledgerId !== undefined ? { workerExecutorSpendLedgerId: ledgerId } : {}),
-        ...(bridge !== undefined || streamSink !== undefined
-          ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }
+        ...(bridge !== undefined || streamSink !== undefined || watch !== undefined
+          ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { tellParts(event.runId); bridge?.onTreeStreamEvent(event); streamSink?.(event); } }
           : {}),
         ...(turnSignal !== undefined ? { signal: turnSignal } : {}),
         ...(laneHooks !== undefined
@@ -384,7 +394,7 @@ export function createCooperativeDelegateSocietyTool(
           : {}),
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
-      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context))));
+      const result = await delegationLevel.run(level + 1, async () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context)))).finally(teamOver);
       bridge?.finish(result);
       return result;
     },
@@ -430,8 +440,20 @@ function nestedDelegationRun<T>(
   return createSocietyRunLimiter(resolveDelegateSocietyMaxConcurrentSubtasks()).run(async () => run());
 }
 
+/** Tells the watcher once how many parts the model has cut the task into: a helper may get them one after the other. */
+function partsTeller(watch: TeamWatch | undefined, input: unknown): (runId: string) => void {
+  const parts = (input as Record<string, JsonValue> | null | undefined)?.["children"];
+  let tasks = Array.isArray(parts) ? parts.length : 0;
+  return (runId) => {
+    if (tasks < 2) return;
+    tellTasks(watch, runId, tasks);
+    tasks = 0;
+  };
+}
+
 // Imports for the run-wide member limit, here so the lines above do not move.
 import { createSocietyRunLimiter } from "@omega/core";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { withSocietyModelRetry } from "../society/society-model-retry.js";
 import { STARTS_AGENTS } from "./tool-surface.js";
+import { announceTeam, tellTasks, type TeamWatch } from "../society/member-watch.js";

@@ -56,7 +56,7 @@ import {
   createCohereEmbedder,
   createGeminiEmbedder,
   createOpenAIEmbedder,
-  openAIEmbeddingDimensions,
+  normalizeOpenAIBaseUrl, openAIEmbeddingDimensions,
   vertexEmbeddingDimensions,
   type BatchMemoryEmbedder
 } from "@omega/core";
@@ -367,7 +367,7 @@ function build(
   if (local === undefined && apiKey === undefined && (!named || baseUrl === undefined)) return undefined;
   const model = settings.model ?? local?.model ?? OPENAI_EMBEDDING_DEFAULT_MODEL;
   requireKnownLength(model, openAIEmbeddingDimensions(model), settings);
-  const url = withoutTrailingSlash(baseUrl ?? OPENAI_EMBEDDING_DEFAULT_BASE_URL);
+  const url = normalizeOpenAIBaseUrl(baseUrl ?? OPENAI_EMBEDDING_DEFAULT_BASE_URL);
   const embedder = buildOrExplain(local?.label ?? "OpenAI", () =>
     createOpenAIEmbedder({
       model,

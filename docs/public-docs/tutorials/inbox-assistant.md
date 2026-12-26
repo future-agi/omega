@@ -163,7 +163,7 @@ The test behind this Checkpoint also checks what the model was shown: the three 
 
 <details><summary>Source</summary>
 
-Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11445-11464`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10347`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11447-11466`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10347`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2460`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -419,7 +419,7 @@ The test checks that the run made two model calls before it stopped and one afte
 
 <details><summary>Source</summary>
 
-The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10960-10968`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:11038-11054`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7731-7737`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3921-3923`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5669-5684`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:253-262`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10962-10970`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:11040-11056`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7731-7737`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3921-3923`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5669-5684`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:649-670`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:253-262`), and `--json` adds only their names (`packages/core/src/permissions.ts:948-979`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 

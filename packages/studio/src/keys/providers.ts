@@ -68,8 +68,9 @@ export function studioProviderOfModel(model: string): StudioProviderDefinition |
   return STUDIO_PROVIDERS.find((provider) => provider.prefixes.includes(prefix));
 }
 
-export function publicProvider(provider: StudioProviderDefinition): StudioModelProvider {
-  return { id: provider.id, name: provider.name, keyLabel: provider.keyLabel, credential: provider.credential as StudioCredentialKind };
+/** The provider as the page names it; `own`: the address runs send its key to, when that is not the provider (key-check.ts ownKeyAddress). */
+export function publicProvider(provider: StudioProviderDefinition, own?: string): StudioModelProvider {
+  return { id: provider.id, name: provider.name, keyLabel: own === undefined ? provider.keyLabel : `API key for ${own}`, credential: provider.credential as StudioCredentialKind };
 }
 
 type Env = Readonly<Record<string, string | undefined>>;

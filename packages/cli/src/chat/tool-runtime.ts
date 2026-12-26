@@ -37,6 +37,7 @@ import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
+import { showFreeSearchWaits } from "./free-search-notice.js";
 import { createDefaultWebFetchPort, createWebFetchManyTool, createWebFetchTool } from "@omega/core";
 import { createServeSpeechProvider } from "../serve-speech-provider.js";
 import { createVideoTranscriptTool } from "./video-transcript-tool.js";
@@ -1551,6 +1552,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebSearch) &&
     !baseTools.some((tool) => tool.name === "web_search")
   ) {
+    showFreeSearchWaits();
     baseTools.push(createDefaultWebSearchTool({
       env: runtimeEnv,
       // Keep the search and fetch halves of the default web toolkit on the same trusted

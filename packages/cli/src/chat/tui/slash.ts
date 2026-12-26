@@ -67,6 +67,7 @@ export type TuiSlashAction =
   | { readonly kind: "societyMode"; readonly mode: "toggle" | "on" | "off" | "auto" | "elastic" }
   | { readonly kind: "talk"; readonly target?: string }
   | { readonly kind: "processes" }
+  | { readonly kind: "team"; readonly job?: string; readonly word?: TeamWord }
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
   | { readonly kind: "remember"; readonly fact: string }
@@ -158,6 +159,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/workflow", summary: "choose how tasks run — quick answer or a team of agents", aliases: ["/workflow-mode", "/route", "/routing"] },
   { name: "/society-mode", summary: "have a team of agents work on each reply — on, off, or auto", aliases: ["/societymode", "/society_mode"] },
   { name: "/talk", summary: "talk to one agent on the team — /talk researcher", aliases: ["/address"] },
+  { name: "/team", summary: "see your helpers: who does what, and what they say" },
   { name: "/processes", summary: "show and manage running work (also /ps)", aliases: ["/ps"] },
   { name: "/memory", summary: "project memory — facts, conventions, session notes — /memory search <q>", aliases: ["/memories"] },
   { name: "/recall", summary: "list project memory, or /recall <query> to search" },
@@ -858,6 +860,10 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
       const target = slashArgTail(trimmed);
       return target.length > 0 ? { kind: "talk", target } : { kind: "talk" };
     }
+    case "/team": {
+      const job = slashArgTail(trimmed), word = teamWordOf(job);
+      return word === undefined ? { kind: "team", job } : word === "show" ? { kind: "team" } : { kind: "team", word };
+    }
     case "/processes":
     case "/ps":
       return { kind: "processes" };
@@ -1167,6 +1173,8 @@ export interface TuiSubmitHandlers {
   readonly talk: (target?: string) => void;
   /** Open the running-process / task manager (Phase U). */
   readonly processes: () => void;
+  /** Opens the team board; with a job, asks Omega for a team. */
+  readonly team: (job?: string, word?: TeamWord) => void;
   /** Show what Omega remembers about the user (R14) — the governed-memory differentiator, made inspectable. */
   readonly memory: () => void;
   /** `/recall <query>` / `/memory search <query>` — search the same project table `/memory` lists. */
@@ -1314,6 +1322,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "trust": handlers.trust?.(action.reset === true); return "trust";
     case "redo": handlers.redo(action.force === true); return "redo";
     case "processes": handlers.processes(); return "processes";
+    case "team": handlers.team(action.job, action.word); return "team";
     case "memory": handlers.memory(); return "memory";
     case "memorySearch": handlers.memorySearch(action.query); return "memorySearch";
     case "remember": handlers.remember(action.fact); return "remember";
@@ -1612,7 +1621,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/onboard", "/login", "/logout", "/credits"].includes(name)) {
     return "setup";
   }
-  if (["/workflow", "/society-mode", "/talk", "/society-config", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
+  if (["/workflow", "/society-mode", "/talk", "/society-config", "/team", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
     return "workflow";
   }
   if (["/memory", "/recall", "/remember", "/forget", "/dream", "/evolve", "/trajectdb", "/skills"].includes(name)) {
@@ -1689,6 +1698,8 @@ function tuiNativeUsage(name: string): string {
       return "/import [hermes|openclaw] [apply]";
     case "/diff":
       return "/diff [--staged|--base <ref>]";
+    case "/team":
+      return "/team | /team <job> | /team stop";
     default:
       return name;
   }
@@ -1855,3 +1866,5 @@ export async function registeredSlashTokens(): Promise<readonly string[]> {
   const listed = entries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])]);
   return [...new Set([...listed, ...unlisted].map((name) => name.toLowerCase()))];
 }
+// Imported last so the lines above do not move.
+import { teamWordOf, type TeamWord } from "./team-command.js";

@@ -27,6 +27,16 @@ describe("git diff failure classification (OMEGA-QA-008)", () => {
     expect(await classifyGitRunFailure("/tmp/repo", runner({ insideWorkTree: true }))).toBe("git-failed");
   });
 
+  it("says why git is not used in a folder that is not trusted, and when to try again", async () => {
+    const said = async (gitIs: "closed" | "looking") => {
+      const cause = await classifyGitRunFailure("/tmp/repo", runner({ insideWorkTree: true }), gitIs);
+      return formatReviewDiffFailure({ ok: false, cause } as never, "/tmp/repo");
+    };
+    expect(await said("closed")).toMatch(/until you trust it[^]*\/trust changes that/);
+    expect(await said("looking")).toContain("Try again in a moment");
+    expect(`${await said("closed")}${await said("looking")}`).not.toMatch(/install/i);
+  });
+
   it("surfaces the cause through computeReviewDiff instead of one lumped reason", async () => {
     const result = await computeReviewDiff("/tmp/plain", parseReviewScope("--uncommitted"), runner({}));
     expect(result.ok).toBe(false);

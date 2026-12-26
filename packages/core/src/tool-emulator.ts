@@ -89,7 +89,7 @@ export function emulateTools(tools: readonly ToolDefinition[], options: ToolEmul
       annotations,
       execute(input, context) {
         const args = ownCopy(input);
-        delete args.callId;
+        putGivenCallIdOf(args, context);
         const signal = Object.hasOwn(context, "signal") ? ownField(context, "signal") : undefined;
         if (callback !== undefined) return callback({ name, input: args, signal });
         return emulateWithModel(model!, tool, name, args, signal);
@@ -108,3 +108,6 @@ async function emulateWithModel(model: ModelProvider, tool: ToolDefinition, name
     `Tool: ${name}\nDescription: ${description ?? ""}\nInput schema: ${JSON.stringify(schema ?? {})}\nArguments: ${JSON.stringify(input)}`, signal);
   return text.trim();
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { putGivenCallIdOf } from "./given-call-id.js";

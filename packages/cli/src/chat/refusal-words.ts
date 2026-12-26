@@ -1,5 +1,6 @@
 import { LIES_OUTSIDE, ONE_FOLDER_ONLY } from "./own-folder-refusal.js";
-import { regExpExec } from "../own-fields.js";
+import { regExpExec, regExpTest } from "../own-fields.js";
+import { readPlainCommandLine } from "./plain-command-line.js";
 import { printableLine } from "./terminal-text-sanitizer.js";
 
 /**
@@ -11,27 +12,36 @@ export interface RefusalWords {
   readonly reasonForModel: string;
   /** Omega itself offers another way for this call. It is said here for each kind of refusal, never read from the text. */
   readonly offersAnotherWay?: true;
+  /** That way does just what was refused. Only then is the model told to take it; any other way it may take. */
+  readonly isSameEffect?: true;
 }
 
-type Said = readonly [why: string, way?: "another way" | undefined];
+type Said = readonly [why: string, way?: "another way" | "the same" | undefined];
 
 const TELL_TERMINAL =
   "Say so, and that the person can type the command in a terminal of their own.";
 const NOT_ASKED = "The person was not asked.";
 
-/** The words for `refusal`; `unchanged` is what the model reads when there are none. */
-export function refusalWords(refusal: string, unchanged = refusal): RefusalWords {
+/** The words for `refusal`; `unchanged` is what the model reads when there are none. `line`: the command that was refused. */
+export function refusalWords(refusal: string, unchanged = refusal, line = ""): RefusalWords {
   const outside = fileOutside(refusal);
   if (outside !== undefined) return said(outside);
   const known =
-    gitLine(refusal) ?? program(refusal) ?? protectedPath(refusal) ?? outsidePath(refusal);
+    gitLine(refusal, line) ??
+    program(refusal, line) ??
+    protectedPath(refusal) ??
+    outsidePath(refusal);
   return known === undefined
     ? { reasonForModel: unchanged }
     : said([`Not run: ${known[0]} ${NOT_ASKED}`, known[1]]);
 }
 
 function said([reasonForModel, way]: Said): RefusalWords {
-  return { reasonForModel, ...(way !== undefined ? { offersAnotherWay: true as const } : {}) };
+  return {
+    reasonForModel,
+    ...(way !== undefined ? { offersAnotherWay: true as const } : {}),
+    ...(way === "the same" ? { isSameEffect: true as const } : {}),
+  };
 }
 
 /** Gives an error that a file tool passes on the words for the model. Its message stays. */
@@ -56,13 +66,18 @@ function named(name: string): string {
  * sentence of Omega's own; names from the project stand before it, in quotes.
  */
 const GIT_ENDS: readonly (readonly [RegExp, Said[1]])[] = [
-  [/ Name the files one by one, without a pattern or a folder among them\.$/u, "another way"],
+  [/ Name the files one by one, without a pattern or a folder among them\.$/u, "the same"],
   [
+    /^Omega cannot promise that git clean leaves the protected files alone in this line\. What works after one yes is `git clean` [^`\n]+$/u,
+    "the same",
+  ],
+  [
+    // What works here is a commit or putting the changes aside, and which of them is the person's choice.
     / For everything else say so, and that the person can run this command in a terminal of their own\.$/u,
     "another way",
   ],
   [/ `git branch --all` lists the names\.$/u, "another way"],
-  [/ Run it in a call of its own, so that the person is asked\.$/u, "another way"],
+  [/ Run it in a call of its own, so that the person is asked\.$/u, "the same"],
   [/ Try it once more\.$/u, "another way"],
   [
     / Say so, and that the person can (?:run this command|type it) in a terminal of their own(?:\.|: `[^`\n]+`)$/u,
@@ -70,28 +85,48 @@ const GIT_ENDS: readonly (readonly [RegExp, Said[1]])[] = [
   ],
 ];
 
-function gitLine(refusal: string): Said | undefined {
+function gitLine(refusal: string, line: string): Said | undefined {
   const text = regExpExec(/^Sandbox command is refused: ([^\n]+)$/u, refusal)?.[1]?.replace(
     / Run it in a terminal of your own\.$/u,
     " Say so, and that the person can run this command in a terminal of their own.",
   );
-  if (text === undefined) return protectedGit(refusal);
+  if (text === undefined) return protectedGit(refusal, line);
   const end = GIT_ENDS.find(([form]) => form.test(text));
   return end === undefined ? undefined : [text.endsWith("`") ? `${text}.` : text, end[1]];
 }
 
-/** `git worktree` and the like, which write `.git` in a way of their own. */
-function protectedGit(refusal: string): Said | undefined {
+/** `git worktree` and the like, which write `.git` in a way of their own, and commands that change files in a line that is not read. */
+function protectedGit(refusal: string, line: string): Said | undefined {
   const match = regExpExec(
-    /^Sandbox command is denied by policy: git \((git [a-z-]+) writes \.git, which this sandbox protects\)\. (To run it, write the git commands out in a call of their own: [^\n]+)$/u,
+    /^Sandbox command is denied by policy: git \((git [a-z-]+) (writes \.git, which this sandbox protects|changes files here, and this sandbox protects some of them)\)\. (To run it, write the git commands out in a call of their own: [^\n]+)$/u,
     refusal,
   );
   return match === null
     ? undefined
     : [
-        `${match[1]!} writes .git, and Omega keeps commands away from it. ${match[2]!}`,
-        "another way",
+        match[2]!.startsWith("writes")
+          ? `${match[1]!} writes .git, and Omega keeps commands away from it. ${match[3]!}`
+          : `${match[1]!} changes files here, and Omega keeps commands away from some of them. ${match[3]!}`,
+        // git clean runs when it is written out. Many others run in no form, and would only be refused again.
+        match[1] === "git clean" && !isOneCommand(line) ? "the same" : "another way",
       ];
+}
+
+/** A command that is written out already. */
+const isOneCommand = (line: string): boolean => readPlainCommandLine(line.trim())?.length === 1;
+
+/** `rm a.txt`: one file by its name, which file_delete deletes as well. */
+function deletesOneFile(line: string): boolean {
+  const [program, ...rest] = readPlainCommandLine(line.trim())?.[0]?.words ?? [];
+  const files = rest.filter(({ text, quoted }) => quoted || !text.startsWith("-"));
+  const options = rest.filter((word) => !files.includes(word));
+  return (
+    isOneCommand(line) &&
+    program?.text === "rm" &&
+    files.length === 1 &&
+    !files[0]!.pattern &&
+    options.every(({ text }) => regExpTest(/^-[fiv]+$/u, text))
+  );
 }
 
 const WHOLE_COMPUTER = (name: string): string =>
@@ -108,7 +143,7 @@ const PROGRAMS: Readonly<Record<string, (name: string) => string>> = {
 };
 
 /** A program on the list of those that may not run: the chat's own list, or one that a company has added to. */
-function program(refusal: string): Said | undefined {
+function program(refusal: string, line: string): Said | undefined {
   const match = regExpExec(
     /^Sandbox command is denied by policy: ([\w.+-]{1,40})(?: \((find -delete)\))?$/u,
     refusal,
@@ -118,7 +153,7 @@ function program(refusal: string): Said | undefined {
   if (name === "rm")
     return [
       `${match[2] ?? "rm"} deletes for good, and Omega does not run it here. Delete one file with file_delete: then the person is asked. For more, say that the person can type the command in a terminal of their own.`,
-      "another way",
+      deletesOneFile(line) ? "the same" : "another way",
     ];
   return [
     Object.hasOwn(PROGRAMS, name)
@@ -187,7 +222,7 @@ const TO_THE_PERSON: readonly (readonly [RegExp, string, Said[1]?])[] = [
     ". For any other file say so; the person can move it themselves, or open Omega in a folder that holds both.",
     "another way",
   ],
-  [/ (Omega can change it there under its real path\.)$/u, " $1", "another way"],
+  [/ (Omega can change it there under its real path\.)$/u, " $1", "the same"],
 ];
 
 function fileOutside(refusal: string): Said | undefined {

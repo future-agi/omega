@@ -301,7 +301,7 @@ async function postJson(
   fallback: string,
   extraHeaders: Readonly<Record<string, string>> = {}
 ): Promise<Record<string, unknown>> {
-  const response = await fetchImpl(`${base}${path}`, {
+  const response = await onItsServer(fetchImpl)(`${base}${path}`, {
     method: "POST",
     headers: authorizedHeaders(token, {
       "content-type": "application/json",
@@ -320,7 +320,7 @@ async function getJson(
   fetchImpl: FetchLike,
   fallback: string
 ): Promise<Record<string, unknown>> {
-  const response = await fetchImpl(`${base}${path}`, { method: "GET", headers: authorizedHeaders(token) });
+  const response = await onItsServer(fetchImpl)(`${base}${path}`, { method: "GET", headers: authorizedHeaders(token) });
   return await readOrThrow(response, fallback);
 }
 
@@ -382,3 +382,4 @@ import type { JsonObject } from "@omega/core";
 import { maskServerPostBody } from "../omega-server-client.js";
 import { pathSegment } from "../path-segment.js";
 import { wordToCopy } from "../copy-line.js";
+import { onItsServer } from "./attach-client.js";

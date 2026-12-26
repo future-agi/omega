@@ -1,6 +1,5 @@
 import { useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SocietyBoardModel } from "@omega/studio-protocol";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { defaultTuiTheme as theme } from "../theme.js";
 import { buildTranscriptEntries } from "../transcript-source.js";
@@ -13,7 +12,9 @@ import { ModelPicker } from "./ModelPicker.js";
 import { ProviderKeyOverlay } from "./ProviderKeyOverlay.js";
 import { ResourceManager } from "./ResourceManager.js";
 import { SessionPicker } from "./SessionPicker.js";
-import { SocietyWatchOverlay } from "./SocietyWatchOverlay.js";
+import { FIRST_VIEW } from "../team-draw.js";
+import { TeamBoardModel } from "../team-rows.js";
+import { TeamBoard } from "./TeamBoard.js";
 import { ToolsExplorerOverlay } from "./ToolsExplorerOverlay.js";
 import { TranscriptPager } from "./TranscriptPager.js";
 
@@ -109,9 +110,22 @@ describe("Backspace inside typed text", () => {
       ),
     ],
     [
-      "the board filter",
+      "the search of the team board",
       "/",
-      () => <SocietyWatchOverlay theme={theme} board={new SocietyBoardModel()} onClose={none} />,
+      () => (
+        <TeamBoard
+          theme={theme}
+          board={new TeamBoardModel("a job", Date.now())}
+          view={{ current: FIRST_VIEW }}
+          columns={100}
+          rows={24}
+          others={0}
+          elsewhere={() => 0}
+          part={() => undefined}
+          controls={() => false}
+          onEffect={none}
+        />
+      ),
     ],
   ])("corrects %s", async (_name, opening, field) => {
     const view = render(field());

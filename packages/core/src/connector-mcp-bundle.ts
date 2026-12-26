@@ -526,7 +526,7 @@ function createSearchModeMetaTools(
         );
       }
       const copiedArgs = rawArgs === undefined ? {} : { ...ownCopy(rawArgs) };
-      delete (copiedArgs as Record<string, unknown>).callId;
+      if (!takesGivenCallId(entry.tool)) delete (copiedArgs as Record<string, unknown>).callId;
       const cleanArgs = copiedArgs as JsonObject;
       const outcome = await runNestedToolCall(context, entry.tool, cleanArgs, async () => {
         throw new Error(`Tool ${entry.name} can only run through an MCP server execution context.`);
@@ -762,3 +762,5 @@ export function createConnectorMcpBundle(options: ConnectorMcpBundleOptions): Co
     }
   };
 }
+
+import { takesGivenCallId } from "./given-call-id.js";

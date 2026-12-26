@@ -315,7 +315,7 @@ npm install @future-agi/omega-studio-protocol@1.13.2
 | `STUDIO_SERVE_OPERATOR_ONLY_SENTENCE` | const | The sentence every operator-only operation's serve summary ends with. | `packages/studio-protocol/src/conformance/openapi-voice.ts` |
 | `STUDIO_SERVE_PHRASES` | const | Operation summaries and response texts written for omega dev, with exact serve-mode replacements. | `packages/studio-protocol/src/conformance/openapi-voice.ts` |
 | `STUDIO_SERVE_TOKEN_FIX` | const | The fix a refused serve token states: an agent server's 401 `invalid_token` message and the SDK's local digest refusal both end with it (no digest value in it). | `packages/studio-protocol/src/auth.ts` |
-| `STUDIO_SESSION_KEY_ENV_NAME` | const | The one name under a refused prefix that a session key may write: the gateway key a person pastes. | `packages/studio-protocol/src/manifest.ts` |
+| `STUDIO_SESSION_KEY_ENV_NAME` | const | A name under a refused prefix that a session key may write: the gateway key a person pastes. | `packages/studio-protocol/src/manifest.ts` |
 | `STUDIO_SHAPE_SKIPPED_STATUSES` | const | `operationId status` pairs the shape suite does not produce: a key a provider took, or could not be reached to check (the suite never sends a key to a provider), and a key forgotten (it never forgets a key of the session it checks). | `packages/studio-protocol/src/model-keys.ts` |
 | `STUDIO_SHARED_RUN_HEADERS` | const | The headers every answer of the public read carries. | `packages/studio-protocol/src/run-share.ts` |
 | `STUDIO_SHARED_RUN_PATH` | const | The route template of the one unauthenticated Studio route. | `packages/studio-protocol/src/run-share.ts` |

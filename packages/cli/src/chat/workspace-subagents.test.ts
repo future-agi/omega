@@ -106,6 +106,11 @@ describe("workspace subagents from .omega/agents", () => {
     const [auditor, reviewer] = loadWorkspaceSubagents(root);
     expect(buildChatSubAgent(reviewer!, BASE, TOOLS).spec.tools).toEqual(["file_read", "file_write"]);
     expect(buildChatSubAgent(auditor!, BASE, TOOLS).spec.tools).toEqual(["file_read", "grep"]);
+    // The search of the chat finds tools that a helper cannot load, so only an agent file that names it gets it.
+    const search = { name: "tool_search", annotations: withBuiltInToolIdentity("tool_search", { readOnly: true }) };
+    const all = [...TOOLS, search] as ToolDefinition[];
+    expect(buildChatSubAgent(auditor!, BASE, all).spec.tools).toEqual(["file_read", "grep"]);
+    expect(buildChatSubAgent({ ...auditor!, toolNames: ["tool_search"] }, BASE, all).spec.tools).toEqual(["tool_search"]);
     const built = buildChatSubAgent(reviewer!, BASE, TOOLS).spec;
     expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "echo" });
   });

@@ -47,3 +47,14 @@ const nameOf = (program: string | undefined): string =>
     /(?<=[a-z])-?(?:\d[\d.]*)?(?:\.exe)?$/i,
     "",
   ).toLowerCase();
+
+/**
+ * Whether `sign`, which stands in no quotes and behind no backslash, belongs to the shell and not to a word: `(ls ..)` is `ls ..`.
+ * `word` is what stands directly in front of it, and `open` holds for each bracket that is open whether it was such a sign. The
+ * brackets of `f()` and `$(` stay in their word, and so does `}`: glued to a word it is a letter of the name for the shell.
+ */
+export function isShellBracket(sign: string, word: string | undefined, open: boolean[]): boolean {
+  if (sign === "(") open.push(word === undefined);
+  if (sign === "(") return word === undefined;
+  return sign === ")" && ((open.pop() ?? true) || word === undefined || !word.includes("("));
+}

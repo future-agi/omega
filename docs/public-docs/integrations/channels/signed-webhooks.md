@@ -25,7 +25,7 @@ Put an agent behind an HTTP endpoint that answers only requests signed with a sh
 | Reply in the HTTP response | yes | The generic `echo` platform, or any platform with no adapter |
 | Reply through a platform API instead | yes | Register an `adapter`; the webhook answers 202 `accepted` at once and the turn runs in the background (a crash before it ends loses the message) |
 | Custom signature schemes and handshakes | yes | `verify`, `intercept` and `verifyChallenge` per platform |
-| Timestamp or replay window | yes, on for `echo` (300 s), opt-in elsewhere | `replayWindowSec` on an entry; a stamp more than the window from the receiver's current time, in either direction, is refused. Inside the window only the runner's in-memory message-id dedupe refuses a repeat; a non-echo platform without a window relies on that dedupe alone |
+| Timestamp or replay window | yes, on for `echo` (300 s), opt-in elsewhere | `replayWindowSec` on an entry; a stamp more than the window from the receiver's current time, in either direction, is refused. Inside the window only the runner's message-id dedupe refuses a repeat, after a restart only with a [`dedupeStore`](gateway.md#gatewayrunneroptions); a non-echo platform without a window relies on that dedupe alone |
 | An HTTP server | no | You mount the registry on your own server |
 
 - **Import:** `import { createGatewayWebhookRegistry } from "@omega/gateway"`.
@@ -168,7 +168,7 @@ stranger  200 {"ok":false,"status":"denied","sessionKey":"echo:dm:c-9"}
 malformed 400 {"ok":false,"reason":"invalid_body"}
 ```
 
-Only the first request reaches the agent. The repeat of the same message id answers `duplicate`, a request with no signature or a changed body answers 401, a sender the runner does not admit gets `denied`, and a body without `chatId` and `text` answers 400. `replayed` is the runner's in-memory dedupe at work, not the timestamp: a body with no string `messageId` would run again inside the window.
+Only the first request reaches the agent. The repeat of the same message id answers `duplicate`, a request with no signature or a changed body answers 401, a sender the runner does not admit gets `denied`, and a body without `chatId` and `text` answers 400. `replayed` is the runner's in-memory dedupe at work, not the timestamp: a body with no string `messageId` would run again inside the window. It forgets when the process ends: give the runner `dedupeStore: createFsGatewayDedupeStore(process.env, { scope: "echo" })`, from `@omega/gateway`, and the same request is a `duplicate` after a restart too.
 
 > [!NOTE]
 > Tested in CI against fixture responses; CI does not call the model vendor.
@@ -686,7 +686,7 @@ The entry and request types are `packages/gateway/src/webhook-registry.ts:33-95`
 > [!WARNING]
 > **Limits.**
 > - With `replayWindowSec: 0`, `echo` signs only the body, with no timestamp: for a demo, not in production. A captured request is then refused only while the runner remembers its message id, and a body with no string `messageId` is not refused as a repeat.
-> - With the default window, a request more than 300 seconds from the receiver's clock, past or future, is refused, so clocks must agree. Inside the window only the in-memory message-id dedupe refuses a repeat. After it, a captured request cannot be replayed.
+> - With the default window, a request more than 300 seconds from the receiver's clock, past or future, is refused, so clocks must agree. Inside the window only the message-id dedupe refuses a repeat, and after a restart only with `dedupeStore: createFsGatewayDedupeStore(process.env, { scope: "echo" })` on the runner. After the window, a captured request cannot be replayed.
 > - With the default `ackFirst`, a crash, deploy or serverless freeze after the 202 loses the message: no retry, no durable queue. Set `ackFirst: false` or put a durable queue in front. With `false`, a caller that times out and retries gets `duplicate` with no reply.
 > - The registry has no body size limit and no rate limit; your server provides both.
 > - Rotating a secret has no overlap window.

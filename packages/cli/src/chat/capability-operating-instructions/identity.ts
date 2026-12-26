@@ -2,6 +2,9 @@ import { CHAT_COMMAND_PALETTE } from "../command-palette.js";
 import { DESIGNER_THEME_IDS } from "../tui/themes.js";
 import type { CapabilityInstructionInput } from "./types.js";
 
+const startsTeams = (names: ReadonlySet<string>): boolean =>
+  names.has("run_task_tree") || names.has("delegate_to_society");
+
 const SELF_HELP_REGISTRY_COMMANDS = ["/help", "/theme", "/model", "/login", "/setup", "/status", "/memory"] as const;
 
 /**
@@ -27,15 +30,15 @@ export function omegaCliSelfHelpBlock(): string {
  * competitor names) per repo policy. This is the self-awareness layer: the tool-gated sections tell
  * the agent WHICH tools exist; this tells it WHO it is, HOW autonomous to be, and HOW to verify + report.
  *
- * The `names` set is accepted for signature parity with the other builders and so future lines can be
- * capability-gated, but the core doctrine is unconditional.
+ * The core doctrine is unconditional. `names` leaves out what an agent has no tool for: a member of a team cannot start
+ * one, and one that was told it can looked for the tool until it was stopped.
  *
  * `onDemand` is set when the request withholds registered tools until they are loaded (the default
  * core tool surface). The model is then told what its tool list actually holds, instead of being
  * handed the whole organ stack as things to reach for on every turn.
  */
 export function identityCapabilityInstructions(
-  _input: CapabilityInstructionInput,
+  { names }: CapabilityInstructionInput,
   options: { readonly onDemand?: boolean } = {},
 ): readonly string[] {
   return [
@@ -46,9 +49,9 @@ export function identityCapabilityInstructions(
         "tools rather than describing it. Your tool schemas are the authority on what you can call right now."
       : "You are Omega — an autonomous agent, not a passive chatbot. You have a real, composable capability stack in " +
         "this session: a workspace filesystem and a sandboxed shell; web search and a real browser you can drive; " +
-        "durable memory and learning; a multi-agent society you can decompose work to; tool-forging; scheduling; and " +
+        `durable memory and learning; ${startsTeams(names) ? "a multi-agent society you can decompose work to; " : ""}tool-forging; scheduling; and ` +
         "deliverable generation. Treat these as things you actually DO, not describe. The exact tools available this " +
-        "run are listed below and in your tool schemas — rely on those, and use `tool_search` when unsure what exists.",
+        `run are listed below and in your tool schemas — rely on those${names.has("tool_search") ? ", and use `tool_search` when unsure what exists" : ""}.`,
 
     "# Autonomy",
     "Own the task end-to-end. Gather what you need, act, verify, and continue — do not stop after one step to ask " +

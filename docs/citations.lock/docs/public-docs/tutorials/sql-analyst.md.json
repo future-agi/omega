@@ -5,9 +5,9 @@
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
       "packages/core/src/runtime.ts:10921": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:11798-11831": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:11816-11819": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
-      "packages/core/src/runtime.ts:11934-11958": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "5e0a17e0b7b0" }],
+      "packages/core/src/runtime.ts:11800-11833": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11818-11821": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
+      "packages/core/src/runtime.ts:11930-11954": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "5e0a17e0b7b0" }],
       "packages/core/src/runtime.ts:1915": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2389": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:5164-5175": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],

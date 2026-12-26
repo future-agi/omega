@@ -203,7 +203,7 @@ function recordLooksLikeError(record: Record<string, unknown>): boolean {
   return false;
 }
 
-function canonicalStringify(value: unknown, depth = 0): string {
+function canonicalStringify(value: unknown, depth = 0, given = false): string {
   if (depth > 8) return '"[depth]"';
   if (value === null) return "null";
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
@@ -213,7 +213,7 @@ function canonicalStringify(value: unknown, depth = 0): string {
     return `[${value.map((item) => canonicalStringify(item, depth + 1)).join(",")}]`;
   }
   const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([key]) => key !== "callId")
+    .filter(([key]) => given || key !== "callId")
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalStringify(item, depth + 1)}`).join(",")}}`;
 }
@@ -425,7 +425,7 @@ export class RuntimeToolGuidanceTracker {
 
       if (item.repeatSuppressed) continue;
 
-      const argsHash = shortHash(canonicalStringify(item.call.arguments ?? {}));
+      const argsHash = shortHash(canonicalStringify(item.call.arguments ?? {}, 0, true));
       const resultHash = shortHash(`${item.result.ok ? "1" : "0"}:${canonicalStringify(item.result.content)}`);
       const key = `${item.call.name}:${argsHash}`;
       if (!isError) this.steps.add(isReadOnly ? resultHash : `${key}:${resultHash}`);

@@ -944,7 +944,7 @@ function excludedByOption(words: readonly (string | undefined)[], from: number, 
 function excludedByGit(words: readonly (string | undefined)[], from: number, out: Set<number>): void {
   for (let at = from; at < words.length; at += 1) if (regExpTest(GIT_LEAVES_OUT, words[at] ?? "")) out.add(at);
   let verb = from;
-  while (words[verb]?.startsWith("-") === true) verb += regExpTest(/^-[cC]$/, words[verb]!) ? 2 : 1;
+  while (words[verb]?.startsWith("-") === true) verb += regExpTest(TAKES_THE_NEXT, words[verb]!) ? 2 : 1;
   if (words[verb] !== "clean") return;
   for (let at = verb + 1; at < words.length; at += 1) {
     if (regExpTest(/^(?:-[dfinqxX]*e|--exclude)$/, words[at] ?? "")) out.add((at += 1));
@@ -1060,3 +1060,6 @@ export function startedFile(words: readonly (string | undefined)[]): number | un
   while (regExpTest(PLAIN_OPTION, words[at] ?? "")) at += 1;
   return words[at] === undefined || words[at]!.startsWith("-") ? undefined : at;
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { TAKES_THE_NEXT } from "./git-commands.js";

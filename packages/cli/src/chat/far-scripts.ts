@@ -5,7 +5,8 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { commandsWrittenIn, lookupSpelling } from "@omega/core";
+import { commandsWrittenIn, lookupSpelling, namesShare } from "@omega/core";
+import { foldersOfLine, placeElsewhere, programElsewhere } from "./other-computer.js";
 import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
 import { farActOfScript, programOf } from "./far-acts.js";
 
@@ -42,16 +43,108 @@ const MOST_FOLDERS = 400;
 export function farActOfScripts(line: string, cwd: string): string | undefined {
   const scripts: Script[] = [{ text: line, dir: cwd }];
   const seen = new Set<string>();
+  const brought = regExpTest(STARTS_PACKAGE, line) ? packageElsewhere(scripts[0]!) : undefined;
+  if (brought !== undefined) return brought;
   for (const script of scripts) {
     for (const next of startedBy(script)) {
       const key = `${next.dir}\0${next.text}`;
       if (seen.has(key) || scripts.length > MOST_SCRIPTS) continue;
       seen.add(key);
-      const found = farActOfScript(next.text);
+      const found = farActOfScript(next.text) ?? elsewhereIn(next);
       if (found !== undefined) return found;
       scripts.push(next);
     }
   }
+  return undefined;
+}
+
+/** `npx eslint`, `npm exec eslint` and `pnpm eslint` start a program that a package of the project brings. */
+const STARTS_PACKAGE = /(?:npx|npm|pnpx?|pnpm|yarn|bunx?)(?:\.cmd)?["']?\s/iu;
+const LIES_ELSEWHERE = "this uses a file on another computer";
+/** So many different words of one script are looked up. */
+const MOST_WORDS = 2_000;
+/** These print their words and open none of them. */
+const ONLY_PRINTS = /^\s*@?(?:echo|printf|rem)\b/iu;
+/** Programs that open the one place behind them, or run it. */
+const OPENS_ONE = listOf(
+  "cd chdir pushd source . sh bash zsh dash ksh cmd call start powershell pwsh node deno bun tsx ts-node python python3 py ruby perl php",
+);
+/** Programs that open every place behind them. */
+const OPENS_ALL = listOf("cat type less more head tail cp copy xcopy robocopy mv move rsync");
+/**
+ * Behind these a path is one in a container or a phone, and Git Bash leaves it alone only with two slashes:
+ * `docker exec web //bin/bash`.
+ */
+const ELSEWHERE_ANYWAY = /\b(?:docker|podman|nerdctl|kubectl|helm|oc|adb|wsl)\b/iu;
+const apart = (part: string): string[] =>
+  part.split(/[\s'"`;|&()<>{}]+/u).filter((word) => word !== "");
+const opensItsWords = (part: string): boolean => !regExpTest(ONLY_PRINTS, part);
+
+/** The words of a script that may be a path or the name of a program, without what it only prints. */
+const wordsOf = ({ text }: Script): readonly string[] => [
+  ...new Set(
+    commandsIn(text)
+      .filter(opensItsWords)
+      .flatMap(apart)
+      .flatMap((word) => [word, word.slice(word.indexOf("=") + 1)])
+      .slice(0, MOST_WORDS),
+  ),
+];
+
+/**
+ * The names of other computers in a script. `\\server\share` is one wherever it stands: `cmd` keeps the back slashes that a
+ * shell takes away, so the text counts as it is. `//server/share` is one only where a program opens or starts it, or where an
+ * output goes, because an address and a path of a container begin with two slashes too.
+ */
+function sharesIn(text: string): readonly string[] {
+  const rows = text.split("\n").filter(opensItsWords);
+  const names = rows.flatMap(apart).filter((word) => word.startsWith("\\\\"));
+  if (!regExpTest(ELSEWHERE_ANYWAY, text)) {
+    for (const [, file] of text.matchAll(/>\s*["']?(\/\/(?!dev\/)[^\s"']+)/gu)) names.push(file!);
+    for (const command of commandsIn(text)) {
+      const words = apart(command);
+      const at = words.findIndex((word) => !regExpTest(/^[A-Za-z_]\w*=/u, word));
+      if (at < 0) continue;
+      const program = programOf(words[at]!);
+      const places = words.slice(at + 1).filter((word) => !regExpTest(/^(?:-|\/\/?\w+$)/u, word));
+      names.push(words[at]!);
+      if (OPENS_ALL.has(program)) names.push(...places);
+      else if (OPENS_ONE.has(program)) names.push(...places.slice(0, 1));
+    }
+  }
+  return names.filter((word) => namesShare(word) && !word.includes(":", 2));
+}
+
+/**
+ * A file on another computer that a script names, by its name or through a link in the project, or a program that comes
+ * from there. Windows only: there a look at it signs in with the person's name. Undefined when the script names none.
+ */
+function elsewhereIn(script: Script): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  const words = wordsOf(script).filter((word) => regExpTest(/^(?![\\/]{2}).*[\\/]/su, word));
+  const folders = [script.dir, ...foldersOfLine(script.text, script.dir)];
+  const mostFolders = Math.max(1, Math.floor(MOST_WORDS / Math.max(1, words.length)));
+  const isBehindLink = (word: string): boolean =>
+    folders.slice(0, mostFolders).some((dir) => programElsewhere(word, dir) !== undefined);
+  const word = sharesIn(script.text)[0] ?? words.find(isBehindLink);
+  return word === undefined ? packageElsewhere(script) : `${LIES_ELSEWHERE} (${word})`;
+}
+
+/** The same for programs of packages: `node_modules`, a folder in it or a file there can be a link. */
+function packageElsewhere(script: Script): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  const bins: string[] = [];
+  for (let at = script.dir; ; at = path.dirname(at)) {
+    const bin = path.join(at, "node_modules", ".bin");
+    if (placeElsewhere(bin, [script.dir]) !== undefined) return `${LIES_ELSEWHERE} (${bin})`;
+    if (isFolder(bin)) bins.push(bin);
+    if (path.dirname(at) === at) break;
+  }
+  if (bins.length === 0) return undefined;
+  for (const word of wordsOf(script))
+    if (regExpTest(/^[\w@.-]+$/u, word))
+      for (const bin of bins)
+        if (programElsewhere(`./${word}`, bin) !== undefined) return `${LIES_ELSEWHERE} (${word})`;
   return undefined;
 }
 
@@ -290,7 +383,8 @@ function shellFiles(dirs: readonly string[], words: readonly string[]): readonly
 }
 
 /** Nobody has said yes yet, so a path on another computer (`\\\\server\\share`) is not looked at: Windows would sign in there. */
-const isHere = (place: string): boolean => lookupSpelling(place) === place;
+const isHere = (place: string): boolean =>
+  lookupSpelling(place) === place && placeElsewhere(place) === undefined;
 /** The size of a file; undefined when there is none. */
 function sizeOf(file: string): number | undefined {
   if (!isHere(file)) return undefined;

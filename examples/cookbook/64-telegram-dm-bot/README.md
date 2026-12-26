@@ -57,7 +57,7 @@ exit 0. Bot API calls:
   -1001: I was shown 1 message(s) from you. Latest: my name is Ana
   -1001: I was shown 1 message(s) from you. Latest: my name is Bo
   -1001: I was shown 2 message(s) from you. Latest: what is my name?
-  -1001: I was shown 2 message(s) from you. Latest: and mine?
+  -1001: I was shown 2 message(s) from you. Latest: and what is mine?
   42: I was shown 1 message(s) from you. Latest: hello in private
   -1001: Slash commands are turned off on this bot because it answers more than one user. Send your request as a plain message.
 rejected token -> exit 1: ✗ Telegram connection failed: telegram getMe failed (401): Unauthorized
@@ -286,7 +286,7 @@ export async function runGroupWithTwoUsers() {
     ] });
     const firstRequests = model.requests.length;
     const restarted = await runTelegramBot({ args, extraEnv, root: first.root, updates: [
-      { from: 43, chat: GROUP, text: "and mine?" },
+      { from: 43, chat: GROUP, text: "and what is mine?" },
       { from: 42, text: "hello in private" },
       { from: 43, chat: GROUP, text: "/sessions" }
     ] });
@@ -304,7 +304,7 @@ Every id you pass with `--allow`, in a comma-separated list or in `TELEGRAM_ALLO
 
 So Ana (42) and Bo (43) write in the same group, and the model is shown only the sender's own messages: Ana's second message carries her first and none of Bo's. Ana's DM after the restart is a conversation of its own.
 
-Session ids do not change between runs, so the restart in the same directory resumes Bo's group conversation: his request carries `my name is Bo` and `and mine?`. `--new-session` starts fresh conversations for one run.
+Session ids do not change between runs, so the restart in the same directory resumes Bo's group conversation: his request carries `my name is Bo` and `and what is mine?`. `--new-session` starts fresh conversations for one run.
 
 With two or more allowed ids, each user gets their own directory under the Omega home, `gateway/<workspace digest>/telegram-user-<id>-<digest>/` (0700, outside the working directory; the bot exits 1 if the Omega home is inside it), for sessions, memory and society brain. Passing `--session-store`, `--memory-store`, `--brain-dir` or `--solo` exits 1.
 

@@ -119,6 +119,7 @@ export const SLASH_MENU_WORDS: Readonly<
   },
   agents: {
     "/agents": "see the agents that work for you",
+    "/team": "see your helpers: who does what, and what they say",
     "/background": "start an agent in the background",
     "/tasks": "background tasks and their results",
     "/task": "the result of one background task",

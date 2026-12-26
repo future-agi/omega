@@ -1883,12 +1883,14 @@ function scanOperationLog(
 ): { readonly changed: boolean; readonly commit: () => void } {
   if (targets.size === 0) return { changed: false, commit: () => undefined };
   const state = operationScanState(store);
-  const full = [...targets].some((id) => !state.coverage.has(id));
+  const fresh = new Set([...targets].filter((id) => !state.coverage.has(id))), full = fresh.size > 0;
   const audit = heldTombstoneAuditEntryIds(store);
   let changed = false; const places = new Map<string, ErasureIdentity | undefined>();
   for (let index = 0; index < operations.length; index += 1) {
-    if (!full && state.clean.has(operations[index]!)) continue;
-    for (const id of memoryOperationMentionedIds(operations[index] as unknown as Parameters<typeof memoryOperationMentionedIds>[0], targets)) {
+    // An entry that was found clean is clean for the ids of that look: only those since then can still be in it.
+    const wanted = state.clean.has(operations[index]!) ? fresh : targets;
+    if (wanted.size === 0) continue;
+    for (const id of memoryOperationMentionedIds(operations[index] as unknown as Parameters<typeof memoryOperationMentionedIds>[0], wanted)) {
       if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(tolerantEntries(store).get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, operations, !store.records.has(id), places.get(id), true, undefined, tolerantEntries(store).has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)]) === undefined ? undefined : audit))) continue; const prior = operations[index]; // v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
       const count = redactAt(operations, index, id, audit, digester);
       if (count > 0 || operations[index] !== prior) changed = true; // a swap of plain digests for keyed ones replaces the entry and counts none

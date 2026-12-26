@@ -3,7 +3,7 @@ import {
   ChatCompletionsCompatibleProvider,
   StructuredResponsesProvider,
   EchoModelProvider, LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS, codexResponsesTransportFlags,
-  openAiApiSupportsOriginalImageDetail, openAiApiRefusesTemperature,
+  openAiApiSupportsOriginalImageDetail, openAiApiRefusesTemperature, normalizeOpenAIBaseUrl,
   type ModelProvider,
   type ModelRequest
 } from "@omega/core";
@@ -109,7 +109,7 @@ export async function codeWorkerProviderFromArgs(
     throw new Error("Terminal-Bench release mode prohibits --llm-call-timeout-ms; its provider deadline is disabled by the validated gate.");
   }
   const providerFlag = codeWorkerKnownProvider(args); // an unknown or missing name never runs as OpenAI
-  const baseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.OPENAI_BASE_URL ?? "https://api.openai.com/v1";
+  const baseUrl = normalizeOpenAIBaseUrl(valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.OPENAI_BASE_URL ?? "https://api.openai.com/v1");
   const namedModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? env.OPENAI_MODEL;
   // An address of the person's own has its own models: what OpenAI ends says nothing about them, so the default there stays.
   const selectedModel = namedModel ?? (isVendorAddress(baseUrl) ? undefined : previousSmallOpenAiModel(new Date(0))) ?? OPENAI_SMALL_MODEL;

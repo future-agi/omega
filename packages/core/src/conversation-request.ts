@@ -44,6 +44,8 @@ export const RUN_INPUT_CONTINUATIONS: ReadonlySet<unknown> = new Set([
 const runInputByTranscript = new WeakMap<readonly Message[], Message>();
 /** The messages a run started with, its own input last, keyed the same way. */
 const startByTranscript = new WeakMap<readonly Message[], ReadonlySet<Message>>();
+/** What the user said while the run worked, oldest first, keyed the same way. A fresh start drops the messages, not this. */
+const saidMeanwhileByTranscript = new WeakMap<readonly Message[], readonly Message[]>();
 /** The window the run's overflow guard keeps each request in, as far as it knows one, keyed the same way. */
 const guardedWindowByTranscript = new WeakMap<readonly Message[], number>();
 /**
@@ -76,8 +78,12 @@ export const QUOTED_CHAR_STEPS: readonly number[] = [
 ];
 /** A quote with less room than this for its text is left out, unless the text is shorter still. */
 const MIN_QUOTE_TEXT_CHARS = 64;
-/** A note another agent or program sent into an earlier run (`steerRun` with a `from`): a user message there, not the user's word. */
-const STEER_BY_ANOTHER = /^\[steer from (?!the user\] )/u;
+/**
+ * A note another agent or program sent into a run (`steerRun` with a `from`): a user message there, not the user's word. Theirs
+ * is a steer without a sender, one of a signed-in user, one with the deployment's own token, and one spoken to a voice agent.
+ */
+const STEER_BY_ANOTHER =
+  /^\[steer from (?!(?:the user|user|token|user:(?!unknown\])[^\]\n]+|user via [^\]\n]+)\] )/u;
 /** Any note sent into a run under way: it comes after the run's own input. */
 const STEER = /^\[steer from /u;
 
@@ -125,7 +131,8 @@ export function conversationTurnMarks(metadata: JsonObject | undefined): { metad
 /** The marks of a turn whose row is written anew with `text`: who wrote it, and which part the user said while it is whole. */
 export function marksOfTurn(turn: Message, text: string): { metadata?: JsonObject } {
   const isWhole = text === conversationTurnText(turn.content);
-  return isWhole || isSyntheticTurn(turn) ? conversationTurnMarks(turn.metadata) : {};
+  const marks = isWhole || isSyntheticTurn(turn) ? conversationTurnMarks(turn.metadata) : {};
+  return isMarkedAsSaid(turn) ? { metadata: { ...marks.metadata, [SAID_MEANWHILE]: true } } : marks;
 }
 
 function userSpan(
@@ -208,6 +215,81 @@ export function rememberConversationUserTurns(
   if (input !== undefined) runInputByTranscript.set(messages, input);
   const start = input === undefined ? 0 : messages.lastIndexOf(input) + 1;
   startByTranscript.set(messages, new Set(messages.slice(0, start)));
+  // The turns of a run taken up again hold these already.
+  const isSaid = (message: Message): boolean =>
+    isMarkedAsSaid(message) ||
+    followUps.has(message) ||
+    STEER.test(conversationTurnText(message.content));
+  saidMeanwhileByTranscript.set(
+    messages,
+    turns.filter(
+      (turn) => isSaid(turn) && !isSteerByAnother(turn) && messages.indexOf(turn) >= start,
+    ),
+  );
+}
+
+/** The mark, in a message's metadata, by which a host tells a user's words from its own notes when it folds both into a run. */
+const SAID_MEANWHILE = "omegaSaidMeanwhile";
+
+/** Whether the host that folded this message into a run says that they are the user's words. Without the mark they are not. */
+export const isMarkedAsSaid = (message: Message): boolean =>
+  ownField(message.metadata ?? {}, SAID_MEANWHILE) === true;
+
+/**
+ * Records those of `words` that are the user's, as turns of theirs in this run: a note of the program's, another agent's steer
+ * and another reviewer's answer are none. The record keeps the mark, so a fresh start's rows still say what they are.
+ */
+export function noteSaidMeanwhile(messages: readonly Message[], words: readonly Message[]): void {
+  const said = words
+    .filter((message) => isConversationTurn(message) && !isSteerByAnother(message))
+    .map((message) => ({
+      ...message,
+      metadata: { ...message.metadata, [SAID_MEANWHILE]: true },
+    }));
+  if (said.length === 0) return;
+  saidMeanwhileByTranscript.set(messages, [
+    ...(saidMeanwhileByTranscript.get(messages) ?? []),
+    ...said,
+  ]);
+  userTurnsByTranscript.set(messages, [...(userTurnsByTranscript.get(messages) ?? []), ...said]);
+}
+
+const isSteerByAnother = (message: Message): boolean =>
+  STEER_BY_ANOTHER.test(conversationTurnText(message.content));
+
+/**
+ * Stands behind the user's later words in the check's task. Without it an answer to "which file are you at?" passed for the end
+ * of the work, or the check asked for that answer again when all was done.
+ */
+const STILL_ASKED =
+  "A later message counts where it changes, ends or adds to what was asked for. One that only asks how the work is going, or gives thanks, changes nothing: everything asked for before it still has to be done in this run, and once that is done it needs no answer any more.";
+
+/** Under this key the check of an answer gets the parts of its `task`: what the run was asked, and what the user said after it. */
+export const ASKED_IN_PARTS: unique symbol = Symbol.for("omega.adversarial-verify.asked-in-parts");
+
+/**
+ * The task as the check of a run's answer has to know it: the run's input, and behind it what the user said while the run
+ * worked. With the input alone it calls the rest missing after "stop after file 2", and sends the agent on against that word.
+ * `goal` stands in for an input that nobody recorded. It is the newest user message at the run's start, so in a run taken up
+ * from its checkpoint it can be another agent's note or a fresh start's brief.
+ */
+export function askedOfRun(
+  goal: string,
+  messages: readonly Message[],
+): {
+  readonly task: string;
+  readonly [ASKED_IN_PARTS]?: { readonly first: string; readonly later: readonly string[] };
+} {
+  const said = saidMeanwhileByTranscript.get(messages) ?? [];
+  const input = runInputByTranscript.get(messages);
+  const first = input === undefined ? goal : projectSemanticGoal(input.content);
+  const lines = laterMessages(said);
+  if (lines.length === 0) return { task: first };
+  const later = said.map((turn) => conversationTurnText(userWords(turn)));
+  return {
+    task: [`${first}\n`, ...lines, STILL_ASKED].join("\n"),
+    [ASKED_IN_PARTS]: { first, later },
+  };
 }
 
 /** Says, before each request, which window the run's overflow guard keeps it in; undefined when it knows none. */
@@ -239,6 +321,8 @@ export function rewriteRecordedTurns(
   };
   const turns = userTurnsByTranscript.get(messages);
   if (turns !== undefined) userTurnsByTranscript.set(messages, turns.map(recorded));
+  const said = saidMeanwhileByTranscript.get(messages);
+  if (said !== undefined) saidMeanwhileByTranscript.set(messages, said.map(recorded));
   const input = runInputByTranscript.get(messages);
   if (input !== undefined) runInputByTranscript.set(messages, recorded(input));
   const start = startByTranscript.get(messages);
@@ -275,7 +359,8 @@ export function textAfterRecalledMemoryBlock(text: string): string | undefined {
 
 /** Whether a user row of a run's checkpoint can be the run's own input: no note or continuation that came during the run. */
 function isRunInput(message: Message): boolean {
-  if (isUserTurn(message)) return !STEER.test(conversationTurnText(message.content));
+  if (isUserTurn(message))
+    return !STEER.test(conversationTurnText(message.content)) && !isMarkedAsSaid(message);
   return (
     message.role === "user" &&
     (isSyntheticTurn(message) ||
@@ -283,11 +368,12 @@ function isRunInput(message: Message): boolean {
   );
 }
 
-/** The user's own turns of the run with this transcript, oldest first; undefined for a transcript no run recorded. */
+/** The user's own turns that the run with this transcript began with, oldest first; undefined for a transcript no run recorded. */
 export function conversationUserTurns(
   messages: readonly Message[],
 ): readonly Message[] | undefined {
-  return userTurnsByTranscript.get(messages);
+  const said = saidMeanwhileByTranscript.get(messages) ?? [];
+  return userTurnsByTranscript.get(messages)?.filter((turn) => !said.includes(turn));
 }
 
 /** The user's own turns, then the run's own input when a program marked it as not the user's: what the run was asked, oldest first. */
@@ -300,19 +386,31 @@ export function requestTurns(messages: readonly Message[]): readonly Message[] {
 /**
  * The goal of a multi-turn run: the conversation's first request, so a short follow-up ("Yes, proceed") does not replace
  * the task the conversation is about, then what the user said after it, so a rule the user has lifted no longer holds.
- * Undefined for a single-shot run, which keeps its own input as the goal.
+ * Undefined for a single-shot run in which the user said nothing more: it keeps its own input as the goal.
  */
 export function conversationGoal(messages: readonly Message[]): string | undefined {
   const turns = userTurnsByTranscript.get(messages) ?? [];
-  const asked = firstTurnWithText(turns);
+  const said = saidMeanwhileByTranscript.get(messages) ?? [];
+  // Where a program wrote the run's input, what the user says during the run is not what it is about.
+  const asked =
+    firstTurnWithText(turns.filter((turn) => !said.includes(turn))) ??
+    (said.length > 0 ? runInputByTranscript.get(messages) : undefined);
   if (requestTurns(messages).length < 2 || asked === undefined) return undefined;
   const first = projectSemanticGoal(userWords(asked));
+  const later = laterMessages(
+    turns.slice(turns.indexOf(asked) + 1).filter((turn) => !isSteerByAnother(turn)),
+  );
+  return later.length === 0 ? first : [`${first}\n`, ...later].join("\n");
+}
+
+/** What the user said in `turns`, as numbered lines under their header, the newest that fit; empty when no turn holds text. */
+function laterMessages(turns: readonly Message[]): string[] {
   const later: string[] = [];
   let left = MAX_LATER_CHARS;
   let omitted = 0;
-  for (const turn of turns.slice(turns.indexOf(asked) + 1).reverse()) {
+  for (const turn of [...turns].reverse()) {
     const text = conversationTurnText(userWords(turn));
-    if (text.trim().length === 0 || STEER_BY_ANOTHER.test(text)) continue;
+    if (text.trim().length === 0) continue;
     if (omitted > 0 || left < MIN_LATER_CHARS) {
       omitted += 1;
       continue;
@@ -321,15 +419,14 @@ export function conversationGoal(messages: readonly Message[]): string | undefin
     later.unshift(quoted);
     left -= quoted.length + LIST_NUMBER_CHARS;
   }
-  if (later.length === 0) return first;
+  if (later.length === 0) return [];
   return [
-    `${first}\n`,
     LATER_MESSAGES_HEADER,
     ...(omitted > 0
       ? [`(${omitted} older ${omitted === 1 ? "message is" : "messages are"} not listed.)`]
       : []),
     ...later.map((text, index) => `${index + 1}. ${text}`),
-  ].join("\n");
+  ];
 }
 
 function firstTurnWithText(turns: readonly Message[]): Message | undefined {
@@ -340,6 +437,22 @@ function firstTurnWithText(turns: readonly Message[]): Message | undefined {
 export function firstRequest(turns: readonly Message[]): string | undefined {
   const asked = firstTurnWithText(turns);
   return asked === undefined ? undefined : projectSemanticGoal(userWords(asked));
+}
+
+/**
+ * The one question memory is asked with on every turn of a run, so that its answers, which stand at the start of each
+ * request, stay the same: the conversation's first request, or the run's input when that is all it began with. Undefined
+ * while the run's goal is that text already.
+ */
+export function steadyQuestion(messages: readonly Message[]): string | undefined {
+  const turns = conversationUserTurns(messages) ?? [];
+  if (turns.length > 1) return firstRequest(turns);
+  const input = runInputByTranscript.get(messages);
+  if (input === undefined || (saidMeanwhileByTranscript.get(messages) ?? []).length === 0)
+    return undefined;
+  return (
+    (isSyntheticTurn(input) ? firstRequest(turns) : undefined) ?? projectSemanticGoal(input.content)
+  );
 }
 
 /** The newest message that a program marked as the summary of the conversation before it. */

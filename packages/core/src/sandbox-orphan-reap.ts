@@ -267,6 +267,8 @@ export function trackLocalSandboxCommandGroup(sandbox: object, pgid: number, pro
   return () => {
     if (done) return;
     done = true;
+    const stop = stoppedCommands.get(pgid);
+    if (stop !== undefined) stop.settled = true;
     if (!groupExists(pgid)) return;
     sandboxNeedsTokenScan.add(sandbox);
     const baseName = commandName(path.basename(program));
@@ -369,6 +371,7 @@ async function tokenMembersAsync(token: string, variable: string = SANDBOX_REAP_
 
 /**
  * Cleanly reaps lingering non-service child processes spawned by sandbox commands:
+ *   0. A command being stopped (its time limit, an abort) first has the time it was given to clean up.
  *   1. Fast path: when no tracked process group has survivors and no command could have detached a daemon,
  *      returns immediately without scanning `/proc` or spawning `ps`.
  *   2. Otherwise, asynchronously discovers lingering group members and env-tagged `setsid()` daemons,
@@ -382,6 +385,7 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
     sandboxNeedsTokenScan.delete(sandbox);
     return;
   }
+  await sandboxStopsOver(sandbox);
   const left = leftProcesses.get(sandbox) ?? [];
   const groups = trackedGroups.get(sandbox) ?? [];
   const needsTokenScan = sandboxNeedsTokenScan.has(sandbox);
@@ -577,7 +581,8 @@ export async function endSandboxCommandProcesses(token: string): Promise<boolean
  * Linux: the command run under a small `python3` that is its child subreaper (`PR_SET_CHILD_SUBREAPER`). Whatever a process the
  * command leaves behind does (a session of its own, a cleared environment, a double fork), it is re-parented to this one, which
  * kills every process left once the command has exited, then exits as the command did (`128 + n` for signal n). On SIGTERM (the
- * sandbox's timeout or cancel, sent to the whole group) the command keeps its grace for a second, then everything is killed.
+ * sandbox's timeout or cancel, sent to the whole group) the command and everything it started keep the sandbox's 1.5 s grace,
+ * then what is left is killed.
  *
  * Its first argument is `scope` when the command is the Landlock activator itself (which sets no-new-privs anyway): with Landlock
  * ABI 6+ this process then enters a domain holding only the signal scope, and the command a domain nested in it, so the command
@@ -654,7 +659,12 @@ export const SANDBOX_COMMAND_REAPER_SCRIPT = [
   "    end()",
   "    os._exit(143)",
   "signal.signal(signal.SIGALRM, stop)",
-  "signal.signal(signal.SIGTERM, lambda *_: signal.setitimer(signal.ITIMER_REAL, 1.0))",
+  "stopping = []",
+  "def grace(*_):",
+  "    if not stopping:",
+  "        stopping.append(True)",
+  "        signal.setitimer(signal.ITIMER_REAL, 1.5)",
+  "signal.signal(signal.SIGTERM, grace)",
   "pid = os.fork()",
   "if pid == 0:",
   "    try:",
@@ -666,6 +676,11 @@ export const SANDBOX_COMMAND_REAPER_SCRIPT = [
   "        os._exit(127)",
   "sys.excepthook = lambda *_: os.kill(me, signal.SIGKILL)",
   "status = os.waitpid(pid, 0)[1]",
+  "try:",
+  "    while stopping:",
+  "        os.waitpid(-1, 0)",
+  "except ChildProcessError:",
+  "    pass",
   "signal.setitimer(signal.ITIMER_REAL, 0)",
   "end()",
   "sys.exit(128 + os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status))",
@@ -695,3 +710,148 @@ export function sandboxCommandSupervision(
   supervisedCommands.set(commandToken, false);
   return { killGraceMs: 5_000, onExit: (signal) => { if (signal !== null) supervisedCommands.set(commandToken, true); } };
 }
+
+/** A command being stopped, as its spawn observer is told: SIGTERM is about to be sent, and SIGKILL follows after `graceMs`. */
+export interface SandboxCommandStop {
+  readonly graceMs: number;
+  /** Resolves once the command's process group is empty, or its time to clean up is over. */
+  readonly over: Promise<void>;
+  /** Ends what is left of the command now. */
+  readonly end: () => void;
+}
+
+/** A {@link SandboxCommandStop} as the sandbox keeps it. */
+interface StoppedCommand extends SandboxCommandStop {
+  /** The command has settled: what it started can still be in its group, and the group's id is free once that is empty. */
+  settled: boolean;
+}
+
+/** The commands being stopped, by process group. */
+const stoppedCommands = new Map<number, StoppedCommand>();
+/** The same per sandbox, for its `dispose()`. */
+const sandboxStops = new WeakMap<object, Set<Promise<void>>>();
+
+/** Resolves when nothing of `sandbox` is being stopped. If the process ends first, what `dispose()` waits here to end is ended then. */
+async function sandboxStopsOver(sandbox: object): Promise<void> {
+  const stops = sandboxStops.get(sandbox);
+  const token = sandboxReapTokens.get(sandbox);
+  if (stops === undefined || stops.size === 0) return;
+  const release = token === undefined ? undefined : holdUntilProcessEnds(() => endTokenMembersNow(token));
+  try {
+    while (stops.size > 0) await Promise.all(stops); // one can begin meanwhile
+  } finally {
+    release?.();
+  }
+}
+
+/** Kills (SIGKILL) every process that carries the sandbox's reap token, without the event loop. */
+function endTokenMembersNow(token: string): void {
+  const needle = `${SANDBOX_REAP_TOKEN_ENV}=${token}`;
+  const pids: number[] = [];
+  if (process.platform === "linux") {
+    for (const entry of readdirSync("/proc")) {
+      if (!Number.isInteger(Number(entry))) continue;
+      try {
+        if (readFileSync(`/proc/${entry}/environ`, "utf8").split("\0").includes(needle)) pids.push(Number(entry));
+      } catch {
+        // It has ended, or is another user's.
+      }
+    }
+  } else {
+    const rows = execFileSync("ps", ["eww", "-ax", "-o", "pid=,command="], { encoding: "utf8", timeout: 1_000, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    for (const row of rows.split("\n")) if (`${row} `.includes(` ${needle} `)) pids.push(Number.parseInt(row, 10));
+  }
+  for (const pid of pids) {
+    if (!(pid > 1) || pid === process.pid) continue;
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+/** True while a process of the group `pgid` still runs. One that has ended and waits for this process to take note does not count. */
+function groupRuns(pgid: number): boolean {
+  if (!groupExists(pgid)) return false;
+  if (process.platform === "linux") return groupMembers(pgid, "").length > 0;
+  try {
+    const rows = execFileSync("ps", ["-axo", "pgid=,stat="], { encoding: "utf8", timeout: 500, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    return rows.split("\n").some((row) => {
+      const [group, state = ""] = row.trim().split(/\s+/u);
+      return Number(group) === pgid && !state.startsWith("Z");
+    });
+  } catch {
+    return true;
+  }
+}
+
+/** While the process ends it stops its background jobs without waiting for them (shell-background-jobs.ts). */
+let isProcessEnding = false;
+export function noteProcessIsEnding(): void {
+  isProcessEnding = true;
+}
+
+/**
+ * Notes that `sandbox` is about to send SIGTERM to a command's process group, which has `graceMs` to end by itself. Until then
+ * nothing that ends what a command left behind (`dispose()`, a run's end) touches the group. When the time is over the group is
+ * killed, also when the command has settled and left it. A process that ends meanwhile waits for the rest of the time, for
+ * nothing could end the group later; one that wants it gone calls `end()` first.
+ *
+ * A confined Linux command is process 1 of its PID namespace, and the kernel drops SIGTERM for a process 1 without a handler. It keeps
+ * its time all the same: it may be a shell line whose next step puts a file back, or a program in the middle of a change.
+ */
+export function noteLocalSandboxCommandStop(sandbox: object, pgid: number, program: string, graceMs: number): SandboxCommandStop {
+  const endsAt = performance.now() + graceMs;
+  const isOver = async (): Promise<boolean> => {
+    // Until the command settles the sandbox itself sends SIGKILL at that time; a moment more for that to be seen.
+    if (!stop.settled) return performance.now() > endsAt + 500;
+    return performance.now() >= endsAt || !groupExists(pgid) || (await groupMembersAsync(pgid, program)).length === 0;
+  };
+  const watch = async (): Promise<void> => {
+    do await new Promise((resolve) => setTimeout(resolve, 25)); while (!(await isOver()));
+    // The sandbox's own SIGKILL was for the command, and is gone with it.
+    if (!stop.settled || performance.now() < endsAt || !groupExists(pgid)) return;
+    const left = groupMembers(pgid, program).map(({ pid, command }) => ({ pid: Math.abs(pid), command }));
+    stop.end();
+    if (left.length > 0) sandboxReapedOrphans.set(sandbox, [...(sandboxReapedOrphans.get(sandbox) ?? []), ...left]);
+  };
+  const stop: StoppedCommand = {
+    graceMs,
+    settled: false,
+    over: watch(),
+    end: () => {
+      if (stoppedCommands.get(pgid) !== stop || pgid <= 1) return; // kill(-1) would reach every process of the user
+      // Until it settles the group is this command's; after that, only the processes still in its own session.
+      for (const pid of stop.settled ? groupMembers(pgid, program).map((member) => member.pid) : [-pgid]) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+      }
+    }
+  };
+  stoppedCommands.set(pgid, stop);
+  const release = isProcessEnding ? undefined : holdUntilProcessEnds(() => {
+    const nap = new Int32Array(new SharedArrayBuffer(4));
+    while (performance.now() < endsAt && groupRuns(pgid)) Atomics.wait(nap, 0, 0, 25);
+    if (groupRuns(pgid)) stop.end();
+  });
+  const stops = sandboxStops.get(sandbox) ?? new Set<Promise<void>>();
+  sandboxStops.set(sandbox, stops.add(stop.over));
+  void stop.over.then(() => {
+    release?.();
+    stops.delete(stop.over);
+    if (stoppedCommands.get(pgid) === stop) stoppedCommands.delete(pgid);
+  });
+  return stop;
+}
+
+/** For a process group whose command is being stopped: resolves once the group is empty or its time to clean up is over. */
+export function localCommandStopOver(pgid: number): Promise<void> | undefined {
+  return stoppedCommands.get(pgid)?.over;
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { holdUntilProcessEnds } from "./harness-os/sandbox/service-process-groups.js";

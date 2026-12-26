@@ -1,0 +1,230 @@
+/**
+ * A short message such as "Go on." has the memory of the task before it: in the full screen and in the line chat, with a scripted
+ * model that writes down what it is given.
+ */
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import {
+  FileMemoryStore,
+  InMemoryDurableRunStore,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+  type Message,
+} from "@omega/core";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { chatCommand } from "../chat-command.js";
+import { CHAT_AGENT_ID } from "./agent-runtime.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
+import type { ChatTuiController, TuiStatus } from "./tui/types.js";
+import { ownHitsFirst, ownRecallText, turnRecallQuery } from "./turn-recall-query.js";
+
+const FACT = "The weekly files start with three stars";
+const ASKED = "Write the weekly files with their stars.";
+const PROJECT = "go-on";
+const SESSION = "go-on-session";
+
+class Scripted implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  readonly requests: ModelRequest[] = [];
+  private answer(request: ModelRequest): ModelResponse {
+    if (request.agent.id === CHAT_AGENT_ID) this.requests.push(request);
+    return { content: "Noted." };
+  }
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    return this.answer(request);
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.answer(request);
+    yield { kind: "model.stream.delta", content: response.content as string };
+    yield { kind: "model.stream.completed", response };
+  }
+}
+
+let root: string;
+let workspace: string;
+let file: string;
+const open: ChatTuiController[] = [];
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "omega-own-words-"));
+  workspace = path.join(root, "workspace");
+  file = path.join(root, "memory.json");
+  await mkdir(workspace);
+  await mkdir(path.join(root, "home"));
+  vi.stubEnv("HOME", path.join(root, "home"));
+  vi.stubEnv("OMEGA_HOME", path.join(root, "omega-home"));
+  vi.stubEnv("OMEGA_BRAIN_DIR", path.join(root, "brain"));
+});
+afterEach(async () => {
+  for (const controller of open.splice(0)) {
+    if (controller.shutdown !== undefined) await controller.shutdown();
+    else controller.stop();
+  }
+  vi.unstubAllEnvs();
+  await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
+});
+
+const fact = (store: FileMemoryStore, content = FACT) =>
+  store.put({
+    scope: "workspace",
+    workspaceId: PROJECT,
+    agentId: CHAT_AGENT_ID,
+    content,
+    tags: ["user-fact", "conversation"],
+    importance: 0.9,
+  });
+const given = (request: ModelRequest | undefined): string =>
+  JSON.stringify(request?.messages ?? []);
+const last = (request: ModelRequest | undefined): string =>
+  String(request?.messages.filter(({ role }) => role === "user").at(-1)?.content);
+
+/** A chat in the full screen; `turn` sends a message and gives the first request to the model for it. */
+async function fullScreen() {
+  const provider = new Scripted();
+  const status: Partial<TuiStatus>[] = [];
+  const nothing = () => undefined;
+  const controller = createLiveTuiController({
+    io: {
+      provider,
+      memory: new FileMemoryStore(file),
+      sessionStore: new InMemoryDurableRunStore(),
+      workspace,
+    },
+    args: [
+      "--model",
+      "fixture",
+      "--project",
+      PROJECT,
+      "--session",
+      SESSION,
+      "--brain-dir",
+      path.join(root, "brain"),
+    ],
+    workspaceRoot: workspace,
+  });
+  open.push(controller);
+  await controller.start({
+    onStatus: (next) => status.push(next),
+    onMessage: nothing,
+    onStreamDelta: nothing,
+    onStreamEnd: nothing,
+    onTool: nothing,
+    onThinking: nothing,
+    onApproval: nothing,
+    onModelOptions: nothing,
+    onSocietyTree: nothing,
+    onExit: nothing,
+  });
+  const settled = () => status.filter((one) => one.settledTurn === true).length;
+  return async (text: string): Promise<ModelRequest | undefined> => {
+    const turns = settled();
+    const before = provider.requests.length;
+    controller.submit(text);
+    await vi.waitFor(() => expect(settled()).toBeGreaterThan(turns), { timeout: 20_000 });
+    return provider.requests[before];
+  };
+}
+
+it("the full screen", async () => {
+  await fact(new FileMemoryStore(file));
+  const turn = await fullScreen();
+  await turn(ASKED);
+  const next = await turn("Go on.");
+  expect(last(next)).toContain(FACT);
+  expect(last(next).endsWith("Go on.")).toBe(true);
+}, 60_000);
+
+it("a short message with a word of its own finds the fact that has it, among many of the task", async () => {
+  const landlord = "My landlord is Mr Okafor";
+  const store = new FileMemoryStore(file);
+  for (let index = 0; index < 20; index += 1)
+    await fact(store, `The weekly files of part ${index} start with their stars`);
+  await fact(store, landlord);
+  const turn = await fullScreen();
+  await turn(ASKED);
+  const next = last(await turn("Landlord name?"));
+  expect(next).toContain(landlord);
+  expect(next).toContain("start with their stars");
+}, 60_000);
+
+it("the line chat", async () => {
+  await fact(new FileMemoryStore(file));
+  const provider = new Scripted();
+  const quiet = { write: () => true };
+  const sessionStore = new InMemoryDurableRunStore();
+  const turn = (text: string) =>
+    chatCommand(
+      ["--no-tui", "--model", "fixture", "--project", PROJECT, "--session", SESSION, text],
+      {
+        stdout: quiet,
+        stderr: quiet,
+        provider,
+        memory: new FileMemoryStore(file),
+        sessionStore,
+        workspace,
+      } as unknown as Parameters<typeof chatCommand>[1],
+    );
+  await turn(ASKED);
+  const before = provider.requests.length;
+  await turn("Go on.");
+  expect(given(provider.requests[before])).toContain(FACT);
+}, 60_000);
+
+it("searches by the same rule as a run of core", async () => {
+  // Not public, and not of this package: read from its source.
+  const source = new URL("../../../core/src/turn-recall-query.ts", import.meta.url).href;
+  const core = (await import(source)) as {
+    turnRecallQuery: (input: { input: string; history: Message[] }) => string;
+    ownRecallText: (input: { input: string; history: Message[] }) => string | undefined;
+    ownHitsFirst: typeof ownHitsFirst;
+  };
+  const history: Message[] = [
+    { role: "user", content: "Write the weekly files." },
+    { role: "user", content: [{ type: "text", text: "Yes." }] },
+    { role: "assistant", content: "Shall I go on with those of May?" },
+  ];
+  const notes: Message[] = [
+    {
+      role: "user",
+      content: "Continue the work from the last state of the run.",
+      metadata: { runtimeContinuation: "task_check" },
+    },
+    {
+      role: "user",
+      content: "Look at the disk every day and write a report.",
+      metadata: { omegaSyntheticTurn: "scheduled" },
+    },
+  ];
+  for (const asked of [
+    "Go on.",
+    "继续",
+    "ok",
+    "What opens the monthly sheet?",
+    "Internationalisation configuration",
+    "Write the tests",
+    "Landlord name?",
+    "房东是谁?",
+  ])
+    for (const turns of [history, [...history, ...notes], history.slice(1), []]) {
+      expect(turnRecallQuery(asked, turns)).toBe(
+        core.turnRecallQuery({ input: asked, history: turns }),
+      );
+      expect(ownRecallText(asked, turns)).toBe(
+        core.ownRecallText({ input: asked, history: turns }),
+      );
+    }
+  const hits = ["my landlord", "landlords", "Mr Okafor", "我的房东是谁?奥卡福", "the landlord"].map(
+    (content, id) => ({
+      record: { id: `${id}`, content },
+    }),
+  );
+  for (const asked of ["Landlord name?", "房东是谁?", "Go on."])
+    for (const places of [1, 4, 5])
+      expect(ownHitsFirst(asked, hits, hits.slice(2, 4), places)).toEqual(
+        core.ownHitsFirst(asked, hits, hits.slice(2, 4), places),
+      );
+  expect(turnRecallQuery("Go on.", [...history, ...notes])).toBe("Write the weekly files.\nGo on.");
+});

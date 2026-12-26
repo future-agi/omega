@@ -8,6 +8,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 /** What the app is given when it replaces the first screen. */
 interface AppProps {
   readonly initialDraft?: string;
+  readonly initialCursor?: number;
   readonly initialSubmits?: readonly { readonly text: string }[];
   readonly keysWereTaken?: boolean;
 }
@@ -124,6 +125,18 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     seen.load();
     await settle();
     expect((seen.app as AppProps).initialDraft).toBe("hello");
+    unmount();
+  });
+
+  it("takes the place of the cursor along", async () => {
+    const { stdin, unmount } = await firstScreen();
+    for (const keys of ["ab", "\x1b[D", "c"]) {
+      stdin.write(keys);
+      await settle();
+    }
+    seen.load();
+    await settle();
+    expect(seen.app as AppProps).toMatchObject({ initialDraft: "acb", initialCursor: 2 });
     unmount();
   });
 });

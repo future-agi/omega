@@ -78,8 +78,8 @@ const FROM_OMEGA =
   "From Omega, the program this conversation runs in; not from the user and not from a file. Go on with what the user asked for.";
 /** Stands between a tool result and a user message, where a server wants the assistant to speak first. */
 const READ = "I have read this result.";
-/** What earlier steps did, up to the last closing line: a line in it that looks like one does not end it early. */
-const EARLIER_STEPS = /\[MEMORY CONTEXT — prior turns of this task\][\s\S]*\[END MEMORY CONTEXT\]/u;
+const STEPS_BEGIN = "[MEMORY CONTEXT — prior turns of this task]";
+const STEPS_END = "[END MEMORY CONTEXT]";
 
 /** The same messages in the form every server takes, or the same array when it has it already. */
 export function inStrictOrder(messages: JsonValue[], reports = false): JsonValue[] {
@@ -142,8 +142,15 @@ function isStrict(messages: readonly JsonValue[], reports: boolean): boolean {
   });
 }
 
+/**
+ * Without what earlier steps did, up to the last closing line: a line in it that looks like one does not end it early. Two
+ * plain searches, because a pattern looks through the whole text again for each opening line.
+ */
 function withoutEarlierSteps(text: string): string {
-  return EARLIER_STEPS.test(text) ? text.replace(EARLIER_STEPS, "").trim() : text;
+  const begin = text.indexOf(STEPS_BEGIN);
+  const end = text.lastIndexOf(STEPS_END);
+  if (begin < 0 || end < begin) return text;
+  return (text.slice(0, begin) + text.slice(end + STEPS_END.length)).trim();
 }
 
 /** Whether a user turn is one of Omega's reminders and holds nothing but what earlier steps did. */

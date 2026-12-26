@@ -6,7 +6,7 @@
 // The run's earlier decisions are read through the shared reread admission: while they are read the panel says so,
 // and a read that failed says so with Read again, whether or not a decision is also shown.
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import {
   listInterrupts, resolveInterrupt, type StudioInterrupt, type StudioInterruptResolution
 } from "@omega/studio-protocol/client";
@@ -42,7 +42,7 @@ import { resolveRequestOf } from "./useDecide.js";
 import "./interrupts.css";
 
 // Answer all is opened on few visits, so its form (with the schema form and Command editor it brings) loads the first time it opens.
-const AnswerAllForm = lazy(() => import("./AnswerAllForm.js").then((found) => ({ default: found.AnswerAllForm })));
+const AnswerAllForm = lazyPart("Answer all", () => import("./AnswerAllForm.js").then((found) => found.AnswerAllForm));
 const ASKS = { approval: "needs approval", wait: "needs an answer", breakpoint: "is where the run paused", tool: "wants to run" } as const;
 // PanelFrame's actual overlay Tab handler queries descendant [tabindex] and excludes negative indices.
 // The history group is a descendant, not the modal root. Restore its original attribute on release.

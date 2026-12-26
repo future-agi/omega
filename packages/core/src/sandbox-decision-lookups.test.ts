@@ -34,7 +34,7 @@ vi.mock("node:fs/promises", async (original) => {
   return disk;
 });
 
-import { openWorkspaceAt } from "./disk-paths.js";
+import { lookupSpelling, openWorkspaceAt } from "./disk-paths.js";
 import { isPathInsideRoot } from "./path-containment.js";
 import { checkReadingOnce, PathReads } from "./path-lookups.js";
 import { LocalSandbox } from "./sandbox.js";
@@ -132,7 +132,9 @@ describe("what a check has read", () => {
         asked.length = 0;
         const pair = `${at.slice(0, 60)} | ${candidate.slice(0, 60)}`;
         expect(await reads.inside(at, candidate), pair).toBe(expected);
-        expect([...new Set(asked)].sort(), pair).toEqual(lookedUp);
+        // A protected path can be a link to another computer: what lies below that place is told without a look.
+        const isFar = lookupSpelling(at) === undefined;
+        expect([...new Set(asked)].sort(), pair).toEqual(isFar ? [] : lookedUp);
         if (expected) inside += 1;
       }
     }

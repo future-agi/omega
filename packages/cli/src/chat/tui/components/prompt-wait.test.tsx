@@ -12,7 +12,7 @@ import type { TuiApprovalRequest } from "../types.js";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
 import { MigrateWizardOverlay } from "./MigrateWizardOverlay.js";
 import { ResourceManager } from "./ResourceManager.js";
-import { TrustPrompt } from "./TrustPrompt.js";
+import { TRUST_AFTER_STOP, TrustPrompt } from "./TrustPrompt.js";
 import { usePromptClock } from "./use-shown-ms.js";
 
 /**
@@ -75,11 +75,14 @@ const script = approval({
   detail: 'agent("a")',
   allowedDecisions: ["deny", "once"],
 });
+/** `box`: the message box behind the card. */
 const trust =
-  (opensOn: "trusted" | "reduced"): Card =>
+  (opensOn: "trusted" | "reduced", box = { text: "" }): Card =>
   (granted) => (
     <TrustPrompt
       theme={defaultTuiTheme}
+      draft={() => box.text}
+      onStrayInput={(text) => void (box.text += text)}
       ceremony={buildTrustCeremony({ workspaceRoot: "/work/repo", homeDir: "/home/dev" })}
       columns={100}
       opensOn={opensOn}
@@ -270,6 +273,78 @@ describe.each(KINDS)("$name", (kind) => {
     await rest();
     expect(granted).not.toHaveBeenCalled();
   });
+});
+
+describe.each([
+  ["Enter", trust("trusted"), [ENTER]],
+  ["an arrow and Enter", trust("reduced"), [UP, ENTER]],
+  ["1", trust("reduced"), ["1"]],
+  ["yes in words", trust("reduced"), ["yes", ENTER]],
+  ["yes and Enter in one read", trust("reduced"), [`yes${ENTER}`]],
+] as const)("the trust card and a stop from another window: %s", (name, card, grant) => {
+  const open = () => mount({ name, card, grant });
+  const again = async ({ granted, press }: Awaited<ReturnType<typeof open>>): Promise<void> => {
+    expect(granted).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2_000);
+    await press(...grant);
+    await rest();
+    expect(granted).toHaveBeenCalledTimes(1);
+  };
+
+  it("does not take what was typed while the chat was stopped, says so, and takes it afterwards", async () => {
+    const view = await open();
+    vi.advanceTimersByTime(5_000);
+    process.emit("SIGCONT");
+    await view.press(...grant);
+    expect(view.frame()).toContain(TRUST_AFTER_STOP);
+    await rest();
+    await again(view);
+  });
+
+  it("does not take it either when the signal of the stop comes behind it", async () => {
+    const view = await open();
+    vi.advanceTimersByTime(5_000);
+    const later = performance.now() + 3_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => later);
+    await view.press(...grant);
+    clock.mockRestore();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(view.granted).not.toHaveBeenCalled();
+    process.emit("SIGCONT");
+    await rest();
+    expect(view.frame()).toContain(TRUST_AFTER_STOP);
+    await again(view);
+  });
+
+  it("takes it after a standstill that was no stop: a laptop that slept, a busy machine", async () => {
+    const { granted, press } = await open();
+    vi.advanceTimersByTime(5_000);
+    const later = performance.now() + 3_600_000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => later);
+    await press(...grant);
+    clock.mockRestore();
+    await rest();
+    expect(granted).toHaveBeenCalledTimes(1);
+  });
+});
+
+it.each(["before", "behind"])("a sentence typed while the chat was stopped is kept for the message, the signal %s it", async (when) => {
+  const box = { text: "" };
+  const { granted, press } = await mount({ name: "trust", card: trust("trusted", box), grant: [] });
+  vi.advanceTimersByTime(5_000);
+  if (when === "before") process.emit("SIGCONT");
+  const later = performance.now() + 3_000;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => later);
+  await press(`hello there${ENTER}`);
+  clock.mockRestore();
+  if (when === "behind") process.emit("SIGCONT");
+  await rest();
+  expect(granted).not.toHaveBeenCalled();
+  expect(box.text).toBe("hello there");
+  vi.advanceTimersByTime(2_000);
+  await press("1");
+  await rest();
+  expect(granted).toHaveBeenCalledTimes(1);
 });
 
 /** The prompts whose granting option takes an arrow first. */

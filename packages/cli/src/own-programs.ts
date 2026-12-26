@@ -2,7 +2,8 @@
  * How Omega starts programs. On Windows a bare name, such as `git`, is started by its full path from the person's PATH. Every module of Omega takes
  * `spawn`, `spawnSync`, `execFile` and `execFileSync` from here, not from Node (own-programs.test.ts holds the list):
  *
- * - `spawn`, `spawnSync`, `execFile`, `execFileSync`: Omega's helper programs. Never one inside the project;
+ * - `spawn`, `spawnSync`, `execFile`, `execFileSync`: Omega's helper programs. Never one inside the project; and in a chat whose folder is not trusted
+ *   no git where it would go to another computer (own-git.ts in core);
  * - `spawnForPerson`, `spawnSyncForPerson`: a program the settings of the person name, or one the person goes on to use, such as an editor or a browser. It may
  *   lie in a folder of PATH inside the project, such as an active Python environment, once the person trusts the project;
  * - `spawnForProject`: a command of the project or of the command line. PATH first; one that is only in the project starts as it is written;
@@ -19,7 +20,7 @@ import {
   spawn as nodeSpawn,
   spawnSync as nodeSpawnSync,
 } from "node:child_process";
-import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -167,6 +168,15 @@ function isProgram(file: string): boolean {
   }
 }
 
+/** Something has this name, a link too. Nobody looks where it leads: that can be another computer. */
+function isThere(file: string): boolean {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 const reals = new Map<string, string>();
 function real(folder: string): string {
   let known = reals.get(folder);
@@ -187,7 +197,7 @@ const thisComputer = () => ({
     (name) => valueOf(process.env, name) || [],
   ),
   isProgram,
-  exists: existsSync,
+  exists: isThere,
   real,
 });
 
@@ -204,6 +214,8 @@ interface Trust {
   ask?: (folder: string) => boolean;
   /** Whether this is a chat: it asks the person about the folder before the model works in it. */
   chat?: boolean;
+  /** Whether git, started in a folder with these words behind its options, stays on this computer. */
+  gitIs?: AskGitIs;
 }
 /** What the cli knows of trust, for both copies of this file. */
 const trust = ((globalThis as Record<symbol, unknown>)[Symbol.for("omega.programs.trust")] ??=
@@ -214,6 +226,19 @@ export function askTrustOfFolder(ask: (folder: string) => boolean, chat = false)
   trust.chat = chat;
 }
 export const knowsTrust = (): boolean => trust.ask !== undefined;
+type AskGitIs = (folder: string, words?: readonly string[]) => "open" | "looking" | "closed";
+/** Tells how to find out whether git would ask another computer (own-git.ts in core). */
+export function askWhereGitLeads(ask: AskGitIs): void {
+  trust.gitIs = ask;
+}
+/** What git of Omega may do in the folder of this chat. `closed`: nothing until the person trusts it. `looking`: that is not known yet. */
+export const gitInFolder = (...asked: Parameters<AskGitIs>): ReturnType<AskGitIs> =>
+  ON_WINDOWS && trust.chat === true && trust.gitIs !== undefined && !trusted(asked[0])
+    ? trust.gitIs(...asked)
+    : "open";
+/** Whether git could go to another computer, as far as anybody knows: before core is loaded nobody does. For questions that come before the chat. */
+export const canLeadGitAway = (...asked: Parameters<AskGitIs>): boolean =>
+  ON_WINDOWS && trust.gitIs?.(...asked) !== "open";
 
 /** Whether the person trusts the folder a program starts in: that folder, one above it in the same project, or the folder of this process around it. */
 function trusted(start: string): boolean {
@@ -222,7 +247,7 @@ function trusted(start: string): boolean {
   const here = process.cwd();
   if (ask(start) || (contains(here, start) && ask(here))) return true;
   const above: string[] = [];
-  for (let at = start; !existsSync(win.join(at, ".git")); at = win.dirname(at)) {
+  for (let at = start; !isThere(win.join(at, ".git")); at = win.dirname(at)) {
     if (win.dirname(at) === at) return false;
     above.push(win.dirname(at));
   }
@@ -297,22 +322,42 @@ export const programFile = (
 ): string | undefined =>
   look(command, { ...(env && { env }), ...(cwd !== undefined && { cwd }) }, "omega")?.file;
 
+/**
+ * Whether Omega leaves git alone here: nobody has trusted the folder of the chat yet, and git would sign the person in on another
+ * computer. Who calls it goes on as in a folder without git.
+ */
+function isGitClosed(command: unknown, rest: readonly unknown[]): boolean {
+  const { chat, gitIs } = trust;
+  if (!ON_WINDOWS || chat !== true || gitIs === undefined) return false;
+  if (typeof command !== "string" || !/^git(?:\.exe)?$/iu.test(command)) return false;
+  const args = (rest.find(Array.isArray) ?? []) as readonly unknown[];
+  const cwd = rest.find(isOptions)?.cwd;
+  let at = typeof cwd === "string" ? win.resolve(cwd) : process.cwd();
+  let n = 0;
+  for (; n < args.length && String(args[n]).startsWith("-"); n += 1) {
+    if (args[n] === "-C") at = win.resolve(at, String(args[n + 1]));
+    if (args[n] === "-C" || args[n] === "-c") n += 1;
+  }
+  return !trusted(at) && gitIs(at, args.slice(n).map(String)) !== "open";
+}
+
 /** What to start for `command`, and how its errors read: with the name it was started by. */
 function ownProgram(
   command: string,
   rest: readonly unknown[],
   whose: Whose = "omega",
+  isClosed = false,
 ): { readonly file: string; readonly tell: (error: unknown) => void } | undefined {
-  const program = look(command, rest.find(isOptions), whose);
+  const program = isClosed ? {} : look(command, rest.find(isOptions), whose);
   if (program === undefined) return undefined;
-  const { inProject, onPath } = program;
+  const { inProject, onPath }: FoundProgram = program;
   const instead =
     whose === "person" || whose === "model"
       ? `, where Omega does not look for it. Write its full path to use it${onPath || whose === "model" ? ", or trust this folder" : ""}.`
       : `, and Omega starts its own helper programs only from outside it. Install ${command} on this computer, then try again.`;
   // No such file: starting it fails as a name that is nowhere on PATH does.
   const file =
-    program.file ??
+    (program as FoundProgram).file ??
     win.join(
       process.env.SystemRoot ?? "C:\\Windows",
       "System32",
@@ -324,8 +369,9 @@ function ownProgram(
     tell: (error) => {
       if (!(error instanceof Error)) return;
       const told = error as NodeJS.ErrnoException & { cmd?: string };
-      told.message =
-        inProject === undefined
+      told.message = isClosed
+        ? "git was not started: this folder is not trusted, and from here git can go to another computer"
+        : inProject === undefined
           ? told.message.replaceAll(file, command)
           : `${command} was found only inside this project (${inProject})${instead}`;
       if (told.path === file) told.path = command;
@@ -342,8 +388,13 @@ function withOptions(rest: readonly unknown[], change: (given: Given) => Given):
   return [...args, change(rest.find(isOptions) ?? {}), ...others] as never[];
 }
 
-function start(command: string, rest: never[], whose?: Whose): ReturnType<typeof nodeSpawn> {
-  const program = ownProgram(command, rest, whose);
+function start(
+  command: string,
+  rest: never[],
+  whose?: Whose,
+  isClosed?: boolean,
+): ReturnType<typeof nodeSpawn> {
+  const program = ownProgram(command, rest, whose, isClosed);
   if (program === undefined) return nodeSpawn(command, ...rest);
   // The program still reads the name it was started by.
   const child = nodeSpawn(
@@ -357,8 +408,9 @@ function startSync(
   command: string,
   rest: never[],
   whose?: Whose,
+  isClosed?: boolean,
 ): ReturnType<typeof nodeSpawnSync> {
-  const program = ownProgram(command, rest, whose);
+  const program = ownProgram(command, rest, whose, isClosed);
   if (program === undefined) return nodeSpawnSync(command, ...rest);
   const result = nodeSpawnSync(
     program.file,
@@ -369,13 +421,13 @@ function startSync(
 }
 
 export const spawn = ((command: string, ...rest: never[]) =>
-  start(command, rest)) as typeof nodeSpawn;
+  start(command, rest, "omega", isGitClosed(command, rest))) as typeof nodeSpawn;
 
 export const spawnSync = ((command: string, ...rest: never[]) =>
-  startSync(command, rest)) as typeof nodeSpawnSync;
+  startSync(command, rest, "omega", isGitClosed(command, rest))) as typeof nodeSpawnSync;
 
 export const execFileSync = ((command: string, ...rest: never[]) => {
-  const program = ownProgram(command, rest);
+  const program = ownProgram(command, rest, "omega", isGitClosed(command, rest));
   if (program === undefined) return nodeExecFileSync(command, ...rest);
   try {
     return nodeExecFileSync(program.file, ...rest);
@@ -386,7 +438,7 @@ export const execFileSync = ((command: string, ...rest: never[]) => {
 }) as typeof nodeExecFileSync;
 
 export const execFile = ((command: string, ...rest: never[]) => {
-  const program = ownProgram(command, rest);
+  const program = ownProgram(command, rest, "omega", isGitClosed(command, rest));
   if (program === undefined) return nodeExecFile(command, ...rest);
   const told = rest.map((one: unknown) =>
     typeof one !== "function"
@@ -400,7 +452,7 @@ export const execFile = ((command: string, ...rest: never[]) => {
 }) as typeof nodeExecFile;
 Object.defineProperty(execFile, promisify.custom, {
   value: async (command: string, ...rest: never[]) => {
-    const program = ownProgram(command, rest);
+    const program = ownProgram(command, rest, "omega", isGitClosed(command, rest));
     const run = promisify(nodeExecFile) as (...given: unknown[]) => Promise<unknown>;
     if (program === undefined) return await run(command, ...rest);
     try {

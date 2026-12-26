@@ -273,8 +273,8 @@ const HOST_ENV_PREFIXES: ReadonlyArray<readonly [string, StudioHostEnvNameClass]
 const CREDENTIAL_REDIRECT_SUFFIXES: readonly string[] = ["_BASE_URL", "_API_BASE", "_API_HOST"];
 // FI_ names that choose a destination (FI_BASE_URL is covered by the suffix above); FI_API_KEY and the other FI_ names stay the project's.
 const FI_DESTINATION_SUFFIXES: readonly string[] = ["_URL", "_ENDPOINT"];
-/** The one name under a refused prefix that a session key may write: the gateway key a person pastes. Compared exactly, case included. */
-export const STUDIO_SESSION_KEY_ENV_NAME = "AGENTCC_API_KEY";
+/** A name under a refused prefix that a session key may write: the gateway key a person pastes. The path of a Vertex AI key file goes into the other one, the first that core reads for it, so it counts beside another in the shell. Compared exactly, case included. */
+export const STUDIO_SESSION_KEY_ENV_NAME = "AGENTCC_API_KEY"; const SESSION_KEY_FILE_ENV_NAME = "OMEGA_VERTEX_CREDS";
 const HOST_ENV_NAMES: ReadonlyMap<string, StudioHostEnvNameClass> = new Map<string, StudioHostEnvNameClass>([
   ...["NODE_OPTIONS", "NODE_PATH", "GLIBC_TUNABLES", "NODE_REPL_EXTERNAL_MODULE", "NODE_COMPILE_CACHE"].map((name) => [name, "loader"] as const),
   ...["HOSTALIASES", "LOCALDOMAIN", "RES_OPTIONS", "RESOLV_HOST_CONF", "NIS_PATH", "GCONV_PATH", "GETCONF_DIR", "LOCPATH", "NLSPATH", "TZDIR", "TMPDIR"].map((name) => [name, "resolver"] as const),
@@ -305,16 +305,16 @@ export function studioHostEnvNameClass(name: string): StudioHostEnvNameClass | u
  * well formed, and never carries a value.
  */
 export function studioHostEnvWriteProblem(name: string, options: { readonly sessionKey?: boolean } = {}): string | undefined {
-  if (options.sessionKey === true && name === STUDIO_SESSION_KEY_ENV_NAME) return undefined;
+  if (options.sessionKey === true && (name === STUDIO_SESSION_KEY_ENV_NAME || name === SESSION_KEY_FILE_ENV_NAME)) return undefined;
   const refused = studioHostEnvNameClass(name);
   if (refused === undefined) return undefined;
   if (refused === "malformed") return "an env name must be letters, digits and underscores, not starting with a digit (malformed); the host's environment is not changed";
   return `env ${isShownName(name) ? JSON.stringify(name) : `name (${name.length} chars)`} is reserved for the host (${refused}) and cannot be set by a project`;
 }
 
-/** Why a project's env cannot set `name`, or undefined when it can. The same predicate as every other write path. */
+/** Why a project's env cannot set `name`, or undefined when it can. The same predicate as every other write path; for a Vertex AI key file it says which name a project uses. */
 export function studioProjectEnvNameProblem(name: string): string | undefined {
-  return studioHostEnvWriteProblem(name);
+  const problem = studioHostEnvWriteProblem(name); return problem !== undefined && (name === SESSION_KEY_FILE_ENV_NAME || name === "OMEGA_VERTEX_SA") ? `${problem}; a project names its key file in GOOGLE_APPLICATION_CREDENTIALS` : problem;
 }
 
 function envProblem(value: unknown): string | undefined {

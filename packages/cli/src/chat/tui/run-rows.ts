@@ -38,6 +38,7 @@ const PLACES: readonly (readonly [string, RowPlace])[] = [
   ["sys-payer", "account"],
   ["sentinel-budget-", "account"],
   ["full-access-", "account"],
+  ["git-left-alone-", "account"],
   ["permission-mode-", "account"],
   ["approval-rule-", "account"],
   ["task-permission-", "account"],

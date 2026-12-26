@@ -99,7 +99,7 @@ export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): type
   let exchangeStatus: number | undefined;
 
   const exchangeCopilotToken = async (signal?: AbortSignal): Promise<boolean> => {
-    const fetchOnce = async (githubToken: string): Promise<Response> => await baseFetch(tokenUrl, {
+    const fetchOnce = async (githubToken: string): Promise<Response> => await tokenRequestFetch(baseFetch)(tokenUrl, {
       method: "GET",
       headers: {
         authorization: `token ${githubToken}`,
@@ -191,3 +191,4 @@ export function createCopilotOAuthFetch(options: CopilotOAuthFetchOptions): type
     return response;
   }) as typeof fetch;
 }
+import { tokenRequestFetch } from "./token-request-fetch.js";

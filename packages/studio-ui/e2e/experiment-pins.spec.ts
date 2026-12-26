@@ -47,7 +47,9 @@ describe("Saved check pins in Chromium (built omega dev; deterministic function 
       await page.getByTestId("story-action-tests").click();
       const sheet = page.getByTestId("datasets-sheet");
       await sheet.waitFor();
+      await sheet.locator('[data-testid="dataset-choice"][data-dataset="pinned-route"]').click();
       await expect.poll(() => sheet.getByTestId("dataset-row").count()).toBe(1);
+      await sheet.getByTestId("dataset-claim").click();
       await sheet.getByTestId("experiment-preset").locator(`option[value="${preset.id}"]`).waitFor({ state: "attached" });
       await sheet.getByTestId("experiment-preset").selectOption(preset.id);
       expect(await sheet.getByTestId("experiment-preset").locator("option:checked").innerText()).toBe("Route settings · v2");

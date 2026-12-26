@@ -47,8 +47,8 @@
       "packages/studio/src/runs/run-stats.ts:27-66": [{ "text": "/** Test seam: lower the cut, the time budget or the read fan-out without having to start thousands of runs. */", "sha": "6c37c667ceb7" }],
       "packages/studio/src/runs/run-stats.ts:75-81": [{ "text": "/** This server's worker capacity: the scheduler's limit and executing runs, or the running registry before any scheduler exists. */", "sha": "1ae5beb0cb8b" }],
       "packages/studio/src/runs/run-stats.ts:9-25": [{ "text": "export const studioRunInstant = (value: unknown): number => protocol.isStudioIsoInstant(value) ? Date.parse(value) : NaN;", "sha": "de3023d44251" }],
-      "packages/studio/src/summary/run-totals.ts:146-152": [{ "text": "let modelTally = modelTallies.get(call.model);", "sha": "5988468f10b7" }],
-      "packages/studio/src/summary/run-totals.ts:195": [{ "text": "byModel: Array.from(modelTallies, ([model, t]) => ({ model, calls: t.modelCalls, tokens: tokensOf(t), cost: costOf(t, input.pricedNow) })),", "sha": "fb6bb0f6cc53" }]
+      "packages/studio/src/summary/run-totals.ts:151-157": [{ "text": "let modelTally = modelTallies.get(call.model);", "sha": "5988468f10b7" }],
+      "packages/studio/src/summary/run-totals.ts:200": [{ "text": "byModel: Array.from(modelTallies, ([model, t]) => ({ model, calls: t.modelCalls, tokens: tokensOf(t), cost: costOf(t, input.pricedNow) })),", "sha": "fb6bb0f6cc53" }]
     }
   }
 }

@@ -166,7 +166,7 @@ export interface CreateTrajectDbBridgeOptions {
 }
 
 export interface TrajectDbBridge {
-  /** Marks the past turns of a deleted chat, so that no chat recalls them. Throws when it cannot. */ markChatDeleted?(sessionId: string): void; readonly storePath: string; /** The servers this bridge has sent a record to, also when the answer was an error, and the one that answers now: an earlier chat can have sent it some. */ servers?(): readonly string[];
+  /** Marks the past turns of a deleted chat, so that no chat recalls them. Throws when it cannot. */ markChatDeleted?(sessionId: string): void; /** Keeps the turns that `is` names out of every chat (deleted-chat-turns.ts); `look` only tells which they are. Throws when it cannot. */ forgetTurns?(is: NamesTurn, options?: { readonly look?: boolean }): readonly string[]; /** Takes that back. */ recallTurnsAgain?(ids: readonly string[]): void; readonly storePath: string; /** The servers this bridge has sent a record to, also when the answer was an error, and the one that answers now: an earlier chat can have sent it some. */ servers?(): readonly string[];
   getStatus(): TrajectDbBridgeStatus;
   isRecallEnabled(): boolean;
   setRecallEnabled(enabled: boolean): { readonly recallEnabled: boolean; readonly persisted: boolean };
@@ -904,6 +904,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       const all = loadScopedLocalTrajectories();
       return all.slice(-clamped).reverse();
     },
+    forgetTurns: (is, look) => forgetTurns([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], (turn) => ownField(turn, "userId") === scopedUserId && is(turn), look?.look === true), recallTurnsAgain: (ids) => recallTurnsAgain([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], ids),
     markChatDeleted: (sessionId) => markChatDeleted([storePath, legacyDefaultStorePath, defaultTrajectDbStorePath(env, scopedUserId)], { sessionId: trajectoryText(sessionId, "name"), workspace: trajectoryText(options.workspaceRoot, "folder"), ...(scopedUserId !== undefined ? { userId: trajectoryText(scopedUserId, "name") } : {}) }), async search(
       query: string,
       opts?: { readonly limit?: number; readonly workspace?: string; readonly withoutDeleted?: boolean }
@@ -912,7 +913,8 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       const workspace = opts?.workspace ?? options.workspaceRoot;
       // Scan the full local JSONL history on search so records older than the 200-entry in-memory
       // recent cache remain searchable.
-      const deleted = opts?.withoutDeleted === true ? deletedTurnIds(storePath) : new Set<string>(), localRecords = readAllScopedLocalTrajectories().filter((r) => !deleted.has(r.id)), deletedTraces = new Set([...deleted].flatMap((id) => [id, deriveTrajectTraceId(id)]));
+      // A request to forget something has the words of it.
+      const turns = readAllScopedLocalTrajectories(), deleted = opts?.withoutDeleted === true ? new Set([...deletedTurnIds(storePath), ...turns.filter((r) => r.toolsUsed.includes("forget")).map((r) => r.id)]) : new Set<string>(), localRecords = turns.filter((r) => !deleted.has(r.id)), deletedTraces = new Set([...deleted].flatMap((id) => [id, deriveTrajectTraceId(id)]));
       const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit, env });
       if (!connected || activeUrl === undefined) {
         return localHits;
@@ -1386,4 +1388,4 @@ export function recordsOfFolder(workspace: string, env: NodeJS.ProcessEnv): (rec
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { deletedTurnIds, markChatDeleted } from "./deleted-chat-turns.js";
+import { deletedTurnIds, forgetTurns, markChatDeleted, recallTurnsAgain, type NamesTurn } from "./deleted-chat-turns.js";

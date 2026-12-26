@@ -5,7 +5,7 @@
  *
  * No `@omega/core` import: the chat fast start reads this before it loads anything else.
  */
-import { execFileSync } from "./own-programs.js";
+import { canLeadGitAway, execFileSync } from "./own-programs.js";
 import {
   accessSync,
   constants,
@@ -276,6 +276,8 @@ function trackedByGit(
   const directory = realPathOr(path.dirname(path.resolve(files[0])));
   const top = foldersOfRepository(directory).at(-1);
   if (top === undefined) return undefined;
+  // This can come before the question about the folder.
+  if (canLeadGitAway(top, ["ls-files"]) && !isTrustedFolder(top, env)) return "git-cannot-tell";
   const names = files.map((file) => path.basename(file));
   // GIT_DIR and its like would point git at another repository.
   const gitEnv: NodeJS.ProcessEnv = Object.fromEntries(

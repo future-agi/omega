@@ -1810,6 +1810,13 @@ describe("resolveOmegaAcpProvider connect.json credential reading", () => {
       await openAiProvider.generate({ messages: [{ role: "user", content: "hi" }] });
       expect(openAiStub.seenUrl).toContain("openai-proxy.example/v1/chat/completions");
       expect(openAiStub.seenAuth).toBe(`Bearer ${storedOpenAi}`);
+      // The endpoint at the end of an address is not asked twice.
+      for (const name of ["OPENAI_BASE_URL", "OMEGA_MODEL_BASE_URL"]) {
+        const whole = createChatStubFetch();
+        const env = { OMEGA_HOME: dir, [name]: "https://openai-proxy.example/v1/chat/completions/", OMEGA_MODEL: "openai:my-model" };
+        await resolveOmegaAcpProvider({ env, fetch: whole.stubFetch }).generate({ messages: [{ role: "user", content: "hi" }] });
+        expect(whole.seenUrl).toBe("https://openai-proxy.example/v1/chat/completions");
+      }
 
       // A non-OpenAI named model (such as local Ollama) must still route to its own endpoint
       // even when OMEGA_MODEL_BASE_URL and a stored OpenAI key are present.

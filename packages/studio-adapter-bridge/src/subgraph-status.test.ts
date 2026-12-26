@@ -196,7 +196,7 @@ describe("pause, resume and the saved tree", () => {
     expect(output.status).toBe("waiting");
     expect(kinds(events)).toEqual(["review[0] workflow.started", "review[0] workflow.step.started plan", "review[0] workflow.step.finished plan",
       "review[0] workflow.step.started ask", "review[0] workflow.step.waiting ask", "review[0] workflow.checkpointed"]);
-    expect(events.filter((event) => event.kind === "workflow.step.waiting" && event.nodeId === "review")).toHaveLength(1);
+    expect(events.filter((event) => event.kind === "workflow.step.waiting" && event.nodeId === "review").map((event) => event.metadata)).toEqual([{ langgraphTask: { id: "T1", step: 0 } }]);
     const [row] = savedOf(output)!.runs;
     expect(row).toMatchObject({ ns: ["review[0]"], status: "waiting", steps: [{ nodeId: "plan", status: "succeeded", superstep: 0 }, { nodeId: "ask", status: "waiting", superstep: 0 }] });
     const checkpointed = nestedOf(events).find((item) => item.event.kind === "workflow.checkpointed")!.event;
@@ -263,7 +263,7 @@ describe("root nodes", () => {
     const { events } = await run([start([], "T1", "plan"), result([], "T1", "plan", "succeeded", 0, { wrote: false }),
       start([], "T2", "other"), result([], "T2", "other", "succeeded", 0, { wrote: true })]);
     const finished = events.filter((event) => event.kind === "workflow.step.finished" && event.nodeId !== "agent");
-    expect(finished.map((event) => [event.nodeId, event.metadata])).toEqual([["plan", { langgraphNative: true }]]);
+    expect(finished.map((event) => [event.nodeId, event.metadata])).toEqual([["plan", { langgraphNative: true, langgraphTask: { id: "T1", step: 0 } }]]);
     expect(events.filter((event) => event.kind === "workflow.step.started").map((event) => event.nodeId)).toEqual(["agent", "plan", "other"]);
   });
 });

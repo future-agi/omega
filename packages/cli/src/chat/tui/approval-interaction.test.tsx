@@ -782,7 +782,7 @@ describe("ChatApp approval, and which keys answer it", () => {
     } finally {
       clearInterval(held);
     }
-    expect(lastFrame() ?? "").toContain("Enter is held down: let go");
+    expect(lastFrame() ?? "").toContain("Enter is held down or came too fast: let go");
     await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "once"));

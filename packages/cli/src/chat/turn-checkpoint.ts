@@ -389,7 +389,7 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
 
   if (
-    input.correction !== undefined
+    input.correction !== undefined || isOfDeletedChat(input.memory, input.sessionId) // deleted while the answer was under way
     || input.userId !== undefined
     || (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
   ) {
@@ -521,4 +521,4 @@ async function deleteOlderCheckpointCopies(memory: MemoryStore, record: MemoryRe
 import { ownField } from "../own-fields.js";
 import { withChatTurnAuthor } from "./session-controls.js";
 import { memoryFolderRefused } from "../memory-file-problem.js";
-import { withTurnOrigin } from "./transcript-turns.js";
+import { withTurnOrigin } from "./transcript-turns.js"; import { isOfDeletedChat } from "./deleted-chat-memory.js";

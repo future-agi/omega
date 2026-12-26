@@ -162,7 +162,7 @@ describe("a run of many steps and the context manager", { timeout: 60_000 }, () 
     // The first refusal is news.
     expect(await run(refused)).toMatchObject({ steps: 25, ended: 1 });
     const missing = times(400, (at) => ({ do: `cat ${at}`, says: new Error(`No file ${at}`) }));
-    expect(await run(missing)).toMatchObject({ steps: 240, ended: 1 });
+    expect(await run(missing)).toMatchObject({ steps: 48, ended: 1 });
   });
 });
 
@@ -189,6 +189,18 @@ describe("RunNews", () => {
     expect(look("building")).toMatchObject({ repeatCount: 4, turnsSinceProgress: 3 });
     for (let at = 0; at < 200; at += 1) look(`building, ${at} files`);
     expect(look("building, all files")).toMatchObject({ repeatCount: 4, turnsSinceProgress: 0 });
+  });
+
+  it("counts a failure with new words for a half, and for a tenth when its tools took long", () => {
+    const turnsUntilStalled = (tookMs: number) => {
+      const news = new RunNews();
+      for (let at = 1; ; at += 1) {
+        const failed = result(null, { ok: false, error: `Reason ${at}` });
+        const { turnsSinceProgress } = news.observe([`shell:${at}`], [failed], tookMs, manager(), "r");
+        if (turnsSinceProgress >= 6) return at;
+      }
+    };
+    expect([turnsUntilStalled(5), turnsUntilStalled(30_000)]).toEqual([12, 60]);
   });
 
   it("has patience with a wait and the look after it, in one call or in two", () => {

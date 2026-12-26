@@ -204,8 +204,7 @@ describe("organism_status tool", () => {
       route: {
         mode: "organism",
         override: "auto",
-        societyAutoMode: true,
-        societyElasticMode: false,
+        teams: "Omega decides for each message whether a team works on it",
         preferredOrganismTaskTreeRoute: "elastic",
         valid: ["elastic", "auto", "direct", "organism", "society"],
         recommended: "elastic",

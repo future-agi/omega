@@ -36,7 +36,7 @@ import { ownLabel } from "./assistant-words.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt, useCallerRefusal } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
-import { useModelKeys } from "./useModelKeys.js";
+import { readModelKeys, useModelKeys } from "./useModelKeys.js";
 import { usePresets } from "./usePresets.js";
 import "../editor/editor.css";
 import "./presets.css";
@@ -99,7 +99,8 @@ export function NodeSettings({ entryId, nodeId, graph, run, where, close, openRu
   // The write Save makes, and whether the caller's list refuses it (then nothing here can be changed).
   const ability = chosen === null ? "assistants:create" : "assistants:edit";
   const refused = useCallerRefusal(ability);
-  const info = useOptionalConnection()?.connection.info;
+  const connection = useOptionalConnection()?.connection;
+  const info = connection?.info;
 
   const save = (event?: FormEvent) => {
     event?.preventDefault();
@@ -111,10 +112,18 @@ export function NodeSettings({ entryId, nodeId, graph, run, where, close, openRu
     const config = withNodeSettings(shownConfig, nodeId, draft, written, oneAgent);
     const words = changedWords(draft, written);
     const noteText = `${name}: ${words ?? "as written"}`;
-    const write = chosen === null
+    const write = () => chosen === null
       ? presets.write((api) => api.createPreset(entryId, { name: `${name} settings`, config, note: noteText }))
       : presets.write((api) => api.createPresetVersion(chosen.id, { config, note: noteText }));
-    write.then((preset) => { presets.choose(preset.id); setNote(`Saved as ${preset.name} v${preset.activeVersion}. The next turn runs with it.`); },
+    // Before the list of keys has come, another model is checked against it first: one that cannot run here is not saved.
+    const model = draft.model.trim();
+    const unread = modelKeys === undefined && model !== "" && model !== written.model ? connection : undefined;
+    const checked = unread === undefined ? write() : readModelKeys(unread).then((keys) => {
+      const late = settingsProblem(draft, written, modelChoices(presets.catalog?.options.agents ?? [], written, keys));
+      if (late !== undefined) throw new Error(late);
+      return write();
+    });
+    checked.then((preset) => { presets.choose(preset.id); setNote(`Saved as ${preset.name} v${preset.activeVersion}. The next turn runs with it.`); },
       (error: unknown) => setProblem(refusedOnAttempt(error, ability, info) ?? (error instanceof Error ? error.message : String(error)))).finally(() => setSaving(false));
   };
   const keys = (event: KeyboardEvent) => {

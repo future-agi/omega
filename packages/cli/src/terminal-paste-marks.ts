@@ -29,7 +29,7 @@ const onFatalSignal = (signal: NodeJS.Signals): void => {
   if (process.stdin.isTTY) process.stdin.setRawMode(false);
   process.removeListener(signal, onFatalSignal);
   process.kill(process.pid, signal);
-};
+}; Object.assign(onFatalSignal, { [Symbol.for("omega.signal.ends-when-alone")]: true }); // core's sandbox ends its commands first
 /** Asks the terminal behind `output` to mark pastes until the returned function is called. Nothing for another stream. */
 export function holdPasteMarks(output: object): () => void {
   const fd = (output as { readonly fd?: unknown }).fd;

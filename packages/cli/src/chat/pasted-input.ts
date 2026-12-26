@@ -366,7 +366,7 @@ const onFatalSignal = (signal: NodeJS.Signals): void => {
   pasteModeOff();
   process.removeListener(signal, onFatalSignal);
   process.kill(process.pid, signal);
-};
+}; Object.assign(onFatalSignal, { [Symbol.for("omega.signal.ends-when-alone")]: true }); // core's sandbox ends its commands first
 
 /** Ask the terminal to mark pastes until the returned function is called or the process ends, however it ends. */
 function holdPasteMode(): { pause(): void; refresh(): void; release(): void } {

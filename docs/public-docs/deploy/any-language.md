@@ -115,9 +115,9 @@ The child's stdin is kept open without input. A cooperative process can watch fo
 <details>
 <summary>Source</summary>
 
-- Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:226-284`.
-- Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:805-947`.
-- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1458-1494`.
+- Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:231-289`.
+- Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:810-952`.
+- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1462-1498`.
 
 </details>
 
@@ -163,7 +163,7 @@ Return a JSON object with `protocol` set to `omega-bridge/1`, an `agent` object 
 <details>
 <summary>Source</summary>
 
-- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1064-1243`.
+- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1068-1247`.
 
 </details>
 
@@ -186,7 +186,7 @@ The request mapping and stream behavior are separate from any application's data
 <summary>Source</summary>
 
 - Run-request fields: `packages/studio-adapter-bridge/src/protocol.ts:560-624`.
-- Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:361-597`.
+- Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:367-603`.
 
 </details>
 
@@ -211,9 +211,9 @@ The bridge entry is a one-step execution envelope, not a reconstruction of a fra
 <details>
 <summary>Source</summary>
 
-- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1329-1456`.
-- Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:565-672`.
-- Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:201-274`.
+- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1333-1460`.
+- Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:571-687`.
+- Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:204-277`.
 
 </details>
 
@@ -240,7 +240,7 @@ Do not infer rollback, fork, replay-safe side effects or recovery of arbitrary a
 
 - Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-39`.
 - State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:98-175`.
-- Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:677-692`.
+- Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:692-707`.
 - Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1782-1788`.
 
 </details>

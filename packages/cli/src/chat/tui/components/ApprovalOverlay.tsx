@@ -15,10 +15,13 @@ import {
   approvalOptionKey,
   approvalOptionsForRequest,
   approvalWords,
+  enterAgainNotice,
   keyArrivedNotice,
   keyNotUsedNotice,
+  wentIntoMessage,
   PERSISTED_DECISIONS
 } from "./approval-keys.js";
+import { approvalNeedsCare } from "./approval-default-tier.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { coveredPagerKey } from "./approval-covered-pager.js";
 import {
@@ -247,6 +250,8 @@ export function approvalQueueLabel(pendingCount: number): string | undefined {
 
 export interface ApprovalOverlayProps extends WithTheme {
   readonly request: TuiApprovalRequest;
+  /** Who asks, in words, when it is a helper of a team. Shown in place of the origin; nothing else reads it. */
+  readonly askedBy?: string | undefined;
   /**
    * The card decided. `cause` is set only for a deny the person did not choose: the auto-deny timer
    * (`timed_out`), or Ctrl-C with no `onInterrupt` host (`interrupted`). Absent ⇒ the person's choice.
@@ -326,6 +331,7 @@ const SAID_NO = "you said no, and it has not run · press 1 to allow it after al
 export function ApprovalOverlay({
   theme,
   request,
+  askedBy,
   onDecide,
   columns = 80,
   rows = 30,
@@ -407,7 +413,7 @@ export function ApprovalOverlay({
   const kindBit = browserLoginTakeover || cardKind !== "command" || request.yes !== undefined ? undefined : request.kind;
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
   // The same sanitized line is measured and painted in every card tier and pager page.
-  const originLine = originRedacted === undefined ? undefined : `from · ${drawnApprovalText(originRedacted.text)}`;
+  const originLine = askedBy !== undefined ? `from · ${askedBy}` : originRedacted === undefined ? undefined : `from · ${drawnApprovalText(originRedacted.text)}`;
   /** The chat the person sits at asks itself (live-controller.ts): the one origin a card without room leaves out. */
   const ownChat = request.origin === "foreground";
   const executionTargetLine = request.executionTarget === undefined
@@ -432,7 +438,7 @@ export function ApprovalOverlay({
   };
   const displayHeadline = { full: drawnApprovalText(sanitizeApprovalText(headline.full)), short: drawnApprovalText(sanitizeApprovalText(headline.short)) };
   /** What stands on the card, and the key that waits to be alone: the screen's copy of `keys`. */
-  const [typed, setTyped] = useState<{ readonly line: string; readonly pressed?: string | undefined }>({ line: "" });
+  const [typed, setTyped] = useState<{ readonly line: string; readonly pressed?: string | undefined; readonly again?: true }>({ line: "" });
   /** Fallback start for the wait clock when the request has no `requestedAt`. */
   const mountAtRef = useRef(Date.now());
   const mountedRequestRef = useRef(request.id);
@@ -502,7 +508,7 @@ export function ApprovalOverlay({
   const saidNo = useRef<SaidNo>(undefined);
   saidNo.current ??= new SaidNo();
   /** What the keys do now. `keys` lives as long as the card and always asks the newest render. */
-  const latest = useRef({ draftNow: (): string => "", begun: (): boolean => false, isKey: (_key: string): boolean => false, onInput: (_input: QuestionInput): boolean => false, onStrayInput });
+  const latest = useRef({ draftNow: (): string => "", begun: (): boolean => false, asksAgain: (_text: string): boolean => false, needsCare: true, isKey: (_key: string): boolean => false, answers: (_key: string): boolean => false, onInput: (_input: QuestionInput): boolean => false, onStrayInput });
   const keysRef = useRef<QuestionKeys>(undefined);
   keysRef.current ??= new QuestionKeys({
     shownMs: clock.shownMs,
@@ -511,8 +517,13 @@ export function ApprovalOverlay({
     typedOn: clock.typedOn,
     begun: () => latest.current.begun(),
     sinceSameKey: clock.sinceSameKey,
-    answeredLast: lastAnsweringKey,
+    asksAgain: (text) => latest.current.asksAgain(text),
+    // At a card that needs care the key of the last answer waits longer, however long ago that was. A tapped digit is not
+    // heard sooner there, and one in a message that is being typed stays text: nobody can take that yes back.
+    answeredLast: (withinMs) => lastAnsweringKey(latest.current.needsCare ? Number.POSITIVE_INFINITY : withinMs),
+    heardSooner: (key) => !latest.current.needsCare && latest.current.asksAgain(key),
     isKey: (key) => latest.current.isKey(key),
+    answers: (key) => !latest.current.needsCare && latest.current.answers(key),
     on: (input) => latest.current.onInput(input)
   });
   const keys = keysRef.current;
@@ -751,6 +762,12 @@ export function ApprovalOverlay({
   const isKey = (key: string): boolean => /^\d$/u.test(key) || key === "?" || pagerUnderRef.current
     || (key === "v" && fullViewAvailableRef.current)
     || (isScriptCard && (key === "a" || key === "d"));
+  /** What a second Enter may give while a message waits: yes for this one time, or no. A wider yes only by its digit alone. */
+  const asksAgain = (text: string): boolean => {
+    const digit = approvalDigitDecision(text, opts);
+    const { kind } = approvalWords(text, "");
+    return digit === "once" || digit === SAFE_DECISION || (kind === "yes" && opts.includes("once")) || (kind === "no" && opts.includes(SAFE_DECISION));
+  };
   const onInput = (input: QuestionInput): boolean => {
     if (input.kind !== "message" && input.kind !== "erase") clock.tookKey();
     if (input.kind !== "enter" && input.kind !== "key" && input.kind !== "line") awaitingRef.current = undefined;
@@ -772,7 +789,7 @@ export function ApprovalOverlay({
           return say(routed.notice);
         }
         toMessage(input.text);
-        return say(input.pasted === true ? `pasted text is kept for your message · ${keysInWords()}` : TYPING_ON);
+        return say(input.pasted === true ? `pasted text is kept for your message · ${keysInWords()}` : input.again !== undefined ? wentIntoMessage(input.again) : TYPING_ON);
       case "erase":
         gaveRef.current = gaveRef.current.slice(0, -1);
         onStrayErase?.();
@@ -789,6 +806,9 @@ export function ApprovalOverlay({
       }
       case "words":
         return onWords(input.text);
+      case "again":
+        setTyped({ line: keys.line, again: true });
+        return false;
       default: {
         const key = input.kind === "enter" ? undefined : input.key;
         setTyped({ line: keys.line });
@@ -797,7 +817,8 @@ export function ApprovalOverlay({
       }
     }
   };
-  latest.current = { draftNow, begun: () => draftNow().trim().length > 0, isKey, onInput, onStrayInput };
+  const answers = (key: string): boolean => !pagerUnderRef.current && approvalDigitDecision(key, opts) !== undefined;
+  latest.current = { draftNow, begun: () => draftNow().trim().length > 0, asksAgain, needsCare: approvalNeedsCare(request), isKey, answers, onInput, onStrayInput };
 
   useInput((ch, inkKey) => {
     const key = asAnswerKey(inkKey, ch); // the held key of a split Esc stays Alt+key: it never decides
@@ -867,7 +888,13 @@ export function ApprovalOverlay({
   const shownSel = pressed === undefined ? sel : opts.indexOf(pressed);
   const selected = opts[Math.min(shownSel, opts.length - 1)] ?? "deny";
   const whatEnterDoes = (line: string): string => {
-    const words = approvalWords(line, draftNow());
+    const digit = approvalDigitDecision(line.trim(), opts);
+    const words = digit === "once" ? { kind: "yes" as const } : digit === SAFE_DECISION ? { kind: "no" as const } : approvalWords(line, draftNow());
+    if (draftNow().trim().length > 0 && asksAgain(line.trim())) {
+      // Two keys away from the answer, or one: the message that waits can also go on.
+      const does = words.kind === "yes" ? "yes, this one time" : "no";
+      return typed.again === true ? enterAgainNotice(does) : `Enter twice: ${does}`;
+    }
     const does = words.kind === "yes" ? "yes, this one time"
       : words.kind === "no" ? "no"
         : words.kind === "wish" ? "no, and Omega reads this"
@@ -898,7 +925,7 @@ export function ApprovalOverlay({
     : visibleError !== undefined
       ? `Submission failed: ${visibleError} Choose again to retry.`
       : pressed !== undefined
-        ? keyArrivedNotice(typed.pressed!, labelOf(pressed, "short"), panelWidth)
+        ? keyArrivedNotice(typed.pressed!, labelOf(pressed, "short"), panelWidth, draftNow().trim().length === 0)
       : typed.line.trim().length > 0
         ? `${approvalTypedRow(typed.line, Math.max(1, panelWidth - 6))}\n${whatEnterDoes(typed.line)}`
         : refusal;
@@ -910,7 +937,8 @@ export function ApprovalOverlay({
     const cut = commandTruncation(shown);
     return `… +${overflow} more line${overflow === 1 ? "" : "s"}${cut !== undefined ? ` · ${cut.notice} · ctrl-o shows the whole command` : viewKey ? " — v to view" : ""}`;
   };
-  const hasLine = typed.line.trim().length > 0;
+  const asksTwice = draftNow().trim().length > 0 && asksAgain(typed.line.trim());
+  const hasLine = typed.line.trim().length > 0 && (asksTwice ? "asks" : true);
   const smallKeyed = makePills("small", true);
   const makePlan = () => planApprovalCard({
     ...layoutInput,

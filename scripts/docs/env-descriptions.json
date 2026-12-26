@@ -85,7 +85,7 @@
     },
     "OPENAI_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI API, as the OpenAI SDKs read it. Honored by `createProviderFromModel(\"openai:<model>\")`, the ACP server, the code worker's OpenAI route (when neither `--base-url` nor `OMEGA_CODE_WORKER_BASE_URL` is set), and the CLI's semantic recall (when `OMEGA_EMBEDDING_BASE_URL` is not set). Unset, `https://api.openai.com/v1`."
+      "description": "Base URL of the OpenAI API, as the OpenAI SDKs read it; `/chat/completions` or `/responses` at its end is taken off. Honored by `createProviderFromModel(\"openai:<model>\")`, the ACP server, the code worker's OpenAI route (when neither `--base-url` nor `OMEGA_CODE_WORKER_BASE_URL` is set), and the CLI's semantic recall (when `OMEGA_EMBEDDING_BASE_URL` is not set). Unset, `https://api.openai.com/v1`."
     },
     "OMEGA_OPENAI_MODEL": {
       "group": "Model endpoints",

@@ -54,6 +54,6 @@ it("lists nothing below a folder behind such a link", async () => {
     { opens: () => true, goesIn: true },
     performance.now() + 20_000,
   );
-  expect(found).toEqual({ links: [], unclear: [], isIncomplete: false });
+  expect(found).toEqual({ links: [], unclear: [], far: [], isIncomplete: false });
   expect(asked).toEqual([]);
 });

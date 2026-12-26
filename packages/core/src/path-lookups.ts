@@ -7,7 +7,7 @@
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { isNormalizedInside, NOTHING_THERE, normalizedPlace } from "./containment-lookup.js";
-import { askDisk } from "./disk-paths.js";
+import { askDisk, lookupSpelling, withoutDevicePrefix } from "./disk-paths.js";
 import { isPathInsideRoot } from "./path-containment.js";
 
 export type PathLookup<T> = (absolute: string) => Promise<T | undefined>;
@@ -31,11 +31,12 @@ const GONE = Symbol("does not exist");
  * `ask`, called once per spelling, with `undefined` for a path it fails on (`whenMissing` for one that does not exist).
  * Nothing is asked about a path below one that does not exist (`ENOENT`): it does not exist either. Any other failure says
  * nothing about the paths below. Nor is anything asked about a path past {@link LONGEST_PATH}, or one that {@link askDisk}
- * does not look up; the answer is then `undefined`.
+ * does not look up; the answer is then `undefined`, or what `away` says of one behind a link to another computer.
  */
 export function pathLookup<T extends string>(
   ask: (absolute: string) => Promise<T>,
   whenMissing?: T,
+  away?: (place: string) => T,
 ): RememberingLookup<T> {
   const answers = new Map<string, Promise<T | undefined>>();
   const missing = new Set<string>();
@@ -55,7 +56,7 @@ export function pathLookup<T extends string>(
     return false;
   };
   const answerFor = (absolute: string): Promise<T | undefined | typeof GONE> =>
-    askDisk(absolute, ask).catch((error: unknown) =>
+    askDisk(absolute, ask, away).catch((error: unknown) =>
       (error as NodeJS.ErrnoException).code === "ENOENT" ? GONE : undefined,
     );
   const read = async (absolute: string): Promise<T | undefined> => {
@@ -85,6 +86,10 @@ export function pathLookup<T extends string>(
   return Object.assign(lookup, { changed });
 }
 
+/** A Windows path as {@link isNormalizedInside} compares it, without a look at the disk. */
+const byText = (value: string): string =>
+  path.win32.normalize(withoutDevicePrefix(value.replaceAll("/", "\\"))).toLowerCase();
+
 /** The lookups of one check of a command line. With `remember` false, every question reads the disk. */
 export class PathReads {
   private readonly made: RememberingLookup<string>[] = [];
@@ -101,6 +106,7 @@ export class PathReads {
           throw error;
         }),
       NOTHING_THERE,
+      (place) => place,
     );
     this.place = this.once((value) => normalizedPlace(value, this.disk));
   }
@@ -115,7 +121,11 @@ export class PathReads {
    * `isPathInsideRoot` does, and is not among the paths read once more; a sandbox resolves its paths first.
    */
   async inside(root: string, candidate: string): Promise<boolean> {
-    if (!this.remember || process.platform !== "win32") return isPathInsideRoot(root, candidate);
+    if (process.platform !== "win32") return isPathInsideRoot(root, candidate);
+    // A protected path can be a link to another computer: what lies below that place is told by its text.
+    if (lookupSpelling(root) === undefined)
+      return isNormalizedInside(byText(root), byText(candidate), process.platform);
+    if (!this.remember) return isPathInsideRoot(root, candidate);
     const at = await this.place(root);
     const place = at === undefined ? undefined : await this.place(candidate);
     return at === undefined || place === undefined
@@ -124,11 +134,17 @@ export class PathReads {
   }
 
   /** {@link pathLookup}; without memory, a path that does not exist is `undefined` like any other failure. */
-  lookup<T extends string>(ask: (absolute: string) => Promise<T>, whenMissing?: T): PathLookup<T> {
+  lookup<T extends string>(
+    ask: (absolute: string) => Promise<T>,
+    whenMissing?: T,
+    away?: (place: string) => T,
+  ): PathLookup<T> {
     if (!this.remember)
       return async (absolute) =>
-        absolute.length > LONGEST_PATH ? undefined : askDisk(absolute, ask).catch(() => undefined);
-    const lookup = pathLookup(ask, whenMissing);
+        absolute.length > LONGEST_PATH
+          ? undefined
+          : askDisk(absolute, ask, away).catch(() => undefined);
+    const lookup = pathLookup(ask, whenMissing, away);
     this.made.push(lookup);
     return lookup;
   }

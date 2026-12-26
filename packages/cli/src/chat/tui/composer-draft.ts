@@ -15,8 +15,16 @@ export interface UseComposerDraftOptions {
    */
   readonly subscribeToPaint?: boolean;
   readonly initialText?: string;
+  /** Where the cursor stands in `initialText`; its end when absent. */
+  readonly initialCursor?: number;
   readonly initialDraft?: ComposerDraft;
   readonly onDraftChange?: (draft: ComposerDraft) => void;
+}
+
+/** What stands in a message box, and where its cursor is. */
+export interface ComposerPlace {
+  readonly text: string;
+  readonly cursor: number;
 }
 
 function joined(held: string | undefined, text: string): string {
@@ -34,6 +42,8 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     fullText: string;
     /** What `giveBack` put at the start of the draft, so the next text goes after it. */
     returned: string;
+    /** The text and the cursor of the box that shows the draft, or that showed it last. */
+    place: () => ComposerPlace;
   }>(undefined);
   if (storeRef.current === undefined) {
     const initial = options.initialDraft ?? { text: options.initialText ?? "", pastes: [] };
@@ -43,6 +53,7 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
       paintedText: initial.text,
       fullText: joined(initial.held, initial.text),
       returned: "",
+      place: () => ({ text: initial.text, cursor: options.initialCursor ?? initial.text.length }),
     };
   }
   const store = storeRef.current;
@@ -117,6 +128,10 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
     setPastes: (pastes: readonly CollapsedPaste[]) => void;
     retainCurrentPastes: () => void;
     restore: (draft: ComposerDraft) => void;
+    /** Where the cursor stands, or stood last, in `text`; `undefined` when the box shows another text. */
+    cursorIn: (text: string) => number | undefined;
+    /** The box on the screen says from now on where its cursor is. */
+    follow: (place: () => ComposerPlace) => void;
   }>(undefined);
   if (apiRef.current === undefined) {
     apiRef.current = {
@@ -168,6 +183,13 @@ export function useComposerDraft(options: UseComposerDraftOptions = {}) {
         });
       },
       restore: (draft: ComposerDraft): void => write({ ...draft, pastes: [...draft.pastes] }),
+      cursorIn: (text: string): number | undefined => {
+        const place = store.place();
+        return place.text === text ? place.cursor : undefined;
+      },
+      follow: (place: () => ComposerPlace): void => {
+        store.place = place;
+      },
     };
   }
 

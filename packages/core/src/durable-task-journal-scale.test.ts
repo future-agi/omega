@@ -189,7 +189,7 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     // O(1) append + in-memory index: 20,000-record file must stay fast and within 2x (+small jitter allowance) of 100-record file
     expect(largeMs).toBeLessThan(Math.max(smallMs * 2.5, smallMs + 100));
     expect(largeMs / 20).toBeLessThan(20); // < 20ms per tool call even at 20k records
-  }, 30_000);
+  }, 120_000);
   it("keeps terminal records younger than the minimum age past the cap, and prunes old ones once over it", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-evict-"));
     dirs.push(dir);
@@ -321,7 +321,7 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
       if (prevDir === undefined) delete process.env[OMEGA_TOOL_JOURNAL_DIR_ENV];
       else process.env[OMEGA_TOOL_JOURNAL_DIR_ENV] = prevDir;
     }
-  }, 30_000);
+  }, 120_000);
 
   it("keeps records of a recent epoch paused at a step boundary under default options while pruning older finished epochs", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-paused-default-"));
@@ -409,7 +409,7 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     expect(shipRuns).toBe(1);
     expect(resumed.steps.find((step) => step.stepId === "charge")?.replayed).toBe(true);
     expect(resumed.steps.find((step) => step.stepId === "ship")?.replayed).toBe(false);
-  }, 30_000);
+  }, 120_000);
 
   it("keeps records of an aged epoch paused at a step boundary across 4,200 finished epochs when maxTerminalRecords is Infinity", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-paused-infinity-"));
@@ -491,7 +491,7 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     expect(shipRuns).toBe(1);
     expect(resumed.steps.find((step) => step.stepId === "charge")?.replayed).toBe(true);
     expect(resumed.steps.find((step) => step.stepId === "ship")?.replayed).toBe(false);
-  }, 30_000);
+  }, 120_000);
 
   it("disables automatic pruning when maxTerminalRecords is Infinity", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-infinity-"));

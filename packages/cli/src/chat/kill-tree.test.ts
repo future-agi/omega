@@ -151,6 +151,19 @@ describe("killProcessGroups", () => {
     expect(fabric.live.size).toBe(0); // SIGKILL is uncatchable — the straggler is gone
   });
 
+  it("sends no SIGTERM to a group that its own abort stops, and ends as soon as the group is gone", async () => {
+    const fabric = fakeSignals([201, 202]);
+    let naps = 0;
+    const sleep = async (): Promise<void> => {
+      naps += 1;
+      if (naps === 3) for (const pid of [201, 202]) fabric.live.delete(pid);
+    };
+    const result = await killProcessGroups([201], TABLE, { kill: fabric.kill, sleep, graceMs: 1_500, abortable: new Set([201]) });
+    expect(fabric.sent).toEqual([]);
+    expect(naps).toBe(3);
+    expect(result).toEqual({ targetedGroups: 1, killedProcesses: 2, escalatedGroups: 0 });
+  });
+
   it("an already-dead target kills nothing and sends no signals beyond the aliveness probes", async () => {
     const fabric = fakeSignals([]); // nothing alive
     const result = await killProcessGroups([201], TABLE, { kill: fabric.kill, sleep: instantSleep });

@@ -10,6 +10,7 @@ import {
   type ModelResponse,
   type RunInput,
   type RunOutput,
+  type RuntimeToolResultHandler,
   type ToolDefinition,
   type ToolResult,
 } from "@omega/core";
@@ -134,6 +135,12 @@ describe("tool-capable elastic member runner", () => {
     expect(agent.toolConcurrency).toBe(4);
   });
 
+  it("gives a member no search for tools that it cannot load", () => {
+    expect(
+      memberSafeTools([tool("read_file", true), tool("tool_search", true)]).map((t) => t.name),
+    ).toEqual(["read_file"]);
+  });
+
   it("admits only runtime-owned evidence fetches alongside read-only tools", () => {
     const unsafeSandboxWriter: ToolDefinition = {
       ...evidenceArtifactTool("unsafe_writer"),
@@ -148,6 +155,22 @@ describe("tool-capable elastic member runner", () => {
       unsafeSandboxWriter,
       tool("write_file", false),
     ]).map((entry) => entry.name)).toEqual(["read_file", "content_fetch"]);
+  });
+
+  it("tells a member that it starts no agents, unless this run lets it", async () => {
+    const asked: string[] = [];
+    const runtime: ToolCapableMemberRuntime = {
+      async run(agent, input) {
+        asked.push(String(input.input));
+        return runOutput(agent, input, []);
+      },
+    };
+    const options = { runtime, baseAgent, tools: [], sessionId: "s", workspaceId: "w" };
+    const nesting = { tools: [tool("delegate_to_society", false)], depth: 2 };
+    const unit = { id: "u0", subtask: "Fan out to 1,000 agents and design the game." };
+    await createToolCapableElasticMemberRunner(options)({ question: "a game", unit });
+    await createToolCapableElasticMemberRunner({ ...options, nesting })({ question: "a game", unit });
+    expect(asked.map((text) => text.includes("You cannot start agents"))).toEqual([true, false]);
   });
 
   it("runs the scoped member through the injected runtime and returns tool evidence", async () => {
@@ -525,6 +548,50 @@ describe("tool-capable fixed society member runner", () => {
     const steerAt = messages.findIndex((message) => message.role === "user" && message.content === note);
     expect(toolAt).toBeGreaterThanOrEqual(0);
     expect(steerAt).toBeGreaterThan(toolAt);
+  });
+
+  it("gives a member a person's word and Omega's question in the same step, each with its own mark", async () => {
+    let said: unknown;
+    const runtime = {
+      run: async (_agent: unknown, _input: unknown, options: { onToolResult: RuntimeToolResultHandler }) => {
+        for (let step = 1; step <= 50; step += 1) {
+          const call = { id: `c-${step}`, name: "read_file", arguments: { at: step } };
+          const result = { id: call.id, name: call.name, ok: true, content: { matchCount: 0 } };
+          said = await options.onToolResult(result, { runId: "run-member", turn: step, call } as never);
+        }
+        return { content: "done", toolResults: [] };
+      },
+    } as never as OmegaRuntime;
+    const runner = createToolCapableSocietyMemberRunner({
+      runtime,
+      baseAgent: { ...baseAgent, tools: ["read_file"] },
+      tools: [tool("read_file", true)],
+      sessionId: "steer",
+      workspaceId: "workspace",
+      toolCallBudget: createTurnToolCallBudget(1_000),
+    });
+    await runner({
+      societyId: "soc-both",
+      assignee: "member-1",
+      subtaskId: "task-1",
+      objective: "inspect the repo",
+      meshInbox: "",
+      context: {
+        subtask: { id: "task-1", role: "researcher", successCriterion: "inspection complete", dependsOn: [] },
+        dependencyContext: "",
+        recalledMemory: "",
+        adoptedCapabilities: "",
+        takeSteers: (step) => (step === 52 ? ["look in the old modules"] : []),
+      },
+    });
+    expect(said).toEqual([
+      { role: "user", content: "look in the old modules", metadata: { omegaSaidMeanwhile: true } },
+      {
+        role: "user",
+        content: expect.stringContaining("Your last 50 steps found nothing."),
+        metadata: { omegaSyntheticTurn: "steering" },
+      },
+    ]);
   });
 
   it("counts the root coordination call and nested member execution against the same ceiling", async () => {

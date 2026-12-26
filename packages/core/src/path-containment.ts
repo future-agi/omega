@@ -1,13 +1,13 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { isNormalizedInside } from "./containment-lookup.js";
-import { lookupSpelling, withoutDevicePrefix } from "./disk-paths.js";
+import { lookupSpelling, wayOut, withoutDevicePrefix } from "./disk-paths.js";
 
 /**
  * Normalize a path for containment comparisons without changing the filesystem path used for I/O.
  * Windows accepts several spellings for the same filesystem path; native realpath calls below are
  * also used when available to resolve aliases such as 8.3 names and junctions, except for a path on
- * another computer that is not on the share of an `opened` folder.
+ * another computer that is not on the share of an `opened` folder. A link that leads there is read and not followed.
  */
 export function normalizePathForContainment(
   value: string,
@@ -55,7 +55,10 @@ function realpathWithNearestExistingAncestor(
   value: string,
   opened: readonly string[],
 ): string | undefined {
-  if (lookupSpelling(value, opened) === undefined) return undefined;
+  const lookup = (place: string): string | undefined => lookupSpelling(place, opened);
+  if (lookup(value) === undefined) return undefined;
+  const out = wayOut(value, lookup);
+  if (out !== undefined) return out.place;
   const suffix: string[] = [];
   let current = value;
   for (;;) {

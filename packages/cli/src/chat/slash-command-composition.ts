@@ -94,12 +94,12 @@ import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewin
 import { createHistoryCharCount, type HistoryCharCount } from "./tui/history-char-count.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
-import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import { findChatWordsLeft } from "../chat-words-left.js";
+import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js"; import { chatIsDeleted, forgetChat, forgetDeletedChatsLater, forgetsEpisodesOfDeletedChats, goesWithDeletedChats, memoryLeftNotice } from "./deleted-chat-memory.js"; import { noteMemoryLeft } from "./shared-session.js"; import { findChatWordsLeft } from "../chat-words-left.js";
 import { createFreshStartSlashCommand } from "./fresh-start-surface.js";
 import { recordSavedFile } from "./edit-history-recorder.js"; import { personTypesLines } from "./own-slash-commands.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import path from "node:path";
-import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
+import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js"; import type { SocietyBrain } from "../society/brain.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
 import { createEvolveSlashCommand } from "./evolve-slash-command.js";
 import type { LivingMemoryCoordinator } from "./living-memory-bridge.js";
@@ -313,7 +313,7 @@ export interface ChatSlashCompositionInput {
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
   /** Invalidate provider usage after a command replaces or folds the live history. */
-  readonly invalidateContextLedger?: () => void;
+  readonly invalidateContextLedger?: () => void; /** The chat is being deleted: its transcript is empty now, its files go next. */ readonly onChatDeleted?: () => void;
   readonly backgroundRuntime: ChatBackgroundRuntime;
   /** the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
@@ -377,7 +377,7 @@ export interface ChatSlashCompositionInput {
   readonly getRecentFailures?: () => readonly ChatDebugFailure[];
   readonly getProviderUsageStatus?: () => ChatUsageStatusInput["providerUsage"];
   readonly setLastCognitionClass: (classification: CognitionClassification | undefined) => void;
-  readonly getRealtimeAttachment: () => ChatSessionRealtimeAttachment | undefined;
+  readonly getRealtimeAttachment: () => ChatSessionRealtimeAttachment | undefined; /** What Omega keeps for its teams. */ readonly getSocietyBrain?: () => SocietyBrain | undefined;
   readonly setRealtimeAttachment: (attachment: ChatSessionRealtimeAttachment | undefined) => void;
   readonly setPendingBackgroundMerge: (merge: ChatPendingBackgroundMerge | undefined) => void;
   readonly getWorkflowOverride: () => ChatWorkflowRouteOverride;
@@ -706,7 +706,7 @@ export function createChatSlashComposition(
       effort: input.operatorState.effortChosen === true ? input.operatorState.effort : undefined,
       verify: input.verifyTree !== undefined && (io.env?.[CHAT_VERIFY_TREE_ENV] !== undefined || input.verifyTree.getMode() !== atStart.verify) ? input.verifyTree.getMode() : undefined,
       spentUsd: hardBudgetSpentUsd(input.getHardBudget?.()),
-      grants: input.operatorState.approvedCommandPrefixes.length + input.operatorState.approvedToolCalls.tools.length + input.operatorState.approvedToolCalls.commands.length + input.operatorState.approvedToolCalls.outside.files.length + input.operatorState.extraReadDirs.length + (input.operatorState.extraWritableDirs ?? []).length > 0
+      grants: input.operatorState.approvedCommandPrefixes.length + input.operatorState.approvedToolCalls.tools.length + input.operatorState.approvedToolCalls.commands.length + input.operatorState.approvedToolCalls.outside.files.length + input.operatorState.approvedToolCalls.computers.length + input.operatorState.extraReadDirs.length + (input.operatorState.extraWritableDirs ?? []).length > 0
     }),
     getSessionId: liveSessionId,
     getHistory: () => input.history,
@@ -1219,7 +1219,7 @@ export function createChatSlashComposition(
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
-  followDeletion(input.sessionStore, input.history, () => { input.invalidateContextLedger?.(); historyCharCount.replace(input.history); rewindCheckpoints?.clear(); input.setLastAssistantMessage(latestAssistantMessageText(input.history)); }); const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
+  const chatMemory = { isDeleted: (sessionId: string) => chatIsDeleted(input.memory, sessionId), forget: (sessionId: string, deletedAt: string, isWhole: boolean) => forgetChat(input.memory, { sessionId, projectId: input.projectId, userId: ownField(input, "userId") }, deletedAt, isWhole ? undefined : 1_500, (end) => { if (end.left !== 0) noteMemoryLeft(input.sessionStore, liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id, memoryLeftNotice(end)); }) }; followDeletion(input.sessionStore, input.history, () => { input.invalidateContextLedger?.(); historyCharCount.replace(input.history); rewindCheckpoints?.clear(); input.setLastAssistantMessage(latestAssistantMessageText(input.history)); }, async ({ sessionId, deletedAt, isNews }) => { if (isNews) chatMemory.isDeleted(sessionId); const came = await chatMemory.forget(sessionId, deletedAt, false); return came.left !== 0 ? "left" : came.going > 0 ? "going" : "gone"; }); forgetsEpisodesOfDeletedChats(input.memory, input.app.runtime.embodiment?.memory); goesWithDeletedChats(input.memory, () => { if (Array.isArray(input.taskTreeReceipts)) (input.taskTreeReceipts as ChatTaskTreeReceiptRecord[]).length = 0; }); forgetDeletedChatsLater(input.memory, input.sessionStore, { projectId: input.projectId, sessionId: liveSessionId }, io.env); const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
     recordFileUndo,
     io: io,
     json: input.json,
@@ -1234,7 +1234,7 @@ export function createChatSlashComposition(
     getChatUsageAccounting: input.getChatUsageAccounting,
     resetChatUsageAccounting: input.resetChatUsageAccounting,
     restoreChatUsageAccounting: input.restoreChatUsageAccounting,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt, markTurnsDeleted: (sessionId) => trajectDbBridge.markChatDeleted?.(sessionId), wordsLeft: (sessionId, typed, since) => findChatWordsLeft({ sessions: [{ sessionId, userId: ownField(input, "userId"), since }], typed, workspaceRoot: input.workspaceRoot, env: io.env ?? process.env, files: [trajectDbBridge.storePath], servers: () => trajectDbBridge.servers?.() ?? [] }),
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt, chatMemory, markTurnsDeleted: (sessionId) => trajectDbBridge.markChatDeleted?.(sessionId), wordsLeft: (sessionId, typed, since) => findChatWordsLeft({ sessions: [{ sessionId, userId: ownField(input, "userId"), since }], typed, workspaceRoot: input.workspaceRoot, env: io.env ?? process.env, files: [trajectDbBridge.storePath], servers: () => trajectDbBridge.servers?.() ?? [] }),
     applySessionTitle: (title) => {
       input.operatorState.title = title;
     },
@@ -1242,7 +1242,7 @@ export function createChatSlashComposition(
       input.operatorState.archivedAt = archivedAt;
     },
     afterDelete: async () => {
-      input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
+      input.onChatDeleted?.(); input.invalidateContextLedger?.(); input.operatorState.approvedToolCalls.clear();
       historyCharCount.clear();
       input.resetChatUsageAccounting?.();
       input.editUndoStack.length = 0;
@@ -1361,7 +1361,7 @@ export function createChatSlashComposition(
     get sessionId() { return liveSessionId(); },
     agentId: input.getAgent().spec.id,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
-    json: input.json,
+    json: input.json, ...(input.getSocietyBrain !== undefined ? { getBrain: input.getSocietyBrain } : {}),
     io: io, ...(input.sayMemoryUnusable !== undefined ? { sayMemoryUnusable: input.sayMemoryUnusable } : {}),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})

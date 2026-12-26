@@ -18,6 +18,7 @@ import {
   DELEGATE_SOCIETY_TOOL_NAME,
   withBuiltInToolIdentity,
   type AgentSpec,
+  type JsonObject,
   type JsonValue,
   type ModelProvider,
   type RunInput,
@@ -28,6 +29,7 @@ import {
 } from "@omega/core";
 import { createMockEmergenceProvider } from "@omega/core/testing";
 import type { SocietyTree } from "../society/contract.js";
+import type { TeamWatchEvent } from "../society/member-watch.js";
 import type { SocietyMemberToolEvent, ToolCapableMemberRuntime } from "../society/tool-member-runner.js";
 import {
   createCooperativeDelegateSocietyTool,
@@ -164,6 +166,31 @@ describe("cooperative delegate_to_society wiring", () => {
     expect(turn.snapshot()).toMatchObject({ admitted: 24, remaining: 8 });
     expect(turn.claim(9)).toEqual({ admitted: 8, remaining: 0 });
     expect(turn.snapshot().admitted).toBe(32);
+  });
+
+  it("tells the board once how many parts the model has cut the task into, before all of them have begun", async () => {
+    const told = async (input: JsonObject): Promise<readonly TeamWatchEvent[]> => {
+      const wiring = createDelegateSocietyWiring();
+      const events: TeamWatchEvent[] = [];
+      wiring.attachTeamWatchSink((event) => events.push(event));
+      await makeTool(wiring).execute(input, CTX);
+      return events.filter(({ kind }) => kind === "tasks");
+    };
+    const children = ["dell-xps-13", "thinkpad-x1", "hp-spectre"].map((id) => ({
+      id,
+      goal: `Look at ${id} for build auth module`,
+      role: "explore",
+      independent: true,
+      scope: [id],
+      dependsOn: [],
+      successCriterion: `exactly "${id}"`,
+    }));
+    const events = await told({ task: COMPOSITE_TASK, children });
+    expect(events).toEqual([
+      { kind: "tasks", at: expect.any(Number), runId: expect.any(String), tasks: 3 },
+    ]);
+    // Without parts of the model's own the number is not known before.
+    expect(await told({ task: COMPOSITE_TASK })).toEqual([]);
   });
 
   it("runs members through the read-only tool-capable runner once a member binding is attached", async () => {

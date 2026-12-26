@@ -1,6 +1,6 @@
 // Every validator rule fails its fixture case, and the good fixture passes all of them.
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { RULES, validateAll, validateEntry } from "../src/index.mjs";
@@ -49,10 +49,26 @@ test("R3 takes nothing in package.json but Omega's packages, by their published 
       const spec = `npm:${name.replace("@omega/", "@future-agi/omega-")}@^1`;
       assert.deepEqual(said({ dependencies: { [name]: spec } }), ["R3 remove it: Omega does not publish this package"], name);
     }
-    for (const field of ["overrides", "resolutions", "workspaces", "bundleDependencies", "bundledDependencies", "pnpm", "packageManager"]) assert.deepEqual(said({ [field]: [] }), [`R3 remove ${field}`]);
+    for (const field of ["overrides", "resolutions", "workspaces", "bundleDependencies", "bundledDependencies", "pnpm", "packageManager", "devEngines"]) assert.deepEqual(said({ [field]: [] }), [`R3 remove ${field}`]);
+    const another = "R3 remove it, or give it one of these names";
+    for (const name of ["preinstall", "install", "postinstall", "prepare", "dependencies", "pretest", "Test", "deploy"]) assert.deepEqual(said({ scripts: { [name]: "node x.mjs", test: "node --test" } }), [another], name);
+    assert.deepEqual(said({ scripts: Object.fromEntries(["build", "dev", "format", "lint", "start", "test", "typecheck"].map((name) => [name, "node x.mjs"])) }), []);
+    for (const value of [["node x.mjs"], "node x.mjs", null]) assert.deepEqual(said({ scripts: value }), ['R3 write { "test": "node --test" }, or remove scripts'], JSON.stringify(value));
+    // A second package.json in a folder below says it to whoever installs there.
+    mkdirSync(path.join(dir, "more"));
+    for (const [name, text, fix] of [
+      ["package.json", '{ "dependencies": { "left-pad": "1" } }', 'remove "left-pad"'],
+      ["Package.json", '{ "scripts": { "postinstall": "x" } }', "remove it, or give it one of these names"],
+      ["package.json", "no json", "fix it or delete it"],
+      ["package.json", '{ "name": "more" }', null]
+    ]) {
+      writeFileSync(path.join(dir, "more", name), text);
+      assert.deepEqual(said({}), fix === null ? [] : [`R3 ${fix}`], text);
+      rmSync(path.join(dir, "more", name));
+    }
     // The entries of older command lines name no dependency at all.
     assert.deepEqual(said({}), []);
-    for (const lock of ["package-lock.json", "Package-Lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", ".yarnrc.yml", ".npmrc", "pnpm-workspace.yaml"]) {
+    for (const lock of ["package-lock.json", "Package-Lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", ".yarnrc.yml", ".npmrc", ".pnpmfile.mjs", "pnpmfile.js", "package.yaml", "Package.YAML", "package.json5", "pnpm-workspace.yaml"]) {
       writeFileSync(path.join(dir, lock), "{}\n");
       assert.deepEqual(said({}), ["R3 delete it"], lock);
       rmSync(path.join(dir, lock));

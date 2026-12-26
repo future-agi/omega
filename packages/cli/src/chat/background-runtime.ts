@@ -1,5 +1,5 @@
 import { firstApprovalRequirement } from "./unattended-trust-gate.js";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage } from "node:async_hooks"; import { besideTheTurns } from "./deleted-chat-memory.js";
 import { existsSync, writeSync } from "node:fs";
 import { hasControlPromptTransport, withConfirmSignal } from "./terminal-io.js";
 import {
@@ -139,7 +139,7 @@ import {
 import { captureLaneTranscript, laneTranscriptToHistory, legacyLaneTranscript } from "./lane-transcript.js";
 import { ModelCallAccount } from "./model-call-account.js";
 import { modelCallChild } from "./turn-cost.js";
-import { createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js"; import { homePathMiddleware } from "./home-path.js";
+import { asSaidMeanwhile, createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js"; import { homePathMiddleware } from "./home-path.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import type { ChatBackgroundTaskStatus } from "./background-tasks.js"; import { createLaneCheckouts, formatLaneElsewhere } from "./lane-checkout-marks.js"; import { freeBackgroundTaskNumber, knownBackgroundArtifacts, isSavedByWindow, knownBackgroundTasks, type KnownEntries } from "./session-controls.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 
@@ -194,7 +194,7 @@ export interface ChatBackgroundRuntimeInput {
   readonly orgPolicy?: OrgModelPolicy;
   /** Called after a lane has been assigned its worktree and entered the running state. */
   readonly onTaskStarted?: (task: ChatBackgroundTask) => void;
-  readonly onTaskSettled?: ChatBackgroundTaskSettlementHandler;
+  readonly onTaskSettled?: ChatBackgroundTaskSettlementHandler; /** Hears of each step a background task really takes. */ readonly onTeamWatch?: TeamWatch;
   readonly onBackgroundMerged?: ChatBackgroundMergedHandler;
   /**
    * SOC-S2 — told the usage of each model response a lane's run gets (every attempt, also one that later fails or
@@ -1218,8 +1218,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const laneConfirm = createdLane === undefined
       ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal, onApproval)
       : laneOriginConfirm(record.id, sub.spec.name, laneSignal, onApproval);
-    let dispatchAdmitted = false;
-    record.promise = runTurnWithRetry({
+    let dispatchAdmitted = false; const laneOf = laneHelper(record);
+    record.promise = besideTheTurns(input.memory, () => runTurnWithRetry({
       run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => inLaneTurn(record, provider, laneSignal, async (leftProvider) => { // each attempt waits its turn before `run` assembles context
         attemptLeftNoTrace = true;
         delete record.answered;
@@ -1237,8 +1237,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         const { onLaneUsage } = input;
         // The lane's calls are its own spend, not the turn's that started it. A runtime whose provider is not metered has
         // no calls to count, and its responses are then the only reading.
-        const noProgress = createNoProgressWatch(); const laneCalls = new ModelCallAccount((call) => onLaneUsage?.(call.usage, modelCallChild(record.id, call)));
-        return laneCalls.run(() => backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch,
+        const noProgress = createNoProgressWatch(); const laneCalls = new ModelCallAccount((call) => onLaneUsage?.(call.usage, modelCallChild(record.id, call))); tellTurn(input.onTeamWatch, record.id);
+        return asHelper(laneOf, () => laneCalls.run(() => backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch, ...memberStepHooks(input.onTeamWatch, laneOf),
           onModelResponse: (response, context) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
             if ((response.toolCalls?.length ?? 0) === 0 && response.handoff === undefined) record.answered = true;
@@ -1279,25 +1279,25 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
               executionRecorder.noteSteerDelivered(deliveries.length);
             }
             record.executionReceipt = executionRecorder.snapshot();
-            if (deliveries.length === 0) {
+            const question = noProgressQuestion(noProgress); if (deliveries.length === 0 && question.length === 0) {
               return stop;
             }
             for (const delivery of deliveries) {
               laneNotice(delivery.receipt);
             }
-            const steers = deliveries.map((delivery) => ({ role: delivery.historyMessage.role, content: delivery.historyMessage.content }));
+            const steers = [...deliveries.map(asSaidMeanwhile), ...question];
             return stop === undefined ? steers : { ...stop, messages: [...steers, ...stop.messages] };
           },
           onTurnCommitted: ({ messages }) => {
             lastCommitted = messages;
           },
-        }));
+        })), laneSignal);
       }))),
       maxRetries: input.maxRetries ?? DEFAULT_CHAT_MAX_RETRIES,
       signal: laneSignal,
       attemptLeftNoTrace: () => attemptLeftNoTrace,
       sleep: (ms, signal) => sleepForBackgroundRetry(input.sleep, ms, signal),
-    }).then(async (run) => {
+    })).then(async (run) => {
       laneAborts.release(record.id); // settled on its own — drop the controller
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
@@ -2641,7 +2641,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     rotDetector,
     ...(input.preActionAuthorizer !== undefined ? { preActionAuthorizer: input.preActionAuthorizer } : {})
   });
-  backgroundApp.registerAgent({ spec: input.sub.spec, tools: [...input.sub.tools] });
+  backgroundApp.registerAgent({ spec: input.sub.spec, tools: [...input.sub.tools] }); endWithAnAnswer(backgroundApp.runtime);
   // AUDIT §4 invariant 1: a surface must not be assemblable without becoming measurable. This lane
   // was the one local assembly left that built an agent runtime without attesting; the record rides
   // the lane's durable task record, so what composed the run survives the run.
@@ -2660,5 +2660,9 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
 }
 
 // Imported last so the lines above keep their numbers.
-import { createNoProgressWatch, noProgressStop } from "./no-progress.js";
+import { endWithAnAnswer } from "./last-answer.js";
+import { createNoProgressWatch, noProgressQuestion, noProgressStop } from "./no-progress.js";
 import { personTypesLines } from "./own-slash-commands.js";
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { asHelper, memberStepHooks, tellTurn, type TeamWatch } from "../society/member-watch.js";
+import { laneHelper } from "./tui/team-lanes.js";

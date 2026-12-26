@@ -41,7 +41,7 @@ export function dedupeToolCalls(tools: readonly ToolDefinition[], options: Dedup
     return {
       ...tool,
       async execute(input: JsonObject, context: ToolExecutionContext): Promise<JsonValue> {
-        const key = callKey(tool.name, input);
+        const key = callKey(tool.name, input, context);
         if (cache.has(key)) return cache.get(key)!;
         const result = await tool.execute(input, context);
         cache.set(key, result);
@@ -51,8 +51,16 @@ export function dedupeToolCalls(tools: readonly ToolDefinition[], options: Dedup
   });
 }
 
-function callKey(toolName: string, input: JsonObject): string {
+/** Core puts the `callId` that the model gave to a connected tool here, beside the id of the call (core's given-call-id.ts). */
+const GIVEN_CALL_ID = Symbol.for("omega.tool.given-call-id");
+
+function callKey(toolName: string, input: JsonObject, context: ToolExecutionContext | undefined): string {
   const { callId: _callId, ...args } = input;
+  // A host may call a tool by itself, without a context.
+  const own = context !== undefined && context !== null && Object.hasOwn(context, GIVEN_CALL_ID)
+    ? (context as unknown as Record<symbol, JsonValue | undefined>)[GIVEN_CALL_ID]
+    : undefined;
+  if (own !== undefined) args.callId = own;
   return `${toolName}:${JSON.stringify(sortKeysDeep(args))}`;
 }
 

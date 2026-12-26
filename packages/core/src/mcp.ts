@@ -4553,13 +4553,13 @@ function createMcpTool(client: McpClient, tool: McpTool, options: ImportMcpTools
       try {
         // Pass the call's signal (a run cancellation or a tool timeout) so the server is told to stop.
         if (inputRounds !== undefined) {
-          result = await ownField(inputRounds, "call")!.call(inputRounds, { client, tool: remoteName, arguments: stripCallId(input), ...(callId === undefined ? {} : { callId }), ...(context === undefined ? {} : { context }) });
+          result = await ownField(inputRounds, "call")!.call(inputRounds, { client, tool: remoteName, arguments: argumentsGiven(input, context), ...(callId === undefined ? {} : { callId }), ...(context === undefined ? {} : { context }) });
         } else {
           const signal = context == null ? undefined : ownField(context, "signal");
           const callTool = ownField(client, "callTool")!;
           result = signal !== undefined
-            ? await callTool.call(client, remoteName, stripCallId(input), { signal })
-            : await callTool.call(client, remoteName, stripCallId(input));
+            ? await callTool.call(client, remoteName, argumentsGiven(input, context), { signal })
+            : await callTool.call(client, remoteName, argumentsGiven(input, context));
         }
       } catch (error) {
         if (isMcpStdioChildDeath(client, error)) {
@@ -4755,7 +4755,7 @@ function createMcpToolBridgeRuntimeTool(
         bridgeTarget: tool.bridge.target,
         activationMode: mcpToolBridgeActivationMode(tool.bridge.target),
         evidenceRefs: receipt.evidenceRefs,
-        input: stripCallId(input),
+        input: argumentsGiven(input, context),
         context,
         ...(receipt.bridgeAdapterId !== undefined ? { bridgeAdapterId: receipt.bridgeAdapterId } : {})
       });
@@ -4978,9 +4978,9 @@ function mcpResultText(result: McpCallToolResult): string {
     .join("\n");
 }
 
-function stripCallId(input: JsonObject): JsonObject {
-  const { callId: _callId, ...rest } = input;
-  return rest;
+function argumentsGiven(input: JsonObject, context: object | null | undefined): JsonObject {
+  const { callId: id, ...rest } = input, own = id === undefined ? undefined : givenCallIdOf(context);
+  return own === undefined ? rest : { ...input, callId: own };
 }
 
 const MCP_TOOL_NAME_ERROR = "MCP tool record must include a non-empty string name.";
@@ -6997,3 +6997,6 @@ function deliverMcpStdioText(
     deliverMcpLog(onLog, { level: "info", logger: "stdout", data: line }, mcpStdioEnvValues(child, env), []);
   }
 }
+
+// Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
+import { givenCallIdOf } from "./given-call-id.js";

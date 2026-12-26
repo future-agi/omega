@@ -48,15 +48,23 @@ export const APPROVAL_UNREVIEWABLE_HINT = "cannot approve while parts of the cha
 
 export { APPROVAL_WINDOW_TOO_SMALL } from "./approval-card-small.js";
 
+/**
+ * What stands on the card: nothing (false), text (true), or an answer that the card asks for once more ("asks"). Then the row
+ * above says what Enter does, and the key line names only the other keys.
+ */
+export type ApprovalTyped = boolean | "asks";
+
 /** The card's key line: what Enter picks right now, or, while text stands on the card, what the keys do with it. */
-export function approvalFooterHint(label: string, typed: boolean, no = "deny"): string {
+export function approvalFooterHint(label: string, typed: ApprovalTyped, no = "deny"): string {
+  if (typed === "asks") return `⌫ takes it back · esc ${no} · ctrl-c ${no} + stop the turn`;
   return typed
     ? `⏎ answers with what you typed · ⌫ deletes · esc ${no} · ctrl-c ${no} + stop the turn`
     : `↑/↓ or tab select · ⏎ ${label} · esc ${no} · or type what to do instead · ctrl-c ${no} + stop the turn`;
 }
 
 /** The key line of a card in the `tight` tier (a short terminal): the same keys in fewer words. */
-export function approvalTightFooterHint(label: string, typed: boolean, no = "deny"): string {
+export function approvalTightFooterHint(label: string, typed: ApprovalTyped, no = "deny"): string {
+  if (typed === "asks") return `⌫ takes it back · esc ${no} · ctrl-c ${no} + stop`;
   return typed
     ? `⏎ answers with it · ⌫ deletes · esc ${no} · ctrl-c ${no} + stop`
     : `↑/↓ select · ⏎ ${label} · esc ${no} · ctrl-c ${no} + stop`;

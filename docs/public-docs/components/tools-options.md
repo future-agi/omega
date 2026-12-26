@@ -126,7 +126,7 @@ The callback applies to a run's model turns and their nested steps. Explicit wor
 
 <details><summary>Source</summary>
 
-Inner refusal and its child event: `packages/core/src/nested-tool-call.ts:181-192`. Proposal composite: `packages/core/src/tool-composition.ts:791-796`. Toolkit composite: `packages/core/src/agent-toolkit-compose.ts:61-66`. CodeAct rejection: `packages/core/src/code-act.ts:197-201`.
+Inner refusal and its child event: `packages/core/src/nested-tool-call.ts:182-193`. Proposal composite: `packages/core/src/tool-composition.ts:791-796`. Toolkit composite: `packages/core/src/agent-toolkit-compose.ts:61-66`. CodeAct rejection: `packages/core/src/code-act.ts:197-201`.
 
 </details>
 
@@ -548,7 +548,7 @@ The run rejects an invalid selection before its first model call with `OmegaSuba
 
 <details><summary>Source</summary>
 
-`runContext`: `packages/core/src/types.ts:2862-2866`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7801-7803`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2867-2870`, `packages/core/src/runtime.ts:7801-7803`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:155-157`, `packages/core/src/nested-tool-call.ts:211-216`. `messages`: `packages/core/src/types.ts:2871-2877`, `packages/core/src/runtime.ts:6663-6665`, `packages/core/src/runtime.ts:7867-7869`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7208`, `packages/core/src/runtime.ts:8618`.
+`runContext`: `packages/core/src/types.ts:2862-2866`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7801-7803`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2867-2870`, `packages/core/src/runtime.ts:7801-7803`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:156-158`, `packages/core/src/nested-tool-call.ts:213-218`. `messages`: `packages/core/src/types.ts:2871-2877`, `packages/core/src/runtime.ts:6663-6665`, `packages/core/src/runtime.ts:7867-7869`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7208`, `packages/core/src/runtime.ts:8618`.
 
 </details>
 
@@ -743,7 +743,7 @@ The approval rule in the runtime and the MCP tool server reads `annotations`, `r
 
 <details><summary>Source</summary>
 
-A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9142-9159`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9164-9167`, `packages/core/src/runtime.ts:9219`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14331-14357`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9247-9252`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:921-928` and `file_read`'s at `packages/core/src/personal-tools.ts:2114-2121`.
+A call that needs approval, or whose tool is not `readOnly`, has `repeatPolicy` or is marked serial, runs alone (`packages/core/src/runtime.ts:9142-9159`), and `toolConcurrency` sets how many of the rest run at once (`packages/core/src/runtime.ts:9164-9167`, `packages/core/src/runtime.ts:9219`). A tool's `isConcurrencySafe` is declared at `packages/core/src/types.ts:2995-3015` and read once per call in place of `readOnly` at `packages/core/src/runtime.ts:14327-14353`; while results are screened, a tool that is not `readOnly` stays serial (`packages/core/src/run-injection-taint.ts:269-286`); a serial-marked read's result counts against earlier completion evidence (`packages/core/src/runtime.ts:9247-9252`); `shell`'s is at `packages/core/src/baseline-bash-tools.ts:921-928` and `file_read`'s at `packages/core/src/personal-tools.ts:2121-2128`.
 
 </details>
 

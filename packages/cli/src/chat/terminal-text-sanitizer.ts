@@ -251,3 +251,9 @@ export function stringifyJsonLine(value: unknown): string {
     character === "\u2028" ? "\\u2028" : "\\u2029",
   );
 }
+
+/** `text` without the characters a terminal draws as nothing (line breaks and tabs stay), and with two marks on a letter at most. */
+export function withoutUnseenCharacters(text: string): string {
+  const seen = regExpReplace(text, UNSEEN_CHARACTER, (character) => (character === "\n" || character === "\t" ? character : ""));
+  return regExpReplace(seen, /(\p{M}{2})\p{M}+/gu, "$1");
+}

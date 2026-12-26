@@ -327,6 +327,11 @@ describe("code-worker provider setup", () => {
       expect(after.sent[0]!.body).toMatchObject({ model: "gpt-4o-mini" });
       expect(after.sent[0]!.body).not.toHaveProperty("reasoning_effort");
     });
+
+    it("asks an address that ends in the endpoint there, not at the endpoint twice", async () => {
+      const { sent } = await turn({ env: { OPENAI_BASE_URL: "http://127.0.0.1:4000/v1/chat/completions/" } });
+      expect(sent.map(({ url }) => url)).toEqual(["http://127.0.0.1:4000/v1/chat/completions"]);
+    });
   });
 
   // Live 10-13: `--max-tokens 256` reached only the Anthropic route. On OpenRouter the worker sent no cap, the

@@ -1,7 +1,7 @@
 // One status vocabulary everywhere (UX spec §8.2): every status is an icon, a word and a colour token. Node
 // statuses and run statuses share the words; internal names never reach a label.
 
-import type { StudioInterrupt, StudioInterruptResolution, StudioRunStatus, StudioRunView } from "@omega/studio-protocol/client";
+import { isStudioCancelledStep, isStudioInterruptedStep, type StudioInterrupt, type StudioInterruptResolution, type StudioRunStatus, type StudioRunView } from "@omega/studio-protocol/client";
 
 export type NodeStatus = "not-run" | "running" | "done" | "failed" | "waiting" | "paused" | "interrupted" | "cancelled";
 export const NODE_STATUSES: readonly NodeStatus[] = ["not-run", "running", "done", "failed", "waiting", "paused", "interrupted", "cancelled"];
@@ -53,6 +53,16 @@ const REFUSED_LOOK: StatusLook = { word: "Refused", icon: "stop", tone: "muted" 
 
 /** A run that failed because a required approval was rejected: its own word, not a generic failure. */
 export const REJECTED_LOOK: StatusLook = { word: "Rejected", icon: "cross", tone: "error" };
+
+/**
+ * The steps that failed a run, the one to name last: never one that omega dev's stop cut off (Interrupted, and run again by
+ * Continue), and one that was cut off when another failed only where no other is known.
+ */
+export function failedSteps(view: Pick<StudioRunView, "steps"> | undefined): StudioRunView["steps"] {
+  const failed = view?.steps.filter((step) => step.status === "failed" && !isStudioInterruptedStep(step)) ?? [];
+  const known = failed.filter((step) => !isStudioCancelledStep(step));
+  return known.length > 0 ? known : failed;
+}
 
 /** The approval whose rejection failed the run (its failed step's `approval_rejected` metadata), or undefined. */
 export function rejectedGate(view: Pick<StudioRunView, "steps"> | undefined): { readonly nodeId: string; readonly approvalId: string } | undefined {
@@ -129,11 +139,13 @@ export function isRunContinuable(status: RunPhase): boolean {
 /**
  * A bridged agent's turn cut off while it waited on its own question (its last checkpoint waits). omega dev refuses its
  * Continue, which would send the turn's first message as the answer: answering the question is what carries it on.
+ * Once the question has its answer (one of `decisions`), Continue sends that.
  */
-export function awaitsBridgeAnswer(view: StudioRunView | undefined): boolean {
+export function awaitsBridgeAnswer(view: StudioRunView | undefined, decisions: readonly StudioInterrupt[] = []): boolean {
   if (view === undefined || view.status !== "interrupted") return false;
   const last = view.checkpoints.at(-1);
   if (last === undefined || last.phase !== "waiting") return false;
+  if (decisions.some((item) => item.checkpointId === last.id && item.resolution !== null)) return false;
   const bridge = Object.hasOwn(last.state, "bridge") ? last.state.bridge : undefined;
   return bridge !== null && typeof bridge === "object" && !Array.isArray(bridge);
 }

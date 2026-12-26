@@ -7,7 +7,8 @@ import { getModels, type StudioConfiguredModel } from "@omega/studio-protocol/cl
 import { SheetClose } from "../app/chunk-frame.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
-import { giveSessionKey, MODEL_KEYS_CAPABILITY, readKeySources, type KeySource } from "./model-access.js";
+import { ownAddress } from "./add-model-state.js";
+import { giveSessionKey, MODEL_KEYS_CAPABILITY, readKeyLabels, readKeySources, type KeySource } from "./model-access.js";
 import { useModelChoice } from "../presets/useModelChoice.js";
 import { isEchoModel, REAL_MODEL_OPTIONS } from "../story/echo-model.js";
 
@@ -27,6 +28,7 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
   const choice = useModelChoice(entryId ?? "");
   const [models, setModels] = useState<readonly StudioConfiguredModel[]>([]);
   const [sources, setSources] = useState<readonly KeySource[]>([]);
+  const [labels, setLabels] = useState<ReadonlyMap<string, string>>(new Map());
   const [provider, setProvider] = useState<string>(REAL_MODEL_OPTIONS[0]!.provider);
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,6 +52,7 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
         (list) => { if (alive) setSources(list); },
         () => undefined
       );
+      connection.call((api) => readKeyLabels(api)).then((list) => { if (alive) setLabels(list); }, () => undefined);
     }
     return () => { alive = false; };
   }, [connection, entryId, canKeys]);
@@ -69,6 +72,8 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
   };
 
   const selectedOption = REAL_MODEL_OPTIONS.find((item) => item.provider === provider) ?? REAL_MODEL_OPTIONS[0]!;
+  // Who is asked about the key: the provider, or the address of one's own that runs send it to.
+  const own = ownAddress(labels.get(selectedOption.provider)), asked = own ?? selectedOption.label;
   const readyProviders = new Set(sources.map((source) => source.id));
 
   // Models that already have credentials (either registered non-echo models whose provider has a key, or any custom registered model).
@@ -95,7 +100,7 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
       }
       if (check === "refused" || (typeof check !== "string" && check.outcome === "refused")) {
         setApiKey("");
-        setProblem(`${selectedOption.label} refused that key. Check the key and try again.`);
+        setProblem(`${asked} refused that key. Check the key and try again.`);
       } else if (typeof check !== "string" && check.outcome === "unreachable") {
         setProblem(`${check.message} Your key was kept for this session.`);
       } else {
@@ -103,8 +108,8 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
         const now = await connection.call((api) => readKeySources(api));
         setSources(now);
         setProblem(now.some((source) => source.id === selectedOption.provider)
-          ? `Couldn't check this key with ${selectedOption.label} just now. It is kept for this session: press Use ${selectedOption.label} above to go on with it.`
-          : `Couldn't check this key with ${selectedOption.label} just now. Try again.`);
+          ? `Couldn't check this key with ${asked} just now. It is kept for this session: press Use ${selectedOption.label} above to go on with it.`
+          : `Couldn't check this key with ${asked} just now. Try again.`);
       }
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
@@ -202,6 +207,7 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
                   onChange={(event) => { setApiKey(event.target.value); setProblem(undefined); }}
                 />
               </label>
+              {own !== undefined && <p data-testid="switch-model-address">Your runs send this key to {own}: paste the one for it.</p>}
               <p className="muted">omega dev keeps this key in memory for this session only; it is never saved to disk.</p>
               {status !== undefined && <p className="muted" role="status">{status}</p>}
               {problem !== undefined && <p className="form-problem" role="alert" data-testid="switch-model-problem">{problem}</p>}

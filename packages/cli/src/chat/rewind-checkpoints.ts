@@ -17,7 +17,7 @@ import {
   utimesSync,
   writeFileSync
 } from "node:fs";
-import { homedir, tmpdir } from "node:os"; import { lstat, readdir, readFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os"; import { lstat, readdir, readFile } from "node:fs/promises"; import { gitInFolder } from "../own-programs.js";
 import path from "node:path";
 import type { OmegaApp, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
@@ -1151,7 +1151,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
     // A home folder kept in git (dotfiles) is one with very many files that git does not track, and git would list them all.
     const isHome = canonicalRoot === canonicalWorkspaceRoot(homedir());
-    const gitRepo = isHome ? undefined : await detectGitRepo(canonicalRoot, timeoutMs);
+    const gitRepo = isHome || gitInFolder(canonicalRoot) !== "open" ? undefined : await detectGitRepo(canonicalRoot, timeoutMs);
     if (gitRepo !== undefined) {
       sureDevice ??= deviceWithChangeTimes(gitRepo.gitDir);
       const trackedFiles = await listGitFiles(canonicalRoot, [], timeoutMs);
@@ -1364,7 +1364,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
   /**
    * Puts the files that a call names into a checkpoint that did not get to them, however long it takes. One that changed since the
-   * checkpoint began is no longer the file from before the turn: it stays out.
+   * checkpoint began is no longer the file from before the turn: it stays out. So does one that a tool made since. That is known from
+   * its first call and not from the dates: the clock of a disk can be behind, by milliseconds or by whole seconds.
    */
   const holdNamedFiles = async (snapshot: InternalSnapshot, named: readonly string[]): Promise<void> => {
     if (snapshot.kind !== "manifest") return;
@@ -1374,7 +1375,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const rel = normalizeManagedCandidateToRelative(canonicalRoot, candidate);
       const found = rel === undefined || entries.has(rel) ? undefined : fileFinder(canonicalRoot)(rel);
       const stat = found === undefined ? undefined : await lstat(found.absPath, { bigint: true }).catch(() => undefined);
-      if (found === undefined || stat?.isFile() !== true || Number(stat.size) > MAX_MANIFEST_FILE_BYTES || Number(stat.ctimeMs) >= startedAt) return;
+      if (found === undefined || stat?.isFile() !== true || Number(stat.size) > MAX_MANIFEST_FILE_BYTES || Number(stat.ctimeMs) >= startedAt || isMadeNew(snapshot, rel!)) return;
       const content = await readFile(found.absPath).catch(() => undefined);
       if (content === undefined) return;
       for (const key of sameFileKeys(found.relPath, stat)) heldFiles.add(key);

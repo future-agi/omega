@@ -12,6 +12,7 @@ import { createRunTally, type RunTally, type RunTallyOptions } from "./run-statu
 import { callWord } from "./call-word.js";
 import { salientToolCallDetail } from "./tool-format.js";
 import { replacedChangeNotice } from "./tool-output-preview.js";
+import { isClosingRow } from "./terminal-row.js";
 import type { TuiMessage, TuiTool } from "./types.js";
 
 const NOON = new Date(2026, 11, 25, 12, 0, 0).getTime();
@@ -217,22 +218,47 @@ describe("the running rows", () => {
   it("a team of any size is the same four rows", () => {
     const tally = chat();
     start(tally, "move every page to the new form");
-    tally.facts({ team: { working: 43, done: 1_949, failed: 2 } });
+    const team = {
+      words: (room: number) => ["team", "1,949 done, 43 work, 2 failed".slice(0, room)] as const,
+      atWork: true,
+      needYou: 0,
+      asksFirst: true,
+    };
+    tally.facts({ team });
     const rows = screen(tally);
     expect(rows).toHaveLength(4);
-    expect(rows[1]).toBe("  agents    43 working · 1,949 done · 2 failed");
-    expect(rows[3]).toBe("  Nothing needs you · Esc stops all · Ctrl+O all agents");
-    tally.facts({
-      team: { working: 43, done: 1_949, failed: 0, again: { calls: 12, at: NOON + 5_000 } },
-    });
-    expect(screen(tally)[1]).toMatch(
-      /43 working · 1,949 done +12 calls refused, next try in \ds$/u,
-    );
+    expect(rows[1]).toBe("  team      1,949 done, 43 work, 2 failed");
+    expect(rows[3]).toMatch(/^ {2}Nothing needs you · Esc asks, then stops all · Ctrl\+O team/u);
+    tally.fitTo({ columns: 60, rows: 40, calm: false, key: true });
+    expect(screen(tally)[3]).toBe("  Esc asks, then stops all · Ctrl+O team");
+    tally.fitTo({ columns: 100, rows: 40, calm: false, key: true });
     // The same number as at the top of the board that the key opens.
-    tally.facts({ team: { working: 43, done: 1_949, failed: 2, needYou: 2 } });
-    expect(screen(tally)[3]).toBe("  2 agents need you · Esc stops all · Ctrl+O all agents");
-    tally.facts({ team: { working: 43, done: 1_949, failed: 1, needYou: 1 } });
-    expect(screen(tally)[3]).toMatch(/^ {2}1 agent needs you · /u);
+    tally.facts({ team: { ...team, needYou: 2 } });
+    expect(screen(tally)[3]).toMatch(/^ {2}2 helpers need you · Esc asks, then stops all/u);
+    tally.facts({ team: { ...team, needYou: 1, asksFirst: false } });
+    expect(screen(tally)[3]).toMatch(/^ {2}1 helper needs you · Esc stops · /u);
+    // The question of the first Esc takes the last row, whatever else stood there, and goes again.
+    tally.facts({
+      team: { ...team, needYou: 1, asked: () => "Stop all 43 helpers?" },
+      money: { spent: 79, limit: 80 },
+    });
+    expect(screen(tally)).toHaveLength(4);
+    expect(screen(tally)[3]).toBe("  Stop all 43 helpers?");
+    tally.facts({ team });
+    expect(screen(tally)[3]).toMatch(/^ {2}Nothing needs you/u);
+  });
+
+  it("the row that stays names the way to the steps and not the team's key, which is the next message's soon, and a click on it is known", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, read("a.ts"));
+    tally.facts({
+      team: { words: () => ["team", "2 done"], atWork: false, needYou: 0, asksFirst: false },
+    });
+    const closed = texts(tally.message(says("a-final-1", "Done.")));
+    expect(closed).toContain(" · /steps all steps");
+    expect(closed).not.toContain("Ctrl+O");
+    expect(isClosingRow("    a.ts · /steps all steps")).toBe(true);
   });
 
   it("shows the plan, helpers and the money, and warns when the money is nearly gone", () => {
@@ -243,7 +269,7 @@ describe("the running rows", () => {
     tally.facts({ plan: { done: 3, total: 9 }, helpers: 5, money: { spent: 12.5, limit: 80 } });
     // What the helpers change is not seen here.
     expect(screen(tally)[2]).toBe(
-      "  so far    1 step · part 4 of 9 · $12.50 of $80.00 · 5 helpers working",
+      "  so far    1 step · part 4 of 9 · $12.50 of $80.00 · 5 helpers working (/team)",
     );
     tally.facts({ money: { spent: 73.1, limit: 80 } });
     expect(screen(tally)[3]).toMatch(/^ {2}\$73\.10 of \$80\.00 used, it stops at \$80\.00/u);
@@ -393,8 +419,15 @@ describe("a question, a pause, a stop", () => {
     expect(screen(tally)).toHaveLength(4);
     tally.approval("r", true);
     expect(screen(tally)[0]).toContain(
-      "1 agent waits for your answer since 12:03, the others go on",
+      "1 helper waits for your answer since 12:03, the others go on",
     );
+    // It is the only one: nobody goes on.
+    const words = () => ["helper", "Explore needs you"] as const;
+    const team = { words, atWork: true, needYou: 1, asker: "Explore", asksFirst: true };
+    tally.facts({ team: { ...team, othersWork: false } });
+    expect(screen(tally)[0]).toMatch(/^▌ Explore waits for your answer since 12:03 {2,}/u);
+    tally.facts({ team: { ...team, othersWork: true } });
+    expect(screen(tally)[0]).toContain("since 12:03, the others go on");
   });
 
   it("in a low window the card gets the rows", () => {
@@ -746,7 +779,14 @@ describe("a long call while the model writes it", () => {
     expect(screen(tally)[1]).toContain("npm test");
   });
 
-  it("also when the agents are done and Omega works alone", () => {
+  it("the list of steps calls them helpers, as the rows do", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, { name: "delegate_to_society", detail: "Build a game" });
+    expect(tally.steps.page(0, 99, false).at(-1)?.what).toBe("Run helpers · Build a game");
+  });
+
+  it("also when the helpers are done and Omega works alone", () => {
     const { tally, writes } = watched();
     tally.step({
       id: "team",
@@ -754,21 +794,25 @@ describe("a long call while the model writes it", () => {
       state: "running",
       detail: "Build a game",
     });
-    // Nobody works yet: the agents are chosen and the work is split up.
+    // Nobody works yet: the helpers are chosen and the work is split up.
     vi.advanceTimersByTime(130_000);
-    expect(screen(tally)[1]).toMatch(/^ {2}preparing agents · Build a game {2,}2m 1\ds$/u);
-    tally.facts({ team: { working: 4, done: 0, failed: 0 } });
+    expect(screen(tally)[1]).toMatch(/^ {2}preparing helpers · Build a game {2,}2m 1\ds$/u);
+    const team = { needYou: 0, asksFirst: false };
+    const says4 = () => ["team", "4 work, 0 done"] as const;
+    tally.facts({ team: { ...team, words: says4, atWork: true } });
     vi.advanceTimersByTime(1_000);
-    expect(screen(tally)[1]).toMatch(/^ {2}agents {4}4 working · 0 done/u);
-    tally.facts({ team: { working: 0, done: 3, failed: 1 } });
-    expect(screen(tally)[1]).toMatch(/^ {2}agents {4}0 working · 3 done · 1 failed/u);
+    expect(screen(tally)[1]).toMatch(/^ {2}team {6}4 work, 0 done$/u);
+    const saysEnd = () => ["team", "3 done, 1 failed"] as const;
+    const ended = "3 helpers done, 1 failed";
+    tally.facts({ team: { ...team, words: saysEnd, atWork: false, ended } });
+    expect(screen(tally)[1]).toMatch(/^ {2}team {6}3 done, 1 failed$/u);
     tally.step({ id: "team", name: "delegate_to_society", state: "ok", detail: "Build a game" });
     writes("file_write", "index.html", 600);
     vi.advanceTimersByTime(4_000);
     writes("file_write", "index.html", 12_000);
     const [, second, third] = screen(tally);
     expect(second).toMatch(/^ {2}writing {3}index\.html, 12,000 characters {2,}4s$/u);
-    expect(third).toContain("so far    1 step · 3 agents done, 1 failed");
+    expect(third).toContain("so far    1 step · 3 helpers done, 1 failed");
     run(tally, shell("npm test"));
     expect(screen(tally)[1]).toMatch(/^ {2}ran {7}npm test · 1 line · 0\.1s/u);
   });
@@ -1421,6 +1465,32 @@ describe("what stays", () => {
     );
   });
 
+  it("a file outside the open folder keeps its whole path, and /diff is not offered for it", () => {
+    const outside = (file: string): Partial<TuiTool> & { name: string } => ({
+      name: "edit_file",
+      detail: file,
+      output: "done",
+      summary: "changed outside the open folder · +2 −1",
+    });
+    const after = (...steps: (Partial<TuiTool> & { name: string })[]): string => {
+      const tally = chat();
+      start(tally);
+      for (const it of steps) run(tally, it);
+      return close(tally);
+    };
+    expect(after(outside("~/notes/todo.txt"))).toBe(
+      "✓ Changed ~/notes/todo.txt · +2 −1 · 0.1s · Ctrl+O opens it",
+    );
+    expect(after(outside("~/notes/todo.txt"), edit("src/a.ts"))).toBe(
+      "✓ Changed ~/notes/todo.txt, a.ts · 0s · /diff · Ctrl+O all steps",
+    );
+    const looks = [read("a.ts"), read("b.ts"), read("c.ts")];
+    const long = after(...looks, outside("~/notes/todo.txt"));
+    expect(long).toContain("~/notes/todo.txt");
+    expect(long).not.toContain("/diff");
+    expect(after(...looks, outside("~/notes/todo.txt"), edit("src/a.ts"))).toContain("/diff");
+  });
+
   it("a call the person said no to never counts as failed", () => {
     const tally = chat();
     start(tally);
@@ -1521,11 +1591,19 @@ describe("what stays", () => {
   });
 
   it("counts all lines of a long change, not the ones that fit the event", () => {
-    const lines = (count: number): string => Array.from({ length: count }, (_, i) => `+line ${i}`).join("\n");
-    const diff = (count: number): string => `--- /dev/null\n+++ b/long.txt\n@@ -0,0 +1,${count} @@\n${lines(count)}`;
+    const lines = (count: number): string =>
+      Array.from({ length: count }, (_, i) => `+line ${i}`).join("\n");
+    const diff = (count: number): string =>
+      `--- /dev/null\n+++ b/long.txt\n@@ -0,0 +1,${count} @@\n${lines(count)}`;
     const tally = chat({ readOutput: () => diff(3_000) });
     start(tally);
-    run(tally, { name: "file_write", state: "ok", detail: "long.txt", output: `${diff(970)}\n…(truncated)`, outputPath: "/saved/output.txt" });
+    run(tally, {
+      name: "file_write",
+      state: "ok",
+      detail: "long.txt",
+      output: `${diff(970)}\n…(truncated)`,
+      outputPath: "/saved/output.txt",
+    });
     expect(close(tally)).toContain("+3000 −0");
   });
 
@@ -1721,6 +1799,7 @@ describe("which rows reach the chat", () => {
       "failover-signed-out-",
       "failover-skipped-",
       "full-access-",
+      "git-left-alone-",
       "omega-withheld-",
       "payer-",
       "permission-mode-",
@@ -1759,7 +1838,7 @@ describe("which rows reach the chat", () => {
     cmd-err- cmd-late- cmd-progress- cmd-stop- completion-red-green- computed-result-fidelity-unresolved- connect- connect-busy-
     ctx-warn- default-model- deprecated- deterministic-execution-evidence-unresolved- dream-ready- edited- edits-end- effort-route- elicit-
     evidence-finalization-deadline- evidence-finalization-unresolved- execution-result-reconciliation-unresolved- external-
-    fanout- forge- forge-not-attached- forge-receipt- forge-refused- forget-named-users- forget-undo- goal-busy- goal-done-
+    fanout- free-search- forge- forge-not-attached- forge-receipt- forge-refused- forget- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
     goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- hooks-config- img- key-home- lane-settled- local-memory-
     managed-settings- mcp- mcp-late- mcp-reauth- mcp-reauth-progress- mcp-surface- mcp-warning- mem- mem-search- memory-masked-
     memory-secrets- memory-upgrade- mention- merge- mode- model-switch- model-switch-compact- model-switch-compact-done-

@@ -1034,8 +1034,10 @@ export interface ChatWorktreeSweepReceipt {
   readonly saved?: readonly string[];
 }
 
+const DELETE_IT = "delete that folder";
+
 /** Git runs from the project the checkout belongs to (the sweep keeps those of other projects too): Windows does not let it remove the folder it stands in. */
-function removeCheckoutCommand(checkout: string): string {
+function removeCheckoutCommand(checkout: string, isThere: (repository: string) => boolean = () => true): string {
   let link = "";
   try {
     link = readFileSync(path.join(checkout, ".git"), "utf8");
@@ -1046,7 +1048,8 @@ function removeCheckoutCommand(checkout: string): string {
   const folder = path.resolve(checkout, project ?? "").replace(/[\\/]\.git$/u, "");
   const windows = process.platform === "win32";
   // The lane can write that file: a path that no quotes make safe to paste is not printed.
-  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["\u201c-\u201e$`%]/u.test(folder))) return "delete that folder";
+  if (project === undefined || /[\p{Cc}\p{Cf}]/u.test(folder) || (windows && /["\u201c-\u201e$`%]/u.test(folder))) return DELETE_IT;
+  if (!isThere(path.resolve(checkout, project))) return DELETE_IT; // without its repository git removes nothing
   const quoted = (name: string): string => /^[\w@%+=:,.\/-]+$/u.test(name) ? name : windows ? `"${name}"` : `'${name.replaceAll("'", "'\\''")}'`;
   return `git -C ${quoted(folder)} worktree remove --force ${quoted(checkout)}`;
 }
@@ -1069,8 +1072,10 @@ export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, js
   const swept = receipt.removedCount <= 0 ? "" : `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n` +
     (saved.length === 0 ? "" : `  their files that are not merged are saved in ${commonFolder(saved)}. To take them: git apply <patch>\n`);
   if (kept.length === 0) return swept;
+  // It can belong to another project, and that one can be gone.
+  const command = removeCheckoutCommand(kept[0]!, existsSync);
   return kept.length === 1
-    ? `${swept}  kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${removeCheckoutCommand(kept[0]!)}\n`
+    ? `${swept}  kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${command === DELETE_IT ? `delete the folder ${kept[0]!}` : command}\n`
     : `${swept}  kept ${kept.length} old lane checkouts with work that is saved nowhere else, in ${commonFolder(kept)}. To remove one: git -C <project> worktree remove --force <path>\n`;
 }
 

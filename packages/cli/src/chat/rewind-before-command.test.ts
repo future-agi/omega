@@ -133,6 +133,25 @@ describe("the checkpoint before a command", () => {
     ]);
   });
 
+  it.each([1, 5, 15, 25, 50])(
+    "brings back the text of a file that the person made %s ms before the message, also when the look did not get to it",
+    async (ms) => {
+      const w = await setUp();
+      Object.assign(disk, { hangs: "cloud", home: w.dir });
+      writeFileSync(w.at("x.txt"), "mine\n");
+      await new Promise((done) => setTimeout(done, ms));
+      await w.turn();
+      for (const text of ["agent\n", "agent again\n"]) {
+        await w.call("file_write", { path: "x.txt", content: text });
+        writeFileSync(w.at("x.txt"), text);
+      }
+      disk.hangs = "";
+      const result = await w.store.restoreRewind(1);
+      expect(result.diff).toMatchObject({ modified: ["x.txt"], deleted: [] });
+      expect(readFileSync(w.at("x.txt"), "utf8")).toBe("mine\n");
+    },
+  );
+
   it("is not made for a line that only prints, and is made for the next one that may write", async () => {
     const w = await setUp();
     await w.turn();

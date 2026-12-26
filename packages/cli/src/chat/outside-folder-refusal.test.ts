@@ -13,6 +13,7 @@ import {
   type ToolApprovalRequest,
 } from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
+import { HIDDEN_PATH } from "./sensitive-text-redaction.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { askingAsLane, type LaneApprovalScope, type LaneConfirm } from "./lane-approval-origin.js";
 import { ReadRootSandbox } from "./read-root-sandbox.js";
@@ -241,6 +242,24 @@ describe("a file outside the open folder", () => {
       });
       expect(closing!.text.split("\n")[0]).toBe("– Not run: 2 changes (outside the open folder)");
       expect(closing!.text).toContain("c.js");
+    } finally {
+      tally.dispose();
+    }
+  });
+
+  it("a hidden path does not stand in the row: the sentence below it names the file", async () => {
+    const { reason } = await call("file_write", { path: other("b.js"), content: "y" });
+    const tally = createRunTally({});
+    try {
+      tally.fitTo({ columns: 200, rows: 40, calm: false, key: true });
+      tally.asked("write b.js");
+      tally.status({ busy: true, statusLabel: "thinking" });
+      const step = { id: "t", name: "file_write", detail: HIDDEN_PATH };
+      tally.step({ ...step, state: "running" });
+      tally.step({ ...step, state: "failed", output: formatTuiToolNotRun("file_write", reason!)! });
+      const [closing] = tally.message({ id: "a-final", role: "assistant", text: "It lies outside." });
+      expect(closing!.text.split("\n")[0]).toBe("– Not run: a change (outside the open folder)");
+      expect(closing!.text).toContain("b.js");
     } finally {
       tally.dispose();
     }

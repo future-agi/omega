@@ -23,8 +23,8 @@ function tasksOf(record: MemoryRecord): readonly string[] {
   return Array.isArray(tasks) ? tasks.map(String) : [];
 }
 
-/** Those of `stored` that name no user and are made of a task among `going`, whoever did it, and are not in it themselves. */
-export function playbooksMadeOf(
+/** Those of `stored` that are made of a task among `going`, whoever did it, and are not in it themselves. */
+export function everyPlaybookMadeOf(
   stored: readonly MemoryRecord[],
   going: readonly MemoryRecord[],
 ): readonly MemoryRecord[] {
@@ -38,9 +38,16 @@ export function playbooksMadeOf(
   return stored.filter(
     (record) =>
       !ids.has(record.id) &&
-      !namesUser(record) &&
       tasksOf(record).some((task) => tasks.has(taskPlace(record, task))),
   );
+}
+
+/** The same, and they name no user. */
+export function playbooksMadeOf(
+  stored: readonly MemoryRecord[],
+  going: readonly MemoryRecord[],
+): readonly MemoryRecord[] {
+  return everyPlaybookMadeOf(stored, going).filter((record) => !namesUser(record));
 }
 
 /** Those of `stored` that are made of a named user's task among `going`, and are not in it themselves. */

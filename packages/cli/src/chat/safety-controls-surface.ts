@@ -423,7 +423,7 @@ const savedForLater = (count: number): string =>
 
 function formatApprovalList(
   prefixes: readonly string[],
-  { tools, commands, editFolders, outside, allowed, noes }: Pick<SessionToolApprovals, "tools" | "commands" | "editFolders" | "outside" | "allowed" | "noes">,
+  { tools, commands, editFolders, outside, computers, allowed, noes }: Pick<SessionToolApprovals, "tools" | "commands" | "editFolders" | "outside" | "computers" | "allowed" | "noes">,
   saved: number,
   json: boolean,
   workflow: ChatWorkflowCockpitSummary | undefined
@@ -435,6 +435,7 @@ function formatApprovalList(
     ...(tools.length > 0 ? { approvedTools: [...tools] } : {}),
     ...(editFolders.length > 0 ? { approvedEditFolders: [...editFolders] } : {}),
     ...(outside.files.length > 0 ? { approvedFilesOutside: [...outside.files] } : {}),
+    ...(computers.length > 0 ? { approvedComputers: [...computers] } : {}),
     ...(noes.length > 0 ? { declined: [...noes] } : {}),
     ...(saved > 0 ? { savedForLaterChats: saved } : {}),
     ...(workflow !== undefined ? { workflow } : {})

@@ -126,7 +126,11 @@ describe("lead ruling 183: the three read-only tool sets take a tool's readOnly 
       it("control: Omega's own read-only tools, a tool defined in code and an OpenAPI import still are; Omega's writers are not", async () => {
         const own = [...OWN_READERS, ...COUNTED_OTHERS];
         expect(own.map((t) => t.name)).toEqual(expect.arrayContaining(["file_read", "grep", "find_files", "web_search", "tool_search", "file_search", "framework_status", "session_search", "lookup_order", "api_get_order"]));
-        expect(await keep([...own, ...OWN_WRITERS])).toEqual(own.map((t) => t.name));
+        // A helper cannot load what the search of the chat finds, so it gets no search.
+        const helper = filter.startsWith("the ");
+        expect(await keep([...own, ...OWN_WRITERS])).toEqual(
+          own.map((t) => t.name).filter((name) => !helper || name !== "tool_search"),
+        );
       });
 
       it("control: a trusted server's read-only MCP tool still is, through the chat's own MCP bridge; an untrusted server's is not", async () => {

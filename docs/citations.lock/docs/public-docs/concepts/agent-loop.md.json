@@ -5,8 +5,8 @@
     "docs/public-docs/concepts/agent-loop.md": {
       "packages/core/src/agent-contract.ts:478-484": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
       "packages/core/src/runtime.ts:10019": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
-      "packages/core/src/runtime.ts:11121-11142": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
-      "packages/core/src/runtime.ts:11230-11238": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "7579c3f32b9c" }],
+      "packages/core/src/runtime.ts:11123-11144": [{ "text": "const contextPack = await assembleRunContextPack({", "sha": "59255008c2f7" }],
+      "packages/core/src/runtime.ts:11232-11240": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "7579c3f32b9c" }],
       "packages/core/src/runtime.ts:1485-1490": [{ "text": "/**", "sha": "35809d5e1cb1" }],
       "packages/core/src/runtime.ts:2389": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:3082": [{ "text": "} }, traceId, runId, outcomes);", "sha": "266edf9eba4a" }],

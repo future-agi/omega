@@ -12,6 +12,7 @@
 import type { JsonObject } from "@omega/core";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 import { forgeToolCardSummary } from "../forge-surface.js";
+import { freeSearchGaveNoAnswer, NO_SEARCH_ANSWER } from "../free-search-notice.js";
 import { isRefusedLookup } from "./tool-result-status.js";
 import { orchestrationScriptGateRefusal, orchestrationScriptOutcomeLines } from "../orchestration-script-outcome.js";
 import { releasedWorktreeContinuation } from "../background-continue-presentation.js";
@@ -141,6 +142,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
 
   // Web search: number of results. Checked BEFORE grep/search so `web_search` isn't caught by `_search$`.
   if (/(?:^|_)(?:web_search|search_web|websearch)$/.test(n)) {
+    if (freeSearchGaveNoAnswer(n, content)) return NO_SEARCH_ANSWER;
     if (isObj(content)) {
       const r = arrayLen(content, ["results", "items"]) ?? numField(content, ["count", "total"]);
       if (r !== undefined) return count(r, "result");

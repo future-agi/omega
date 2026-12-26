@@ -27,7 +27,7 @@ import {
 import { MAX_EVENT_TIME_FACT_CHARS, proposeEventTimeEnvelope } from "@omega/memory";
 import { holdsField, ownCopy, ownField, setOwn } from "../own-fields.js";
 import { requiredStringArg } from "./utils.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
-import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; import { playbooksFirst, playbooksMadeOf } from "../playbooks-of-users.js";
+import type { SocietyBrain } from "../society/brain.js"; import { unfilteredChatMemory } from "./chat-user-memory.js"; 
 import { rememberToolMaskedFields } from "./memory-masked-notice.js"; import { rememberToolSecretsField } from "./tool-secret-notice.js";
 export interface ChatMemoryToolsDeps {
   readonly memory: MemoryStore;
@@ -380,6 +380,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
       },
       async execute(input) {
         const query = requiredStringArg(input, "query");
+        turnAsksToForget(deps.memory);
         // `"off"` — PINNED, and the one call in this file that is. This is a DESTRUCTIVE selection made
         // from a RANKING: the cap below erases the top 5 hits, so the law that orders them decides which
         // of the user's facts are destroyed. Flipping the product default to a selected law is safe
@@ -399,7 +400,6 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         // Cap at the top matches so a fuzzy query can't wipe the whole store in one call.
         const ids = (hits as unknown[]).map(resultId).filter((id): id is string => id !== undefined).slice(0, 5);
         let forgotten: { hash: string; verified: boolean }[] = []; const unverified = new Set<ForgetUnverifiedCause>(); // the value-free causes of the receipts that are not verified
-        const failed: { id: string; reason: string }[] = [], erased: ErasedMemory[] = [], playbooks: MemoryRecord[] = [];
         const store = unfilteredChatMemory(deps.memory);
         let stored: readonly MemoryRecord[];
         try {
@@ -408,25 +408,25 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           return { ok: false, forgotten: 0, proof: [], note: memoryFileProblem(error)?.text ?? "could not read memory; nothing was forgotten" };
         }
         const matched = ids.flatMap((id) => stored.filter((record) => record.id === id));
-        for (const id of new Set([...playbooksFirst(matched).map((record) => record.id), ...ids])) {
-          try {
-            // First: a task hides the playbook that is made of it from the chats that may not read the task.
-            for (const made of playbooksMadeOf(stored, matched.filter((record) => record.id === id))) {
-              if ([...playbooks, ...erased].some((gone) => gone.id === made.id)) continue;
-              const receipt = await verifiablyDeleteMemory(store, made.id, { reason: `user 'forget' request: ${query}` });
-              if (!receipt.deleted && (await store.list()).some((record) => record.id === made.id)) throw new Error("a playbook made of it could not be erased, so both are still stored");
-              if (receipt.deleted) { playbooks.push(made); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
-            }
-            const receipt = await verifiablyDeleteMemory(store, id, { reason: `user 'forget' request: ${query}` });
-            if (receipt.deleted) { erased.push({ id, content: resultContent(hits.find((hit) => resultId(hit) === id)) }); forgotten.push({ hash: receipt.contentSha256 ?? "", verified: receipt.verified }); for (const cause of forgetUnverifiedCausesOf(receipt)) unverified.add(cause); }
-            else failed.push({ id, reason: "the store did not delete the record" });
-          } catch (error) {
-            failed.push({ id, reason: error instanceof Error ? error.message : String(error) });
-          }
-        }
-        const backups = backupCopiesLeft([...playbooks, ...erased]), more = playbooks.length > 0 ? { playbooksErased: playbooks.length } : {}, rest = backups.lines.length > 0 ? ` Tell them this too: ${backups.lines.join("; ")}` : "";
+        // A fact can also be in what memory kept of a message, in any chat of the project. The facts first: whatever stops this, they are gone.
+        const user = chatUserId(deps), where = { projectId: deps.workspaceId, ...(user !== undefined ? { userId: user } : {}) }, readable = new Set((await deps.memory.list().catch(() => [])).map(({ id }) => id));
+        const copies = copiesToForget(stored, matched.filter(isUserFactRecord), query, readable, where), isNew = ({ id }: MemoryRecord): boolean => !ids.includes(id);
+        const mine = stored.filter(({ id }) => readable.has(id)), saidNow = copies.said.filter(isNew), said = [...saidNow, ...notesOfFacts(mine, matched.filter(isUserFactRecord), query, where).filter((note) => isNew(note) && !saidNow.includes(note))], reason = `user 'forget' request: ${query}`, until = Date.now() + FORGET_TOOL_MS;
+        const done = await eraseFacts(store, matched, said, reason, stored, until), taken = await takeOutOfMessages(store, copies.messages.filter(isNew), reason, until);
+        const erased = done.gone.filter(({ record }) => matched.includes(record)).map(({ record }) => record), playbooks = done.gone.filter(({ record }) => !matched.includes(record) && !said.includes(record)).map(({ record }) => record);
+        for (const { record, receipt } of done.gone) if (!said.includes(record)) for (const cause of receipt === undefined ? ["verification failed" as const] : forgetUnverifiedCausesOf(receipt)) unverified.add(cause);
+        forgotten = done.gone.filter(({ record }) => matched.includes(record)).map(({ proofSha256, verified }) => ({ hash: proofSha256, verified }));
+        const failed = [...done.failed.filter(({ record }) => !said.includes(record)).map(({ record, reason: why }) => ({ id: record.id, reason: why })), ...ids.filter((id) => !stored.some((record) => record.id === id)).map((id) => ({ id, reason: "the store did not delete the record" }))];
+        // A chat with a user hears nothing of other people's messages.
+        const mayTell = (record: MemoryRecord): boolean => user === undefined || readable.has(record.id), copiesErased = [...done.gone.map(({ record }) => record).filter((record) => said.includes(record)), ...taken.cleaned.filter(mayTell)].length;
+        const left = await factsLeft(deps.memory, erased.filter(isUserFactRecord), where, [...done.notYet, ...taken.notYet.filter(mayTell)]);
+        const forTeams = await forgetForTeams(deps.brain, [...erased.filter(isUserFactRecord).map(({ content }) => content), ...copies.erasedBefore]), leftLines = [...left.lines, ...(forTeams === undefined ? [] : [forTeams])];
+        const isTurn = turnsOfFacts([...erased.filter(isUserFactRecord).map(({ content }) => content), ...copies.erasedBefore], query, stored.filter((record) => savedOnPurpose(record) && !erased.includes(record))), turns = keepTurnsOut(deps.memory, isTurn), stillGiven = turnsStillGiven(deps.memory, isTurn);
+        if (stillGiven > 0) leftLines.push(`${stillGiven} earlier request${stillGiven === 1 ? "" : "s"} with the same words can still be given to a chat (${turns.failed ?? "the file of past turns could not be changed"})`);
+        if (left.ids.size > 0 || forTeams !== undefined || stillGiven > 0) unverified.add("same words elsewhere");
+        const backups = backupCopiesLeft([...playbooks, ...erased]), more = { ...(playbooks.length > 0 ? { playbooksErased: playbooks.length } : {}), ...(copiesErased > 0 ? { copiesErased } : {}), ...(turns.ids.length > 0 ? { earlierRequestsKeptOut: turns.ids.length } : {}) }, rest = backups.lines.length + leftLines.length > 0 ? ` Tell them this too: ${[...backups.lines, ...leftLines].join("; ")}` : "";
         if (backups.lines.length > 0) unverified.add("upgrade backup kept");
-        forgotten = forgotten.map((item, index) => ({ ...item, verified: item.verified && !backups.kept.has(erased[index]!.id) }));
+        forgotten = forgotten.map((item, index) => ({ ...item, verified: item.verified && !backups.kept.has(erased[index]!.id) && !left.ids.has(erased[index]!.id) && !((forTeams !== undefined || stillGiven > 0) && isUserFactRecord(erased[index]!)) }));
         if (failed.length > 0) {
           return {
             ok: false,
@@ -442,9 +442,12 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
   ];
 }
 
+/** How long the tool takes at most, with a turn waiting for it. The next request to forget goes on. */
+const FORGET_TOOL_MS = 10_000;
+
 /** Why a forget receipt is not verified, as the model reads it: a fixed label with no path, id or text. */
-type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "upgrade backup kept";
-const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "upgrade backup kept"];
+type ForgetUnverifiedCause = "file residual" | "audit residual" | "verification failed" | "upgrade backup kept" | "same words elsewhere";
+const FORGET_UNVERIFIED_ORDER: readonly ForgetUnverifiedCause[] = ["file residual", "audit residual", "verification failed", "upgrade backup kept", "same words elsewhere"];
 
 /** The causes that keep one receipt from being verified (none for a verified receipt). */
 function forgetUnverifiedCausesOf(receipt: Awaited<ReturnType<typeof verifiablyDeleteMemory>>): ForgetUnverifiedCause[] {
@@ -479,7 +482,11 @@ function rememberUserNote(project: string, userId: string, checkedAgainst: strin
 // Appended so no line above moves.
 import { MEMORY_SUPERSEDES_METADATA_KEY } from "@omega/core";
 import { localRefusal } from "./query-terms.js";
-import { backupCopiesLeft, type ErasedMemory } from "../memory-backup-copies.js";
+import { backupCopiesLeft } from "../memory-backup-copies.js";
+import { turnAsksToForget } from "./deleted-chat-memory.js";
+import { eraseFacts, forgetForTeams, takeOutOfMessages } from "./erase-records.js";
+import { keepTurnsOut, turnsStillGiven } from "./forgotten-turns.js";
+import { copiesToForget, factsLeft, isUserFactRecord, notesOfFacts, savedOnPurpose, turnsOfFacts } from "./memory-operator.js";
 
 /** What recall tells the model when it found facts: how to correct one (a tool result, not the system prompt). */
 export const RECALL_CORRECTION_NOTE = "To correct one of these facts, call remember with the new fact and its id in replaces.";

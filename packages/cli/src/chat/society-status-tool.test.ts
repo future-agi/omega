@@ -171,9 +171,7 @@ describe("society_status tool", () => {
       },
       routing: {
         mode: "elastic",
-        societyModeOn: true,
-        societyAutoMode: false,
-        societyElasticMode: true,
+        teams: expect.stringContaining("a team for questions and research that can be split, more agents for more parts"),
         preferredOrganismTaskTreeRoute: "elastic",
         overrides: ["elastic", "auto", "direct", "organism", "society"],
         recommended: "elastic",
@@ -181,7 +179,7 @@ describe("society_status tool", () => {
         guidance: expect.stringContaining("Use elastic as the recommended adaptive team route"),
       },
       subagents: {
-        total: 2,
+        kinds: 2,
         readOnly: 1,
         allTools: 1,
       },

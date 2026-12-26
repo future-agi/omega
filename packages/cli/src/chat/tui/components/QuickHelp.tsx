@@ -68,7 +68,7 @@ export const QUICK_HELP_BUSY_KEYS: readonly QuickHelpKeyRow[] = [
   { keys: "⌃S", label: "steer now — inject the draft (or newest queued message) at the next safe boundary" },
   { keys: "Esc", label: "interrupt — your next message steers from here" },
   { keys: "⌃T", label: "transcript pager — the tool output so far" },
-  { keys: "⌃A", label: "watch the society — per-member activity (when one's running)" },
+  { keys: "⌃A", label: "see your helpers (while they work; /team always)" },
   { keys: "⌃C", label: "stop the turn" },
 ];
 

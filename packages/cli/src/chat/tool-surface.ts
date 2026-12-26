@@ -264,6 +264,9 @@ export function toolsCountedInWindow(
     : tools;
 }
 
+/** The name `createToolSearchTool` registers under (core tool-search.ts). */
+export const TOOL_SEARCH_TOOL_NAME = "tool_search";
+
 /**
  * The chat `tool_search` copy. Worded to be true on both surfaces: on `full` every match is already
  * callable, on `core` a deferred match becomes callable on the next step.

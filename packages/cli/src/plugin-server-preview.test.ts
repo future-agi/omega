@@ -397,7 +397,7 @@ describe("the command a person approves", () => {
     });
     expect(performance.now() - start).toBeLessThan(20_000);
     expect(shown).toContain("sets NAME_999: x");
-  });
+  }, 30_000); // longer than its own limit, so that the limit speaks
   it("is written soon for many variables that name each other", () => {
     const start = performance.now();
     const env = Object.fromEntries(

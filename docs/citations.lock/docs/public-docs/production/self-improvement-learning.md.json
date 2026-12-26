@@ -4,14 +4,14 @@
   "docs": {
     "docs/public-docs/production/self-improvement-learning.md": {
       "packages/cli/src/chat-command.ts:1505": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
-      "packages/cli/src/chat/approval-gate.ts:2622-2624": [{ "text": "// Non-interactive with no handler: fail-closed deny. A high/critical command never runs unattended.", "sha": "9bd014c98ddf" }],
+      "packages/cli/src/chat/approval-gate.ts:2623-2625": [{ "text": "// Non-interactive with no handler: fail-closed deny. A high/critical command never runs unattended.", "sha": "9bd014c98ddf" }],
       "packages/cli/src/chat/approval-gate.ts:578-589": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "2c8ba8737d93" }],
       "packages/cli/src/chat/approval-gate.ts:742-761": [{ "text": "if (mode === \"full-access\") {", "sha": "96da546d42ae" }],
       "packages/cli/src/chat/capability-surface.ts:425": [{ "text": "toolSearchEnabled: input.tools.some((tool) => tool.name === \"tool_search\"),", "sha": "a289273b8638" }],
       "packages/cli/src/chat/learned-skills-loader.ts:129-234": [{ "text": "export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet> {", "sha": "60598684c35f" }],
       "packages/cli/src/chat/learned-skills-loader.ts:419-647": [{ "text": "export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string {", "sha": "ab004a7ba531" }],
       "packages/cli/src/chat/learned-skills-loader.ts:663-700": [{ "text": "export async function applyLearnedSkillsToRunSpec(agent: AgentSpec, tools: ToolRegistry, options: RunSpecLearnedSkillsOptions): Promise<AgentSpec> {", "sha": "01563860ef8f" }],
-      "packages/cli/src/chat/tui/live-controller.ts:6803": [{ "text": "provider: \"openai\",", "sha": "29f67481e174" }],
+      "packages/cli/src/chat/tui/live-controller.ts:6817": [{ "text": "provider: \"openai\",", "sha": "29f67481e174" }],
       "packages/cli/src/cli-main.ts:1504": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/learn-loop-command.ts:179-246": [{ "text": "function evaluationPlanFromFlags(flags: ParsedFlags): LearnLoopEvaluationPlan | { readonly error: string } {", "sha": "d64f5c626995" }],
       "packages/cli/src/learn-loop-command.ts:89-167": [{ "text": "if (args.includes(\"--dry-run\")) {", "sha": "8ba45fdfba41" }],

@@ -154,14 +154,15 @@ describe("the words", () => {
 describe("(vi) the sentence reaches the agent's turn", () => {
   const challenged = (): SearchFetch => scripted({ status: 200, body: IA_EMPTY }, { status: 202, body: CHALLENGE_PAGE });
 
-  it("the web_search tool returns a failed result carrying the words, not a successful empty search", async () => {
+  it("the web_search tool returns a failed result with words for the model, not a successful empty search", async () => {
     const tool = createDefaultWebSearchTool({ env: {}, fetchImpl: challenged() });
     const result = (await tool.execute({ query: "omega agent runtime" }, CTX)) as JsonObject;
     expect(result.ok).toBe(false);
     expect(result).not.toHaveProperty("results");
     expect(result).not.toHaveProperty("resultCount");
-    expect(String(result.error)).toContain(WORDS);
-    expect(String(result.error)).toContain("Instant Answer HTTP 200, HTML HTTP 202");
+    expect(String(result.error)).toContain(FIRST_SENTENCE);
+    expect(String(result.error)).not.toMatch(/HTTP|API_KEY/);
+    expect(result.detail).toBe("DuckDuckGo search failed (Instant Answer HTTP 200, HTML HTTP 202)");
   });
 
   it("a runtime turn sends the model the failed web_search result with the words in it", async () => {
@@ -197,11 +198,12 @@ describe("(vi) the sentence reaches the agent's turn", () => {
     const toolMessage = model.requests[1]?.messages.find((message) => message.role === "tool");
     expect(toolMessage).toBeDefined();
     const sent = typeof toolMessage?.content === "string" ? toolMessage.content : JSON.stringify(toolMessage?.content);
-    expect(sent).toContain(WORDS);
+    expect(sent).toContain(FIRST_SENTENCE);
+    expect(sent).toContain("do not guess addresses");
     expect(sent).toContain('"ok":false');
     expect(sent).not.toContain('"results"');
     const content = output.toolResults[0]?.content as JsonObject | undefined;
     expect(content?.ok).toBe(false);
-    expect(String(content?.error)).toContain(WORDS);
+    expect(String(content?.error)).toContain(FIRST_SENTENCE);
   });
 });

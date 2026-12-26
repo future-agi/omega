@@ -6,7 +6,7 @@
  * tree per `intervalMs`. The cap used to be LEADING-edge only: a tree arriving inside the window was
  * dropped, full stop. Structural events arrive in bursts (plan, plan, agent.start within
  * milliseconds), so the tree that first held a member was the one dropped — and a tool-capable
- * member streams no deltas, so nothing newer arrived until it had FINISHED. Society Watch (Ctrl-A)
+ * member streams no deltas, so nothing newer arrived until it had FINISHED. The team board
  * therefore read "0 members · all joined" for the whole time a fixed-society member worked (sweep
  * flow f0016).
  *

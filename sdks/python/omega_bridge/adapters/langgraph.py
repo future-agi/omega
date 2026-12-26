@@ -4389,20 +4389,59 @@ async def native_subgraph_state(agent, thread_state, *, checkpoint_id, depth):
 PENDING_INTERRUPTS_MAX = 64
 
 
-def _task_interrupt_ids(snapshot, found):
-    """Interrupt ids of one snapshot's tasks, then of each task's nested subgraph snapshot (get_state(subgraphs=True))."""
+def _answered_ids(namespace, task_id, writes):
+    """The questions of a task whose answers it holds: LangGraph keeps the answers of a step that was stopped, or that asks once more."""
+    from xxhash import xxh3_128_hexdigest
+
+    held = max((len(value) for owner, channel, value in writes
+                if owner == task_id and channel == "__resume__" and isinstance(value, list)), default=0)
+    return {xxh3_128_hexdigest((f"{namespace}|{count}" if count else namespace).encode()) for count in range(held)}
+
+
+async def _asked_before(subgraph, pause_id, saver):
+    """Whether a subgraph asked `pause_id` here or before, though none of its steps waits for it now. An edit of its state (source "update") is no step."""
+    deadline = monotonic() + _EDIT_CHAIN_WALK_SECONDS
+    at = await saver.aget_tuple(subgraph.config) if (subgraph.metadata or {}).get("source") == "loop" else None
+    while at is not None and monotonic() < deadline:
+        if any(channel == "__interrupt__" and isinstance(pauses, (tuple, list)) and any(pause.id == pause_id for pause in pauses)
+               for _, channel, pauses in at.pending_writes or ()):
+            return True
+        at = await saver.aget_tuple(at.parent_config) if at.parent_config is not None else None
+    return False
+
+
+async def _task_interrupt_ids(snapshot, saver, found, answered):
+    """Interrupt ids of one snapshot's tasks, then of each task's nested subgraph snapshot (get_state(subgraphs=True)).
+
+    LangGraph lists the questions of a task until its whole step has ended. A task that has ended itself waits for nothing. A question
+    whose task holds its answer goes to `answered`: the task takes it when it runs again, and an answer sent now would go to the next one.
+    So does a question that a subgraph is done with: the step around the subgraph lists it until the whole subgraph has ended.
+    """
+    saved = await saver.aget_tuple(snapshot.config)
+    writes = (saved.pending_writes if saved is not None else None) or ()
+    ended = {task_id for task_id, channel, _ in writes if channel not in ("__error__", "__interrupt__", "__resume__")}
+    outer = snapshot.config["configurable"].get("checkpoint_ns", "")
     for task in snapshot.tasks:
+        if task.id in ended:
+            answered.update(pause.id for pause in task.interrupts)
+            continue
+        namespace = f"{outer}|{task.name}:{task.id}" if outer else f"{task.name}:{task.id}"
+        answered |= _answered_ids(namespace, task.id, writes)
         for interrupt in task.interrupts:
             if not isinstance(interrupt.id, str):
                 raise ValueError("Expected string interrupt ids")
             found.add(interrupt.id)
         state = getattr(task, "state", None)
         if state is not None and not isinstance(state, dict):
-            _task_interrupt_ids(state, found)
+            await _task_interrupt_ids(state, saver, within := set(), answered)
+            answered.update([pause.id for pause in task.interrupts if pause.id not in within and await _asked_before(state, pause.id, saver)])
+            found |= within
 
 
 async def native_pending_interrupts(agent, thread_state):
-    """Ids only: the interrupt ids pending at the thread's native HEAD, root and subgraph tasks, sorted and deduped."""
+    """Ids only: the interrupt ids pending at the thread's native HEAD, root and subgraph tasks, sorted and deduped.
+
+    `command_kept`: a command's update or goto has been written here, for the end of the step."""
     database, config = _native_store(agent, thread_state)
     if not _checkpoints_exist(database):
         return {"checkpoint_id": None, "interrupts": []}
@@ -4412,11 +4451,15 @@ async def native_pending_interrupts(agent, thread_state):
         checkpoint_id = snapshot.config.get("configurable", {}).get("checkpoint_id") if snapshot.config else None
         if not isinstance(checkpoint_id, str) or not checkpoint_id:
             return {"checkpoint_id": None, "interrupts": []}
-        found = set()
-        _task_interrupt_ids(snapshot, found)
+        found, answered = set(), set()
+        await _task_interrupt_ids(snapshot, saver, found, answered)
+        found -= answered
+        saved = await saver.aget_tuple(snapshot.config)
+        kept = {"command_kept": True} if any(_command_write(owner, "") and channel != "__resume__"
+                                             for owner, channel, _ in (saved.pending_writes if saved is not None else None) or ()) else {}
         if len(found) > PENDING_INTERRUPTS_MAX:
             raise ValueError("Too many pending interrupts")
-        return {"checkpoint_id": checkpoint_id, "interrupts": [{"id": value} for value in sorted(found)]}
+        return {"checkpoint_id": checkpoint_id, "interrupts": [{"id": value} for value in sorted(found)], **kept}
 
 
 def _sdk_interrupts(items):

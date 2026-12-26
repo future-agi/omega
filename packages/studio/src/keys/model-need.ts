@@ -5,7 +5,8 @@
 // ready when `ready` says so for that provider and model (a session key, a usable environment variable, or a catalogue
 // id the gateway listed for the one key). The need names the first model that is not ready (else the first known one),
 // its provider and its setup line (for the variable core would read: providers.ts setupCommandFor). A model the
-// project's own code provides (no known prefix) is never asked about.
+// project's own code provides (no known prefix) is never asked about. `ownAddress` names where runs send the provider's key
+// when that is not the provider, so a person knows it before pasting one.
 
 import type { AgentSpec, AgentWorkflow } from "@omega/core";
 import type { StudioModelLeg, StudioModelNeed } from "@omega/studio-protocol";
@@ -42,7 +43,8 @@ export function modelNeedOf(
   setup: (provider: StudioProviderDefinition) => string = (provider) => provider.setupCommand,
   providerOf: (model: string) => StudioProviderDefinition | undefined = studioProviderOfModel,
   why?: (provider: StudioProviderDefinition, model: string) => string | undefined,
-  legOf?: (model: string) => StudioModelLeg | undefined
+  legOf?: (model: string) => StudioModelLeg | undefined,
+  ownAddress?: (provider: StudioProviderDefinition) => string | undefined
 ): StudioModelNeed {
   const known = entryModels(entry).flatMap((model) => {
     const provider = providerOf(model);
@@ -56,7 +58,7 @@ export function modelNeedOf(
     entryId: entry.id,
     model: asked?.model ?? null,
     ready: known.every((item) => item.ready),
-    provider: asked === undefined ? null : publicProvider(asked.provider),
+    provider: asked === undefined ? null : publicProvider(asked.provider, ownAddress?.(asked.provider)),
     alternatives: [],
     setupCommand: asked === undefined || asked.ready ? null : problem ?? setup(asked.provider),
     setupNeedsRestart: asked !== undefined && !asked.ready && problem === undefined,

@@ -1,4 +1,9 @@
-import type { SandboxCommandInspection, SandboxCommandUnresolved } from "@omega/core";
+import type {
+  SandboxCommandInspection,
+  SandboxCommandUnresolved,
+  SandboxRunCommand,
+} from "@omega/core";
+import { regExpTest } from "../own-fields.js";
 import type { CommandAnswer } from "./command-yes.js";
 import type { CardYes } from "./types.js";
 
@@ -30,6 +35,24 @@ export interface GitWorkOnCard {
 type Entry = SandboxCommandUnresolved;
 type Inspection = Pick<SandboxCommandInspection, "unresolved"> | undefined;
 
+/** What the sandbox says where git finds nothing to do (sandbox-git-work.ts). It looks again before the command runs. */
+const NOTHING_TO_DO =
+  /^(?:nothing is there that this would delete|there is no stash to bring back|this puts nothing aside, because nothing is changed)$/;
+const CALL: unique symbol = Symbol.for("omega.sandbox.git-call");
+/** The command as the sandbox looks at it for one call: what it finds for another call with the same line counts for that one only. */
+export const lookFor = (callId: unknown, command: SandboxRunCommand): SandboxRunCommand =>
+  Object.assign({ ...command }, { [CALL]: String(callId) });
+/** One of these, or `git status --short` and the like beside it. Whatever else stands in the line, the person should see it. */
+const SAYS_ALL = /^\s*(?:git\s+(?:clean(?: -n)?|stash|(?:diff|log|status)(?:\s+-[a-z\d-]+)*)\s*)?$/;
+const saysAll = (text: string): boolean =>
+  text.split(/&&|;/).every((part) => regExpTest(SAYS_ALL, part));
+const findsNothing = ({ says, leaves, outline, beside }: GitWorkOnCard): boolean =>
+  says.length === 1 &&
+  leaves.length === 0 &&
+  regExpTest(NOTHING_TO_DO, says[0]!) &&
+  saysAll(outline) &&
+  saysAll(beside);
+
 /** The entries about git commands, and the others: what the sandbox could not read. */
 export function readGitWork(inspection: Inspection): {
   readonly git?: GitWorkOnCard;
@@ -42,14 +65,18 @@ export function readGitWork(inspection: Inspection): {
   if (commands === undefined) return { others: all };
   const isGits = ({ detail }: Entry): boolean =>
     [CHANGES, SAYS, LEAVES, OUTLINE, BESIDE].some((start) => detail.startsWith(start));
+  const git = {
+    commands: commands.split(", "),
+    says: texts(SAYS),
+    leaves: texts(LEAVES),
+    outline: texts(OUTLINE)[0] ?? "",
+    beside: texts(BESIDE)[0] ?? "",
+  };
   return {
-    git: {
-      commands: commands.split(", "),
-      says: texts(SAYS),
-      leaves: texts(LEAVES),
-      outline: texts(OUTLINE)[0] ?? "",
-      beside: texts(BESIDE)[0] ?? "",
-    },
+    // The lists that rate a line by its text know a `git clean` that deletes nothing by its `-n`.
+    git: findsNothing(git)
+      ? { ...git, outline: git.outline.replace(/\bclean\b/, "clean -n") }
+      : git,
     others: all.filter((entry) => !isGits(entry)),
   };
 }
@@ -60,9 +87,9 @@ const loses = (git: GitWorkOnCard | undefined): boolean =>
 /** Whether work can be gone after it. Full access asks about that too, as it does about a delete. */
 export const canLoseWork = (inspection: Inspection): boolean => loses(readGitWork(inspection).git);
 
-/** Why the gate asks about such a line when nothing else speaks against it. */
+/** Why the gate asks about such a line when nothing else speaks against it. Where there is nothing to do, nobody is asked. */
 export const factorOfGitWork = (git: GitWorkOnCard | undefined): string | undefined =>
-  git === undefined ? undefined : loses(git) ? "git_destructive_local" : GIT_WORK_FACTOR;
+  git === undefined || findsNothing(git) ? undefined : loses(git) ? "git_destructive_local" : GIT_WORK_FACTOR;
 
 /** Ratings of the gate that say no more than which git command it is. */
 const SAID_BY_GIT: ReadonlySet<string> = new Set(["git_destructive_local", "git_network"]);
@@ -112,3 +139,13 @@ export function answerForGitWork(
     no,
   };
 }
+
+const DRY_CLEAN =
+  /^[ \t]*git(?:[ \t]+-C[ \t]+[\w./][\w./-]*)?[ \t]+clean(?=.*[ \t](?:-[dfiqxX]*n[dfiqxX]*|--dry-run)(?:[ \t]|$))(?:[ \t]+(?:-[dfinqxX]+|--dry-run|--force|--quiet|[\w./][\w./-]*))+[ \t]*$/;
+/**
+ * For the lists that rate a line by its text: `git clean -nfd` only shows, whatever stands beside the `n`. Only for a line that is this
+ * one command, each word a plain one: a word from somewhere else could turn it into a real one. Between the words stand blanks and
+ * tabs only: behind a line break a second command begins.
+ */
+export const dryClean = (line: string): string | undefined =>
+  line.length < 4_000 && DRY_CLEAN.test(line) ? "git clean -n" : undefined;

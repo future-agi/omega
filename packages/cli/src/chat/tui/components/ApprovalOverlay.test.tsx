@@ -103,10 +103,11 @@ describe("what an Enter does with text on the card", () => {
   });
 
   it("goes on with a message that was begun before the card, and approves nothing with its end", () => {
-    expect(approvalWords("ok", "is this ").kind).toBe("message");
-    expect(approvalWords(" yes", "is this").kind).toBe("message");
+    expect(approvalWords("ok do it", "is this ").kind).toBe("message");
     expect(approvalWords("only the first one", "also look at the").kind).toBe("message");
-    expect(approvalWords("yes", "also look at the").kind).toBe("message");
+    // A yes or a no that stands alone on the card is an answer: with a message in the box a second Enter gives it.
+    expect(approvalWords("yes", "also look at the").kind).toBe("yes");
+    expect(approvalWords("n", "also look at the").kind).toBe("no");
   });
 });
 
@@ -319,7 +320,8 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
   });
 
   it("the end of a word that was begun before the card goes back to that message as it was typed", async () => {
-    for (const [begun, end] of [["only then deplo", "y"], ["also look at", " the tests"]] as const) {
+    // An end that is an answer too, "deplo" and "y", asks for a second Enter: a-yes-for-this-card.test.tsx.
+    for (const [begun, end] of [["only then deplo", "y it"], ["also look at", " the tests"]] as const) {
       let draft: string = begun;
       const onDecide = vi.fn();
       const { stdin, unmount } = render(
@@ -540,11 +542,15 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
     stdin.write(ENTER);
     await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("your message is kept, not sent · 1 once"));
     await type(stdin, "ok");
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("Enter twice: yes, this one time"));
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("Enter again: yes, this one time"));
+    await type(stdin, " for you?");
     await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("Enter: kept for your message"));
     stdin.write(ENTER);
     await alone();
     expect(onDecide).not.toHaveBeenCalled();
-    expect(draft).toBe("is this ok");
+    expect(draft).toBe("is this ok for you?");
     stdin.write("1");
     await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
   });

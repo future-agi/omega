@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { CONNECTOR_CATALOG } from "./connectors.js";
+import { screenToolResultSecrets } from "@omega/core";
 import { connectorCatalogStatus } from "./connector-catalog-status.js";
 
 describe("connectorCatalogStatus", () => {
+  it("holds nothing that the model's screen takes for a secret", () => {
+    const { value, redactions } = screenToolResultSecrets(connectorCatalogStatus());
+    expect(redactions).toBe(0);
+    expect(value).toMatchObject({ auth: { "with-key": expect.any(Number) }, safety: { readsSecrets: false } });
+  });
+
   it("summarizes configured connector coverage without starting servers", () => {
     const out = connectorCatalogStatus({
       configuredServerNames: ["notion", "LINE", "playwright"],

@@ -54,16 +54,22 @@ export function isTyping(target: EventTarget | null): boolean {
   return tag === "input" && !NOT_TEXT.has((element?.type ?? "text").toLowerCase());
 }
 
+/** What the server's label of a key begins with when runs send it to an address of one's own (studio keys/providers.ts). */
+const OWN_ADDRESS = "API key for ";
+/** The address of one's own that a key label names ("API key for gateway.example.com"); undefined for a provider's own key. */
+export const ownAddress = (keyLabel: string | undefined): string | undefined => keyLabel?.startsWith(OWN_ADDRESS) === true ? keyLabel.slice(OWN_ADDRESS.length) : undefined;
+
 export function phaseLine(phase: Phase, need: StudioModelNeed, problem?: string, refusedInput = false): string | undefined {
-  const provider = need.provider?.name ?? "The provider";
+  // Who takes or refuses a pasted key: the address it goes to.
+  const asked = ownAddress(need.provider?.keyLabel) ?? need.provider?.name ?? "The provider";
   switch (phase) {
     // What was given cannot work as it is (a path with no key file): say so and what to do, never "try again".
     case "failed": return refusedInput ? `${problem ?? "omega dev refused it"}. Change it, then press Continue.`
       : `That did not go through (${problem ?? "no answer"}). Press Continue to try again.`;
     case "readiness-failed": return "Your key is saved, but Studio could not check it just now.";
     case "checking": return "Checking…";
-    case "refused": return problem ?? `${provider} refused this key.`;
-    case "unreachable": return problem ?? `Couldn't check this key with ${provider} just now. It is kept for this session: press Send anyway to use it, or Continue to check it again.`;
+    case "refused": return problem ?? `${asked} refused this key.`;
+    case "unreachable": return problem ?? `Couldn't check this key with ${asked} just now. It is kept for this session: press Send anyway to use it, or Continue to check it again.`;
     case "still-missing": return oneKeyProblem(need) ?? (`Studio still finds no ${need.provider?.name ?? ""} credentials in the environment it runs in.`.replace("no  ", "no ") +
       (need.setupNeedsRestart === true ? " What the setup sets is read when omega dev starts: start it again, then open the link it prints." : ""));
     case "idle": return undefined;

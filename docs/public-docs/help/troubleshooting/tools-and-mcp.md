@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4819-4829`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6976-6992` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4819-4829`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6976-6992` and `packages/core/src/nested-tool-call.ts:182-193`.
 
 </details>
 
@@ -198,7 +198,7 @@ For outer ID `call_1`, a refused child's `data` can be `{"name":"notes_search","
 
 <details><summary>Source</summary>
 
-Child IDs and refusal trace: `packages/core/src/nested-tool-call.ts:168-192`.
+Child IDs and refusal trace: `packages/core/src/nested-tool-call.ts:169-193`.
 
 </details>
 
@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:155-157`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:214-232` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:8178-8183`, `packages/cli/src/chat/tui/live-controller.ts:8191-8199`, `packages/cli/src/chat/tui/live-controller.ts:8215-8223`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7728`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:155-157`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:214-232` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:8195-8200`, `packages/cli/src/chat/tui/live-controller.ts:8208-8216`, `packages/cli/src/chat/tui/live-controller.ts:8232-8240`, and `packages/cli/src/chat/tui/error-safety.ts:77-80`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7745`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3256`, `packages/cli/src/chat/tui/live-controller.ts:6780-6791`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16969-16983`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1160-1172`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:635`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3254`, `packages/cli/src/chat/tui/live-controller.ts:3258-3269`, `packages/cli/src/chat/tui/live-controller.ts:6755-6771`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2321`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3256`, `packages/cli/src/chat/tui/live-controller.ts:6794-6805`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16992-17006`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1160-1172`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:635`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3254`, `packages/cli/src/chat/tui/live-controller.ts:3258-3269`, `packages/cli/src/chat/tui/live-controller.ts:6769-6785`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2270`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:8124-8131`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8472-8489`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:87-113`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:8141-8148`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:8489-8506`.
 
 </details>
 
@@ -304,7 +304,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:583-590`, `packages/cli/src/chat/tui/live-controller.ts:8108-8111`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:583-590`, `packages/cli/src/chat/tui/live-controller.ts:8125-8128`.
 
 </details>
 
@@ -388,7 +388,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11824-11828`); with no handler, the call is refused (`packages/core/src/runtime.ts:11038-11054`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11826-11830`); with no handler, the call is refused (`packages/core/src/runtime.ts:11040-11056`).
 
 </details>
 
@@ -540,6 +540,24 @@ HarnessSdkError (tool_not_admitted): Tool "doubler" is not admitted; a draft/una
 <details><summary>Source</summary>
 
 `packages/core/src/harness-os/sdk/define-tool.ts:132-137`, `packages/core/src/harness-os/sdk/define-tool.ts:196-204`.
+
+</details>
+
+## The free web search does not answer
+
+**What you see** in `omega chat`, once in a chat: `The free web search does not work from this computer or its network.`, or that it answers no more questions from here for some minutes.
+
+**Why.** Without a search key Omega asks DuckDuckGo, which is there for everybody. It turns a computer away for some minutes when it asks too often, and in a data centre it often answers nothing. Omega then waits five minutes before it asks for web results again.
+
+**Fix.** Wait, or use a search key of your own:
+
+1. Get a key from a [search provider](../../integrations/tools/web-search.md#at-a-glance), for example [Tavily](https://tavily.com).
+2. On a Mac, add the line `export TAVILY_API_KEY="<your key>"` to the file `~/.zshrc`; on Linux, to `~/.bashrc`. On Windows, run `setx TAVILY_API_KEY "<your key>"`.
+3. Open a new terminal and start `omega` again.
+
+<details><summary>Source</summary>
+
+The turns of the free search: `packages/core/src/free-search-turns.ts`. What the chat says: `packages/cli/src/chat/free-search-notice.ts`.
 
 </details>
 

@@ -96,14 +96,71 @@ describe("a sentence is no yes", () => {
     ["only then deplo", "y"],
     ["take a lo", "ok"],
     ["go to step", "1"],
-  ])("%j, and then %j with Enter, is the end of a message", async (draft, end) => {
-    const { onDecide, press, kept } = await card({ draft });
+  ])("%j, and then %j with Enter, can be the end of a message: it goes there when more follows", async (draft, end) => {
+    const { onDecide, press, kept, frame, type } = await card({ draft });
     press(end);
     await sleep(100);
     press("\r");
     await sleep(KEY_ALONE_MS + 100);
     expect(onDecide).not.toHaveBeenCalled();
-    expect(kept()).toContain(end);
+    expect(frame()).toContain("Enter again: yes, this one time");
+    await type(" first", 60);
+    await sleep(KEY_ALONE_MS + 100);
+    press("\r");
+    await sleep(KEY_ALONE_MS + 100);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(kept()).toBe(`${draft}${end} first`);
+  });
+});
+
+describe("a digit or a short answer with Enter while a message waits in the box", () => {
+  it.each([
+    ["1", "yes, this one time", "once"],
+    ["y", "yes, this one time", "once"],
+    ["n", "no", "deny"],
+  ])("%j: the first Enter asks, the second one answers, and the message stays as it was", async (key, does, decision) => {
+    const { onDecide, press, kept, frame } = await card({ draft: "also look at the " });
+    press(key);
+    await sleep(100);
+    press("\r");
+    await vi.waitFor(() => expect(frame()).toContain(`Enter again: ${does}`));
+    // The key line does not say something else about Enter.
+    expect(frame()).toContain("⌫ takes it back · esc deny");
+    expect(frame()).not.toContain("⏎ answers with what you typed");
+    await sleep(QUESTION_NEW_MS + TYPING_PAUSE_MS);
+    expect(onDecide).not.toHaveBeenCalled();
+    press("\r");
+    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledTimes(1));
+    expect(onDecide.mock.calls[0]![0]).toBe(decision);
+    expect(kept()).toBe("also look at the ");
+  });
+
+  it("asks at a yes/no question too", async () => {
+    const onAnswer = vi.fn();
+    const onStrayInput = vi.fn();
+    const view = render(
+      <YesNoQuestion
+        theme={defaultTuiTheme}
+        title="Delete"
+        question="Delete it?"
+        yes="delete"
+        no="keep it"
+        columns={90}
+        onAnswer={onAnswer}
+        onStrayInput={onStrayInput}
+        draft={() => "also look at the "}
+      />,
+    );
+    await sleep(READABLE_MS);
+    view.stdin.write("1");
+    await sleep(100);
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(view.lastFrame()).toContain("Enter again: delete"));
+    await sleep(QUESTION_NEW_MS + TYPING_PAUSE_MS);
+    expect(onAnswer).not.toHaveBeenCalled();
+    view.stdin.write("\r");
+    await vi.waitFor(() => expect(onAnswer.mock.calls).toEqual([[true]]));
+    expect(onStrayInput).not.toHaveBeenCalled();
   });
 });
 

@@ -130,6 +130,10 @@ describe("createHarnessAgent: SocietyConfig.parts runs the caller's parts withou
     ["an empty list", {}, [], "parts must list at least one part."],
     ["a part with no goal", {}, [{ goal: "  " }], "Part 1 of parts has no goal."],
     ["two parts with one goal", {}, [{ goal: "Write a.md" }, { goal: "write A.md" }], "Parts 1 and 2 of parts have the same goal."],
+    ["two parts with one goal in Hindi", {}, [{ goal: "सूची को क्रम में लिखो।" }, { goal: "सूची को  क्रम में लिखो" }], "Parts 1 and 2 of parts have the same goal."],
+    ["an owner who is not a member, behind two parts with different goals in Hindi", {},
+      [{ goal: "सूची को क्रम में लिखो।" }, { goal: "दो बार आया नाम बताओ।" }, { goal: "Write a.md", owner: "harness:nobody" }],
+      `Part 3 of parts names the owner harness:nobody, who is not a member of the team (${MEMBERS.join(", ")}).`],
     ["an owner who is not a member", {}, [{ goal: "Write a.md", owner: "harness:nobody" }],
       `Part 1 of parts names the owner harness:nobody, who is not a member of the team (${MEMBERS.join(", ")}).`],
     ["21 parts, more than core's default maxSubtaskRuns", {}, tooMany, "parts lists 21 parts, more than maxSubtaskRuns (20)."]

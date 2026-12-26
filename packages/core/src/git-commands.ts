@@ -8,6 +8,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { isOnThisComputer } from "./disk-paths.js";
+import { storeOf } from "./git-store.js";
 import { regExpTest } from "./own-fields.js";
 import { gitCleanDeletes, gitSubcommandWritesRepository } from "./shell-line-git-writes.js";
 
@@ -235,7 +236,7 @@ const REMOTE_NAME = /^\w[\w.-]*$/;
 function isRemote(root: string, name: string): boolean {
   if (!regExpTest(REMOTE_NAME, name)) return false;
   try {
-    const settings = readFileSync(path.join(root, ".git", "config"), "utf8");
+    const settings = readFileSync(path.join(storeOf(root)!.common, "config"), "utf8");
     return settings.split("\n").some((line) => line.trim() === `[remote "${name}"]`);
   } catch {
     return false;
@@ -255,7 +256,9 @@ const ONLY_READS =
 const NOT_ONLY_READS = ["exec", "ext-diff", "textconv", "output", "filters"];
 
 export const SAVED = "changes in your files that are not in a commit";
-const THERE = "commits that are only on that branch";
+export const THERE = "commits that are only on that branch";
+export const UNKNOWN = "files that are in no commit";
+export const PUT_ASIDE = "what is in that stash";
 export const lose = (...what: readonly string[]): string => `this can lose ${what.join(", and ")}`;
 
 export const REPLACES = lose("commits on the other side that this push replaces or deletes");
@@ -327,13 +330,16 @@ const comes = (found: Read, known: readonly string[], way: GitWay): Done => {
   return plain.length === 1 && !hasEnd ? only(found, known, way, plain[0]!.text) : BRINGS;
 };
 
+const CLEARS =
+  "Sandbox command is refused: git stash clear deletes everything that was put aside at once, and that is not in the chat yet. What works after one yes is `git stash drop`, one at a time. For everything else say so, and that the person can run this command in a terminal of their own.";
 const DOES: Readonly<Record<string, Does>> = {
   add: ({ given, plain }) => ({
     says: [],
     takesAll: plain.length > 0 || hasOne(given, "all", "update"),
   }),
   branch: ({ given, plain }) => {
-    if (hasOne(given, "force", "D", "M", "C")) return { says: [lose(THERE)] };
+    if (hasOne(given, "force", "D", "M", "C"))
+      return { says: [hasOne(given, "D", "delete") ? lose(THERE) : OVER] };
     const changes = hasOne(given, "delete", "move", "copy", "set-upstream-to", "unset-upstream");
     const lists = hasOne(given, "list", "contains", "no-contains", "merged", "no-merged");
     if (!changes) return plain.length === 0 || lists ? READS : { says: [] };
@@ -359,8 +365,7 @@ const DOES: Readonly<Record<string, Does>> = {
       : BRINGS;
   },
   "cherry-pick": (found) => comes(found, ["no-edit", "x"], "pick"),
-  clean: ({ given }) =>
-    given.has("dry-run") ? READS : { says: [lose("files that are in no commit")], takesAll: true },
+  clean: ({ given }) => (given.has("dry-run") ? READS : { says: [lose(UNKNOWN)], takesAll: true }),
   commit: ({ given, plain }) => ({
     says: [
       ...(given.has("amend") ? ["this writes your last commit anew"] : []),
@@ -467,11 +472,12 @@ const DOES: Readonly<Record<string, Does>> = {
     const [action = "push", which = "0", more] = found.plain.map(({ text }) => text);
     if (action === "list" || action === "show") return READS;
     const order = { first: [action], plain: found.plain.slice(1) };
+    if (action === "clear") return { says: [], never: CLEARS, ...order };
     if (action === "push" && order.plain.length === 0)
       return only(found, ["message", "include-untracked", "quiet"], "aside", "HEAD", order);
     const name = /^(?:stash@\{)?(\d{1,4})\}?$/.exec(which)?.[1];
     if (name === undefined || more !== undefined) return BRINGS;
-    if (action === "drop") return { says: [lose("what is in that stash")], ...order };
+    if (action === "drop") return { says: [lose(PUT_ASIDE)], ...order };
     return action === "apply" || action === "pop"
       ? only(found, ["quiet"], "apply", `stash@{${name}}`, order)
       : BRINGS;
@@ -535,7 +541,7 @@ export function cleanOf(words: readonly (GitWord | undefined)[]): "deletes" | "s
   if (texts[at] !== "clean" || rest.includes("-h") || rest.includes("--help")) return undefined;
   return gitCleanDeletes(rest) ? "deletes" : "shows";
 }
-const TAKES_THE_NEXT =
+export const TAKES_THE_NEXT =
   /^(?:-[cC]|--(?:git-dir|work-tree|namespace|super-prefix|config-env|attr-source))$/;
 
 /** What `words` do, `git` first. Undefined for a command that is not known here to be harmless for what starts programs. */
@@ -631,7 +637,7 @@ export function gitActOf(words: readonly GitWord[], place: GitPlace): GitAct | u
 /** Whether `word` is the branch that is checked out. */
 function isCheckedOut(word: string, { root }: GitPlace): boolean {
   try {
-    const head = readFileSync(path.join(root, ".git", "HEAD"), "utf8");
+    const head = readFileSync(path.join(storeOf(root)!.own, "HEAD"), "utf8");
     return head.trim() === `ref: refs/heads/${word}`;
   } catch {
     return false;
@@ -647,7 +653,8 @@ function isCommit(word: string, { root, cwd }: GitPlace): boolean {
   if (name === "" || /^(?:HEAD|@|FETCH_HEAD|ORIG_HEAD|MERGE_HEAD)$/.test(name)) return true;
   if (/^[0-9a-f]{7,64}$/.test(name)) return true;
   if (!/^\w[\w./@+#-]*$/.test(name) || name.split("/").includes("..")) return false;
-  const refs = path.join(root, ".git", "refs");
+  const store = storeOf(root)?.common ?? path.join(root, ".git");
+  const refs = path.join(store, "refs");
   let remotes: string[] = [];
   let packed = "";
   try {
@@ -656,7 +663,7 @@ function isCommit(word: string, { root, cwd }: GitPlace): boolean {
     // There is no remote.
   }
   try {
-    packed = readFileSync(path.join(root, ".git", "packed-refs"), "utf8");
+    packed = readFileSync(path.join(store, "packed-refs"), "utf8");
   } catch {
     // Every branch stands in a file of its own.
   }

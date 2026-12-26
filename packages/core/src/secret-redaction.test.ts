@@ -112,6 +112,42 @@ describe("secret redaction (OMEGA-QA-036)", () => {
   });
 });
 
+describe("values that cannot be a secret", () => {
+  it("keeps a yes, a no and a count of tokens under any name, and masks every other scalar", () => {
+    const kept = { readsSecrets: false, hasApiKey: true, usage: { inputTokens: 1200, total_tokens: 0, cacheReadInputTokens: 7, tokens: 3, engageMinTokens: 8000, audio_tokens: 4 } };
+    expect(redactSecretsInJsonObject(kept)).toEqual(kept);
+    expect(
+      redactSecretsInJsonObject({
+        password: 482913,
+        token: 7,
+        tokens: "a",
+        inputTokens: "1200",
+        pin_token: 12,
+        otp_tokens: 123456,
+        backupTokens: 48291345,
+        apiKeyTokens: 9,
+      }),
+    ).toEqual({
+      password: REDACTED_PLACEHOLDER,
+      token: REDACTED_PLACEHOLDER,
+      tokens: REDACTED_PLACEHOLDER,
+      inputTokens: REDACTED_PLACEHOLDER,
+      pin_token: REDACTED_PLACEHOLDER,
+      otp_tokens: REDACTED_PLACEHOLDER,
+      backupTokens: REDACTED_PLACEHOLDER,
+      apiKeyTokens: REDACTED_PLACEHOLDER,
+    });
+  });
+
+  it("masks a field that the caller named, whatever it holds", () => {
+    const named = { additionalSensitiveKeys: ["hivPositive", "on_parole", "loginTokens", "totalTokens"] };
+    const value = { hivPositive: true, onParole: false, loginTokens: 482913, totalTokens: 12 };
+    expect(Object.values(redactSecretsInJsonObject(value, named))).toEqual(
+      Array(4).fill(REDACTED_PLACEHOLDER),
+    );
+  });
+});
+
 describe("secret redaction by value shape (cap:131)", () => {
   // Built at run time so the source holds no literal token for secret scanners to trip on.
   const openai = ["sk", "proj", "A1b2C3d4E5f6G7h8I9j0K1"].join("-");

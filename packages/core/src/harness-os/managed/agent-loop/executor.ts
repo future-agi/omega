@@ -20,7 +20,7 @@
  * experimental Packet 7 flag injects a fresh stack explicitly.
  */
 
-import { AsyncScope } from "../../../async-scope.js";
+import { AsyncScope } from "../../../async-scope.js"; import { withLookOf } from "../../../call-cannot-run.js";
 import path from "node:path";
 import { ManagedMemoryError } from "@omega/memory";
 
@@ -2265,13 +2265,13 @@ async function runAgentGoal(
   const allowedSet = new Set(allowlist);
   const allowedTaskTools = restricted ? taskTools.filter((tool) => allowedSet.has(tool.name)) : taskTools;
   const effectiveTools = allowedTaskTools.map((tool): ToolDefinition => {
-    const tracked = toolActivity.wrap(tool);
+    const tracked = withLookOf(tool, toolActivity.wrap(tool));
     if (memberTaskPin === undefined) return tracked;
     // Both fresh calls and approved pending calls execute the registered tool body.
-    return {
+    return withLookOf(tracked, {
       ...tracked,
       execute: (input, context) => runWithManagedMemberTaskPin(memberTaskPin, () => tracked.execute(input, context))
-    };
+    });
   });
   const effectiveToolNames = effectiveTools.map((tool) => tool.name);
 

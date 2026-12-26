@@ -22,6 +22,7 @@
  * Internal: not exported from the package index.
  */
 
+import { isCallError } from "./call-cannot-run.js";
 import { isToolSuspension } from "./tool-suspension.js";
 import { authorizeToolCall, type OmegaPreActionAuthorizer } from "./pre-action-authorization.js";
 import { syscallForToolCall, type SyscallTable } from "./harness-os/syscall/index.js";
@@ -197,9 +198,10 @@ export async function runNestedRuntimeToolCall(
     call = { ...call, arguments: applied.value.arguments };
   }
   const registry = nestedCallRegistry(runtimeRegistry, tool);
-  const invalid = registry.validateExecution(tool.name, { ...call.arguments, callId: call.id });
+  const invalid = registry.validateExecution(tool.name, inputOfCall(call.arguments, call.id));
   if (invalid !== undefined) return refused(invalid.error ?? `Invalid input for ${tool.name}.`);
   const approval = await controls.approve(tool, call);
+  if (!approval.approved && isCallError(approval)) return refused(declaredField(approval, "reason") ?? `${tool.name} cannot run this call.`); // the tool's own error: nobody was asked
   if (!approval.approved) return refused(approvalRefusal(declaredField(approval, "reason"))); // a refusal's own reason (its own, its class's or its base's), never Object.prototype.reason
   const runCall: ToolCall = declaredField(approval, "arguments") === undefined ? call : { ...call, arguments: declaredField(approval, "arguments")! }; // an approver's own edit, never Object.prototype.arguments
   if (controls.preActionAuthorizer !== undefined) {
@@ -242,7 +244,7 @@ export async function runNestedRuntimeToolCall(
   const { suspended: _outerSuspension, ...nestedContext } = context;
   const executeTool = (runArguments: JsonObject) => registry.execute(
     tool.name,
-    { ...runArguments, callId: call.id },
+    inputOfCall(runArguments, call.id),
     nestedContext,
     controls.timeoutMs !== undefined ? { timeoutMs: controls.timeoutMs } : {}
   ).catch((error: unknown): ToolResult => {
@@ -298,3 +300,4 @@ import { declaredField } from "./declared-field.js";
 import { declaredCopy } from "./own-options.js";
 
 import { maskedErrorText } from "./known-value-error-text.js";
+import { inputOfCall } from "./given-call-id.js";

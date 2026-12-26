@@ -5,7 +5,7 @@
 // comes back as it was once the page is connected again. When
 // only the browser lost its network, the view stays shown and usable under a "Connection lost. Reconnecting…" notice.
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "./lazy-part.js";
 import { ModelGateContext, useModelGate } from "../add-model/useModelGate.js";
 import { ReconnectView } from "../connection/ReconnectView.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -44,7 +44,7 @@ import { bucketEntryCount } from "../telemetry/scrub.js";
 // The shown branch's name is read in its own chunk (the branch reads stay out of the initial load).
 const RunName = lazyChunk(() => import("./RunName.js").then((found) => found.RunName));
 // In-product help, orientation and shortcuts load on demand so they add nothing to the initial bundle.
-const LazyHelpSheet = lazy(() => import("./HelpSheet.js").then((found) => ({ default: found.HelpSheet })));
+const LazyHelpSheet = lazyPart("Help", () => import("./HelpSheet.js").then((found) => found.HelpSheet), true);
 
 export function App(): ReactElement {
   const { connection, gate, offerRefused } = useConnection();

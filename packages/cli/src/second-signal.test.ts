@@ -363,6 +363,37 @@ describe("createSecondSignal", () => {
     15_000,
   );
 
+  it.skipIf(process.platform === "win32")(
+    "ends the process by the signal, and not later with code 0, while core holds something for its end",
+    async () => {
+      const at = (file: string) =>
+        JSON.stringify(pathToFileURL(resolve(import.meta.dirname, file)).href);
+      const script = `
+        const { createSecondSignal } = await import(${at("../dist/second-signal.js")});
+        const { holdUntilProcessEnds } = await import(${at("../../core/dist/harness-os/sandbox/service-process-groups.js")});
+        holdUntilProcessEnds(() => console.log("held"));
+        const second = createSecondSignal();
+        setInterval(() => {}, 60_000);
+        void second.command(() => new Promise((ended) => {
+          second.now.addEventListener("abort", () => { ended(); setImmediate(() => process.exit(0)); });
+        }));
+        second.stopping();
+        console.log("ready");`;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      onTestFinished(() => void child.kill("SIGKILL"));
+      const exited = once(child, "close");
+      let output = "";
+      child.stdout.setEncoding("utf8").on("data", (part: string) => (output += part));
+      await once(child.stdout, "data");
+      child.kill("SIGTERM");
+      expect(await exited).toEqual([null, "SIGTERM"]);
+      expect(output).toBe("ready\nheld\n");
+    },
+    15_000,
+  );
+
   // Windows ends a process at once on any signal, so there is nothing to handle.
   it.skipIf(process.platform === "win32").each([
     ["2 seconds after a second signal when a command does not end", "new Promise(() => {})", 1_900],

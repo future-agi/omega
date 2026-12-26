@@ -3,6 +3,8 @@
  * `/delete` adds one line to that file with the name, the folder and the user of the chat, and `omega memory erase` one for each
  * chat it erased. What stands before the line is of the deleted chat, what the chat records after it is recalled as before. The line has no `id` and no `goal`, so a version that
  * does not know it skips it.
+ *
+ * `/forget` adds a line too, with the ids of the turns that have an erased fact in their words, and its undo one that takes them back.
  */
 import {
   appendFileSync,
@@ -18,6 +20,7 @@ import path from "node:path";
 import { ownField } from "../own-fields.js";
 
 const DELETED_CHAT = "deletedChat";
+const FORGOTTEN_TURNS = "forgottenTurns";
 
 /** A chat by the names that its records of past turns have. */
 export interface DeletedChat {
@@ -149,6 +152,96 @@ function turnsToMark(
   return { chats: [...found.values()], turns };
 }
 
+/** What a turn has in words: the request, what was learned in it, and the names of its tools. */
+export interface PastTurn {
+  readonly goal: string;
+  readonly lessons: readonly string[];
+  readonly toolsUsed: readonly string[];
+  readonly userId?: string;
+}
+export type NamesTurn = (turn: PastTurn) => boolean;
+
+function pastTurnOf(row: Record<string, unknown>): PastTurn {
+  const texts = (name: string): readonly string[] => {
+    const value: unknown = ownField(row, name);
+    return Array.isArray(value)
+      ? value.filter((one): one is string => typeof one === "string")
+      : [];
+  };
+  const userId: unknown = ownField(row, "userId");
+  return {
+    goal: textOrNull(ownField(row, "goal")) ?? "",
+    lessons: texts("lessons"),
+    toolsUsed: texts("toolsUsed"),
+    ...(typeof userId === "string" ? { userId } : {}),
+  };
+}
+
+/** The turns in `file` that `is` names and a chat can still be given. A file that cannot be read gives no chat anything. */
+function turnsGiven(file: string, is: NamesTurn): readonly string[] {
+  let text: string;
+  try {
+    if (!statSync(file).isFile()) return [];
+    text = readFileSync(file, "utf8");
+  } catch {
+    return [];
+  }
+  const out = deletedTurnIds(file);
+  return text.split("\n").flatMap((line) => {
+    const row = rowOf(line);
+    const id = row === undefined ? undefined : ownField(row, "id");
+    return row !== undefined && typeof id === "string" && !out.has(id) && is(pastTurnOf(row))
+      ? [id]
+      : [];
+  });
+}
+
+const eachFile = (files: readonly string[]): ReadonlySet<string> =>
+  new Set(files.map((name) => path.resolve(name)));
+
+/**
+ * Keeps the turns in `files` that `is` names out of every chat from now on, by their ids; `look` only counts them. Returns those
+ * that a chat could still be given before. Throws, after all files, when one cannot be written.
+ */
+export function forgetTurns(
+  files: readonly string[],
+  is: NamesTurn,
+  look = false,
+): readonly string[] {
+  const found = new Set<string>();
+  const failures: unknown[] = [];
+  for (const file of eachFile(files)) {
+    const ids = turnsGiven(file, is);
+    if (ids.length === 0) continue;
+    try {
+      if (!look) appendLine(file, { [FORGOTTEN_TURNS]: { ids, at: new Date().toISOString() } });
+      for (const id of ids) found.add(id);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+  return [...found];
+}
+
+/** Takes that back for `ids`, in the files that have them. */
+export function recallTurnsAgain(files: readonly string[], ids: readonly string[]): void {
+  for (const file of eachFile(files)) {
+    if (!existsSync(file)) continue;
+    const out = deletedTurnIds(file);
+    const back = ids.filter((id) => out.has(id));
+    if (back.length > 0)
+      appendLine(file, {
+        [FORGOTTEN_TURNS]: { ids: back, back: true, at: new Date().toISOString() },
+      });
+  }
+}
+
+function appendLine(file: string, value: object): void {
+  const text = `${JSON.stringify(value)}\n`;
+  appendFileSync(file, endsLine(file) ? text : `\n${text}`, { encoding: "utf8", mode: 0o600 });
+}
+
 /** Whether the file ends with a whole line. A process that was stopped can leave half of one. */
 function endsLine(file: string): boolean {
   const fd = openSync(file, "r");
@@ -161,7 +254,7 @@ function endsLine(file: string): boolean {
   }
 }
 
-/** The ids of the records in `file` that are of a chat deleted after they were written. */
+/** The ids of the records in `file` that no chat is given: those of a chat deleted after they were written, and those with a forgotten fact. */
 export function deletedTurnIds(file: string): ReadonlySet<string> {
   const deleted = new Set<string>();
   let text: string;
@@ -170,11 +263,21 @@ export function deletedTurnIds(file: string): ReadonlySet<string> {
   } catch {
     return deleted; // there is nothing to recall either
   }
-  if (!text.includes(`"${DELETED_CHAT}"`)) return deleted;
+  if (![DELETED_CHAT, FORGOTTEN_TURNS].some((mark) => text.includes(`"${mark}"`))) return deleted;
+  const forgotten = new Set<string>();
   const seen = new Map<string, string[]>();
   for (const line of text.split("\n")) {
     const row = rowOf(line);
     if (row === undefined) continue;
+    const mark: unknown = ownField(row, FORGOTTEN_TURNS);
+    if (mark !== undefined) {
+      const { ids, back } = markOf(mark);
+      for (const id of ids) {
+        if (back) forgotten.delete(id);
+        else forgotten.add(id);
+      }
+      continue;
+    }
     const ended = chatKey(ownField(row, DELETED_CHAT));
     if (ended !== undefined) {
       for (const id of seen.get(ended) ?? []) deleted.add(id);
@@ -188,5 +291,15 @@ export function deletedTurnIds(file: string): ReadonlySet<string> {
     if (ids === undefined) seen.set(key, [id]);
     else ids.push(id);
   }
+  for (const id of forgotten) deleted.add(id);
   return deleted;
+}
+
+function markOf(mark: unknown): { readonly ids: readonly string[]; readonly back: boolean } {
+  if (mark === null || typeof mark !== "object") return { ids: [], back: false };
+  const ids: unknown = ownField(mark as Record<string, unknown>, "ids");
+  return {
+    ids: Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [],
+    back: ownField(mark as Record<string, unknown>, "back") === true,
+  };
 }

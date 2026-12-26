@@ -13,6 +13,7 @@
 
 import type { JsonObject } from "@omega/core";
 import { STUDIO_SUBGRAPH_EVENT_KIND } from "@omega/studio-protocol";
+import { wholeGraphKey } from "./step-marks.js";
 
 const isObject = (value: unknown): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
@@ -41,25 +42,25 @@ export class StudioCallSteps<Row> {
     if (step !== undefined) this.childOf.set(child, step);
   }
 
-  /** A step of this level started (`workflow.step.started`). */
-  started(nodeId: string, row: Row): void {
-    this.open.set(nodeId, row);
+  /** A step of this level started; `key` tells its run from others of its node (step-marks.ts). */
+  started(nodeId: string, row: Row, key = nodeId): void {
+    this.open.set(key, row);
     this.latest.set(nodeId, row);
   }
 
-  /** A step of this level ended (finished, failed or waiting). */
-  ended(nodeId: string): void {
-    this.open.delete(nodeId);
+  /** The run of a step at this level ended (finished, failed or waiting). */
+  ended(key: string): void {
+    this.open.delete(key);
   }
 
-  /** The node's execution open now, if any. */
-  openStep(nodeId: string): Row | undefined {
-    return this.open.get(nodeId);
+  /** The run of a step that is open now, if it is. */
+  openStep(key: string): Row | undefined {
+    return this.open.get(key);
   }
 
   /** The node's execution open now, else its latest; none when it never started at this level. */
   stepOf(nodeId: string): Row | undefined {
-    return this.open.get(nodeId) ?? this.latest.get(nodeId);
+    return this.open.get(wholeGraphKey(nodeId)) ?? this.open.get(nodeId) ?? this.latest.get(nodeId);
   }
 
   /** Whether an event was recorded by a child workflow's run rather than by this level's. */

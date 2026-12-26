@@ -394,7 +394,7 @@ export async function main() {
 ### Stuck and stalled: repeatedToolKey, repeatCount and turnsSinceCoreProgress
 
 - **`repeatCount`** is how many turns in a row made the same calls, the first counting as 1. The stuck rule fires at `stuckRepeatCount`, but only when **`repeatedToolKey`** names the repeated calls; without a key, no count is a repeat. A run keys a turn by each call's tool name and arguments. It counts a turn in full when the outcome was seen before (times and dates in it do not matter), a tenth when the tools took ten seconds or longer, a hundredth when the outcome is new, and a thousandth when both are so.
-- **`turnsSinceCoreProgress`** is how many turns have passed since the last new successful result. The stall rule fires at `stallTurns`. A run counts a turn that failed with new words, or whose tools took ten seconds or longer, for a tenth, and six turns of a circle of several calls, whose outcomes come back again and again, for one.
+- **`turnsSinceCoreProgress`** is how many turns have passed since the last new successful result. The stall rule fires at `stallTurns`. A run counts a turn that failed with new words for a half, one whose tools took ten seconds or longer for a tenth, and six turns of a circle of several calls, whose outcomes come back again and again, for one.
 
 Both also make the trigger ask the confidence judge: by default, a repeat of 2 with a key, or 3 turns without progress ([`MetacognitionTriggerPolicy`](context-engineering.md#metacognitiontriggerpolicy)).
 
@@ -729,7 +729,7 @@ The fields `policyId`, `policyRecordId` and `version` name the promoted policy r
 
 <details><summary>Source</summary>
 
-The input and the option are declared in `packages/core/src/contexts.ts:766-786` and `packages/core/src/contexts.ts:839-842`. `createContextVersionRecord` builds the id from everything but the time and records the fields (`packages/core/src/contexts.ts:1984-2026`); `capture` stores it by id (`packages/core/src/contexts.ts:1404-1408`, `packages/core/src/contexts.ts:1434-1442`). `omega context capture` records source `manual` (`packages/cli/src/context-command.ts:164-199`).
+The input and the option are declared in `packages/core/src/contexts.ts:777-797` and `packages/core/src/contexts.ts:850-853`. `createContextVersionRecord` builds the id from everything but the time and records the fields (`packages/core/src/contexts.ts:1995-2037`); `capture` stores it by id (`packages/core/src/contexts.ts:1415-1419`, `packages/core/src/contexts.ts:1445-1453`). `omega context capture` records source `manual` (`packages/cli/src/context-command.ts:164-199`).
 
 </details>
 
@@ -801,7 +801,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The filter is declared in `packages/core/src/contexts.ts:809-828` and applied in `filterContextVersionRecords` (`packages/core/src/contexts.ts:3539-3571`), which sorts by time, then id (`packages/core/src/contexts.ts:3656-3661`). `latest` takes the last match (`packages/core/src/contexts.ts:1419-1421`). The CLI flags are read in `packages/cli/src/context-command.ts:201-212`.
+The filter is declared in `packages/core/src/contexts.ts:820-839` and applied in `filterContextVersionRecords` (`packages/core/src/contexts.ts:3550-3582`), which sorts by time, then id (`packages/core/src/contexts.ts:3667-3672`). `latest` takes the last match (`packages/core/src/contexts.ts:1430-1432`). The CLI flags are read in `packages/cli/src/context-command.ts:201-212`.
 
 </details>
 
@@ -866,7 +866,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9886-9907`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2265-2266`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1983-2025`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2065-2237`).
+The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9886-9907`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2265-2266`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1994-2036`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2076-2248`).
 
 </details>
 

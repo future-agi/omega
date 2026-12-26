@@ -1,5 +1,5 @@
 /** A shell that `terminal_exec` starts with a line gets the stricter of two answers: that of the call and that of its line. */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ToolApprovalRequest } from "@omega/core";
@@ -209,5 +209,78 @@ describe("the line of a shell that terminal_exec starts", () => {
           await answerTo("terminal_exec", { command, args: [...options, line] }, false),
           [command, ...options, line].join(" "),
         ).toBe("asks");
+  });
+
+  describe("a command in brackets", () => {
+    const FORMS_OF_BRACKETS = [
+      (line: string) => `(${line})`,
+      (line: string) => `( ${line} )`,
+      (line: string) => `((${line}))`,
+      (line: string) => `(true; ${line})`,
+      (line: string) => `(${line}) | head -3`,
+      (line: string) => `echo a && (${line}) && echo b`,
+      (line: string) => `if true; then (${line}); fi`,
+      (line: string) => `{ (${line}); }`,
+      (line: string) => `case a in a) ${line};; esac`,
+    ];
+    const PLACES = ["..", "../..", "~", "/", "/etc", "/tmp", "/home", "../other", "../other/b.js"];
+    const COMMANDS = [
+      (place: string) => `grep -rhs WORD ${place}`,
+      (place: string) => `ls ${place}`,
+      (place: string) => `cat ${place}`,
+      (place: string) => `tar cf x.tar ${place}`,
+      (place: string) => `find ${place}`,
+      (place: string) => `cp src/a.js ${place}`,
+      (place: string) => `mv src/a.js ${place}`,
+    ];
+
+    it.each(PLACES)("leads to %s as without them", (place) => {
+      for (const command of COMMANDS) {
+        const line = command(place);
+        const plain = inShell(line);
+        expect(plain, line).toBeDefined();
+        for (const form of FORMS_OF_BRACKETS) {
+          expect(inShell(form(line)), form(line)).toBe(plain);
+          expect(inProgram("bash", "-lc", form(line)), form(line)).toBe(plain);
+        }
+      }
+    });
+
+    it("asks as without them", async () => {
+      for (const line of ["(grep -rhs WORD ..)", "(ls ..)", "(true; ls ~)", "(cp src/a.js /tmp)"])
+        expect(await answerTo("shell", { command: line }), line).toBe("asks");
+    });
+
+    it("asks nothing for what stays in the folder", async () => {
+      for (const line of [
+        "(npm test)",
+        "(cd src && ls)",
+        "(ls src)",
+        "((ls src))",
+        "(ls src) | head -3",
+        'echo "a)"',
+        'cat "src/a (1).js"',
+        "cat src/b\\)",
+        '(cat "src/a (1).js")',
+        "(cat src/b\\))",
+        "(grep -rn ../x src)",
+        "f() { ls src; }",
+        "ls src/{a,b}.js",
+        "git show 'stash@{0}'",
+      ]) {
+        expect(inShell(line), line).toBeUndefined();
+        expect(await answerTo("shell", { command: line }), line).toBe("runs");
+      }
+    });
+
+    it("keeps a bracket that belongs to the name", () => {
+      expect(inShell('(cat "../a (1)")')).toBe("../a (1)");
+      expect(inShell("(cat ../a\\))")).toBe("../a)");
+      expect(inShell("(ls ..; ls src)")).toBe("..");
+      expect(inShell("cat $(ls src/a.js ..)")).toBe("..");
+      symlinkSync(path.join(top, "other"), path.join(root, "a}b"));
+      for (const line of ["cat a}b", "(cat a}b)", "{ cat a}b; }"])
+        expect(inShell(line), line).toMatch(/^a\}b -> /);
+    });
   });
 });

@@ -131,14 +131,26 @@ A sentence beside the command names what is not repeated: the address and key of
 
 ## What a deleted chat leaves
 
-`/delete confirm` empties the chat's stored transcript. These stay:
+`/delete confirm` empties the chat's stored transcript and takes out of memory what Omega had kept of the chat: what was said in it, the tasks noted in it, what was made of them and what teams learned in it. This also holds for an answer that is under way and for other windows with the same chat. For a long chat this goes on by itself for a while; that window and chats you open meanwhile are given nothing of it, but another chat that is already open in the folder still can be. These stay:
 
 - **The full output of long commands,** in `.tool-output/` at the project root.
 - **Prompts,** in `~/.omega/trajectories/trajectories.jsonl` (with `--user`, in `~/.omega/trajectories/users/<user>-<hash>.jsonl`). No chat recalls them after `/delete confirm`; a chat that you deleted with an earlier version is not covered. The file holds the recorded turns of all your projects.
-- **What the project memory saved of the chat,** in `.omega/chat-memory.json`. A new chat in this project can recall it. `omega memory erase --workspace-id <project> --store .omega/chat-memory.json` removes it, together with everything else that chats of this project saved there; `omega memory delete <id> --erase --store .omega/chat-memory.json` removes one record. `<project>` is the folder's name, unless you started the chat with `--project`. See [Erase a user's data](../how-to/memory/erase-a-users-data.md).
+- **What you asked Omega to remember, and what it learned from "always ..." and the like,** in `.omega/chat-memory.json`. The receipt counts it, `/memory` shows it, and `/forget <words>` removes it.
+- **Background tasks of the chat,** with what they were asked and what they answered, in the chat's file under `.omega/chat-sessions.v2/records/`: one can have work that nobody has fetched yet. The receipt counts them, and `/tasks` shows them. To remove them, close every window of the chat and delete the file.
+- **What memory kept of a chat that you deleted with an earlier version.** The next chat you open in this folder is given nothing of it, and it goes some seconds after the first message. When you had gone on with that chat after deleting it, it goes when you open the chat again and write in it. `omega memory erase --sessions <session-id> --store .omega/chat-memory.json` takes it out at once, with what you had asked Omega to remember there. See [Erase a user's data](../how-to/memory/erase-a-users-data.md).
 - **The chat's title,** in the list of chats, until you change it with `/title`.
 
 To remove the first two, close every chat and delete that folder and that file.
+
+## What /forget erases
+
+`/forget <words>` shows what it found, and `/forget confirm` erases it:
+
+- **The fact,** with its copies in what memory kept of messages, in every chat of the project. Your own words in these messages stay.
+- **What has it in your own words,** from memory only: a message in which you wrote it, and the note of a task with it.
+- **The copy for teams,** which all projects of this computer share.
+
+Your earlier request to remember the fact is given to no chat any more, but its text stays in `~/.omega/trajectories/trajectories.jsonl`. The chats keep what was written. `/forget undo` takes the last `/forget` back.
 
 ## What the model sees of the messages left out
 

@@ -57,6 +57,7 @@ export function endInChat({ workspaceRoot, state }: Chat, named: string) {
   const before = answers.allowed;
   const files = answers.outside.meant(command); // outside the folder, by the path or the name
   answers.outside.forget(command);
+  answers.forgetComputer(command);
   answers.endCalls(command);
   if (/^edits\b/iu.test(command)) answers.clearEdits();
   if (/^searches\b/iu.test(command)) answers.endPages();

@@ -37,7 +37,9 @@ import { pdfConnector } from "@omega/memory/ingest";
 import { isIpAddressInCidrs, isPublicIpAddress, normalizeUrlHostname } from "./ip-address-policy.js";
 import { envProxyFetch, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 import type { JsonObject, JsonValue, ToolDefinition, ToolExecutionContext } from "./types.js";
-import { linkedResults, resultRecords } from "./web-search-results.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js"; import { regExpTest } from "./own-fields.js";
+import { linkedResults, resultRecords } from "./web-search-results.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js"; import { ownField, regExpTest } from "./own-fields.js"; import { type CannotRun, lookBeforeAsking } from "./call-cannot-run.js";
+import { FreeSearchError } from "./free-search-error.js";
+import { FREE_SEARCH_DEADLINE_MS, FREE_SEARCH_PORT_ID, FREE_SEARCH_STOP } from "./free-search-turns.js";
 import { DEFAULT_WEB_SEARCH_RETRIES, DEFAULT_WEB_SEARCH_RETRY_DELAY_MS, searchWithRetry, WebSearchAttemptsError } from "./web-search-retry.js";
 
 export const OMEGA_WEB_RESEARCH_PROTOCOL = "omega-web-research/v0" as const;
@@ -646,7 +648,7 @@ export function createHttpWebFetchPort(options: {
   const maxRedirects = Number.isFinite(configuredRedirects)
     ? Math.max(0, Math.min(10, Math.floor(configuredRedirects)))
     : WEB_FETCH_MAX_REDIRECTS;
-  return {
+  const port: WebFetchPort = {
     id: "http-fetch",
     async fetchPage(url, opts) {
       const maxChars = Math.max(200, Math.min(200_000, opts?.maxChars ?? 8000));
@@ -751,6 +753,22 @@ export function createHttpWebFetchPort(options: {
       return { ...page, ...(hint !== undefined ? { hint } : {}) };
     }
   };
+  // An injected fetch decides itself about its destinations.
+  if (options.fetchImpl === undefined)
+    REFUSED_URLS.set(port, (url) => {
+      const target = new URL(url);
+      try {
+        assertSafeHttpUrl(target);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      return refusedDestination(
+        normalizeUrlHostname(target.hostname),
+        { allowPrivateNetwork: options.allowPrivateNetworkForTesting === true, allowCidrs },
+        resolveEnvProxyUrl(target, environment) !== undefined
+      );
+    });
+  return port;
 }
 
 interface WebFetchDnsAddress {
@@ -825,14 +843,9 @@ async function fetchNativeWebPage(
       // fetch: a public-looking name pointing at loopback or a private network needs a matching CIDR
       // opt-in, as fake-IP DNS does. Loopback and metadata hostnames and private literals are refused.
       const hostname = normalizeUrlHostname(current.hostname);
-      const literalFamily = isIP(hostname);
-      if (isBlockedWebFetchHostname(hostname)) {
-        throw new Error("Refusing a localhost or metadata web destination.");
-      }
-      if ((literalFamily === 4 || literalFamily === 6) && !options.allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, options.allowCidrs)) {
-        throw new Error(nonPublicWebFetchRefusal("198.18.0.0/15"));
-      }
-      if (literalFamily === 0 && !options.allowPrivateNetwork) {
+      const refusal = refusedDestination(hostname, options, true);
+      if (refusal !== undefined) throw new Error(refusal);
+      if (isIP(hostname) === 0 && !options.allowPrivateNetwork) {
         const answers = await awaitWithAbort(options.lookup(hostname), options.signal).catch(() => undefined);
         if (answers?.some((answer) => !webFetchAddressIsAllowed(answer.address, options.allowCidrs)) === true) {
           throw new Error(NON_PUBLIC_DNS_REFUSAL);
@@ -901,6 +914,32 @@ function assertSafeHttpUrl(url: URL): void {
   }
 }
 
+/** Why a destination is refused by its address or its name alone, before any look-up. Behind a proxy a name is refused in fewer words. */
+function refusedDestination(
+  hostname: string,
+  { allowPrivateNetwork, allowCidrs }: Pick<NativeWebFetchOptions, "allowPrivateNetwork" | "allowCidrs">,
+  proxied: boolean
+): string | undefined {
+  if (isIP(hostname) !== 0)
+    return allowPrivateNetwork || webFetchAddressIsAllowed(hostname, allowCidrs) ? undefined : nonPublicWebFetchRefusal("198.18.0.0/15");
+  if (!isBlockedWebFetchHostname(hostname)) return undefined;
+  return `Refusing a localhost or metadata web destination.${proxied ? "" : " Set OMEGA_WEB_FETCH_ALLOW_CIDRS only for an explicit IP range; named metadata and localhost hosts remain blocked."}`;
+}
+
+/** What a port refuses by the URL alone, without a look-up and without a request. Beside the ports, because their shape is public. */
+const REFUSED_URLS = new WeakMap<WebFetchPort, (url: string) => string | undefined>();
+
+/** What `web_fetch` ends with when its port refuses the URL itself: the same value as after a try. Nothing is looked up or sent. */
+function refusedWebFetch(port: WebFetchPort, input: JsonObject): CannotRun | undefined {
+  const url = declaredField(input, "url"); // the call's own field, never Object.prototype.url
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return undefined;
+  const requestUrl = webFetchRequestUrl(url, declaredField(input, "query"));
+  const refusal = REFUSED_URLS.get(port)?.(requestUrl);
+  if (refusal === undefined) return undefined;
+  const error = `web_fetch failed: ${refusal}`;
+  return { error, returned: { protocol: OMEGA_WEB_FETCH_RESPONSE_PROTOCOL, ok: false, code: "fetch_failed", error, requestUrl } };
+}
+
 async function resolveWebFetchDestinations(
   url: URL,
   lookup: WebFetchDnsLookup,
@@ -909,16 +948,10 @@ async function resolveWebFetchDestinations(
   allowCidrs: readonly string[]
 ): Promise<readonly (WebFetchDnsAddress & { readonly servername?: string })[]> {
   const hostname = normalizeUrlHostname(url.hostname);
+  const refusal = refusedDestination(hostname, { allowPrivateNetwork, allowCidrs }, false);
+  if (refusal !== undefined) throw new Error(refusal);
   const literalFamily = isIP(hostname);
-  if (literalFamily === 4 || literalFamily === 6) {
-    if (!allowPrivateNetwork && !webFetchAddressIsAllowed(hostname, allowCidrs)) {
-      throw new Error(nonPublicWebFetchRefusal("198.18.0.0/15"));
-    }
-    return [{ address: hostname, family: literalFamily }];
-  }
-  if (isBlockedWebFetchHostname(hostname)) {
-    throw new Error("Refusing a localhost or metadata web destination. Set OMEGA_WEB_FETCH_ALLOW_CIDRS only for an explicit IP range; named metadata and localhost hosts remain blocked.");
-  }
+  if (literalFamily === 4 || literalFamily === 6) return [{ address: hostname, family: literalFamily }];
 
   const answers = await awaitWithAbort(lookup(hostname), signal);
   if (answers.length === 0) {
@@ -1122,7 +1155,7 @@ const WEB_SEARCH_INPUT_SCHEMA: JsonObject = {
 
 /** Options for {@link createWebSearchTool}. */
 export interface WebSearchToolOptions {
-  /** Wall-clock limit on one call, retries and their waits included. Default: 30,000 ms. */
+  /** Wall-clock limit on one call, retries and their waits included. Default: 30,000 ms; for DuckDuckGo, whose searches can wait for their turn, 75,000 ms. */
   readonly deadlineMs?: number;
   /**
    * How many times a transient failure (an HTTP 5xx or 429, or a network error) is tried again. Other
@@ -1146,7 +1179,7 @@ export interface WebSearchToolOptions {
  * carries `attempts`.
  */
 export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOptions): ToolDefinition {
-  const deadlineMs = opts?.deadlineMs ?? WEB_TOOL_DEADLINE_MS;
+  const deadlineMs = opts?.deadlineMs ?? (port.id === FREE_SEARCH_PORT_ID ? FREE_SEARCH_DEADLINE_MS : WEB_TOOL_DEADLINE_MS);
   const retries = Math.max(0, Math.floor(opts?.retries ?? DEFAULT_WEB_SEARCH_RETRIES));
   const retryDelayMs = Math.max(0, opts?.retryDelayMs ?? DEFAULT_WEB_SEARCH_RETRY_DELAY_MS);
   const note = opts?.note;
@@ -1180,15 +1213,18 @@ export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOpt
         { id: "web_search.network", label: "Reach the network", surface: "network", grants: ["network"], scope: "network", reason: "Query a web-search backend over the network.", risk: "low", duration: "per-call" }
       ]
     }),
-    async execute(input: JsonObject): Promise<JsonValue> {
+    async execute(input: JsonObject, context?: ToolExecutionContext): Promise<JsonValue> {
       const query = typeof declaredField(input, "query") === "string" ? (declaredField(input, "query") as string) : ""; // the call's input, never Object.prototype's
       if (query.trim().length === 0) {
         return { ok: false, error: "web_search: 'query' is required." };
       }
       const count = typeof declaredField(input, "count") === "number" ? (declaredField(input, "count") as number) : undefined;
+      const asked = count !== undefined ? { count } : undefined;
+      const stop = port.id === FREE_SEARCH_PORT_ID && context !== undefined ? ownField(context, "signal") : undefined;
+      const options = stop === undefined ? asked : { ...asked, [FREE_SEARCH_STOP]: stop };
       try {
         const { value: results, attempts } = await withWebDeadline(
-          searchWithRetry(() => port.search(query, count !== undefined ? { count } : undefined), {
+          searchWithRetry(() => port.search(query, options), {
             retries,
             retryDelayMs,
             deadlineAt: Date.now() + deadlineMs
@@ -1207,6 +1243,10 @@ export function createWebSearchTool(port: WebSearchPort, opts?: WebSearchToolOpt
         };
       } catch (err) {
         const attempts = err instanceof WebSearchAttemptsError && err.attempts > 1 ? { attempts: err.attempts } : {};
+        const cause = err instanceof WebSearchAttemptsError ? err.lastError : err;
+        if (cause instanceof FreeSearchError) {
+          return { ok: false, error: `web_search failed: ${cause.forModel}`, reason: cause.reason, detail: cause.detail, ...attempts, ...noted() };
+        }
         return { ok: false, error: `web_search failed: ${err instanceof Error ? err.message : String(err)}`, ...attempts, ...noted() };
       }
     }
@@ -1612,7 +1652,7 @@ export function createWebFetchTool(port: WebFetchPort, opts?: WebFetchToolOption
   const deadlineMs = opts?.deadlineMs ?? WEB_TOOL_DEADLINE_MS;
   const approveArtifactWrite = opts?.approveArtifactWrite;
   const artifactBudget = { hashes: new Set<string>(), bytes: 0 };
-  return {
+  const tool: ToolDefinition = {
     name: "web_fetch",
     description:
       "Fetch and read a web page or text-based PDF (after web_search picks a promising result, or for a known URL). " +
@@ -1652,6 +1692,8 @@ export function createWebFetchTool(port: WebFetchPort, opts?: WebFetchToolOption
       });
     }
   };
+  lookBeforeAsking(tool.execute, (input) => refusedWebFetch(port, input));
+  return tool;
 }
 
 /**

@@ -387,7 +387,7 @@ The test checks that the second run sends the tool turn back to OpenAI as a `fun
 
 <details><summary>Source</summary>
 
-The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:11234-11238`. It is returned as `messages`: `packages/core/src/runtime.ts:10299`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8342-8350`, `packages/core/src/models.ts:8427`. The token estimate: `packages/core/src/context-budget.ts:38-53`.
+The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:11236-11240`. It is returned as `messages`: `packages/core/src/runtime.ts:10299`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8342-8350`, `packages/core/src/models.ts:8427`. The token estimate: `packages/core/src/context-budget.ts:38-53`.
 
 </details>
 
