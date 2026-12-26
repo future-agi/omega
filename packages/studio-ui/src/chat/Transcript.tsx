@@ -31,6 +31,7 @@ import { TurnSteers } from "../story/TurnSteers.js";
 import { chatItems, type GraphRun } from "./graph-runs.js";
 import { useCallerRefusal } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
+import { CouldNotAsk, unaskedTools } from "../calls/CouldNotAsk.js";
 import { readerLine } from "./viewer-words.js";
 
 // What reviewers said about the latest reply loads on demand, so it adds nothing to the page's first load.
@@ -262,6 +263,7 @@ function AgentMessage({
   ]);
   const directSteers = steers?.filter((item) => !askRunIds.has(item.runId));
   const askTurnComplete = message.status === "succeeded" && message.toolCalls.some((call) => call.ask !== undefined);
+  const unasked = unaskedTools(message.toolCalls);
   const failedWith = message.status === "failed" && message.preset !== undefined ? message.preset : undefined;
   return (
     <li className="chat-message chat-agent" data-testid="chat-message" data-role="agent" data-run-id={message.runId} data-status={message.status}
@@ -280,6 +282,7 @@ function AgentMessage({
       {(message.text !== "" || (running && !waits)) && (
         <div className="chat-bubble" data-testid="chat-text">{message.text === "" ? <span className="muted">Writing…</span> : <Markdown text={message.text} />}</div>
       )}
+      {unasked.length > 0 && <CouldNotAsk tools={unasked} />}
       {message.outputTruncation !== undefined && (
         <p className="muted" role="status" data-testid="chat-output-truncation">
           {message.outputTruncation.reason === "byte_limit"
