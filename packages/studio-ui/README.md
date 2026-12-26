@@ -676,7 +676,7 @@ A bridge chat shows each UI message a LangGraph graph pushes (`push_ui_message`)
 `pnpm --filter @omega/studio-ui build` runs `build/build.mjs` through the repository's atomic dist publisher: tsc for
 the Node side (`src/index.ts`: `findStudioUiApp()` locates the built page) and esbuild for the page into `dist/app`
 (`index.html` with a nonce placeholder, `assets/*` and `asset-manifest.json`). The build fails when the page is over
-its size budget: 450 KB gzipped for the initial load, 900 KB for everything (`build/budgets.mjs`). The page links one stylesheet; a lazy chunk's CSS file whose every style is in it is left out of
+its size budget: 450 KB gzipped for the initial load, 1,200 KB for everything (`build/budgets.mjs`). The page links one stylesheet; a lazy chunk's CSS file whose every style is in it is left out of
 `dist/app` and of the budget (`build/page-styles.mjs`). The page displays a
 loading shell before React mounts: a 48 px header with the product name, "Omega Studio", in the app's header tokens,
 and a live status that is empty in the HTML. An inline script sets the status to "Loading Studio…" 100 ms after the
