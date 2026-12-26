@@ -4948,14 +4948,14 @@ export interface SqliteWorkflowRunStoreOptions extends SqliteStoreOptions {
   /**
    * How `save`, `saveIf` and `saveIfOwned` write a run's checkpoints into its row. `"full"` writes every checkpoint
    * whole, as `SqliteWorkflowRunStore.open` does. `"delta"` writes the first checkpoint whole and each later one as
-   * its change from the one before, the encoding the file and Postgres workflow run stores already use. A run's row
-   * then grows with its number of steps instead of with the square of it, so a long run's row is many times smaller
-   * and its save many times faster. Reads decode both forms, so one file can hold both, and switching back to
-   * `"full"` needs no migration. Any other value throws a `RangeError`.
-   *
-   * Turn on `"delta"` only when every process that opens the file runs a release that has this option. Older
-   * releases can misread delta rows without an error: the earliest core releases do not decode them on read, and
-   * Studio servers released before this option copy and trim the stored checkpoints without decoding them.
+   * its change from the one before, the encoding the file and Postgres workflow run stores already use: the row grows
+   * with the run's number of steps instead of its square, so a long run's row is many times smaller and its save many
+   * times faster. Reads decode both forms, so one file can hold both, and switching back needs no migration.
+   * Turn on `"delta"` only when every process that opens the file runs a release that has this option: older
+   * releases can misread delta rows without an error. The earliest core releases do not decode them on read, and
+   * Studio servers released before this option copy and trim the stored checkpoints without decoding them. Studio
+   * and the CLI open their stores with the default, so they write full rows. Any other value throws a
+   * `RangeError`.
    *
    * @default "full"
    */
