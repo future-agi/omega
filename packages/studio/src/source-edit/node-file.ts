@@ -31,6 +31,14 @@ export interface StudioNodeFile {
   readonly module: { readonly real: string; readonly hash: string };
 }
 
+/** Throws under omega serve: who reaches a served agent, its operator too, does not reach its code. */
+export function assertNotServed(context: StudioRouteContext): void {
+  if (context.state.identity.mode === "serve") {
+    throw new StudioProtocolError("source_edit_unavailable",
+      "omega serve neither shows nor changes a project's code. Edit it on the machine that has the project: in your editor, or in Studio with omega dev.", 409);
+  }
+}
+
 /** Throws unless this server is omega dev with its worker (the project's files are this machine's). */
 export function assertOmegaDev(context: StudioRouteContext): void {
   if (context.state.dev === undefined) {

@@ -1,0 +1,407 @@
+[
+  {
+    "name": "the rest of a message comes live after its whole message, then a new live id",
+    "connections": [[["text", "live-1", "I check "], ["whole", "m1", "I check the stock."], ["text", "live-1", "the stock."], ["text", "live-2", "Two are "], ["whole", "m2", "Two are left."], ["text", "live-2", "left."], ["done"]]],
+    "events": ["I check ", "the stock.", "|", "Two are ", "left.", "|"],
+    "json": "I check the stock.Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "one live id runs on over all messages of the run",
+    "connections": [[["text", "live", "I check "], ["whole", "m1", "I check the stock."], ["text", "live", "the stock.Two "], ["text", "live", "are left."], ["whole", "m2", "Two are left."], ["text", "live", "I set "], ["whole", "m3", "I set one aside."], ["done"]]],
+    "events": ["I check ", "the stock.", "|", "Two ", "are left.", "|", "I set ", "one aside.", "|"],
+    "json": "I check the stock.Two are left.I set ",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "two messages are whole before any of their live text comes",
+    "connections": [[["whole", "m1", "I check the stock."], ["whole", "m2", "Two are left."], ["text", "live", "I check the stock.Two are left.I set "], ["whole", "m3", "I set one aside."], ["text", "live", "one aside."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two are left.", "|", "I set ", "one aside.", "|"],
+    "json": "I check the stock.Two are left.I set one aside.",
+    "printed": "I check the stock.\nTwo are left.\nI check the stock.Two are left.I set \nI set one aside.\n"
+  },
+  {
+    "name": "one live id, blank lines between the messages, which the whole messages do not have",
+    "connections": [[["text", "live", "I check the"], ["whole", "m1", "I check the stock."], ["text", "live", " stock.\n\nTwo are"], ["whole", "m2", "Two are left."], ["text", "live", " left.\n"], ["done"]]],
+    "events": ["I check the", " stock.", "|", "\n\nTwo are", " left.", "|", "\n"],
+    "json": "I check the stock.\n\nTwo are left.\n",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "one live id, cut in the second message: the live text begins again with the first one",
+    "connections": [
+      [["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "Two are "], ["cut"]],
+      [["text", "live", "I check the stock.Two are left."], ["whole", "m2", "Two are left."], ["text", "live", "I set "], ["whole", "m3", "I set one aside."], ["done"]]
+    ],
+    "events": ["I check the stock.", "|", "Two are ", "left.", "|", "I set ", "one aside.", "|"],
+    "json": "I check the stock.Two are left.I set one aside.",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "one live id, cut in the third message",
+    "connections": [
+      [["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "Two are left."], ["whole", "m2", "Two are left."], ["text", "live", "I set "], ["cut"]],
+      [["text", "live", "I check the stock.Two are left.I set one "], ["text", "live", "aside."], ["whole", "m3", "I set one aside."], ["done"]]
+    ],
+    "events": ["I check the stock.", "|", "Two are left.", "|", "I set ", "one ", "aside.", "|"],
+    "json": "I check the stock.Two are left.I set one aside.",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "one live id, cut between two messages, and once more in the third one",
+    "connections": [
+      [["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["cut"]],
+      [["text", "live", "I check the stock."], ["text", "live", "Two are left."], ["whole", "m2", "Two are left."], ["text", "live", "I "], ["cut"]],
+      [["text", "live", "I check the stock.Two are left.I set one aside."], ["whole", "m3", "I set one aside."], ["done"]]
+    ],
+    "events": ["I check the stock.", "|", "Two are left.", "|", "I ", "set one aside.", "|"],
+    "json": "I check the stock.Two are left.I set one aside.",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "one live id, a message ended while the connection was away",
+    "connections": [
+      [["text", "live", "I check "], ["cut"]],
+      [["whole", "m1", "I check the stock."], ["text", "live", "I check the stock.Two are "], ["whole", "m2", "Two are left."], ["text", "live", "left."], ["done"]]
+    ],
+    "events": ["I check ", "the stock.", "|", "Two are ", "left.", "|"],
+    "json": "I check the stock.Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "a new live id for each message, cut in the second one after the rest of the first",
+    "connections": [
+      [["text", "live-1", "I check "], ["whole", "m1", "I check the stock."], ["text", "live-1", "the stock."], ["text", "live-2", "Two are "], ["cut"]],
+      [["text", "live-2", "Two are left."], ["whole", "m2", "Two are left."], ["done"]]
+    ],
+    "events": ["I check ", "the stock.", "|", "Two are ", "left.", "|"],
+    "json": "I check the stock.Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "cut between a whole message and the rest of its live text",
+    "connections": [
+      [["text", "live", "I check "], ["whole", "m1", "I check the stock."], ["whole", "m2", "Two are left."], ["cut"]],
+      [["text", "live", "I check the stock.Two are left.I set "], ["whole", "m3", "I set one aside."], ["done"]]
+    ],
+    "events": ["I check ", "the stock.", "|", "Two are left.", "|", "I set ", "one aside.", "|"],
+    "json": "I check the stock.Two are left.I set one aside.",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "a message begins with the whole message before it, under a new live id",
+    "connections": [
+      [["text", "live-1", "Checked."], ["whole", "m1", "Checked."], ["text", "live-2", "Checked. "], ["text", "live-2", "Two "], ["cut"]],
+      [["text", "live-2", "Checked. Two are "], ["whole", "m2", "Checked. Two are left."], ["done"]]
+    ],
+    "events": ["Checked.", "|", "Checked. ", "Two ", "are ", "left.", "|"],
+    "json": "Checked.Checked. Two are left.",
+    "printed": "Checked.\nChecked. Two are left.\n"
+  },
+  {
+    "name": "one live id, a message begins with the whole message before it",
+    "connections": [
+      [["text", "live", "Checked."], ["whole", "m1", "Checked."], ["text", "live", "Checked."], ["text", "live", " Two "], ["cut"]],
+      [["text", "live", "Checked.Checked. Two are "], ["whole", "m2", "Checked. Two are left."], ["done"]]
+    ],
+    "events": ["Checked.", "|", "Checked.", " Two ", "are ", "left.", "|"],
+    "json": "Checked.Checked. Two are left.",
+    "printed": "Checked.\nChecked. Two are left.\n"
+  },
+  {
+    "name": "the same live id is used for a new text, and the end of the text before never comes live",
+    "connections": [
+      [["text", "live", "I check "], ["whole", "m1", "I check the stock."], ["text", "live", "Two "], ["text", "live", "are "], ["whole", "m2", "Two are left."], ["text", "live", "left."], ["text", "live", "I "], ["cut"]],
+      [["text", "live", "Two are left.I set one "], ["whole", "m3", "I set one aside."], ["done"]]
+    ],
+    "events": ["I check ", "the stock.", "|", "Two ", "are ", "left.", "|", "I ", "set one ", "aside.", "|"],
+    "json": "I check Two are left.I set one aside.",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "a new text under the same live id begins like the end that never came",
+    "connections": [[["text", "live", "I check. "], ["whole", "m1", "I check. Two are left."], ["text", "live", "Two "], ["text", "live", "more came."], ["whole", "m2", "Two more came. Good."], ["done"]]],
+    "events": ["I check. ", "Two are left.", "|", "Two more came.", " Good.", "|"],
+    "json": "I check. Two more came.",
+    "printed": "I check. Two are left.\nmore came.\nTwo more came. Good.\n"
+  },
+  {
+    "name": "a live text that lacks its beginning goes on after its whole message",
+    "connections": [[["text", "live", "Two of **A4**"], ["whole", "m1", "Two of **A4**"], ["text", "live", "Set one "], ["whole", "m2", "**Set one aside.**"], ["text", "live", "aside.**"], ["text", "live", "Done"], ["whole", "m3", "Done."], ["done"]]],
+    "events": ["Two of **A4**", "|", "Set one ", "aside.**", "|", "Done", ".", "|"],
+    "json": "Two of **A4**Set one aside.**Done",
+    "printed": "Two of **A4**\nSet one \n**Set one aside.**\nDone.\n"
+  },
+  {
+    "name": "a text that the agent took back, then the whole message and its live text under a new id",
+    "connections": [[["text", "live-1", "Perhaps "], ["whole", "m1", "Two are left."], ["text", "live-2", "Two are left."], ["text", "live-2", "I set "], ["whole", "m2", "I set one aside."], ["done"]]],
+    "events": ["Perhaps ", "Two are left.", "|", "I set ", "one aside.", "|"],
+    "json": "Perhaps Two are left.I set ",
+    "printed": "Perhaps \nTwo are left.\nTwo are left.I set \nI set one aside.\n"
+  },
+  {
+    "name": "live text that no whole message tells stands before the next message",
+    "connections": [[["text", "live", "Hm. "], ["text", "live", "Two are "], ["whole", "m1", "Two are left."], ["text", "live", "left.I set "], ["whole", "m2", "I set one aside."], ["done"]]],
+    "events": ["Hm. ", "Two are ", "left.", "|", "I set ", "one aside.", "|"],
+    "json": "Hm. Two are left.I set ",
+    "printed": "Hm. Two are \nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "a caller resumes, and the live text begins with messages that nobody here knows",
+    "resumed": true,
+    "connections": [[["text", "live", "I check the stock.Two are "], ["whole", "m2", "Two are left."], ["text", "live", "left.I set "], ["whole", "m3", "I set one aside."], ["done"]]],
+    "events": ["I check the stock.Two are ", "left.", "|", "I set ", "one aside.", "|"]
+  },
+  {
+    "name": "a live id comes back, and the text that stood under it was taken back",
+    "connections": [[["text", "live", "Perhaps "], ["text", "live-1", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live-1", "No, "], ["text", "live-2", "Two are left."], ["whole", "m2", "Two are left."], ["text", "live-1", "I set "], ["whole", "m3", "I set one aside."], ["done"]]],
+    "events": ["Perhaps ", "I check the stock.", "|", "No, ", "Two are left.", "|", "I set ", "one aside.", "|"],
+    "json": "Perhaps I check the stock.No, Two are left.I set ",
+    "printed": "Perhaps \nI check the stock.\nNo, \nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "a message begins like the one before it, which never came live, and its rest comes after its whole message",
+    "connections": [[["whole", "m1", "I check the stock."], ["text", "live", "I "], ["whole", "m2", "I set one aside."], ["text", "live", "set one aside."], ["text", "live", "Two "], ["whole", "m3", "Two are left."], ["done"]]],
+    "events": ["I check the stock.", "|", "I set one aside.", "|", "Two ", "are left.", "|"],
+    "json": "I set one aside.Two ",
+    "printed": "I check the stock.\nI set one aside.\nset one aside.Two \nTwo are left.\n"
+  },
+  {
+    "name": "two messages are the same words, and the end of the second one never comes live",
+    "connections": [[["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "I check "], ["whole", "m2", "I check the stock."], ["text", "live", "Two "], ["whole", "m3", "Two are left."], ["done"]]],
+    "events": ["I check the stock.", "|", "I check ", "the stock.", "|", "Two ", "are left.", "|"],
+    "json": "I check the stock.I check Two ",
+    "printed": "I check the stock.\nI check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "the live text of a whole message comes late, and the next message begins with the same words",
+    "connections": [[["whole", "m1", "Checked."], ["text", "live-1", "Checked."], ["text", "live-2", "Checked. Two "], ["whole", "m2", "Checked. Two are left."], ["done"]]],
+    "events": ["Checked.", "|", "Checked. Two ", "are left.", "|"],
+    "json": "Checked.Checked. Two ",
+    "printed": "Checked.\nChecked. Two are left.\n"
+  },
+  {
+    "name": "two messages are the same words, cut in the second one, whose live text began anew",
+    "connections": [
+      [["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "I check "], ["cut"]],
+      [["text", "live", "I check the "], ["whole", "m2", "I check the stock."], ["text", "live", "stock."], ["done"]]
+    ],
+    "events": ["I check the stock.", "|", "I check ", "the stock.", "|"],
+    "json": "I check the stock.I check the stock.",
+    "printed": "I check the stock.\nI check the stock.\n"
+  },
+  {
+    "name": "a whole message comes again while the next one is written",
+    "connections": [[["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "Two "], ["whole", "m1", "I check the stock."], ["text", "live", "are "], ["whole", "m2", "Two are left."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two ", "|", "are ", "left.", "|"],
+    "json": "I check the stock.Two are ",
+    "printed": "I check the stock.\nTwo \nI check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "the agent takes a text back and begins again with the same words, under a new live id",
+    "connections": [[["text", "live-1", "I check "], ["text", "live-2", "I check the "], ["whole", "m1", "I check the stock."], ["done"]]],
+    "events": ["I check ", "I check the ", "stock.", "|"],
+    "json": "I check I check the ",
+    "printed": "I check \nI check the stock.\n"
+  },
+  {
+    "name": "only the beginning of a whole message comes live late, then the next live id",
+    "connections": [[["whole", "m1", "I check the stock."], ["text", "live-1", "I "], ["text", "live-2", "Two "], ["whole", "m2", "Two are left."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two ", "are left.", "|"],
+    "json": "I Two ",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "live text that no whole message tells, and the rest of the message after it never comes live",
+    "connections": [[["text", "live", "Hm. Two "], ["whole", "m1", "Two are left."], ["text", "live", "I set "], ["whole", "m2", "I set one aside."], ["done"]]],
+    "events": ["Hm. Two ", "are left.", "|", "I set ", "one aside.", "|"],
+    "json": "Hm. Two I set ",
+    "printed": "Hm. Two \nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "a new text under the same live id lacks its beginning, and the end of the text before never came live",
+    "connections": [[["text", "live", "Two of **"], ["whole", "m1", "Two of **A4** are left."], ["text", "live", "Set one "], ["whole", "m2", "**Set one aside.**"], ["done"]]],
+    "events": ["Two of **", "A4** are left.", "|", "Set one ", "aside.**", "|"],
+    "json": "Two of **Set one ",
+    "printed": "Two of **A4** are left.\nSet one \n**Set one aside.**\n"
+  },
+  {
+    "name": "a new text under the same live id begins with a whole message that never came live",
+    "connections": [[["text", "live", "I check "], ["whole", "m1", "I check the stock."], ["whole", "m2", "Two are left."], ["text", "live", "Two are left.I set "], ["whole", "m3", "I set one aside."], ["done"]]],
+    "events": ["I check ", "the stock.", "|", "Two are left.", "|", "I set ", "one aside.", "|"],
+    "json": "I check Two are left.I set ",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "two messages never came live, and the live text begins with the second one",
+    "connections": [[["whole", "m1", "I check the stock."], ["whole", "m2", "Two are left."], ["text", "live", "Two are left.I "], ["text", "live", "set "], ["whole", "m3", "I set one aside."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two are left.", "|", "I ", "set ", "one aside.", "|"],
+    "json": "Two are left.I set ",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "a message never came live, and the end of the next one comes live after its whole message",
+    "connections": [[["whole", "m1", "I check the stock."], ["text", "live", "Two "], ["whole", "m2", "Two are left."], ["text", "live", "are left."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two ", "are left.", "|"],
+    "json": "Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "the live text began anew while the connection was away",
+    "connections": [
+      [["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["cut"]],
+      [["text", "live", "Two "], ["whole", "m2", "Two are left."], ["done"]]
+    ],
+    "events": ["I check the stock.", "|", "Two ", "are left.", "|"],
+    "json": "I check the stock.Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "one live id, blank lines between the messages, cut in the third one",
+    "connections": [
+      [["text", "live", "I check the stock.\n\n"], ["whole", "m1", "I check the stock."], ["text", "live", "Two are left.\n\n"], ["whole", "m2", "Two are left."], ["text", "live", "I set "], ["cut"]],
+      [["text", "live", "I check the stock.\n\nTwo are left.\n\nI set one "], ["whole", "m3", "I set one aside."], ["done"]]
+    ],
+    "events": ["I check the stock.\n\n", "|", "Two are left.\n\n", "|", "I set ", "one ", "aside.", "|"],
+    "json": "I check the stock.\n\nTwo are left.\n\nI set one aside.",
+    "printed": "I check the stock.\n\nTwo are left.\n\nI set one aside.\n"
+  },
+  {
+    "name": "a live text begins with a line break that its message does not have, and ends between two words",
+    "connections": [[["text", "live", "\nI set "], ["whole", "m1", "I set one aside."], ["done"]]],
+    "events": ["\nI set ", "one aside.", "|"],
+    "json": "\nI set ",
+    "printed": "\nI set one aside.\n"
+  },
+  {
+    "name": "a live text lacks its beginning and ends with a line break",
+    "connections": [[["text", "live", "Two of **A4**"], ["whole", "m1", "Two of **A4**"], ["text", "live", "Set one\n"], ["whole", "m2", "**Set one aside.**"], ["done"]]],
+    "events": ["Two of **A4**", "|", "Set one\n", "aside.**", "|"],
+    "json": "Two of **A4**Set one\n",
+    "printed": "Two of **A4**\nSet one\n**Set one aside.**\n"
+  },
+  {
+    "name": "two messages are the same words, only the beginning of the second one comes live, then a new text under the same live id",
+    "connections": [[["whole", "m1", "I check the stock."], ["text", "live", "I check "], ["whole", "m2", "I check the stock."], ["text", "live", "Two are "], ["whole", "m3", "Two are left."], ["done"]]],
+    "events": ["I check the stock.", "|", "I check the stock.", "|", "Two are ", "left.", "|"],
+    "json": "I check Two are ",
+    "printed": "I check the stock.\nI check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "a new text under the same live id has the words of an earlier message that never came live",
+    "connections": [[["whole", "m1", "I check the stock."], ["text", "live", "Two are "], ["whole", "m2", "Two are left."], ["text", "live", "I check "], ["whole", "m3", "I check the stock."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two are ", "left.", "|", "I check ", "the stock.", "|"],
+    "json": "Two are I check ",
+    "printed": "I check the stock.\nTwo are left.\nI check the stock.\n"
+  },
+  {
+    "name": "the same, and the live text before began with the second of two messages that never came live",
+    "connections": [[["whole", "m1", "I check the stock."], ["whole", "m2", "Two are left."], ["text", "live", "Two are left.I set "], ["whole", "m3", "I set one aside."], ["text", "live", "I check "], ["whole", "m4", "I check the stock."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two are left.", "|", "I set ", "one aside.", "|", "I check ", "the stock.", "|"],
+    "json": "Two are left.I set I check ",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\nI check the stock.\n"
+  },
+  {
+    "name": "a message never came live, and the connection is cut in the next one",
+    "connections": [[["whole", "m1", "I check the stock."], ["text", "live", "Two are "], ["cut"]], [["text", "live", "Two are left."], ["whole", "m2", "Two are left."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two are ", "left.", "|"],
+    "json": "Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "a message begins with the whole message before it, whose end came late, under a new live id",
+    "connections": [[["text", "live-1", "Check"], ["whole", "m1", "Checked."], ["text", "live-1", "ed."], ["text", "live-2", "Checked. Two "], ["cut"]], [["text", "live-2", "Checked. Two are "], ["whole", "m2", "Checked. Two are left."], ["done"]]],
+    "events": ["Check", "ed.", "|", "Checked. Two ", "are ", "left.", "|"],
+    "json": "Checked.Checked. Two are left.",
+    "printed": "Checked.\nChecked. Two are left.\n"
+  },
+  {
+    "name": "only the beginning of a whole message comes live late, and the next one begins with the same words under a new live id",
+    "connections": [[["whole", "m1", "Checked."], ["text", "live-1", "Check"], ["text", "live-2", "Checked. Two "], ["whole", "m2", "Checked. Two are left."], ["done"]]],
+    "events": ["Checked.", "|", "Checked. Two ", "are left.", "|"],
+    "json": "CheckChecked. Two ",
+    "printed": "Checked.\nChecked. Two are left.\n"
+  },
+  {
+    "name": "one live id, cut twice, and the third message is the same words as the first one",
+    "connections": [[["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "Two are "], ["whole", "m2", "Two are left."], ["text", "live", "left."], ["cut"]], [["text", "live", "I check the stock.Two are left."], ["cut"]], [["text", "live", "I check the stock.Two are left."], ["text", "live", "I check "], ["whole", "m3", "I check the stock."], ["done"]]],
+    "events": ["I check the stock.", "|", "Two are ", "left.", "|", "I check ", "the stock.", "|"],
+    "json": "I check the stock.Two are left.I check the stock.",
+    "printed": "I check the stock.\nTwo are left.\nI check the stock.\n"
+  },
+  {
+    "name": "a new live id for each message, cut in the third one, which is the same words as the first one",
+    "connections": [[["text", "live-1", "I check "], ["whole", "m1", "I check the stock."], ["text", "live-1", "the stock."], ["text", "live-2", "Two "], ["whole", "m2", "Two are left."], ["text", "live-2", "are left."], ["text", "live-3", "I check "], ["cut"]], [["text", "live-3", "I check the "], ["text", "live-3", "stock."], ["whole", "m3", "I check the stock."], ["done"]]],
+    "events": ["I check ", "the stock.", "|", "Two ", "are left.", "|", "I check ", "the ", "stock.", "|"],
+    "json": "I check the stock.Two are left.I check the stock.",
+    "printed": "I check the stock.\nTwo are left.\nI check the stock.\n"
+  },
+  {
+    "name": "one live id, cut in the second message, and the events do not come back after the run is over",
+    "answers": ["I check the stock.", "Two are left.", "I set one aside."],
+    "connections": [[["text", "live", "I check "], ["whole", "m1", "I check the stock."], ["text", "live", "the stock.Two are "], ["cut"]], 503],
+    "events": ["I check ", "the stock.", "|", "Two are ", "left.", "I set one aside."],
+    "json": "I check the stock.Two are left.I set one aside.",
+    "printed": "I check the stock.\nTwo are left.\nI set one aside.\n"
+  },
+  {
+    "name": "cut before the end of a whole message came live, and the events do not come back after the run is over",
+    "answers": ["I check the stock.", "Two are left."],
+    "connections": [[["text", "live", "I check "], ["whole", "m1", "I check the stock."], ["cut"]], 503],
+    "events": ["I check ", "the stock.", "|", "Two are left."],
+    "json": "I check the stock.Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "an empty message came last, and the events do not come back after the run is over",
+    "answers": ["I check the stock.", "", "Two are left."],
+    "connections": [[["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["whole", "m2", ""], ["cut"]], 503],
+    "events": ["I check the stock.", "|", "|", "Two are left."],
+    "json": "I check the stock.Two are left.",
+    "printed": "I check the stock.\nTwo are left.\n"
+  },
+  {
+    "name": "only a line break came after the last message of a run whose events do not come back",
+    "answers": ["I check the stock."],
+    "connections": [[["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "\n"], ["cut"]], 503],
+    "events": ["I check the stock.", "|", "\n"],
+    "json": "I check the stock.\n",
+    "printed": "I check the stock.\n"
+  },
+  {
+    "name": "a text that no message of the run tells came last, and the events do not come back",
+    "answers": ["I check the stock."],
+    "connections": [[["text", "live", "I check the stock."], ["whole", "m1", "I check the stock."], ["text", "live", "Two are "], ["cut"]], 503],
+    "events": ["I check the stock.", "|", "Two are "],
+    "json": "I check the stock.Two are ",
+    "printed": "I check the stock.\nTwo are \n",
+    "error": true
+  },
+  {
+    "name": "a cut in the only message, the events do not come back, and the run tells its output and no messages",
+    "answers": [],
+    "output": "I check the stock.",
+    "connections": [[["text", "live", "I check "], ["cut"]], 503],
+    "events": ["I check ", "the stock."],
+    "json": "I check the stock.",
+    "printed": "I check the stock.\n"
+  },
+  {
+    "name": "a run without any message of the agent, and its events do not come back",
+    "answers": [],
+    "connections": [[["cut"]], 503],
+    "events": [],
+    "json": "",
+    "printed": ""
+  },
+  {
+    "name": "a run whose output is no text, and its events do not come back",
+    "answers": [],
+    "output": {"left": 2},
+    "connections": [[["cut"]], 503],
+    "events": [],
+    "json": "",
+    "printed": "",
+    "error": true
+  }
+]

@@ -1,4 +1,5 @@
 import { StudioProtocolError, type StudioMemoryRecord, type StudioMemorySearchMode } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import { listFixtureMemory, MEMORY_UNAVAILABLE, type StudioRunMemorySearch } from "../runs/memory.js";
 import { readRunView } from "../threads/run-views.js";
 import type { StudioRoute } from "./route.js";
@@ -42,7 +43,7 @@ export const memoryRoutes: readonly StudioRoute[] = [{
     const run = await readRunView(state, runIdOf(context));
     const entry = run.entryId === null ? undefined : state.entries.get(run.entryId);
     const fixture = entry?.body?.fixture;
-    const input = (await state.devStore.runStore.index.get(run.id))?.input;
+    const input = (await runRow(state.devStore.runStore.index, run.id))?.input;
     // A LangGraph bridge entry keeps no Omega memory; its own Store is read through the memory/store routes, which omega
     // serve refuses (the Store is entry-wide, so a run's owner check cannot scope it): there it is not offered.
     if (state.identity.mode !== "serve" && entry?.kind === "bridge" && bridgeStoreReader(state, run.entryId) !== undefined) { reply.json(200, { ...MEMORY_UNAVAILABLE, entryStore: true }); return; }

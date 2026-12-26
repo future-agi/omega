@@ -8,6 +8,7 @@ import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
 import { gettingStartedChecklist } from "./getting-started-checklist.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./claude-code-backend.js";
+import { declinedEnvKeys } from "./chat-model-memory.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import {
   persistOnboardingProviderChoice,
@@ -216,7 +217,8 @@ export interface SetupRecapStatus {
  * environment it used to say "OpenAI is ready." while nothing was bound, and the first reply then said no
  * model was connected. Now, when the session runs no model, a configured provider is named as found and not
  * in use, with the one command that uses it: "OpenAI key found (OPENAI_API_KEY), not in use — /model openai
- * to use it." A bound session still reads "<provider> is ready."
+ * to use it." A bound session still reads "<provider> is ready." A key the person said no to is named only when they have
+ * no other, and with that no: the command uses it all the same, which must not come as a surprise.
  */
 export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus, env: NodeJS.ProcessEnv = process.env): string {
   const configured = options.filter((option) => option.configured && option.vendor !== "echo");
@@ -228,7 +230,10 @@ export function setupRecapModelLine(options: readonly SetupRecapOption[], status
     return `${bound.label} is ready.`;
   }
   // The same pick as the chooser's "quick setup — use <provider>" (native, then compatible, then local).
-  const best = [...configured].sort((a, b) => modelRecommendationRank(a.vendor) - modelRecommendationRank(b.vendor))[0]!;
+  const declined = declinedEnvKeys(env);
+  const saidNo = ({ vendor, via }: SetupRecapOption): boolean =>
+    via === "env" && Object.hasOwn(VENDOR_PROFILES, vendor) && declined.includes(vendorEnvApiKey(vendor as ConnectVendor, env)?.envVar ?? "");
+  const best = [...configured].sort((a, b) => Number(saidNo(a)) - Number(saidNo(b)) || modelRecommendationRank(a.vendor) - modelRecommendationRank(b.vendor))[0]!;
   const profile = (VENDOR_PROFILES as Record<string, (typeof VENDOR_PROFILES)[ConnectVendor] | undefined>)[best.vendor];
   const found = best.via === "local"
     ? `${best.label} is running`
@@ -237,6 +242,8 @@ export function setupRecapModelLine(options: readonly SetupRecapOption[], status
       : profile !== undefined
         ? `${best.label} key found (${vendorEnvApiKey(best.vendor as ConnectVendor, env)?.envVar ?? profile.apiKeyEnv})`
         : `${best.label} key found`;
+  if (saidNo(best))
+    return `${found}, not in use: you said no to it. /model ${best.vendor} uses it all the same; /login connects something else.`;
   return `${found}, not in use — /model ${best.vendor} to use it.`;
 }
 

@@ -202,7 +202,7 @@ The two option objects go into each speech request. `HEAR` gives the file type a
 ```text
 heard: what time does the mission branch close today
 said: The Mission branch closes at 18:00 today. (41 bytes of audio/wav)
-audio API transcriptions {"file":"<audio/wav audio.wav>","language":"en"}
+audio API transcriptions {"file":"<audio/wav audio.wav>","languages[]":"en"}
 audio API speech {"input":"The Mission branch closes at 18:00 today.","voice":"alloy","response_format":"wav"}
 ```
 
@@ -210,7 +210,7 @@ The stand-in's audio is the text's own bytes, so `41 bytes` is the length of the
 
 <details><summary>Source</summary>
 
-The provider, its default models and its `Authorization` header: `packages/core/src/speech.ts:214-226`; the two endpoints: `packages/core/src/speech.ts:243-248`, `packages/core/src/speech.ts:267-272`. The three stages of a turn: `packages/core/src/speech.ts:785-828`.
+The provider, its default models and its `Authorization` header: `packages/core/src/speech.ts:218-231`; the two endpoints: `packages/core/src/speech.ts:248-253`, `packages/core/src/speech.ts:282-287`. The three stages of a turn: `packages/core/src/speech.ts:800-843`.
 
 </details>
 
@@ -286,7 +286,7 @@ The test checks that the third and fourth model requests went to Groq's endpoint
 
 <details><summary>Source</summary>
 
-The turn times its stages only when `latencySlo` is set, and evaluates the governor after text-to-speech: `packages/core/src/speech.ts:788-815`. The verdict rules: `packages/core/src/realtime-latency-governor.ts:200-256`.
+The turn times its stages only when `latencySlo` is set, and evaluates the governor after text-to-speech: `packages/core/src/speech.ts:803-830`. The verdict rules: `packages/core/src/realtime-latency-governor.ts:200-256`.
 
 </details>
 
@@ -355,7 +355,7 @@ The first recording was sent for transcription, but its turn made no model reque
 
 <details><summary>Source</summary>
 
-The signal checks before each stage, and the signal passed to the provider and to `run`: `packages/core/src/speech.ts:787-809`. The provider checks it too, and hands it to `fetch`: `packages/core/src/speech.ts:232-248`.
+The signal checks before each stage, and the signal passed to the provider and to `run`: `packages/core/src/speech.ts:802-824`. The provider checks it too, and hands it to `fetch`: `packages/core/src/speech.ts:237-253`.
 
 </details>
 
@@ -441,7 +441,7 @@ A streamed turn times its stages only when you pass `latencySlo`, and then `voic
 
 <details><summary>Source</summary>
 
-`streamOmegaVoiceTurn`: `packages/core/src/speech.ts:841-1007`. In sentence mode it hands the turn to `streamVoiceTurnSentences` (`packages/core/src/speech.ts:889-920`), which cuts the model's streamed text into sentences and synthesizes each one as it is cut (`packages/core/src/voice-turn-sentences.ts:133-155`); the segments' audio goes out in order (`packages/core/src/speech-segment-synthesis.ts:56-176`). It times stages only with `latencySlo`: `packages/core/src/speech.ts:845`, `packages/core/src/speech.ts:907`, `packages/core/src/speech.ts:990`. The OpenAI provider's streamed speech: `packages/core/src/speech.ts:281-322`.
+`streamOmegaVoiceTurn`: `packages/core/src/speech.ts:856-1022`. In sentence mode it hands the turn to `streamVoiceTurnSentences` (`packages/core/src/speech.ts:904-935`), which cuts the model's streamed text into sentences and synthesizes each one as it is cut (`packages/core/src/voice-turn-sentences.ts:133-155`); the segments' audio goes out in order (`packages/core/src/speech-segment-synthesis.ts:56-176`). It times stages only with `latencySlo`: `packages/core/src/speech.ts:860`, `packages/core/src/speech.ts:922`, `packages/core/src/speech.ts:1005`. The OpenAI provider's streamed speech: `packages/core/src/speech.ts:296-337`.
 
 </details>
 

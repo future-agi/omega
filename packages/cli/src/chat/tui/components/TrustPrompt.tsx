@@ -7,7 +7,7 @@ import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
 import { directoryTrustPreview } from "../../directory-trust-preview.js";
-import { answerInWords } from "../../answer-words.js";
+import { answerInWords, saysNo, saysStop } from "../../answer-words.js";
 import {
   CONSENT_SHORTCUT_ARM_MS,
   ENTER_KEY,
@@ -292,10 +292,17 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         return choose(TRUST_OPTIONS[selRef.current] ?? SAFE_TRUST_DECISION, answerOnScreen() === answer());
       case "words": {
         const begun = draftRef.current?.() ?? "";
-        const said = begun.trim().length > 0 ? undefined : answerInWords(input.text);
+        const isAnswer = begun.trim().length === 0;
+        const said = !isAnswer ? undefined : saysNo(input.text) ? "no" : answerInWords(input.text);
         keys.line = "";
         setLine("");
         onKeyState?.("ready");
+        // "wait" and "cancel" are Esc in a word: no trust, and nothing is saved.
+        if (isAnswer && saysStop(input.text)) {
+          clock.answered();
+          decide({ kind: "later" });
+          return true;
+        }
         if (said !== undefined) return choose(said === "yes" ? "trusted" : "reduced", rememberOnScreen());
         onStrayInput?.(input.text);
         return say(TRUST_TEXT_KEPT);
@@ -515,10 +522,10 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     >
       <Box>
         <Text color={theme.warn} bold>{"⚠ "}</Text>
-        <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
+        <Text color={textOnCard(theme)} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
       </Box>
       <Box ref={room.part(1)} flexDirection="column">
-        <Text color={theme.text}>{directory}</Text>
+        <Text color={textOnCard(theme)}>{directory}</Text>
         {hidden ? <Text color={theme.warn}>{startInRows(warning, inner, warningRows)}</Text> : null}
         {nowText !== "" ? <Text color={theme.muted}>{startInRows(nowText, inner, nowRows)}</Text> : null}
         <Text color={theme.muted}>{startInRows(risk, inner, riskRows)}</Text>
@@ -537,7 +544,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       </Box>
       {preview !== undefined ? (
         <Box flexDirection="column">
-          <Text color={theme.text}>{"would load if trusted (names only; nothing runs):"}</Text>
+          <Text color={textOnCard(theme)}>{"would load if trusted (names only; nothing runs):"}</Text>
           <Box ref={room.part(2)} flexDirection="column">
             {firstRows(previewLines, inner, previewRows).map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{line}</Text>)}
           </Box>
@@ -778,3 +785,4 @@ import { printableLine } from "../../terminal-text-sanitizer.js";
 import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
 import { shareRows, useRowsLeft } from "../trust-card-rows.js";
+import { textOnCard } from "../theme.js";

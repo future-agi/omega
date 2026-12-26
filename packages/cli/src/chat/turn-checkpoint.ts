@@ -13,9 +13,10 @@ import {
 import { assertHeldSecretAdmission, heldSecretValuesNow, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 import { toToolCallRecord, toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
-import { namedWaitMs } from "./asked-wait.js";
+import { namedWaitMs } from "./asked-wait.js"; import { spendStopReason } from "./hard-budget.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { teamResults, teamResultsText, type TeamResult } from "./team-results.js";
 import { workDone, workSteps, type CommandOutput } from "./turn-work-done.js";
 import {
   CHAT_FAILED_TURN_METADATA_KEY,
@@ -68,6 +69,8 @@ export interface ChatFailedTurnRecord {
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
   readonly outputs: readonly ChatFailedTurnOutput[];
+  /** What the teams of the turn gave back, for the next request. Absent when no team ran. */
+  readonly teamResults?: readonly TeamResult[];
 }
 
 export interface FailedTurnCheckpointInput {
@@ -158,7 +161,7 @@ export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpoint
 
 /** What a turn that the user stopped had done, for the conversation; undefined when it had called no tool. */
 export const stoppedTurnWork = (...done: TurnWorkInput): string | undefined =>
-  turnWork("[the user stopped this turn before it was answered]", ...done);
+  turnWork("[the user stopped this turn before it was finished]", ...done);
 
 type TurnWorkInput = [toolCalls: readonly (ToolCall | ChatToolCallRecord)[], toolResults: readonly ToolResult[], notBegun?: ReadonlySet<string>];
 
@@ -171,8 +174,13 @@ export function turnWork(end: string, ...[toolCalls, toolResults, notBegun]: Tur
     ...(result === undefined ? {} : { result: toToolResultRecord(result), output: shellOutput(result, held) }),
     notBegun: call !== undefined && notBegun?.has(call.id) === true,
   })), held);
-  return done === undefined ? undefined : `${end}\n${done}`;
+  const teams = teamResultsText(teamResults(toolResults, hiderOf(held)));
+  return done === undefined ? undefined : `${end}\n${done}${teams === undefined ? "" : `\n\n${teams}`}`;
 }
+
+/** Takes the secrets out of a text that a tool or a model wrote. */
+const hiderOf = (held: readonly string[]) => (text: string): string =>
+  redactSecretsInText(sanitizeExternalTerminalText(String(screenToolResultSecrets(text).value)), { values: held });
 
 /** The keys this process holds. Undefined when it holds more than it can keep apart: then nothing is listed. */
 function heldValues(): readonly string[] | undefined {
@@ -211,9 +219,10 @@ export function failedTurnMessage(
     result,
     output: failedTurn.outputs.find((output) => output.id === result?.id),
   })));
+  const teams = teamResultsText(ownField(failedTurn, "teamResults") ?? []);
   return {
     role: "assistant",
-    content: `Turn failed: ${failedTurn.error}${done === undefined ? "" : `\n\n${done}`}${partial}`,
+    content: `Turn failed: ${failedTurn.error}${done === undefined ? "" : `\n\n${done}`}${partial}${teams === undefined ? "" : `\n\n${teams}`}`,
     metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue },
   };
 }
@@ -240,8 +249,8 @@ function shellOutput(result: ToolResult, held: readonly string[]): CommandOutput
   if (result.content === null || typeof result.content !== "object" || Array.isArray(result.content)) return undefined;
   const { stdout, stderr, exitCode } = result.content as Record<string, unknown>;
   // Screened whole before the cut: a secret without its start is not recognised any more.
-  const end = (text: string): string =>
-    redactSecretsInText(sanitizeExternalTerminalText(String(screenToolResultSecrets(text).value)), { values: held }).slice(-SHELL_OUTPUT_KEPT_CHARS);
+  const hide = hiderOf(held);
+  const end = (text: string): string => hide(text).slice(-SHELL_OUTPUT_KEPT_CHARS);
   const output: CommandOutput = {
     id: result.id,
     ...(typeof stdout === "string" ? { stdout: end(stdout) } : {}),
@@ -267,7 +276,9 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     })();
     return redacted.length <= max ? redacted : `${redacted.slice(0, Math.max(0, max - 1))}…`;
   };
-  const rawError = input.error instanceof Error ? input.error.message : String(input.error);
+  const held = heldValues();
+  const teams = held === undefined ? [] : teamResults(input.toolResults ?? [], hiderOf(held));
+  const stopped = spendStopReason(input.error), rawError = stopped ?? (input.error instanceof Error ? input.error.message : String(input.error));
   const wait = namedWaitMs(input.error);
   const rawResults = (input.toolResults ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS);
   const toolResults = rawResults.map(toToolResultRecord).map((result) => ({
@@ -311,7 +322,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     version: CHAT_FAILED_TURN_VERSION,
     partialText: safe(input.assistantContent ?? "", FAILED_TURN_TEXT_MAX_CHARS),
     error: safe(rawError, FAILED_TURN_ERROR_MAX_CHARS),
-    ...(input.cause !== undefined ? { cause: safe(input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
+    ...(input.cause !== undefined ? { cause: safe(stopped ?? input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     ...(wait > 0 ? { retryAt: new Date(Date.now() + wait).toISOString() } : {}),
     toolCalls: (input.toolCalls ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS).map((call) => {
       const callArguments = ownField(call, "arguments");
@@ -336,6 +347,7 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     }),
     toolResults,
     outputs,
+    ...(teams.length > 0 ? { teamResults: teams } : {}),
   };
 }
 

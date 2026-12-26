@@ -69,10 +69,11 @@ const HEAVY_SUBGRAPHS: ReadonlyArray<readonly [string, readonly string[]]> = [
 /**
  * The most distinct files `omega --help` may load. The brief counts about 2,844 .js files in dist (a file count, not a
  * measured load count). This ceiling is that figure less the three heavy workspace packages' own non-test source files
- * (studio 344, agent-harness 123, bench 90: 557), rounded to 2,400. It is a first estimate, unverified in both
- * directions until the rig runs it; every run prints the real count, to set N from data in a later slice.
+ * (studio 344, agent-harness 123, bench 90: 557), rounded to 2,400. Measured since then: 2,390 files, and 2,407 with
+ * 17 small modules that were split out of files of core and the CLI. Core is loaded whole, so its number of files grows
+ * with each split and its weight does not; the time of the start is guarded by a case of its own below.
  */
-const MAX_HELP_FILES = 2_400;
+const MAX_HELP_FILES = 2_450;
 
 /** The preload: registers a resolve hook (in-thread registerHooks when Node has it, else the off-thread register). */
 const PRELOAD = `import { appendFileSync } from "node:fs";

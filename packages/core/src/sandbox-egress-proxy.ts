@@ -13,9 +13,9 @@
  * admitted host gets an opaque tunnel.
  */
 import { lookup } from "node:dns/promises";
-import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, request as httpRequest, STATUS_CODES, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { connect, type Socket } from "node:net";
-import { Duplex } from "node:stream";
+import { Duplex } from "node:stream"; import { warnOfFault } from "./request-fault.js";
 import { chooseEgressAddress, type SandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
 import { ownField } from "./own-fields.js";
 
@@ -113,10 +113,10 @@ export class SandboxEgressProxy {
 
   private buildServer(): Server {
     const server = createServer((request, response) => {
-      void this.forward(request, response);
+      this.forward(request, response).catch((error: unknown) => endAlone(response, error));
     });
     server.on("connect", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-      void this.tunnel(request, socket, head);
+      this.tunnel(request, socket, head).catch((error: unknown) => endAlone(socket, error));
     });
     server.on("clientError", (_error, socket) => {
       socket.destroy();
@@ -161,17 +161,17 @@ export class SandboxEgressProxy {
     }
     this.record({ host: target.host, port: target.port, allowed: true });
     const upstream: Socket = connect({ host: choice.address, port: target.port });
-    this.track(upstream);
+    this.track(upstream); let opened = false;
     upstream.setTimeout(60_000, () => upstream.destroy(new Error("upstream idle timeout")));
     upstream.once("connect", () => {
       if (client.destroyed) { upstream.destroy(); return; }
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      opened = true; client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length > 0) upstream.write(head);
       upstream.pipe(client);
       client.pipe(upstream);
     });
     upstream.on("error", (error) => {
-      if (!client.destroyed) refuseSocket(client, 502, `egress failed in the Omega sandbox proxy: ${error.message}`);
+      if (opened) client.destroy(); else if (!client.destroyed) refuseSocket(client, 502, `egress failed in the Omega sandbox proxy: ${error.message}`);
     });
     upstream.once("close", () => { if (!client.destroyed) client.destroy(); });
     client.once("close", () => upstream.destroy());
@@ -195,6 +195,7 @@ export class SandboxEgressProxy {
       return;
     }
     const choice = await chooseEgressAddress(this.allowlist, url.hostname, this.resolve);
+    if (response.destroyed) return; // the client left meanwhile
     if ("refused" in choice) {
       this.record({ host: url.hostname, port, allowed: false, reason: choice.refused });
       refuseResponse(response, 403, `egress refused by the Omega sandbox: ${choice.refused}`);
@@ -210,14 +211,29 @@ export class SandboxEgressProxy {
     const headers: Record<string, string | string[] | undefined> = { ...request.headers, host: url.host };
     delete headers["proxy-connection"];
     delete headers["proxy-authorization"];
+    delete headers.trailer;
     const upstream = httpRequest(
       { host: choice.address, port, method: request.method, path: `${url.pathname}${url.search}`, headers },
       (reply) => {
         reply.on("error", () => { if (!response.destroyed) response.destroy(); });
-        response.writeHead(reply.statusCode ?? 502, reply.headers);
+        try {
+          const head = { ...reply.headers };
+          delete head.trailer; // none is passed on
+          response.writeHead(reply.statusCode ?? 502, head);
+        } catch {
+          // A server may send what node:http does not pass on, such as a status below 100.
+          refuseResponse(response, 502, "egress failed in the Omega sandbox proxy: the server's answer cannot be passed on");
+          reply.destroy();
+          return;
+        }
         reply.pipe(response);
       }
     );
+    upstream.on("upgrade", (_reply, socket) => {
+      // A server that switches protocols gives neither a response nor an error.
+      socket.destroy();
+      refuseResponse(response, 502, "egress failed in the Omega sandbox proxy: the server switched protocols");
+    });
     upstream.setTimeout(60_000, () => upstream.destroy(new Error("upstream request timeout")));
     upstream.on("error", (error) => {
       if (!response.headersSent) refuseResponse(response, 502, `egress failed in the Omega sandbox proxy: ${error.message}`);
@@ -422,7 +438,14 @@ function refuseSocket(socket: Duplex, status: number, message: string): void {
   socket.end(`HTTP/1.1 ${status} ${reason}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${message}\n`);
 }
 
+/** An error ends the request that caused it, not the process. A client that left is no error of Omega. */
+function endAlone(connection: Duplex | ServerResponse, error: unknown): void {
+  if (!connection.destroyed) warnOfFault("The sandbox proxy", error);
+  connection.destroy();
+}
+
 function refuseResponse(response: ServerResponse, status: number, message: string): void {
+  response.statusMessage = STATUS_CODES[status] ?? "";
   response.writeHead(status, { "content-type": "text/plain", connection: "close" });
   response.end(`${message}\n`);
 }

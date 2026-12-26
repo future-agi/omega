@@ -150,7 +150,6 @@ interface BrowserActionResult {
 
 // @public
 interface BrowserApprovalDecision {
-    // (undocumented)
     readonly approved: boolean;
     // (undocumented)
     readonly approver?: string;

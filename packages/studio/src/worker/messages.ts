@@ -80,6 +80,8 @@ export interface StudioWorkerResumePoint {
   readonly checkpoint: AgentWorkflowCheckpoint;
   readonly previousSteps: readonly AgentWorkflowStepResult[];
   readonly previousCheckpoints: readonly AgentWorkflowCheckpoint[];
+  /** A long run's previous checkpoints, in place of `previousCheckpoints` (then empty): as differences (runs/checkpoint-rows.ts checkpointTexts). */
+  readonly previousCheckpointTexts?: readonly string[];
   /** The durable run containing the selected checkpoint, distinct from the worker's attempt ID. */
   readonly runId?: string;
   /** A state write: stop at the checkpoint before anything runs. */

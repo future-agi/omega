@@ -340,7 +340,7 @@ describe("planSpendBudgetCall", () => {
       modelId: "gpt-x"
     });
     expect(exhausted.decision.status).toBe("block");
-    expect(exhausted.decision.reason).toContain("No output token fits");
+    expect(exhausted.decision.reason).toBe(`Token limit too low (${hardInput}). The next call to gpt-x could use more than that. Raise the budget (maxRunTokens) to go on.`);
   });
 
   it("keeps warn mode advisory and uses the legacy heuristic", () => {

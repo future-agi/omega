@@ -43,14 +43,19 @@ afterEach(() => {
   f.capabilities = ["model-keys"]; f.sent = [];
 });
 
-async function open(need: StudioModelNeed = NEED, refused = true): Promise<HTMLElement> {
+async function open(need: StudioModelNeed = NEED, refused = true, done: (ready: boolean) => void = () => undefined): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<AddModelSheet agent="Support" need={need} refused={refused} done={() => undefined} />));
+  await act(async () => root!.render(<AddModelSheet agent="Support" need={need} refused={refused} done={done} />));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   return host;
 }
+const type = (page: HTMLElement, key: string) => act(async () => {
+  const field = page.querySelector<HTMLInputElement>('[data-testid="add-model-key"]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, key);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+});
 const row = (page: HTMLElement, id: string) => page.querySelector<HTMLElement>(`[data-testid="add-model-key-source"][data-provider="${id}"]`);
 const forgetButtons = (page: HTMLElement) => [...page.querySelectorAll("button")].filter((button) => button.textContent === "Forget this key");
 
@@ -68,7 +73,7 @@ describe("forgetting a key given this session, from Add a model", () => {
     expect(page.textContent).toContain("Forgot the Google key for this session.");
     expect(row(page, "google")).toBeNull();
     expect(forgetButtons(page)).toHaveLength(0);
-    expect(page.textContent).toContain("Studio found no Google credentials on this machine.");
+    expect(page.textContent).toContain("Studio found no Google credentials in the environment it runs in.");
   });
 
   it("an environment key shows no Forget and says where it comes from", async () => {
@@ -98,6 +103,43 @@ describe("forgetting a key given this session, from Add a model", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(f.sent.filter((item) => item.path === "/studio/v1/model-keys").map((item) => item.method)).toEqual(["GET", "POST", "GET"]);
     expect(row(page, "google")?.contains(forgetButtons(page)[0]!)).toBe(true);
+  });
+
+  it("a kept key goes on without the check: Send anyway reads the need and sends, without the key in another request", async () => {
+    let kept = false;
+    f.answer = (method, path) => {
+      if (method === "POST") { kept = true; throw new StudioClientError(503, "provider_unreachable", "Google answered 404, so the key could not be checked."); }
+      return path === "/studio/v1/model-keys" ? (kept ? KEYS : FORGOTTEN) : { ...NEED, ready: kept };
+    };
+    const done = vi.fn();
+    const page = await open({ ...NEED, ready: false }, false, done);
+    const anyway = () => page.querySelector<HTMLButtonElement>('[data-testid="add-model-send-anyway"]');
+    expect(anyway(), "nothing to go on with yet").toBeNull();
+    await type(page, "AIza-not-a-real-key");
+    await act(async () => { page.querySelector<HTMLButtonElement>('[data-testid="add-model-continue"]')!.click(); });
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => { anyway()!.click(); });
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+    expect(f.sent.filter((item) => item.method === "POST")).toHaveLength(1);
+  });
+
+  it("another key typed since is never passed over: Send anyway, which sends the kept one, goes, and Continue gives the new one", async () => {
+    f.answer = (method, path) => {
+      if (method === "POST") throw new StudioClientError(503, "provider_unreachable", "Google answered 404, so the key could not be checked.");
+      return path === "/studio/v1/model-keys" ? KEYS : { ...NEED, ready: true };
+    };
+    const page = await open({ ...NEED, ready: false }, false);
+    const anyway = () => page.querySelector('[data-testid="add-model-send-anyway"]');
+    const next = () => act(async () => { page.querySelector<HTMLButtonElement>('[data-testid="add-model-continue"]')!.click(); });
+    await type(page, "AIza-made-up-1");
+    await next();
+    expect(anyway()).not.toBeNull();
+    await type(page, "AIza-made-up-2");
+    expect(anyway()).toBeNull();
+    expect(page.querySelector('[data-testid="add-model-line"]')).toBeNull();
+    await next();
+    expect(anyway()).not.toBeNull();
+    expect(f.sent.filter((item) => item.method === "POST").map((item) => (item.body as { key: string }).key)).toEqual(["AIza-made-up-1", "AIza-made-up-2"]);
   });
 
   it("nothing shown without the model-keys capability", async () => {

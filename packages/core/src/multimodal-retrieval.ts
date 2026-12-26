@@ -11,7 +11,7 @@
  */
 import { isEmbeddingSendRefusal, sendEmbeddingRequest, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
 import { createId } from "./id.js";
-import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
+import { imageDimensionsFromBase64, imageTokenUpperBound } from "./image-token-bound.js";
 import { toolResultMediaPlaceholder } from "./model-provider-media.js";
 import { ownField } from "./own-fields.js";
 import { embeddingField, observeEmbeddingRequest } from "./trace-context/active-embedding-recorder.js";
@@ -449,8 +449,8 @@ export interface MultimodalQueryEngineOptions {
   /** Images to retrieve: an integer from 0 to {@link MULTIMODAL_LIMITS}.maxImageK. @default 4 */
   readonly imageK?: number;
   /**
-   * Upper bound on the input tokens of the images sent, by `responsesImageTokenUpperBound`; an image whose
-   * bytes cannot be read costs `RESPONSES_IMAGE_TOKEN_CEILING`. @default 100000
+   * Upper bound on the input tokens of the images sent. An image counts as the provider's model counts one of its size;
+   * a model with no published rule, and bytes that cannot be read, count as the dearest known. @default 100000
    */
   readonly maxImageTokens?: number;
   /** Instructions placed first in the message. */
@@ -494,7 +494,7 @@ export function createMultimodalQueryEngine(options: MultimodalQueryEngineOption
   const generate = ownField(provider, "generate"), providerId = ownField(provider, "id");
   if (typeof generate !== "function" || typeof providerId !== "string") return fail("invalid_option");
   const model = ownField(options, "model") ?? providerId;
-  if (typeof model !== "string" || model.trim() === "") return fail("invalid_option");
+  if (typeof model !== "string" || model.trim() === "") return fail("invalid_option"); const requestModel = ownField(provider, "requestModel"), countedAs = typeof requestModel === "string" ? requestModel : providerId;
   const k = limit(ownField(options, "k"), MULTIMODAL_LIMITS.maxK, 4);
   const imageK = limit(ownField(options, "imageK"), MULTIMODAL_LIMITS.maxImageK, 4);
   const maxImageTokens = ownField(options, "maxImageTokens") ?? 100_000;
@@ -518,7 +518,7 @@ export function createMultimodalQueryEngine(options: MultimodalQueryEngineOption
     // Only the first maxAnswerImages can be sent, so only those are encoded.
     const encoded = retrieved.images.slice(0, MULTIMODAL_LIMITS.maxAnswerImages).map((image) => Buffer.from(image.bytes).toString("base64"));
     // Images in rank order that fit the count and token budget.
-    const withinBudget = firstOverBudget(encoded, maxImageTokens);
+    const withinBudget = firstOverBudget(encoded, maxImageTokens, countedAs);
     const sent = retrieved.images.map((_, i) => i < withinBudget && acceptsImages);
 
     const parts: ContentPart[] = [];
@@ -575,10 +575,10 @@ export function createMultimodalQueryEngine(options: MultimodalQueryEngineOption
 }
 
 /** The index of the first image that does not fit the count or token budget, or the image count. */
-function firstOverBudget(encoded: readonly string[], maxImageTokens: number): number {
+function firstOverBudget(encoded: readonly string[], maxImageTokens: number, model: string): number {
   let spent = 0;
   for (let i = 0; i < encoded.length; i += 1) {
-    const cost = responsesImageTokenUpperBound(imageDimensionsFromBase64(encoded[i]!));
+    const cost = imageTokenUpperBound(model, imageDimensionsFromBase64(encoded[i]!));
     if (i >= MULTIMODAL_LIMITS.maxAnswerImages || spent + cost > maxImageTokens) return i;
     spent += cost;
   }

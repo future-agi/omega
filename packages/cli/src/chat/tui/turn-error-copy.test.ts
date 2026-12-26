@@ -1,6 +1,8 @@
+import { textTooLongToShow } from "../approval-edit-preview.js";
+import { DecisionProjectionError } from "../decision-surface-projection.js";
 import { describe, expect, it } from "vitest";
 import { ModelRequestTooLargeError } from "@omega/core";
-import { formatTuiRenderCrash, formatTuiStartupException, formatTuiToolNotRun, formatTuiTurnError } from "./turn-error-copy.js";
+import { formatTuiRenderCrash, formatTuiStartupException, formatTuiToolNotRun, formatTuiTurnError, whyToolDidNotRun } from "./turn-error-copy.js";
 
 const SECRET = "sk-ant-turn-copy-secret-424242";
 
@@ -382,5 +384,56 @@ describe("a call the person had said no to before", () => {
       "Declined: this high-risk command not confirmed.",
     )!;
     expect(card).toContain("then choose yes to allow it");
+  });
+});
+
+describe("a fault of Omega itself", () => {
+  it.each([
+    ["RangeError", new RangeError("Maximum call stack size exceeded")],
+    ["TypeError", new TypeError("Cannot read properties of undefined (reading 'length')")],
+    ["DecisionProjectionError", new DecisionProjectionError("K1_REDACTION_FAILED")],
+  ])("is not blamed on the model: %s", (_name, error) => {
+    expect(formatTuiTurnError(error)).toBe([
+      "Message failed: Omega itself broke on it, not your model or your account.",
+      "Fix: /retry sends the message again. If it comes back, type /bug to report it.",
+      "[TUI-TURN-001]",
+    ].join("\n"));
+  });
+
+  it.each([
+    ["an ellipsis", "sk-ant-abc…def", "“…”"],
+    ["a curly quote", "“sk-ant-abcdef”", "““”"],
+    ["a line break", "sk-ant-abc\ndef", "such as a line break"],
+  ])("names a key that no request can carry, without the key: %s", (_name, key, sign) => {
+    let thrown: unknown;
+    try { new Headers({ authorization: `Bearer ${key}` }); } catch (error) { thrown = error; }
+    const card = formatTuiTurnError(thrown);
+    expect(card).toBe([
+      `Message failed: the key for this provider has a character that no key has: ${sign}.`,
+      "Fix: copy the key again and enter it with /login. If you gave this provider headers of its own, look there too.",
+      "[TUI-TURN-001]",
+    ].join("\n"));
+    expect(card).not.toContain("sk-ant");
+  });
+
+  it.each([
+    new RangeError("OMEGA_CHAT_TURN_MS must be 1 or 0, got 7"),
+    new TypeError("The provider's base URL is not a URL"),
+    Object.assign(new TypeError("Invalid URL"), { code: "ERR_INVALID_URL" }),
+    Object.assign(new RangeError("Maximum call stack size exceeded"), { code: "ERR_X" }),
+  ])("does not take the blame for a message with words of its own: %s", (error) => {
+    expect(formatTuiTurnError(error)).not.toContain("Omega itself");
+  });
+
+  it("says why a text that no card can show was not written", () => {
+    const reason = textTooLongToShow("long.txt", undefined, "a".repeat(1_000_001))!;
+    expect(whyToolDidNotRun(formatTuiToolNotRun("file_write", reason) ?? "")).toBe("too long to show for a yes");
+  });
+
+  it("leaves what a provider or the network said as it is", () => {
+    const refused = new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED 127.0.0.1:1") });
+    expect(formatTuiTurnError(refused)).not.toContain("Omega itself");
+    expect(formatTuiTurnError(new TypeError("fetch failed"))).not.toContain("Omega itself");
+    expect(formatTuiTurnError(new Error("model returned an empty response"))).toContain("Use /model to choose another model.");
   });
 });

@@ -4,8 +4,9 @@
  */
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, type Stats } from "node:fs";
 import { ownField } from "../own-fields.js";
+import { lstat, stat } from "node:fs/promises";
 import path from "node:path";
-import { connectStorePath, savedProfileHomeDir } from "./store.js";
+import { connectBaseHomeDir, connectStorePath, savedProfileHomeDir } from "./store.js";
 
 /** A stored value under 16 characters is never masked by its exact value. */
 const STORED_VALUE_FLOOR = 16;
@@ -145,15 +146,66 @@ function storeIdentityOf(file: string, info: Stats): string {
  * on each write after its read, so a store replaced or changed since (atomically, by this process or another) is read
  * again before the next text is masked (fi-security: no freshness claimed beyond what this stat detects).
  */
-export function connectStoreIdentity(env: NodeJS.ProcessEnv = process.env): string {
-  const identities = storeFiles(env).map((file) => {
+export function connectStoreIdentity(env: NodeJS.ProcessEnv = process.env, files = storeFiles(env)): string {
+  const identities = files.map((file) => {
     try {
       return storeIdentityOf(file, lstatSync(file));
     } catch (error) {
-      return `none:${(error as NodeJS.ErrnoException | undefined)?.code ?? "error"}`;
+      return noStoreBecause(error);
     }
   });
-  return identities.length === 0 ? "none" : identities.join("\0\0");
+  return joined(identities);
+}
+
+const noStoreBecause = (error: unknown): string => `none:${(error as NodeJS.ErrnoException | undefined)?.code ?? "error"}`;
+const joined = (identities: readonly string[]): string => (identities.length === 0 ? "none" : identities.join("\0\0"));
+
+/** While something is written, the store is looked at beside the writes at most this often. */
+const BESIDE_MS = 1_000;
+
+/**
+ * {@link connectStoreIdentity} for an output boundary that must not hold each write until the disk answers. `atOnce`:
+ * asked now, for a text that shows something a saved key could be. Every other text is written with the identity known
+ * last, and starts a look that it does not wait for. So a value without the look of a key (letters only, or one that was
+ * already shown), saved by another process, is hidden from the next write after such a look: nobody looks while nothing
+ * is written. A look that never comes back keeps the later ones of this kind from starting, because each would hold one
+ * of the few threads for files; a text that looks like a key still asks. A store that this process writes is known at
+ * once (`connectStoreWriteCount`).
+ */
+export function connectStoreIdentityBesideWrites(env: NodeJS.ProcessEnv = process.env): (atOnce?: boolean) => string {
+  let files: readonly string[] = [];
+  let identity: string | undefined;
+  let profiles: string | undefined;
+  let askedAt = Number.NEGATIVE_INFINITY;
+  let isAsking = false;
+  const askNow = (): string => {
+    files = storeFiles(env);
+    identity = connectStoreIdentity(env, [...files]);
+    return identity;
+  };
+  const askBeside = async (): Promise<void> => {
+    const chosen = path.join(connectBaseHomeDir(env), "profiles.json");
+    const [saved, ...stores] = await Promise.all([
+      stat(chosen).then((info) => storeIdentityOf(chosen, info), noStoreBecause),
+      ...files.map((file) => lstat(file).then((info) => storeIdentityOf(file, info), noStoreBecause))
+    ]);
+    // Another profile may have another store. The disk has just answered, so it is asked for that here.
+    if (saved !== profiles) askNow();
+    else identity = joined(stores);
+    profiles = saved;
+  };
+  return (atOnce = true) => {
+    if (atOnce || identity === undefined) return askNow();
+    const now = performance.now();
+    if (!isAsking && now - askedAt >= BESIDE_MS) {
+      askedAt = now;
+      isAsking = true;
+      void askBeside()
+        .catch(() => undefined)
+        .then(() => (isAsking = false));
+    }
+    return identity;
+  };
 }
 
 function remember(file: string, identity: string, result: StoredSecretValuesRead): StoredSecretValuesRead {

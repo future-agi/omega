@@ -358,13 +358,13 @@ Configure bridge.command in omega.studio.json per https://docs.futureagi.com/doc
 
 For a root config it cannot load, preflight prints `langgraph.json was not loaded: <reason> Fix: <hint>` instead of `nothing to deploy` and exits 1. Follow the printed remedy before retrying.
 
-With `--local-docker`, root JavaScript configs accept inline `env` maps and `node_version` 20 or 22, as numbers or strings. The runtime image uses Node 22. Remove `image_distro` if reported; Omega builds the image itself. If preflight refuses a dotenv path, [replace it with an inline map and pass the values separately](../../deploy/frameworks/langgraph-js.md#limits).
+With `--local-docker`, root JavaScript configs accept inline `env` maps and `node_version` 20 or 22, as numbers or strings. The runtime image uses Node 22. `image_distro` and `api_version` are accepted and not applied; Omega builds the image itself. If preflight refuses a dotenv path, [replace it with an inline map and pass the values separately](../../deploy/frameworks/langgraph-js.md#limits).
 
 With `--control-plane`, local preflight leaves `env`, `node_version` and `image_distro` to the control plane. If the control plane refuses the bundle, the CLI prints `The control plane refused the bundle (400, bundle_invalid): ...` with its reason. After deployment, the CLI prints the `Notice:` lines from the revision's build log.
 
 <details><summary>Source</summary>
 
-- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:364-400`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
+- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:366-405`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
 - Local dotenv refusal and control plane preflight: `packages/agent-server/src/deploy/project-check.ts:71-87`; `packages/agent-server/src/deploy/project-check.ts:109-111`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 
 </details>
@@ -1013,7 +1013,7 @@ Against the same server, `omega deploy runs list --url` and `omega runs list --s
 - `packages/cli/src/deploy-data.ts:28`, `packages/cli/src/deploy-data.ts:46-47`: `--thread` and the routes read.
 - `packages/cli/src/deploy-data.ts:117-122`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
 - `packages/cli/src/deploy-data.ts:112-114`: the message for a server without run routes.
-- `packages/studio/src/routes/runs.ts:172-205`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
+- `packages/studio/src/routes/runs.ts:173-206`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
 - `packages/cli/src/deploy-data.ts:133-135`: help text, `runs list`, `runs export`, `runs get`.
 
 </details>

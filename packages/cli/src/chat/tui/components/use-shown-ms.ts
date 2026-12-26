@@ -120,7 +120,10 @@ export function usePromptClock(
       at.pause.restart();
     },
     sinceSameKey: () => at.runs?.sinceSame,
-    tookKey: questionTookKey,
+    tookKey: () => {
+      paintPending(true); // what it decides on is on the terminal, also right after a resize
+      questionTookKey();
+    },
     answered: () => {
       const key = at.runs?.lastKey;
       if (key !== undefined) answeredWithKey(key);

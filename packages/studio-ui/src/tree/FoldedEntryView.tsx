@@ -141,7 +141,7 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
     cancel: () => { if (model !== undefined && isRunExecuting(model.status)) run.cancel(); },
     step: (move) => { if (count > 0) scrub({ previous: position - 1, next: position + 1, first: 1, last: count }[move]); },
     node: (move) => { const id = stepNodeId(order, route.nodeId, move); if (id !== undefined) selectNode(id); },
-    openNode: () => undefined,
+    openNode: selectNode,
     fit: () => undefined,
     escape: () => {
       if (help) setHelp(false);
@@ -188,7 +188,7 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
           selectTab={(tab) => go(withTab(route, tab))} readOnly={blocked !== undefined} onRun={startRun} runNote={runNote} close={closePanel} />
       )}
       {selection?.kind === "node" && view.panel(selection.nodeId, shown, position, route.tab, (tab) => go(withTab(route, tab)), closePanel, runId)}
-      {help && <ShortcutsSheet close={() => setHelp(false)} />}
+      {help && <ShortcutsSheet workspace="tree" close={() => setHelp(false)} />}
       {optionsOpen && (
         <RunOptionsSheet value={runOptions} close={() => setOptionsOpen(false)} onDone={(next) => { setRunOptions(next); setOptionsOpen(false); }} />
       )}

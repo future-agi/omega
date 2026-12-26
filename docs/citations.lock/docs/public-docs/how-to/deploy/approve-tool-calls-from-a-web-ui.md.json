@@ -6,7 +6,7 @@
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:101": [{ "text": "res.on(\"close\", () => caller.abort());", "sha": "6f80a83393af" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:37-48": [{ "text": "const handler: ToolApprovalHandler = (request) =>", "sha": "522602c202f3" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:72-74": [{ "text": "const body = await readJson(req);", "sha": "5e00ed8ff8cc" }],
-      "packages/core/src/approval-arguments.ts:55-88": [{ "text": "export function settleApprovalDecision(", "sha": "95023c093f29" }],
+      "packages/core/src/approval-arguments.ts:55-88": [{ "text": "export function settleApprovalDecision(", "sha": "37d193d706ff" }],
       "packages/core/src/permissions.ts:1232-1237": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "80c764f71d6e" }],
       "packages/core/src/permissions.ts:210": [{ "text": "listRequests(filter?: PermissionRequestFilter): Promise<PermissionRequestRecord[]>;", "sha": "6f08a0137b96" }],
       "packages/core/src/permissions.ts:711-718": [{ "text": "approve(id: string, input: Omit<PermissionDecisionInput, \"approved\"> = {}): Promise<PermissionDecisionResult> {", "sha": "7b53272a9d94" }],

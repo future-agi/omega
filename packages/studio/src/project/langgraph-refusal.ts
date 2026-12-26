@@ -80,6 +80,19 @@ export function skippedConfigLine(skipped: StudioSkippedConfig): string {
 
 /** langgraph.json exists but is not JSON, not an object, or not a regular file inside the project. */
 export const unreadableFile = (reason: string, fix: string): LangGraphRefusal => new LangGraphRefusal("other", reason, fix);
+/** What is wrong with one Python graph of a langgraph.json: its name, its export, its path or its object. */
+export type UnusableGraph = "name" | "export" | "path" | "object";
+const UNUSABLE_GRAPH: Readonly<Record<UnusableGraph, readonly [reason: string, fix: string]>> = {
+  name: ["its name is not one Omega can use", "name it with 1 to 64 letters, digits, dots, dashes or underscores, beginning with a letter or a digit"],
+  export: ["it does not name a graph of its file", 'write the file, a colon and the name of the graph, for example "./agent.py:graph"; the name may not begin with an underscore'],
+  path: ["its path does not name a Python file of this project", 'write the path from the folder of langgraph.json, for example "./agents/tutor.py:graph"'],
+  object: ["it has more than a path and a description", "keep only path and description, with a description of 1 to 4096 characters"]
+};
+/** A Python graph that cannot run as it is written: which one, and what to change. */
+export function unusableGraph(id: string, kind: UnusableGraph): LangGraphRefusal {
+  const [reason, fix] = UNUSABLE_GRAPH[kind];
+  return new LangGraphRefusal("graphs", `Graph ${plain(id, "with an unusual name")}: ${reason}.`, fix);
+}
 /** A langgraph.json that names no graph Omega can run, for a refusal that has no table entry of its own. */
 export const noRunnableGraph = (): LangGraphRefusal => new LangGraphRefusal("other", "langgraph.json names no graph Omega can run.",
   "name one built JavaScript graph (./agent.mjs:graph) or Python graphs (./file.py:graph), with no setting Omega does not apply");

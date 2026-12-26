@@ -1,6 +1,7 @@
 // Watching a project for changes: one concern. A recursive `fs.watch` on the project directory (Node 22.13+
 // on every platform) collects changed files, ignores what is not the project's own code (dependencies, VCS
-// data, Studio's own store and key files, build output, editor scratch files), and after a quiet period
+// data, Studio's own store and key files, databases and memory files the project writes while it runs, build output,
+// editor scratch files), and after a quiet period
 // hands the batch over once. Changes that arrive while a batch is being handled wait for the next one. Given `since`
 // (when the worker began loading the project), a file last changed before it is no change: the file system may still
 // report, after the watch began, files written just before omega dev started (a fresh copy or checkout), and the
@@ -15,7 +16,7 @@
 // files (REARM_OVERLAP_MS), so there is no moment when nothing watches: a change made while the watch is opened again is
 // reported by one of them (twice is one change: the batch is a set).
 
-import { fstatSync, realpathSync, statSync, watch, type FSWatcher, type Stats } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, readdirSync, realpathSync, statSync, watch, type FSWatcher, type Stats } from "node:fs";
 import path from "node:path";
 import { studioLinkedPackages } from "../project/workspace-root.js";
 
@@ -31,8 +32,8 @@ const COARSE_STAMP_MS = 2_000;
 const IGNORED_DIRECTORIES = new Set([
   "node_modules", ".git", ".hg", ".svn", ".omega", "dist", "build", "coverage", ".turbo", ".next", ".cache", ".vite", "out"
 ]);
-/** Editor, tool and OS scratch files (`sed -i` writes `.!<pid>!<name>` beside the file it edits), logs, and what `nohup` writes. */
-const IGNORED_FILE = /(^\.#|^#.*#$|~$|\.swp$|\.swx$|\.tmp$|\.DS_Store$|^\.~lock|\.log$|^nohup\.out$|^\.![0-9]+!|^\.[^.]+\.sw[a-p]$|\.crswap$)/;
+/** Editor, tool and OS scratch files (`sed -i` writes `.!<pid>!<name>` beside the file it edits, a new memory key a `.omega-rights-<hex>`), logs, and what `nohup` writes. */
+const IGNORED_FILE = /(^\.#|^#.*#$|~$|\.swp$|\.swx$|\.tmp$|\.DS_Store$|^\.~lock|\.log$|^nohup\.out$|^\.![0-9]+!|^\.[^.]+\.sw[a-p]$|\.crswap$|^\.omega-rights-[0-9a-f]+$)/;
 
 export interface StudioWatchOptions {
   readonly root: string;
@@ -126,6 +127,45 @@ export function studioOwnFiles(root: string, files: readonly (string | undefined
   return (relative) => own.has(relative);
 }
 
+/** Files that only a `FileMemoryStore` in use has beside it. */
+const MEMORY_SIDECARS = [".selection-dispatch.lock", ".tombstones.json", ".reads.jsonl"];
+const CODE_FILE = /\.([cm]?[jt]sx?|py)$/;
+
+/** True for a SQLite database, by its first bytes, and for a journal of one, by its name. */
+function isDatabase(file: string): boolean {
+  if (/-(journal|wal|shm)$/.test(file)) return true;
+  let opened: number | undefined;
+  try {
+    if (!statSync(file).isFile()) return false;
+    opened = openSync(file, "r");
+    const head = Buffer.alloc(15);
+    return readSync(opened, head, 0, head.length, 0) === head.length && head.toString("latin1") === "SQLite format 3";
+  } catch { return false; } finally { if (opened !== undefined) closeSync(opened); }
+}
+
+/**
+ * `files` without the stores the project's own agents write while they run (a SQLite database, a `FileMemoryStore`, and
+ * the files each keeps beside it): their data is not code, and a reload for it would come after every turn. A memory
+ * store is known by a file it keeps beside it, there now or among the changes (some are removed again after the write).
+ */
+function withoutStoresInUse(root: string, files: readonly string[]): string[] {
+  const folders = new Map<string, readonly string[]>();
+  const storesIn = (folder: string): readonly string[] => {
+    const known = folders.get(folder);
+    if (known !== undefined) return known;
+    let names = files.filter((file) => path.posix.dirname(file) === folder).map((file) => path.posix.basename(file));
+    try { names = [...names, ...readdirSync(path.join(root, folder))]; } catch { /* gone: the changes alone tell */ }
+    const stores = names.flatMap((name) => MEMORY_SIDECARS.filter((sidecar) => name.length > sidecar.length && name.endsWith(sidecar)).map((sidecar) => name.slice(0, -sidecar.length)));
+    folders.set(folder, stores);
+    return stores;
+  };
+  return files.filter((file) => {
+    const name = path.posix.basename(file);
+    if (CODE_FILE.test(name)) return true;
+    return !storesIn(path.posix.dirname(file)).some((store) => name === store || name.startsWith(`${store}.`)) && !isDatabase(path.join(root, file));
+  });
+}
+
 /**
  * A path as given (made absolute) and with its directory's symlinks and short Windows names resolved, when that directory
  * exists. The two lookups are apart: the native one fails on some Windows drives.
@@ -161,8 +201,10 @@ function watchFolder(options: StudioWatchOptions, packages: readonly string[]): 
     timer = undefined;
     if (closed || pending.size === 0) return;
     if (handling !== undefined) { schedule(); return; }
-    const files = [...pending].sort();
+    // Asked after the quiet period, when the files a store writes beside itself are among the changes.
+    const files = withoutStoresInUse(options.root, [...pending].sort());
     pending.clear();
+    if (files.length === 0) return;
     handling = Promise.resolve().then(() => options.onChange(files)).catch(() => undefined).finally(() => { handling = undefined; });
   };
   const schedule = () => {

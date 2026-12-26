@@ -4,7 +4,7 @@
  */
 import { statSync } from "node:fs";
 import path from "node:path";
-import stringWidth from "string-width";
+import { cellWidth, headOf } from "../cell-width.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { summarizeDiff } from "./markdown-format.js";
 import {
@@ -174,7 +174,10 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
       return { state: "ok", result: "", lines: isBareExit(tool) ? 0 : countLines(whole), ...none };
     }
     if (kind === "change") {
-      const { totalAdded: added, totalRemoved: removed } = summarizeDiff(output);
+      // The event carries only the beginning of a long change: its counts come from the saved whole.
+      const isCut = output.endsWith("\n…(truncated)") && tool.outputPath !== undefined;
+      const whole = (isCut ? readOutput(tool.outputPath) : undefined) ?? output;
+      const { totalAdded: added, totalRemoved: removed } = summarizeDiff(whole);
       return {
         state: "ok",
         result: added + removed > 0 ? `+${added} −${removed}` : "",
@@ -322,25 +325,14 @@ export function clockTime(at: number, seconds = false): string {
   return seconds ? `${minutes}:${two(date.getSeconds())}` : minutes;
 }
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
 /** Cut a text at its end so that it takes at most `width` cells. */
 export function fit(text: string, width: number): string {
   if (width <= 0) return "";
-  if (stringWidth(text) <= width) return text;
-  let cells = 0;
-  let kept = "";
-  for (const { segment } of graphemes.segment(text)) {
-    const next = stringWidth(segment);
-    if (cells + next > width - 1) break;
-    kept += segment;
-    cells += next;
-  }
-  return `${kept.trimEnd()}…`;
+  return cellWidth(text) <= width ? text : `${headOf(text, width - 1).trimEnd()}…`;
 }
 
 export function cells(text: string): number {
-  return stringWidth(text);
+  return cellWidth(text);
 }
 
 /** Text at the left, `right` at the right edge. The right side is kept, the left one is cut. */

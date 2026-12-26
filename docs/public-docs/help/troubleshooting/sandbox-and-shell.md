@@ -326,7 +326,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/personal-tools.ts:1346-1349` and the message (`packages/core/src/terminal-exec-command.ts:264-270`).
+`packages/core/src/personal-tools.ts:1351-1354` and the message (`packages/core/src/terminal-exec-command.ts:264-270`).
 
 </details>
 
@@ -500,7 +500,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:7254-7322`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
+The comparison and the restore (`packages/core/src/sandbox.ts:7254-7322`, `packages/core/src/sandbox-read-only-restore.ts:123-217`).
 
 </details>
 

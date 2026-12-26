@@ -202,7 +202,7 @@ function readTuiSource(file: string): string {
 /** The object literal App.tsx hands to `routeChatSubmit`, extracted by brace matching. */
 function appSubmitHandlerBlock(): string {
   const source = readTuiSource("App.tsx");
-  const start = source.indexOf("routeChatSubmit(line, {");
+  const start = source.indexOf("routeChatSubmit(routed, {");
   expect(start, "App.tsx must route submits through routeChatSubmit").toBeGreaterThan(-1);
   let depth = 0;
   for (let index = source.indexOf("{", start); index < source.length; index += 1) {

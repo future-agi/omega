@@ -9,6 +9,7 @@ import {
   type JsonObject, type StudioCheckpointState, type StudioThreadHistoryQuery, type StudioHistoryPage
 } from "@omega/studio-protocol";
 import { BRIDGE_ENTRY_KIND, isBridgeWorkflow } from "@omega/studio-adapter-bridge";
+import { runRow } from "../runs/run-row.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { bridgeNamespaceItem, readBridgeNamespace } from "../threads/bridge-subgraph-read.js";
 import { historyPage, runCheckpoints } from "../threads/history-view.js";
@@ -45,7 +46,7 @@ async function answerThreadHistory(context: StudioRouteContext, parseQuery: () =
   let bridge = thread.entryId !== null && context.state.entries.get(thread.entryId)?.kind === BRIDGE_ENTRY_KIND;
   for (const id of runIds) {
     if (bridge) break;
-    const row = await context.state.devStore.runStore.index.get(id);
+    const row = await runRow(context.state.devStore.runStore.index, id);
     bridge = row !== undefined && isBridgeWorkflow(row.workflow);
   }
   // A namespace of a bridge thread is read from its LangGraph graph (below); a metadata or checkpoint filter beside it stays refused.
@@ -207,7 +208,7 @@ function bridgeFilterMetadata(item: StudioCheckpointState, own: JsonObject): Jso
 async function runStartMetadata(state: StudioServerState, runId: string): Promise<JsonObject> {
   // The write-once start record, so a resume's added keys stay off earlier checkpoints; runs recorded before it (and
   // forks, which inherit their input) fall back to the run's input.
-  const entry = await state.devStore.runStore.index.get(runId);
+  const entry = await runRow(state.devStore.runStore.index, runId);
   const metadata = (entry !== undefined && Object.hasOwn(entry, "startMetadata") ? entry.startMetadata : undefined)
     ?? entry?.input.metadata ?? (await state.devStore.runs.get(runId))?.input?.metadata;
   const own: JsonObject = {};

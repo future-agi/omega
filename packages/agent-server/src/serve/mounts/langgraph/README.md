@@ -77,9 +77,10 @@ served by `thread-stream.ts` on the existing run engine, with no run state of it
 
 - **Commands.** `run.start` is a thread run start (translated as `POST /threads/{id}/runs` is, with `if_not_exists: "create"`).
   On a thread whose run waits, its input resumes that run. `input.respond` resumes the waiting run as a LangGraph command
-  does, and waits up to 10 s for a run that is still running to be recorded as waiting (backing off from 100 ms to 1 s, and
-  stopping when the client leaves). An answer naming a LangGraph interrupt id (32 hex) resumes by that id
-  (`Command(resume={id: answer})`), so a stale or repeated answer is refused instead of answering the next interrupt.
+  does. One that names its question waits up to 10 s for a run that is still running to be recorded as waiting (backing off from
+  100 ms to 1 s, and stopping when the client leaves); one without an id does not, as it would answer whatever is asked next. An
+  answer naming a LangGraph interrupt id (32 hex) resumes by that id (`Command(resume={id: answer})`), any other id is compared
+  with the steps that wait, so a stale or repeated answer is refused (`no_such_interrupt`) instead of answering the next interrupt.
   Answers use the protocol envelope `{type: "success" | "error", id, ...}`.
 - **Event stream.** It reads Studio's thread stream with one fixed set of modes, and each frame goes through the v1/v2 frame
   translator before it is re-framed as protocol events. Each event gets a thread-wide `seq` built from the run's order and the
@@ -178,6 +179,7 @@ readinessProbe: { httpGet: { path: "/ok?check_db=1", port: 8080 } }
   | 409 | `thread_busy` (multitask reject) | `Thread is busy with a run. Wait for it to finish or choose a different multitask strategy.` |
   | 409 | `thread_exists` | `Thread already exists.` |
   | 409 | `run_not_cancellable` / idempotency codes | fixed texts in the table |
+  | 409 | `checkpoint_not_forkable` on a run start that names a checkpoint (any other request with this code: `Conflict`) | why, and what works instead: a run without a checkpoint, or `update_state` at the checkpoint first |
   | 400, 422 | a request this mount refuses | a validation reason (for example `Request body is not valid JSON`); thread joins quote the selected modes when the parameters disagree, or up to five unsupported modes and their parameter names |
   | other | 401, 403, 413, 500, 502, and any code not in the table | the HTTP status text |
 
@@ -510,6 +512,9 @@ interrupts wait.
 - A refused decision answers as the Studio route for that operation does: `resumeRun`,
   `joinRun`, `streamRun` and `listThreadRuns` hide as 404, `updateThreadState` is 403.
   Each is decided before anything is resumed.
+- A `resume` map whose keys all are interrupt ids (32 hex) answers those interrupts only: when the one that waits is not
+  among them, the answer was sent twice or is for another question, and it is a 409 with a text of its own that resumes
+  nothing. A plain `resume` names no question and answers the one that waits when it arrives.
 - An `Idempotency-Key` on a command start is refused with 422: Studio's resume keeps no
   key, so a retry would resume whatever waits next instead of replaying the answer.
 - The Send form of `goto` (`{node, input}`, alone or in a list) and `update` as

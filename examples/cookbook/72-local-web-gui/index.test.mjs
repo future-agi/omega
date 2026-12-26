@@ -46,7 +46,10 @@ test("a JSON turn and a streamed turn in one session each make one model call, a
     assert.match(body.messages[0].content, /^You are Omega, a helpful general-purpose assistant\./);
   }
   const conversation = r.modelRequests[1].messages.filter((message) => message.role === "user" || message.role === "assistant");
-  assert.deepEqual(conversation.map((message) => [message.role, message.content]), [
+  // An endpoint that is not known to take a system message anywhere gets Omega's notes for the turn behind the words of the
+  // person, in a block that says whose they are.
+  const typed = (content) => content.replace(/\n\n<system-reminder>\nFrom Omega, [\s\S]*<\/system-reminder>$/u, "");
+  assert.deepEqual(conversation.map((message) => [message.role, typed(message.content)]), [
     ["user", "Hi! What can you help me with?"],
     ["assistant", r.turn1.reply],
     ["user", "What was my first message?"]

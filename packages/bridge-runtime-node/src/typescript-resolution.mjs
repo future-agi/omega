@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire, findPackageJSON, registerHooks, stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -6,7 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // LangGraph.js projects are TypeScript ESM: a module imports its sibling `./state.js` while the file on disk is state.ts,
 // and imports types by name without `type` (`import { RunnableConfig } ...`), which Node's own type stripping would fail on
 // at link time. So the project's .ts/.mts/.cts files are compiled in memory with esbuild (types and unused imports dropped,
-// enums and parameter properties lowered; no type checking, nothing written to disk), and a relative specifier Node
+// enums and parameter properties lowered; no type checking, nothing written to disk). The npm package holds no esbuild: there the
+// TypeScript compiler that Omega ships does the same. Node's own compiler is the last way, where neither is found: it leaves an
+// import of a type standing, so there it has to be written `import type`. And a relative specifier Node
 // cannot resolve gets the TypeScript file that stands behind it. Only the project's own files are looked up or compiled:
 // never through a link, never node_modules, never outside the project, and the lookup runs only after Node's own failed.
 const swaps = [['.js', ['.ts']], ['.mjs', ['.mts']], ['.cjs', ['.cts']]];
@@ -25,6 +27,54 @@ function esbuild() {
   }
   return compiler;
 }
+let compilerOfOmega;
+/** The TypeScript compiler Omega brings: typescript.mjs beside this file in the npm package (packages/cli/scripts/bundle.mjs writes it), else the checkout's. */
+function ownTypeScript() {
+  if (compilerOfOmega === undefined) {
+    compilerOfOmega = null;
+    const load = createRequire(import.meta.url);
+    for (const name of ['./typescript.mjs', 'typescript']) {
+      try {
+        const found = load(name), typescript = found.default ?? found;
+        if (typeof typescript.transpileModule === 'function') { compilerOfOmega = typescript; break; }
+      } catch { /* not there */ }
+    }
+  }
+  return compilerOfOmega;
+}
+const isFile = file => { try { return statSync(file).isFile(); } catch { return false; } };
+const projectSettings = new Map();
+/**
+ * What the project's tsconfig.json says that changes what its code does when it runs: decorators, and whether a class field is
+ * defined or set (a target before ES2022 sets it). From the nearest one inside the project and what that extends; no other setting is taken.
+ */
+function settingsOf(file, root) {
+  const folder = path.dirname(file);
+  if (!projectSettings.has(folder)) {
+    const found = {}, typescript = ownTypeScript();
+    try {
+      const config = typescript?.findConfigFile(folder, name => inside(name, root) && isFile(name), 'tsconfig.json');
+      if (config !== undefined) {
+        const readFile = name => { try { return readFileSync(name, 'utf8'); } catch { return undefined; } };
+        const host = { useCaseSensitiveFileNames: true, fileExists: isFile, readFile, readDirectory: () => [], realpath: realpathSync, getCurrentDirectory: () => root };
+        const { options } = typescript.parseJsonConfigFileContent(typescript.readConfigFile(config, readFile).config ?? {}, host, path.dirname(config));
+        for (const name of ['experimentalDecorators', 'emitDecoratorMetadata', 'useDefineForClassFields']) if (typeof options[name] === 'boolean') found[name] = options[name];
+        if (options.target < typescript.ScriptTarget.ES2022) found.useDefineForClassFields ??= false;
+      }
+    } catch { /* a tsconfig.json that cannot be read decides nothing */ }
+    projectSettings.set(folder, found);
+  }
+  return projectSettings.get(folder);
+}
+function transpile(typescript, file, source, format, settings) {
+  const { ModuleKind, ScriptTarget, DiagnosticCategory } = typescript;
+  const { outputText, diagnostics } = typescript.transpileModule(source, { fileName: file, reportDiagnostics: true, compilerOptions: {
+    ...settings, module: format === 'commonjs' ? ModuleKind.CommonJS : ModuleKind.ESNext, target: ScriptTarget.ES2022, esModuleInterop: true,
+    inlineSourceMap: true, inlineSources: true
+  } });
+  if (diagnostics?.some(item => item.category === DiagnosticCategory.Error)) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+  return outputText;
+}
 // A .mts is ESM. A .cts is loaded as ESM unless it uses CommonJS-only syntax: its SDK imports then reach the same ESM copy as
 // the adapter's (a CommonJS copy would be a second class identity). A .ts follows Node's answer, else its package's "type", else (no type) its syntax.
 const COMMONJS_ONLY = /\b(?:require\s*\(|module\.exports|exports\.\w)|^\s*export\s*=|^\s*import\s+\w+\s*=\s*require/m;
@@ -40,22 +90,25 @@ function moduleFormat(file, given) {
   const text = readFileSync(file, 'utf8');
   return !/^\s*(?:import|export)\b/m.test(text) && /\b(?:require\s*\(|module\.exports|exports\.)/.test(text) ? 'commonjs' : 'module';
 }
-/** The module text of one TypeScript file, or an ERR_OMEGA_TYPESCRIPT error whose message is a fixed code. */
-export function compileTypeScript(file, format) {
+/** The module text of one TypeScript file of the project at `root`, or an ERR_OMEGA_TYPESCRIPT error whose message is a fixed code. */
+export function compileTypeScript(file, format, root) {
   const source = readFileSync(file, 'utf8');
   if (source.length > 4194304) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
-  const bundler = esbuild();
-  if (bundler !== null) {
+  const bundler = esbuild(), typescript = ownTypeScript(), settings = settingsOf(file, root);
+  // esbuild writes no decorator metadata, so a project that asks for it is compiled with TypeScript.
+  if (bundler !== null && !(settings.emitDecoratorMetadata === true && typescript !== null)) {
+    const { experimentalDecorators, useDefineForClassFields } = settings;
     try {
-      return bundler.transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent' }).code;
+      return bundler.transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent', tsconfigRaw: { compilerOptions: { experimentalDecorators, useDefineForClassFields } } }).code;
     } catch (error) {
       if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw error;
       throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
     }
   }
+  if (typescript !== null) return transpile(typescript, file, source, format, settings);
   if (typeof stripTypeScriptTypes === 'function') {
     try {
-      return stripTypeScriptTypes(source, { mode: 'transform', sourceUrl: file });
+      return stripTypeScriptTypes(source, { mode: 'transform', sourceMap: true, sourceUrl: file });
     } catch (error) {
       if (error?.code === 'ERR_INVALID_ARG_VALUE') {
         try {
@@ -73,13 +126,14 @@ export function installTypeScriptResolution(projectRoot) {
   const root = realpathSync(projectRoot);
   if (roots.size > 0) { roots.add(root); return; }
   roots.add(root);
+  process.setSourceMapsEnabled(true); // An error names the lines of the file as it is written, not of what the compiler made of it.
   registerHooks({
     load(url, context, nextLoad) {
       if (!url.startsWith('file:') || !/\.[cm]?ts$/.test(url)) return nextLoad(url, context);
       const file = fileURLToPath(url), root = [...roots].find(item => inside(file, item));
       if (root === undefined || file.split(path.sep).includes('node_modules') || !regular(file, root)) return nextLoad(url, context);
       const format = moduleFormat(file, context.format);
-      return { format, source: compileTypeScript(file, format), shortCircuit: true };
+      return { format, source: compileTypeScript(file, format, root), shortCircuit: true };
     },
     resolve(specifier, context, nextResolve) {
       try { return nextResolve(specifier, context); } catch (error) {

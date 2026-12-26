@@ -683,8 +683,11 @@ describe("PDF parser resource bounds", () => {
   });
 
   it.each([
-    ["a chain with an unsupported filter before FlateDecode", "[/ASCIIHexDecode /FlateDecode]"],
-    ["a chain with an unsupported filter after FlateDecode", "[/FlateDecode /ASCIIHexDecode]"],
+    ["a chain with an unsupported filter before FlateDecode", "[/LZWDecode /FlateDecode]"],
+    ["a chain with an unsupported filter after FlateDecode", "[/FlateDecode /LZWDecode]"],
+    ["a chain whose bytes are not what its first filter says", "[/ASCIIHexDecode /FlateDecode]"],
+    ["a chain whose bytes are not what its last filter says", "[/FlateDecode /ASCIIHexDecode]"],
+    ["a chain of more filters than one stream has", "[/FlateDecode /FlateDecode /FlateDecode /FlateDecode /FlateDecode]"],
     ["a name containing the supported filter as a substring", "/NotFlateDecode"]
   ] as const)("rejects %s", (_label, filterValue) => {
     const content = new TextEncoder().encode(
@@ -701,6 +704,76 @@ describe("PDF parser resource bounds", () => {
       mediaType: "application/pdf",
       bytes: flateContentPdf(content, filterValue)
     })).toThrow(/no extractable text/i);
+  });
+
+  const TEXT = "BT /F1 12 Tf 72 720 Td (Invoice 4711: the total is 1,284.50 euros) Tj ET";
+  const SHOWN = "Invoice 4711: the total is 1,284.50 euros";
+  /** As a producer writes it: groups of five, `z` for four zero bytes, lines of 75 characters, `~>` at the end. */
+  const ascii85 = (bytes: Uint8Array): Uint8Array => {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 4) {
+      const part = bytes.subarray(i, i + 4);
+      let value = [0, 1, 2, 3].reduce((sum, k) => sum * 256 + (part[k] ?? 0), 0);
+      if (value === 0 && part.length === 4) { out += "z"; continue; }
+      const group = Array.from({ length: 5 }, () => { const digit = value % 85; value = Math.floor(value / 85); return String.fromCharCode(33 + digit); });
+      out += group.reverse().join("").slice(0, part.length + 1);
+    }
+    return new TextEncoder().encode(`${out.replace(/.{75}/g, "$&\n")}~>`);
+  };
+  const asciiHex = (bytes: Uint8Array): Uint8Array => new TextEncoder().encode(`${Buffer.from(bytes).toString("hex").replace(/.{64}/g, "$&\n")}>`);
+  const flate = (bytes: Uint8Array): Uint8Array => new Uint8Array(deflateSync(bytes));
+  const encodedPdf = (filter: string, stream: Uint8Array): Uint8Array => new Uint8Array(Buffer.concat([
+    Buffer.from("%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n" +
+      "2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1/Resources<</Font<</F1 5 0 R>>>>>>\nendobj\n" +
+      "3 0 obj\n<</Type/Page/Parent 2 0 R/Contents 4 0 R>>\nendobj\n" +
+      `4 0 obj\n<</Filter ${filter}/Length ${stream.length}>>\nstream\n`),
+    stream,
+    Buffer.from("endstream\nendobj\n5 0 obj\n<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>\nendobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
+  ]));
+
+  it.each([
+    ["ASCII85 over DEFLATE", "[ /ASCII85Decode /FlateDecode ]", (bytes: Uint8Array) => ascii85(flate(bytes))],
+    ["ASCII85 alone", "/ASCII85Decode", ascii85],
+    ["hexadecimal text over DEFLATE", "[/ASCIIHexDecode/FlateDecode]", (bytes: Uint8Array) => asciiHex(flate(bytes))],
+    ["hexadecimal text alone", "[/ASCIIHexDecode]", asciiHex]
+  ] as const)("reads a page whose content is %s", (_label, filter, encode) => {
+    const parsed = pdfConnector().parse({ uri: "file:///invoice.pdf", mediaType: "application/pdf", bytes: encodedPdf(filter, encode(new TextEncoder().encode(TEXT))) });
+    expect(parsed.segments.map((segment) => segment.text)).toEqual([SHOWN]);
+    expect(parsed.dropped).toEqual([]);
+  });
+
+  it("decodes every length of ASCII85, zero bytes, and text without its end marks", () => {
+    const decode = (stream: string | Uint8Array): Uint8Array | undefined => decodePdfStream({
+      num: 1, dict: "<</Filter/ASCII85Decode>>", stream: typeof stream === "string" ? new TextEncoder().encode(stream) : stream
+    });
+    for (let length = 0; length <= 40; length += 1) {
+      const bytes = Uint8Array.from({ length }, (_, i) => (i % 9 < 5 ? 0 : (i * 73 + length) % 256));
+      expect(decode(ascii85(bytes)), String(length)).toEqual(bytes);
+    }
+    const word = new TextEncoder().encode("sure.");
+    for (const stream of ["F*2M7/c~>", "<~F*2M7/c~>", " \r\n<~F*2 M7\n/c", "F*2M7/c~>\r\n trailing", "F*2M7/c~\n>", "F*2M7/c~\r\n"]) expect(decode(stream), stream).toEqual(word);
+    // Not ASCII85: a character outside it, a `z` inside a group, one character left over, a group above 32 bits, a `~` in the middle.
+    for (const stream of ["F*2M7/c{~>", "F*z2M7~>", "F*2M7/~>", "uuuuu~>", "F*2M7~/c~>"]) expect(decode(stream), stream).toBeUndefined();
+  });
+
+  it("decodes hexadecimal text with one digit left over, in either case, and refuses other text", () => {
+    const decode = (stream: string): Uint8Array | undefined => decodePdfStream({ num: 1, dict: "<</Filter/ASCIIHexDecode>>", stream: new TextEncoder().encode(stream) });
+    for (const stream of ["4f6d65676190>", "4F6D 6567\n619>", "4f6d6567619"]) expect(decode(stream), stream).toEqual(Uint8Array.of(0x4f, 0x6d, 0x65, 0x67, 0x61, 0x90));
+    expect(decode(">")).toEqual(new Uint8Array(0));
+    for (const stream of ["4g>", "4f~>", "BT (text) Tj"]) expect(decode(stream), stream).toBeUndefined();
+  });
+
+  it("holds each filter of a chain to the budget of the stream and of the document", () => {
+    const zeros = new TextEncoder().encode("z".repeat(PDF_STREAM_MAX_DECOMPRESSED_BYTES / 4 + 1));
+    expect(() => decodePdfStream({ num: 1, dict: "<</Filter/ASCII85Decode>>", stream: zeros })).toThrow(/bounded decompression budget/i);
+    const digits = new TextEncoder().encode("0".repeat(PDF_STREAM_MAX_DECOMPRESSED_BYTES * 2 + 1));
+    expect(() => decodePdfStream({ num: 1, dict: "<</Filter/ASCIIHexDecode>>", stream: digits })).toThrow(/bounded decompression budget/i);
+    // DEFLATE makes 700 blanks of a few bytes, ASCII85 makes nothing of them: they were made all the same.
+    const blanks = (num: number): PdfObject => ({ num, dict: "<</Filter[/FlateDecode/ASCII85Decode]>>", stream: flate(new Uint8Array(700).fill(32)) });
+    const context = createPdfDecodeContext(1_024);
+    expect(decodePdfStream(blanks(1), context)).toEqual(new Uint8Array(0));
+    expect(context.decompressedBytes).toBe(700);
+    expect(() => decodePdfStream(blanks(2), context)).toThrow(/bounded decompression budget/i);
   });
 
   it("bounds object-stream declarations before expanding their header", () => {

@@ -2,7 +2,7 @@
 // instead of an attempt the parent loses (a reply carrying a ~21 MiB file left its channel run without an answer).
 import { describe, expect, it } from "vitest";
 import type { AgentWorkflow } from "@omega/core";
-import { executeWorkerAttempt, returnableRun, runResultTooLargeMessage } from "./exec.js";
+import { executeWorkerAttempt, isRunResultTooLarge, returnableRun, runResultTooLargeMessage } from "./exec.js";
 
 const echo: AgentWorkflow = {
   id: "echo", name: "Echo", outputNodeId: "out",
@@ -42,6 +42,19 @@ describe("a worker run too large to send the parent", () => {
     const result = await finished;
     expect(result.status).toBe("succeeded");
     expect(result.output).toBe("a small answer");
+  });
+
+  it("names the checkpoints the parent holds instead of sending them again, when only they make the result too large", () => {
+    const checkpoint = (id: string) => ({ id, phase: "after_superstep" as const, superstep: 1, createdAt: "2026-11-30T00:00:00.000Z",
+      completedNodeIds: [], scheduledNodeIds: [], matchedEdgeIds: [], nextNodeIds: [], state: { page: id.repeat(MiB / 2) } });
+    const checkpoints = [checkpoint("a1"), checkpoint("b2"), checkpoint("c3")];
+    const base = { id: "workflow_run_1", workflowId: "echo", traceId: "trace_1", status: "succeeded" as const, startedAt: "2026-11-30T00:00:00.000Z",
+      endedAt: "2026-11-30T00:00:01.000Z", supersteps: 1, output: "done", steps: [], checkpoints };
+    const held = { has: (item: { readonly id: string }) => item.id !== "c3" };
+    expect(returnableRun(base, 4 * MiB, 0, held)).toEqual(base);
+    expect(returnableRun(base, 2 * MiB, 0, held)).toEqual({ ...base, checkpoints: [{ id: "a1" }, { id: "b2" }, checkpoints[2]] });
+    expect(isRunResultTooLarge(returnableRun(base, MiB, 0, held))).toMatch(/^run result too large to return \(3\.0 MB; the limit is 1 MB\)$/);
+    expect(isRunResultTooLarge(base)).toBeUndefined();
   });
 
   it("fails a result whose JSON is over the limit after its events, and names the engine's longest string when it cannot be measured", () => {

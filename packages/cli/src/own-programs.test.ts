@@ -103,7 +103,7 @@ describe("how Omega starts programs", () => {
     const asks = " >/dev/null 2>&1 || exit 127";
     expect(
       read("core/src/baseline-bash-tools.ts").split(`command -v \${binary}${asks}`),
-    ).toHaveLength(3);
+    ).toHaveLength(2); // one line, shared by grep and find_files
     expect(read("core/src/protected-search.ts")).toContain(`command -v grep${asks}`);
     expect(read("core/src/windows-command-spawn.ts")).toContain(`command -v rg${asks}`);
   });

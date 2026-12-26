@@ -148,7 +148,9 @@ pre code{display:block;font-family:var(--mono);font-size:.85rem;line-height:1.6;
   body{background:#fff}
   .page{display:block;max-width:none;padding:0}
   .doc{box-shadow:none;border:none;border-radius:0;padding:0}
-  h2.sec{break-after:avoid} .tw,pre,blockquote,.callout{break-inside:avoid}
+  h2.sec{break-after:avoid} pre,blockquote,.callout,tr{break-inside:avoid}
+  .tw{overflow:visible} table{min-width:0} thead th{white-space:normal} tbody td{overflow-wrap:anywhere}
+  .tw.wide table{font-size:.62rem} .tw.wide th,.tw.wide td{padding:.3rem .2rem;overflow-wrap:anywhere}
 }
 `;
 

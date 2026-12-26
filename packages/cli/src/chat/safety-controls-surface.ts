@@ -429,7 +429,10 @@ function takeBackYes({ workspaceRoot, state }: SafetyControlSlashCommandInput, c
 
   const typed = state.approvedCommandPrefixes.filter(isStart);
   state.approvedCommandPrefixes.splice(0, Infinity, ...state.approvedCommandPrefixes.filter((prefix) => !typed.includes(prefix)));
-  const ended = [...typed, ...state.approvedToolCalls.endCommands(isScript, isLine)];
+  const { outside } = state.approvedToolCalls;
+  const files = outside.files;
+  outside.forget(command.replace(/^(["'`])(.+)\1$/u, "$2")); // the one file outside the folder, by its path or its name
+  const ended = [...typed, ...state.approvedToolCalls.endCommands(isScript, isLine), ...files.filter((one) => !outside.files.includes(one))];
 
   const { rules, chainOk } = loadApprovalRules(workspaceRoot);
   const lines = [command, ...ended].map(wordsOf);
@@ -449,7 +452,7 @@ function takeBackYes({ workspaceRoot, state }: SafetyControlSlashCommandInput, c
 
 function formatApprovalList(
   prefixes: readonly string[],
-  { tools, commands, editFolders, allowed, noes }: Pick<SessionToolApprovals, "tools" | "commands" | "editFolders" | "allowed" | "noes">,
+  { tools, commands, editFolders, outside, allowed, noes }: Pick<SessionToolApprovals, "tools" | "commands" | "editFolders" | "outside" | "allowed" | "noes">,
   json: boolean,
   workflow: ChatWorkflowCockpitSummary | undefined
 ): string {
@@ -459,6 +462,7 @@ function formatApprovalList(
     approvedCommands: [...prefixes, ...commands],
     ...(tools.length > 0 ? { approvedTools: [...tools] } : {}),
     ...(editFolders.length > 0 ? { approvedEditFolders: [...editFolders] } : {}),
+    ...(outside.files.length > 0 ? { approvedFilesOutside: [...outside.files] } : {}),
     ...(noes.length > 0 ? { declined: [...noes] } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   };

@@ -233,11 +233,12 @@ async function claimRuns(sql: Transact, ids: readonly string[]): Promise<Map<str
   return taken;
 }
 
-/** The bytes each of these runs holds: Studio's row, its events and core's record. */
+/** The bytes each of these runs holds: Studio's row, its earlier checkpoints, its events and core's record. */
 async function runBytes(sql: Transact, ids: readonly string[], hasCore: boolean): Promise<Map<string, number>> {
   const bytes = new Map<string, number>();
   const add = (id: unknown, value: unknown) => bytes.set(String(id), (bytes.get(String(id)) ?? 0) + Number(value ?? 0));
   for (const row of (await sql(`SELECT id, ${RUN_BYTES} AS bytes FROM studio_runs WHERE id = ANY($1::text[])`, [ids])).rows) add(row.id, row.bytes);
+  for (const row of (await sql("SELECT run_id, SUM(octet_length(checkpoint_json)) AS bytes FROM studio_run_checkpoints WHERE run_id = ANY($1::text[]) GROUP BY run_id", [ids])).rows) add(row.run_id, row.bytes);
   for (const row of (await sql("SELECT run_id, SUM(octet_length(event_json)) AS bytes FROM studio_run_events WHERE run_id = ANY($1::text[]) GROUP BY run_id", [ids])).rows) add(row.run_id, row.bytes);
   for (const row of (await sql("SELECT parent_id, SUM(octet_length(run_json)) AS bytes FROM studio_asked_runs WHERE parent_id = ANY($1::text[]) GROUP BY parent_id", [ids])).rows) add(row.parent_id, row.bytes);
   for (const row of (await sql(`SELECT r.parent_id, SUM(octet_length(e.event_json)) AS bytes FROM studio_asked_run_events e
@@ -250,6 +251,7 @@ async function runBytes(sql: Transact, ids: readonly string[], hasCore: boolean)
 async function liveBytes(sql: Transact): Promise<number> {
   const total = async (text: string) => Number((await sql(text)).rows[0]?.bytes ?? 0);
   let bytes = await total(`SELECT COALESCE(SUM(${RUN_BYTES}), 0) AS bytes FROM studio_runs`);
+  bytes += await total("SELECT COALESCE(SUM(octet_length(checkpoint_json)), 0) AS bytes FROM studio_run_checkpoints");
   bytes += await total("SELECT COALESCE(SUM(octet_length(event_json)), 0) AS bytes FROM studio_run_events");
   bytes += await total("SELECT COALESCE(SUM(octet_length(run_json)), 0) AS bytes FROM studio_asked_runs");
   bytes += await total("SELECT COALESCE(SUM(octet_length(event_json)), 0) AS bytes FROM studio_asked_run_events");

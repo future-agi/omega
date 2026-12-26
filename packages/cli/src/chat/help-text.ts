@@ -102,7 +102,7 @@ export function chatHelpText(): string {
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
     ...helpOption("--organs flagship", "Default organs; the skeptic reviews completion claims, not a correctness guarantee. Local TTY without --json: answer held for the check decision; one model call per skeptic-checked answer, with possible repair/recheck calls."),
     "Terminal UI (the default interactive surface):",
-    ...helpOption("--tui", "Force the full-screen chat UI (the default for an interactive launch)."),
+    ...helpOption("--tui", "Force the full-screen chat UI (default at a terminal); sends a prompt there."),
     ...helpOption("--no-auto-compact", "Disable automatic transcript summaries for this chat; /compact still works."),
     ...helpOption("--no-tui, --classic", "Use the plain line-mode chat instead of the TUI."),
     ...helpOption("--fullscreen", "Run the TUI in the terminal's alternate screen (contained app layout)."),

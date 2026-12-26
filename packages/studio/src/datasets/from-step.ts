@@ -5,6 +5,7 @@
 // the step's own input instead (a prompt string, or a record with runtime ids) made a test the agent fails at its
 // first step (verdict S1-r9 #2). A step that is not in the run is a 422 naming what was asked for.
 
+import { runRow } from "../runs/run-row.js";
 import { reviewerNotesForRun } from "../content-lane/reviewer-notes.js";
 import { StudioProtocolError, type JsonValue, type StudioDatasetStepRef } from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
@@ -32,7 +33,7 @@ export async function datasetRowFromStep(
       { path: "$.step", runId: ref.runId, nodeId: ref.nodeId });
   }
   // The input the run was started with, as a rerun reads it (runs/retry.ts): a resume never replaces it.
-  const started = (await state.devStore.runStore.index.get(run.id))?.input ?? (await state.devStore.runs.get(run.id))?.input;
+  const started = (await runRow(state.devStore.runStore.index, run.id))?.input ?? (await state.devStore.runs.get(run.id))?.input;
   if (started === undefined) {
     throw new StudioProtocolError("invalid_dataset", `Run ${ref.runId} has no stored input to keep as a test`, 422, { path: "$.step", runId: ref.runId });
   }

@@ -359,8 +359,8 @@ export const WAITING_PHASE = "waiting for provider";
 
 /** The hint shown on a normal busy line. Kept verbatim: tests and docs name it. */
 export const INTERRUPT_HINT = "esc to interrupt";
-/** The hint over a stalled stream: stop, then ↑ recalls the message to send it again. */
-export const STALLED_HINT = "esc to stop · ↑ to resend";
+/** The hint over a stalled stream. Both keys in order: a message sent again without Esc is a second question. */
+export const STALLED_HINT = "esc to stop, then ↑ to resend";
 
 /** Decide what the activity line says right now. Pure; call it on every tick with the current time. */
 export function describeLiveActivity(input: LiveActivityInput): LiveActivityView {

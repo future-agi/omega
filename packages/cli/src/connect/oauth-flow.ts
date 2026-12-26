@@ -1233,9 +1233,9 @@ function waitForCallback(servers: readonly Server[], timeoutMs: number, callback
       signal?.removeEventListener("abort", onAbort);
     };
     const onRequest: RequestListener = (req, res) => {
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      if (url.pathname !== callbackPath) {
-        res.writeHead(404, { connection: "close" });
+      const url = URL.parse(req.url ?? "/", "http://127.0.0.1");
+      if (url?.pathname !== callbackPath) {
+        res.writeHead(url === null ? 400 : 404, { connection: "close" });
         res.end();
         return;
       }

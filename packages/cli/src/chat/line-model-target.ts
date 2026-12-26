@@ -19,7 +19,8 @@ import { copilotTakes, OWN_MODELS_ONLY } from "./tui/model-query.js";
 import { resolveTuiProviderRebind } from "./tui/provider-rebind.js";
 import type { TuiModelOption } from "./tui/types.js";
 import type { ChatCommandIo } from "./types.js";
-import { optionsWithoutRefusedKeys, readChatModelMemory } from "./unnamed-model.js";
+import { declinedEnvKeys } from "./chat-model-memory.js";
+import { optionsWithoutRefusedKeys } from "./unnamed-model.js";
 import { valueAfter } from "./utils.js";
 
 /** The provider and model a typed `/model <name>` names when they are not the session's own provider's. */
@@ -315,7 +316,7 @@ function onlyLister(id: string, input: LineModelTargetOptions): TuiModelOption |
       ...catalogModels(option),
       ...customProviderModels(option.vendor, env),
     ]);
-  const declined = declinedCustomProviders(readChatModelMemory(env).refusedEnvKeys, env);
+  const declined = declinedCustomProviders(declinedEnvKeys(env), env);
   const listers = options.filter(
     (option) =>
       option.configured &&

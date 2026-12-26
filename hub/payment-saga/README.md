@@ -10,6 +10,13 @@ A four-step checkout (reserve stock, charge the card, ship, send a receipt) wher
 omega hub run payment-saga
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.mjs
+```
+
 A real child process runs the checkout and is killed halfway. Everything else is real too; only the reviewer agent that writes the brief for the operator is a scripted model.
 
 It prints:

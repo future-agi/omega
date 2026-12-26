@@ -533,6 +533,8 @@ describe("fitLiveActivity", () => {
     );
     expect(text).toContain("no data for 34s");
     expect(text).toContain(STALLED_HINT);
+    // ↑ alone leaves the turn running, and the message is then answered twice.
+    expect(STALLED_HINT).toMatch(/^esc to stop, then ↑/);
     expect([...text].length).toBeLessThanOrEqual(77);
   });
 

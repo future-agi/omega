@@ -414,7 +414,7 @@ The guard reads names. It cannot see a name that another program builds at run t
 
 <details><summary>Source</summary>
 
-What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:1096-1161`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:219`).
+What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:1096-1161`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:220`).
 
 </details>
 

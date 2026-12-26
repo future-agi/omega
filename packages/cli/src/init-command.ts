@@ -725,7 +725,7 @@ function toolSource(name: string): string {
       title: ${JSON.stringify(descriptor.title)},
       readOnly: ${JSON.stringify(descriptor.readOnly)},
       destructive: false,
-      idempotent: true,
+      idempotent: ${JSON.stringify(descriptor.idempotent)},
       risk: ${JSON.stringify(descriptor.risk)},
       approval: {
         mode: ${JSON.stringify(descriptor.approvalMode)},
@@ -852,7 +852,7 @@ Model id: \`${input.model}\`.
 - \`.omega/first-run-evidence.json\`: local evidence packet for credential availability and trace/eval/simulation/release receipt refs.
 - \`.omega/framework/${input.id}/omega.framework.json\`: portable framework bundle with release command plan.
 - \`quickstart.ts\`: runnable local app entrypoint.
-- \`tools.ts\`: generated tool stubs with evidence and approval annotations.
+- \`tools.ts\`: generated tool stubs with evidence and approval annotations. A tool that changes something, such as \`create_ticket\`, asks before each call. \`omega dev\` shows the question; \`omega run\` cannot ask and refuses the call unless you approve it with \`--review\` or set the tool's \`approval.mode\` to \`never\`; in TypeScript, pass \`approveTool\` to \`OmegaRuntime\`.
 - \`skills.ts\`: generated skill manifests for every skill the spec declares.
 - \`scripts/check-scaffold.ts\`: release guard that fails while generated tool stubs remain.
 

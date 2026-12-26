@@ -10,6 +10,13 @@ An MCP server with two tools: `lookup_order` reads an order, `refund_order` refu
 omega hub run serve-tools-over-mcp
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 It starts the server on a free local port, connects with Omega's MCP client, lists the tools, calls them and shows what the approval handler allows. No model runs and nothing leaves your machine.
 
 It prints:

@@ -21,7 +21,7 @@ Each record has `id`, `scope`, `content`, `tags` and `createdAt`, and may have `
 
 <details><summary>Source</summary>
 
-Routes and operation ids: `packages/studio/src/routes/memory.ts:38` (`getRunMemory`) and `packages/studio/src/routes/memory-write.ts:24` and `:40` (`updateRunMemory`, `deleteRunMemory`). Request and response schemas and status codes: `packages/studio-protocol/openapi/fragments/memory-write.json` and the `StudioRunMemory`, `StudioMemoryUpdate`, `StudioMemoryUpdated` and `StudioMemoryDeleted` schemas in `packages/studio-protocol/openapi/studio-v1.openapi.json`. The 409 for an unreachable store: `packages/studio/src/routes/memory-write.ts:18`, `:35` and `:45`.
+Routes and operation ids: `packages/studio/src/routes/memory.ts:39` (`getRunMemory`) and `packages/studio/src/routes/memory-write.ts:24` and `:40` (`updateRunMemory`, `deleteRunMemory`). Request and response schemas and status codes: `packages/studio-protocol/openapi/fragments/memory-write.json` and the `StudioRunMemory`, `StudioMemoryUpdate`, `StudioMemoryUpdated` and `StudioMemoryDeleted` schemas in `packages/studio-protocol/openapi/studio-v1.openapi.json`. The 409 for an unreachable store: `packages/studio/src/routes/memory-write.ts:18`, `:35` and `:45`.
 
 </details>
 

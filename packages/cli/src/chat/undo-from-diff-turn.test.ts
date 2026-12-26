@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -87,6 +88,7 @@ async function chat(
   turns: readonly (readonly Call[])[],
   flags: readonly string[],
   sameId = false,
+  answer: "once" | "session" = "once",
 ) {
   const home = mkdtempSync(path.join(tmpdir(), "omega-undo-diff-home-"));
   const workspace = mkdtempSync(path.join(tmpdir(), "omega-undo-diff-ws-"));
@@ -145,7 +147,7 @@ async function chat(
     },
     onApproval: (request) => {
       cards.push(request);
-      void controller.resolveApproval(request.id, "once");
+      void controller.resolveApproval(request.id, answer);
     },
     onModelOptions: nothing,
     onSocietyTree: nothing,
@@ -277,6 +279,57 @@ describe.each([
     expect(redo()).toMatch(/^couldn't redo b\.txt: .*\/redo --force/u);
     expect(redo(true)).toMatch(/redid 1 file change: .*undo-copies/u);
     expect(read("b.txt").toString()).toBe("one\nthree\n");
+  }, 120_000);
+});
+
+describe("one file outside the open folder", () => {
+  const folderOutside = (): { readonly list: string; readonly made: string } => {
+    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-undo-outside-")));
+    cleanup.push(() => rmSync(folder, { recursive: true, force: true }));
+    writeFileSync(path.join(folder, "list.txt"), "milk\n");
+    return { list: path.join(folder, "list.txt"), made: path.join(folder, "made.txt") };
+  };
+  const text = (file: string): string => readFileSync(file, "utf8");
+
+  it("is changed after a yes to it, asks once with an answer for the chat, and /undo takes all of it back", async () => {
+    const { list, made } = folderOutside();
+    const { cards, undo, redo } = await chat(
+      {},
+      [
+        [
+          ["edit_file", { path: list, oldString: "milk", newString: "oat milk" }],
+          ["file_write", { path: list, content: "eggs\n", mode: "append" }],
+        ],
+        [write(made, "new\n")],
+      ],
+      [],
+      false,
+      "session",
+    );
+    expect(text(list)).toBe("oat milk\neggs\n");
+    expect(text(made)).toBe("new\n");
+    expect(cards.map(({ command }) => command)).toEqual(["edit list.txt", "write made.txt"]);
+    expect(cards.map(({ standing }) => standing?.length)).toEqual([1, 1]);
+    expect(cards[0]!.standing![0]).toMatch(/^outside the open folder omega-undo-diff-ws-\w+: \/.*list\.txt$/u);
+    expect(cards[0]!.standing![0]!.endsWith(`: ${list}`)).toBe(true);
+    expect(cards[0]!.workspaceContained).toBe(false);
+    expect(undo()).toContain("undid 1 file change");
+    expect(existsSync(made)).toBe(false);
+    expect(undo()).toContain("undid 1 file change");
+    expect(text(list)).toBe("milk\n");
+    redo();
+    expect(text(list)).toBe("oat milk\neggs\n");
+  }, 120_000);
+
+  it("is left alone under full access, which asks nobody", async () => {
+    const { list, made } = folderOutside();
+    const { cards } = await chat(
+      {},
+      [[write(made, "new\n"), ["edit_file", { path: list, oldString: "milk", newString: "x" }]]],
+      FULL_ACCESS,
+    );
+    expect(cards).toEqual([]);
+    expect([existsSync(made), text(list)]).toEqual([false, "milk\n"]);
   }, 120_000);
 });
 

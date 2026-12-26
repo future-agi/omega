@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { nodeSupportsEnvProxy } from "../bin/launcher-proxy.mjs";
 import { renderOmegaLauncher } from "./launcher-env-file.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -646,3 +647,35 @@ describe("omega-launch.cjs session markers behind a proxy", () => {
     }
   });
 });
+
+describe.skipIf(process.platform === "win32" || !nodeSupportsEnvProxy())(
+  "omega-launch.cjs with the proxy turned off by hand",
+  () => {
+    it("starts without the proxy variables when NODE_USE_ENV_PROXY is 0, and with them for every other value", () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-proxy-off-"));
+      try {
+        const launcher = path.join(dir, "omega-launch.cjs");
+        writeFileSync(
+          launcher,
+          renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+        );
+        writeFileSync(
+          path.join(dir, "omega.mjs"),
+          "process.stdout.write(String(process.env.NODE_USE_ENV_PROXY));",
+        );
+        const { NODE_USE_ENV_PROXY: _a, NODE_OPTIONS: _b, ...env } = process.env;
+        const started = (value) =>
+          runCmd(process.execPath, [launcher], {
+            cwd: dir,
+            env: { ...env, HTTPS_PROXY: "http://127.0.0.1:9", ...value },
+          }).stdout;
+        expect(started({ NODE_USE_ENV_PROXY: "0" })).toBe("0");
+        expect(started({ NODE_USE_ENV_PROXY: "" })).toBe("1");
+        expect(started({ NODE_USE_ENV_PROXY: "true" })).toBe("1");
+        expect(started({})).toBe("1");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  },
+);

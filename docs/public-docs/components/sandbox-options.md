@@ -1062,7 +1062,8 @@ The token scan (`packages/core/src/sandbox.ts:1970-1987`) and the Docker check (
 
 Before each command, the sandbox fingerprints every protected path, then compares after it. A change throws a `SandboxProtectedPathMutationError`, whose `commandResult` holds what the command returned, and every change is reported to `onViolation`.
 
-- A changed read-only path is put back first, from a copy taken before the command when no kernel rule holds it: `Sandbox anti-leak policy detected command mutation of protected path: <path> (the command ran and exited <code>; reverted to its contents before the command)`, with `reverted: true`. A file the command created there is removed, a link it planted is replaced without being followed, and modes come back too.
+- A changed read-only path is put back first, from a copy taken before the command when no kernel rule holds it: `Sandbox anti-leak policy detected command mutation of protected path: <path> (the command ran and exited <code>; reverted to its contents before the command)`, with `reverted: true`. A file the command created there is removed, a link it planted is replaced without being followed, and modes come back too. What is as it was is not touched.
+- What cannot be removed or written back, such as a folder of another user, stays, and the rest is put back: `reverted` is `false`, and the message names the first of them.
 - A changed forbidden path stays changed: `… (the command ran and exited <code>; its changes stay)`. Under shell confinement the kernel refuses writes to forbidden and read-only paths before they happen. Such a refusal is not reported as a put-back violation: nothing landed, so no `SandboxProtectedPathMutationError` is thrown and `onViolation` is not called; the command fails with the kernel's error (`Read-only file system` on Linux, `Operation not permitted` on macOS).
 - [BEHAVIOUR] The copy holds at most 64 MiB of file contents for one command; read-only paths larger than that are detected and stay changed, and the message says so. A restore stops, and says so, when a directory between the root and the path was replaced by a link or a file. A program the command left running in the background can still write the path after the restore; only the kernel or a container stops that.
 
@@ -1114,7 +1115,7 @@ exempt: exit 0; tests/grade.sh is now "exit 0 # patched"
 
 <details><summary>Source</summary>
 
-The two fields (`packages/core/src/sandbox.ts:325-342`); the snapshot before and the comparison after the command (`packages/core/src/sandbox.ts:992`, `packages/core/src/sandbox.ts:1025-1031`, `packages/core/src/sandbox.ts:7254-7322`); the copy and the restore (`packages/core/src/sandbox-read-only-restore.ts:59-127`).
+The two fields (`packages/core/src/sandbox.ts:325-342`); the snapshot before and the comparison after the command (`packages/core/src/sandbox.ts:992`, `packages/core/src/sandbox.ts:1025-1031`, `packages/core/src/sandbox.ts:7254-7322`); the copy and the restore (`packages/core/src/sandbox-read-only-restore.ts:74-217`).
 
 </details>
 

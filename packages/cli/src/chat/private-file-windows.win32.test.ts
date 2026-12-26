@@ -87,6 +87,27 @@ describe.runIf(process.platform === "win32")(
     afterEach(() => {
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     });
+    it("leaves a folder that Omega did not make with its owner", () => {
+      const me = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
+      for (const [owner, short, ours] of [
+        ["S-1-5-18", "O:SY", true], // SYSTEM
+        ["S-1-5-32-544", "O:BA", true], // Administrators
+        ["S-1-5-32-546", "O:BG", false], // Guests
+      ] as const) {
+        const folder = path.join(root, owner);
+        fs.mkdirSync(folder);
+        icacls(folder, "/inheritance:r", "/grant:r", `${me}:(OI)(CI)F`, "*S-1-5-18:(OI)(CI)F");
+        try {
+          icacls(folder, "/setowner", `*${owner}`);
+        } catch {
+          return; // only an administrator gives a folder away
+        }
+        const save = () => setMcpSecret("FIXTURE", "one", { OMEGA_HOME: folder });
+        if (ours || encrypts) save();
+        else expect(save).toThrow(/home folder belongs to another account/u);
+        expect(sddl(folder), owner).toMatch(new RegExp(`^${short}`, "u"));
+      }
+    });
     const token = (server: string) => ({
       server,
       accessToken: new RedactedSecret(`fixture-${server}`, "fixture"),

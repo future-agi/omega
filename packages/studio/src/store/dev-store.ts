@@ -4,6 +4,7 @@
 // goes inside a core record. Everything stays on this machine.
 
 import { ASKED_RUN_SCHEMA, sqliteAskedRuns, type StudioAskedRunStore } from "../runs/asked-run-store.js";
+import { RUN_CHECKPOINTS_SCHEMA } from "../runs/sqlite-run-checkpoints.js";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { setupOmegaAgentSessionSchema } from "../chat/omega-agent-sessions.js";
@@ -586,6 +587,8 @@ function setupStudioSchema(db: SqliteConnection, admission?: { readonly check: (
         start_metadata_json TEXT
       );
       CREATE INDEX IF NOT EXISTS studio_runs_by_status ON studio_runs (status);
+      -- The earlier checkpoints of a long run, one row each (runs/checkpoint-rows.ts); its studio_runs row holds the first and the newest.
+      ${RUN_CHECKPOINTS_SCHEMA}
       ${ASKED_RUN_SCHEMA}
       CREATE TABLE IF NOT EXISTS studio_run_events (
         run_id TEXT NOT NULL,

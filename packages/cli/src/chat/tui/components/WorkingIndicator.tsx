@@ -45,7 +45,7 @@ interface Clock {
  *   ⠼ thinking · Planning the migration  8s · esc to interrupt
  *   ⠦ waiting for provider — no data for 18s  18s · esc to interrupt
  *   ↻ retrying in 4s · rate limited · attempt 1 of 2  21s · esc to cancel
- *   ! writing — no data for 34s  1m 02s · esc to stop · ↑ to resend
+ *   ! writing — no data for 34s  1m 02s · esc to stop, then ↑ to resend
  *
  * The glyph animates at {@link ACTIVITY_SPINNER_MS} (10 fps) through motion.ts; a retry wait shows a
  * still `↻` (it is waiting on a clock, not working), a stall a still `!` (a spinner over a dead stream

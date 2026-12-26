@@ -294,9 +294,9 @@ def envelope(**fields):
     return {"__omega_command__": fields}
 
 
-def request(runtime, *, resume=None, identity=False, thread="stable"):
+def request(runtime, *, resume=None, identity=False, thread="stable", given=INPUT):
     body = {"runId": "scope-" + secrets.token_hex(12), "entryId": "chosen", "threadId": thread,
-            "input": INPUT, "previous": None, "history": [], "resume": resume, "traceparent": "", "contentLane": True}
+            "input": given, "previous": None, "history": [], "resume": resume, "traceparent": "", "contentLane": True}
     if identity:
         body["checkpointIdentity"] = True
         status, frames = IDENTITY_TRANSPORT.run(runtime, body)
@@ -788,7 +788,7 @@ def cases():
                     self.assertEqual(status, 200)
                     self.assertEqual(self.terminal(frames)["output"], oracle["values"])
                     self.assertEqual(frames[0]["next"], oracle["next"])
-                    status, frames = request(runtime, resume=None)
+                    status, frames = request(runtime, resume=None, given={})  # An empty input goes on with the edit.
                     self.assertEqual(self.terminal(frames)["output"], oracle["final"])
 
         def test_namespace_edit_commit_is_recoverable_from_its_namespace_history_then_root_answer_matches_native(self):
@@ -1129,7 +1129,7 @@ def cases():
                     status, frames = request(runtime, identity=True, resume=envelope(update=edit, as_node="first"))
                     self.assertEqual(self.terminal(frames)["output"], oracle["values"])
                     self.assertEqual(frames[0]["next"], oracle["next"])
-                    status, frames = request(runtime, resume=None)
+                    status, frames = request(runtime, resume=None, given={})  # An empty input goes on with the edit.
                     self.assertEqual(self.terminal(frames)["output"], oracle["final"])
 
         def test_checkpoint_identity_on_every_run_of_a_breakpoint_graph(self):
@@ -1147,7 +1147,7 @@ def cases():
                         status, frames = request(runtime, identity=True, resume=envelope(update=edit, as_node="first"))
                         self.assertEqual(self.terminal(frames)["output"], oracle["values"])
                         self.assertEqual([frame["kind"] for frame in frames], ["checkpoint", "final"], frames)
-                        status, frames = request(runtime, identity=True, resume=None)
+                        status, frames = request(runtime, identity=True, resume=None, given={})
                         self.assertEqual(status, 200)
                         self.assertTrue(any(frame["kind"] == "checkpoint" for frame in frames), frames)
                         self.assertEqual(self.terminal(frames)["output"], oracle["final"])

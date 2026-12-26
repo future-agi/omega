@@ -6,7 +6,7 @@ Supports Omega Console (/os/*), Workspace (/workspace/*), and Core Agent Server
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import hashlib
 import hmac
 from http.client import HTTPException
@@ -14,25 +14,34 @@ import json
 import math
 import os
 import re
+import socket
 import struct
+import threading
 import time
 from typing import Any, AsyncIterator, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 import uuid
 
 _DEFAULT_URL = "http://127.0.0.1:8787"
 _DEFAULT_TIMEOUT = 45.0
+_DEFAULT_RUN_WAIT = 600.0
 _DEFAULT_MAX_RETRIES = 2
 _DEFAULT_RETRY_BASE_DELAY = 0.1
 _MAX_RETRY_DELAY = 5.0
 _DEFAULT_POLL_INTERVAL = 0.15
+_LATER_POLL_INTERVAL = 1.0
+_DEFAULT_MAX_RECONNECTS = 5
+# A stream that stayed open this long was a working connection, also when the agent was silent.
+_WORKING_CONNECTION = 5.0
 
 _RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
 _FALLBACK_STATUSES = frozenset({404, 405, 501})
 _ROUTE_NOT_IN_MANIFEST_CODE = "route_not_in_manifest"
-_SETTLED_STATUSES = frozenset({
+# The run stands still until somebody decides, answers or resumes it: ``invoke`` returns it, and its stream goes on.
+_WAITING_STATUSES = frozenset({"waiting_approval", "awaiting_approval", "waiting", "paused"})
+_SETTLED_STATUSES = _WAITING_STATUSES | frozenset({
     "succeeded",
     "completed",
     "done",
@@ -41,11 +50,8 @@ _SETTLED_STATUSES = frozenset({
     "canceled",
     "cancelled",
     "stopped",
-    "waiting_approval",
-    "awaiting_approval",
-    "waiting",
+    "refused",
     "interrupted",
-    "paused",
 })
 _TERMINAL_STREAM_EVENTS = frozenset({
     "done",
@@ -67,7 +73,9 @@ _TERMINAL_STREAM_EVENTS = frozenset({
     "studio.end",
     "studio.error",
 })
+_TEXT_FIELDS = ("delta", "text", "content", "token", "message")
 _HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
+_STUDIO_RUN_RE = re.compile(r"/studio/v1/runs/([^/?#]+)$")
 _MISSING = object()
 _END = object()
 
@@ -77,6 +85,11 @@ _END = object()
 
 class FleetError(Exception):
     """Typed error raised by FleetClient / AsyncFleetClient with secret redaction."""
+
+    # The run the error is about, when it had been started.
+    _run_id: Optional[str] = None
+    # No connection to the server: nothing was sent, so nothing was started.
+    _never_sent = False
 
     def __init__(
         self,
@@ -127,6 +140,26 @@ def _is_fallback_error(err: FleetError) -> bool:
     if err.status in _FALLBACK_STATUSES:
         return True
     return err.status == 403 and err.code == _ROUTE_NOT_IN_MANIFEST_CODE
+
+
+def _about_run(error: FleetError, run_id: Optional[str], more: str = "") -> FleetError:
+    """The same error, about this run, and with more words when there is something to do."""
+    message = f"{error.message.rstrip('.')}.{more}" if more else error.message
+    about = type(error)(error.status, error.code, message, error.details, path=error.path)
+    about._run_id = run_id
+    return about
+
+
+_STARTS_AGAIN = " Calling again starts the work a second time, unless both calls have the same idempotency_key."
+
+
+def _read_it(run_id: str, started: bool = True) -> str:
+    """``started``: the call that failed started the run, so the same call would start another one."""
+    return f"read it with get_run({run_id!r}).{_STARTS_AGAIN if started else ''}"
+
+
+def _may_go_on(run_id: str, started: bool = True) -> str:
+    return f" The run may still go on: {_read_it(run_id, started)}"
 
 
 def _error_class_for_status(status: Optional[int]) -> type[FleetError]:
@@ -297,9 +330,9 @@ class FleetRunMessage:
         return cls(
             id=_first_str(obj, ("id", "messageId")) or f"msg_{index + 1}",
             role=_first_str(obj, ("role",)),
-            content=obj.get("content"),
+            content=obj.get("content") if obj.get("content") is not None else obj.get("text"),
             step=_opt_int(obj.get("step")),
-            created_at=_first_str(obj, ("createdAt", "created_at")),
+            created_at=_first_str(obj, ("createdAt", "created_at", "at")),
             raw=obj,
         )
 
@@ -314,6 +347,23 @@ class FleetRunMessage:
         if self.created_at is not None:
             out["createdAt"] = self.created_at
         return out
+
+
+def _messages_of(data: Mapping[str, Any]) -> Optional[List[FleetRunMessage]]:
+    raw_msgs = data.get("messages")
+    if not isinstance(raw_msgs, list):
+        return None
+    return [FleetRunMessage.from_dict(m, idx) for idx, m in enumerate(raw_msgs) if isinstance(m, Mapping)]
+
+
+def _said_by_agent(messages: Optional[Sequence[FleetRunMessage]]) -> List[FleetRunMessage]:
+    return [m for m in messages or () if m.role in ("agent", "assistant") and isinstance(m.content, str) and m.content]
+
+
+def _last_agent_text(messages: Optional[Sequence[FleetRunMessage]]) -> Optional[str]:
+    """The last text the agent wrote."""
+    said = _said_by_agent(messages)
+    return said[-1].content if said else None
 
 
 @dataclass(frozen=True)
@@ -346,17 +396,14 @@ class FleetRun:
         fallback_id: Optional[str] = None,
     ) -> "FleetRun":
         obj = _as_dict(data)
-        raw_msgs = obj.get("messages")
-        messages = (
-            [FleetRunMessage.from_dict(m, idx) for idx, m in enumerate(raw_msgs) if isinstance(m, Mapping)]
-            if isinstance(raw_msgs, list)
-            else None
-        )
+        messages = _messages_of(obj)
         raw_steps = obj.get("steps")
         steps = [dict(s) for s in raw_steps if isinstance(s, Mapping)] if isinstance(raw_steps, list) else None
         raw_cps = obj.get("checkpoints")
         checkpoints = [dict(c) for c in raw_cps if isinstance(c, Mapping)] if isinstance(raw_cps, list) else None
         output = obj.get("output") if "output" in obj else obj.get("result")
+        if output is None:
+            output = _last_agent_text(messages)
         return cls(
             id=_first_str(obj, ("id", "runId", "run_id", "conversationId")) or fallback_id or "",
             status=_first_str(obj, ("status", "state")) or "running",
@@ -404,6 +451,15 @@ class FleetRun:
         if self.updated_at is not None:
             out["updatedAt"] = self.updated_at
         return out
+
+
+def _run_from_reply(res: Any, keys: Sequence[str], **kwargs: Any) -> FleetRun:
+    """The run of a reply that names it. Console and Workspace send its messages beside it: ``{conversation, messages, receipts}``."""
+    run = FleetRun.from_dict(_unwrap_dict(res, keys), **kwargs)
+    messages = _messages_of(_as_dict(res)) if run.messages is None else None
+    if messages is None:
+        return run
+    return replace(run, messages=messages, output=run.output if run.output is not None else _last_agent_text(messages))
 
 
 @dataclass(frozen=True)
@@ -1137,7 +1193,7 @@ def _parse_stream_frame(event_name: str, event_id: Optional[str], raw_data: str,
     obj = parsed if isinstance(parsed, Mapping) else {}
     ev_type = _first_str(obj, ("type", "event")) or event_name
     status = _first_str(obj, ("status",))
-    text = _first_str(obj, ("delta", "text", "content", "token", "message"))
+    text = _first_str(obj, _TEXT_FIELDS)
     if text is None and isinstance(parsed, str):
         text = parsed
     terminal = (
@@ -1161,6 +1217,45 @@ def _parse_stream_frame(event_name: str, event_id: Optional[str], raw_data: str,
         terminal=terminal,
         timestamp=_first_str(obj, ("timestamp", "at")),
     )
+
+
+def _made_event(kind: str, fields: Mapping[str, Any], run_id: str, agent: str) -> FleetStreamEvent:
+    """An event of the client's own, in the server's form: it closes a gap that a lost connection left."""
+    return _parse_stream_frame(kind, None, json.dumps({"type": kind, "conversationId": run_id, **fields}), run_id, agent)
+
+
+def _with_text(event: FleetStreamEvent, text: str) -> FleetStreamEvent:
+    """The event with only this part of its text, in ``text`` and in the field of ``data`` that holds it."""
+    if isinstance(event.data, Mapping):
+        name = next(name for name in _TEXT_FIELDS if _first_str(event.data, (name,)) is not None)
+        return replace(event, text=text, data={**event.data, name: text})
+    return replace(event, text=text, data=text)
+
+
+def _start_failure_status(body: Any) -> Optional[int]:
+    """The status in the body of a start that failed after its head was sent: ``{status, error}``. A run's status is a word."""
+    if not isinstance(body, Mapping) or not isinstance(body.get("error"), Mapping):
+        return None
+    status = body.get("status")
+    return status if isinstance(status, int) and not isinstance(status, bool) else None
+
+
+def _is_over(status: str) -> bool:
+    word = status.lower()
+    return word in _SETTLED_STATUSES and word not in _WAITING_STATUSES
+
+
+def _is_half_an_event(data: str) -> bool:
+    """No data yet, or half a JSON object, is an event that the connection cut in two: it comes again whole."""
+    if not data.strip():
+        return True
+    if not data.lstrip().startswith(("{", "[")):
+        return False
+    try:
+        json.loads(data)
+    except ValueError:
+        return True
+    return False
 
 
 def _map_friendly_budget_changes(patch: Mapping[str, Any], caps: Sequence[FleetBudgetCap]) -> List[Dict[str, Any]]:
@@ -1205,8 +1300,241 @@ def _synthesize_markdown(name: str, role: Optional[str], purpose: Optional[str],
 # ── Streaming Iterators ────────────────────────────────────────────────────────
 
 
+class _StreamText:
+    """The text of the agent's messages, across connections. What the server does not send live is filled in, and what it
+    sends again is left out: the end of a message can come live after the event that holds it whole, and as live text has
+    no event id, a new connection begins it again, on some servers with the first message of the run."""
+
+    def __init__(self, resumed: bool) -> None:
+        # The caller has events from before this stream, so nobody here knows which text is missing until some comes.
+        self._resumed = resumed
+        self._any_text = False
+        # Both are properties: while the text goes on where it stopped they are the same, and grow by a list of pieces.
+        self._said, self._more, self._same, self._own = "", [], False, None
+        self._message_id: Optional[str] = None
+        # How much of it belongs to messages that came whole.
+        self._known = 0
+        # The live text before the message that is being written.
+        self._before = ""
+        # The finished messages that the live text may begin with, and whether some live text came with them or after them.
+        self._front: List[Tuple[str, bool]] = []
+        # The finished messages it is past: only a new connection can begin with them again.
+        self._past: List[Tuple[str, bool]] = []
+        # The messages that came whole, as (id, text).
+        self._finished: List[Tuple[Optional[str], str]] = []
+
+    _said: str
+    _more: List[str]
+    _own: Optional[str]
+
+    @property
+    def _handed_on(self) -> str:
+        """What was handed on of the message that is being written."""
+        if self._more:
+            self._said, self._more = self._said + "".join(self._more), []
+        return self._said
+
+    @_handed_on.setter
+    def _handed_on(self, text: str) -> None:
+        if self._same:
+            self._own, self._same = self._handed_on, False
+        self._said, self._more = text, []
+
+    @property
+    def _live(self) -> Optional[str]:
+        """The live text that this connection brought under this id, after the messages it is past; None before the first one."""
+        return self._handed_on if self._same else self._own
+
+    @_live.setter
+    def _live(self, text: Optional[str]) -> None:
+        self._own, self._same = text, False
+
+    @property
+    def open(self) -> bool:
+        """A message is being written: a part of it was handed on, and its end did not come yet."""
+        return bool(self._handed_on.strip())
+
+    def reconnected(self) -> None:
+        self._live = None
+        self._known = 0
+        self._front, self._past = [*self._past, *self._front], []
+
+    def take(self, event: FleetStreamEvent) -> List[FleetStreamEvent]:
+        data = event.data if isinstance(event.data, Mapping) else {}
+        message = data.get("message")
+        if isinstance(message, Mapping) and message.get("role") in ("agent", "assistant"):
+            mid, whole = _first_str(message, ("id", "messageId")), _first_str(message, ("text", "content")) or ""
+            if mid is not None and any(mid == each for each, _text in self._finished):
+                return [event]
+            # Live text that does not begin the message was taken back by the agent, so the message is handed on whole.
+            missing = self._missing(whole)
+            if missing is None:
+                missing = whole
+            missed = "" if self._resumed and not self._any_text else missing
+            filled = _text_events([(self._message_id if self.open else mid, missed)], event.run_id, event.agent or "")
+            if whole:
+                self._finished.append((mid, whole))
+                self._front.append((whole, self.open and missing != whole))
+                if self._live is not None and self._beyond_front(self._live) is None:
+                    # It has text of no message, so from now on it begins with this one.
+                    self._live = whole[:len(whole) - len(missing)]
+            self._known = len(self._live or "")
+            self._handed_on = ""
+            self._any_text = True
+            return [*filled, event]
+        if event.text is None or event.terminal:
+            return [event]
+
+        message_id = _first_str(data, ("messageId",))
+        if message_id != self._message_id:
+            # Under another id the live text begins anew, without the messages that came live before.
+            self._front, self._past = [each for each in self._front if not each[1]], []
+            if self._live is not None:
+                self._handed_on = self._live = ""
+                self._known = 0
+        self._message_id = message_id
+        self._any_text = True
+        if not self._front and (self._same or self._live == self._handed_on):
+            # The text goes on where it stopped.
+            self._same = True
+            self._more.append(event.text)
+            return [event]
+        self._live = (self._live or "") + event.text
+        if event.id is not None:
+            self._handed_on += event.text
+            return [event]
+        beyond = self._beyond_front(self._live)
+        if beyond is None and not self._handed_on and self._known:
+            # It goes on with no finished message, so it began anew although the server kept the id.
+            self._before, self._live = self._live[:self._known], self._live[self._known:]
+            self._known = 0
+            beyond = self._beyond_front(self._live)
+        opened, ended = (self._live, True) if beyond is None else beyond
+        self._front = [(text, True) for text, _live in self._front]
+        if not self._handed_on and len(opened) < len(self._live):
+            opened = self._live[max(self._known, len(self._live) - len(opened)):]
+            self._before = self._live[:len(self._live) - len(opened)]
+        if ended:
+            self._past, self._front = [*self._past, *self._front], []
+            self._live = opened
+        if self._handed_on.startswith(opened):
+            return []
+        # A text that does not begin with the part handed on is another one, and is handed on whole.
+        missing = self._missing(opened)
+        fresh = opened if missing is None else missing
+        self._handed_on = opened
+        if not fresh:
+            return []
+        return [event if fresh == event.text else _with_text(event, fresh)]
+
+    def rest(self, run: FleetRun, agent: str) -> Optional[List[FleetStreamEvent]]:
+        """What is missing when the run is over and its events cannot be read again: the end of the message that was being
+        written and every later message. None when nobody can know it."""
+        messages = [(_first_str(m.raw, ("id", "messageId")), m.content) for m in _said_by_agent(run.messages)]
+        if not messages and isinstance(run.output, str):
+            messages = [(None, run.output)]
+        elif not messages and (run.messages is None or run.output is not None):
+            return None
+        first = self._first_unfinished(messages)
+        if first is None:
+            return None
+        if first == len(messages):
+            return None if self.open else []
+        (open_id, open_text), *later = messages[first:]
+        end = self._missing(open_text)
+        return None if end is None else _text_events([(self._message_id if self.open else open_id, end), *later], run.id, agent)
+
+    def _first_unfinished(self, messages: Sequence[Tuple[Optional[str], str]]) -> Optional[int]:
+        if self._finished:
+            last_id, last_text = self._finished[-1]
+            for index, (mid, _text) in enumerate(messages):
+                if mid is not None and mid == last_id:
+                    return index + 1
+            places = [index + 1 for index, (_mid, text) in enumerate(messages) if text == last_text]
+        elif not self._resumed:
+            return 0
+        else:
+            places = [index for index, (_mid, text) in enumerate(messages) if self.open and _text_after(text, self._handed_on) is not None]
+        return places[0] if len(places) == 1 else None
+
+    def _beyond_front(self, live: str) -> Optional[Tuple[str, bool]]:
+        """What the live text has beyond the finished messages it begins with, and whether it has these to their end; None
+        when it begins with none."""
+        for first in range(len(self._front)):
+            texts = "".join(text for text, _live in self._front[first:])
+            if _text_after(texts, live):
+                return "", False
+            opened = _text_after(live, texts)
+            if opened is not None:
+                return opened, True
+        return None
+
+    def _missing(self, whole: str) -> Optional[str]:
+        """What the text handed on lacks of its whole message; None when it has nothing of it. The server leaves out the
+        beginning of a live text that repeats the end of the one before it, and text that belongs to no message can stand
+        before the message."""
+        rest = _text_after(whole, self._handed_on)
+        if rest is not None:
+            return rest
+        told = (self._before + self._handed_on).rstrip()
+        for end in range(len(whole), 0, -1):
+            if whole[end - 1] == told[-1:] and told.endswith(whole[:end]):
+                return whole[end:].lstrip() if self._handed_on[-1:].isspace() else whole[end:]
+        return None
+
+
+def _text_after(text: str, begun: str) -> Optional[str]:
+    """What ``text`` has after ``begun``; None when it does not begin with it. The space between the words may differ."""
+    if text.startswith(begun):
+        return text[len(begun):]
+    at = 0
+    for char in "".join(begun.split()):
+        while text[at:at + 1].isspace():
+            at += 1
+        if text[at:at + 1] != char:
+            return None
+        at += 1
+    return text[at:].lstrip() if begun[-1:].isspace() else text[at:]
+
+
+def _text_events(messages: Sequence[Tuple[Optional[str], str]], run_id: str, agent: str) -> List[FleetStreamEvent]:
+    return [_made_event("message_delta", {**({} if mid is None else {"messageId": mid}), "role": "agent", "delta": text}, run_id, agent)
+            for mid, text in messages if text]
+
+
+def _lines(response: Any) -> Iterator[bytes]:
+    """The lines of an answer, and ``b""`` at its end, as ``readline`` gives them. That one takes a torn connection for the
+    end of the answer; here it is an error."""
+    rest = b""
+    while True:
+        part = response.read1(65536)
+        *lines, rest = (rest + part).split(b"\n")
+        yield from (line + b"\n" for line in lines)
+        if not part:
+            yield rest
+            yield b""
+            return
+
+
+def _wake(response: Any) -> None:
+    """Ends a read that waits in another thread, which close() alone would wait for."""
+    try:
+        with socket.fromfd(response.fileno(), socket.AF_INET, socket.SOCK_STREAM) as connection:
+            connection.shutdown(socket.SHUT_RDWR)
+    except Exception:
+        pass
+
+
 class FleetEventStream:
-    """Synchronous SSE iterator yielding ``FleetStreamEvent`` frames with reconnect & Last-Event-ID resume."""
+    """Synchronous SSE iterator yielding ``FleetStreamEvent`` frames with reconnect & Last-Event-ID resume.
+
+    A connection that ends before the closing event is opened again from the last event id. The text events bring every
+    message of the agent to its end, one after the other: what the server did not send live comes just before its
+    ``message_complete`` event, and text that it sends again is known by its words and left out. The stream ends when the
+    server says that the run waits for an approval. When the run is over and no closing event comes, the
+    last event is its ``status``. When ``max_reconnects`` new attempts in a row bring nothing new, or the rest of the text
+    cannot be read, the error names the run. Closing ends the stream, not the run.
+    """
 
     def __init__(
         self,
@@ -1222,7 +1550,7 @@ class FleetEventStream:
         surface: Optional[str] = None,
         model_id: Optional[str] = None,
         mode: str = "agent",
-        max_reconnects: int = 3,
+        max_reconnects: int = _DEFAULT_MAX_RECONNECTS,
         reconnect_delay: float = 0.25,
     ) -> None:
         self._client = client
@@ -1232,6 +1560,7 @@ class FleetEventStream:
         self._metadata = metadata
         self._idempotency_key = idempotency_key
         self._run_id = run_id
+        self._started = False
         self._last_event_id = last_event_id
         self._surface = surface
         self._model_id = model_id
@@ -1239,6 +1568,7 @@ class FleetEventStream:
         self._max_reconnects = max(0, int(max_reconnects))
         self._reconnect_delay = max(0.0, float(reconnect_delay))
         self._closed = False
+        self._closing = threading.Event()
         self._opened = False
         self._response: Any = None
 
@@ -1252,9 +1582,11 @@ class FleetEventStream:
 
     def close(self) -> None:
         self._closed = True
+        self._closing.set()
         resp = self._response
         self._response = None
         if resp is not None:
+            _wake(resp)
             try:
                 resp.close()
             except Exception:
@@ -1284,51 +1616,63 @@ class FleetEventStream:
                 surface=self._surface,
                 model_id=self._model_id,
                 mode=self._mode,
-                prefer_async=True,
             )
-            self._run_id = run.id
+            self._run_id, self._started = run.id, True
             if not self._run_id:
                 raise FleetError(None, "stream_error", "Server did not return a run id for streaming.")
 
+        text = _StreamText(resumed=self._last_event_id is not None)
         attempt = 0
+        connected = False
+        delivered = False
+        last_failure: Optional[FleetError] = None
+        # Set once the run is over: from then on a connection only fetches the events that were missed.
+        over: Optional[FleetRun] = None
         while not self._closed:
             path = self._client._stream_path_for(surface, self._agent, self._run_id)
             headers: Dict[str, str] = {"accept": "text/event-stream"}
             if self._last_event_id is not None:
                 headers["last-event-id"] = self._last_event_id
 
-            delivered = False
-            ended = False
+            catching_up = over is not None
+            opened_at = time.monotonic()
+            resumed_after = self._last_event_id
+            opened = False
+            news = False
+            failure: Optional[FleetError] = None
             try:
                 response = self._client._open_raw("GET", path, headers=headers, timeout=self._client.timeout)
                 self._response = response
+                connected = opened = True
                 event_name = ""
                 event_id: Optional[str] = None
                 data_lines: List[str] = []
-                has_data = False
+                reading = True
+                lines = _lines(response)
 
-                while not self._closed:
-                    raw_line = response.readline()
+                while reading and not self._closed:
+                    raw_line = next(lines)
                     if not raw_line:
-                        break
+                        reading = False
+                    elif catching_up and time.monotonic() - opened_at > self._client.timeout:
+                        # A run that is over has nothing to wait for, also when the server holds the connection open.
+                        reading = False
+                        failure = FleetError(None, "network_error", f"The events of run {self._run_id} did not end within {self._client.timeout:g} seconds.")
                     line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
                     if line == "":
-                        if has_data:
-                            ev = _parse_stream_frame(event_name or "message", event_id, "\n".join(data_lines), self._run_id, self._agent)
-                            if ev.id is not None:
-                                self._last_event_id = ev.id
-                            delivered = True
-                            event_name = ""
-                            event_id = None
-                            data_lines = []
-                            has_data = False
-                            yield ev
-                            if ev.terminal:
-                                ended = True
-                                break
-                        else:
-                            event_name = ""
-                            event_id = None
+                        data = "\n".join(data_lines)
+                        if data_lines and (reading or not _is_half_an_event(data)):
+                            for ev in text.take(_parse_stream_frame(event_name or "message", event_id, data, self._run_id, self._agent)):
+                                if ev.id is not None:
+                                    self._last_event_id = ev.id
+                                delivered = True
+                                news = news or ev.text is not None
+                                yield ev
+                                if ev.terminal:
+                                    return
+                        event_name = ""
+                        event_id = None
+                        data_lines = []
                     elif line.startswith(":"):
                         continue
                     else:
@@ -1340,39 +1684,25 @@ class FleetEventStream:
                             fld, val = line, ""
                         if fld == "data":
                             data_lines.append(val)
-                            has_data = True
                         elif fld == "event":
                             event_name = val
                         elif fld == "id" and "\0" not in val:
                             event_id = val
-
-                if not ended and has_data and not self._closed:
-                    ev = _parse_stream_frame(event_name or "message", event_id, "\n".join(data_lines), self._run_id, self._agent)
-                    if ev.id is not None:
-                        self._last_event_id = ev.id
-                    delivered = True
-                    yield ev
-                    if ev.terminal:
-                        ended = True
             except FleetError as err:
-                if attempt == 0 and (self._surface is None or self._surface == "auto") and self._client.mode == "auto" and _is_fallback_error(err):
+                if not connected and (self._surface is None or self._surface == "auto") and self._client.mode == "auto" and _is_fallback_error(err):
                     nxt = "workspace" if surface == "os" else "studio" if surface == "workspace" else None
                     if nxt is not None:
                         surface = nxt
                         continue
-                if attempt < self._max_reconnects and err.status in _RETRYABLE_STATUSES:
-                    attempt += 1
-                    time.sleep(self._reconnect_delay * attempt)
-                    continue
-                raise
+                if not catching_up and err.status not in _RETRYABLE_STATUSES:
+                    raise
+                failure = err
             except (OSError, URLError, HTTPException) as err:
-                if self._closed:
-                    return
-                if attempt < self._max_reconnects:
-                    attempt = 1 if delivered else attempt + 1
-                    time.sleep(self._reconnect_delay * attempt)
-                    continue
-                raise self._client._wrap_transport_error(err, path) from None
+                failure = self._client._wrap_transport_error(err, path)
+            except (AttributeError, ValueError):
+                # close() in another thread takes the answer away from a read that waits.
+                if not self._closed:
+                    raise
             finally:
                 resp = self._response
                 self._response = None
@@ -1382,9 +1712,68 @@ class FleetEventStream:
                     except Exception:
                         pass
 
-            if ended or self._closed:
+            # The connection ended before the run did, or the server sends no closing event: the run's status decides.
+            if self._closed:
                 return
-            return
+            last_failure = failure or last_failure
+            lasted = time.monotonic() - opened_at
+            now: Optional[FleetRun] = None
+            if not catching_up:
+                now, told = self._status(surface)
+                if self._closed or (not told and failure is None):
+                    return
+                if now is not None and _is_over(now.status):
+                    over = now
+                    attempt = 0
+            worked = now is not None and opened and lasted >= _WORKING_CONNECTION
+            moved = self._last_event_id != resumed_after
+            if (news and not catching_up) or worked or moved:
+                attempt = 0
+            used_up = attempt >= self._max_reconnects
+            if over is not None:
+                refused = failure is not None and failure.status is not None and failure.status not in _RETRYABLE_STATUSES
+                # A connection that brought events may have been cut short: only one that brings none has nothing more to give.
+                complete = catching_up and (refused or (not moved and (failure is None or lasted >= self._client.timeout)))
+                rest = text.rest(over, self._agent)
+                # A server that ended its events by itself gave all it has, unless a message that was cut before is still open.
+                unread = None if rest is not None else failure or (last_failure if text.open else None)
+                # Without an event id the server would send everything again: then the messages of the run give what is missing.
+                if complete or used_up or (self._last_event_id is None and delivered and unread is None):
+                    if unread is not None:
+                        raise _about_run(unread, self._run_id, f" The run is over ({over.status}), but its last events could not be read, "
+                                         f"so part of its text may be missing: read it with get_run({self._run_id!r}).")
+                    yield from rest or ()
+                    yield _made_event("status", {"status": over.status}, self._run_id, self._agent)
+                    return
+            elif used_up:
+                # The server ends the events of a run that waits: its status says what it waits for.
+                if failure is None and now is not None and now.status.lower() in _SETTLED_STATUSES:
+                    yield _made_event("status", {"status": now.status}, self._run_id, self._agent)
+                    return
+                if failure is None and self._max_reconnects == 0:
+                    return
+                raise self._lost(attempt, failure)
+            # The missed events of a run that is over are fetched at once; every other new attempt waits longer.
+            if over is None or catching_up:
+                attempt += 1
+                self._closing.wait(self._reconnect_delay * attempt)
+            text.reconnected()
+
+    def _status(self, surface: str) -> Tuple[Optional[FleetRun], bool]:
+        """The run behind a stream that ended, and False when this server does not tell its status to this caller."""
+        assert self._run_id is not None
+        try:
+            run = self._client._read_run(self._run_id, self._agent if surface == "os" else None, surface, max_retries=0)
+        except FleetError as err:
+            final = err.status is not None and (err.status < 500 or err.status == 501) and err.status not in _RETRYABLE_STATUSES
+            return None, not final
+        return (run, True) if _first_str(run.raw, ("status", "state")) is not None else (None, False)
+
+    def _lost(self, attempts: int, failure: Optional[FleetError]) -> FleetError:
+        error = failure or FleetError(None, "stream_error", f"The events of run {self._run_id} ended before the run did.")
+        tried = f" {attempts} new {'attempt' if attempts == 1 else 'attempts'} brought nothing new." if attempts else ""
+        assert self._run_id is not None
+        return _about_run(error, self._run_id, tried + _may_go_on(self._run_id, self._started))
 
 
 class AsyncFleetEventStream:
@@ -1702,8 +2091,82 @@ class _FleetBudgets:
 # ── Synchronous FleetClient ────────────────────────────────────────────────────
 
 
+class _Start:
+    """A start that waits for its run. Studio names the run in the head of its answer, and sends the run when it stops."""
+
+    def __init__(self) -> None:
+        self.run_id: Optional[str] = None
+        self.cancelled = False
+        self._response: Any = None
+
+    def answered(self, response: Any) -> None:
+        self._response = response
+        named = _STUDIO_RUN_RE.search(response.headers.get("content-location") or "")
+        if named is not None:
+            self.run_id = unquote(named.group(1))
+        if self.cancelled:
+            _wake(response)
+
+    def cancel(self) -> None:
+        self.cancelled = True
+        if self._response is not None:
+            _wake(self._response)
+
+
+class _RunWait:
+    """The wait for one run. The sync and the async client share it and differ only in how they sleep."""
+
+    def __init__(
+        self,
+        client: "FleetClient",
+        run_id: str,
+        *,
+        agent: Optional[str],
+        surface: Optional[str],
+        timeout: Optional[float],
+        poll_interval: Optional[float],
+        started: Optional[float] = None,
+    ) -> None:
+        self._client = client
+        self._run_id = run_id
+        self._agent = agent
+        self._surface = surface
+        self._interval = poll_interval
+        self._started = time.monotonic() if started is None else started
+        self._deadline = self._started + client._wait_limit(timeout)
+
+    def pause(self, run: FleetRun) -> Optional[float]:
+        """Seconds to sleep before the next read, or None once the run settled. Raises when the time is up."""
+        if run.status.lower() in _SETTLED_STATUSES:
+            return None
+        now = time.monotonic()
+        if now >= self._deadline:
+            raise FleetError(
+                None,
+                "timeout",
+                f"Timed out waiting for run {self._run_id} to settle (status={run.status}). The run goes on: "
+                f"{_read_it(self._run_id)} Set timeout to wait longer.",
+            )
+        interval = self._interval
+        if interval is None:
+            interval = _DEFAULT_POLL_INTERVAL if now - self._started < _DEFAULT_TIMEOUT else _LATER_POLL_INTERVAL
+        return min(interval, self._deadline - now)
+
+    def read(self) -> FleetRun:
+        try:
+            run = self._client.get_run(self._run_id, agent=self._agent, surface=self._surface)
+        except FleetError as err:
+            raise _about_run(err, self._run_id, _may_go_on(self._run_id) if err.code == "network_error" else "") from None
+        self._surface = run.surface
+        return run
+
+
 class FleetClient:
-    """Synchronous HTTP/SSE client for Omega Fleet (Console, Workspace, Studio)."""
+    """Synchronous HTTP/SSE client for Omega Fleet (Console, Workspace, Studio).
+
+    ``timeout`` is the time limit of one request in seconds (45 when left out). When you set it, it is also how long
+    ``invoke`` waits for a run; left out, it waits 10 minutes.
+    """
 
     def __init__(
         self,
@@ -1712,7 +2175,7 @@ class FleetClient:
         *,
         token: Optional[str] = None,
         mode: str = "auto",
-        timeout: float = _DEFAULT_TIMEOUT,
+        timeout: Optional[float] = None,
         max_retries: int = _DEFAULT_MAX_RETRIES,
         retry_base_delay: float = _DEFAULT_RETRY_BASE_DELAY,
         headers: Optional[Mapping[str, str]] = None,
@@ -1724,6 +2187,8 @@ class FleetClient:
         if mode not in ("auto", "console", "workspace", "studio"):
             raise FleetError(None, "invalid_request", f"Invalid FleetClient mode: {mode!r}.")
         self.mode = mode
+        self._timeout_given = timeout is not None
+        timeout = _DEFAULT_TIMEOUT if timeout is None else timeout
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
             raise FleetError(None, "invalid_request", "timeout must be a finite positive number of seconds.")
         self.timeout = float(timeout)
@@ -1924,36 +2389,92 @@ class FleetClient:
         async_run: bool = False,
         idempotency_key: Optional[Union[str, bool]] = None,
         timeout: Optional[float] = None,
-        poll_interval: float = _DEFAULT_POLL_INTERVAL,
+        poll_interval: Optional[float] = None,
         surface: Optional[str] = None,
         model_id: Optional[str] = None,
         mode: str = "agent",
     ) -> FleetRun:
+        """Start a run of the agent and return it once it settles (terminal status or waiting_approval).
+
+        Waits 10 minutes, or as long as your own ``timeout`` says. When the time is up the run goes on: the error
+        names it, for ``get_run``. A second call starts the work again, unless both have the same ``idempotency_key``.
+        """
+        run, wait_for = self._begin(
+            agent, input, title=title, metadata=metadata, wait=wait, async_run=async_run, idempotency_key=idempotency_key,
+            timeout=timeout, poll_interval=poll_interval, surface=surface, model_id=model_id, mode=mode,
+        )
+        return run if wait_for is None else self._follow(wait_for, run)
+
+    @staticmethod
+    def _follow(wait_for: "_RunWait", run: FleetRun) -> FleetRun:
+        pause = wait_for.pause(run)
+        while pause is not None:
+            time.sleep(pause)
+            run = wait_for.read()
+            pause = wait_for.pause(run)
+        return run
+
+    def _wait_limit(self, timeout: Optional[float]) -> float:
+        if timeout is not None:
+            return timeout
+        return self.timeout if self._timeout_given or self.timeout != _DEFAULT_TIMEOUT else _DEFAULT_RUN_WAIT
+
+    def _begin(
+        self,
+        agent: str,
+        input: Any,
+        *,
+        title: Optional[str] = None,
+        metadata: Optional[Mapping[str, Any]] = None,
+        wait: bool = True,
+        async_run: bool = False,
+        idempotency_key: Optional[Union[str, bool]] = None,
+        timeout: Optional[float] = None,
+        poll_interval: Optional[float] = None,
+        surface: Optional[str] = None,
+        model_id: Optional[str] = None,
+        mode: str = "agent",
+        start: Optional[_Start] = None,
+    ) -> Tuple[FleetRun, Optional["_RunWait"]]:
         aid = _require_non_empty(agent, "agent")
         should_wait = False if async_run else wait
-        run, used_surface = self._dispatch_run(
-            aid,
-            input,
-            title=title,
-            metadata=metadata,
-            idempotency_key=idempotency_key,
-            surface=surface,
-            model_id=model_id,
-            mode=mode,
-            prefer_async=not should_wait,
-        )
-        if not should_wait or run.status.lower() in _SETTLED_STATUSES:
-            return run
+        start = start or _Start()
+        started = time.monotonic()
+        try:
+            run, used_surface = self._dispatch_run(
+                aid,
+                input,
+                title=title,
+                metadata=metadata,
+                idempotency_key=idempotency_key,
+                surface=surface,
+                model_id=model_id,
+                mode=mode,
+                start=start if should_wait else None,
+            )
+        except FleetError as err:
+            ended, lost = err, err._run_id if err.code == "network_error" and not start.cancelled else None
+            if lost is None or time.monotonic() - started >= self._wait_limit(timeout):
+                raise
+        else:
+            lost = None
+        if lost is not None:
+            # Studio named the run, and that one request ended before the run did: the rest of the wait reads the run.
+            rest = _RunWait(self, lost, agent=None, surface="studio", timeout=timeout, poll_interval=poll_interval, started=started)
+            try:
+                return rest.read(), rest
+            except FleetError as err:
+                if err.status not in (401, 403):
+                    raise
+            # A caller that may start runs and not read them learns how its own request ended.
+            raise ended
+        if not should_wait:
+            return run, None
+        if run.status.lower() in _SETTLED_STATUSES:
+            return self._with_answer(run, aid, used_surface), None
 
-        deadline = time.monotonic() + (timeout if timeout is not None else self.timeout)
-        latest = run
-        while latest.status.lower() not in _SETTLED_STATUSES:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise FleetError(None, "timeout", f"Timed out waiting for run {latest.id} to settle (status={latest.status}).")
-            time.sleep(min(poll_interval, remaining))
-            latest = self.get_run(latest.id, agent=aid if used_surface == "os" else None, surface=used_surface)
-        return latest
+        read_as = aid if used_surface == "os" else None
+        return run, _RunWait(self, run.id, agent=read_as, surface=used_surface, timeout=timeout, poll_interval=poll_interval)
 
     def stream(
         self,
@@ -1968,7 +2489,7 @@ class FleetClient:
         surface: Optional[str] = None,
         model_id: Optional[str] = None,
         mode: str = "agent",
-        max_reconnects: int = 3,
+        max_reconnects: int = _DEFAULT_MAX_RECONNECTS,
         reconnect_delay: float = 0.25,
     ) -> FleetEventStream:
         aid = _require_non_empty(agent, "agent")
@@ -2022,17 +2543,18 @@ class FleetClient:
         return self._try_surfaces(self._resolve_surface_order(surface, "os" if agent is not None else "workspace"), call)
 
     def get_run(self, run_id: str, *, agent: Optional[str] = None, surface: Optional[str] = None) -> FleetRun:
-        rid = _require_non_empty(run_id, "run_id")
+        return self._read_run(_require_non_empty(run_id, "run_id"), agent, surface)
 
+    def _read_run(self, rid: str, agent: Optional[str], surface: Optional[str], *, max_retries: Optional[int] = None) -> FleetRun:
         def call(surf: str) -> FleetRun:
             if surf == "os" and agent is not None:
-                res = self._request_json("GET", f"/os/agents/{quote(agent, safe='')}/runs/{quote(rid, safe='')}")
-                return FleetRun.from_dict(_unwrap_dict(res, ("run", "conversation", "data")), surface="os", fallback_agent=agent, fallback_id=rid)
+                res = self._request_json("GET", f"/os/agents/{quote(agent, safe='')}/runs/{quote(rid, safe='')}", max_retries=max_retries)
+                return _run_from_reply(res, ("run", "conversation", "data"), surface="os", fallback_agent=agent, fallback_id=rid)
             if surf == "workspace" or (surf == "os" and agent is None):
-                res = self._request_json("GET", f"/workspace/conversations/{quote(rid, safe='')}")
-                return FleetRun.from_dict(_unwrap_dict(res, ("conversation", "run", "data")), surface="workspace", fallback_agent=agent, fallback_id=rid)
-            res = self._request_json("GET", f"/studio/v1/runs/{quote(rid, safe='')}")
-            return FleetRun.from_dict(_unwrap_dict(res, ("run", "data")), surface="studio", fallback_agent=agent, fallback_id=rid)
+                res = self._request_json("GET", f"/workspace/conversations/{quote(rid, safe='')}", max_retries=max_retries)
+                return _run_from_reply(res, ("conversation", "run", "data"), surface="workspace", fallback_agent=agent, fallback_id=rid)
+            res = self._request_json("GET", f"/studio/v1/runs/{quote(rid, safe='')}", max_retries=max_retries)
+            return _run_from_reply(res, ("run", "data"), surface="studio", fallback_agent=agent, fallback_id=rid)
 
         return self._try_surfaces(self._resolve_surface_order(surface, "os" if agent is not None else "workspace"), call)
 
@@ -2297,6 +2819,16 @@ class FleetClient:
 
         return self._try_surfaces(self._resolve_surface_order(surface, "os"), call_agent)
 
+    def _with_answer(self, run: FleetRun, agent_id: str, surface: str) -> FleetRun:
+        """A run that was already over when it was started: that reply has no messages, so they are read once."""
+        if surface == "studio" or not run.id or run.output is not None or run.messages is not None:
+            return run
+        try:
+            read = self.get_run(run.id, agent=agent_id if surface == "os" else None, surface=surface)
+        except FleetError:
+            return run
+        return replace(run, output=read.output, messages=read.messages)
+
     def _dispatch_run(
         self,
         agent_id: str,
@@ -2308,8 +2840,9 @@ class FleetClient:
         surface: Optional[str],
         model_id: Optional[str],
         mode: str,
-        prefer_async: bool,
+        start: Optional[_Start] = None,
     ) -> Tuple[FleetRun, str]:
+        """Start a run. With ``start`` the caller waits for the run, and Studio answers with it when it stops."""
         def call(surf: str) -> Tuple[FleetRun, str]:
             if surf == "os":
                 body: Dict[str, Any] = {"input": input_data}
@@ -2320,7 +2853,7 @@ class FleetClient:
                 if model_id is not None:
                     body["modelId"] = model_id
                 res = self._request_json("POST", f"/os/agents/{quote(agent_id, safe='')}/runs", body=body, idempotency_key=idempotency_key)
-                return FleetRun.from_dict(_unwrap_dict(res, ("run", "conversation", "data")), surface="os", fallback_agent=agent_id), "os"
+                return _run_from_reply(res, ("run", "conversation", "data"), surface="os", fallback_agent=agent_id), "os"
             if surf == "workspace":
                 ws_body: Dict[str, Any] = {
                     "agentId": agent_id,
@@ -2336,15 +2869,23 @@ class FleetClient:
                 if model_id is not None:
                     ws_body["modelId"] = model_id
                 res = self._request_json("POST", "/workspace/conversations", body=ws_body, idempotency_key=idempotency_key)
-                return FleetRun.from_dict(_unwrap_dict(res, ("conversation", "run", "data")), surface="workspace", fallback_agent=agent_id), "workspace"
-            st_headers = {"prefer": "respond-async"} if prefer_async else None
+                return _run_from_reply(res, ("conversation", "run", "data"), surface="workspace", fallback_agent=agent_id), "workspace"
+            # With an early head Studio names the run at once and still answers with it when it stops, so a caller that may
+            # start runs and not read them gets its answer, and a run that outlasts the request can be read by its id.
+            st_headers = {"prefer": "respond-async" if start is None else "respond-early"}
             st_body: Dict[str, Any] = {"entry": agent_id, "input": input_data}
             if metadata is not None:
                 st_body["metadata"] = dict(metadata)
-            res = self._request_json("POST", "/studio/v1/runs", body=st_body, headers=st_headers, idempotency_key=idempotency_key)
-            return FleetRun.from_dict(_unwrap_dict(res, ("run", "data")), surface="studio", fallback_agent=agent_id), "studio"
+            res = self._request_json("POST", "/studio/v1/runs", body=st_body, headers=st_headers, idempotency_key=idempotency_key, start=start)
+            return _run_from_reply(res, ("run", "data"), surface="studio", fallback_agent=agent_id), "studio"
 
-        return self._try_surfaces(self._resolve_surface_order(surface, "os"), call)
+        try:
+            return self._try_surfaces(self._resolve_surface_order(surface, "os"), call)
+        except FleetError as err:
+            # No answer came: the server may have started the run all the same.
+            if err.code != "network_error" or err._run_id is not None or err._never_sent or (start is not None and start.run_id is not None):
+                raise
+            raise _about_run(err, None, f" The run may have been started: look with runs({agent_id!r}).{_STARTS_AGAIN}") from None
 
     def _resolve_workspace_message_id(self, run_id: str, step: int) -> str:
         if step < 0:
@@ -2507,6 +3048,8 @@ class FleetClient:
         idempotency_key: Optional[Union[str, bool]] = None,
         omit_auth: bool = False,
         extra_secrets: Sequence[str] = (),
+        max_retries: Optional[int] = None,
+        start: Optional[_Start] = None,
     ) -> Any:
         resolved_key = _resolve_idempotency_key(idempotency_key)
         req_headers = dict(headers or {})
@@ -2514,7 +3057,10 @@ class FleetClient:
             req_headers["idempotency-key"] = resolved_key
 
         can_retry = method in ("GET", "HEAD") or resolved_key is not None
-        max_retries = self.max_retries if can_retry else 0
+        if not can_retry:
+            max_retries = 0
+        elif max_retries is None:
+            max_retries = self.max_retries
 
         attempt = 0
         while True:
@@ -2530,14 +3076,21 @@ class FleetClient:
                     extra_secrets=extra_secrets,
                 )
                 with response:
+                    if start is not None:
+                        start.answered(response)
                     raw_bytes = response.read()
-                if not raw_bytes or not raw_bytes.strip():
-                    return {}
                 try:
-                    return json.loads(raw_bytes.decode("utf-8"))
+                    parsed = json.loads(raw_bytes.decode("utf-8"))
                 except ValueError:
-                    return {"text": raw_bytes.decode("utf-8", errors="replace")}
+                    if start is not None and start.run_id is not None:
+                        raise HTTPException("the answer broke off") from None
+                    return {"text": raw_bytes.decode("utf-8", errors="replace")} if raw_bytes.strip() else {}
+                if start is not None and _start_failure_status(parsed) is not None:
+                    raise self._build_http_error(parsed["status"], raw_bytes.decode("utf-8"), path, extra_secrets)
+                return parsed
             except FleetError as err:
+                if start is not None:
+                    err._run_id = start.run_id
                 if attempt < max_retries and err.status in _RETRYABLE_STATUSES:
                     delay = self._retry_delay(attempt, getattr(err, "_retry_after", None))
                     attempt += 1
@@ -2545,12 +3098,15 @@ class FleetClient:
                     continue
                 raise
             except (OSError, URLError, HTTPException) as err:
-                if attempt < max_retries:
+                if attempt < max_retries and (start is None or not start.cancelled):
                     delay = self._retry_delay(attempt, None)
                     attempt += 1
                     time.sleep(delay)
                     continue
-                raise self._wrap_transport_error(err, path, extra_secrets) from None
+                error = self._wrap_transport_error(err, path, extra_secrets)
+                if start is not None and start.run_id is not None:
+                    error = _about_run(error, start.run_id, _may_go_on(start.run_id))
+                raise error from None
 
     def _retry_delay(self, attempt: int, retry_after: Optional[str]) -> float:
         if retry_after is not None:
@@ -2593,7 +3149,10 @@ class FleetClient:
     def _wrap_transport_error(self, err: Exception, path: str, extra_secrets: Sequence[str] = ()) -> FleetError:
         secrets = self._secrets(extra_secrets)
         msg = _mask_text(f"Network request to {path} failed: {err}", secrets)
-        return FleetError(None, "network_error", msg, path=path)
+        error = FleetError(None, "network_error", msg, path=path)
+        reason = getattr(err, "reason", err)
+        error._never_sent = isinstance(reason, (ConnectionRefusedError, socket.gaierror)) or type(reason).__module__ == "ssl"
+        return error
 
 
 # ── Asynchronous AsyncFleetClient ──────────────────────────────────────────────
@@ -2672,7 +3231,7 @@ class AsyncFleetClient:
         *,
         token: Optional[str] = None,
         mode: str = "auto",
-        timeout: float = _DEFAULT_TIMEOUT,
+        timeout: Optional[float] = None,
         max_retries: int = _DEFAULT_MAX_RETRIES,
         retry_base_delay: float = _DEFAULT_RETRY_BASE_DELAY,
         headers: Optional[Mapping[str, str]] = None,
@@ -2723,7 +3282,24 @@ class AsyncFleetClient:
         return await asyncio.to_thread(self._sync.deploy, agent, **kwargs)
 
     async def invoke(self, agent: str, input: Any, **kwargs: Any) -> FleetRun:
-        return await asyncio.to_thread(self._sync.invoke, agent, input, **kwargs)
+        start = _Start()
+        try:
+            run, wait_for = await asyncio.to_thread(self._sync._begin, agent, input, start=start, **kwargs)
+        except asyncio.CancelledError:
+            # Ends the request that waits in the thread. The run goes on.
+            start.cancel()
+            raise
+        return run if wait_for is None else await self._follow(wait_for, run)
+
+    @staticmethod
+    async def _follow(wait_for: _RunWait, run: FleetRun) -> FleetRun:
+        # The sleep is here and not in the thread, so a cancelled wait ends at once.
+        pause = wait_for.pause(run)
+        while pause is not None:
+            await asyncio.sleep(pause)
+            run = await asyncio.to_thread(wait_for.read)
+            pause = wait_for.pause(run)
+        return run
 
     def stream(self, agent: str, input: Any = "", **kwargs: Any) -> AsyncFleetEventStream:
         return AsyncFleetEventStream(self._sync.stream(agent, input, **kwargs))

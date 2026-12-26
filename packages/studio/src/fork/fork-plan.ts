@@ -23,6 +23,7 @@ import {
 } from "@omega/studio-protocol";
 import { BRIDGE_ENTRY_KIND } from "@omega/studio-adapter-bridge";
 import type { IncomingMessage } from "node:http";
+import { runRow } from "../runs/run-row.js";
 import { assertLiveBreakpoints } from "../breakpoints/live-breakpoints.js";
 import { ownField } from "../own-fields.js";
 import { computeRunDrift } from "../drift/compare.js";
@@ -95,7 +96,7 @@ export async function planStudioFork(
   }
   if (request.ns !== undefined && request.ns.length > 0) throw childLevel(parent, request.ns[0]!);
   const stored = await state.devStore.runs.get(runId);
-  const indexed = await state.devStore.runStore.index.get(runId);
+  const indexed = await runRow(state.devStore.runStore.index, runId);
   const ranOn = stored?.workflow ?? indexed?.workflow;
   const ran = stored?.input ?? indexed?.input;
   const input = ran === undefined ? undefined : personsInput(ran);

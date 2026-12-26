@@ -40,7 +40,7 @@ export interface StudioRunTotalsRead {
 /** A run's measured totals and the unprojected inputs the trace tree uses to build its structure. */
 export async function readStudioRunTotals(state: StudioServerState, runId: string, now = Date.now()): Promise<StudioRunTotalsRead> {
   const asked = await readAskedRun(state, runId);
-  const view = asked?.view ?? await readRunView(state, runId, "seed");
+  const view = asked?.view ?? await readRunView(state, runId, "seed", "row");
   const waits = await readRunInterruptRows(state.controls?.interrupts, runId);
   const status = studioShownRunStatus(view.status, waits.some(isToolWaitRow));
   const prices = state.calls.prices;

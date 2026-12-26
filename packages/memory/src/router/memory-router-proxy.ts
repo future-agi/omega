@@ -305,6 +305,9 @@ async function buildInjectedMemoryContext(
   };
 }
 
+/** The end mark of a stream: nothing of the answer comes after it. */
+const STREAM_END = /^data:[ \t]*(?:\[DONE\]|\{.*"type":[ \t]*"response\.(?:completed|incomplete)")/m;
+
 /**
  * Create a transparent OpenAI-compatible Memory Router Proxy (`handler` + `listen()` + `drainPendingWrites()`).
  */
@@ -405,7 +408,11 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
   const handler = (req: http.IncomingMessage, res: http.ServerResponse): void => {
     void (async () => {
       const startedMs = Date.now();
-      const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+      const parsedUrl = URL.parse(req.url ?? "/", "http://127.0.0.1");
+      if (parsedUrl === null) {
+        sendJson(res, 400, { error: { type: "invalid_request_error", code: "invalid_address", message: "The address of the request cannot be read." } });
+        return;
+      }
       const pathname = parsedUrl.pathname;
 
       if (req.method === "GET" && pathname === "/health") {
@@ -539,10 +546,14 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
             res.write(buf);
           }
           sseCollected += decoder.decode();
-          res.end();
         } catch {
-          res.end();
+          // Half an answer: the caller's connection breaks off too, and nothing is learned from it.
+          if (!STREAM_END.test(sseCollected)) {
+            res.destroy();
+            return;
+          }
         }
+        res.end();
         const assistantText = extractAssistantTextFromSse(sseCollected);
         trackAsync(
           recordPostCallLearning({
@@ -593,7 +604,7 @@ export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): Memo
           }
         });
       } else {
-        res.end();
+        res.destroy();
       }
     });
   };

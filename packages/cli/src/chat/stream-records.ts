@@ -30,7 +30,7 @@ import { forgeToolCardSummary } from "./forge-surface.js"; import { loadSkillTru
 import { withoutHeldSecrets } from "./tui/error-safety.js"; import { withoutSecretsInText } from "./shown-secrets.js";
 import { isOwnTool, screenCause, screenToolDetail, screenToolName, screenToolOutcome } from "./tui/plain-screen.js";
 import { salientToolDetail } from "./tui/tool-format.js"; import type { StreamLayout } from "./stream-layout.js";
-import { summarizeToolResult } from "./tui/tool-result-summary.js";
+import { summarizeToolResult } from "./tui/tool-result-summary.js"; import { formatTuiToolNotRun, whyToolDidNotRun } from "./tui/turn-error-copy.js"; import { outsideFolderSentence } from "./own-folder-refusal.js";
 import { releasedWorktreeContinuation } from "./background-continue-presentation.js"; import { withoutScriptLines } from "./approval-decline-copy.js"; import { pathChangeOf } from "./kept-result.js";
 
 export function handleStreamRender(
@@ -145,12 +145,18 @@ export function renderToolResultCard(result: ToolResult, options: ToolResultRend
         ...wrapCardText("  │ ", scriptRefusal.message)
       ].join("\n") + "\n";
     }
+    // The sentence says why nobody was asked and what helps, so all of it stands there. For a person at the chat the card below has it.
+    const outside = options.person !== true && /^(?:file_(?:write|delete|move)|edit_file)$/u.test(result.name) ? outsideFolderSentence(result.error ?? "") : undefined;
+    if (outside !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} was not run`), ...wrapCardText("  │ ", outside)].join("\n") + "\n";
     // Directory trust withheld a project skill: a refusal with its code, cause and next step, not a failure.
     const trust = loadSkillTrustRefusal(result.name, result.error, "line"); if (trust !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} did not load that skill [${trust.code}]`), renderBoundedLine("  │ ", trust.cause), renderBoundedLine("  │ ", `Next: ${trust.next}`)].join("\n") + "\n";
     const notInSession = toolAllowlistRefusal(result.name, result.error); if (notInSession !== undefined) return [renderBoundedLine("\n  ↳ ", `${result.name} was not run [${notInSession.code}]`), renderBoundedLine("  │ ", notInSession.cause), renderBoundedLine("  │ ", `Next: ${notInSession.next}`)].join("\n") + "\n";
-    return options.person === true
-      ? renderFailedToolResult(screenToolName(result.name), screenCause(result.error ?? "denied by sandbox"), options)
-      : renderFailedToolResult(result.name, result.error ?? "denied by sandbox", options);
+    if (options.person !== true) return renderFailedToolResult(result.name, result.error ?? "denied by sandbox", options);
+    // The full screen's own card decides, so both chats say the same of a call that did not run and that the person can do.
+    const card = formatTuiToolNotRun(result.name, result.error ?? "", result.content), sentence = outsideFolderSentence(card ?? "");
+    if (card !== undefined && sentence !== undefined)
+      return [renderBoundedLine("\n  ↳ ", `Not run (${whyToolDidNotRun(card)})`), ...wrapCardText("  │ ", sentence)].join("\n") + "\n";
+    return renderFailedToolResult(screenToolName(result.name), screenCause(result.error ?? "denied by sandbox"), options);
   }
   if (options.person === true && isOwnTool(result.name)) {
     const summary = summarizeToolResult(result.name, screenToolResultSecrets(result.content).value);

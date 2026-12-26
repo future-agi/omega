@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/models/watsonx.md": {
       "packages/core/src/native-protocol-routes.ts:32-45": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "b2310df0ebb3" }],
       "packages/core/src/native-provider-support.ts:112-128": [{ "text": "async get(signal) {", "sha": "f20a89d43679" }],
-      "packages/core/src/watsonx-chat.ts:105-170": [{ "text": "export class WatsonxChatProvider implements ModelProvider {", "sha": "c7a6e325c76e" }],
+      "packages/core/src/watsonx-chat.ts:105-170": [{ "text": "export class WatsonxChatProvider implements ModelProvider {", "sha": "fa5a018b522c" }],
       "packages/core/src/watsonx-chat.ts:118-126": [{ "text": "constructor(options: WatsonxChatProviderOptions) {", "sha": "05b5aee89c71" }],
       "packages/core/src/watsonx-chat.ts:178-209": [{ "text": "/**", "sha": "5dfca63663c1" }],
       "packages/core/src/watsonx-chat.ts:183-198": [{ "text": "export function createWatsonxProviderFromModelSpec(", "sha": "02bebd928419" }],

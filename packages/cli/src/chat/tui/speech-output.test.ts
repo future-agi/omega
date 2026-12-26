@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OmegaSpeechProvider } from "@omega/core";
 import {
   createTuiSpeechOutput,
+  speechFailureLine,
   spokenTextForReply,
   tuiSpeechOutputEnabled,
 } from "./speech-output.js";
@@ -40,6 +41,24 @@ describe("TUI speech output", () => {
       ),
     ).toBe("Done. See the diff. code omitted");
     expect(spokenTextForReply("abcdefghij", 5)).toBe("abcd…");
+  });
+
+  it("says why it is silent when OpenAI has ended the voice, and only then", async () => {
+    const speak = async (baseUrl: string, status: number): Promise<string> => {
+      const output = createTuiSpeechOutput({
+        env: { OMEGA_SPEECH_OUTPUT: "1", OMEGA_SPEECH_BASE_URL: baseUrl, OMEGA_SPEECH_API_KEY: "test" },
+        fetch: async () => new Response("model not found", { status }),
+        playAudio: async () => undefined,
+      });
+      return await output.speak("Hello.").then(() => "spoken", speechFailureLine);
+    };
+    const ended = await speak("https://api.openai.com/v1", 404);
+    expect(ended).toContain("OpenAI ends its voice model gpt-4o-mini-tts on 6 January 2027.");
+    expect(ended).toContain("OMEGA_SPEECH_BASE_URL");
+    const other = "speech output failed; the text reply is still available.";
+    expect(await speak("https://api.openai.com/v1", 500)).toBe(other);
+    expect(await speak("https://speech.example.test/v1", 404)).toBe(other);
+    expect(speechFailureLine("no audio player")).toBe(other);
   });
 
   it("synthesizes and plays the final reply through the configured provider", async () => {

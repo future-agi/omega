@@ -26,7 +26,7 @@ import {
   type ModelRequest,
   type ModelStreamEvent
 } from "./index.js";
-import { RESPONSES_IMAGE_TOKEN_CEILING } from "./image-token-bound.js";
+import { imageTokenUpperBound } from "./image-token-bound.js";
 import { createVertexAnthropicProvider } from "./vertex-anthropic-chat.js";
 
 const agent: AgentSpec = {
@@ -411,7 +411,7 @@ describe("ChatCompletionsCompatibleProvider", () => {
     let requestBody: { readonly messages: ReadonlyArray<Record<string, unknown>> } | undefined;
     const provider = new ChatCompletionsCompatibleProvider({
       id: "chat-completions-vision-bridge",
-      model: "frontier-vision",
+      model: "gpt-5.5",
       baseUrl: "https://example.test/v1",
       toolResultImageBridge: "user-message",
       fetch: async (_url, init) => {
@@ -2199,7 +2199,7 @@ describe("StructuredResponsesProvider", () => {
     const textOnly = provider.hardBudget.estimateInputTokens(textRequest);
     expect(textOnly).toBeGreaterThan(0);
 
-    // A few compressed bytes can decode to a huge image, so an unreadable size takes the ceiling.
+    // A few compressed bytes can decode to a huge image, so an unreadable size takes the largest image of the model.
     expect(provider.hardBudget.estimateInputTokens({
       agent,
       messages: [{
@@ -2213,7 +2213,7 @@ describe("StructuredResponsesProvider", () => {
       }],
       tools: [],
       modalities: ["text", "image"]
-    })).toBeGreaterThanOrEqual(RESPONSES_IMAGE_TOKEN_CEILING);
+    })).toBeGreaterThanOrEqual(imageTokenUpperBound(provider.requestModel, undefined));
   });
 
   it("replays assistant tool calls as function_call items, sends reasoning, and sanitizes/restores dotted tool names (multi-turn agentic on /responses)", async () => {

@@ -11,9 +11,11 @@ export interface ScaffoldToolDescriptor {
   readonly name: string;
   readonly title: string;
   readonly description: string;
-  /** Approval/handoff tools are high risk and always reviewed; everything else is a read-only stub. */
   readonly approval: boolean;
+  /** Approval and handoff tools, and tools that act (write, run, create), are high risk and ask before every call; the rest only read or draft. */
   readonly readOnly: boolean;
+  /** False for a tool that acts: a second ticket or a second run of a command is not the first one again. */
+  readonly idempotent: boolean;
   readonly risk: "low" | "high";
   readonly approvalMode: "never" | "always";
   readonly approvalReason: string;
@@ -45,6 +47,14 @@ const TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = {
   web_search: "Search the web or configured search index for evidence."
 };
 
+/** The described tools that act once somebody implements them. They ask from the start, so the real one does too. */
+const ACTING_TOOLS: ReadonlySet<string> = new Set(["code_interpreter", "create_ticket", "schedule_callback", "terminal_exec", "terminal_write"]);
+
+/** Whether the tool acts. A name this file does not describe can do anything, so it counts as one that acts. */
+function isActingToolName(name: string): boolean {
+  return ACTING_TOOLS.has(name) || !Object.hasOwn(TOOL_DESCRIPTIONS, name);
+}
+
 export function titleFromToolName(name: string): string {
   return name.split(/[_\-\s]+/g).filter(Boolean).map((word) => `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}`).join(" ") || name;
 }
@@ -62,17 +72,22 @@ export function toolDescription(name: string): string {
 
 export function scaffoldToolDescriptor(name: string): ScaffoldToolDescriptor {
   const approval = isApprovalToolName(name);
+  const acts = !approval && isActingToolName(name);
+  const asks = approval || acts;
   return {
     name,
     title: titleFromToolName(name),
     description: toolDescription(name),
     approval,
-    readOnly: !approval,
-    risk: approval ? "high" : "low",
-    approvalMode: approval ? "always" : "never",
+    readOnly: !asks,
+    idempotent: !acts,
+    risk: asks ? "high" : "low",
+    approvalMode: asks ? "always" : "never",
     approvalReason: approval
       ? "Generated approval or handoff tool stub must be reviewed before external action."
-      : "Generated read-only scaffold tool.",
+      : acts
+        ? "This tool changes something, so each call asks first. To run it without asking, set approval.mode to \"never\"."
+        : "Generated read-only scaffold tool.",
     stubStatus: approval ? "approval_required" : "stubbed"
   };
 }

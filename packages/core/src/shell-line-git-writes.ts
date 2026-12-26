@@ -31,7 +31,7 @@ export type PathKind = "directory" | "file" | "other";
 const ALWAYS_WRITES = new Set([
   "add", "am", "checkout", "cherry-pick", "commit", "commit-tree", "fast-import", "fetch", "filter-branch",
   "gc", "init", "merge", "mktag", "mktree", "mv", "pack-refs", "prune", "pull", "read-tree", "rebase",
-  "repack", "reset", "revert", "rm", "switch", "update-index", "update-ref", "write-tree", "maintenance"
+  "repack", "reset", "revert", "rm", "stage", "switch", "update-index", "update-ref", "write-tree", "maintenance"
 ]);
 
 /** Mixed subcommands: their first operand chooses between reading and writing. */

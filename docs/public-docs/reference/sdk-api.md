@@ -4,7 +4,7 @@
 
 This page lists what you can import: the runtime (value) exports of `@omega/sdk`, and every subpath that `@omega/core` exports. Summaries are quoted from the source. For an SDK export, the summary is the first sentence of the doc comment above its declaration, and **Declared at** cites that line. A dash means the declaration has no doc comment yet.
 
-The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.12.3`) and `@future-agi/omega-core` (version `1.12.3`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
+The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.13.0`) and `@future-agi/omega-core` (version `1.13.0`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
 
 To import `@omega/sdk` by package name from a built checkout in your own project, [link the SDK package](../how-to/deploy/add-dataset-rows-in-bulk.md#install-the-typescript-sdk).
 
@@ -25,8 +25,8 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `Client` | class | A LangGraph-style constructor over one existing connect client; construction sends no request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:43` |
 | `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:902` |
 | `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:855` |
-| `FleetClient` | class | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). | `./fleet.js` | `packages/sdk/src/fleet.ts:725` |
-| `FleetClientError` | class | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. | `./fleet.js` | `packages/sdk/src/fleet.ts:559` |
+| `FleetClient` | class | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). | `./fleet.js` | `packages/sdk/src/fleet.ts:955` |
+| `FleetClientError` | class | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. | `./fleet.js` | `packages/sdk/src/fleet.ts:573` |
 | `HarnessSdkError` | class | A typed SDK error. The `HarnessSdkErrorCode` is stable for programmatic handling; `details` carries structured context (never secrets). | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/errors.ts:67` |
 | `RealtimeRoomError` | class | Error thrown by every guard; carries a stable `RealtimeRoomErrorCode`. | `@omega/core/harness-os-realtime-rooms` | `packages/core/src/harness-os/realtime/errors.ts:56` |
 | `RemoteAgentError` | class | A request to a deployed agent that did not succeed: the server's refusal, a network failure, or an answer the client cannot use. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:8` |
@@ -36,12 +36,12 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `asTool` | function | Wraps a deployed agent as a tool in core's shape, so one agent can call another agent's deployment like a local tool. | `./remote/index.js` | `packages/sdk/src/remote/as-tool.ts:63` |
 | `connect` | function | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:211` |
 | `compilePrompt` | function | Fills the `{{variables}}` of a version's template. | `./remote/index.js` | `packages/sdk/src/remote/prompts.ts:170` |
-| `createFleetClient` | function | Factory helper for creating a FleetClient. | `./fleet.js` | `packages/sdk/src/fleet.ts:2044` |
+| `createFleetClient` | function | Factory helper for creating a FleetClient. | `./fleet.js` | `packages/sdk/src/fleet.ts:2406` |
 | `createOmega` | function | Create an Omega app: a registry of agents, model providers and tools over one runtime. | `@omega/core/framework` | `packages/core/src/framework.ts:2894` |
 | `createRunStreamStore` | function | Creates a run stream store over `client`; nothing is sent until `submit` or `join`. | `./remote/index.js` | `packages/sdk/src/remote/stream-store.ts:222` |
 | `defineHarness` | function | Validate a harness config and return a not-yet-started definition. | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/define-harness.ts:75` |
 | `evaluate` | function | Runs `target` on each example and scores each output with `evaluators`, up to `concurrency` examples at once. | `./evaluate.js` | `packages/sdk/src/evaluate.ts:233` |
-| `isFleetClientError` | function | Type guard for FleetClientError, optionally narrowing by error code. | `./fleet.js` | `packages/sdk/src/fleet.ts:582` |
+| `isFleetClientError` | function | Type guard for FleetClientError, optionally narrowing by error code. | `./fleet.js` | `packages/sdk/src/fleet.ts:599` |
 | `isHarnessSdkError` | function | Type guard: is `value` a `HarnessSdkError` (optionally of a specific code)? | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/errors.ts:107` |
 | `isRealtimeRoomError` | function | Type guard for `RealtimeRoomError`. | `@omega/core/harness-os-realtime-rooms` | `packages/core/src/harness-os/realtime/errors.ts:97` |
 | `isRemoteAgentError` | function | Whether `value` is a RemoteAgentError, and, when `code` is given, one with that code. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:83` |

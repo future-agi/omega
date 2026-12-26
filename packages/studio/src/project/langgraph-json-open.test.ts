@@ -137,7 +137,7 @@ describe("omega dev in a folder with only langgraph.json", () => {
   });
 
   it.each([
-    { graphs: { agent: "./src/agent.ts:graph" }, image_distro: "wolfi", dependencies: ["."] },
+    { graphs: { agent: "./src/agent.ts:graph" }, base_image: "langchain/langgraphjs-api:22", dependencies: ["."] },
     { graphs: { agent: "./src/agent.mjs:graph" }, dockerfile_lines: ["RUN echo sample"] },
     { graphs: { agent: "./graph.py:graph", other: "./src/agent.ts:graph" } }
   ])("opens a LangGraph.js folder it cannot run (%j) as an empty project", (config) => {
@@ -196,6 +196,15 @@ describe("omega dev in a folder with only langgraph.json", () => {
     const f = langGraphProject({ graphs: { agent: "pkg.graph:graph" } }, ["pkg/graph.py"]);
     expect(() => viaManifest(f.root)).toThrow("langgraph.json graphs.agent: module pkg.graph was not found inside the project.");
     expect((discoverStudioProject(f.root).bridges ?? []).map((bridge) => bridge.id)).toEqual(["agent"]);
+    f.untouched();
+  });
+
+  it.each(["./my-agents/tutor.py", "./my agents/tutor.py", "./my-tutor.py", "./v1.2/tutor.py", "./class/tutor.py", "my-agents/tutor.py", "agents/tutor.py"])("opens a graph at %s: a folder or a file may have any plain name", (module) => {
+    const f = langGraphProject({ graphs: { agent: `${module}:graph` } }, [module]);
+    const source = discoverStudioProject(f.root);
+    expectPythonBridge(source, f.root, "agent");
+    expect(source.langgraphSelection).toMatchObject({ module: module.startsWith("./") ? module : `./${module}`, export: "graph", id: "agent" });
+    expect(source.skippedConfigs).toBeUndefined();
     f.untouched();
   });
 

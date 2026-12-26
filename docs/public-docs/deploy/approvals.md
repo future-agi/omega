@@ -153,7 +153,7 @@ The decide body is `{ "decision": "<kind>", ... }`. A decision outside the recor
 | `approve` | Tool calls, approval steps | `{"decision":"approve"}` | The call runs, or the step passes. |
 | `deny` | Tool calls, approval steps | `{"decision":"deny","reason":"<why>"}` | `reason` is required. The run follows the record's `onDeny`. |
 | `edit` | Tool calls | `{"decision":"edit","edits":{"to":"grace@example.com"}}` | The call runs with these keys (1 to 100) merged over its arguments. |
-| `respond` | Tool calls | `{"decision":"respond","response":"<text>"}` | The tool does not run; the model reads the text (at most 16 KiB) as the call's answer. |
+| `respond` | Tool calls | `{"decision":"respond","response":"<text>"}` | The tool does not run; the model reads the text (at most 16 KiB) as a message from the person who decided. |
 | `answer` | Waits | `{"decision":"answer","answer":<json>}` | The wait takes the value and the run goes on. |
 | `continue` | Breakpoints | `{"decision":"continue"}` | The run goes past the breakpoint. |
 

@@ -4,13 +4,12 @@ import path from "node:path";
 import {
   createWebFetchTool,
   type JsonObject,
-  LocalSandbox,
   type ToolApprovalRequest,
 } from "@omega/core";
 import { makeChatApproveTool } from "../../approval-gate.js";
 import { asBuiltInCall } from "../../built-in-request.test-helper.js";
 import { ownField } from "../../../own-fields.js";
-import { chatSandboxPolicy } from "../../sandbox-policy.js";
+import { ReadRootSandbox } from "../../read-root-sandbox.js";
 import { SessionToolApprovals } from "../../session-tool-approvals.js";
 import type { ChatConfirmRequest } from "../../types.js";
 import type { TuiApprovalRequest } from "../types.js";
@@ -45,6 +44,11 @@ const REQUESTS = {
     },
   ],
   "web page": ["web_fetch", { url: "https://docs.example.com/guides/getting-started?lang=en" }],
+  "file outside": [
+    "edit_file",
+    { path: "../notes/todo.txt", oldString: "milk", newString: "oat milk" },
+  ],
+  "whole file outside": ["file_write", { path: "../notes/todo.txt", content: "eggs\n" }],
 } as const satisfies Record<string, readonly [string, JsonObject]>;
 
 export type SmallWindowCard = keyof typeof REQUESTS | "several files" | "sign-in";
@@ -63,6 +67,8 @@ export async function cardsOfTheGate(): Promise<Record<SmallWindowCard, TuiAppro
   try {
     mkdirSync(path.join(root, "src"), { recursive: true });
     writeFileSync(path.join(root, "src/app.ts"), `${SOURCE.join("\n")}\n`);
+    mkdirSync(path.join(root, "../notes"));
+    writeFileSync(path.join(root, "../notes/todo.txt"), "bread\nmilk\nsalt\n");
     writeFileSync(path.join(root, "one.jpg"), "x");
     writeFileSync(path.join(root, "two.jpg"), "x");
     writeFileSync(
@@ -93,7 +99,7 @@ export async function cardsOfTheGate(): Promise<Record<SmallWindowCard, TuiAppro
           },
         },
         true,
-        new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" })),
+        new ReadRootSandbox({ primaryRoot: root, policyOptions: { confineShell: "off" } }),
         false,
         () => [],
         undefined,
@@ -129,7 +135,8 @@ export async function cardsOfTheGate(): Promise<Record<SmallWindowCard, TuiAppro
       grants = ownField(request, "grants"),
     ): TuiApprovalRequest => ({
       id,
-      command: request.command,
+      command: request.outsideFolder?.command ?? request.command,
+      ...(request.outsideFolder !== undefined ? { standing: request.outsideFolder.rows } : {}),
       risk: String(request.risk),
       origin: "foreground",
       ...(request.factor !== undefined ? { factor: request.factor } : {}),

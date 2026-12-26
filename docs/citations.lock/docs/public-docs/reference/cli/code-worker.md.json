@@ -30,7 +30,7 @@
       "packages/cli/src/code-worker-chat-runtime.ts:1600-1604": [{ "text": "export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, \"args\" | \"sandboxRoot\" | \"profile\">) {", "sha": "13e3e41ad8de" }],
       "packages/cli/src/code-worker-chat-runtime.ts:1600-1609": [{ "text": "export function codeWorkerChatSandboxPolicy(input: Pick<RunCodeWorkerChatRuntimeInput, \"args\" | \"sandboxRoot\" | \"profile\">) {", "sha": "b79de3c1a9ac" }],
       "packages/cli/src/code-worker-chat-runtime.ts:253-255": [{ "text": "if (input.args.includes(\"--alpha-parity\")) {", "sha": "4a9a41982124" }],
-      "packages/cli/src/code-worker-chat-runtime.ts:289-533": [{ "text": "// ── FULL-EMBODIMENT BY DEFAULT ──────────────────────────────────────────", "sha": "2f176f7082ad" }],
+      "packages/cli/src/code-worker-chat-runtime.ts:289-533": [{ "text": "// ── FULL-EMBODIMENT BY DEFAULT ──────────────────────────────────────────", "sha": "efc97218566e" }],
       "packages/cli/src/code-worker-chat-runtime.ts:667-673": [{ "text": "const tools = codeWorkerChatToolRegistry(input);", "sha": "790d41f364fd" }],
       "packages/cli/src/code-worker-chat-setup.ts:15-28": [{ "text": "export async function codeWorkerTaskFromArgs(args: readonly string[], io: CodeWorkerChatTaskIo): Promise<string | undefined> {", "sha": "62a0ee766b8c" }],
       "packages/cli/src/code-worker-chat-setup.ts:266-268": [{ "text": "function codeWorkerServerUrlFromArgs(args: readonly string[]): string | undefined {", "sha": "4dd53169991f" }],

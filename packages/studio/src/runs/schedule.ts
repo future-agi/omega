@@ -8,6 +8,7 @@
 // platform's persistent queue does. Only a run that cannot start again (an experiment row, or an entry that no
 // longer loads) ends cancelled, and with `queuedRunsOnRestart: "cancel"` every one does.
 
+import { runRow, runRowSync } from "./run-row.js";
 import { linkKeptPauseThread } from "../threads/kept-pause-thread.js";
 import type { JsonObject } from "@omega/core";
 import { StudioProtocolError, STUDIO_EXPERIMENT_METADATA_KEY, type StudioDurability, type StudioRunRequest } from "@omega/studio-protocol";
@@ -222,7 +223,7 @@ export class StudioRunScheduler {
     if (this.external) return this.waiting.size;
     let count = 0;
     for (const runId of this.waiting.keys()) {
-      if (this.state.devStore.index.get(runId)?.status === "queued") count += 1;
+      if (runRowSync(this.state.devStore.index, runId)?.status === "queued") count += 1;
     }
     return count;
   }
@@ -325,7 +326,7 @@ export class StudioRunScheduler {
     if (this.state.reads.registry.closing) return;
     for (const run of [...this.waiting.values()]) {
       // Cancelled meanwhile by another server sharing the store: it never starts.
-      if (this.state.devStore.index.get(run.runId)?.status !== "queued") { this.waiting.delete(run.runId); continue; }
+      if (runRowSync(this.state.devStore.index, run.runId)?.status !== "queued") { this.waiting.delete(run.runId); continue; }
       if (this.state.controls.deploymentStop.state().stopped !== null) continue;
       if (run.startAfter !== undefined && Date.now() < run.startAfter) continue;
       if (run.threadId !== null && this.dispatchHolds.has(run.threadId)) continue;
@@ -362,7 +363,7 @@ export class StudioRunScheduler {
 
   private async passExternal(): Promise<void> {
     for (const run of [...this.waiting.values()]) {
-      const status = (await this.state.devStore.runStore.index.get(run.runId))?.status;
+      const status = (await runRow(this.state.devStore.runStore.index, run.runId))?.status;
       if (this.waiting.get(run.runId) !== run) continue; // cancelled or started while the row was read
       // Cancelled meanwhile by another server sharing the store: it never starts.
       if (status !== "queued") { this.waiting.delete(run.runId); continue; }
@@ -380,7 +381,7 @@ export class StudioRunScheduler {
   /** A run's status: the row itself on SQLite (nothing awaited), a promise on a run store URL. */
   private statusOf(runId: string): StudioRunStatus | undefined | Promise<StudioRunStatus | undefined> {
     const store = this.state.devStore;
-    return this.external ? store.runStore.index.get(runId).then((row) => row?.status) : store.index.get(runId)?.status;
+    return this.external ? runRow(store.runStore.index, runId).then((row) => row?.status) : runRowSync(store.index, runId)?.status;
   }
 
   private begin(run: WaitingStudioRun): void {
@@ -547,7 +548,7 @@ export class StudioRunScheduler {
     for (const other of await this.state.devStore.records.threads.runsOf(run.threadId)) {
       if (other === run.runId) return false;
       if (this.cancelling.has(other) || this.starting.has(other) || this.waiting.has(other) || this.state.reads.registry.active.has(other)) return true;
-      const status = (await this.state.devStore.runStore.index.get(other))?.status;
+      const status = (await runRow(this.state.devStore.runStore.index, other))?.status;
       if (status === "running" || status === "queued") return true;
     }
     return false;
@@ -560,7 +561,7 @@ export class StudioRunScheduler {
     for (const other of this.state.devStore.threads.runsOf(run.threadId)) {
       if (other === run.runId) return false; // runs after this one in start order do not block it
       if (this.cancelling.has(other) || rollbackOwed(this.state.reads.registry, other) || this.starting.has(other) || this.waiting.has(other) || this.state.reads.registry.active.has(other)) return true;
-      const status = this.state.devStore.index.get(other)?.status;
+      const status = runRowSync(this.state.devStore.index, other)?.status;
       if (status === "running" || status === "queued") return true;
     }
     return false;
@@ -641,7 +642,7 @@ export function adoptOrphanedQueuedRuns(state: StudioServerState, start: StudioE
 /** The queued run a policy describes, rebuilt from its row, thread link and policy; undefined when it cannot start again. */
 function adoptableRun(state: StudioServerState, policy: StudioStoredRunPolicy): StudioQueuedRun | undefined {
   const store = state.devStore;
-  const row = store.index.get(policy.runId);
+  const row = runRowSync(store.index, policy.runId);
   if (row?.status !== "queued" || row.owner !== undefined) return undefined;
   // Accepted revision work waits for the code that accepted it (reconstructRevisionQueue), as the cancel pass leaves it;
   // another revision's server never adopts it.
@@ -689,7 +690,7 @@ function claimQueuedRun(state: StudioServerState, policy: StudioStoredRunPolicy,
     const current = store.policies.get(run.runId)?.queuedBy;
     if (current === undefined || (Object.hasOwn(current, "runtime") && current.runtime !== undefined) ||
         current.pid !== owner.pid || current.server !== owner.server) return false;
-    const row = store.index.get(run.runId);
+    const row = runRowSync(store.index, run.runId);
     return row?.status === "queued" && row.owner === undefined && rewrite();
   });
 }
@@ -722,7 +723,7 @@ export function cancelOrphanedQueuedRuns(devStore: StudioDevStore, except: Reado
         return cancelled;
       });
     }
-    return devStore.index.get(policy.runId)?.status === "queued" && !studioRunOwnerAliveSync(devStore.index, owner) &&
+    return runRowSync(devStore.index, policy.runId)?.status === "queued" && !studioRunOwnerAliveSync(devStore.index, owner) &&
       sqliteTransaction(devStore.sqlite, () => sayWhy(devStore.index.cancelUnowned(policy.runId, ["queued"], at)));
   }).map((policy) => policy.runId);
 }
@@ -736,7 +737,7 @@ export async function cancelOrphanedQueuedRunsExternal(devStore: StudioDevStore,
     const owner = Object.hasOwn(policy, "queuedBy") ? policy.queuedBy : undefined;
     if (owner === undefined) continue;
     const index = devStore.runStore.index;
-    if ((await index.get(policy.runId))?.status !== "queued") continue;
+    if ((await runRow(index, policy.runId))?.status !== "queued") continue;
     if (Object.hasOwn(owner, "runtime") && owner.runtime !== undefined) {
       // A managed owner: its lease decides, in the run store's gate (a run with accepted work waits for the code that accepted it).
       if (index.cancelExpiredQueue === undefined || !await index.cancelExpiredQueue(policy.runId, copyRuntimeIdentity(owner.runtime), at)) continue;

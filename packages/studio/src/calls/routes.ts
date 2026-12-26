@@ -45,7 +45,7 @@ async function nodeCalls(context: StudioRouteContext): Promise<void> {
     throw new StudioProtocolError("invalid_request", "calls take one nodeId: /studio/v1/runs/{runId}/calls?nodeId=<node>", 400, { field: "nodeId" });
   }
   const asked = await readAskedRun(state, runId);
-  const view = asked?.view ?? await readRunView(state, runId);
+  const view = asked?.view ?? await readRunView(state, runId, "public", "row");
   const lane = state.calls.contentLane;
   const waiting: WaitingToolCall[] = (await toolWaits(context, runId)).filter((row) => row.nodeId === nodeId).map((row) => ({
     ...toolWaitOf(row), arguments: lane === "local" && isObject(row.input) ? row.input : null
@@ -69,7 +69,7 @@ async function runTrace(context: StudioRouteContext): Promise<void> {
   const runId = runIdOf(context);
   if (context.url.search !== "") throw new StudioProtocolError("invalid_request", "the trace takes no parameters", 400);
   const asked = await readAskedRun(context.state, runId);
-  const run = asked?.view ?? await withAgentRunHint(context.state, runId, () => readRunView(context.state, runId));
+  const run = asked?.view ?? await withAgentRunHint(context.state, runId, () => readRunView(context.state, runId, "public", "row"));
   const waits: TraceToolWait[] = (await toolWaits(context, runId)).map((row) => ({ ...toolWaitOf(row), nodeId: row.nodeId }));
   // Every event recorded before the status and the waits were read is in the file before it is read: the spans
   // cannot lag them (a call decided since then has begun, and traceSpans drops its wait).

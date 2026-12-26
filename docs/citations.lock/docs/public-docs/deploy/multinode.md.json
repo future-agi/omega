@@ -35,7 +35,7 @@
       "packages/core/src/harness-os/tenant-lease/router.ts:134-163": [{ "text": "const chooseInitial = options.chooseInitialNode ?? defaultInitialTenantNode;", "sha": "af8a601b4f8c" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:191-259": [{ "text": "});", "sha": "ad854e9864aa" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:261-276": [{ "text": "function finish(", "sha": "da787d1a70e6" }],
-      "packages/core/src/harness-os/tenant-lease/router.ts:284-289": [{ "text": "function handler(req: IncomingMessage, res: ServerResponse): void {", "sha": "561935c392e4" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:284-289": [{ "text": "function handler(req: IncomingMessage, res: ServerResponse): void {", "sha": "94f3fa45ce17" }],
       "packages/core/src/harness-os/tenant-lease/sqlite-store.ts:251-281": [{ "text": "appendFenced(input: FencedAppendInput): FencedJournalEntry {", "sha": "b6062e6ebdf0" }]
     }
   }

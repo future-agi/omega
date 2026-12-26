@@ -900,6 +900,8 @@ describe("request paths in the source", () => {
     "living-agents-command.ts": ["encodeURIComponent(agentId)", "encodeURIComponent(tenant)"],
     "serve-command.ts": ["/a2a/${encodeURIComponent(id)}"],
     "update/package-manager-update.ts": ["${cellar}/omega/${kegVersion}/INSTALL_RECEIPT.json"],
+    // The page asks `/api/conversation?id=...`: the id stands in the query, not in the path.
+    "web-page-conversation.ts": ["encodeURIComponent(sessionId)"],
   };
   /** Unchecked: the public GitHub repository and ref a user passes to `--from`, the package's own Homebrew formula name, and a pinned update version. */
   const FROM_CONFIGURATION: Listed = {

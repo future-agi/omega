@@ -626,7 +626,7 @@ function capabilities(input: {
     );
     return 1;
   }
-  const routing = input.registry.resolveRoute({ ref: withWholeModelId(parsed.ref, input.registry), allowUnlistedModel: true });
+  const routing = input.registry.resolveRoute({ ref: withWholeModelId(parsed.ref, input.registry), allowUnlistedModel: true, allowDeprecated: true });
   if (!routing.ok) {
     input.warn(routing.message);
     return 1;

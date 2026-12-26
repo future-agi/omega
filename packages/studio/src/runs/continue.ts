@@ -23,6 +23,7 @@ import { assertAdapterBreakpoints, assertStudioBreakpoints, discardUnsupportedBr
 import type { StudioResumePoint } from "./executor.js";
 import { recoverInterruptedRun } from "./interrupted-recovery.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./legacy-runs.js";
+import { recordToSave } from "./long-run-record.js";
 import type { StudioRunIndexEntry, StudioRunOwner } from "./run-index.js";
 import type { StudioGatedRunWrites, StudioRunEventStore, StudioRunIndexStore } from "./run-store.js";
 import { hasSqliteRunCore, sqliteRunCore } from "./sqlite-run-store.js";
@@ -315,11 +316,11 @@ export async function saveStudioContinuation(
   const owner = Object.hasOwn(continuation, "owner") ? continuation.owner : undefined;
   if (owner === undefined) throw new Error("Revision ownership lost");
   ctx = revisionContext(ctx, owner);
-  const create = continueWorkflowRunRecord({
+  const create = recordToSave(continueWorkflowRunRecord({
     record: continuation.base, workflow: ctx.fixture.workflow, input: continuation.input, run, streamEvents: events,
     checkpointId: continuation.from.checkpoint.id, source: SOURCE,
     metadata: boundApprovalReceipts(continuation.base, continuation.input)
-  });
+  }));
   if (continuation.coreClaimId !== undefined) return saveClaimedWorkflowRun(ctx.runs, create, continuation.coreClaimId);
   if (typeof ctx.runs.saveIf !== "function") return ctx.runs.save(create);
   const saved = await ctx.runs.saveIf(continuation.runId, (current) => current === undefined ? create : undefined);
@@ -506,6 +507,7 @@ function nativeHeadNow(entry: StudioRunIndexEntry, checkpoint: AgentWorkflowChec
   return questions.length === new Set(native.interruptIds).size && questions.every((pause) => pause.id !== null && native.interruptIds.includes(pause.id)) ? "here" : "moved";
 }
 
+const nobodyElse = (): Promise<void> => Promise.resolve();
 const breakpointUnknown = (runId: string, checkpointId: string | undefined) =>
   conflict(`Run ${runId} waits at a breakpoint, and Omega could not read this graph's checkpoints when it stopped, so it cannot show that the thread is still there. `
     + "Nothing ran. Start the run again.", { refusal: "native_head_unknown", runId, checkpointId });
@@ -518,12 +520,13 @@ const breakpointUnknown = (runId: string, checkpointId: string | undefined) =>
  * recorded-head check alone.
  */
 export async function assertNativeHeadForContinue(
-  app: BridgePendingInterruptsApp | undefined, entry: StudioRunIndexEntry | undefined, runId: string, threadId: string, request: StudioContinueRequest
+  app: BridgePendingInterruptsApp | undefined, entry: StudioRunIndexEntry | undefined, runId: string, threadId: string, request: StudioContinueRequest,
+  older: () => Promise<void> = nobodyElse
 ): Promise<void> {
-  if (app?.readBridgePendingInterrupts === undefined || entry === undefined) return;
+  if (app?.readBridgePendingInterrupts === undefined || entry === undefined) return older();
   const native = await app.readBridgePendingInterrupts(threadId);
   if (!("interruptIds" in native)) {
-    if (native.status === "unsupported") return;
+    if (native.status === "unsupported") return older();
     throw conflict(`Run ${runId}'s native head could not be read (${native.status}); Continue was not dispatched. Try again.`,
       { refusal: "native_head_unreadable", runId });
   }
@@ -535,12 +538,13 @@ export async function assertNativeHeadForContinue(
     if (sdk !== null && typeof sdk === "object" && !Array.isArray(sdk) && typeof sdk.checkpointId === "string") { recorded = sdk.checkpointId; break; }
   }
   if (request.answer === undefined) {
-    if (native.interruptIds.length > 0) throw interruptPending(runId, entry.lastCheckpointId ?? "", native.interruptIds);
+    if (native.interruptIds.length > 0) { await older(); throw interruptPending(runId, entry.lastCheckpointId ?? "", native.interruptIds); }
     const last = entry.checkpoints.at(-1);
-    if (ownField(last, "phase") === "waiting" && nativeHeadNow(entry, last, recorded, native) === "unknown") throw breakpointUnknown(runId, entry.lastCheckpointId);
+    if (ownField(last, "phase") === "waiting" && nativeHeadNow(entry, last, recorded, native) === "unknown") { await older(); throw breakpointUnknown(runId, entry.lastCheckpointId); }
     return;
   }
   if (nativeHeadNow(entry, entry.checkpoints.at(-1), recorded, native) !== "here") {
+    await older();
     throw conflict(`Run ${runId}'s native thread moved past checkpoint ${request.checkpointId ?? ""}; reload it before answering.`,
       { refusal: "native_head_moved", runId, checkpointId: entry.lastCheckpointId });
   }
@@ -551,10 +555,27 @@ export async function assertNativeHeadForContinue(
 }
 
 /**
+ * A resume without an answer sends the run's own first input on: right at a compiled breakpoint, but at a question the graph
+ * would take it for the answer, and nobody gave one. Refused, as Continue is.
+ */
+export function assertResumeAnswers(entry: StudioRunIndexEntry | undefined, runId: string, request: StudioResumeRequest): void {
+  if (entry === undefined || ownField(request, "command") !== undefined || ownField(request, "approval") !== undefined) return;
+  const answers = request.metadata === undefined ? undefined : ownField(request.metadata, "workflowResumes");
+  if (typeof answers === "object" && answers !== null && Object.keys(answers).length > 0) return;
+  const pauses = langGraphPausesAt(entry.workflow, entry.steps, entry.checkpoints.at(-1))?.pauses;
+  if (pauses?.some((pause) => pause.kind === "interrupt") !== true) return;
+  throw conflict(`Run ${runId} is waiting for an answer to its pending question (interrupt), and this resume carries no answer. Nothing ran. `
+    + 'Send the answer as "command": { "resume": <the answer> }. Only a run that waits at a breakpoint goes on without one.',
+  { refusal: "interrupt_pending", runId, checkpointId: entry.lastCheckpointId, pendingInterruptIds: pausesPendingIds(pauses), answerRoute: answerRoute(runId) });
+}
+
+/**
  * Shared native-head anchor check for bridged LangGraph resume / decision / approval / batch routes:
  * when the entry advertises `bridgePendingInterrupts: "head-v1"` and offers `readBridgePendingInterrupts`,
  * verify that the native thread still is where the run stopped (nativeHeadNow) and that every
  * expected LangGraph interrupt id is still pending. Stale anchors or unreadable heads are rejected with 409.
+ * `older` refuses a run that another one of its thread came after (runs/newest-run.ts): the only check where the thread
+ * cannot be read, and the better reason where it moved.
  */
 export async function assertNativeHeadForResume(
   app: { readonly readBridgePendingInterrupts?: (threadId: string) => Promise<unknown> } | undefined,
@@ -563,16 +584,17 @@ export async function assertNativeHeadForResume(
   runId: string,
   threadId: string,
   checkpointId?: string,
-  expectedInterruptIds?: readonly string[]
+  expectedInterruptIds?: readonly string[],
+  older: () => Promise<void> = nobodyElse
 ): Promise<void> {
   if (!isBridgeWorkflow(workflow)) return;
   const meta = workflow.metadata;
-  if (meta === null || typeof meta !== "object" || ownField(meta, "bridgePendingInterrupts") !== "head-v1") return;
-  if (app?.readBridgePendingInterrupts === undefined || entry === undefined) return;
+  if (meta === null || typeof meta !== "object" || ownField(meta, "bridgePendingInterrupts") !== "head-v1") return older();
+  if (app?.readBridgePendingInterrupts === undefined || entry === undefined) return older();
   const native = await app.readBridgePendingInterrupts(threadId);
   if (native === null || typeof native !== "object" || !("interruptIds" in native)) {
     const status = native !== null && typeof native === "object" ? ownField(native, "status") : "invalid";
-    if (status === "unsupported") return;
+    if (status === "unsupported") return older();
     throw conflict(`Run ${runId}'s native head could not be read (${String(status)}); resume was not dispatched. Try again.`,
       { refusal: "native_head_unreadable", runId });
   }
@@ -592,6 +614,7 @@ export async function assertNativeHeadForResume(
     if (sdk !== null && typeof sdk === "object" && !Array.isArray(sdk) && typeof sdk.checkpointId === "string") { recorded = sdk.checkpointId; break; }
   }
   const now = nativeHeadNow(entry, entry.checkpoints[scanEnd], recorded, { checkpointId: head, interruptIds: ids });
+  if (now !== "here") await older();
   if (now === "unknown") throw breakpointUnknown(runId, targetCheckpoint ?? entry.lastCheckpointId);
   if (now === "moved") {
     throw conflict(`Run ${runId}'s native thread moved past checkpoint ${targetCheckpoint ?? ""}; reload it before resuming.`,

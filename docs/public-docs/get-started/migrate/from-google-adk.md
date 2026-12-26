@@ -277,7 +277,7 @@ ADK's callbacks run around an agent, a model call or a tool call. Omega's `Runti
 
 <details><summary>Source</summary>
 
-`remoteA2aAgent` needs `client` or `clientOptions`, and keeps the remote `contextId` per agent, session and tenant (`packages/core/src/remote-a2a-agent.ts:45-57`, `packages/core/src/remote-a2a-agent.ts:115-129`). `createSwarm` (`packages/core/src/swarm.ts:72`).
+`remoteA2aAgent` needs `client` or `clientOptions`, and keeps the remote `contextId` per agent, session and tenant (`packages/core/src/remote-a2a-agent.ts:45-57`, `packages/core/src/remote-a2a-agent.ts:115-129`). `createSwarm` (`packages/core/src/swarm.ts:73`).
 
 </details>
 
@@ -288,7 +288,7 @@ ADK's callbacks run around an agent, a model call or a tool call. Omega's `Runti
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.12.3<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.13.0<!-- /n -->: [Installation](../installation.md).
 >
 > - An `escalate` from any sub-agent: only the step the loop edge leaves decides whether the loop goes round again.
 >

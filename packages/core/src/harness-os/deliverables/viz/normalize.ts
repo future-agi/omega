@@ -25,7 +25,7 @@ import {
 
 /** Hard bounds. */
 export const MAX_CHARTS = 6;
-export const MAX_POINTS = 60;
+export const MAX_POINTS = 500;
 
 const CHART_TYPES: ReadonlySet<string> = new Set(["bar", "line", "area", "pie", "scatter"]);
 const VALUE_FORMATS: ReadonlySet<string> = new Set(["number", "compact", "currency", "percent"]);
@@ -77,8 +77,9 @@ export function normalizeVizSpec(raw: unknown, ctx: NormalizeContext = {}): VizS
 function normalizeChart(raw: unknown, index: number): VizChart | undefined {
   if (!isRecord(raw)) return undefined;
   const type: VizChartType = CHART_TYPES.has(String(raw.type)) ? (raw.type as VizChartType) : "bar";
+  const decimalComma = hasDecimalComma(asArray(raw.series));
   let series = asArray(raw.series)
-    .map(normalizeSeries)
+    .map((s) => normalizeSeries(s, decimalComma))
     .filter((s): s is VizSeries => s !== undefined);
   if (series.length === 0) return undefined;
   series = type === "pie" ? [foldPieSlices(series[0]!)] : series.slice(0, VIZ_MAX_SERIES);
@@ -99,10 +100,10 @@ function normalizeChart(raw: unknown, index: number): VizChart | undefined {
 }
 
 /** Normalize one series: a clean name + up to {@link MAX_POINTS} coerced points. */
-function normalizeSeries(raw: unknown): VizSeries | undefined {
+function normalizeSeries(raw: unknown, decimalComma: boolean): VizSeries | undefined {
   if (!isRecord(raw)) return undefined;
   const points = asArray(raw.points)
-    .map(normalizePoint)
+    .map((p) => normalizePoint(p, decimalComma))
     .filter((p): p is VizPoint => p !== undefined)
     .slice(0, MAX_POINTS);
   if (points.length === 0) return undefined;
@@ -110,9 +111,9 @@ function normalizeSeries(raw: unknown): VizSeries | undefined {
 }
 
 /** Coerce a loose point into `{ x, y }` — x stays a label or number, y is parsed from strings like "$1.2M". */
-function normalizePoint(raw: unknown): VizPoint | undefined {
+function normalizePoint(raw: unknown, decimalComma: boolean): VizPoint | undefined {
   if (!isRecord(raw)) return undefined;
-  const y = toNumber(raw.y);
+  const y = decimalComma ? readNumber(raw.y, true) : toNumber(raw.y);
   if (y === undefined) return undefined;
   const x = typeof raw.x === "number" && Number.isFinite(raw.x) ? raw.x : cleanString(raw.x) ?? "";
   return { x, y };
@@ -163,17 +164,37 @@ function normalizeKpi(raw: unknown): VizKpi | undefined {
   };
 }
 
-/** Parse a number from a JSON number OR a human string ("$1.2M", "3,400", "12%", "1.5k"). */
+/** Parse a number from a JSON number OR a human string ("$1.2M", "3,400", "12%", "1.5k", "1.200,50 €"). */
 export function toNumber(value: unknown): number | undefined {
+  return readNumber(value, typeof value === "string" && saysDecimalComma(digitsOf(value)));
+}
+
+function readNumber(value: unknown, decimalComma: boolean): number | undefined {
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
   if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  const suffix = /([kmb])\s*$/i.exec(trimmed);
+  const suffix = /([kmb])\s*$/i.exec(value.trim());
   const scale = suffix === null ? 1 : suffix[1]!.toLowerCase() === "k" ? 1e3 : suffix[1]!.toLowerCase() === "m" ? 1e6 : 1e9;
-  const cleaned = trimmed.replace(/[^0-9.+-]/g, "");
+  const digits = digitsOf(value);
+  const cleaned = decimalComma ? digits.replaceAll(".", "").replace(",", ".") : digits.replaceAll(",", "");
   if (cleaned === "" || cleaned === "-" || cleaned === "+") return undefined;
   const n = Number(cleaned) * scale;
   return Number.isFinite(n) ? n : undefined;
+}
+
+const digitsOf = (value: string): string => value.replace(/[^0-9.,+-]/g, "");
+
+/** Whether the comma can only be the decimal mark: "1.200,50", "12,5", "0,125". In "3,400" it can stand between thousands. */
+const saysDecimalComma = (digits: string): boolean =>
+  /^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/.test(digits) && !/^[+-]?[1-9]\d{0,2},\d{3}$/.test(digits);
+
+/** Whether the point can only be the decimal mark: "1,200.50", "12.5", "0.125", and "1,234,567" beside them. In "3.400" it can stand between thousands. */
+const saysDecimalPoint = (digits: string): boolean =>
+  /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*|,\d{3})$/.test(digits) || (/^[+-]?\d*\.\d+$/.test(digits) && !/^[+-]?[1-9]\d{0,2}\.\d{3}$/.test(digits));
+
+/** One chart is written one way: where one amount can only have a decimal comma, "3.400" beside it is 3400 and "12,500" is 12.5. */
+function hasDecimalComma(series: readonly unknown[]): boolean {
+  const amounts = series.flatMap((s) => (isRecord(s) ? asArray(s.points) : [])).flatMap((p) => (isRecord(p) && typeof p.y === "string" ? [digitsOf(p.y)] : []));
+  return amounts.some(saysDecimalComma) && !amounts.some(saysDecimalPoint);
 }
 
 /** Derive a short title from a prompt when the model gives none. */

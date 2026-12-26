@@ -56,11 +56,11 @@ The fixture targets discovery, caller-mediated replay, and streaming through a r
 
 > [!WARNING]
 > **Limits.**
-> This scope does not establish Studio deployment, automatic activation without a manifest, runtime dependency installation, automatic credential configuration, live-provider behavior, or durable/native/save persistence. The Node runtime returns HTTP 404 with `error: run_not_active` for an unused cancel and HTTP 200 with `status: forgotten` for an idle thread forget; see `packages/bridge-runtime-node/src/runtime.mjs:133-151`. These idle control responses do not establish native provider cancellation, native checkpoint deletion, interrupt/resume, or active-run `cancelled` behavior for this adapter. A provider `AbortError` is failure coverage, not cancellation support.
+> This scope does not establish Studio deployment, automatic activation without a manifest, runtime dependency installation, automatic credential configuration, live-provider behavior, or durable/native/save persistence. The Node runtime returns HTTP 404 with `error: run_not_active` for an unused cancel and HTTP 200 with `status: forgotten` for an idle thread forget; see `packages/bridge-runtime-node/src/runtime.mjs:144-162`. These idle control responses do not establish native provider cancellation, native checkpoint deletion, interrupt/resume, or active-run `cancelled` behavior for this adapter. A provider `AbortError` is failure coverage, not cancellation support.
 
 ## Source references
 
 - `packages/bridge-runtime-node/src/registry.mjs` — discovery, entry and frame validation, and per-entry/thread data namespaces.
-- `packages/bridge-runtime-node/src/runtime.mjs:133-151` — Node child control responses; the same module handles requests, streaming, and iterator cleanup.
+- `packages/bridge-runtime-node/src/runtime.mjs:144-162` — Node child control responses; the same module handles requests, streaming, and iterator cleanup.
 - `packages/bridge-runtime-node/fixtures/vercel-ai/project/weather-agent.ts` — the native exported weather agent.
 - `packages/bridge-runtime-node/fixtures/vercel-ai/p58.test.mjs` — export provenance and the discovery, replay, streaming, and failure assertions.

@@ -434,7 +434,6 @@ interface FleetRequestOptions {
     readonly maxRetries?: number;
     // (undocumented)
     readonly signal?: AbortSignal;
-    // (undocumented)
     readonly timeoutMs?: number;
 }
 
@@ -466,7 +465,6 @@ interface FleetRun {
     readonly id: string;
     // (undocumented)
     readonly messages?: readonly FleetRunMessage[];
-    // (undocumented)
     readonly output?: unknown;
     // (undocumented)
     readonly phase?: string;

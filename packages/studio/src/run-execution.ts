@@ -4,6 +4,7 @@ import {
   type AgentWorkflowRunInput, type AgentWorkflowRunOutput, type AgentWorkflowStreamEvent,
   type JsonObject, type WorkflowBreakpoints, type WorkflowChildCheckpointStore, type WorkflowRunRecord, type WorkflowRunStore
 } from "@omega/core";
+import { runRow } from "./runs/run-row.js";
 import type { StudioAskedRunRecorder, StudioAskedRunStore } from "./runs/asked-run-store.js";
 import {
   publishedRequestMetadata, StudioProtocolError, type StudioActiveRun, type StudioContinueRequest, type StudioDurability, type StudioResumeRequest, type StudioRunRequest
@@ -352,6 +353,8 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
         ...(ctx.childCheckpoints === undefined || attemptRecorder.runId === undefined ? {} : { childCheckpointsRunId: attemptRecorder.runId })
       }, plan.from);
     } finally { runnerReturned = true; approvals?.ended(owner.attempt); } // Tool calls this attempt left undecided stop waiting.
+    // A result too large for its worker to return comes back without its steps and checkpoints: the run keeps those stored as they happened.
+    returned = keepTooLargeRun(returned, recordedProgress(attemptRecorder), !isBridgeWorkflow(ctx.fixture.workflow) && !isOmegaAgentWorkflow(ctx.fixture.workflow));
     if (stoppedWhileToolWaited()) throw new StudioStoppedWhileToolWaited();
     // A cancel that reached the run before it ended makes it `cancelled` in Studio's index (core's record
     // keeps the runner's own failed result); one that arrived after it succeeded or paused changes nothing.
@@ -359,6 +362,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
     cancelDecided = cancelled;
     const run = cancelled ? returned : finalRun(returned, ctx, controller.signal);
     if (cancelled && ctx.registry.abandoned) throw new Error("Shutdown deadline exceeded; refusing to begin a late persistence operation");
+    if (holdsCheckpoints(recordedProgress(attemptRecorder), run.checkpoints)) markCheckpointsStored(run.checkpoints);
     settleAfterSave.push(() => withRunNoticeRedaction(reviewerNotes, () => attemptRecorder.settle(run, cancelled ? "cancelled" : undefined)));
     return run;
   };
@@ -502,9 +506,9 @@ async function executeRun(
   // The record is created when the run started (the index row's time), not when its final save happens. A run
   // that was queued keeps the id and creation time it was given then; its runner attempt id is its execution id.
   if (queued !== undefined) {
-    return (completionStore(ctx, owner) ?? ctx.runs).save({ workflow: ctx.fixture.workflow, input, run: { ...run, id: queued.runId }, streamEvents: events, createdAt: queued.createdAt, ...published });
+    return (completionStore(ctx, owner) ?? ctx.runs).save(recordToSave({ workflow: ctx.fixture.workflow, input, run: { ...run, id: queued.runId }, streamEvents: events, createdAt: queued.createdAt, ...published }));
   }
-  return (completionStore(ctx, owner) ?? ctx.runs).save({ workflow: ctx.fixture.workflow, input, run, streamEvents: events, createdAt: run.startedAt, ...published });
+  return (completionStore(ctx, owner) ?? ctx.runs).save(recordToSave({ workflow: ctx.fixture.workflow, input, run, streamEvents: events, createdAt: run.startedAt, ...published }));
 }
 
 // A fork or replay runs the current code from its planned checkpoint as a new run, seeded with what it inherits; the
@@ -533,7 +537,7 @@ async function executeFork(
     if (refusal !== undefined) throw refusal;
     throw error;
   }
-  return (completionStore(ctx, owner) ?? ctx.runs).save({ workflow: ctx.fixture.workflow, input, run, streamEvents: events, createdAt: run.startedAt });
+  return (completionStore(ctx, owner) ?? ctx.runs).save(recordToSave({ workflow: ctx.fixture.workflow, input, run, streamEvents: events, createdAt: run.startedAt }));
 }
 
 function withoutLangGraphAnswers(input: AgentWorkflowRunInput): AgentWorkflowRunInput {
@@ -555,7 +559,7 @@ async function resumeRun(
   const store = ctx.runs;
   if (typeof store.saveIf !== "function") throw new StudioProtocolError("invalid_run", "Studio resume requires a store with atomic saveIf claims", 409);
   await importLegacyRun(store, ctx.legacy, runId);
-  const entry = await ctx.index.get(runId);
+  const entry = await runRow(ctx.index, runId);
   if (entry !== undefined) await omegaAgentExpectedRevision(ctx, entry.input, { continuingRunId: runId });
   if (mayHoldStaleBreakpoints(ctx.fixture.workflow)) {
     // A pre-index waiting record can also have a live override. Do not migrate a different workflow's run.
@@ -565,7 +569,7 @@ async function resumeRun(
       await discardUnsupportedBreakpoints(ctx, previous.workflow, runId, owner);
     }
   }
-  let claim;
+  let claim: Awaited<ReturnType<typeof claimWaitingWorkflowRun>>;
   try { claim = await claimWaitingWorkflowRun(store, runId, { expectedCheckpointId: request.checkpointId, source: "omega-studio" }); }
   catch (error) {
     if (error instanceof WorkflowRunClaimError) throw new StudioProtocolError("invalid_run", error.message, 409);
@@ -574,6 +578,8 @@ async function resumeRun(
   }
   let executing = false;
   try {
+    // An earlier release that went on with a long run saved its record with the checkpoints it could see: the index has the others.
+    claim = { ...claim, record: withIndexedCheckpoints(claim.record, (await ctx.index.get(runId))?.checkpoints) };
     if (!sameStudioContinuationWorkflow(claim.record.workflow, ctx.fixture.workflow)) throw new StudioProtocolError("invalid_run", "Workflow changed since this run; load its original workflow before resuming", 409);
     const selected: StudioSelectedApproval[] = [];
     const resumed = batch === undefined ? studioResumeInput(claim.record, request, selected) : studioResumeInputs(claim.record, batch, selected);
@@ -592,7 +598,7 @@ async function resumeRun(
       ...(ownField(request, "allowUnfingerprintedCheckpoint") === true ? { allowUnfingerprintedCheckpoint: true } : {})
     };
     // A resume keeps the breakpoints the run was started with.
-    const stored = (await ctx.index.get(runId))?.breakpoints;
+    const stored = (await runRow(ctx.index, runId))?.breakpoints;
     const breakpoints = stored === undefined ? {} : { breakpoints: stored };
     executing = true;
     const attempt: StudioRunAttempt = {
@@ -602,10 +608,10 @@ async function resumeRun(
     selected.forEach(approval => onApproval?.(approval));
     const executionInput = resumeApprovalInput(input, selected);
     const run = await execute({ attempt, input: executionInput, from, base: claim.record, history, ...breakpoints });
-    return await saveClaimedWorkflowRun(completionStore(ctx, owner) ?? store, continueWorkflowRunRecord({
+    return await saveClaimedWorkflowRun(completionStore(ctx, owner) ?? store, recordToSave(continueWorkflowRunRecord({
       record: claim.record, workflow: ctx.fixture.workflow, input, run, streamEvents: events,
       checkpointId: checkpoint.id, source: "omega-studio", metadata: boundApprovalReceipts(claim.record, input)
-    }), claim.claimId);
+    })), claim.claimId);
   } catch (error) {
     // After execution, a failed save has an unknown commit outcome and side effects may exist.
     // Keep the claim, fail closed, and require explicit recovery rather than replay them: nothing retries the
@@ -632,7 +638,7 @@ async function continueRun(
   ctx: StudioExecutionContext, runId: string, request: StudioContinueRequest, owner: StudioRunOwner, execute: Execute, events: JsonObject[],
   answer?: StudioContinueAnswer
 ): Promise<WorkflowRunRecord> {
-  const entry = await ctx.index.get(runId);
+  const entry = await runRow(ctx.index, runId);
   if (entry !== undefined) await omegaAgentExpectedRevision(ctx, entry.input, { continuingRunId: runId });
   const continuation = await claimStudioContinuation(ctx, runId, request, owner, answer);
   let executing = false;
@@ -708,3 +714,7 @@ function graphChangedRefusal(error: unknown): StudioProtocolError | undefined {
 
 // Declared last so the line numbers above are unchanged (the docs cite this file by line number).
 import { boundApprovalReceipts } from "./interrupts/bound-approvals.js";
+import { withIndexedCheckpoints } from "./runs/completed-checkpoints.js";
+import { markCheckpointsStored, recordToSave } from "./runs/long-run-record.js";
+import { holdsCheckpoints, recordedProgress } from "./runs/recorded-progress.js";
+import { keepTooLargeRun } from "./runs/too-large-run.js";

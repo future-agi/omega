@@ -10,6 +10,13 @@ An analyst agent for a small shop kept in one SQLite file (`node:sqlite`, no dat
 omega hub run sql-analyst
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 A scripted model plays the analyst; the database, the guards and the approval are real. The approval handler in the demo is a function that approves one named statement and declines the rest, so the run is repeatable.
 
 It prints:

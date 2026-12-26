@@ -293,10 +293,10 @@ export const NOW_MS = "(extract(epoch from clock_timestamp()) * 1000)::bigint";
 export interface PostgresContentBarrier { current?: () => Promise<void> }
 
 /**
- * A write of run content: an event, a run row (its input, steps and checkpoints), core's run record or one of its appended
- * checkpoints, an interrupt or a run notice.
+ * A write of run content: an event, a run row (its input, steps and checkpoints) or one of its earlier checkpoints, core's run
+ * record or one of its appended checkpoints, an interrupt or a run notice.
  */
-const CONTENT_WRITE = /\b(?:INSERT\s+INTO|UPDATE)\s+(?:"[^"]+"\.)?"?(?:studio_run_events|studio_runs|omega_workflow_runs(?:_checkpoints)?|studio_interrupts|studio_interrupt_events|studio_run_notices)\b/i;
+const CONTENT_WRITE = /\b(?:INSERT\s+INTO|UPDATE)\s+(?:"[^"]+"\.)?"?(?:studio_run_events|studio_run_checkpoints|studio_runs|omega_workflow_runs(?:_checkpoints)?|studio_interrupts|studio_interrupt_events|studio_run_notices)\b/i;
 
 /** True for a statement that writes run content (barrierPool waits before it). */
 export function isPostgresContentWrite(text: string): boolean {

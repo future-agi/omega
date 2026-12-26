@@ -7,7 +7,7 @@
  * For every branch this records the method and path, the handler function it calls (found in the same
  * file), the JSDoc summary of that handler, the status codes its `res.writeHead(<n>, ...)` calls use,
  * the JSON keys of its `res.end(JSON.stringify({...}))` bodies, and the request-body fields declared by
- * the `JSON.parse(body) as { ... }` assertion. Nothing is guessed: a branch it cannot read is reported.
+ * the `JSON.parse(body) as { ... }` or `bodyObject(body) as { ... }` assertion. Nothing is guessed: a branch it cannot read is reported.
  */
 import { cmp } from "../cli/shard-io.mjs";
 import { readFileSync } from "node:fs";
@@ -93,11 +93,11 @@ function responsesIn(root, source) {
     }));
 }
 
-/** Fields of the first `JSON.parse(...) as { a?: T; b?: U }` assertion under `root`. */
+/** Fields of the first `JSON.parse(...) as { a?: T; b?: U }` or `bodyObject(...) as { ... }` assertion under `root`. */
 function requestBodyFields(root, source) {
   let fields;
   const visit = (node) => {
-    if (!fields && ts.isAsExpression(node) && ts.isTypeLiteralNode(node.type) && /JSON\.parse/.test(text(node.expression, source))) {
+    if (!fields && ts.isAsExpression(node) && ts.isTypeLiteralNode(node.type) && /JSON\.parse|\bbodyObject\(/.test(text(node.expression, source))) {
       fields = node.type.members
         .filter(ts.isPropertySignature)
         .map((m) => ({ name: m.name.getText(source), optional: Boolean(m.questionToken), type: m.type ? text(m.type, source) : "unknown" }));

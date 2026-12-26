@@ -199,7 +199,7 @@ The Responses provider's parts: `packages/core/src/models.ts:8467-8514`. Anthrop
 > - `createVertexGeminiStreamingProvider` and core's `createProviderFromModel("vertex:...")` support native audio (`data` or `url`). Mock-wire evidence is not live-vendor format verification. Native Vertex declares no video/event support; check other routes' modalities.
 > - Alternatively, `speechProvider` transcribes supported base64 audio into text; native Vertex needs none. See [Voice](../../integrations/realtime/voice.md).
 > - No test sends a file part to a live vendor; the PDF tab shows what each route sends. On Anthropic's own API, documents carry citations unless the provider sets `citations: false` or the part sets `citations: { enabled: false }`.
-> - Under a spend budget in its default `block` mode, the OpenAI provider counts each image as an upper bound on its tokens, up to 73,800 when it cannot read the image's size. If both `url` and `data` are set, Responses sends and estimates `url`; a remote URL uses the unknown-size bound even if `data` holds a small inline image. See [Cap spend](cap-spend.md), which also gives Anthropic's bounds.
+> - Under a spend budget in its default `block` mode, every provider counts an image by its pixels, as its model does, and up to 73,800 tokens when it cannot read the size. If both `url` and `data` are set, Responses sends and estimates `url`; a remote URL uses the unknown-size bound even if `data` holds a small inline image. See [Messages and multimodal](../../components/messages-and-multimodal.md), which gives the numbers.
 
 <details><summary>Source</summary>
 

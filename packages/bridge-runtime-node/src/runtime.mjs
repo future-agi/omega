@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadFailure } from './load-failure.mjs';
+import { loadFailure, readable, runFailure, tellFailure } from './load-failure.mjs';
 import { ownEnvironment } from './project-environment.mjs';
 import { discover, forgetThread, jsonValue, LangGraphSelectionError, loadAdapters, selectLangGraph, threadState, UnsafeThreadPath, validateFrame } from './registry.mjs';
 
@@ -14,6 +14,10 @@ mkdirSync(process.env.OMEGA_BRIDGE_DATA, { recursive: true, mode: 0o700 });
 const dataRoot = realpathSync(process.env.OMEGA_BRIDGE_DATA), projectRoot = realpathSync(process.cwd());
 const hash = value => createHash('sha256').update(value).digest(), authorization = hash('Bearer ' + token);
 for (const name of Object.keys(process.env)) if (/^(FI_|OMEGA_|PYTHON|NODE_)/i.test(name)) delete process.env[name];
+// The host says what this process may write of a failed run (tellFailure); a command that a person wrote has no such word.
+const errors = /^--errors=(whole|short)$/.exec(process.argv.at(-1) ?? '')?.[1];
+if (errors !== undefined) process.argv.pop();
+const errorOutput = process.stderr.write.bind(process.stderr);
 const target = process.argv[2], langgraph = target === '--langgraph', explicit = target !== undefined && !langgraph;
 const fallback = { id: explicit ? 'agent' : 'discovery-error', label: explicit ? 'Agent' : 'Adapter discovery failed', framework: null, state: 'replay', streams: [], interrupts: false, requiredEnv: [] };
 const typescriptErrors = {
@@ -77,6 +81,12 @@ async function execute(body, response, record) {
     const signal = finishing ? closed.signal : AbortSignal.any([closed.signal, control.signal]);
     if (!response.write(`event: ${kind}\ndata: ${JSON.stringify(payload)}\n\n`)) await once(response, 'drain', { signal });
   };
+  /** The end of a run that failed, with its place in the project; the frame is runFailure's. */
+  const told = frame => {
+    const { message, log } = tellFailure(frame, { root: projectRoot, entry: body.entryId, errors, contentLane: body.contentLane });
+    if (log !== undefined) try { errorOutput(log); } catch { /* a closed output changes no run */ }
+    return { kind: 'error', payload: { message, code: frame.code } };
+  };
   let stream, terminal, done = false;
   try {
     if (record.intent) throw control.signal.reason;
@@ -96,7 +106,7 @@ async function execute(body, response, record) {
         if (done) break;
         const frame = validateFrame(step.value);
         if (['final', 'interrupt', 'error'].includes(frame.kind) && (!record.intent || frame.kind === 'error')) {
-          terminal = JSON.parse(JSON.stringify(frame));
+          terminal = JSON.parse(JSON.stringify(frame.kind === 'error' && !record.intent ? told(step.value) : frame));
           break;
         }
         if (record.intent) break;
@@ -106,7 +116,8 @@ async function execute(body, response, record) {
     }
   } catch (error) {
     const reason = control.signal.reason;
-    if (!record.intent || !(error === reason || error?.name === 'AbortError' && error.cause === reason)) terminal = failure();
+    if (!record.intent) terminal = readable(() => told(runFailure(error, explicit ? 'callable_failed' : 'adapter_failed'))) ?? failure();
+    else if (!(error === reason || error?.name === 'AbortError' && error.cause === reason)) terminal = failure();
   }
   finally {
     record.phase = 'closing';

@@ -154,7 +154,7 @@ export interface PermissionGrantFilter {
 
 /** A reviewer's decision on a pending permission request. */
 export interface PermissionDecisionInput {
-  /** `true` approves the request and creates a grant; `false` rejects it. */
+  /** `true` approves the request and creates a grant; `false` rejects it. Text such as `"yes"` or `"false"` counts as what it says; any other value throws. */
   readonly approved: boolean;
   /** Who decided. Recorded on the request and the grant. */
   readonly reviewerId?: string;
@@ -1863,7 +1863,7 @@ const grantsObjectPrototype = Object.prototype;
 function declaredApproval(decision: PermissionDecisionInput): unknown {
   const approved = restrictingField(decision, "approved", "The permission decision");
   if (approved === undefined && grantsCapturedHasOwn(grantsObjectPrototype, "approved")) throw new TypeError(INHERITED_APPROVAL);
-  return approved;
+  return decidedApproval(approved);
 }
 
 /** A record's or a filter's `userId` entry: none for no user. */
@@ -2101,3 +2101,11 @@ function matchesPerCallGrantForConsume(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { parseJsonOfFile } from "@omega/memory/json-fault";
+
+import { approvalAnswer } from "./approval-answer.js";
+/** A decision's `approved` as a yes or a no. One that is neither throws before anything is recorded, so it never leaves a grant behind. */
+function decidedApproval(approved: unknown): boolean {
+  const answer = approvalAnswer(approved);
+  if (answer === "unclear") throw new TypeError("The permission decision's approved is neither yes nor no, so nothing was recorded. Pass approved: true or approved: false.");
+  return answer === "yes";
+}

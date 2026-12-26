@@ -79,8 +79,8 @@ export interface ScheduleSurfaceBeacon {
   readonly surface: string;
 }
 
-export function readScheduleDaemonHeartbeat(file: string): ScheduleDaemonHeartbeat | undefined {
-  const parsed = readBeaconFile(file);
+export function readScheduleDaemonHeartbeat(file: string, read = readBeaconFile): ScheduleDaemonHeartbeat | undefined {
+  const parsed = read(file);
   if (parsed === undefined) return undefined;
   const { pid, at, tickMs, ticks, firedTotal, handoffTargets } = parsed as Partial<ScheduleDaemonHeartbeat>;
   const targets = Array.isArray(handoffTargets)
@@ -437,9 +437,9 @@ function writeBeaconFile(file: string, value: unknown): void {
   }
 }
 
-function readBeaconFile(file: string): Record<string, unknown> | undefined {
+function readBeaconFile(file: string, text?: string): Record<string, unknown> | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    const parsed = JSON.parse(text ?? readFileSync(file, "utf8")) as unknown;
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
@@ -450,3 +450,11 @@ function readBeaconFile(file: string): Record<string, unknown> | undefined {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+
+import { readFile } from "node:fs/promises";
+
+/** {@link readScheduleDaemonHeartbeat} where nothing waits for the disk. */
+export async function readScheduleDaemonHeartbeatLater(file: string): Promise<ScheduleDaemonHeartbeat | undefined> {
+  const text = await readFile(file, "utf8").catch(() => undefined);
+  return text === undefined ? undefined : readScheduleDaemonHeartbeat(file, () => readBeaconFile(file, text));
+}

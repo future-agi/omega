@@ -10,6 +10,13 @@ An analyst agent for a sales CSV. It describes the table, totals revenue by regi
 omega hub run data-analyst
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 A scripted model plays the analyst (including the wrong figure). The CSV parsing, the totals, the check and the chart are real code.
 
 It prints:

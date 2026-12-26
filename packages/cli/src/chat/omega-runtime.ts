@@ -80,7 +80,7 @@ import { bindChatForgeReceipts } from "./chat-forge-receipts.js";
 import { createOrchestrationRefusalStopMiddleware } from "./orchestration-script-refusal-stop.js";
 import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
 import { builtInToolIdentity } from "@omega/core";
-import { cardFactsMiddleware, type CardFacts } from "./card-facts.js";
+import { cardFactsMiddleware, type CardFacts } from "./card-facts.js"; import { homePathMiddleware } from "./home-path.js"; import { outsideFileMiddleware } from "./outside-file-write.js"; import type { OutsideFiles } from "./outside-files.js";
 export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly args: readonly string[];
   readonly cfgArgs: readonly string[];
@@ -113,6 +113,8 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly approveTool: ToolApprovalHandler;
   /** What the approval cards have to know of the chat, fed while it runs (card-facts.ts). */
   readonly cardFacts?: () => CardFacts;
+  /** The files outside the open folder that the person allowed; the runtime writes them in place of the file tools. */
+  readonly outsideFiles?: () => OutsideFiles;
   /** The runtime's `approvalRequired` posture, normally from `chatApprovalPosture(...)`: plan mode sends every writer
    *  to `approveTool`, and a reduced directory every tool that reaches the network. */
   readonly approvalRequired?: OmegaRuntimeOptions["approvalRequired"];
@@ -1287,9 +1289,11 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   const editHistory = forgeWorkspace !== undefined && benchmarkAssembly === undefined && options.editHistory !== undefined
     ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory })
     : undefined;
-  const cardFacts = ownField(options, "cardFacts");
+  const cardFacts = ownField(options, "cardFacts"), outsideFiles = ownField(options, "outsideFiles");
   const runtimeMiddleware: RuntimeMiddleware[] = [
     ...(editHistory !== undefined ? [editHistory.first] : []), // stays the first: see createEditHistoryMiddleware
+    // Before everything that reads the arguments of a call.
+    ...(forgeWorkspace !== undefined ? [homePathMiddleware(options.tools, forgeWorkspace)] : []),
     ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => options.tools.some((tool) => tool.name === name && builtInToolIdentity(ownField(tool, "annotations")) === name))]),
     ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
@@ -1328,7 +1332,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
           })
         ]
       : []),
-    ...(editHistory !== undefined ? [editHistory.last] : []) // stays the last
+    ...(editHistory !== undefined ? [editHistory.last] : []), // stays the last that runs beside a tool
+    ...(outsideFiles !== undefined ? [outsideFileMiddleware(outsideFiles)] : []) // writes in place of a file tool
   ];
   const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,

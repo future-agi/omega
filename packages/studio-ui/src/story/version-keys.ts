@@ -4,6 +4,7 @@
 // is Back in some browsers), and so does a key typed in a field (alt+← moves the caret there).
 
 import { useEffect, useRef } from "react";
+import { keysReach } from "../app/modal-stack.js";
 import type { Turn, TurnVersion } from "./turn-model.js";
 import { keepSwitcherFocus } from "./VersionsSwitcher.js";
 
@@ -43,7 +44,7 @@ export function useVersionKeys(shown: readonly Shown[], selectedRunId: string | 
     const onKey = (event: KeyboardEvent) => {
       const move = versionMove(event);
       const now = state.current;
-      if (move === undefined || event.defaultPrevented || !now.on) return;
+      if (move === undefined || event.defaultPrevented || !now.on || !keysReach()) return;
       const target = event.target as HTMLElement | null;
       if (target !== null && target.closest("input, textarea, select, [contenteditable=true], [role=dialog]") !== null) return;
       const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-testid="turn"]')?.dataset.turn;

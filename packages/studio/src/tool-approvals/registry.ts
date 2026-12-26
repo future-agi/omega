@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { canonicalJson, type JsonObject } from "@omega/core";
 import { STUDIO_TESTS_REVIEWER_ID, StudioProtocolError, studioExperimentTagOf } from "@omega/studio-protocol";
+import { runRow, type StudioRunRow } from "../runs/run-row.js";
 import type { StudioInterruptChange, StudioInterruptProjection, StudioInterruptRow } from "../interrupts/interrupt-store.js";
 import type { StudioInterrupts } from "../interrupts/interrupts.js";
 import { studioRunOwnerAlive, studioRunOwnerLease } from "../runs/interrupted-recovery.js";
@@ -71,7 +72,7 @@ export class StudioToolApprovals {
     const changes: Array<StudioInterruptChange | undefined> = [];
     for (const row of this.interrupts.store.list(["pending"])) {
       if (row.kind !== "tool" || this.waiters.has(row.id)) continue;
-      const entry = await this.index.get(row.runId);
+      const entry = await runRow(this.index, row.runId);
       // With lease liveness on, the owner's incarnation lease is read too, before the waiter check below.
       const asked = entry?.status === "running" ? studioRunOwnerLease(this.index, Object.hasOwn(entry, "owner") ? entry.owner : undefined) : undefined;
       const lease = asked === undefined ? undefined : await asked;
@@ -93,8 +94,8 @@ export class StudioToolApprovals {
     if (this.interrupts.external !== undefined) return this.askShared(this.interrupts.external, source, ask);
     const asking: Asking = { attempt: source.attempt, ended: false };
     this.asking.add(asking);
-    let entry: Awaited<ReturnType<StudioRunIndexStore["get"]>>;
-    try { entry = await this.index.get(source.runId); } finally { this.asking.delete(asking); }
+    let entry: StudioRunRow | undefined;
+    try { entry = await runRow(this.index, source.runId); } finally { this.asking.delete(asking); }
     if (studioExperimentTagOf(entry?.input.metadata) !== undefined) return TEST_APPROVAL;
     if (this.closed || asking.ended || source.signal?.aborted === true) throw stoppedWhileWaiting();
     const at = this.now();
@@ -170,7 +171,7 @@ export class StudioToolApprovals {
     const gone = () => this.closed || asking.ended || source.signal?.aborted === true;
     let id: string;
     try {
-      const entry = await this.index.get(source.runId);
+      const entry = await runRow(this.index, source.runId);
       if (studioExperimentTagOf(entry?.input.metadata) !== undefined) return TEST_APPROVAL;
       if (gone()) throw stoppedWhileWaiting();
       const at = this.now();
@@ -226,7 +227,7 @@ export class StudioToolApprovals {
     const at = this.now();
     for (const row of await external.list(["pending"])) {
       if (row.kind !== "tool" || this.waiters.has(row.id)) continue;
-      const entry = await this.index.get(row.runId);
+      const entry = await runRow(this.index, row.runId);
       const asked = entry?.status === "running" ? studioRunOwnerLease(this.index, Object.hasOwn(entry, "owner") ? entry.owner : undefined) : undefined;
       const lease = asked === undefined ? undefined : await asked;
       if (this.waiters.has(row.id)) continue;

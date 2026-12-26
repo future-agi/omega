@@ -9,10 +9,10 @@ import {
 } from "@omega/studio-protocol";
 import type { AgentWorkflow } from "@omega/core";
 import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
+import { runRow, type StudioRunRead } from "../runs/run-row.js";
 import { studioTracingProjects } from "../projects/store.js";
 import { planningCheckpointState, publicCheckpointState } from "../checkpoint-public-state.js";
 import { runPolicyView } from "../runs/durability.js";
-import type { StudioRunIndexEntry } from "../runs/run-index.js";
 import { runOutputFileListing } from "@omega/core/run-output-files";
 import { isServerOwnedMetadataKey } from "./server-owned-metadata.js";
 import { listStudioRuns, readStudioRun, runAgentIdentity, studioRunView, type StudioRunSummaryObserver } from "../runs/run-view.js";
@@ -28,9 +28,12 @@ import { readShownRunStatus } from "../calls/tool-waits.js";
 
 type RunViewMode = "public" | "planning" | "seed" | "inspection";
 
-/** One run as `/studio/v1` reports it; 404 when no store knows it. Do not send the execution seed view in a response. */
-export async function readRunView(state: StudioServerState, runId: string, mode: "public" | "seed" = "public"): Promise<StudioRunView> {
-  return readRunViewAs(state, runId, mode);
+/**
+ * One run as `/studio/v1` reports it; 404 when no store knows it. Do not send the execution seed view in a response. A caller that
+ * uses no checkpoint reads the `row` (runs/run-row.ts): `checkpoints` are then only those core's record holds, not the run's.
+ */
+export async function readRunView(state: StudioServerState, runId: string, mode: "public" | "seed" = "public", read: StudioRunRead = "whole"): Promise<StudioRunView> {
+  return readRunViewAs(state, runId, mode, read);
 }
 
 /** The detail and join responses include ask evidence from the same run snapshot. */
@@ -47,11 +50,11 @@ export async function readPlanningRunView(state: StudioServerState, runId: strin
   return readRunViewAs(state, runId, "planning");
 }
 
-async function readRunViewAs(state: StudioServerState, runId: string, mode: RunViewMode): Promise<StudioRunView> {
+async function readRunViewAs(state: StudioServerState, runId: string, mode: RunViewMode, read: StudioRunRead = "whole"): Promise<StudioRunView> {
   // A run store URL: a run another server executes, or executed, is shown only when its masks are this server's (runs/run-masks.ts).
   await state.masks?.checkRun(runId, state.reads.registry.active.has(runId));
   // A dispatch seed failure has no core record; expose its durable failure, not a transient registry error.
-  if (state.devStore.policies.get(runId)?.threadStateError !== undefined && (await state.devStore.runStore.index.get(runId))?.status === "failed") {
+  if (state.devStore.policies.get(runId)?.threadStateError !== undefined && (await runRow(state.devStore.runStore.index, runId))?.status === "failed") {
     return await withLink(state, (await studioRunView(state.devStore.runStore.index, runId, undefined))!.run, mode);
   }
   let view: StudioRun | undefined;
@@ -64,9 +67,9 @@ async function readRunViewAs(state: StudioServerState, runId: string, mode: RunV
         if (mode === "inspection") { events = run.events.slice(); executionId = run.snapshot.executionId; }
       },
       stored: (stored, logged) => { view = stored; if (mode === "inspection") events = logged; }
-    });
+    }, read);
   } catch (error) {
-    if (state.devStore.policies.get(runId)?.threadStateError !== undefined && (await state.devStore.runStore.index.get(runId))?.status === "failed") {
+    if (state.devStore.policies.get(runId)?.threadStateError !== undefined && (await runRow(state.devStore.runStore.index, runId))?.status === "failed") {
       return await withLink(state, (await studioRunView(state.devStore.runStore.index, runId, undefined))!.run, mode);
     }
     // A run a rollback deleted says so (runs/cancel.ts), rather than that it never existed.
@@ -218,7 +221,7 @@ export async function withLink(state: StudioServerState, run: StudioRun, mode: R
   const storedPolicy = remote === undefined ? state.devStore.policies.get(run.id) : await remote.get(run.id);
   const policy = runPolicyView(storedPolicy);
   // The run preset it used, as its input metadata records it (W12).
-  const entry = await state.devStore.runStore.index.get(run.id);
+  const entry = await runRow(state.devStore.runStore.index, run.id);
   const preset = studioPresetRunOf(entry?.input.metadata);
   const model = studioRunModelOf(entry?.input.metadata?.studioModel);
   const subagentModel = studioSubagentModelOf(entry?.input.metadata);
@@ -252,7 +255,7 @@ export async function withLink(state: StudioServerState, run: StudioRun, mode: R
  * holds neither. The default run view never carries it: request metadata is not published beside a run (run-request-metadata.test.ts).
  */
 export async function readRunRequest(state: StudioServerState, runId: string): Promise<StudioRunRequestView | undefined> {
-  const stored: StudioRunIndexEntry | undefined = await state.devStore.runStore.index.get(runId);
+  const stored = await runRow(state.devStore.runStore.index, runId);
   if (stored === undefined) return undefined;
   const source = (Object.hasOwn(stored, "startMetadata") ? stored.startMetadata : undefined) ?? stored.input.metadata;
   const metadata: JsonObject = {};

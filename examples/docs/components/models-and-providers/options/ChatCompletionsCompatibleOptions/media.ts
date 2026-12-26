@@ -1,6 +1,6 @@
 // Images on a Chat Completions endpoint: the `detail` level an image asks for, and images that a
 // tool returns. Chat Completions has no place for an image in a tool result, so the bridge sends it
-// in a user message right after the tool results.
+// in a user message after the tool results.
 import { chatCompletionsModel, runAgent, tool } from "@omega/core";
 
 export const PIXEL =

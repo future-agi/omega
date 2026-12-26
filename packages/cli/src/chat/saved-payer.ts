@@ -8,7 +8,7 @@ import {
   vendorForBackend,
 } from "../connect/vendor-metadata.js";
 import { inspectFastAuthStatus, type FastAuthVendorStatus } from "../startup-fast-path.js";
-import { readChatModelMemory, withoutRefusedEnvKeys } from "./chat-model-memory.js";
+import { declinedEnvKeys, withoutRefusedEnvKeys } from "./chat-model-memory.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 
 /**
@@ -69,8 +69,8 @@ export function signInElsewhereLine(
   const line = `Your saved ${name} sign-in goes to ${host}, the server in ${variable}.`;
   const vendor = vendorForBackend(sent.vendor);
   if (vendor === undefined || keysForbidden(env)) return line;
-  const { refusedEnvKeys } = readChatModelMemory(env);
-  const declined = vendorApiKeyEnvNames(vendor).find((key) => refusedEnvKeys.includes(key));
+  const refused = declinedEnvKeys(env);
+  const declined = vendorApiKeyEnvNames(vendor).find((key) => refused.includes(key));
   return declined === undefined
     ? `${line} To send a key there instead, set ${VENDOR_PROFILES[vendor].apiKeyEnv}.`
     : `${line} You said no to the key in ${declined}. To send a key there instead: omega login ${vendor} --api-key.`;

@@ -10,6 +10,7 @@ import {
   BRIDGE_ENTRY_KIND, BRIDGE_SEED_SUPERSTEPS_MAX, BRIDGE_SEED_UPDATES_MAX, BridgeThreadConflict, BridgeThreadStore, bridgeDataRoot, bridgeReplayCheckpointId,
   type BridgeSeedSuperstep, type BridgeThreadCopyApp, type BridgeThreadHistoryApp, type BridgeThreadSeedApp
 } from "@omega/studio-adapter-bridge";
+import { runRow } from "../runs/run-row.js";
 import { takesBridgeStateEdit } from "./bridge-state-edit.js";
 import { studioLineage } from "../lineage/lineage-store.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
@@ -219,7 +220,7 @@ export async function updateBridgeThreadState(context: StudioRouteContext, threa
     }
     const { parent, checkpoint, sdk } = selected;
     const stored = await state.devStore.runs.get(parent.id);
-    const settings = (stored?.input ?? (await state.devStore.runStore.index.get(parent.id))?.input)?.metadata;
+    const settings = (stored?.input ?? (await runRow(state.devStore.runStore.index, parent.id))?.input)?.metadata;
     // Preserve native config/context, not experiment approval or Omega-specific continuation metadata.
     const metadata: JsonObject = {
       studioBridgeStateEdit: { checkpointId: checkpoint.id },

@@ -73,13 +73,15 @@ export interface OwnSlashCommand {
 export interface OwnSlashCommands {
   /** Asked anew each time: skills come and go while the chat runs. */
   readonly read: () => readonly OwnSlashCommand[];
-  /** Does a skill or a saved workflow have this name? Any name, also before the session has loaded its commands. */
-  readonly runs: (name: string) => boolean;
+  /** What `read` returned last, without asking the disk: for what is drawn at each key. */
+  readonly known: () => readonly OwnSlashCommand[];
+  /** The names of all skills and saved workflows then, also before the session has loaded its commands. */
+  readonly names: () => ReadonlySet<string>;
   /** One line for each workflow of the repository that does not get its name ({@link SLASH_NAMES_FOR_A_SECRET}). */
   readonly refused: readonly string[];
 }
 
-const NO_OWN_COMMANDS: OwnSlashCommands = { read: () => [], runs: () => false, refused: [] };
+const NO_OWN_COMMANDS: OwnSlashCommands = { read: () => [], known: () => [], names: () => new Set(), refused: [] };
 let own = NO_OWN_COMMANDS;
 
 /**
@@ -88,14 +90,26 @@ let own = NO_OWN_COMMANDS;
  */
 export function setOwnSlashCommands(commands: OwnSlashCommands = NO_OWN_COMMANDS): void {
   own = commands;
+  for (const tell of toTell) tell();
+}
+
+const toTell = new Set<() => void>();
+/** `tell` is called when other commands were set. Returns how to end that. */
+export function onOwnSlashCommandsSet(tell: () => void): () => void {
+  toTell.add(tell);
+  return () => toTell.delete(tell);
 }
 
 export function ownSlashCommands(): OwnSlashCommands {
   return own;
 }
 
-/** Is this line for a command of the person whose name only became a built-in after 1.9.0? Theirs runs, as before. */
-export function isOwnSlashCommand(line: string): boolean {
+/**
+ * Is this line for a command of the person whose name only became a built-in after 1.9.0? Theirs runs, as before.
+ * `drawn`: the answer is only shown, so the disk is not asked for it.
+ */
+export function isOwnSlashCommand(line: string, drawn = false): boolean {
   const token = line.trim().split(/\s+/u, 1)[0]?.toLowerCase() ?? "";
-  return SLASH_NAMES_AFTER_1_9_0.has(token) && own.read().some(({ name }) => name === token);
+  if (!SLASH_NAMES_AFTER_1_9_0.has(token)) return false;
+  return (drawn ? own.known() : own.read()).some(({ name }) => name === token);
 }

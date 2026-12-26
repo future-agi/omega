@@ -114,7 +114,7 @@ export function checkResponse(request: StudioInterruptResolveRequest, kind?: Stu
   }
 }
 
-/** A respond's answer: the call does not run, and the model reads the instruction as the call's result. */
+/** A respond's answer: the call does not run, and the model reads the instruction as a message from the person who decided. */
 function respondAnswer(request: StudioInterruptResolveRequest, actor: string): StudioToolAnswer {
   const response = Object.hasOwn(request, "response") && typeof request.response === "string" ? request.response.trim() : "";
   return {

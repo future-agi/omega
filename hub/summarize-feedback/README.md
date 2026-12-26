@@ -10,6 +10,13 @@ A weekly feedback digest as an Omega workflow. A map step summarizes ten feedbac
 omega hub run summarize-feedback
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 A scripted model plays both the summarizer and the digest writer, including one summary that is too long and is repaired on the second try. The workflow, the fan-out limit, the validation and the citation check are real.
 
 It prints:

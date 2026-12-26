@@ -40,7 +40,7 @@
  * `./router-upstream.js`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { SecureContextOptions } from "node:tls";
+import type { SecureContextOptions } from "node:tls"; import { warnOfFault } from "../../request-fault.js";
 
 import {
   attemptUpstream,
@@ -282,25 +282,44 @@ export function createTenantRouter(options: TenantRouterOptions): TenantRouter {
   }
 
   function handler(req: IncomingMessage, res: ServerResponse): void {
-    const url = new URL(req.url ?? "/", "http://router.invalid");
-    if (req.method === "GET" && url.pathname === "/__router/healthz") {
+    const url = URL.parse(req.url ?? "/", "http://router.invalid");
+    if (req.method === "GET" && url?.pathname === "/__router/healthz") {
       sendRouterJson(res, 200, { ok: true, router: true, nodes: nodeNames, ownerCacheSize: ownerCache.size });
       return;
     }
-    const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
-    if (segments[0] === "tenants" && segments.length >= 2 && segments[1] !== undefined) {
-      const tenantId = decodeURIComponent(segments[1]);
-      routeTenant(req, res, tenantId, `${url.pathname}${url.search}`).catch((error) => {
-        sendRouterJson(res, 500, {
-          error: "router_internal",
-          router: true,
-          detail: error instanceof Error ? error.message : String(error)
-        });
-      });
+    const segments = (url?.pathname ?? "").split("/").filter((segment) => segment.length > 0);
+    const tenantId = segments[0] === "tenants" && segments[1] !== undefined ? readSegment(segments[1]) : "";
+    if (url === null || tenantId === undefined) {
+      req.resume();
+      sendRouterJson(res, 400, { error: "bad_request", router: true, detail: "the address of the request cannot be read" });
+      return;
+    }
+    if (tenantId !== "") {
+      // Whatever goes wrong from here on ends this request, never the process.
+      routeTenant(req, res, tenantId, `${url.pathname}${url.search}`).catch((error) => endFailed(res, error));
       return;
     }
     sendRouterJson(res, 404, { error: "not_found", router: true, path: url.pathname });
   }
 
   return { handler, ownerCacheSize: () => ownerCache.size };
+}
+
+/** One part of a path with its `%` signs read, or undefined when they do not form text. */
+function readSegment(segment: string): string | undefined {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ends a request that failed inside the router: 500 while nothing is sent, and a closed connection after that. The operator is told. */
+function endFailed(res: ServerResponse, error: unknown): void {
+  if (!res.destroyed) warnOfFault("The tenant router", error);
+  if (res.headersSent || res.destroyed) {
+    res.destroy();
+    return;
+  }
+  sendRouterJson(res, 500, { error: "router_internal", router: true, detail: error instanceof Error ? error.message : String(error) });
 }

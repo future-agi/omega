@@ -254,7 +254,7 @@ A condition's tests (`packages/core/src/workflow-scheduling.ts:114-195`), and `n
 
 ## If something goes wrong
 
-- **The run fails at the first specialist with `No provider is registered for model 'openai:gpt-6-luna'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** The app has no provider with that id. Pass `createProviderFromModel("openai:gpt-6-luna")` to `createOmega`, as in the last step.
+- **The run fails at the first specialist with `No provider is registered for model 'openai:gpt-6-luna'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent (for this id: providers: [createProviderFromModel("openai:gpt-6-luna")]), or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** The app has no provider with that id. Pass `createProviderFromModel("openai:gpt-6-luna")` to `createOmega`, as in the last step.
 - **A ticket reaches the generalist instead of a specialist.** Read the `route` step's output in `run.steps`: the value differs from the condition in case or type, or is `null` because the ticket lacks the field.
 - **A specialist calls another specialist's tools.** Its `tools` list names them or is `"all"`. Give every agent an explicit `tools` list. [`tools`](../../components/agents.md#tools).
 

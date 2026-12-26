@@ -1,4 +1,4 @@
-import { readChatModelMemory } from "../chat/chat-model-memory.js";
+import { declinedEnvKeys } from "../chat/chat-model-memory.js";
 import { loadManagedSettings } from "../chat/managed-settings.js";
 import type { ConnectVendor } from "./store.js";
 import { otherServerFor } from "./other-server.js";
@@ -17,7 +17,7 @@ export function keyGoesToOtherServer(
   const key = vendorEnvApiKey(vendor, env);
   if (key === undefined || key.shared === true || otherServerFor(vendor, env, meta) === undefined)
     return false;
-  return !readChatModelMemory(env).refusedEnvKeys.includes(key.envVar) && !keysForbidden(env);
+  return !declinedEnvKeys(env).includes(key.envVar) && !keysForbidden(env);
 }
 
 /** Whether the managed settings allow no key as a way to sign in, for no provider. */

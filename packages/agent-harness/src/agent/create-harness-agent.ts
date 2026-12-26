@@ -1019,7 +1019,7 @@ function failureCodeOfThrown(thrown: unknown): string {
     if (thrown.code === "OMEGA_MODEL_CALL_LIMIT") return "model_call_limit";
   }
   // The runtime's own refusal to accept a turn that produced no final response (empty, thinking-only, malformed).
-  if (thrown instanceof OmegaFinalResponseRequiredError) return "no_terminal_answer";
+  if (thrown instanceof OmegaFinalResponseRequiredError) return "no_terminal_answer"; if ((thrown as { readonly code?: unknown } | null | undefined)?.code === "OMEGA_OUTPUT_LIMIT_REPEATED") return "output_limit_repeated";
   const name = thrown instanceof Error ? thrown.constructor?.name : undefined;
   return `runtime_error:${typeof name === "string" && /^[A-Za-z0-9_$]{1,80}$/.test(name) ? name : "unknown"}`;
 }

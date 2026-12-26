@@ -112,7 +112,7 @@ An `OmegaSpeechProvider` is an object with an `id`, a `supports` list and two me
 
 <details><summary>Source</summary>
 
-The provider interface (`packages/core/src/speech.ts:127-146`) and its request fields (`packages/core/src/speech.ts:30-66`); the OpenAI-compatible provider's two endpoints (`packages/core/src/speech.ts:243`, `packages/core/src/speech.ts:267`).
+The provider interface (`packages/core/src/speech.ts:127-146`) and its request fields (`packages/core/src/speech.ts:30-66`); the OpenAI-compatible provider's two endpoints (`packages/core/src/speech.ts:248`, `packages/core/src/speech.ts:282`).
 
 </details>
 
@@ -206,7 +206,7 @@ A `signal` stops the turn at the next stage boundary: it is checked before speec
 
 <details><summary>Source</summary>
 
-`runOmegaVoiceTurn` (`packages/core/src/speech.ts:785-828`): the three stages and the signal checks (`packages/core/src/speech.ts:793-812`), the verdict and trace event (`packages/core/src/speech.ts:815`, `packages/core/src/speech.ts:742-776`). The governor's verdict (`packages/core/src/realtime-latency-governor.ts:187-233`) and its stage order (`packages/core/src/realtime-latency-governor.ts:34-40`).
+`runOmegaVoiceTurn` (`packages/core/src/speech.ts:800-843`): the three stages and the signal checks (`packages/core/src/speech.ts:808-827`), the verdict and trace event (`packages/core/src/speech.ts:830`, `packages/core/src/speech.ts:757-791`). The governor's verdict (`packages/core/src/realtime-latency-governor.ts:187-233`) and its stage order (`packages/core/src/realtime-latency-governor.ts:34-40`).
 
 </details>
 
@@ -252,7 +252,7 @@ When the provider has `transcribeStream` or `synthesizeStream`, the turn also yi
 
 <details><summary>Source</summary>
 
-`streamOmegaVoiceTurn` (`packages/core/src/speech.ts:841-1007`); the handler it gives `run` (`packages/core/src/speech.ts:922-927`); how a model stream event becomes a delta (`packages/core/src/speech.ts:1031-1043`).
+`streamOmegaVoiceTurn` (`packages/core/src/speech.ts:856-1022`); the handler it gives `run` (`packages/core/src/speech.ts:937-942`); how a model stream event becomes a delta (`packages/core/src/speech.ts:1046-1058`).
 
 </details>
 
@@ -267,7 +267,7 @@ When the provider has `transcribeStream` or `synthesizeStream`, the turn also yi
 
 <details><summary>Source</summary>
 
-Synthesis after the whole answer (`packages/core/src/speech.ts:942-956`); the default trace ids (`packages/core/src/speech.ts:738-739`); the three samples (`packages/core/src/speech.ts:794-812`).
+Synthesis after the whole answer (`packages/core/src/speech.ts:957-971`); the default trace ids (`packages/core/src/speech.ts:753-754`); the three samples (`packages/core/src/speech.ts:809-827`).
 
 </details>
 

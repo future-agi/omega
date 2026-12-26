@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionProvider } from "../connection/ConnectionProvider.js";
 import type { StudioConnection } from "../connection/connection.js";
+import { StudioClientError } from "@omega/studio-protocol/client";
 import { SwitchModelSheet } from "../add-model/SwitchModelSheet.js";
 import type { TurnTotals } from "../run/run-totals.js";
 import { ECHO_NOTICE_TEXT, ECHO_RUN_COST_HINT, ECHO_RUN_COST_TEXT, isEchoModel } from "./echo-model.js";
@@ -101,6 +102,9 @@ describe("offline echo model UX", () => {
         </ConnectionProvider>
       );
     });
+    // What it says for good is what a project reads: the vendor's variable, never a key that only omega chat reads.
+    expect(host.querySelector('[data-testid="switch-model-cli-hint"]')!.textContent).toBe("To keep OpenAI for good, set OPENAI_API_KEY before you start omega dev " +
+      "and set \"model\" to openai:gpt-6-luna in omega.agent.json / omega.workflow.json. A key kept by omega login is for omega chat; a project does not read it.");
     const useOpenAi = host.querySelector<HTMLButtonElement>('[data-testid="switch-model-use-openai"]');
     expect(useOpenAi).not.toBeNull();
     await act(async () => { useOpenAi!.click(); });
@@ -149,5 +153,36 @@ describe("offline echo model UX", () => {
     expect(posted.some((call) => call.method === "POST" && call.path === "/studio/v1/model-keys")).toBe(true);
     expect(onSwitched).toHaveBeenCalledWith("anthropic:claude-sonnet-5-6");
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("SwitchModelSheet says that a key it could not check is kept, and offers its model", async () => {
+    let kept = false;
+    const send = vi.fn(async (method: string, path: string) => {
+      if (method === "GET" && path.startsWith("/studio/v1/models")) return { models: [{ id: "echo", available: true }] };
+      if (method === "GET" && path === "/studio/v1/model-keys") return { providers: kept ? [{ id: "openai", name: "OpenAI", source: "session", variables: [] }] : [] };
+      if (method === "POST" && path === "/studio/v1/model-keys") { kept = true; throw new StudioClientError(503, "provider_unreachable", "OpenAI answered 404, so the key could not be checked."); }
+      return {};
+    });
+    const onSwitched = vi.fn();
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    cleanups.push(() => { act(() => { root.unmount(); }); host.remove(); });
+    await act(async () => {
+      root.render(
+        <ConnectionProvider connection={fakeConnection({ send })}>
+          <SwitchModelSheet entryId="agent" close={vi.fn()} onSwitched={onSwitched} />
+        </ConnectionProvider>
+      );
+    });
+    await act(async () => {
+      const input = host.querySelector<HTMLInputElement>('[data-testid="switch-model-key-input"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "synthetic-session-test-key");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { host.querySelector<HTMLFormElement>('[data-testid="switch-model-key-form"]')!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(host.querySelector('[data-testid="switch-model-problem"]')!.textContent)
+      .toBe("Couldn't check this key with OpenAI just now. It is kept for this session: press Use OpenAI above to go on with it.");
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-testid="switch-model-use-openai"]')!.click(); });
+    expect(onSwitched).toHaveBeenCalledWith("openai:gpt-6-luna");
   });
 });

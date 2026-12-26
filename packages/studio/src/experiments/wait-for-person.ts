@@ -7,6 +7,7 @@
 // saved. Studio closing stops the wait: the run itself stays waiting in the store and can still be answered.
 
 import type { StudioRunStatus } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import type { StudioServerState } from "../routes/route.js";
 import { recoverInterruptedRun } from "../runs/interrupted-recovery.js";
 
@@ -23,7 +24,7 @@ export type StudioRunWaitEnd =
 
 /** The run's status when it has stopped for a person; undefined when it has ended. */
 export async function stoppedForAPerson(state: StudioServerState, runId: string): Promise<StudioRunStatus | undefined> {
-  const status = (await state.devStore.runStore.index.get(runId))?.status;
+  const status = (await runRow(state.devStore.runStore.index, runId))?.status;
   return status !== undefined && STOPPED_FOR_A_PERSON.has(status) ? status : undefined;
 }
 
@@ -31,12 +32,12 @@ export async function stoppedForAPerson(state: StudioServerState, runId: string)
 export async function waitForRunToEnd(state: StudioServerState, runId: string): Promise<StudioRunWaitEnd> {
   for (;;) {
     if (state.reads.registry.closing) return { kind: "closing" };
-    const entry = await state.devStore.runStore.index.get(runId);
+    const entry = await runRow(state.devStore.runStore.index, runId);
     if (entry === undefined) return { kind: "ended", status: undefined, finished: true };
     // A resumed run executes; one whose process is gone is marked interrupted, which ends it.
     const ended = entry.status === "running" ? await recoverInterruptedRun(state.devStore.runStore.index, entry) : !STOPPED_FOR_A_PERSON.has(entry.status);
     if (ended) {
-      const status = (await state.devStore.runStore.index.get(runId))?.status ?? entry.status;
+      const status = (await runRow(state.devStore.runStore.index, runId))?.status ?? entry.status;
       return { kind: "ended", status, finished: !NOT_FINISHED.has(status) };
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));

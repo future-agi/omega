@@ -36,7 +36,7 @@ node examples/cookbook/09-budget-capped-agent/index.mjs
 part 1: one run capped at $0.025000
   call 1: sent with max_tokens 1024, charged $0.000594
   call 2: sent with max_tokens 814, charged $0.003108
-  call 3: refused before dispatch, worst case $0.026121: No output token fits the remaining USD budget $0.025000 before physical attempt on acme:mini.
+  call 3: refused before dispatch, worst case $0.026121: Cost limit reached ($0.003702 of $0.025 used). The next call to acme:mini could cost more than the $0.0213 that is left. Raise the budget (maxRunUsd) to go on.
   run stopped with OmegaSpendBudgetExceededError; spent $0.003702
 part 2: one ledger, $0.050000, shared by every run
   How long do refunds take? -> charged $0.000384, ledger total $0.000384

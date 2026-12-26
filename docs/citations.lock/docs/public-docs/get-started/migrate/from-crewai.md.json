@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-crewai.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
-      "packages/cli/src/chat/background-worktrees.ts:215-230": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "d8984ef56c0a" }],
+      "packages/cli/src/chat/background-worktrees.ts:215-230": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "49c1eb659862" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "62be481a0081" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-54": [{ "text": "export type ChatTaskPlanRole =", "sha": "0a33b4124bd1" }],
@@ -13,7 +13,7 @@
       "packages/core/src/forged-tool-versioning.ts:169-175": [{ "text": "}", "sha": "4d9e1808e691" }],
       "packages/core/src/framework.ts:1259-1289": [{ "text": "}", "sha": "f52fe71c329f" }],
       "packages/core/src/framework.ts:3288-3328": [{ "text": "*/", "sha": "aa010b6fa2e8" }],
-      "packages/core/src/framework.ts:3350-3362": [{ "text": "* object with `type`, `properties`, `items`, `enum`, `const`, `anyOf`, `oneOf` or `allOf` is kept as a", "sha": "9a7d2fee61c4" }],
+      "packages/core/src/framework.ts:3350-3362": [{ "text": "* object with `type`, `properties`, `items`, `enum`, `const`, `anyOf`, `oneOf` or `allOf` is kept as a", "sha": "ee6893425526" }],
       "packages/core/src/framework.ts:3368-3371": [{ "text": "*   derived from it and a tool without `schema` takes no arguments.", "sha": "97152e9bcdaa" }],
       "packages/core/src/framework.ts:3739-3746": [{ "text": "requestedSimulations: result.summary.requestedSimulations", "sha": "8a827519c7ba" }],
       "packages/core/src/framework.ts:4924-4931": [{ "text": "return {", "sha": "0c08e15625c8" }],

@@ -529,7 +529,7 @@ The route lookup (`packages/core/src/runtime.ts:2485-2517`); the recommendation 
 | `id` | `string` | No | `"openai-speech"` | The provider id. |
 | `baseUrl` | `string` | Yes | — | The API base URL; requests go to `<baseUrl>/audio/transcriptions` and `<baseUrl>/audio/speech`. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. |
-| `transcribeModel` | `string` | No | `"whisper-1"` | The transcription model used when a request names none. |
+| `transcribeModel` | `string` | No | `"gpt-transcribe" on OpenAI's own API, else "whisper-1"` | The transcription model used when a request names none. When OpenAI refuses a request for `gpt-transcribe`, it is sent once more with `whisper-1`, which OpenAI ends on 2027-02-26. |
 | `speechModel` | `string` | No | `"gpt-4o-mini-tts"` | The speech model used when a request names none. OpenAI's own API stops serving the default on 2027-01-06. |
 | `voice` | `string` | No | `"alloy"` | The voice used when a request names none. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. |
@@ -539,7 +539,7 @@ The route lookup (`packages/core/src/runtime.ts:2485-2517`); the recommendation 
 
 - **`baseUrl`** is the API's base URL, and a trailing `/` is dropped. Transcriptions go to `<baseUrl>/audio/transcriptions`, speech to `<baseUrl>/audio/speech`.
 - **`apiKey`** is sent as `Authorization: Bearer <apiKey>`. Without one no `Authorization` header is sent, for a local service that needs none.
-- **`transcribeModel`**, **`speechModel`** and **`voice`** apply to a request that names none. The table gives their defaults. OpenAI's own API stops serving `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` on 2027-01-06: [what to use instead](../integrations/realtime/voice.md#how-it-behaves-under-failure).
+- **`transcribeModel`**, **`speechModel`** and **`voice`** apply to a request that names none. The table gives their defaults. On OpenAI's own API, `gpt-transcribe` gets the `language` as `languages[]`, and a request it refuses, such as one with a language code it does not know, is sent once more with `whisper-1`. A model you name is sent as it is. OpenAI's own API stops serving `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` on 2027-01-06: [what to use instead](../integrations/realtime/voice.md#how-it-behaves-under-failure).
 - **`defaultHeaders`** are added to every request, after the key's header, so an `authorization` entry here replaces it.
 - **`fetch`** replaces the global `fetch`, for a proxy, a custom agent or a test.
 - **`id`** (default `openai-speech`) names the provider in its errors. A response that is not OK throws `Speech provider <id> transcribe failed: <status> <body>`, or `synthesize failed`.
@@ -640,7 +640,7 @@ The test also checks the defaults without options, the provider id in a failed r
 
 <details><summary>Source</summary>
 
-The inputs (`packages/core/src/speech.ts:30-66`), the options (`packages/core/src/speech.ts:177-198`) and the provider (`packages/core/src/speech.ts:214-279`); what the runtime passes to `transcribe` (`packages/core/src/runtime.ts:10067-10071`).
+The inputs (`packages/core/src/speech.ts:30-66`), the options (`packages/core/src/speech.ts:177-202`) and the provider (`packages/core/src/speech.ts:218-294`); what the runtime passes to `transcribe` (`packages/core/src/runtime.ts:10067-10071`).
 
 </details>
 
@@ -941,7 +941,7 @@ The test also checks that the prompt carries the task, the claim, the evidence a
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3332-3344`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-93`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13075-13124`).
+The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3332-3344`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:64-97`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13075-13124`).
 
 </details>
 
@@ -2575,7 +2575,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `onTurnCommitted` | `RuntimeTurnCommittedHandler` | No | — | Called once per model turn with the whole transcript after the turn's tool results are applied. See `RuntimeTurnCommittedHandler`. |
 | `onToolApprovalPending` | `RuntimeTurnCommittedHandler` | No | — | Persist an assistant tool-call turn before an approval handler suspends it. |
 | `pendingToolTurn` | `RuntimePendingToolTurn` | No | — | Resume one previously persisted tool-call turn without another model dispatch. |
-| `receiptCarry` | `SocietyReceiptCarry` | No | — | Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the run starts with no carried receipts. |
+| `receiptCarry` | `SocietyReceiptCarry` | No | — | Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the run starts with no carried receipts, and it counts replies cut at the output limit from zero. |
 | `signal` | `AbortSignal` | No | — | Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. |
 | `shellJobs` | `RunShellJobs` | No | — | Reuse a host-owned background shell table instead of making one that ends with this run. |
 | `initialToolChoice` | `"auto"` \| `"none"` \| `"required"` \| `{ type: "tool"; name: ToolName }` | No | — | The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request of this invocation only. Later turns, and the first one when it is absent, use the ordinary automatic choice. |
@@ -2748,7 +2748,7 @@ If the parent calls an agent tool whose child does not register the chosen model
 
 <details><summary>Source</summary>
 
-`completionAudit`: `packages/core/src/runtime.ts:1515-1528`, `packages/core/src/runtime.ts:2607-2611`, `packages/core/src/runtime.ts:4722-4727`, `packages/core/src/runtime.ts:6270-6296`, `packages/core/src/runtime.ts:6786-6810`, `packages/core/src/runtime.ts:9680-9682`, `packages/core/src/completion-audit.ts:19-96`. `outputTruncation`: `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:9620-9633`, `packages/core/src/runtime.ts:12993-13010`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7801-7803`, `packages/core/src/runtime.ts:13013-13020`, `packages/core/src/runtime-run-context.ts:8-20`.
+`completionAudit`: `packages/core/src/runtime.ts:1515-1528`, `packages/core/src/runtime.ts:2607-2611`, `packages/core/src/runtime.ts:4722-4727`, `packages/core/src/runtime.ts:6270-6296`, `packages/core/src/runtime.ts:6786-6810`, `packages/core/src/runtime.ts:9680-9682`, `packages/core/src/completion-audit.ts:21-99`. `outputTruncation`: `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:9620-9633`, `packages/core/src/runtime.ts:12993-13010`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7801-7803`, `packages/core/src/runtime.ts:13013-13020`, `packages/core/src/runtime-run-context.ts:8-20`.
 
 </details>
 

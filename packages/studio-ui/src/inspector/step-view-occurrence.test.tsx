@@ -11,6 +11,7 @@ vi.mock("react", async (original) => (await import("../presets/actions.test-help
 vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection: { info: { capabilities: [] } } }) }));
 vi.mock("../fork/useParentRun.js", () => ({ useParentRun: () => undefined }));
 vi.mock("../drift/useRunDrift.js", () => ({ useRunDrift: () => undefined }));
+vi.mock("../handoffs/useHandoffs.js", () => ({ useHandoffGraph: () => ({ state: "loading" }) }));
 vi.mock("./open-call.js", () => ({ usePendingCall: () => 0, takeOpenCall: () => undefined }));
 let host: ActionHost | undefined;
 beforeEach(() => { vi.stubGlobal("document", new EventTarget()); });
@@ -296,4 +297,16 @@ describe("a step not yet run in a paused run", () => {
     const done = { ...pausedView, status: "succeeded", pause: undefined } as unknown as StudioRunView;
     expect(stepView(runFromView(done), graph, "lookup", undefined)).toContain("Not run in this turn");
   });
+});
+
+it("a step of a turn kept as one step (a bridged framework) never says that it did not run", () => {
+  const graph = { kind: "bridge", nodes: [node("plan", "node", "plan")], edges: [], entryNodeIds: [], issues: [] } as unknown as StudioGraphDocument;
+  const view = (nodeId: string) => runFromView({ id: "run_bridge", status: "succeeded", checkpoints: [], steps: [step(nodeId, "agent", "succeeded", 0, 0, 1, { output: "done" })] } as unknown as StudioRunView);
+  const words = (run: RunModel, shown = graph) => stepView(run, shown, "plan", undefined);
+  expect(words(view("agent"))).toContain("This turn was kept as one step, so what this step did is not shown.");
+  expect(words(view("agent"))).not.toContain("Not run");
+  const other = { ...graph, nodes: [...graph.nodes, node("agent", "node", "agent")] } as unknown as StudioGraphDocument;
+  expect(words(view("agent"), other)).toContain("Not run in this turn.");
+  // An Omega workflow whose steps were renamed since keeps every step that ran: this one did not.
+  expect(words(view("was-plan"), { ...graph, kind: "workflow" })).toContain("Not run in this turn.");
 });

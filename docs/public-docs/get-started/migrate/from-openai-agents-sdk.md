@@ -192,7 +192,7 @@ Three differences from the SDK show in this port:
 
 - **Agents are data.** `agent()` returns a spec, the tool objects and an output contract. The app holds the providers and routes between agents by id.
 - **The provider comes from the model string.** `openai:gpt-6-luna` builds OpenAI's provider and reads `OPENAI_API_KEY`. Other vendors work the same way, with their own prefix and key; see [First real model](../first-real-model.md).
-- **Tool schemas are JSON Schema.** The shorthand `{ city: "string" }` expands to an object whose keys are all required. Zod is not used; see [`inputSchema`](../../components/tools-options.md#inputschema).
+- **Tool schemas are JSON Schema.** The shorthand `{ city: "string" }` expands to an object whose keys are all required; see [`inputSchema`](../../components/tools-options.md#inputschema). To keep a Zod schema, pass it as `schema` in place of `parameters`.
 
 ## After the port: agents that work together
 
@@ -646,7 +646,7 @@ To let a model split a task across several workers and check their results, use 
 >
 > - **Checkout-based examples.**
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.12.3<!-- /n --> ([Installation](../installation.md)); the examples on this page use a source checkout.
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.13.0<!-- /n --> ([Installation](../installation.md)); the examples on this page use a source checkout.
 >
 >   Build Omega from source and import its packages from the checkout ([Installation](../installation.md)).
 >
@@ -700,7 +700,7 @@ To let a model split a task across several workers and check their results, use 
 >
 <details><summary>Source</summary>
 
-The handoff tool's schema, an agent id and a reason: `packages/core/src/runtime.ts:11233-11274`. A voice turn runs speech-to-text, the agent and text-to-speech: `packages/core/src/speech.ts:778-785`. A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4288-4318`, `packages/core/src/society-runtime.ts:4290-4318`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4432-4446`, `packages/core/src/society-runtime.ts:7655-7663`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3079`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2044-2053`, `packages/core/src/society-runtime.ts:4564-4589`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4590-4616`). The built-in prices: `packages/core/src/spend-budget.ts:125-128`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:156-160`).
+The handoff tool's schema, an agent id and a reason: `packages/core/src/runtime.ts:11233-11274`. A voice turn runs speech-to-text, the agent and text-to-speech: `packages/core/src/speech.ts:793-800`. A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4288-4318`, `packages/core/src/society-runtime.ts:4290-4318`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4432-4446`, `packages/core/src/society-runtime.ts:7655-7663`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:3079`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:2044-2053`, `packages/core/src/society-runtime.ts:4564-4589`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4590-4616`). The built-in prices: `packages/core/src/spend-budget.ts:125-128`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:156-160`).
 
 </details>
 

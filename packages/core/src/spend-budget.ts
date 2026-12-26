@@ -26,8 +26,8 @@ import {
   type ModelToolSchema,
   type ModelUsage
 } from "./types.js";
-import { projectModelRequestForProviderToolResultMedia } from "./model-provider-media.js";
-import { isRefusedModelRequest, modelRequestDispatchState } from "./model-provider-http-error.js";
+import { projectModelRequestForProviderToolResultMedia } from "./model-provider-media.js"; import { learnImageCosts, withoutMessageImages } from "./request-image-tokens.js";
+import { isRefusedModelRequest, modelRequestDispatchState } from "./model-provider-http-error.js"; import { limitReached } from "./spend-limit-words.js";
 import { hasRoomLimit, ranIntoLimit, ROOM_LIMIT_MARK, roomWaitEnd, thinkingRoomOf, thinkingShare } from "./model-thinking-room.js";
 import { DEFAULT_OUTPUT_RESERVE_TOKENS, deriveOutputReserveTokens } from "./model-output-reserve.js";
 import { DEFAULT_MODEL_OUTPUT_ALLOWANCE } from "./default-output-allowance.js";
@@ -211,18 +211,18 @@ function contentText(content: string | ContentPart[]): string {
   if (typeof content === "string") {
     return content;
   }
-  // Serialize structured parts so text + tool args + image refs all contribute to the estimate.
+  // Serialize structured parts so text + tool args + image refs all contribute to the estimate. An image counts by its size in pixels.
   return content.map((part) => (typeof part === "string" ? part : JSON.stringify(part))).join(" ");
 }
 
 /** Estimate the token cost of a message list (input) plus a reserved output allowance. */
-export function estimateRequestTokens(
+export function estimateRequestTokens(messages: readonly Message[], reserveOutputTokens?: number, tools?: readonly ModelToolSchema[]): OmegaSpendEstimate; export function estimateRequestTokens(
   messages: readonly Message[],
   reserveOutputTokens: number = DEFAULT_RESERVE_OUTPUT_TOKENS,
-  tools: readonly ModelToolSchema[] = []
+  tools: readonly ModelToolSchema[] = [], model?: string
 ): OmegaSpendEstimate {
-  let chars = 0;
-  for (const message of messages) {
+  let chars = 0; const images = withoutMessageImages(messages, model);
+  for (const message of images.messages) {
     chars += contentText(message.content).length;
     if (message.toolCalls) {
       chars += JSON.stringify(message.toolCalls).length;
@@ -239,7 +239,7 @@ export function estimateRequestTokens(
       ...(tool.metadata !== undefined ? { metadata: tool.metadata } : {})
     }).length;
   }
-  const inputTokens = Math.ceil(chars / CHARS_PER_TOKEN);
+  const inputTokens = Math.ceil(chars / CHARS_PER_TOKEN) + images.tokens;
   const reserved = Math.max(0, Math.floor(reserveOutputTokens));
   return { inputTokens, reservedOutputTokens: reserved, totalTokens: inputTokens + reserved };
 }
@@ -248,18 +248,18 @@ export function estimateRequestTokens(
  * Local upper bound used to derive a hard provider output cap without a tokenizer network call.
  * UTF-8 byte length bounds byte-fallback tokenization, while explicit per-request/message/function
  * overhead covers provider framing that is absent from authored text. This intentionally overcounts
- * ordinary prompts; advisory mode continues to use the smaller chars/4 estimate above.
- */
+ * ordinary prompts; advisory mode continues to use the smaller chars/4 estimate above. Images count as they do there.
+ */ export function estimateHardRequestInputTokens(messages: readonly Message[], tools?: readonly ModelToolSchema[]): number;
 export function estimateHardRequestInputTokens(
   messages: readonly Message[],
-  tools: readonly ModelToolSchema[] = []
+  tools: readonly ModelToolSchema[] = [], model?: string
 ): number {
   // Count the complete authored structure, including JSON keys, delimiters, escaped control
   // characters, message metadata, tool calls, and function declarations. One token per UTF-8 byte
   // is a conservative byte-fallback bound; the additive framing allowance covers provider-owned
   // request/message/function wrappers that are not represented in the authored objects.
-  const authoredStructure = JSON.stringify({ messages, tools });
-  return utf8Bytes(authoredStructure) +
+  const images = withoutMessageImages(messages, model), authoredStructure = JSON.stringify({ messages: images.messages, tools });
+  return utf8Bytes(authoredStructure) + images.tokens +
     HARD_REQUEST_OVERHEAD_TOKENS +
     messages.length * HARD_MESSAGE_OVERHEAD_TOKENS +
     tools.length * HARD_TOOL_OVERHEAD_TOKENS;
@@ -443,11 +443,11 @@ export function planSpendBudgetCall(input: {
   readonly messages: readonly Message[];
   readonly tools?: readonly ModelToolSchema[];
   readonly modelId: string;
-}): OmegaSpendBudgetCallPlan {
-  const { policy, spent, messages, modelId } = input;
+}): OmegaSpendBudgetCallPlan { // The runtime adds the model's name on the wire, by which images are counted, when `modelId` is a name of its own.
+  const { policy, spent, messages, modelId, requestModel = modelId } = input as typeof input & { readonly requestModel?: string };
   const tools = input.tools ?? [];
   const mode = policy.mode ?? "block";
-  const hardInputTokens = estimateHardRequestInputTokens(messages, tools);
+  const hardInputTokens = estimateHardRequestInputTokensFor(messages, tools, requestModel);
   const inputOnly: OmegaSpendEstimate = {
     inputTokens: hardInputTokens,
     reservedOutputTokens: 0,
@@ -456,7 +456,7 @@ export function planSpendBudgetCall(input: {
 
   if (mode === "warn") {
     const estimate = priceEstimateUsd(
-      estimateRequestTokens(messages, policy.reserveOutputTokens, tools),
+      estimateRequestTokensFor(messages, policy.reserveOutputTokens, tools, requestModel),
       modelId,
       policy.priceTable
     );
@@ -475,7 +475,7 @@ export function planSpendBudgetCall(input: {
           dimension: "tokens",
           limit: policy.maxRunTokens,
           projected,
-          reason: `No output token fits the remaining token budget ${policy.maxRunTokens} (spent ${spent.totalTokens} + estimated input ${inputOnly.inputTokens}).`
+          reason: limitReached(policy, "tokens", spent.totalTokens, 0, modelId)
         }
       };
     }
@@ -500,7 +500,7 @@ export function planSpendBudgetCall(input: {
           dimension: "usd",
           limit: policy.maxRunUsd,
           projected,
-          reason: `No output token fits the remaining USD budget $${policy.maxRunUsd.toFixed(4)} after estimated input cost $${inputUsd.toFixed(4)}.`
+          reason: limitReached(policy, "usd", spent.usd, 0, modelId)
         }
       };
     }
@@ -607,7 +607,7 @@ function evaluateSettledSpendBudget(
       dimension: "tokens",
       limit: policy.maxRunTokens,
       projected: spend.totalTokens,
-      reason: `Actual/settled run tokens ${spend.totalTokens} exceeded budget ${policy.maxRunTokens}.`
+      reason: limitReached(policy, "tokens", spend.totalTokens)
     };
   }
   if (policy.maxRunUsd !== undefined && !priced) {
@@ -625,7 +625,7 @@ function evaluateSettledSpendBudget(
       dimension: "usd",
       limit: policy.maxRunUsd,
       projected: spend.usd,
-      reason: `Actual/settled run cost $${spend.usd.toFixed(4)} exceeded budget $${policy.maxRunUsd.toFixed(4)}.`
+      reason: limitReached(policy, "usd", spend.usd)
     };
   }
   return { status: "ok" };
@@ -852,7 +852,7 @@ export class OmegaSpendBudgetLedger {
           dimension: "tokens",
           limit: this.policy.maxRunTokens,
           projected: unavailable.totalTokens + inputTokens + 1,
-          reason: `No output token fits the remaining token budget ${this.policy.maxRunTokens} before physical attempt on ${provider.id}.`
+          reason: limitReached(this.policy, "tokens", this.committed.totalTokens, unavailable.totalTokens - this.committed.totalTokens, provider.id)
         } };
       }
       outputBounds.push(affordable);
@@ -870,7 +870,7 @@ export class OmegaSpendBudgetLedger {
           dimension: "usd",
           limit: this.policy.maxRunUsd,
           projected: unavailable.usd + inputUsd + outputPerTokenUsd,
-          reason: `No output token fits the remaining USD budget $${this.policy.maxRunUsd.toFixed(6)} before physical attempt on ${provider.id}.`
+          reason: limitReached(this.policy, "usd", this.committed.usd, unavailable.usd - this.committed.usd, provider.id)
         } };
       }
       outputBounds.push(affordable);
@@ -947,7 +947,7 @@ export class OmegaSpendBudgetLedger {
     };
 
     // Install before awaiting durable I/O: sibling society calls immediately see this maximum as used.
-    this.reservations.set(reservation.id, reservation);
+    this.reservations.set(reservation.id, reservation); estimatedCalls.set(reservation, { hardBudget: provider.hardBudget, request });
     if (room) {
       const beyond = Math.max(0, maxOutputTokens - flat);
       roomCalls.set(reservation, {
@@ -1019,7 +1019,7 @@ export class OmegaSpendBudgetLedger {
 
       await this.options.onSettle?.(settlement);
       this.reservations.delete(reservation.id);
-      this.committed = nextSpend;
+      this.committed = nextSpend; if (outcome === "completed") learnFromAnswer(active, usage?.inputTokens);
       if (outcome !== "not_dispatched" && settlement.conservative && chargedSpend.outputTokens >= reservation.maxOutputTokens) chargedInFull.add(this);
       wakeWaiters(this);
       await this.emit({ kind: "settled", settlement });
@@ -1378,7 +1378,7 @@ async function runBudgetedGenerate(
   try {
     const physicalRequest = projectModelRequestForProviderToolResultMedia(provider, capped);
     const response = await provider.generate(physicalRequest);
-    const settlement = await ledger.settle(reservation, "completed", response.usage);
+    const settlement = await ledger.settle(answered(reservation, response), "completed", response.usage);
     await stopIfUnanswered(ledger, reservation, response);
     return responseWithChargedUsage(response, settlement);
   } catch (error) {
@@ -1431,7 +1431,7 @@ async function runSelectorBudgetedGenerate(
       };
       response = await (receipt.finalDispatch === undefined ? invoke() : receipt.finalDispatch(invoke));
     }
-    const settlement = await ledger.settle(reservation, "completed", response.usage);
+    const settlement = await ledger.settle(answered(reservation, response), "completed", response.usage);
     return responseWithChargedUsage(response, settlement);
   } catch (error) {
     // Record BEFORE any cleanup await/rethrow, including primitive reserve rejections, cancellation,
@@ -1486,7 +1486,7 @@ async function* runBudgetedStream(
         started = true;
       }
       if (event.kind === "model.stream.completed" && event.response !== undefined) {
-        const settlement = await ledger.settle(reservation, "completed", event.response.usage);
+        const settlement = await ledger.settle(answered(reservation, event.response), "completed", event.response.usage);
         settled = true;
         await stopIfUnanswered(ledger, reservation, event.response);
         yield { ...event, response: responseWithChargedUsage(event.response, settlement) };
@@ -1866,4 +1866,27 @@ function priceForRequest(price: OmegaModelPrice | undefined, provider: ModelProv
 function settlementPrice(reserved: OmegaModelPrice, usage: ModelUsage | undefined): OmegaModelPrice {
   const written = tokenCount(usage?.cacheWriteInputTokens) ?? 0;
   return written > 0 ? fullPrices.get(reserved) ?? reserved : reserved;
+}
+
+/** The two estimates for a named model, a model or provider id, by which their images are counted. Their public types leave it out. */
+const estimateHardRequestInputTokensFor: (messages: readonly Message[], tools: readonly ModelToolSchema[], model: string) => number = estimateHardRequestInputTokens;
+const estimateRequestTokensFor: (
+  messages: readonly Message[], reserveOutputTokens: number | undefined, tools: readonly ModelToolSchema[], model: string
+) => OmegaSpendEstimate = estimateRequestTokens;
+
+/** The provider and the request of a reservation, and the model that its answer names, for {@link learnFromAnswer}. */
+const estimatedCalls = new WeakMap<OmegaSpendReservation, { readonly hardBudget: ModelProvider["hardBudget"]; readonly request: ModelRequest; readonly answeredBy?: string }>();
+
+/** Keeps the name of the model that answered beside the reservation of its call. */
+function answered(reservation: OmegaSpendReservation, response: ModelResponse): OmegaSpendReservation {
+  const call = estimatedCalls.get(reservation), raw = response.raw;
+  const model = typeof raw === "object" && raw !== null && Object.hasOwn(raw, "model") ? (raw as { readonly model?: unknown }).model : undefined;
+  if (call !== undefined && typeof model === "string") estimatedCalls.set(reservation, { ...call, answeredBy: model });
+  return reservation;
+}
+
+/** The input tokens a provider reports for a call teach its next estimate what an image costs. */
+function learnFromAnswer(reservation: OmegaSpendReservation, inputTokens: number | undefined): void {
+  const call = estimatedCalls.get(reservation);
+  if (call !== undefined) learnImageCosts(call.hardBudget, call.request, reservation.estimate.inputTokens, inputTokens, call.answeredBy);
 }

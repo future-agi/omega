@@ -377,17 +377,22 @@ const HAND_BACKS = new WeakMap<object, AbortSignal>();
 /** For each Take over reason, the signal the person's first press after that Take over aborts (or its Hand back, whichever comes first). */
 const PRESSES = new WeakMap<object, AbortSignal>();
 
+/** What the person's first press after a Take over is: a `click` of the left, middle or right button, or a `key` (a wheel step counts as one). */
+export type PersonPress = "click" | "key";
+/** What a focus guard does at that press, before it ends ({@link checkFocusAtPersonInput}). */
+export type FocusCheck = (press: PersonPress) => Promise<void>;
+
 /** For each Take over reason, the focus guards' requests for one more look, which the person's first press after that Take over waits for. */
-const FOCUS_CHECKS = new WeakMap<object, Set<() => Promise<void>>>();
+const FOCUS_CHECKS = new WeakMap<object, Set<FocusCheck>>();
 /** The longest the person's first press after a Take over waits for the focus guards' looks ({@link PersonControl.onPersonInput}). */
 const FOCUS_CHECK_MS = 1_000;
 
 /**
  * Registers `check` with the Take over `reason` stands for (an input signal's abort reason): the person's first press after it
- * ({@link PersonControl.onPersonInput}) waits for `check` before it ends the focus guards. Returns what unregisters it; with no Take over
+ * ({@link PersonControl.onPersonInput}) waits for `check`, told what the press is, before it ends the focus guards. Returns what unregisters it; with no Take over
  * behind `reason`, nothing is registered.
  */
-export function checkFocusAtPersonInput(reason: unknown, check: () => Promise<void>): () => void {
+export function checkFocusAtPersonInput(reason: unknown, check: FocusCheck): () => void {
   const checks = reason !== null && typeof reason === "object" ? FOCUS_CHECKS.get(reason) : undefined;
   if (checks === undefined) return () => undefined;
   checks.add(check);
@@ -551,23 +556,24 @@ export class PersonControl {
   /**
    * The viewer relayed the person's first press since the last Take over (a key or a pointer button; the viewer does not tell a pointer
    * move with no button held): the focus guards it left end. Each of them first looks at the active window once more, and gives the
-   * keyboard back to the person's window when another took it; the promise this returns resolves after those looks (for at most 1 second),
+   * keyboard back to the person's window when another took it, or, when the press is a `click`, gives it to the window the click lands in;
+   * the promise this returns resolves after those looks (for at most 1 second),
    * when the guards end, so the viewer can hold the press for that time. The hold is best effort: the viewer forwards the press when this
    * resolves, after 1 second, or at a Hand back, and drops it when the viewer closes. With no guard running,
    * the guards' signal is aborted at once. Later calls share the answer of the first; while the agent is in control it resolves at once.
    */
-  onPersonInput(): Promise<void> {
+  onPersonInput(press: PersonPress = "key"): Promise<void> {
     if (this.who !== "you") return Promise.resolve();
     if (this.pressed !== undefined) return this.pressed;
-    const press = this.press;
+    const pressed = this.press;
     const checks = [...(this.takeOverReason === undefined ? [] : FOCUS_CHECKS.get(this.takeOverReason) ?? [])];
     if (checks.length === 0) {
-      press.abort();
+      pressed.abort();
       this.pressed = Promise.resolve();
       return this.pressed;
     }
-    const looks = Promise.all(checks.map(async (check) => { await check(); }).map((look) => look.catch(() => undefined)));
-    this.pressed = settledWithin(looks, FOCUS_CHECK_MS).then(() => { press.abort(); });
+    const looks = Promise.all(checks.map(async (check) => { await check(press); }).map((look) => look.catch(() => undefined)));
+    this.pressed = settledWithin(looks, FOCUS_CHECK_MS).then(() => { pressed.abort(); });
     return this.pressed;
   }
 

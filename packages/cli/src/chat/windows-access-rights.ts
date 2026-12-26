@@ -157,11 +157,41 @@ export function makePrivateOnWindows(target: string, kind: "file" | "folder"): v
   ]);
 }
 
-/** The owner of a folder can always give rights again, whatever they are now, so the person has to be the owner. */
-export function takeOwnershipOnWindows(folder: string): boolean {
-  const sid = currentPersonSid();
-  return (
-    sid !== undefined &&
-    runSystemProgram("icacls.exe", [folder, "/setowner", `*${sid}`]) !== undefined
+// Without any cmdlet, as in windows-encryption.ts: to find one, PowerShell may read every installed module.
+const OWNER_OF_FOLDER = `$ErrorActionPreference = 'Stop'
+$PSModuleAutoLoadingPreference = 'None'
+try {
+$rights = [System.IO.Directory]::GetAccessControl($env:FOLDER, [System.Security.AccessControl.AccessControlSections]::Owner)
+[Console]::Out.Write($rights.GetOwner([System.Security.Principal.SecurityIdentifier]).Value)
+} catch { exit 3 }`;
+
+/** The account number of a folder's owner, or undefined when Windows does not say (a locked-down PowerShell). */
+function ownerOf(folder: string): string | undefined {
+  const system = windowsSystemDirectory();
+  if (system === undefined) return undefined;
+  const result = spawnSync(
+    path.win32.join(system, "WindowsPowerShell", "v1.0", "powershell.exe"),
+    ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", OWNER_OF_FOLDER],
+    {
+      cwd: system, // never the project folder
+      env: { SystemRoot: path.win32.dirname(system), FOLDER: folder },
+      encoding: "latin1",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 20_000,
+      windowsHide: true,
+    },
   );
+  return result.status === 0 ? /^(S-1-[0-9-]+)\s*$/u.exec(result.stdout)?.[1] : undefined;
+}
+
+/**
+ * Whether a folder belongs to this person, SYSTEM or the Administrators. Its owner can always give rights again, whatever
+ * they are now, so one of somebody else is not private. It stays theirs. Only where Windows does not say whose it is, the
+ * person is made its owner, which changes nothing for a folder of their own.
+ */
+export function belongsToPersonOnWindows(folder: string): boolean {
+  const [sid, owner] = [currentPersonSid(), ownerOf(folder)];
+  if (sid === undefined) return false;
+  if (owner !== undefined) return owner === sid || TRUSTED.has(owner);
+  return runSystemProgram("icacls.exe", [folder, "/setowner", `*${sid}`]) !== undefined;
 }

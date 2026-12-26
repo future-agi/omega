@@ -296,9 +296,9 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath: string
       answer(signedIn, waiting.splice(0));
     };
     server.on("request", (req, res) => {
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      if (url.pathname !== callbackPath) {
-        res.writeHead(404);
+      const url = URL.parse(req.url ?? "/", "http://127.0.0.1");
+      if (url?.pathname !== callbackPath) {
+        res.writeHead(url === null ? 400 : 404);
         res.end();
         return;
       }

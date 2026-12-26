@@ -175,7 +175,7 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
         ? globalCfg["theme"]
         : undefined;
   // The first picture is drawn for the same terminal as the chat that takes its place (entry.tsx), so no colour jumps.
-  if (!demo) setAutoThemeBackground(backgroundWithoutAsking(env, prefs?.["backgrounds"]));
+  if (!demo) setAutoThemeBackground(backgroundWithoutAsking(env, prefs?.["backgrounds"]), undefined, backgroundWithoutAsking(env, undefined) === undefined);
   setTuiColourDepth(drawnColourDepth());
   const theme = resolveTuiTheme(noColor ? "plain" : (savedThemeName ?? DEFAULT_TUI_THEME_NAME));
 

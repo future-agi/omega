@@ -71,10 +71,10 @@ describe("worker TypeScript loading", () => {
     expect(none.hint).not.toContain("tsx");
     expect(typeScriptLoadError(new Error("boom"), "x", "./x.ts", root, "strip-types")).toBeUndefined();
     const windowsRoot = "C:\\work\\repo";
-    const windowsError = new SyntaxError("Parse failure");
-    windowsError.stack = `SyntaxError: Parse failure\n    at ${windowsRoot}\\entries\\broken.ts:7`;
+    const windowsError = new SyntaxError("Unexpected end of input");
+    windowsError.stack = `SyntaxError: Unexpected end of input\n    at ${windowsRoot}\\entries\\broken.ts:7`;
     expect(typeScriptLoadError(windowsError, "windows", "./entries/broken.ts", windowsRoot, "strip-types")).toMatchObject({
-      message: "Entry \"windows\": ./entries/broken.ts:7 has a syntax error: Parse failure"
+      message: "Entry \"windows\": ./entries/broken.ts:7 has a syntax error: Unexpected end of input"
     });
   });
 });
@@ -100,6 +100,7 @@ describe("Studio c2.6 TypeScript product guards", () => {
   it.each(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"])("recognizes a tsx declaration in %s without resolving or installing it", (field) => {
     const root = temp();
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ [field]: { tsx: "4.22.3" } }));
+    writeFileSync(path.join(root, "namespace.ts"), "\n\n\n\n\n\nnamespace X {}\n");
     const error = Object.assign(new Error("TypeScript namespace declaration is not supported in strip-only mode"), {
       code: "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX", stack: `${path.join(root, "namespace.ts")}:7\nnamespace X {}`
     });

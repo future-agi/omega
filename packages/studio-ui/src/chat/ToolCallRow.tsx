@@ -61,6 +61,15 @@ export function isRespondedResult(call: Pick<StudioChatToolCall, "ok" | "result"
   return call.ok === true && isJsonRecord(result) && result.approval === "responded" && result.respondedBy === "reviewer";
 }
 
+/**
+ * Whether a call did not run because its approval was rejected: Core's `{ approval: "rejected" }` result, or, in a reply
+ * that holds no result (it is still written, with content capture off), the call's decided interrupt.
+ */
+export function isRejectedCall(call: Pick<StudioChatToolCall, "result">, review: StudioInterrupt | undefined): boolean {
+  const result = call.result;
+  return (isJsonRecord(result) && Object.hasOwn(result, "approval") && result.approval === "rejected") || review?.resolution?.decision === "reject";
+}
+
 /** The arguments a decided interrupt approved with edits; undefined for any other decision. */
 export function editedArgumentsOf(review: StudioInterrupt | undefined): Readonly<Record<string, unknown>> | undefined {
   const resolution = review?.resolution;

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
+import { Composer, applyComposerKey, composerLineRuns, composerVisualLines, draftWindow, pasteChunkText, type ComposerKey } from "./Composer.js";
 import type { SlashMenuEntry } from "./SlashMenu.js";
 import { defaultTuiTheme, plainTuiTheme, type TuiTheme } from "../theme.js";
 import type { ChatCompletionListPathEntries, ChatCompletionPathEntry } from "../../input-completion.js";
@@ -2225,5 +2225,46 @@ describe("Composer undo is Ctrl-Shift-Z, and plain Ctrl-Z where the chat cannot 
       }
       unmount();
     }
+  });
+});
+
+describe("the lines of a draft in which the cursor does not stand", () => {
+  const pieces = ["a", "word ", "  ", "{};", "\t", "世界", "한글", "e\u0301", "👩‍👩‍👧", "🇩🇪", "שלום", "\u200b", "─"];
+  let state = 5;
+  const next = (below: number): number => (state = (state * 48_271) % 2_147_483_647) % below;
+
+  it("are cut as the line with the cursor is", () => {
+    for (let round = 0; round < 1_500; round += 1) {
+      const line = Array.from({ length: next(30) }, () => pieces[next(next(2) === 0 ? 4 : pieces.length)]!).join("");
+      const width = [0, 1, 2, 7, 20, 61][next(6)]!;
+      const withCursor = composerVisualLines(line, 0, width).map(({ text }) => text);
+      expect(composerVisualLines(line, -1, width), JSON.stringify([line, width])).toEqual(withCursor.map((text) => ({ text })));
+      expect(composerVisualLines(`${line}\nend`, line.length + 2, width).slice(0, withCursor.length)).toEqual(withCursor.map((text) => ({ text })));
+    }
+  });
+
+  it("cost nothing in a pasted text of 2,000 lines", () => {
+    const paste = Array.from({ length: 2_000 }, (_, i) => `const value${i} = compute(${i}); // ${i % 3 === 0 ? "世界" : "the quick brown fox"}`).join("\n");
+    composerVisualLines(paste, 0, 60);
+    const times = [1, 2, 3, 4, 5].map((step) => {
+      const from = performance.now();
+      composerVisualLines(paste, step * 700, 60);
+      return performance.now() - from;
+    });
+    expect(Math.min(...times)).toBeLessThan(25); // 300 ms before
+  });
+});
+
+describe("a draft with more rows than the terminal", () => {
+  it.each([
+    [40, 39, 60, 0, 40],
+    [40, 39, undefined, 0, 40],
+    [2_000, 1_999, 40, 1_970, 2_000],
+    [2_000, 0, 40, 0, 30],
+    [2_000, 1_000, 40, 985, 1_015],
+    [2_000, 1_990, 40, 1_970, 2_000],
+    [50, 25, 8, 24, 27],
+  ])("of %i rows with the cursor on %i, in %s: %i to %i", (total, cursorRow, rows, start, end) => {
+    expect(draftWindow(total, cursorRow, rows)).toEqual({ start, end });
   });
 });

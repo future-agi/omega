@@ -457,3 +457,73 @@ describe("git-backed rewind checkpoints", () => {
     }
   });
 });
+
+describe.each([["in a git repository", true], ["without git", false]])("a restore where a file and a folder took each other's place, %s", (_where, git) => {
+  /** Three files that Omega changed, the middle one in a folder or not, and what is on disk now. */
+  async function changed(middle: string) {
+    const root = git ? initTempGitRepo() : makeTempDir("omega-rewind-place-");
+    const at = (name: string): string => path.join(root, name);
+    mkdirSync(path.dirname(at(middle)), { recursive: true });
+    for (const name of ["a.txt", middle, "z.txt"]) writeFileSync(at(name), "old\n");
+    if (git) {
+      execFileSync("git", ["add", "-A"], { cwd: root });
+      execFileSync("git", ["commit", "-q", "-m", "initial"], { cwd: root });
+    }
+    const store = createRewindCheckpointStore({ workspaceRoot: root });
+    store.beginTurn();
+    await store.ensureCheckpointForActiveTurn();
+    for (const name of ["a.txt", middle, "z.txt"]) store.trackManagedPath(name);
+    for (const name of ["a.txt", "z.txt"]) writeFileSync(at(name), "new\n");
+    const ends = (): string[] => ["a.txt", "z.txt"].map((name) => readFileSync(at(name), "utf8"));
+    return { at, store, ends };
+  }
+
+  it.each([{}, { includeUnscoped: true }])("changes nothing and names the folder where a file was (%o)", async (options) => {
+    const { at, store, ends } = await changed("m.txt");
+    rmSync(at("m.txt"));
+    mkdirSync(at("m.txt"));
+    writeFileSync(at("m.txt/in.txt"), "inner\n");
+    expect(await store.restoreRewind(1, options)).toMatchObject({ applied: false, reason: "error", error: "m.txt is a folder now, so the file of that name cannot be put back. No file was changed. Move the folder away, then try again." });
+    expect(ends()).toEqual(["new\n", "new\n"]);
+    expect(readFileSync(at("m.txt/in.txt"), "utf8")).toBe("inner\n");
+    expect(store.hasRestoreToRedo?.()).toBe(false);
+    renameSync(at("m.txt"), at("aside"));
+    expect(await store.restoreRewind(1)).toMatchObject({ applied: true });
+    expect([...ends(), readFileSync(at("m.txt"), "utf8")]).toEqual(["old\n", "old\n", "old\n"]);
+  });
+
+  it.each([["as Linux and macOS answer", false], ["as Windows answers", true]])("changes nothing and names the file where a folder was, %s", async (_system, windows) => {
+    const { at, store, ends } = await changed("m/f.txt");
+    rmSync(at("m"), { recursive: true });
+    writeFileSync(at("m"), "a file\n");
+    if (windows) {
+      const real = fs.lstatSync;
+      vi.spyOn(fs, "lstatSync").mockImplementation(((file: string, how?: fs.StatSyncOptions) => {
+        try {
+          return real(file, how);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOTDIR") throw error;
+          if (how?.throwIfNoEntry === false) return undefined;
+          throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        }
+      }) as typeof fs.lstatSync);
+      syncBuiltinESMExports();
+    }
+    expect(await store.restoreRewind(1)).toMatchObject({ applied: false, reason: "error", error: "m is a file now, so m/f.txt cannot be in it. Move that file away, then try again." });
+    expect(ends()).toEqual(["new\n", "new\n"]);
+    expect(readFileSync(at("m"), "utf8")).toBe("a file\n");
+  });
+
+  it("/redo changes nothing either when a folder is where it has to put a file", async () => {
+    const { at, store, ends } = await changed("m.txt");
+    store.trackManagedPath("made.txt");
+    writeFileSync(at("made.txt"), "made\n");
+    expect(await store.restoreRewind(1)).toMatchObject({ applied: true });
+    mkdirSync(at("made.txt"));
+    expect(await store.redoLastRestore?.()).toMatchObject({ applied: false, reason: "error", error: expect.stringContaining("made.txt is a folder now") });
+    expect(ends()).toEqual(["old\n", "old\n"]);
+    rmSync(at("made.txt"), { recursive: true });
+    expect(await store.redoLastRestore?.()).toMatchObject({ applied: true });
+    expect([...ends(), readFileSync(at("made.txt"), "utf8")]).toEqual(["new\n", "new\n", "made\n"]);
+  });
+});

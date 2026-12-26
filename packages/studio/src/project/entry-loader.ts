@@ -14,10 +14,9 @@ import { modelObjectHint } from "./entry-model-hint.js";
 import { STUDIO_ENTRY_KINDS, recognisedEntryKind, studioEntryKind } from "./entry-kinds.js";
 import { readConfinedManifestEnv, StudioEnvironment } from "./env.js";
 import { jsonEntryModule } from "./init-capabilities.js";
-import { StudioEntryLoadFailure } from "./kinds/kind.js";
 import { jsonReason, type StudioEntryDeclarationSource, type StudioProjectSource } from "./manifest.js";
 import { loadInitCompanion, type ImportModule, type InitCompanion } from "./init-project.js";
-import { importLoadError, reasonOf } from "./module-errors.js";
+import { entryLoadError, importLoadError } from "./module-errors.js";
 import type { StudioEntryBody, StudioProject, StudioProjectEntry } from "./types.js";
 import { projectEntryUi, withEntryUi } from "../ui/project-ui.js";
 import { importUserModule } from "../module-scope.js";
@@ -66,7 +65,7 @@ export async function loadStudioProject(source: StudioProjectSource, options: St
   for (const declaration of source.declarations) {
     if (declaration.type !== "module" || declaration.env === undefined) continue;
     try { environment.apply(readConfinedManifestEnv(declaration.env, source.root), `Entry "${declaration.id}"`); }
-    catch (error) { envErrors.set(declaration.id, failureOf(error)); }
+    catch (error) { envErrors.set(declaration.id, entryLoadError(error, { id: declaration.id, module: declaration.module, root: source.root })); }
   }
   await options.beforeImport?.(environment.secretValues());
   const entries: StudioProjectEntry[] = [];
@@ -127,7 +126,7 @@ async function loadEntry(
     }
     // An `omega init` project's declared tools and skills, as `omega run` registers them.
     try { module = jsonEntryModule(declaration.filePath, source.root, value); }
-    catch (error) { return failed(declaration, failureOf(error)); }
+    catch (error) { return failed(declaration, entryLoadError(error, { id: declaration.id, module: declaration.module, root: source.root })); }
     if (module.runtime === undefined) {
       if (companion !== undefined && !companion.ok) return failed(declaration, companion.error(declaration.id));
       module = companion?.module ?? module;
@@ -168,7 +167,7 @@ async function loadEntry(
   }
   let body: StudioEntryBody;
   try { body = kind.load(value, { module, where, baseDir: source.root }); }
-  catch (error) { return failed(declaration, failureOf(error)); }
+  catch (error) { return failed(declaration, entryLoadError(error, { id: declaration.id, module: declaration.module, root: source.root })); }
   const id = source.source === "workflow" ? workflowEntryId(body) : declaration.id;
   modules.set(id, module);
   const label = declaration.type === "module" && declaration.label !== undefined ? declaration.label : defaultLabel(body, id);
@@ -193,11 +192,6 @@ function failed(declaration: StudioEntryDeclarationSource, loadError: StudioEntr
     source: { module: declaration.module, export: exportName },
     loadError
   };
-}
-
-function failureOf(error: unknown): StudioEntryLoadError {
-  if (error instanceof StudioEntryLoadFailure) return error.loadError;
-  return { code: "module_failed", message: reasonOf(error instanceof Error ? error.message : String(error)), hint: null };
 }
 
 function defaultLabel(body: StudioEntryBody, id: string): string {

@@ -1,5 +1,6 @@
 import { Box, Text, useInput } from "ink";
 import type { MigrationPlan } from "../../../migrate/types.js";
+import { cutToCells, padToCells } from "../../cell-width.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
 import { asAnswerKey } from "../terminal-input-guard.js";
 import { asDesignerThemeTokens } from "../themes.js";
@@ -19,8 +20,7 @@ export interface MigrateWizardOverlayProps extends WithTheme {
 }
 
 function clip(text: string, width: number): string {
-  if (text.length <= width) return text.padEnd(width);
-  return `${text.slice(0, Math.max(1, width - 1))}…`;
+  return padToCells(cutToCells(text, width), width);
 }
 
 interface WizardKey {

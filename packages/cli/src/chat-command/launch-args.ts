@@ -101,11 +101,14 @@ export function chatAttachmentArguments(args: readonly string[]): ChatAttachment
   return { rest, attachments };
 }
 
+/** Whether a token is read as a flag. A dash with white space and a word behind it is not: no flag has that form, and a list in a message has. */
+const isFlagToken = (token: string): boolean => token.startsWith("-") && !/^-\s+\S/u.test(token);
+
 /**
  * The positional tokens of a chat launch, joined into one prompt, or `undefined` when there are none.
  * A value flag consumes the next token when that token is not itself a flag, as `unknownChatTuiFlags`
  * and `valueAfter` read it, so `--model gpt-5` keeps its value. `--continue` is a switch; chat-command.ts turns a title after it into `--continue=<title>` first.
- * Tokens that start with `-` are never part of the prompt.
+ * A token that starts with `-` is never part of the prompt, except one like `- milk and eggs`: {@link isFlagToken}.
  */
 export function chatPromptArgument(args: readonly string[]): ChatPromptArgument | undefined {
   const prompt: string[] = [];
@@ -116,7 +119,7 @@ export function chatPromptArgument(args: readonly string[]): ChatPromptArgument 
       prompt.push(...args.slice(index + 1));
       break;
     }
-    if (token.startsWith("-")) {
+    if (isFlagToken(token)) {
       rest.push(token);
       const takesValue = !token.includes("=") && chatLaunchFlagTakesValue(token, CHAT_TUI_VALUE_FLAGS);
       const next = args[index + 1];
@@ -161,7 +164,7 @@ export function hasEmptyChatPromptArgument(args: readonly string[]): boolean {
       prompt.push(token.slice("--prompt=".length));
       continue;
     }
-    if (token.startsWith("-")) {
+    if (isFlagToken(token)) {
       const takesValue = token === "--continue" || (!token.includes("=") && chatLaunchFlagTakesValue(token, CHAT_TUI_VALUE_FLAGS)); // the word after --continue is never the empty prompt
       const next = args[index + 1];
       if (takesValue && next !== undefined && !next.startsWith("--")) {

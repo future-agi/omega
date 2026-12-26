@@ -4,6 +4,7 @@ import {
   collapsePasteAtCursor,
   expandPasteAtCursor,
   expandPastePlaceholders,
+  pasteInsert,
   renumberPastes,
   PASTE_COLLAPSE_MIN_CHARS,
   PASTE_COLLAPSE_MIN_LINES,
@@ -36,6 +37,36 @@ describe("pasteQualifiesForCollapse (W1-13)", () => {
   it("collapses at the char threshold, not below", () => {
     expect(pasteQualifiesForCollapse("x".repeat(PASTE_COLLAPSE_MIN_CHARS))).toBe(true);
     expect(pasteQualifiesForCollapse("x".repeat(PASTE_COLLAPSE_MIN_CHARS - 1))).toBe(false);
+  });
+});
+
+describe("pasteInsert", () => {
+  const isCommand = (name: string) => name === "/plan";
+  const long = "word ".repeat(200).trim();
+  const token = `[pasted ${long.length} chars — sent in full]`;
+
+  it("keeps the command a big paste starts with, whatever stands around it", () => {
+    for (const head of ["/plan ", "/PLAN\n", "  /plan "]) {
+      const { text, paste } = pasteInsert(head + long, "", isCommand);
+      expect(paste!.payload.trim()).toBe(long);
+      expect(text).toBe(head + paste!.placeholder);
+      expect(expandPastePlaceholders(text, [paste!]).text).toBe(head + long);
+    }
+    expect(pasteInsert(`/plan ${long}`, "", isCommand).text).toBe(`/plan ${token}`);
+  });
+
+  it("puts the whole text into the token when it names no command, or the box holds text", () => {
+    for (const [text, draft] of [
+      [`/usr/lib ${long}`, ""],
+      [`see /plan ${long}`, ""],
+      [`/plan ${long}`, "about this: "],
+      ["/".repeat(700), ""],
+    ] as const)
+      expect(pasteInsert(text, draft, isCommand).paste).toMatchObject({ payload: text });
+  });
+
+  it("puts a short paste in as it is", () => {
+    expect(pasteInsert("/plan a small thing", "", isCommand)).toEqual({ text: "/plan a small thing" });
   });
 });
 

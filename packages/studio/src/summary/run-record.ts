@@ -23,7 +23,7 @@ async function eventsOf(state: StudioServerState, runId: string): Promise<Readon
   return (record?.streamEvents ?? []).map((event, index) => ({ seq: index + 1, event }));
 }
 
-/** The record of the run this view shows. */
+/** The record of the run this view shows; it uses none of the view's checkpoints. */
 export async function studioRunRecord(state: StudioServerState, view: StudioRunView): Promise<RunRecordV1> {
   const rows = await readRunInterruptRows(state.controls?.interrupts, view.id);
   const status = studioShownRunStatus(view.status, rows.some(isToolWaitRow));
@@ -62,7 +62,7 @@ export async function withStudioRunRecords<R extends StudioRunListItem>(state: S
     for (let index = next++; index < rows.length; index = next++) {
       const row = rows[index]!;
       try {
-        out[index] = { ...row, runRecord: await studioRunRecord(state, await readRunView(state, row.id)) };
+        out[index] = { ...row, runRecord: await studioRunRecord(state, await readRunView(state, row.id, "public", "row")) };
       } catch {
         out[index] = row;
       }

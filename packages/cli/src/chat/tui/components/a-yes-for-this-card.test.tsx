@@ -107,6 +107,62 @@ describe("a sentence is no yes", () => {
   });
 });
 
+describe("a word that means: run nothing", () => {
+  const send = async (view: ReturnType<typeof render>, word: string): Promise<void> => {
+    await sleep(READABLE_MS + 300);
+    for (const sign of word) {
+      view.stdin.write(sign);
+      await sleep(5);
+    }
+    await sleep(100);
+    view.stdin.write("\r");
+  };
+
+  it.each(["stop", "cancel", "nope", "no??"])("%j is a no at a yes/no question", async (word) => {
+    const onAnswer = vi.fn();
+    const onStrayInput = vi.fn();
+    const view = render(
+      <YesNoQuestion
+        theme={defaultTuiTheme}
+        title="Delete"
+        question="Delete it?"
+        yes="delete"
+        no="keep it"
+        columns={90}
+        onAnswer={onAnswer}
+        onStrayInput={onStrayInput}
+        draft={() => ""}
+      />,
+    );
+    await send(view, word);
+    await vi.waitFor(() => expect(onAnswer.mock.calls).toEqual([[false]]));
+    expect(onStrayInput).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["stop", { kind: "later" }],
+    ["don't", { kind: "later" }],
+    ["no??", { kind: "decide", decision: "reduced" }],
+  ])("%j at the trust question trusts nothing", async (word, decision) => {
+    const onDecide = vi.fn();
+    const view = render(
+      <TrustPrompt
+        theme={defaultTuiTheme}
+        opensOn="trusted"
+        keepsAnswer
+        onDecide={onDecide}
+        onStrayInput={() => {}}
+        ceremony={buildTrustCeremony({ workspaceRoot: "/work/repo", homeDir: "/home/dev" })}
+        columns={90}
+        rows={40}
+      />,
+    );
+    await send(view, word);
+    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledTimes(1));
+    expect(onDecide.mock.calls[0]![0]).toMatchObject(decision);
+  });
+});
+
 describe("a yes in other words than the card knows", () => {
   it.each([
     "yes, please",

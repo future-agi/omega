@@ -7,7 +7,7 @@ import type { ChatEffortRoute } from "./model-effort-profile.js";
 // `/effort` and `/fast` with the session's model known: the levels are the model's own, a level it lacks falls
 // back visibly and is remembered per model, and `/fast` drives the route's fast tier without touching effort.
 
-function harness(initial: ChatEffortRoute) {
+function harness(initial: ChatEffortRoute, personTyped = true) {
   const buffer: string[] = [];
   const state = createDefaultChatOperatorState();
   let route: ChatEffortRoute = initial;
@@ -19,6 +19,7 @@ function harness(initial: ChatEffortRoute) {
           return true;
         },
       },
+      personTyped,
     },
     json: false,
     rich: true,
@@ -77,7 +78,7 @@ describe("/effort with the model known", () => {
   it("max is a real level where the model takes it", () => {
     const h = harness(opus55);
     expect(h.run("/effort max")).toContain(
-      "effort max on claude-opus-5-5 (remembered for this model).",
+      "effort max on claude-opus-5-5 (for this model, until you close this chat).",
     );
     const json = JSON.parse(h.run("/effort --json")) as { effort: Record<string, unknown> };
     expect(json.effort).toMatchObject({
@@ -87,6 +88,17 @@ describe("/effort with the model known", () => {
       levels: ["low", "medium", "high", "xhigh", "max"],
       fast: "off",
     });
+  });
+
+  it("says how long the level lasts, and a script reads the words of 1.9.0", () => {
+    const typed = harness(opus55);
+    typed.run("/effort high");
+    expect(typed.run("/effort")).toContain("high in use · for this model, until you close this chat");
+    const script = harness(opus55, false);
+    expect(script.run("/effort high")).toContain(
+      "effort high on claude-opus-5-5 (remembered for this model).",
+    );
+    expect(script.run("/effort")).toContain("high in use · remembered for this model");
   });
 
   it("/effort off is kept and reported instead of being remapped to low", () => {

@@ -99,7 +99,7 @@ export async function main(maxRunUsd = 0.01) {
 
 <!-- annotations -->
 1. Let every other error through: a vendor outage is not a budget problem.
-2. `dimension` says what ran out: `usd`, `tokens`, or `capability` when the budget cannot bound the call, such as an image on OpenAI. `limit` and `projected` hold the numbers.
+2. `dimension` says what ran out: `usd`, `tokens`, or `capability` when the budget cannot bound the call, such as a PDF by URL. `limit` and `projected` hold the numbers.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -124,7 +124,7 @@ answer: Order A-1042 has shipped.
 spent: $0.000900
 requests sent: 2, max_output_tokens 372, 283
 cap $0.003:
-refused (usd): No output token fits the remaining USD budget $0.003000 before physical attempt on openai:gpt-6-luna.
+refused (usd): Cost limit reached ($0.00045 of $0.003 used). The next call to openai:gpt-6-luna could cost more than the $0.00255 that is left. Raise the budget (maxRunUsd) to go on.
 requests sent: 1, max_output_tokens 22
 ```
 
@@ -184,19 +184,19 @@ A token-only policy with no price refuses as `capability` (`packages/core/src/sp
 > **Limits.**
 > - The prices are yours to keep current. Omega's built-in table covers Gemini 3.5 Flash and the global route of GLM-5, both on Vertex AI; a `priceTable` you pass replaces it. See [Model prices](../../reference/model-prices.md).
 > - Cached tokens cost input unless the price sets `cacheReadPerMillionUsd` and `cacheWritePerMillionUsd`; a hard budget prices unset writes at 1.25x input on a provider that reports `cacheWriteTtl`.
-> - In the default `block` mode, images and PDFs count as upper bounds: an OpenAI image up to 73,800 tokens, an Anthropic image by URL 4,784, an inline Anthropic PDF 10,784 per page. An Anthropic PDF by URL is refused. A tight cap can refuse these requests.
+> - In the default `block` mode, images and PDFs count as upper bounds: an image by its pixels, as its model counts them, up to 73,800 tokens, an inline Anthropic PDF 10,784 per page. An Anthropic PDF by URL is refused. A tight cap can refuse these requests.
 > - A tool that ran before the refusal is not undone.
 
 <details><summary>Source</summary>
 
-The Responses provider's image bound (`packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4547-4576`, `packages/core/src/models.ts:5914-5940`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-106`).
+The Responses provider's image bound (`packages/core/src/models.ts:2463-2505`, `packages/core/src/image-token-bound.ts:1-62`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4547-4576`, `packages/core/src/models.ts:5914-5940`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-106`).
 
 </details>
 
 ## If something goes wrong
 
 - **`Paid model provider openai:gpt-6-luna has no valid positive price-table entry …`** The `priceTable` has no entry under the provider's id. Key it by the agent's `model` string exactly ([this error](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-6-luna-has-no-valid-positive-price-table-entry)).
-- **`No output token fits the remaining USD budget … before physical attempt on …`** What is left does not cover the next call's worst-case input plus one output token. Raise `maxRunUsd`, leaving room above what you expect a run to cost. See [Cost and budgets](../../production/cost-and-budgets.md#how-it-behaves-under-failure).
+- **`Cost limit reached (… used)`** or **`Cost limit too low (…)`** What is left does not cover the next call's worst-case input plus one output token. Raise `maxRunUsd`, leaving room above what you expect a run to cost. See [Cost and budgets](../../production/cost-and-budgets.md#how-it-behaves-under-failure).
 - **`Model provider <id> does not declare provider-side maxOutputTokens enforcement …`** A provider you wrote needs the declarations a budget checks: see [`ModelProvider`](../../components/models-and-providers-options.md#modelprovider).
 
 ## Related

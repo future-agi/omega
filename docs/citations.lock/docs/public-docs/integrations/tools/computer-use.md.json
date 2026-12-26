@@ -10,7 +10,7 @@
       "packages/computer-use-provider/src/agent.ts:143-156": [{ "text": "function assertModelSeesScreenshots(model: string, providers: RunAgentOptions[\"providers\"]): void {", "sha": "d62a218e0ed0" }],
       "packages/computer-use-provider/src/agent.ts:163-171": [{ "text": "function assertBudgetHoldsAScreenshot(budget: RunAgentOptions[\"toolMediaBudget\"]): void {", "sha": "32bcbafa8028" }],
       "packages/computer-use-provider/src/controller.ts:213-222": [{ "text": "recordRefusedCall(tool: string, args: JsonObject, reason: string): void {", "sha": "ba78cc38eadc" }],
-      "packages/computer-use-provider/src/docker-desktop.ts:1042-1046": [{ "text": "// Declared here, merged into the interface above, so the cited lines of that interface stay where they are.", "sha": "c211cef8313a" }],
+      "packages/computer-use-provider/src/docker-desktop.ts:1047-1051": [{ "text": "// Declared here, merged into the interface above, so the cited lines of that interface stay where they are.", "sha": "c211cef8313a" }],
       "packages/computer-use-provider/src/docker-desktop.ts:29-66": [{ "text": "export interface DockerDesktopOptions {", "sha": "106a78b726c1" }],
       "packages/computer-use-provider/src/docker-desktop.ts:79-107": [{ "text": "export function dockerRunArguments(options: {", "sha": "a33845919f78" }],
       "packages/computer-use-provider/src/governance.ts:29-36": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "5a504e31c417" }],

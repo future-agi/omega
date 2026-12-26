@@ -9,6 +9,7 @@ import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.
 import { WIZARD_STEP_COUNT } from "./tui/components/OnboardingWizard.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
+import { refuseEnvKey } from "./unnamed-model.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 function capture(): { io: ChatCommandIo; text: () => string } {
@@ -642,6 +643,23 @@ describe("setupRecapModelLine (FR-05)", () => {
       .toBe("Groq credential found (saved in Omega), not in use — /model groq to use it.");
     expect(setupRecapModelLine([{ vendor: "ollama", label: "Ollama (local)", configured: true, via: "local" }], { keylessFallback: true }))
       .toBe("Ollama (local) is running, not in use — /model ollama to use it.");
+  });
+
+  it("a key the person said no to comes last, and with that no", () => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-onboarding-no-"));
+    try {
+      const env = { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OPENAI_API_KEY: "fake", GROQ_API_KEY: "fake" };
+      refuseEnvKey(env, "OPENAI_API_KEY");
+      const unbound = { keylessFallback: true };
+      expect(setupRecapModelLine([openaiEnv], unbound, env))
+        .toBe("OpenAI key found (OPENAI_API_KEY), not in use: you said no to it. /model openai uses it all the same; /login connects something else.");
+      expect(setupRecapModelLine([openaiEnv, groqEnv], unbound, env))
+        .toBe("Groq key found (GROQ_API_KEY), not in use — /model groq to use it.");
+      expect(setupRecapModelLine([{ ...openaiEnv, via: "connect" }], unbound, env))
+        .toBe("OpenAI credential found (saved in Omega), not in use — /model openai to use it.");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it("a bound model is ready, and nothing configured asks for a login", () => {

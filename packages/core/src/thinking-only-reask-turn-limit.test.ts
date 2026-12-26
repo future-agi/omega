@@ -37,8 +37,9 @@ function runtimeFor(replies: readonly Reply[], extra: Partial<ConstructorParamet
   return { runtime, bodies };
 }
 const spec = (tools: string[] = []): AgentSpec => ({ id: "a", name: "A", instructions: "Answer.", model: "cc-model", tools, sandbox: { mode: "none" } });
-const NUDGES = new Set<unknown>([THINKING_ONLY_NUDGE, THINKING_ONLY_ANSWER_NUDGE]);
-const nudged = (bodies: JsonObject[]) => bodies.filter((b) => (b.messages as { content: unknown }[]).some((m) => NUDGES.has(m.content))).length;
+const NUDGES = [THINKING_ONLY_NUDGE, THINKING_ONLY_ANSWER_NUDGE];
+// A note of Omega may stand beside the nudge in the same user turn (chat-message-order.ts).
+const nudged = (bodies: JsonObject[]) => bodies.filter((b) => (b.messages as { content: unknown }[]).some((m) => NUDGES.some((nudge) => String(m.content).includes(nudge)))).length;
 
 describe("thinking-only re-ask keeps the run's caps", () => {
   it("maxTurns 1: a thinking-only reply is not re-asked; the run ends as without the re-ask, with the answer", async () => {

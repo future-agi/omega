@@ -112,6 +112,42 @@ describe("viz charts (SVG)", () => {
     }
   });
 
+  it("draws every bar of several series beside the others, however many points there are", () => {
+    const names = ["A", "B", "C"];
+    for (const points of [4, 60, 500]) {
+      const spec = normalizeVizSpec({
+        title: "Many",
+        charts: [
+          {
+            type: "bar",
+            title: "Many",
+            series: names.map((name) => ({
+              name,
+              points: Array.from({ length: points }, (_, i) => ({ x: `p${i}`, y: 5 })),
+            })),
+          },
+        ],
+      });
+      const left = [...renderChartSvg(spec.charts[0]!).matchAll(/<path d="M([\d.]+),[^"]*" fill="var\(--viz-s/gu)].map((bar) => Number(bar[1]));
+      expect(left.length).toBeGreaterThanOrEqual(points * 3);
+      const bars = left.slice(0, points * 3);
+      expect(bars).toEqual([...bars].sort((one, other) => one - other));
+    }
+  });
+
+  it("draws the points of a long line without the light edge that covers the line", () => {
+    const line = (points: number) =>
+      renderChartSvg(
+        normalizeVizSpec({
+          title: "Long",
+          charts: [{ type: "line", title: "Long", series: [{ name: "A", points: Array.from({ length: points }, (_, i) => ({ x: `p${i}`, y: i })) }] }],
+        }).charts[0]!,
+      );
+    expect(line(5)).toContain('r="4" stroke="var(--viz-surface)"');
+    expect(line(300)).not.toContain('r="4"');
+    expect(line(300)).toContain('r="1"');
+  });
+
   it("draws a legend for a multi-series chart and none for a single series", () => {
     const bar = renderChartSvg(spec.charts[0]!); // 2 series
     const line = renderChartSvg(spec.charts[1]!); // 1 series
@@ -236,5 +272,28 @@ describe("viz format helpers", () => {
     expect(toNumber("$1.2M")).toBe(1200000);
     expect(toNumber("3,400")).toBe(3400);
     expect(toNumber("nope")).toBeUndefined();
+    expect(["1,234,567.5", "$12,345", "-1,200", "1.5k", "12%"].map(toNumber)).toEqual([1234567.5, 12345, -1200, 1500, 12]);
+  });
+
+  it("parses a decimal comma without changing the amount", () => {
+    expect(["1.200,50", "EUR 1.234.567,8", "12,5 %", "1 234,56 €", "-0,75", "1,5M", "0,125", "1200,5"].map(toNumber)).toEqual([1200.5, 1234567.8, 12.5, 1234.56, -0.75, 1500000, 0.125, 1200.5]);
+  });
+
+  it("reads all amounts of one chart in the same way", () => {
+    const read = (...columns: (string | number)[][]) =>
+      normalizeVizSpec({
+        title: "Sales",
+        charts: [{ type: "bar", title: "Sales", series: columns.map((ys) => ({ name: "A", points: ys.map((y, i) => ({ x: `p${i}`, y })) })) }],
+      }).charts[0]!.series.map((s) => s.points.map((p) => p.y));
+    // One amount that can only have a decimal comma decides for all of them, in every series.
+    expect(read(["1.200,50", "3.400"])).toEqual([[1200.5, 3400]]);
+    expect(read(["12,500", "1.250.000", "€ 3.400"], ["0,125", 7])).toEqual([[12.5, 1250000, 3400], [0.125, 7]]);
+    expect(read(["1200,5", "12,500", "2,5 Mio"])).toEqual([[1200.5, 12.5, 2.5]]);
+    // Nothing says it: as before.
+    expect(read(["3,400", "12,500"])).toEqual([[3400, 12500]]);
+    expect(read(["3.400", "2.100"])).toEqual([[3.4, 2.1]]);
+    expect(read(["1,234.5", "3,400"])).toEqual([[1234.5, 3400]]);
+    // Both ways in one chart: each amount for itself.
+    expect(read(["12,5", "12.5", "3.400"])).toEqual([[12.5, 12.5, 3.4]]);
   });
 });

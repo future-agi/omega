@@ -12,7 +12,7 @@ test("the snapshot follows the stream to completed, and transcribe options reach
     ["streaming", "hello", 1], ["streaming", "hello branch", 2], ["completed", "hello branch", 2]
   ]);
   assert.equal(result.final.completed, true);
-  assert.ok(calls.every((c) => c.fields.language === "en"));
+  assert.ok(calls.every((c) => c.fields["languages[]"] === "en"));
 });
 
 test("an abort through signal ends the session as aborted, before the next chunk is sent", async () => {

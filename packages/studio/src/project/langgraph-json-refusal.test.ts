@@ -31,8 +31,10 @@ const REFUSED: ReadonlyArray<readonly [string, unknown, readonly string[], strin
     "node_version 24 is not supported; the runtime image runs Node 22.", "set node_version to 22 or remove it"],
   ["dockerfile_lines", { ...GRAPH, dockerfile_lines: ["RUN echo do-not-echo-this-line"] }, ["agent.mjs"],
     "Unsupported LangGraph execution setting: dockerfile_lines.", SETTINGS_FIX],
-  ["api_version and image_distro", { ...GRAPH, api_version: "0.2", image_distro: "wolfi" }, ["agent.mjs"],
+  ["an api_version langgraph-cli does not take", { ...GRAPH, api_version: "do-not-echo-this-version" }, ["agent.mjs"],
     "Unsupported LangGraph execution setting: api_version.", SETTINGS_FIX],
+  ["an image_distro langgraph-cli does not take", { ...GRAPH, image_distro: "do-not-echo-this-image" }, ["agent.mjs"],
+    "Unsupported LangGraph execution setting: image_distro.", SETTINGS_FIX],
   ["a .cjs module", { graphs: { agent: "./agent.cjs:graph" } }, ["agent.cjs"],
     "./agent.cjs is not a file type Omega can run for LangGraph execution.", "point langgraph.json at a .js, .mjs, .ts, .mts or .cts file"],
   ["no export", { graphs: { agent: "./agent.mjs" } }, ["agent.mjs"],
@@ -69,9 +71,30 @@ describe("a langgraph.json that cannot run", () => {
   });
 });
 
+describe("a Python graph that cannot run as it is written", () => {
+  const good = "./agent.py:graph";
+  it.each([
+    ["no export", "tutor", "./agent.py", /^Graph tutor: it does not name a graph of its file\.$/, "./agent.py:graph"],
+    ["an export with an underscore", "tutor", "./agent.py:_graph", /^Graph tutor: it does not name a graph of its file\.$/, "underscore"],
+    ["a path out of the project", "tutor", "../agent.py:graph", /^Graph tutor: its path does not name a Python file of this project\.$/, "./agents/tutor.py:graph"],
+    ["an absolute path", "tutor", "/srv/agent.py:graph", /^Graph tutor: its path does not name/, "from the folder of langgraph.json"],
+    ["a step back inside the path", "tutor", "./a/../agent.py:graph", /^Graph tutor: its path does not name/, "./agents/tutor.py:graph"],
+    ["a name with a space", "my tutor", good, /^Graph with an unusual name: its name is not one Omega can use\.$/, "letters, digits"],
+    ["a setting beside the path", "tutor", { path: good, secret: "do-not-echo-this-value" }, /^Graph tutor: it has more than a path and a description\.$/, "keep only path and description"]
+  ] as const)("is named with the reason: %s", (_name, id, spec, reason, fix) => {
+    const source = discoverStudioProject(project({ graphs: { good, [id]: spec } }, ["agent.py"]));
+    expect(source.bridges).toBeUndefined();
+    expect(source.skippedConfigs).toHaveLength(1);
+    expect(source.skippedConfigs![0]!.reason).toMatch(reason);
+    expect(source.skippedConfigs![0]!.fix).toContain(fix);
+    expect(JSON.stringify(source.skippedConfigs)).not.toMatch(/do-not-echo|\/tmp|\/srv/);
+  });
+});
+
 describe("a langgraph.json that runs", () => {
   it.each([
     ["one built graph", GRAPH],
+    ["the image keys every new LangGraph project has", { ...GRAPH, api_version: "0.2", image_distro: "wolfi" }],
     ["an inline env map", { ...GRAPH, env: { FOO: "inline-value" } }],
     ["a supported node_version", { ...GRAPH, node_version: "22" }],
     ["dependencies of the project root", { ...GRAPH, dependencies: ["."] }],

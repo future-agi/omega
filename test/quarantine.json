@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 33,
+  "maxEntries": 32,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -205,17 +205,6 @@
         "the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it"
       ],
       "reason": "Fails on main (1 of 9 tests fails). First failure: the model you pick binds, in a real terminal (TUI-B06) s47: with OPENAI_API_KEY set and no model bound, closing setup says the key is found and not in use, and the reply names it",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/resume-compact-notice.test.ts",
-      "tests": [
-        "the TUI resume notice counts turns after /compact /status in the resumed session counts the folded turns, not the summary row"
-      ],
-      "reason": "Fails on main (1 of 7 tests fail). First failure: the TUI resume notice counts turns after /compact /status in the resumed session counts the folded turns, not the summary row: AssertionError: expected false to be true // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

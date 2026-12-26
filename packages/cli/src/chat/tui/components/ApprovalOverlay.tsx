@@ -346,6 +346,7 @@ export function ApprovalOverlay({
   coversPager = false,
   onClosePager
 }: ApprovalOverlayProps) {
+  const { paintPending } = useStdout();
   const browserLoginTakeover = request.takeover?.kind === "browser_login_takeover";
   const opts = approvalOptionsForRequest(request);
   const panelWidth = Math.max(1, Math.floor(columns || 1));
@@ -417,7 +418,8 @@ export function ApprovalOverlay({
   const noWord = yes === undefined ? "deny" : "no";
   const yesLines = yes === undefined ? [] : approvalYesLines(yes).map((line) => drawnApprovalText(redactApprovalTextWithCount(sanitizeApprovalText(line)).text));
   const trustBit = request.askedForLackOfTrust === true ? ASKED_FOR_LACK_OF_TRUST : undefined;
-  const queueBits = [originLine, ...yesLines, trustBit, executionTargetLine, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const standingLines = (request.standing ?? []).map((line) => drawnApprovalText(sanitizeApprovalText(line)));
+  const queueBits = [...standingLines, originLine, ...yesLines, trustBit, executionTargetLine, kindBit, queueLabel, transactionLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   const drawnBits = (bits: readonly (string | undefined)[]): string[] => bits.flatMap((bit) => bit === undefined || bit === "" ? [] : [drawnApprovalText(sanitizeApprovalText(bit))]);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   // A `small` card counts the lines it has no room for, and no yes is taken before `v` has shown them: its choices do not say it again.
@@ -436,7 +438,7 @@ export function ApprovalOverlay({
   const mountedRequestRef = useRef(request.id);
   const [, readyNow] = useState(0);
   const question = useMemo(
-    () => JSON.stringify([request.id, request.kind, request.command, request.detail, request.origin, request.executionTarget]),
+    () => JSON.stringify([request.id, request.kind, request.command, request.detail, request.origin, request.executionTarget, request.standing]),
     [request]
   );
   const clock = usePromptClock(question);
@@ -470,7 +472,7 @@ export function ApprovalOverlay({
   const layoutInput = {
     request: displayRequest, columns: panelWidth, rows, takeover: browserLoginTakeover, takeoverBody,
     headline: displayHeadline, metaLines: queueBits.length, meta: drawnBits(queueBits),
-    keptMeta: drawnBits([ownChat ? undefined : originLine, executionTargetLine]), readMeta: drawnBits([...yesLines, trustBit, kindBit]),
+    keptMeta: drawnBits([...standingLines, ownChat ? undefined : originLine, executionTargetLine]), readMeta: drawnBits([...yesLines, trustBit, kindBit]),
     ...(() => {
       const warningLines = [
         ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
@@ -529,7 +531,7 @@ export function ApprovalOverlay({
   const fullViewAvailableRef = useRef(false);
   const fullViewSizeRef = useRef({ total: 0, page: 1 });
   // Only committed on-screen rows count as reviewed, never a keypress or an unpainted scroll target.
-  const editReviewRef = useRef({ key: "", seen: new Set<number>(), allowed: false });
+  const editReviewRef = useRef<EditReview>({ key: "", seen: new Set(), allowed: false });
   /** The full view's page in the last drawn frame. */
   const drawnViewRef = useRef<{ readonly top: number; readonly rows: number } | undefined>(undefined);
   const warningVisibleRef = useRef(false);
@@ -995,7 +997,7 @@ export function ApprovalOverlay({
       : `${viewLabel} · lines ${start + 1}–${end} of ${fullViewRows.length}`;
     const chrome = [...(small ? [] : [viewHeadline]), ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
       ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : []),
-      ...(originLine !== undefined && !(small && ownChat) ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), position, ...(small ? [] : [viewHint])];
+      ...(originLine !== undefined && !(small && ownChat) ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), ...standingLines, position, ...(small ? [] : [viewHint])];
     const body = fullViewRows.slice(start, start + count);
     const fits = panelWidth >= 7 && (small ? 0 : 2) + chrome.reduce((sum, text) => sum + wrappedRows(text, inner), 0)
       + body.reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0) <= approvalCardRowBudget(rows)
@@ -1023,7 +1025,7 @@ export function ApprovalOverlay({
     [request, plan.bodyWidth, readMeta]
   );
   if (editReviewRef.current.key !== reviewKey) {
-    editReviewRef.current = { key: reviewKey, seen: new Set<number>(), allowed: false };
+    editReviewRef.current = { key: reviewKey, seen: new Set(), allowed: false };
   }
   const review = editReviewRef.current;
   const requiredRows = requestViewRows.flatMap((row, index) => !isEdit || row.main === true
@@ -1032,6 +1034,12 @@ export function ApprovalOverlay({
   const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
   usePaintAtOnce(JSON.stringify([reviewKey, shownRows, sel, typed, refusal]));
   useLayoutEffect(() => {
+    if (review.shown !== shownRows) {
+      review.shown = shownRows;
+      // While the window goes on changing its size, frames wait and some never come: only the rows of the last one count.
+      if (paintPending()) review.before = undefined;
+      else review.seen = new Set((review.before ??= review.seen));
+    }
     drawnViewRef.current = viewTop === undefined ? undefined : { top: viewStart, rows: viewRows };
     paintFitsRef.current = viewTop === undefined ? plan.paintFits : viewPage.fits;
     warningVisibleRef.current = (!hidden && maskedSpanCount === 0) || paintFitsRef.current;
@@ -1064,12 +1072,13 @@ export function ApprovalOverlay({
         {maskedSpanCount > 0 ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(formatApprovalMaskedNotice(maskedSpanCount), inner).join("\n")}</Text></Box> : null}
         {originLine !== undefined && !(smallView && ownChat) ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(originLine, inner).join("\n")}</Text></Box> : null}
         {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}
+        {standingLines.map((line) => <Box key={line} width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(line, inner).join("\n")}</Text></Box>)}
         <Box width={inner} flexShrink={0}>
           <Text color={theme.dim}>{wrapApprovalText(viewPage.position, inner).join("\n")}</Text>
         </Box>
         <Box flexDirection="column" paddingLeft={1} width={inner} flexShrink={0}>
           {fullViewRows.slice(viewStart, viewStart + viewRows).map((row, i) => (
-            <Text key={`view-${viewStart + i}`} color={row.main === true ? theme.text : toneColor(row.tone)}>{wrapApprovalText(row.text || " ", plan.bodyWidth).join("\n")}</Text>
+            <Text key={`view-${viewStart + i}`} color={row.main === true ? textOnCard(theme) : toneColor(row.tone)}>{wrapApprovalText(row.text || " ", plan.bodyWidth).join("\n")}</Text>
           ))}
         </Box>
         {smallView ? null : <Box width={inner} flexShrink={0}>
@@ -1080,7 +1089,7 @@ export function ApprovalOverlay({
   }
 
   const chrome = plan.chrome;
-  const paintColor = (tone: (typeof plan.body)[number]["tone"]): string => tone === "main" ? theme.text
+  const paintColor = (tone: (typeof plan.body)[number]["tone"]): string => tone === "main" ? textOnCard(theme)
     : tone === "label" ? theme.dim : tone === "muted" ? theme.muted : tone === "warning" ? theme.warn : toneColor(tone);
   return (
     <Box width={panelWidth} {...(chrome.border ? { borderStyle: "double" as const, borderColor: theme.warn } : {})} backgroundColor={theme.panel} flexDirection="column" paddingX={1} flexShrink={0}>
@@ -1120,6 +1129,17 @@ export function browserLoginDestination(value: string | undefined): string | und
   }
 }
 
+/** Which rows of the request a person has had on the terminal, and whether that is enough for a yes. */
+interface EditReview {
+  key: string;
+  seen: Set<number>;
+  allowed: boolean;
+  /** The rows that the last render drew. */
+  shown?: string;
+  /** What was seen before the window began to change its size. */
+  before?: Set<number> | undefined;
+}
+
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
 import { asAnswerKey, lastAnsweringKey, missedAnswerKey } from "../terminal-input-guard.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
@@ -1128,3 +1148,4 @@ import { smallViewHint } from "./approval-card-small.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ASKED_FOR_LACK_OF_TRUST } from "../../approval-decline-copy.js";
+import { textOnCard } from "../theme.js";

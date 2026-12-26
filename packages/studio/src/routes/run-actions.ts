@@ -6,11 +6,13 @@
 import type { IncomingMessage } from "node:http";
 import { normalizeWorkflowApprovalReason, workflowRunApprovalPath, workflowRunApprovalRequests, type AgentWorkflow, type JsonObject } from "@omega/core";
 import { isStudioRunControlBody, parseStudioContinueRequest, parseStudioResumeRequest, StudioProtocolError, type RunControlRecord, type RunControlResult, type StudioResumeRequest } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import { controlAnswer, controlRefusal, keepRunControl, liftPendingPause, parsedControlBody, pauseStudioRun, readRunControlBody, runScopeRecord, studioRunControlActorOf } from "../runs/run-control.js";
 import { busyRunsOf } from "../runs/multitask.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { keepReplicaIncarnation, resumeApprovalChecks, startStudioExecution, type StudioExecution, type StudioExecutionContext, type StudioExecutionRequest } from "../run-execution.js";
-import { assertNativeHeadForContinue, assertNativeHeadForResume, continueAnswerAsResume, sameStudioContinuationWorkflow } from "../runs/continue.js";
+import { assertNativeHeadForContinue, assertNativeHeadForResume, assertResumeAnswers, continueAnswerAsResume, sameStudioContinuationWorkflow } from "../runs/continue.js";
+import { refuseOlderRun } from "../runs/newest-run.js";
 import { clientGone, joinStudioRun } from "../threads/run-join.js";
 import { prefersAsync, waitingRequest } from "../threads/run-start.js";
 import { assertRunPresetCurrent } from "../presets/incarnation.js";
@@ -63,7 +65,7 @@ export async function contextForRun(state: StudioServerState, runId: string): Pr
         } catch (error) { release(); throw error; }
       } }) }, context);
   };
-  let workflow: AgentWorkflow | undefined = (await state.devStore.runStore.index.get(runId))?.workflow;
+  let workflow: AgentWorkflow | undefined = (await runRow(state.devStore.runStore.index, runId))?.workflow;
   workflow ??= (await state.devStore.runs.get(runId))?.workflow;
   workflow ??= (await state.reads.legacy?.get(runId))?.workflow;
   if (workflow !== undefined) {
@@ -183,7 +185,8 @@ async function execute(context: StudioRouteContext, runId: string, kind: "resume
       if (kind === "continue" && isBridgeWorkflow(admitted.context.fixture.workflow) && threadId !== undefined && threadId !== null) {
         // Native head, read while the thread's admission is held and before any claim or dispatch.
         try {
-          await assertNativeHeadForContinue(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, await state.devStore.runStore.index.get(runId), runId, threadId, continued!);
+          await assertNativeHeadForContinue(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, await state.devStore.runStore.index.get(runId), runId, threadId, continued!,
+            () => refuseOlderRun(state.devStore, runId, threadId));
         } catch (error) { admitted.release?.(); throw error; }
       } else if (kind === "resume" && isBridgeWorkflow(admitted.context.fixture.workflow) && threadId !== undefined && threadId !== null) {
         // enforce native-head anchor check on plain /resume for bridged LangGraph runs.
@@ -204,9 +207,13 @@ async function execute(context: StudioRouteContext, runId: string, kind: "resume
             runId,
             threadId,
             resumeReq?.checkpointId,
-            expectedIds
+            expectedIds,
+            () => refuseOlderRun(state.devStore, runId, threadId)
           );
         } catch (error) { admitted.release?.(); throw error; }
+      }
+      if (what.kind === "resume" && isBridgeWorkflow(admitted.context.fixture.workflow)) {
+        try { assertResumeAnswers(await state.devStore.runStore.index.get(runId), runId, what.request); } catch (error) { admitted.release?.(); throw error; }
       }
       const execution = startAdmittedExecution(admitted.context, what, admitted.release,
         { onRunId: (id) => waiting?.follow(id) });
@@ -272,7 +279,7 @@ async function pauseRun(context: StudioRouteContext): Promise<void> {
 
 /** A run started with durability `exit` that stopped before it ended kept no checkpoint: say so, rather than a generic refusal. */
 async function refuseWithoutCheckpoints(state: StudioServerState, runId: string): Promise<void> {
-  const entry = await state.devStore.runStore.index.get(runId);
+  const entry = await runRow(state.devStore.runStore.index, runId);
   if (entry === undefined || entry.lastCheckpointId !== undefined) return;
   const remote = state.devStore.runStoreExternal ? state.devStore.records.policies : undefined;
   if ((remote === undefined ? state.devStore.policies.get(runId) : await remote.get(runId))?.durability !== "exit") return;

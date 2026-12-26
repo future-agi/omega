@@ -207,7 +207,8 @@ function renderTable(block: DocTableBlock): string {
     .map((row) => `<tr>${row.map((cell) => `<td>${renderInline(cell)}</td>`).join("")}</tr>`)
     .join("");
   const caption = block.caption !== undefined ? `<div class="t-cap">${renderInline(block.caption)}</div>` : "";
-  return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${caption}</div>`;
+  const wide = block.columns.length > 8 ? " wide" : ""; // the printed page has smaller type for it: paper does not scroll
+  return `<div class="tw${wide}"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${caption}</div>`;
 }
 
 function renderQuote(block: DocQuoteBlock): string {

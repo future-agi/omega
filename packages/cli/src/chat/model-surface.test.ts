@@ -23,6 +23,35 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
+describe("/model to a model that is marked as deprecated", () => {
+  it("switches and says so", async () => {
+    for (const json of [false, true]) {
+      const { commands, output } = switchable(json);
+      await commands.model.run("/model gpt-4o", undefined as never);
+      expect(output()).toContain("gpt-4o is marked as deprecated at models.dev, so OpenAI may end it.");
+      expect(output()).toContain("switched");
+    }
+  });
+});
+
+function switchable(json: boolean) {
+  const { stdout, text } = capture();
+  let model = "gpt-6-luna";
+  const commands = createModelSlashCommands({
+    io: { stdout, env: {} },
+    json,
+    getModel: () => model,
+    getProviderId: () => "openai",
+    getBackend: () => "openai",
+    isSwitchable: () => true,
+    switchModel: async (target) => {
+      model = target;
+      return { ok: true, model: target, providerId: "openai" };
+    },
+  });
+  return { commands, output: text };
+}
+
 function modelCommands(input: {
   readonly json?: boolean;
   readonly switchable?: boolean;

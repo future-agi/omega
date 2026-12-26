@@ -59,7 +59,7 @@ export class AgentSpendBudget {
   constructor(policy: OmegaSpendBudgetPolicy, initialSpend: OmegaSpend = ZERO_SPEND,
     private readonly persist?: (spent: OmegaSpend) => Promise<void>) {
     this.committed = { ...initialSpend };
-    this.ledger = createSpendBudgetLedger({ policy, initialSpend,
+    this.ledger = createSpendBudgetLedger({ policy: { ...policy, [Symbol.for("omega.spend.limit-names")]: { usd: "maxUsd", tokens: "maxTokens" } }, initialSpend,
       onReserve: async (reservation) => {
         this.assertOpen();
         if (this.exhausted) throw this.exhausted;

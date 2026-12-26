@@ -89,7 +89,7 @@ export function foldSteeringInput(input: string, steer: SteerContext): string {
   const situation =
     steer.partialChars > 0
       ? "The user interrupted your previous response mid-stream (barge-in). Your partial work from that turn is in the conversation above."
-      : "The user interrupted you before you produced any output (barge-in).";
+      : "The user interrupted you before your answer was finished (barge-in).";
   return [
     `[steering] ${situation} The message below is a deliberate course-correction, not a new unrelated request. Re-evaluate your approach against it FIRST — do not blindly resume the interrupted path; keep whatever partial work is still correct and change course where the user is redirecting you.`,
     "",

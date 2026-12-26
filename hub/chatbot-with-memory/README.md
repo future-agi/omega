@@ -10,6 +10,13 @@ A travel assistant with long-term memory in a JSON file. Maya tells it she is ve
 omega hub run chatbot-with-memory
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 A scripted model plays the assistant; the memory store, the recall, the per-user scoping, the write gate and the verified deletion are the real Omega code.
 
 It prints:

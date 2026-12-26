@@ -16,7 +16,7 @@ type FleetSurface = "os" | "workspace" | "studio";
 
 /** Injection seam for terminal I/O, environment variables, file reads, and fetch. */
 export interface FleetCommandIo {
-  readonly stdout?: Pick<NodeJS.WriteStream, "write">;
+  readonly stdout?: Pick<NodeJS.WriteStream, "write"> & { readonly isTTY?: boolean };
   readonly stderr?: Pick<NodeJS.WriteStream, "write">;
   readonly fetch?: typeof fetch;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -33,6 +33,8 @@ interface FleetContext {
 }
 
 interface HttpResult {
+  /** The request did not reach the server. */
+  readonly neverSent?: boolean;
   readonly ok: boolean;
   readonly status: number;
   readonly value: unknown;
@@ -40,23 +42,30 @@ interface HttpResult {
 }
 
 const DEFAULT_FLEET_URL = "http://127.0.0.1:8787";
+const RUN_KEYS = ["run", "conversation", "data"] as const;
 const FALLBACK_STATUSES = new Set([404, 405, 501]);
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
-const SETTLED_STATUSES = new Set([
-  "succeeded",
-  "completed",
-  "done",
-  "failed",
-  "error",
-  "canceled",
-  "cancelled",
-  "stopped",
-  "waiting_approval",
-  "awaiting_approval",
-  "waiting",
-  "interrupted",
-  "paused"
+const DONE_STATUSES = new Set(["succeeded", "completed", "done"]);
+/** A run that is over without being done, and what is said about it. */
+const ENDED_STATUSES = new Map([
+  ["failed", "failed"],
+  ["error", "failed"],
+  ["refused", "was refused before it was done"],
+  ["interrupted", "was interrupted before it was done"],
+  ["canceled", "was stopped before it was done"],
+  ["cancelled", "was stopped before it was done"],
+  ["stopped", "was stopped before it was done"]
 ]);
+/** The run stands still until somebody decides, answers or resumes it, and nobody knows how long that takes. */
+const WAITING_STATUSES = new Set(["waiting_approval", "awaiting_approval", "waiting", "paused"]);
+/** New attempts in a row that bring nothing new, after the connection ended before the run did; each waits longer. */
+const MAX_RECONNECTS = 5;
+const RECONNECT_DELAY_MS = 250;
+/** A stream that stayed open this long was a working connection, also when the agent was silent. */
+const WORKING_CONNECTION_MS = 5_000;
+const TEXT_FIELDS = ["delta", "text", "content", "token", "message"] as const;
+const DEFAULT_WAIT_MS = 60_000;
+const STATUS_REQUEST_MS = 45_000;
 const TERMINAL_STREAM_EVENTS = new Set([
   "done",
   "completed",
@@ -345,9 +354,9 @@ async function runInvoke(args: readonly string[], io: FleetCommandIo): Promise<n
     writeErr(io, "Usage: omega fleet invoke <agent> (--input <text> | <prompt>) [--stream | --async] [options]\n");
     return 2;
   }
-  const ctx = resolveContext(args, io);
   const streamMode = hasFlag(args, "--stream");
-  const asyncMode = hasFlag(args, "--async");
+  const asyncMode = hasFlag(args, "--async") && !streamMode;
+  const ctx = resolveContext(args, io);
   const useWorkspace = hasFlag(args, "--workspace");
   const title = flagValue(args, "--title");
   const idempotencyKey = flagValue(args, "--idempotency-key");
@@ -375,112 +384,360 @@ async function runInvoke(args: readonly string[], io: FleetCommandIo): Promise<n
     });
   });
 
-  if (!dispatch.ok) return renderHttpError(ctx, dispatch, `invoke agent ${agent}`);
-  let runObj = unwrapObject(dispatch.value, ["run", "conversation", "data"]);
+  if (!dispatch.ok) {
+    const code = renderHttpError(ctx, dispatch, `invoke agent ${agent}`);
+    if (dispatch.status === 0 && dispatch.neverSent !== true) writeErr(io, `The run may have been started. ${STARTS_AGAIN} See the runs with: omega fleet runs ${quotedToCopy(agent) ?? "AGENT"}${suggestedUrl(args, ctx.url)}\n`);
+    return code;
+  }
+  let reply = dispatch.value;
+  const runObj = unwrapObject(reply, RUN_KEYS);
   const runId = firstString(runObj, ["id", "runId", "conversationId"]) ?? "";
 
+  const run: InvokedRun = {
+    ctx,
+    agent,
+    id: runId,
+    surface: usedSurface,
+    server: suggestedUrl(args, ctx.url)
+  };
   if (streamMode) {
-    return streamRunEvents(ctx, usedSurface, agent, runId);
+    return streamRunEvents(run);
   }
 
   if (asyncMode || isSettledStatus(firstString(runObj, ["status", "state"]) ?? "running")) {
-    return outputRun(ctx, runObj);
+    let told = reply;
+    if (!asyncMode && usedSurface !== "studio" && runId !== "" && runAnswer(reply).output === undefined) {
+      // Already over when it was started: that reply has no messages, so they are read once.
+      const read = await httpRequest(ctx, "GET", runPath(run));
+      if (read.ok) told = read.value;
+    }
+    outputRun(ctx, reply, told);
+    return finishRun(run, runStatus(reply) ?? "running", !asyncMode);
   }
 
   // Sync wait: poll until settled
-  const deadline = Date.now() + 60_000;
-  while (!isSettledStatus(firstString(runObj, ["status", "state"]) ?? "running") && Date.now() < deadline) {
+  const deadline = Date.now() + DEFAULT_WAIT_MS;
+  while (!isSettledStatus(runStatus(reply) ?? "running") && Date.now() < deadline) {
     await sleepMs(100);
-    const pollPath =
-      usedSurface === "os"
-        ? `/os/agents/${seg(agent)}/runs/${seg(runId)}`
-        : usedSurface === "workspace"
-          ? `/workspace/conversations/${seg(runId)}`
-          : `/studio/v1/runs/${seg(runId)}`;
-    const poll = await httpRequest(ctx, "GET", pollPath);
+    const poll = await httpRequest(ctx, "GET", runPath(run));
     if (!poll.ok) return renderHttpError(ctx, poll, `poll run ${runId}`);
-    runObj = unwrapObject(poll.value, ["run", "conversation", "data"]);
+    reply = poll.value;
   }
-  return outputRun(ctx, runObj);
+  outputRun(ctx, reply);
+  return finishRun(run, runStatus(reply) ?? "running");
 }
 
-async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: string, runId: string): Promise<number> {
-  const path =
-    surface === "os"
-      ? `/os/agents/${seg(agent)}/runs/${seg(runId)}/events`
-      : surface === "workspace"
-        ? `/workspace/conversations/${seg(runId)}/events`
-        : `/studio/v1/runs/${seg(runId)}/stream`;
-  const headers: Record<string, string> = { accept: "text/event-stream" };
-  if (ctx.token !== undefined) headers.authorization = `Bearer ${ctx.token}`;
+interface InvokedRun {
+  readonly ctx: FleetContext;
+  readonly agent: string;
+  readonly id: string;
+  readonly surface: FleetSurface;
+  /** The caller's `--url`, for the commands that are suggested. */
+  readonly server: string;
+}
 
-  let response: Response;
-  try {
-    response = await ctx.fetchImpl(buildUrl(ctx.url, path), { method: "GET", headers, redirect: "manual" });
-  } catch (err) {
-    writeErr(ioOf(ctx), `${sanitizeLine(maskSecrets(err instanceof Error ? err.message : String(err), ctx.token))}\n`);
-    return 1;
-  }
-  if (!response.ok || response.body === null) {
-    const text = await safeReadText(response);
-    return renderHttpError(ctx, { ok: false, status: response.status, value: parseJsonSafe(text), rawText: text }, `stream run ${runId}`);
+function runPath({ surface, agent, id }: InvokedRun): string {
+  if (surface === "os") return `/os/agents/${seg(agent)}/runs/${seg(id)}`;
+  return surface === "workspace" ? `/workspace/conversations/${seg(id)}` : `/studio/v1/runs/${seg(id)}`;
+}
+
+function runStatus(reply: unknown): string | undefined {
+  return firstString(unwrapObject(reply, RUN_KEYS), ["status", "state"]);
+}
+
+const STARTS_AGAIN = "Calling again starts the work a second time, unless both calls have the same --idempotency-key.";
+
+/** Says on stderr how a run stands that is not done, and what to do next. The exit code is 0 all the same: the run was started. */
+function finishRun(run: InvokedRun, status: string | undefined, mention = true): number {
+  const word = status?.toLowerCase() ?? "";
+  if (DONE_STATUSES.has(word)) return 0;
+  const ended = ENDED_STATUSES.get(word);
+  const next =
+    ended !== undefined
+      ? `${ended}. See its steps with: omega fleet logs ${wordToCopy(run.id, "ID")}${run.server}`
+      : word === "paused"
+        ? `is paused. Go on with: omega fleet resume ${wordToCopy(run.id, "ID")} --run${run.server}`
+        : isWaitingStatus(word)
+          ? `waits for an approval or an answer. See it with: omega fleet approvals list --conversation ${wordToCopy(run.id, "ID")}${run.server}`
+          : status === undefined
+            ? `may still go on: the server did not say how it stands. ${STARTS_AGAIN} See its status with: omega fleet runs ${quotedToCopy(run.agent) ?? "AGENT"}${run.server}`
+            : `is still working (${status}). ${STARTS_AGAIN} See its status with: omega fleet runs ${quotedToCopy(run.agent) ?? "AGENT"}${run.server}`;
+  if (ended !== undefined || mention) writeErr(ioOf(run.ctx), `${sanitizeLine(`Run ${run.id} ${next}`)}\n`);
+  return 0;
+}
+
+interface RunStanding {
+  readonly status: string | undefined;
+  readonly reply: unknown;
+  /** False when this server does not tell this caller the status of a run. */
+  readonly told: boolean;
+}
+
+/** How the run stands after its events: what the server says when it is asked once more, or else what the last events said. */
+async function askStatus(run: InvokedRun, eventStatus: string | undefined, endType: string | undefined): Promise<RunStanding> {
+  const asked = await httpRequest(run.ctx, "GET", runPath(run), { signal: AbortSignal.timeout(STATUS_REQUEST_MS) });
+  const reply = asked.ok ? asked.value : undefined;
+  const now = runStatus(reply);
+  const typed = endType?.toLowerCase().split(".").at(-1);
+  // "done" and "end" close the events of every run; they do not say how it ended.
+  const said = typed === "done" || typed === "end" ? undefined : typed;
+  const told = asked.ok ? now !== undefined : !isFinalRefusal(asked.status);
+  if (now !== undefined && isSettledStatus(now)) return { status: now, reply, told };
+  const status = [eventStatus, said].find((word) => word !== undefined && isOverStatus(word)) ?? now ?? eventStatus;
+  return { status, reply, told };
+}
+
+interface StreamFrame {
+  readonly id?: string;
+  readonly event: string;
+  readonly type: string;
+  readonly data: unknown;
+  readonly text: string | undefined;
+  readonly status: string | undefined;
+  readonly terminal: boolean;
+  /** After a lost connection, where the ids do not tell it: its text goes on with the message that is being written, or begins another one. */
+  readonly goesOn?: boolean;
+  /** After a lost connection: the text of this finished message was given already. */
+  readonly told?: boolean;
+}
+
+function streamFrame(id: string | undefined, event: string, data: unknown): StreamFrame {
+  const obj = isRecord(data) ? data : {};
+  const type = firstString(obj, ["type", "event"]) ?? event;
+  return {
+    ...(id !== undefined ? { id } : {}),
+    event,
+    type,
+    data,
+    text: type === "message_complete" ? undefined : firstString(obj, TEXT_FIELDS),
+    status: firstString(obj, ["status"]),
+    terminal: TERMINAL_STREAM_EVENTS.has(event.toLowerCase()) || TERMINAL_STREAM_EVENTS.has(type.toLowerCase())
+  };
+}
+
+/** A message of the agent. */
+interface AgentMessage {
+  readonly id: string | undefined;
+  readonly text: string;
+}
+
+/**
+ * The text of the agent's messages, across connections. What the server does not send live is filled in, and what it
+ * sends again is left out: the end of a message can come live after the event that holds it whole, and as live text has
+ * no event id, a new connection begins it again, on some servers with the first message of the run. The SDK's fleet
+ * client does the same.
+ */
+class StreamText {
+  /** What was printed of the message that is being written. */
+  private printed = "";
+  private messageId: string | undefined;
+  /** The live text that this connection brought under this id, after the messages it is past; undefined before the first one. */
+  private live: string | undefined;
+  /** How much of it belongs to messages that came whole. */
+  private known = 0;
+  /** The live text before the message that is being written. */
+  private before = "";
+  /** The finished messages that the live text may begin with; `live`: some live text came with them or after them. */
+  private front: readonly { readonly text: string; readonly live: boolean }[] = [];
+  /** The finished messages it is past: only a new connection can begin with them again. */
+  private past: typeof this.front = [];
+  /** The messages that came whole. */
+  private readonly finished: AgentMessage[] = [];
+  /** What the last finished messages have and the live text did not bring yet. */
+  private owed = "";
+
+  /** The events pass unchanged until the first lost connection; from then on they hold also what the server did not send live. */
+  private fill = false;
+
+  /** A message is being written: a part of it was printed, and its end did not come yet. */
+  get open(): boolean {
+    return this.printed.trim() !== "";
   }
 
-  const reader = response.body.getReader();
+  /** The first connection was lost, and until then the printer decided what is shown: this is what it shows of the open message. */
+  shows(printed: string): void {
+    if (this.fill || printed === this.printed) return;
+    this.printed = printed;
+    this.before = "";
+  }
+
+  /** Gives what is still owed of the finished messages, because the new connection need not send it. */
+  reconnected(): StreamFrame[] {
+    const owed = this.fill ? "" : this.owed;
+    this.fill = true;
+    this.live = undefined;
+    this.known = 0;
+    this.front = [...this.past, ...this.front];
+    this.past = [];
+    return textFrames([{ id: this.messageId, text: owed }]);
+  }
+
+  take(frame: StreamFrame): StreamFrame[] {
+    const data = isRecord(frame.data) ? frame.data : {};
+    const message = isRecord(data.message) ? data.message : undefined;
+    if (message !== undefined && (message.role === "agent" || message.role === "assistant")) {
+      const whole = { id: firstString(message, ["id", "messageId"]), text: firstString(message, ["text", "content"]) ?? "" };
+      const told = this.fill ? { ...frame, told: true } : frame;
+      if (whole.id !== undefined && this.finished.some((each) => each.id === whole.id)) return [told];
+      // Live text that does not begin the message was taken back by the agent, so the message is printed whole.
+      const missing = this.missing(whole.text) ?? whole.text;
+      const filled = this.fill ? textFrames([{ id: this.open ? this.messageId : whole.id, text: missing }], this.open && missing !== whole.text) : [];
+      if (whole.text !== "") {
+        this.finished.push(whole);
+        this.front = [...this.front, { text: whole.text, live: this.open && missing !== whole.text }];
+        if (this.live !== undefined && this.beyondFront(this.live) === undefined) {
+          // It has text of no message, so from now on it begins with this one.
+          this.live = whole.text.slice(0, whole.text.length - missing.length);
+        }
+      }
+      this.known = this.live?.length ?? 0;
+      this.printed = "";
+      this.owed += missing;
+      return [...filled, told];
+    }
+    if (frame.text === undefined || frame.terminal) return [frame];
+
+    const messageId = firstString(data, ["messageId"]);
+    if (messageId !== this.messageId) {
+      // Under another id the live text begins anew, without the messages that came live before.
+      this.front = this.front.filter(({ live }) => !live);
+      this.past = [];
+      if (this.live !== undefined) {
+        this.printed = "";
+        this.live = "";
+        this.known = 0;
+      }
+    }
+    this.messageId = messageId;
+    const asItCame = this.fill ? { ...frame, goesOn: this.printed !== "" } : frame;
+    if (this.front.length === 0 && this.live === this.printed) {
+      // The text goes on where it stopped.
+      this.printed += frame.text;
+      this.live = this.printed;
+      this.owed = "";
+      return [asItCame];
+    }
+    this.live = (this.live ?? "") + frame.text;
+    if (frame.id !== undefined) {
+      this.printed += frame.text;
+      this.owed = "";
+      return [asItCame];
+    }
+    let beyond = this.beyondFront(this.live);
+    if (beyond === undefined && this.printed === "" && this.known > 0) {
+      // It goes on with no finished message, so it began anew although the server kept the id.
+      this.before = this.live.slice(0, this.known);
+      this.live = this.live.slice(this.known);
+      this.known = 0;
+      beyond = this.beyondFront(this.live);
+    }
+    this.front = this.front.map(({ text }) => ({ text, live: true }));
+    let open = beyond?.open ?? this.live;
+    if (this.printed === "" && open.length < this.live.length) {
+      open = this.live.slice(Math.max(this.known, this.live.length - open.length));
+      this.before = this.live.slice(0, this.live.length - open.length);
+    }
+    this.owed = beyond?.owed ?? "";
+    if (this.owed === "") {
+      this.past = [...this.past, ...this.front];
+      this.front = [];
+      this.live = open;
+    }
+    if (this.printed.startsWith(open)) return this.fill ? [] : [frame];
+    // A text that does not begin with the part printed is another one, and is printed whole.
+    const end = this.printed === "" ? undefined : this.missing(open);
+    const fresh = end ?? open;
+    const goesOn = end !== undefined;
+    this.printed = open;
+    if (!this.fill) return [frame];
+    if (fresh === frame.text) return [{ ...frame, goesOn }];
+    if (fresh === "") return [];
+    const field = TEXT_FIELDS.find((key) => firstString(data, [key]) !== undefined)!;
+    return [{ ...frame, goesOn, text: fresh, data: { ...data, [field]: fresh } }];
+  }
+
+  /**
+   * What is missing when the run is over and its events cannot be read again: the end of the message that was being
+   * written and every later message. Undefined when nobody can know it.
+   */
+  rest(reply: unknown): StreamFrame[] | undefined {
+    const messages = agentMessages(reply);
+    const first = messages === undefined ? undefined : this.firstUnfinished(messages);
+    if (messages === undefined || first === undefined) return undefined;
+    const [open, ...later] = messages.slice(first);
+    if (open === undefined) return this.open ? undefined : [];
+    const end = this.missing(open.text);
+    return end === undefined ? undefined : textFrames([{ id: this.open ? this.messageId : open.id, text: end }, ...later], this.open);
+  }
+
+  private firstUnfinished(messages: readonly AgentMessage[]): number | undefined {
+    const last = this.finished.at(-1);
+    if (last === undefined) return 0;
+    const same = last.id === undefined ? -1 : messages.findIndex((message) => message.id === last.id);
+    if (same >= 0) return same + 1;
+    const places = messages.flatMap((message, index) => (message.text === last.text ? [index + 1] : []));
+    return places.length === 1 ? places[0] : undefined;
+  }
+
+  /** What the live text has beyond the finished messages it begins with, and what of them it owes; undefined when it begins with none. */
+  private beyondFront(live: string): { readonly open: string; readonly owed: string } | undefined {
+    for (const first of this.front.keys()) {
+      const texts = this.front.slice(first).map(({ text }) => text).join("");
+      const owed = textAfter(texts, live);
+      if (owed !== undefined && owed !== "") return { open: "", owed };
+      const open = textAfter(live, texts);
+      if (open !== undefined) return { open, owed: "" };
+    }
+    return undefined;
+  }
+
+  /**
+   * What the text printed lacks of its whole message; undefined when it has nothing of it. The server leaves out the
+   * beginning of a live text that repeats the end of the one before it, and text that belongs to no message can stand
+   * before the message.
+   */
+  private missing(whole: string): string | undefined {
+    const rest = textAfter(whole, this.printed);
+    if (rest !== undefined) return rest;
+    const told = (this.before + this.printed).trimEnd();
+    for (let end = whole.length; end > 0; end -= 1) {
+      if (whole[end - 1] === told.at(-1) && told.endsWith(whole.slice(0, end))) return /\s$/u.test(this.printed) ? whole.slice(end).trimStart() : whole.slice(end);
+    }
+    return undefined;
+  }
+}
+
+/** What `text` has after `begun`; undefined when it does not begin with it. The space between the words may differ. */
+function textAfter(text: string, begun: string): string | undefined {
+  if (text.startsWith(begun)) return text.slice(begun.length);
+  let at = 0;
+  for (const char of begun.replace(/\s+/gu, "")) {
+    while (/\s/u.test(text.charAt(at))) at += 1;
+    if (!text.startsWith(char, at)) return undefined;
+    at += char.length;
+  }
+  return /\s$/u.test(begun) ? text.slice(at).trimStart() : text.slice(at);
+}
+
+/** `goesOn`: the first one is the end of the message that is being written. */
+function textFrames(messages: readonly AgentMessage[], goesOn = false): StreamFrame[] {
+  return messages
+    .map(({ id, text }, index) => ({
+      ...streamFrame(undefined, "message_delta", { type: "message_delta", ...(id !== undefined ? { messageId: id } : {}), role: "agent", delta: text }),
+      goesOn: goesOn && index === 0
+    }))
+    .filter(({ text }) => text !== undefined && text !== "");
+}
+
+/** The events of one connection. */
+async function* readFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamFrame, void, undefined> {
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
   let eventName = "";
   let eventId: string | undefined;
   let dataLines: string[] = [];
-  let hasData = false;
-  let wrotePlainText = false;
-  const answer = fleetAnswerText((text) => {
-    writeOut(ioOf(ctx), sanitizeExternalTerminalText(text));
-    wrotePlainText = true;
-  });
 
-  const emitFrame = (): boolean => {
-    if (!hasData) {
-      eventName = "";
-      eventId = undefined;
-      return false;
-    }
-    const ev = eventName || "message";
-    const rawData = dataLines.join("\n");
-    const parsed = parseJsonSafe(rawData);
-    const obj = isRecord(parsed) ? parsed : undefined;
-    const type = firstString(obj ?? {}, ["type", "event"]) ?? ev;
-    const finished = type === "message_complete";
-    const text = finished ? undefined : firstString(obj ?? {}, ["delta", "text", "content", "token", "message"]);
-    const status = firstString(obj ?? {}, ["status"]);
-    const terminal =
-      TERMINAL_STREAM_EVENTS.has(ev.toLowerCase()) ||
-      TERMINAL_STREAM_EVENTS.has(type.toLowerCase());
-
-    if (ctx.json) {
-      const record = { ...(eventId !== undefined ? { id: eventId } : {}), event: ev, type, runId, data: parsed ?? rawData };
-      writeOut(ioOf(ctx), `${stringifyTerminalSafeJson(record)}\n`);
-    } else if (finished) {
-      const whole = finishedAnswer(obj ?? {});
-      if (whole !== undefined) answer.finished(whole);
-    } else if (text !== undefined) {
-      if (type === "error") answer.other(text);
-      else answer.piece(text, firstString(obj ?? {}, ["messageId"]));
-    } else if (terminal) {
-      answer.end();
-      if (wrotePlainText) writeOut(ioOf(ctx), "\n");
-      writeOut(ioOf(ctx), `${sanitizeLine(`[${type}] run=${runId} status=${status ?? "done"}`)}\n`);
-      wrotePlainText = false;
-    }
-
-    eventName = "";
-    eventId = undefined;
-    dataLines = [];
-    hasData = false;
-    return terminal;
-  };
-
-  let ended = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -493,30 +750,26 @@ async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: 
         const line = buf.slice(0, nl.index);
         buf = buf.slice(nl.index + nl[0].length);
         if (line === "") {
-          if (emitFrame()) {
-            ended = true;
-            break;
-          }
+          const data = dataLines.join("\n");
+          if (dataLines.length > 0) yield streamFrame(eventId, eventName || "message", parseJsonSafe(data) ?? data);
+          eventName = "";
+          eventId = undefined;
+          dataLines = [];
         } else if (!line.startsWith(":")) {
           const colon = line.indexOf(":");
           const field = colon < 0 ? line : line.slice(0, colon);
           let val = colon < 0 ? "" : line.slice(colon + 1);
           if (val.startsWith(" ")) val = val.slice(1);
-          if (field === "data") {
-            dataLines.push(val);
-            hasData = true;
-          } else if (field === "event") {
-            eventName = val;
-          } else if (field === "id") {
-            eventId = val;
-          }
+          if (field === "data") dataLines.push(val);
+          else if (field === "event") eventName = val;
+          else if (field === "id") eventId = val;
         }
       }
-      if (ended) break;
     }
-    if (!ended) emitFrame();
-    answer.end();
-    if (!ctx.json && wrotePlainText) writeOut(ioOf(ctx), "\n");
+    // No data yet, or half a JSON object, is an event that the connection cut in two: it comes again whole.
+    const data = dataLines.join("\n");
+    const whole = parseJsonSafe(data);
+    if (data.trim() !== "" && (whole !== undefined || !/^\s*[{[]/u.test(data))) yield streamFrame(eventId, eventName || "message", whole ?? data);
   } finally {
     try {
       await reader.cancel();
@@ -524,7 +777,186 @@ async function streamRunEvents(ctx: FleetContext, surface: FleetSurface, agent: 
       // ignore
     }
   }
-  return 0;
+}
+
+async function streamRunEvents(run: InvokedRun): Promise<number> {
+  const { ctx, agent, id: runId } = run;
+  const path = `${runPath(run)}/${run.surface === "studio" ? "stream" : "events"}`;
+  let wrotePlainText = false;
+  let wroteAnswer = false;
+  let eventStatus: string | undefined;
+  let endType: string | undefined;
+
+  const answer = fleetAnswerText((text) => {
+    writeOut(ioOf(ctx), sanitizeExternalTerminalText(text));
+    wrotePlainText = true;
+    wroteAnswer = true;
+  });
+  const endLine = (): void => {
+    answer.end();
+    if (wrotePlainText) writeOut(ioOf(ctx), "\n");
+    wrotePlainText = false;
+  };
+  /** The line about a run that waits was written. */
+  let saidWaits = false;
+  const print = (frame: StreamFrame): void => {
+    const { id, event, type, data, status, terminal } = frame;
+    if (terminal) endType = type;
+    if (status !== undefined && (terminal || type.toLowerCase().includes("status"))) {
+      eventStatus = status;
+      const waits = isWaitingStatus(status);
+      if (waits && !saidWaits) {
+        // Said at once: the command goes on only as long as this connection holds.
+        if (isTerminal(ctx)) endLine();
+        finishRun(run, status);
+      }
+      saidWaits = waits;
+    }
+    // A run that writes on, or whose events end, does not wait any longer.
+    else if ((terminal || frame.text !== undefined) && eventStatus !== undefined && !isOverStatus(eventStatus)) eventStatus = undefined;
+
+    if (ctx.json) {
+      const record = { ...(id !== undefined ? { id } : {}), event, type, runId, data };
+      writeOut(ioOf(ctx), `${stringifyTerminalSafeJson(record)}\n`);
+    } else if (type === "message_complete") {
+      const whole = frame.told === true ? undefined : finishedAnswer(isRecord(data) ? data : {});
+      if (whole === undefined) return;
+      answer.finished(whole);
+    } else if (frame.text !== undefined) {
+      if (type === "error") answer.other(frame.text);
+      else answer.piece(frame.text, firstString(isRecord(data) ? data : {}, ["messageId"]), frame.goesOn);
+    } else if (terminal && !isTerminal(ctx)) {
+      endLine();
+      writeOut(ioOf(ctx), `${sanitizeLine(`[${type}] run=${runId} status=${status ?? "done"}`)}\n`);
+    }
+  };
+
+  const text = new StreamText();
+  let lastEventId: string | undefined;
+  let attempt = 0;
+  let delivered = false;
+  let lastFailure: string | undefined;
+  /** 1 when the first connection was torn, and 0 when the server ended it early: new attempts do not change the exit code. */
+  let givenUp: number | undefined;
+  let waited = false;
+  let standing: RunStanding | undefined;
+  /** The run is over: from then on a connection only fetches the events that were missed. */
+  let catchingUp = false;
+
+  for (;;) {
+    const openedAt = Date.now();
+    const resumedAfter = lastEventId;
+    let connected = false;
+    let news = false;
+    let refused = false;
+    let failure: string | undefined;
+    // A run that is over has nothing to wait for, also when the server does not answer or holds the connection open.
+    const limit = catchingUp ? AbortSignal.timeout(STATUS_REQUEST_MS) : undefined;
+    try {
+      const response = await ctx.fetchImpl(buildUrl(ctx.url, path), {
+        method: "GET",
+        headers: {
+          accept: "text/event-stream",
+          ...(ctx.token !== undefined ? { authorization: `Bearer ${ctx.token}` } : {}),
+          ...(lastEventId !== undefined ? { "last-event-id": lastEventId } : {})
+        },
+        redirect: "manual",
+        ...(limit !== undefined ? { signal: limit } : {})
+      });
+      if (!response.ok || response.body === null) {
+        const rawText = await safeReadText(response);
+        refused = !RETRYABLE_STATUSES.has(response.status);
+        if (!catchingUp && refused) {
+          renderHttpError(ctx, { ok: false, status: response.status, value: parseJsonSafe(rawText), rawText }, `stream run ${runId}`);
+          return 1;
+        }
+        failure = `HTTP ${response.status}`;
+      } else {
+        connected = true;
+        for await (const frame of readFrames(response.body)) {
+          if (frame.id !== undefined) lastEventId = frame.id;
+          for (const part of text.take(frame)) {
+            delivered = true;
+            news ||= part.text !== undefined;
+            print(part);
+          }
+          if (endType !== undefined) break;
+        }
+      }
+    } catch (err) {
+      failure = maskSecrets(err instanceof Error ? err.message : String(err), ctx.token);
+    }
+    if (endType !== undefined) break;
+    givenUp ??= failure === undefined ? 0 : 1;
+    if (!ctx.json) text.shows(answer.shown);
+
+    // The connection ended before the run did, or the server sends no closing event: the run's status decides.
+    lastFailure = failure ?? lastFailure;
+    const lasted = Date.now() - openedAt;
+    standing ??= await askStatus(run, eventStatus, endType);
+    const { status, reply, told } = standing;
+    if (status !== undefined && isWaitingStatus(status)) {
+      // It comes back, whatever the run waits for. What was said meanwhile is in the run's messages.
+      for (const part of text.rest(reply) ?? []) print(part);
+      if (ctx.json && eventStatus !== status) print(streamFrame(undefined, "status", { type: "status", status }));
+      waited = true;
+      break;
+    }
+    if (!told && failure === undefined) break;
+    const over = status !== undefined && isOverStatus(status);
+    const learned = over && !catchingUp;
+    const worked = !catchingUp && connected && status !== undefined && lasted >= WORKING_CONNECTION_MS;
+    const moved = lastEventId !== resumedAfter;
+    if (learned || (news && !catchingUp) || worked || moved) attempt = 0;
+    const usedUp = attempt >= MAX_RECONNECTS;
+    // Events that end by themselves after the status they closed the run with are all there are.
+    const closed = failure === undefined && eventStatus !== undefined && isOverStatus(eventStatus);
+    // A connection that brought events may have been cut short: only one that brings none has nothing more to give.
+    const complete = closed || (catchingUp && (refused || (!moved && (failure === undefined || limit?.aborted === true))));
+    const rest = over ? text.rest(reply) : undefined;
+    // A server that ended its events by itself gave all it has, unless a message that was cut before is still open.
+    const unread = rest !== undefined ? undefined : failure ?? (text.open ? lastFailure : undefined);
+    // Without an event id the server would send everything again: then the messages of the run give what is missing.
+    if (over && (complete || usedUp || (lastEventId === undefined && delivered && unread === undefined))) {
+      if (unread !== undefined) {
+        endLine();
+        const what = `The connection was lost (${unread}). Run ${runId} is over (${status}), but part of its text may be missing here.`;
+        writeErr(ioOf(ctx), `${sanitizeLine(`${what} See its steps with: omega fleet logs ${wordToCopy(runId, "ID")}${run.server}`)}\n`);
+        return givenUp;
+      }
+      for (const part of rest ?? []) print(part);
+      if (ctx.json && !closed) print(streamFrame(undefined, "status", { type: "status", status }));
+      break;
+    }
+    if (!over && usedUp) {
+      endLine();
+      const what = `${failure === undefined ? "The events ended before the run did." : `The connection was lost (${failure}).`} ${attempt} new attempts brought nothing new.`;
+      writeErr(ioOf(ctx), `${sanitizeLine(`${what} Run ${runId} may still go on. ${STARTS_AGAIN} See its status with: omega fleet runs ${quotedToCopy(agent) ?? "AGENT"}${run.server}`)}\n`);
+      return givenUp;
+    }
+    // The missed events of a run that is over are fetched at once; every other new attempt waits longer.
+    if (!learned) {
+      attempt += 1;
+      await sleepMs(RECONNECT_DELAY_MS * attempt);
+    }
+    catchingUp = over;
+    if (!over) standing = undefined;
+    // On a screen or in a pipe the finished messages are printed whole already; --json gets their missing words here.
+    const owed = text.reconnected();
+    if (ctx.json) for (const part of owed) print(part);
+  }
+  endLine();
+  const { status, reply } = standing ?? (await askStatus(run, eventStatus, endType));
+  if (!ctx.json && isTerminal(ctx)) {
+    const output = wroteAnswer ? undefined : runAnswer(reply).output;
+    if (typeof output === "string") writeOut(ioOf(ctx), `${sanitizeBlock(output)}\n`);
+    const word = status === undefined || DONE_STATUSES.has(status.toLowerCase()) ? endType ?? status ?? "ended" : status;
+    writeOut(ioOf(ctx), `${sanitizeLine(`[${word}] run=${runId} status=${status ?? "unknown"}`)}\n`);
+  }
+  // Events that were closed are the end of the run, also when the server does not say how it ended.
+  const unsaid = status === undefined ? endType === undefined : !(saidWaits && isWaitingStatus(status));
+  finishRun(run, status, unsaid);
+  return waited ? givenUp ?? 0 : 0;
 }
 
 /** The text of a finished message of the agent; none for a message of the person or a notice of the server. */
@@ -1409,6 +1841,11 @@ function resolveContext(args: readonly string[], io: FleetCommandIo): FleetConte
   };
 }
 
+/** The caller's `--url` for a command that is suggested, unless a shell would take it apart. */
+function suggestedUrl(args: readonly string[], url: string): string {
+  return flagValue(args, "--url") !== undefined && /^[\w.:/~%-]+$/u.test(url) ? ` --url ${url}` : "";
+}
+
 function surfaceOrder(ctx: FleetContext, explicit: FleetSurface | undefined, autoPrimary: "os" | "workspace"): readonly FleetSurface[] {
   if (explicit !== undefined) return [explicit];
   if (ctx.mode === "console") return ["os", "workspace"];
@@ -1444,6 +1881,7 @@ async function httpRequest(
     readonly idempotencyKey?: string;
     readonly omitAuth?: boolean;
     readonly extraSecrets?: readonly string[];
+    readonly signal?: AbortSignal;
   } = {}
 ): Promise<HttpResult> {
   const headers: Record<string, string> = {
@@ -1476,15 +1914,16 @@ async function httpRequest(
         method,
         headers,
         redirect: "manual",
+        ...(options.signal !== undefined ? { signal: options.signal } : {}),
         ...(body !== undefined ? { body } : {})
       });
     } catch (err) {
-      if (attempt < maxRetries) {
+      if (attempt < maxRetries && options.signal?.aborted !== true) {
         await sleepMs(50 * Math.pow(2, attempt));
         continue;
       }
       const msg = maskSecrets(err instanceof Error ? err.message : String(err), ctx.token, options.extraSecrets);
-      return { ok: false, status: 0, value: { error: { message: msg } }, rawText: msg };
+      return { ok: false, status: 0, value: { error: { message: msg } }, rawText: msg, neverSent: neverSent(err) };
     }
 
     if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
@@ -1531,14 +1970,45 @@ function signWebhookV1Node(
   return hmac.digest("hex");
 }
 
-function outputRun(ctx: FleetContext, runObj: JsonRecord): number {
+/** The messages a reply sends beside its run (`{ conversation, messages, receipts }`) or in it, and the agent's last text as the output. */
+function runAnswer(reply: unknown): { readonly output?: unknown; readonly messages?: readonly unknown[] } {
+  const runObj = unwrapObject(reply, RUN_KEYS);
+  const messages = [runObj.messages, isRecord(reply) ? reply.messages : undefined].find((value) => Array.isArray(value)) as unknown[] | undefined;
+  const output = runObj.output ?? runObj.result ?? saidByAgent(messages).at(-1)?.text;
+  return { ...(output !== undefined ? { output } : {}), ...(messages !== undefined ? { messages } : {}) };
+}
+
+function saidByAgent(messages: readonly unknown[] | undefined): readonly AgentMessage[] {
+  return (messages ?? [])
+    .filter(isRecord)
+    .filter((m) => m.role === "agent" || m.role === "assistant")
+    .flatMap((m) => {
+      const text = firstString(m, ["content", "text"]);
+      return text === undefined ? [] : [{ id: firstString(m, ["id", "messageId"]), text }];
+    });
+}
+
+/** What the agent wrote in a run, one message after the other; undefined when the reply does not tell it. */
+function agentMessages(reply: unknown): readonly AgentMessage[] | undefined {
+  const { output, messages } = runAnswer(reply);
+  const said = saidByAgent(messages);
+  if (said.length > 0) return said;
+  if (typeof output === "string") return [{ id: undefined, text: output }];
+  return messages !== undefined && output === undefined ? [] : undefined;
+}
+
+/** `told`: the reply that holds the answer, when it is another one. */
+function outputRun(ctx: FleetContext, reply: unknown, told: unknown = reply): number {
+  const runObj = unwrapObject(reply, RUN_KEYS);
+  const answer = runAnswer(told);
   if (ctx.json) {
-    writeOut(ioOf(ctx), `${stringifyTerminalSafeJson(runObj, 2)}\n`);
+    writeOut(ioOf(ctx), `${stringifyTerminalSafeJson({ ...runObj, ...answer, ...runObj }, 2)}\n`);
     return 0;
   }
   const id = firstString(runObj, ["id", "runId", "conversationId"]) ?? "-";
   const status = firstString(runObj, ["status", "state"]) ?? "running";
-  const output = runObj.output ?? runObj.result;
+  // Scripts read the plain text through a pipe, which holds no answer: there it is in --json.
+  const output = isTerminal(ctx) ? answer.output : runObj.output ?? runObj.result;
   const lines = [
     `Run: ${id} (${status})`,
     ...(output !== undefined ? [typeof output === "string" ? output : stringifyTerminalSafeJson(output, 2)] : [])
@@ -1562,6 +2032,13 @@ function renderHttpError(ctx: FleetContext, res: HttpResult, action: string, ext
     writeErr(ioOf(ctx), `fleet ${action} failed (HTTP ${res.status}): ${sanitizeLine(masked)}\n`);
   }
   return 1;
+}
+
+/** No connection to the server: nothing was sent, so nothing was started. */
+function neverSent(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause ?? error : undefined;
+  const code = isRecord(cause) ? cause.code : undefined;
+  return typeof code === "string" && /^(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|ERR_(?:TLS|SSL)_.*|UNABLE_TO_.*|.*CERT.*)$/u.test(code);
 }
 
 function maskSecrets(text: string, token?: string, extra?: readonly string[]): string {
@@ -1589,6 +2066,10 @@ function maskSecrets(text: string, token?: string, extra?: readonly string[]): s
 
 function ioOf(ctx: FleetContext): FleetCommandIo {
   return ctx.io;
+}
+
+function isTerminal(ctx: FleetContext): boolean {
+  return (ctx.io.stdout ?? process.stdout).isTTY === true;
 }
 
 function writeOut(io: FleetCommandIo, text: string): void {
@@ -1709,8 +2190,17 @@ function firstString(obj: JsonRecord, keys: readonly string[]): string | undefin
   return undefined;
 }
 
+function isOverStatus(status: string): boolean {
+  const word = status.toLowerCase();
+  return DONE_STATUSES.has(word) || ENDED_STATUSES.has(word);
+}
+
 function isSettledStatus(status: string): boolean {
-  return SETTLED_STATUSES.has(status.toLowerCase());
+  return isOverStatus(status) || isWaitingStatus(status);
+}
+
+function isWaitingStatus(status: string): boolean {
+  return WAITING_STATUSES.has(status.toLowerCase());
 }
 
 async function safeReadText(response: Response): Promise<string> {
@@ -1745,7 +2235,15 @@ function extractResponseErrorCode(value: unknown): string | undefined {
   );
 }
 
+/** The server answered, and it would give the same answer again. */
+function isFinalRefusal(status: number): boolean {
+  return status > 0 && (status < 500 || status === 501) && !RETRYABLE_STATUSES.has(status);
+}
+
 function isFallbackResponse(res: HttpResult): boolean {
   if (FALLBACK_STATUSES.has(res.status)) return true;
   return res.status === 403 && extractResponseErrorCode(res.value) === ROUTE_NOT_IN_MANIFEST_CODE;
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { quotedToCopy, wordToCopy } from "./copy-line.js";

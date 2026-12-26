@@ -32,7 +32,7 @@
       "packages/core/src/types.ts:1606-1616": [{ "text": "/**", "sha": "597333ad2dc4" }],
       "packages/core/src/types.ts:1710-1823": [{ "text": "export interface RuntimeContext {", "sha": "1c11fdcd6f2b" }],
       "packages/core/src/types.ts:1805-1813": [{ "text": "/**", "sha": "919e030e5602" }],
-      "packages/core/src/types.ts:2150-2154": [{ "text": "/**", "sha": "703851a2416c" }],
+      "packages/core/src/types.ts:2150-2154": [{ "text": "/**", "sha": "0120ab11b568" }],
       "packages/core/src/types.ts:579-615": [{ "text": "/** One reasoning (thinking) block the model produced in a turn, in the order the provider sent it. */", "sha": "38eee17550e1" }]
     }
   }

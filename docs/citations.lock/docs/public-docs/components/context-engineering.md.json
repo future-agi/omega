@@ -13,9 +13,9 @@
       "packages/core/src/context-admission.ts:1510-1533": [{ "text": "expand(input: { id: string; turn: number }): ExpandResult {", "sha": "39008172ef5c" }],
       "packages/core/src/context-admission.ts:1577-1610": [{ "text": "private touch(key: string): number {", "sha": "eb96022342aa" }],
       "packages/core/src/context-admission.ts:57-76": [{ "text": "/** Results at/below this many chars are admitted verbatim (never pointered). */", "sha": "edcd7a9ac6a4" }],
-      "packages/core/src/context-dropped-digest.ts:114-134": [{ "text": "function conversationLines(dropped: readonly Message[]): string[] | undefined {", "sha": "089c487f0268" }],
+      "packages/core/src/context-dropped-digest.ts:114-134": [{ "text": "function conversationLines(dropped: readonly Message[]): string[] | undefined {", "sha": "febfa1b83999" }],
       "packages/core/src/context-dropped-digest.ts:86-91": [{ "text": "export function droppedContextDigest(dropped: readonly Message[]): Message | undefined {", "sha": "b6ff06f572ab" }],
-      "packages/core/src/context-dropped-digest.ts:99-103": [{ "text": "export function isUserTurn(message: Message): boolean {", "sha": "bc3dfdadd70f" }],
+      "packages/core/src/context-dropped-digest.ts:99-103": [{ "text": "export function isUserTurn(message: Message): boolean {", "sha": "12c2fd5e1b34" }],
       "packages/core/src/context-effect-executor.ts:236-243": [{ "text": "async applyForgetting(input: ForgettingInput): Promise<ForgettingReceipt> {", "sha": "484c69a25d1c" }],
       "packages/core/src/context-effect-executor.ts:279-289": [{ "text": "episodes: { id: string; content: string }[],", "sha": "6a5e15ba38c9" }],
       "packages/core/src/context-manager-monitor.ts:125-137": [{ "text": "/**", "sha": "d07c9231308f" }],
@@ -49,7 +49,7 @@
       "packages/core/src/runtime.ts:4749-4755": [{ "text": "// the bounded transcript keeps an index back to long-term memory (Atkinson–Shiffrin: the", "sha": "99cadbab96ed" }],
       "packages/core/src/runtime.ts:7826-7828": [{ "text": "\"required_result_media\"", "sha": "00743c87d322" }],
       "packages/core/src/runtime.ts:8186-8192": [{ "text": "// A reviewer's response answers the call as it would a fresh one (handled below); nothing runs.", "sha": "9aee26fae253" }],
-      "packages/core/src/runtime.ts:8279-8356": [{ "text": "const modelContent = await this.screenModelBoundToolResult(content, call, traceId, runId);", "sha": "763d0de90b6b" }],
+      "packages/core/src/runtime.ts:8279-8356": [{ "text": "const modelContent = await this.screenModelBoundToolResult(content, call, traceId, runId);", "sha": "89264de0ef16" }],
       "packages/core/src/runtime.ts:8437-8444": [{ "text": "if (!abortedPreExecutionStartSettled) {", "sha": "10e1d40edd7f" }],
       "packages/core/src/runtime.ts:878-879": [{ "text": "const name = isError ? readableRuntimeFailureToken(error, \"name\") : undefined;", "sha": "cd0e90395881" }],
       "packages/core/src/runtime.ts:9833-9866": [{ "text": "}));", "sha": "15ec22cdc573" }],
@@ -59,7 +59,7 @@
       "packages/memory/src/read/citation.ts:82-84": [{ "text": "export function renderCitations(citations: readonly MemoryCitation[]): string {", "sha": "d2f5cbadeacc" }],
       "packages/memory/src/read/packer.ts:68-120": [{ "text": "export function packContext(candidates: readonly MemoryEvent[], options: PackContextOptions): MemoryPackedContext {", "sha": "55d9d133bf60" }],
       "packages/memory/src/stores/memory.ts:5112-5323": [{ "text": ": {})", "sha": "7c6efba14825" }],
-      "packages/studio/src/worker/exec.ts:88-91": [{ "text": "}", "sha": "11dfd83d80f7" }]
+      "packages/studio/src/worker/exec.ts:92-95": [{ "text": "}", "sha": "6f280e3c6428" }]
     }
   }
 }

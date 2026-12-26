@@ -6,6 +6,7 @@
  *   omega sessions --live                           the chat sessions running on this machine, with state,
  *                                                   cost and pending approvals
  */
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { resolveChatUserId, resolveProjectId } from "./chat/agent-runtime.js";
@@ -15,6 +16,7 @@ import { openChatSessionStore } from "./chat/session-controls.js";
 import {
   SESSION_IMPORT_SOURCES,
   formatSessionImportResult,
+  formatShortenedSessions,
   importForeignSessions,
   isSessionImportSource,
   scanForeignSessions,
@@ -202,6 +204,8 @@ async function runImport(
   const workspaceRoot = path.resolve(values.get("--workspace") ?? ctx.io.workspace ?? process.cwd());
   const homeFlag = values.get("--home");
   const home = homeFlag !== undefined ? path.resolve(homeFlag) : ctx.io.home ?? homedir();
+  // Stdout and the exit code stay those of 1.9.0, which a script may read.
+  if (homeFlag !== undefined && !existsSync(home)) ctx.err.write(`omega sessions import: the folder given with --home does not exist: ${home}\n`);
   const scan = scanForeignSessions(from, { home, homeExplicit: homeFlag !== undefined || ctx.io.home !== undefined, env: ctx.env });
   const chatArgs: string[] = [];
   const store = openChatSessionStore(chatArgs, workspaceRoot);
@@ -221,6 +225,8 @@ async function runImport(
   } else {
     ctx.out.write(formatSessionImportResult(result, SOURCE_LABELS[from]));
   }
+  const shortened = formatShortenedSessions(scan, result);
+  if (shortened !== undefined) ctx.err.write(shortened);
   return result.landed.some((row) => row.outcome === "failed") ? 1 : 0;
 }
 

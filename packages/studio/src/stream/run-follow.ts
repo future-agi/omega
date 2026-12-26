@@ -7,6 +7,7 @@
 
 import { parseStudioEvent, runFromRecord, type StudioChatOutputTruncation, type StudioRunStatus } from "@omega/studio-protocol";
 import type { AgentWorkflowStreamEvent, JsonObject, WorkflowRunRecord } from "@omega/core";
+import { runRow } from "../runs/run-row.js";
 import { createLaneRedaction } from "./modes/lane-redaction.js";
 import { recoverInterruptedRun } from "../runs/interrupted-recovery.js";
 import type { StudioServerState } from "../routes/route.js";
@@ -39,7 +40,7 @@ export interface StudioRunFollower {
 
 /** True when some store knows the run (checked before a stream answers 200). */
 export async function studioRunExists(state: StudioServerState, runId: string): Promise<boolean> {
-  if (state.reads.registry.active.has(runId) || (await state.devStore.runStore.index.get(runId)) !== undefined || (await state.devStore.runStore.events.count(runId)) > 0) return true;
+  if (state.reads.registry.active.has(runId) || (await runRow(state.devStore.runStore.index, runId)) !== undefined || (await state.devStore.runStore.events.count(runId)) > 0) return true;
   return (await storedRecord(state, runId)) !== undefined;
 }
 
@@ -160,7 +161,7 @@ export function followStudioRun(state: StudioServerState, runId: string, afterSe
         if (stopped) unsubscribe(); else unlisten = unsubscribe;
         return;
       }
-      const entry = await state.devStore.runStore.index.get(runId);
+      const entry = await runRow(state.devStore.runStore.index, runId);
       if (entry === undefined && (await state.devStore.runStore.events.count(runId)) === 0) {
         const record = await storedRecord(state, runId);
         if (state.reads.registry.active.has(runId)) continue;

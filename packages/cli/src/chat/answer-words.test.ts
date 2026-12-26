@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   answerInWords,
+  askOnceMore,
+  couldBeYes,
   lineChoice,
   noLineAnswer,
   QUICK_PICK_QUESTION,
   type QuestionLine,
   readableAnswer,
+  saysNo,
   saysSomething,
   YES_OR_NO_QUESTION,
 } from "./answer-words.js";
@@ -51,6 +54,44 @@ describe("words that answer", () => {
     expect([undefined, "", "a", "always", "3", "maybe", "11"].map(lineChoice)).toEqual(
       Array(7).fill(undefined),
     );
+  });
+});
+
+describe("a wrong key or word in the line chat", () => {
+  it.each(["x", "3", "11", "…", "/help", "yy", "yse", "yess", "ye", "oky", "always", "yes?", "ok?", "ok"])(
+    "%j is asked for once more, with the keys that count",
+    (word) => {
+      expect(askOnceMore(` ${word} `, YES_OR_NO_QUESTION)).toBe(
+        `“${word}” is not an answer here. Type y for yes, or n for no:\n`,
+      );
+    },
+  );
+  it.each([
+    ...[undefined, "", "  ", "only the first one", "先运行测试", "stop, run the tests first"],
+    ...["stop", "Stop!", "cancel", "wait", "don't", "don\u2019t", "dont", "never", "停", "/stop"],
+    ...["no", "nope", "no??", "noo", "nn", "n?", "maybe", "later", "ls"],
+  ])(
+    "%j is a no, or a message for Omega",
+    (answer) => {
+      expect(askOnceMore(answer, QUICK_PICK_QUESTION)).toBeUndefined();
+    },
+  );
+  it("nothing unclear is a yes, and no slip of a no is taken for one", () => {
+    for (const text of ["yse", "ok?", "yy", "oky", "yes \\"]) {
+      expect([couldBeYes(text), answerInWords(text)], text).toEqual([true, undefined]);
+      expect(lineChoice(text), text).toBeUndefined();
+    }
+    for (const text of ["no??", "noo", "nn", "nope!", "stop", "wait", "halt", "later", "test"])
+      expect(couldBeYes(text), text).toBe(false);
+    expect(["no??", "noo", "n?", "nope!"].map(saysNo)).toEqual([true, true, true, true]);
+    expect(["noon", "now", "no, use npm ci", "yes"].map(saysNo)).toEqual(Array(4).fill(false));
+  });
+
+  it("a long word, or one that cannot be shown, is not repeated", () => {
+    for (const answer of [`/${"a".repeat(40)}`, "\u0007", "!\u001b[2J"])
+      expect(askOnceMore(answer, QUICK_PICK_QUESTION)).toBe(
+        "That is not an answer here. Type o to allow it once, or d for no:\n",
+      );
   });
 });
 

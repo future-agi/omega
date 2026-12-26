@@ -5,7 +5,7 @@
     "docs/public-docs/help/troubleshooting/sandbox-and-shell.md": {
       "packages/core/src/harness-os/sandbox/local-provider.ts:140": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:48-66": [{ "text": "export async function resolveLocalWorkspaceBase(", "sha": "31d3722e33ec" }],
-      "packages/core/src/personal-tools.ts:1346-1349": [{ "text": "const plan = planTerminalExecCommand(requested, optionalStringArray(input, \"args\") ?? []);", "sha": "ccc29bb97ec9" }],
+      "packages/core/src/personal-tools.ts:1351-1354": [{ "text": "const plan = planTerminalExecCommand(requested, optionalStringArray(input, \"args\") ?? []);", "sha": "ccc29bb97ec9" }],
       "packages/core/src/runtime.ts:2397-2401": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-linux-landlock.ts:65-99": [{ "text": "const UNIX_SOCKET_FILTER_LINES = [", "sha": "07d4b090bd5f" }],
       "packages/core/src/sandbox-network-confinement.ts:168-283": [{ "text": "export function probeSandboxNetworkNamespace(): SandboxNetworkNamespaceProbe {", "sha": "d5b1b75b5e73" }],
@@ -14,7 +14,7 @@
       "packages/core/src/sandbox-npm-cache.ts:55-77": [{ "text": "export function applySandboxNpmCache(env: NodeJS.ProcessEnv, input: SandboxNpmCacheInput): string | undefined {", "sha": "e490a7031e68" }],
       "packages/core/src/sandbox-orphan-reap.ts:590-672": [{ "text": "export const SANDBOX_COMMAND_REAPER_SCRIPT = [", "sha": "8c002cd41b92" }],
       "packages/core/src/sandbox-output-capture.ts:202-279": [{ "text": "export class SandboxOutputCapture {", "sha": "ac441c376d2c" }],
-      "packages/core/src/sandbox-read-only-restore.ts:101-127": [{ "text": "export async function restoreReadOnlyPath(root: string, target: string, copy: SandboxReadOnlyCopy): Promise<void> {", "sha": "306bd7c125ac" }],
+      "packages/core/src/sandbox-read-only-restore.ts:123-217": [{ "text": "export async function restoreReadOnlyPath(root: string, target: string, copy: SandboxReadOnlyCopy): Promise<void> {", "sha": "7c8f4edc72b2" }],
       "packages/core/src/sandbox-shell-confinement.ts:358-370": [{ "text": "readonly shell: {", "sha": "899c0a8df11f" }],
       "packages/core/src/sandbox-shell-confinement.ts:487-499": [{ "text": "if (platform !== \"darwin\") {", "sha": "ce937f0254ac" }],
       "packages/core/src/sandbox.ts:1116-1119": [{ "text": "// Fail closed before anything is spawned: `required` means \"confine or do not run\" (on Linux, Landlock and the mount namespace).", "sha": "a3bd6f5d9ac4" }],

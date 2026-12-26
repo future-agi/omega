@@ -1,6 +1,6 @@
 import { Box, Text, useInput } from "ink";
 import { useEffect, useRef, useState } from "react";
-import { answerInWords } from "../../answer-words.js";
+import { answerInWords, saysNo, saysStop } from "../../answer-words.js";
 import {
   ENTER_KEY,
   QUESTION_NEW_MS,
@@ -26,6 +26,10 @@ export interface YesNoQuestionProps extends WithTheme {
   /** What stands in the message line. */
   readonly draft: () => string;
 }
+
+/** "stop" and "cancel" are a no here: nobody who types them wants the question to stay. */
+const answerOf = (text: string): "yes" | "no" | undefined =>
+  answerInWords(text) ?? (saysNo(text) || saysStop(text) ? "no" : undefined);
 
 /** A question of Omega with a yes and a no, for what cannot be taken back. Its keys are those of the approval card. */
 export function YesNoQuestion({
@@ -73,7 +77,7 @@ export function YesNoQuestion({
           : say(`there is no ${input.key} here · ${keysInWords}`);
       case "words": {
         const begun = draft();
-        const said = begun.trim().length > 0 ? undefined : answerInWords(input.text);
+        const said = begun.trim().length > 0 ? undefined : answerOf(input.text);
         keys.line = "";
         setLine("");
         if (said !== undefined) return answer(said);
@@ -127,7 +131,7 @@ export function YesNoQuestion({
     keys.press(ch, key);
   });
   usePaintAtOnce(JSON.stringify([marked, line, notice]));
-  const word = draft().trim().length > 0 ? undefined : answerInWords(line);
+  const word = draft().trim().length > 0 ? undefined : answerOf(line);
   const whatEnterDoes = word === undefined ? "kept for your message" : word === "yes" ? yes : no;
   const row = (said: "yes" | "no", key: string, does: string) => (
     <Text

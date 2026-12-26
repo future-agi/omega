@@ -334,7 +334,9 @@ describe("a local server's time", () => {
       { vendor: "ollama", model: "m", baseUrl: "https://ollama.com/v1" },
     ]) {
       expect(withLocalServerPatience(provider, cloud)).toBe(provider);
-      expect(localServerCallOptions(cloud)).toEqual({});
+      // No limit is changed; that it is Ollama is said at any address.
+      const kind = cloud.vendor === "ollama" ? { ollama: true } : {};
+      expect(localServerCallOptions(cloud)).toEqual(kind);
     }
   });
 

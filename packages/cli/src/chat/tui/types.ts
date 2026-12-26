@@ -385,6 +385,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly origin?: string;
   /** Trusted controller-provided host where this approval will execute. */
   readonly executionTarget?: string;
+  /** Whole sentences of Omega about the place, such as the path of a file outside the open folder. They stand on every card. */
+  readonly standing?: readonly string[];
   readonly risk: string;
   readonly factor?: string;
   /** Server or gate context that supplements the actionable command preview. */

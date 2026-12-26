@@ -48,7 +48,9 @@ export function renderEditDiffCard(
   hasHiddenControlCharacters = false,
   origin?: string,
   /** Print every changed row, not only the first ones. */
-  whole = editDiffFullyShown(diff)
+  whole = editDiffFullyShown(diff),
+  /** What the person has to know about the place of the file. */
+  notes: readonly string[] = []
 ): string {
   return renderDiffCard({
     pathArg,
@@ -57,6 +59,7 @@ export function renderEditDiffCard(
     color,
     hasHiddenControlCharacters,
     ...(origin === undefined ? {} : { origin }),
+    notes,
     whole,
     footer: whole
       ? "apply this edit? [y]es \u00b7 [N]o"
@@ -87,6 +90,7 @@ function renderDiffCard(input: {
   readonly footer: string;
   readonly hasHiddenControlCharacters?: boolean;
   readonly origin?: string;
+  readonly notes?: readonly string[];
   readonly whole?: boolean;
 }): string {
   const max = input.whole === true ? Number.POSITIVE_INFINITY : EDIT_DIFF_PREVIEW_LINES;
@@ -107,6 +111,8 @@ function renderDiffCard(input: {
       lines.push(`${head}  │ from · ${line}${reset}`);
     }
   }
+  const notes = (input.notes ?? []).map((note) => `${head}  │ ${display(note)}${reset}`);
+  lines.push(...notes);
   for (const removed of input.diff.removed.slice(0, max)) {
     lines.push(`${red}  \u2502 - ${display(removed)}${reset}`);
   }
@@ -125,6 +131,7 @@ function renderDiffCard(input: {
   if (maskedSpans > 0) {
     lines.push(`${head}  \u2502 ${formatApprovalMaskedNotice(maskedSpans)}${reset}`);
   }
+  if (lines.length > 15) lines.push(...notes); // those above are off the screen by now
   lines.push(`${head}  \u2514 ${sanitizeExternalTerminalText(input.footer)}${reset}`);
   return `\n${lines.join("\n")}\n`;
 }

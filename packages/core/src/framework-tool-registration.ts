@@ -9,9 +9,9 @@ import { outsideToolScopes } from "./tool-scope.js";
 import { checkRegisteredTool } from "./tool-guards.js";
 import type { ToolDefinition } from "./types.js";
 
-/** True for one tool object, or two copies that share the `execute` function (a spread copy). */
+/** True for one tool object, or two copies that share the `execute` function a person wrote (a spread copy). */
 export function isSameTool(left: ToolDefinition, right: ToolDefinition): boolean {
-  return left === right || left.execute === right.execute;
+  return givenTool(left) === givenTool(right) || writtenExecute(left) === writtenExecute(right);
 }
 
 /**
@@ -92,4 +92,28 @@ export function workflowRunTools(
     }
   }
   return unique;
+}
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+const writtenExecutes = new WeakMap<ToolDefinition["execute"], ToolDefinition["execute"]>();
+
+const givenTools = new WeakMap<ToolDefinition, ToolDefinition>();
+
+/** The tool object a program gave the app, for one the app reads again; every other tool is its own. */
+export function givenTool(tool: ToolDefinition): ToolDefinition {
+  return givenTools.get(tool) ?? tool;
+}
+
+/**
+ * Returns `tool`, whose `execute` checks the arguments and then runs `written`, remembered as a copy of every tool that runs
+ * it, and as the same tool as `given` even when the program replaces its `execute` later.
+ */
+export function toolThatRuns(written: ToolDefinition["execute"], tool: ToolDefinition, given?: ToolDefinition): ToolDefinition {
+  writtenExecutes.set(tool.execute, written);
+  if (given !== undefined) givenTools.set(tool, given);
+  return tool;
+}
+
+function writtenExecute(tool: ToolDefinition): ToolDefinition["execute"] {
+  return writtenExecutes.get(tool.execute) ?? tool.execute;
 }

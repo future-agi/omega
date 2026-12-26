@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { applyRunEvent, type RunModel } from "../run/run-model.js";
 import { shownRun } from "../run/shown-run.js";
-import { mapMoment, nodeMomentStep } from "./map-moment.js";
+import { mapMoment, nodeMomentStep, stepsNotKept } from "./map-moment.js";
 import { flowEdges } from "./flow.js";
 import { mapOverlay } from "./map-overlay.js";
 import { checkpoint, PAIR, pairDone, ROUTER, routerDone, runView, step } from "./map-test-runs.js";
@@ -116,5 +116,32 @@ describe("the map's moment", () => {
     expect(shown?.status).toBe("waiting");
     expect(overlay.statuses?.route).toBe("waiting");
     expect(overlay.running?.size).toBe(0);
+  });
+});
+
+describe("a turn that kept none of the graph's own steps (a bridged framework's one step)", () => {
+  const BRIDGED = { ...ROUTER, kind: "bridge" };
+  const oneStep = (status: "succeeded" | "failed" | "running", nodeId = "agent") => runFromView(runView(status, [step(nodeId, "agent", 0, {})], [checkpoint(0, [nodeId], [], [])]));
+
+  it.each(["succeeded", "failed"] as const)("draws the declared graph for one that %s: no card says Not run", (status) => {
+    expect(stepsNotKept(oneStep(status), BRIDGED)).toBe(true);
+    const overlay = mapOverlay({ run: oneStep(status), graph: BRIDGED, selection: none });
+    expect(overlay.statuses).toBeUndefined();
+    expect(overlay.runId).toBeDefined();
+  });
+
+  it("keeps the statuses while it runs, when a step is the graph's own, and when no step was kept at all", () => {
+    expect(mapMoment(oneStep("running"), BRIDGED, none).statuses).toBeDefined();
+    expect(mapMoment(oneStep("succeeded", "route"), BRIDGED, none).statuses).toEqual({ route: "done" });
+    expect(mapMoment(runFromView(runView("cancelled", [], [])), BRIDGED, none).statuses).toEqual({});
+  });
+
+  it.each([
+    ["four steps", ["was-input", "was-route", "was-fast", "was-final"]],
+    ["one step", ["was-input"]]
+  ])("keeps the statuses of an Omega workflow's run that kept %s, all renamed since", (_name, ids) => {
+    const run = runFromView(runView("failed", ids.map((id, index) => step(id, "agent", index, {})), [checkpoint(0, ids, [], [])]));
+    expect(stepsNotKept(run, ROUTER)).toBe(false);
+    expect(mapMoment(run, ROUTER, none).statuses).toBeDefined();
   });
 });

@@ -3,7 +3,9 @@
  * thing only: the person's input. An input is a KeyEvent with its down flag set, a QEMU extended KeyEvent with its down flag set, or any
  * PointerEvent: a button held, a wheel step, and a pointer move with no button held alike. Of these, a press is every one but a PointerEvent
  * with no button or wheel bit set (a pointer move alone, or the release of the last button held): the reader counts presses apart
- * ({@link RfbClientInput.presses}), since the focus guard after Take over ends at a press and not at a move.
+ * ({@link RfbClientInput.presses}), since the focus guard after Take over ends at a press and not at a move, and among them the clicks
+ * ({@link RfbClientInput.clicks}): a PointerEvent with the left, middle or right button held at the point the pointer event before it was at. So
+ * the desktop's pointer is over the window the click lands in; with no such event before it, the pointer may still be anywhere.
  *
  * The reader skips the handshake (the protocol version, the security type the client picks, the 16-byte VNC authentication answer and
  * ClientInit), then each message by its length. It reads nothing it cannot measure: a security type other than none or VNC authentication,
@@ -25,10 +27,13 @@ const EXTENDED_MARKER = 0x80;
 /** What the reader is waiting for. */
 type Stage = "version" | "security" | "auth" | "init" | "messages" | "lost";
 
-/** What one whole unit of the client's bytes is: no input, a pointer move with no button held, or a press. */
-type Kind = "none" | "move" | "press";
+/** The left, middle and right button of a PointerEvent's mask; the bits above them are the wheel and the side buttons. */
+const CLICK_BUTTONS = 0x07;
+
+/** What one whole unit of the client's bytes is: no input, a pointer move with no button held, a click ({@link CLICK_BUTTONS}), or any other press. */
+type Kind = "none" | "move" | "press" | "click";
 /** One whole unit of the client's bytes: its length and what it is. */
-interface Unit { readonly length: number; readonly kind: Kind }
+interface Unit { readonly length: number; readonly kind: Kind; /** Where a PointerEvent is: x and y in one number. */ readonly point?: number }
 
 /** The length of each fixed-size client message, by type: none of them is an input. */
 const FIXED_LENGTHS: ReadonlyMap<number, number> = new Map([
@@ -48,6 +53,10 @@ export class RfbClientInput {
 
   /** How many of the inputs read so far are presses: every input but a pointer move with no button held. */
   private pressCount = 0;
+  /** How many of those presses are clicks. */
+  private clickCount = 0;
+  /** Where the last PointerEvent was, as far as it is known to be where the desktop's pointer is. */
+  private point: number | undefined;
 
   /** Whether the reading has ended at bytes it could not measure (which counted as an input and a press). */
   get lost(): boolean { return this.stage === "lost"; }
@@ -57,6 +66,15 @@ export class RfbClientInput {
    * or wheel bit set. A read carried a press when this grew across it.
    */
   get presses(): number { return this.pressCount; }
+
+  /**
+   * How many of the {@link RfbClientInput.presses} hold the left, middle or right button where the pointer already was. A read that cannot be
+   * measured is none.
+   */
+  get clicks(): number { return this.clickCount; }
+
+  /** The desktop's pointer may have been moved by somebody else since (the agent had the desktop): the next click needs a move before it. */
+  forgetPoint(): void { this.point = undefined; }
 
   /** Reads `bytes`, the next client bytes in order, and returns how many inputs they carry (a reading that ended counts one per chunk). */
   read(bytes: Uint8Array): number {
@@ -73,7 +91,9 @@ export class RfbClientInput {
       if (step === "lost") return inputs + this.lose();
       offset += step.length;
       if (step.kind !== "none") inputs += 1;
-      if (step.kind === "press") this.pressCount += 1;
+      if (step.kind === "press" || step.kind === "click") this.pressCount += 1;
+      if (step.kind === "click" && step.point === this.point) this.clickCount += 1;
+      if (step.point !== undefined) this.point = step.point;
     }
     this.pending = this.pending.subarray(offset);
     return inputs;
@@ -155,7 +175,7 @@ function message(bytes: Buffer, at: number, left: number, extendedPointer: boole
       const length = extended ? 7 : 6;
       if (left < length) return undefined;
       const buttons = extended ? (mask & ~EXTENDED_MARKER) | bytes[at + 6]! : mask;
-      return { length, kind: buttons !== 0 ? "press" : "move" };
+      return { length, kind: buttons === 0 ? "move" : (buttons & CLICK_BUTTONS) !== 0 ? "click" : "press", point: bytes.readUInt32BE(at + 2) };
     }
     case 6: { // ClientCutText: 8-byte header with a signed length (negative for the extended clipboard format), then the text
       if (left < 8) return undefined;

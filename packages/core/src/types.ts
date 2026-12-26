@@ -2149,7 +2149,7 @@ export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput 
   readonly isAvailable?: (context: ToolAvailabilityContext) => boolean | Promise<boolean>;
   /**
    * Runs the tool with the call's arguments and the execution context. A thrown error becomes a failed
-   * tool result (`ok: false`) that the model sees; it does not crash the run.
+   * tool result (`ok: false`) that the model sees; it does not crash the run. A tool that returns nothing gives `null`, and a value JSON cannot write (a BigInt, an object that contains itself) a failed result that says the tool ran.
    */
   execute(input: TInput, context: ToolExecutionContext): Promise<TOutput> | TOutput;
 }
@@ -2186,11 +2186,11 @@ export interface ToolApprovalRequest {
 
 /** The answer an `approveTool` handler returns for one tool call. */
 export interface ToolApprovalDecision extends ToolApprovalEdit {
-  /** `true` runs the tool call; `false` refuses it unless a validated reviewer `response` or `result` is supplied. */
+  /** `true` runs the tool call; `false` refuses it unless a validated reviewer `response` or `result` is supplied. Text from a form counts as what it says (`"yes"`, `"on"`, `"false"`, `"no"`); any other value refuses the call. */
   readonly approved: boolean;
   /**
    * Answer this call as the human reviewer and continue without executing the tool. Valid only with
-   * `approved: false` and no `arguments`; non-blank text, at most 16 KiB UTF-8. Never included in default traces.
+   * `approved: false` and no `arguments`; non-blank text, at most 16 KiB UTF-8. The model reads it as a message from the reviewer, behind the turn's tool results. Never included in default traces.
    */
   readonly response?: string;
   /** Answer this call as the reviewer with a structured value shaped like the tool's output, and continue without running the tool. Valid only with `approved: false`, no `arguments` and no `response`. It must be a JSON value whose serialized size is at most 16 KiB UTF-8, and it must match the tool's `outputSchema` annotation when the tool has one. Never included in default traces. */

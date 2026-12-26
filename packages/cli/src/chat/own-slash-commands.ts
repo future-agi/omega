@@ -83,7 +83,7 @@ export function readOwnSlashCommands(
       .filter((note) => note.reason === "shadows_builtin")
       .map((note) => `/${path.basename(note.path, SAVED_WORKFLOW_SUFFIX)}`),
   ]);
-  let skillNames: ReadonlySet<string> = new Set();
+  let names: ReadonlySet<string> = workflowNames;
   let stamp: string | undefined;
   let commands: readonly OwnSlashCommand[] = workflows;
   const read = (): readonly OwnSlashCommand[] => {
@@ -91,7 +91,7 @@ export function readOwnSlashCommands(
     if (now === stamp) return commands;
     stamp = now;
     const live = now === "none" ? [] : liveSkills(loadSkillPacks(workspaceRoot, env));
-    skillNames = new Set(live.flatMap(({ skill }) => skillCommandName(skill) ?? []));
+    names = new Set([...workflowNames, ...live.flatMap(({ skill }) => skillCommandName(skill) ?? [])]);
     const skills = live.flatMap(({ skill }): OwnSlashCommand[] => {
       const name = skillCommandName(skill);
       return name !== undefined && SLASH_NAMES_AFTER_1_9_0.has(name) && !taken.has(name)
@@ -101,11 +101,8 @@ export function readOwnSlashCommands(
     commands = [...workflows, ...skills];
     return commands;
   };
-  const runs = (name: string): boolean => {
-    read();
-    return workflowNames.has(name) || skillNames.has(name);
-  };
-  return { read, runs, refused };
+  read();
+  return { read, known: () => commands, names: () => names, refused };
 }
 
 /** "none" also for a file in a folder that cannot be read: the skills registry takes both for no skills. */

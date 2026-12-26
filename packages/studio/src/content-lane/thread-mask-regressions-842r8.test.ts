@@ -36,7 +36,7 @@ async function fixture(external: boolean) {
   cleanups.push(() => store.close());
   const model = functionModel({ id: "mask-regression-model", stream: true, respond: ({ messages }) => {
     const newestFirst = [...messages].reverse();
-    const user = newestFirst.find((message) => message.role === "user")?.content;
+    const user = newestFirst.find((message) => message.role === "user" && message.metadata?.omegaApproval === undefined)?.content;
     if (user === FIRST) {
       const answer = newestFirst.find((message) => message.role === "tool");
       if (answer === undefined) return { content: "", toolCalls: [{ id: "packet", name: "packet", arguments: {} }] };

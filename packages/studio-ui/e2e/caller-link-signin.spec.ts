@@ -21,6 +21,8 @@ export const auth = {
 
 let serve: ChildProcess | undefined;
 let url = "";
+/** Everything omega serve printed. */
+let out = "";
 let ws: Awaited<ReturnType<typeof workspace>>;
 let browser: Browser;
 
@@ -34,7 +36,6 @@ beforeAll(async () => {
   serve = spawn(process.execPath, [CLI, "serve", "--project", ws.project, "--port", "0", "--token-file", tokenFile, "--create-token-file", "--store", path.join(ws.dir, "runs.sqlite")], {
     cwd: ws.project, env: omegaDevEnv({ ...ws.env, OMEGA_STUDIO_FIXTURE_OUT: path.join(ws.dir, "outbox") }), stdio: ["ignore", "pipe", "pipe"]
   });
-  let out = "";
   serve.stderr!.on("data", (chunk) => { out += String(chunk); });
   await new Promise<void>((resolve, reject) => {
     serve!.stdout!.on("data", (chunk) => { out += String(chunk); const found = out.match(/URL\s+(http:\/\/127\.0\.0\.1:\d+)/); if (found !== null && out.includes("Studio ")) { url = found[1]!; resolve(); } });
@@ -80,8 +81,28 @@ describe("a #t= link with a project app key behind omega serve", () => {
     const watched = await watchedContext(browser, { viewport: { width: 1280, height: 800 } });
     const page = await watched.context.newPage();
     page.setDefaultTimeout(15_000);
+    const said: string[] = [];
+    page.on("console", (message) => said.push(message.text()));
     try {
-      await page.goto(`${url}/#t=sk-nobody-9999`);
+      const refusedKey = "sk-nobody-9999";
+      await page.goto(`${url}/#t=${refusedKey}`);
+      await page.waitForSelector('[data-testid="gate-problem"]');
+      // The words name no key, and the key is left nowhere: page, title, address, this tab's or this browser's storage, the
+      // address a step back and forward returns to, the console, a request's URL, or what omega serve prints (booleans only).
+      const left = () => page.evaluate((key) => ({
+        page: document.documentElement.outerHTML.includes(key), title: document.title.includes(key), address: location.href.includes(key),
+        stored: [sessionStorage, localStorage].some((storage) => Object.keys(storage).some((name) => (storage.getItem(name) ?? "").includes(key)))
+      }), refusedKey);
+      const nowhere = { page: false, title: false, address: false, stored: false };
+      expect(await left()).toEqual(nowhere);
+      await page.goto("about:blank");
+      await page.goBack();
+      await page.waitForSelector('[data-testid="gate"]');
+      expect(await left()).toEqual(nowhere);
+      expect({ console: said.some((line) => line.includes(refusedKey)), requests: watched.requests.some((request) => request.url.includes(refusedKey)), server: out.includes(refusedKey) })
+        .toEqual({ console: false, requests: false, server: false });
+      await page.goto("about:blank");
+      await page.goto(`${url}/#t=${refusedKey}`);
       await page.waitForSelector('[data-testid="gate-problem"]');
       const look = async () => page.evaluate(() => {
         const problem = document.querySelector<HTMLElement>('[data-testid="gate-problem"]')!;

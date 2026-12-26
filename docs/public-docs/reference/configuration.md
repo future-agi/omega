@@ -10,7 +10,7 @@ In `omega.studio.json`, `threads: { ttlMinutes: 60, sweepMinutes: 5 }` enables i
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/thread-ttl.ts:82-140`: Cleanup scheduling, operator requests, retries and shutdown.
-- `packages/studio/src/routes/threads.ts:266-285`, `packages/studio/src/routes/threads.ts:344-346`, `packages/studio/src/routes/threads.ts:368-369`: Terminal-run checks and atomic effective-activity revalidation.
+- `packages/studio/src/routes/threads.ts:267-286`, `packages/studio/src/routes/threads.ts:345-347`, `packages/studio/src/routes/threads.ts:369-370`: Terminal-run checks and atomic effective-activity revalidation.
 
 </details>
 

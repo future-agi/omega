@@ -39,6 +39,6 @@ export function EditStateLine({ text = EDIT_STATE_LOADING }: { readonly text?: s
 }
 
 const EditStateDrawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, "editstatedrawer", () => import("./EditStateDrawer.js")).then((module) => module.EditStateDrawer),
-  { label: TITLE, Shell: ({ close, failed, retry }) => createElement(ModalDrawerShell, { title: TITLE, close, failed, retry, loading: EDIT_STATE_LOADING }) });
+  { label: TITLE, whenShown: true, Shell: ({ close, failed, retry }) => createElement(ModalDrawerShell, { title: TITLE, close, failed, retry, loading: EDIT_STATE_LOADING }) });
 
 export const editStateDrawer: DrawerRegistration = { id: "edit-state", label: TITLE, Drawer: EditStateDrawer };

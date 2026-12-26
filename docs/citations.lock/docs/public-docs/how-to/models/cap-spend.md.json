@@ -6,7 +6,7 @@
       "packages/cli/src/chat/help-text.ts:74-75": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn past this many tokens, every model call counted; stop new team-route/task-tree members, not the lead.\"),", "sha": "bd9dd9064f6b" }],
       "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "a38fff74e1f0" }],
       "packages/core/src/anthropic-media-token-bound.ts:1-89": [{ "text": "/**", "sha": "7d5720f14001" }],
-      "packages/core/src/image-token-bound.ts:1-60": [{ "text": "/**", "sha": "ce1efb86aff0" }],
+      "packages/core/src/image-token-bound.ts:1-62": [{ "text": "/**", "sha": "c52022d42c4f" }],
       "packages/core/src/model-list-prices.ts:112-291": [{ "text": "/**", "sha": "4e7a33294175" }],
       "packages/core/src/models.ts:2463-2505": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "9e47ac4a46cb" }],
       "packages/core/src/models.ts:4547-4576": [{ "text": "private readonly toolSearch: \"regex\" | \"bm25\" | false | undefined;", "sha": "cc65a5f7b17c" }],
@@ -23,10 +23,10 @@
       "packages/core/src/spend-budget.ts:1585-1616": [{ "text": "* Step 3 is the repair for GATE-EE-001. This number is not only a spend estimate: `reserveHardBudget` sends", "sha": "1f224dd32f80" }],
       "packages/core/src/spend-budget.ts:1712-1735": [{ "text": "/**", "sha": "e750d8faa23c" }],
       "packages/core/src/spend-budget.ts:371-422": [{ "text": "/**", "sha": "c2a6e04d706d" }],
-      "packages/core/src/spend-budget.ts:457-464": [{ "text": "if (mode === \"warn\") {", "sha": "6f1fc50e3fbf" }],
+      "packages/core/src/spend-budget.ts:457-464": [{ "text": "if (mode === \"warn\") {", "sha": "ce43474a88d2" }],
       "packages/core/src/spend-budget.ts:46-106": [{ "text": "/** USD price for one model, per million tokens (input vs output priced separately). */", "sha": "7674d79720d4" }],
       "packages/core/src/spend-budget.ts:669-675": [{ "text": "/** Resolve a valid exact custom rate, or a conservative built-in only when no custom table exists. */", "sha": "5309e6a02814" }],
-      "packages/core/src/spend-budget.ts:778-970": [{ "text": "/**", "sha": "120cefd55309" }]
+      "packages/core/src/spend-budget.ts:778-970": [{ "text": "/**", "sha": "9165c6e69a72" }]
     }
   }
 }

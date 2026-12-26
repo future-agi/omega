@@ -157,7 +157,7 @@ export async function askComputerActionApprover(
   if (typeof answer === "boolean") {
     return { approved: answer, reason: answer ? "approved by the approver" : "refused by the approver" };
   }
-  return { approved: answer.approved, reason: answer.reason ?? (answer.approved ? "approved by the approver" : "refused by the approver") };
+  return decidedBy(answer);
 }
 
 /**
@@ -196,4 +196,17 @@ function isSystemChord(chord: string): boolean {
 
 function maxRisk(a: ToolRiskLevel, b: ToolRiskLevel): ToolRiskLevel {
   return RISK_ORDER.indexOf(a) >= RISK_ORDER.indexOf(b) ? a : b;
+}
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { approvalAnswer } from "./approval-answer.js";
+
+/** An approver's decision, with text in `approved` read as what it says. An answer that is neither yes nor no refuses, and says so. */
+function decidedBy(answer: Exclude<ComputerActionApproval, boolean>): { readonly approved: boolean; readonly reason: string } {
+  const said = approvalAnswer(answer.approved);
+  if (said === "unclear") {
+    const own = answer.reason === undefined ? "" : ` Its reason: ${answer.reason}`;
+    return { approved: false, reason: `the approver answered neither yes nor no; it has to return approved: true or approved: false.${own}` };
+  }
+  return { approved: said === "yes", reason: answer.reason ?? (said === "yes" ? "approved by the approver" : "refused by the approver") };
 }

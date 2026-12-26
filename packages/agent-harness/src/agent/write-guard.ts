@@ -46,6 +46,7 @@
 // joining `-./@:+,` (so `12` is not named by `123`, `B-12` or `12.5`, and `B-100.` at a sentence end names `b-100`).
 
 import type { JsonObject, Message, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
+import { answeredWords, answersToApprovals } from "./approval-answers.js";
 
 export type WriteGuardReason = "id_not_from_lookup" | "no_confirmation" | "repeated_read";
 
@@ -407,7 +408,9 @@ export function createWriteGuard(): WriteGuard {
         if (!namesValue(text, value, ends)) return false;
       }
     }
-    const userReplies = conversation.slice(named + 1).filter((message) => message.role === "user");
+    // The words a person answered an approval with are about that one call, and may be a reviewer's.
+    const answers = answersToApprovals(conversation);
+    const userReplies = conversation.slice(named + 1).filter((message) => message.role === "user" && !answers.has(message));
     if (userReplies.length === 0) return false;
     const latestReply = textOf(userReplies[userReplies.length - 1]!).trim().replace(TYPOGRAPHIC_APOSTROPHE, "'");
     if (latestReply.length === 0 || NEGATIVE_REPLY.test(latestReply) || HEDGED_REPLY.test(latestReply)) return false;
@@ -451,7 +454,8 @@ export function createWriteGuard(): WriteGuard {
           for (const message of request.messages) {
             if (message.role !== "tool" || record.scanned.has(message)) continue;
             record.scanned.add(message);
-            atomsOf(textOf(message), record.atoms);
+            // What a person wrote in place of a call is no lookup.
+            if (answeredWords(message).length === 0) atomsOf(textOf(message), record.atoms);
           }
           return undefined;
         },

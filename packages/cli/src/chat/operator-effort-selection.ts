@@ -177,8 +177,8 @@ export function formatChatFastSelection(selection: ChatFastSelection): string {
     : "fast mode off.";
 }
 
-/** One human line for an effort selection (the receipt's headline). */
-export function formatChatEffortSelection(selection: ChatEffortSelection): string {
+/** One human line for an effort selection (the receipt's headline). `kept`: from `effortKeptWords`. */
+export function formatChatEffortSelection(selection: ChatEffortSelection, kept: string): string {
   if (selection.model === undefined) return `effort ${selection.requested}.`;
   if (selection.applied === "off") {
     return `reasoning off on ${selection.model} (no effort is sent).`;
@@ -189,5 +189,5 @@ export function formatChatEffortSelection(selection: ChatEffortSelection): strin
   if (selection.fellBack) {
     return `${selection.model} has no ${selection.requested}: using ${selection.applied}, its closest lower level (it offers ${selection.levels!.join(", ")}).`;
   }
-  return `effort ${selection.applied} on ${selection.model} (remembered for this model).`;
+  return `effort ${selection.applied} on ${selection.model} (${kept}).`;
 }

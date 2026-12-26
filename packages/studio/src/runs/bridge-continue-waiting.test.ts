@@ -72,7 +72,7 @@ async function serve(options: { crash?: boolean; askAgain?: boolean } = {}) {
 }
 
 const resume = (client: StudioClient, runId: string, checkpointId: string | null | undefined) =>
-  client.send("POST", `/studio/v1/runs/${encodeURIComponent(runId)}/resume`, { checkpointId });
+  client.send("POST", `/studio/v1/runs/${encodeURIComponent(runId)}/resume`, { checkpointId, command: { resume: "yes" } });
 const continueRun = (client: StudioClient, runId: string) =>
   client.send<{ status: string; output: unknown }>("POST", `/studio/v1/runs/${encodeURIComponent(runId)}/continue`, {});
 async function refusal(promise: Promise<unknown>): Promise<StudioClientError> {

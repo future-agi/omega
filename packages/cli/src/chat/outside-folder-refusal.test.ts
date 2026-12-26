@@ -1,12 +1,22 @@
-/** No question that a yes cannot answer: a file outside the open folder is refused with a sentence, and nobody is asked. */
+/**
+ * No question that a yes cannot answer: a file outside the open folder is refused with a sentence, and nobody is asked. Where
+ * a person at the chat can say yes to one file: outside-file-yes.test.ts.
+ */
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { JsonObject, ToolApprovalDecision, ToolApprovalRequest } from "@omega/core";
+import {
+  type JsonObject,
+  LocalSandbox,
+  type ToolApprovalDecision,
+  type ToolApprovalRequest,
+} from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { askingAsLane, type LaneApprovalScope, type LaneConfirm } from "./lane-approval-origin.js";
 import { ReadRootSandbox } from "./read-root-sandbox.js";
+import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { createRunTally } from "./tui/run-status.js";
 import { formatTuiToolNotRun, whyToolDidNotRun } from "./tui/turn-error-copy.js";
@@ -44,7 +54,6 @@ function call(toolName: string, args: JsonObject): Promise<ToolApprovalDecision>
   const approve = makeChatApproveTool(
     {
       stdout: { write: () => true },
-      sessionToolApprovals: new SessionToolApprovals(),
       confirm: async (request) => {
         asked.push(request);
         return true;
@@ -194,7 +203,8 @@ describe("a file outside the open folder", () => {
       expect(reason).toMatch(
         /^Omega can move or copy a file only within one open folder, and ".*" and ".*" lie in two/u,
       );
-      expect(reason).toContain("write the new file and delete the old one instead");
+      expect(reason).toContain("A text file it can write anew and then delete the old one");
+      expect(reason).toContain("any other file you move yourself");
       expect(reason).not.toContain("/add-dir");
       expect(whyToolDidNotRun(formatTuiToolNotRun("file_move", reason!)!)).toBe(
         "between two folders",
@@ -258,6 +268,48 @@ describe("a file outside the open folder", () => {
     }
     // The output of a command that holds such a sentence is no refusal.
     expect(formatTuiToolNotRun("shell", reason!)).toBeUndefined();
+  });
+});
+
+describe("an agent in the background", () => {
+  const scope = (): LaneApprovalScope => ({
+    io: { confirm: async (request) => (asked.push(request), true) },
+    isTty: true,
+    confirm: (confirm) => confirm,
+    answers: new SessionToolApprovals(),
+    orchestration: { approved: false },
+    grants: new WeakSet(),
+  });
+  const write = (file: string): Promise<ToolApprovalDecision> =>
+    call("file_write", { path: file, content: "y" });
+
+  it("in the open folder is told that the file lies outside, and nobody is asked", async () => {
+    const { approved, reason } = await askingAsLane(scope(), () => write(other("b.js")));
+    expect(approved).toBe(false);
+    expect(reason).toBe(
+      `"${other("b.js")}" lies outside the folder that is open here (${shop}), so an agent in the background cannot change it and Omega did not ask.`,
+    );
+    expect(asked).toEqual([]);
+    expect((await askingAsLane(scope(), () => write("src/a.js"))).approved).toBe(true);
+    expect(asked).toHaveLength(1);
+    // A folder that the person opened for changes is open for it, too.
+    added.push(path.join(base, "work", "other"));
+    expect((await askingAsLane(scope(), () => write(other("b.js")))).approved).toBe(true);
+  });
+
+  it("in a copy of its own hears the same", async () => {
+    const chat = sandbox;
+    sandbox = new LocalSandbox(chatSandboxPolicy(shop, { confineShell: "off" })) as ReadRootSandbox;
+    try {
+      const own: LaneConfirm = (confirm) => confirm;
+      const { reason } = await askingAsLane(own, () => write(other("b.js")));
+      expect(reason).toContain("an agent in the background cannot change it");
+      expect(asked).toEqual([]);
+      expect((await askingAsLane(own, () => write("src/a.js"))).approved).toBe(true);
+    } finally {
+      await sandbox.dispose();
+      sandbox = chat;
+    }
   });
 });
 

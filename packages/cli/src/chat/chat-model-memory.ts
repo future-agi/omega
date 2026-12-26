@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { CHAT_MODEL_MEMORY_FILE } from "../connect/agreed-key.js";
+import { DEFAULT_PROFILE_NAME, OMEGA_PROFILE_ENV } from "../connect/store.js";
 import { profileHome } from "./profiles.js";
 
 export { CHAT_MODEL_MEMORY_FILE };
@@ -35,9 +36,20 @@ function names(value: unknown): readonly string[] {
     : [];
 }
 
+/**
+ * The key variables whose no counts in this home: its own, and those of the default home that this profile has no yes for. The
+ * question itself (`env-key-question.ts`) reads its own home alone, or nobody could say yes in a profile.
+ */
+export function declinedEnvKeys(env: NodeJS.ProcessEnv): readonly string[] {
+  const { envKeys, refusedEnvKeys } = readChatModelMemory(env);
+  const everywhere = readChatModelMemory({ ...env, [OMEGA_PROFILE_ENV]: DEFAULT_PROFILE_NAME });
+  const others = everywhere.refusedEnvKeys.filter((name) => !envKeys.includes(name));
+  return [...new Set([...refusedEnvKeys, ...others])];
+}
+
 /** The environment without the key variables the person said no to, for setup and for the model list a launch fetches. */
 export function withoutRefusedEnvKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const refused = readChatModelMemory(env).refusedEnvKeys;
+  const refused = declinedEnvKeys(env);
   if (refused.length === 0) return env;
   return Object.fromEntries(Object.entries(env).filter(([name]) => !refused.includes(name)));
 }

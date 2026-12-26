@@ -161,3 +161,13 @@ describe("toolDisplayName (UXC-1 — humanize tool names)", () => {
     expect(titleizeToolName("already Nice")).toBe("Already Nice");
   });
 });
+
+it("a changed file keeps its name in the row, however long its path is", () => {
+  const file = `/Users/ana/${"a-long-folder/".repeat(8)}todo.txt`;
+  for (const tool of ["file_write", "edit_file"]) {
+    const row = salientToolCallDetail(tool, { path: file, content: "x" });
+    expect(row).toBe("…/a-long-folder/a-long-folder/a-long-folder/todo.txt");
+    expect(salientToolCallDetail(tool, { path: "src/a.ts" })).toBe("src/a.ts");
+  }
+  expect(salientToolCallDetail("edit_file", { path: `/x/${"n".repeat(90)}.txt` })).toMatch(/^…n+\.txt$/u);
+});

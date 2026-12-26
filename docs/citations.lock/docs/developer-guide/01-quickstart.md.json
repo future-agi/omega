@@ -8,7 +8,7 @@
       "packages/core/src/framework.ts:1709-1719": [{ "text": "/**", "sha": "10177190288c" }],
       "packages/core/src/framework.ts:1717-1723": [{ "text": "export class OmegaApp {", "sha": "b977034a50b7" }],
       "packages/core/src/framework.ts:1778-1782": [{ "text": "organProfileId: controllerLabel(controller, \"organProfileId\") ?? OMEGA_CANONICAL_AGENT_CONTROLLER_DEFAULT_ORGAN_PROFILE_ID,", "sha": "36949a5e54bd" }],
-      "packages/core/src/framework.ts:1830-1841": [{ "text": "}", "sha": "e04be9183ba0" }],
+      "packages/core/src/framework.ts:1830-1841": [{ "text": "}", "sha": "016e02543db2" }],
       "packages/core/src/framework.ts:1885-1888": [{ "text": "* Reduced (`last`/`none`) routes use a chain-derived journal epoch so omitted tool history cannot", "sha": "f61d37e113b7" }],
       "packages/core/src/framework.ts:2747": [{ "text": "readonly userId: string | undefined;", "sha": "c3c0153b53d4" }],
       "packages/core/src/runtime.ts:2528": [{ "text": "* priority registered provider; otherwise the agent's model id is used as-is.", "sha": "f7ba70c1776d" }],

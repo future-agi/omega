@@ -56,7 +56,8 @@ async function withDb<T>(location: string, use: (db: SqliteConnection) => T): Pr
 // Re-pinned for studio_deployment_control_writes and the asked-run evidence tables (additive; the multiagent journey, slice B then slice A,
 // as the journey pinned it); the slice pins were fac4dbc9 (B) and 74b96177 (A), and the previous pin was e5c04f88.
 // Re-pinned for studio_entry_team (an entry's team members, additive); the previous pin was 27e98073.
-const PINNED = { version: "1", fingerprint: "94bf0da571c69ee67113c06655605594d5b4efcac43b0768fbfbca5a49573ab3" };
+// Re-pinned for studio_run_checkpoints (the earlier checkpoints of a long run, additive); the previous pin was 94bf0da5.
+const PINNED = { version: "1", fingerprint: "d252768e8735ae737b0e731162985534a04f5c8d2d9cb54d74bbc7b1c46db48a" };
 
 describe("StudioDevStore.checkReadiness", () => {
   it("reports a store without asked-run evidence tables as needing migration", async () => {
@@ -345,6 +346,22 @@ describe("StudioDevStore.checkReadiness: studio_deployment_control_writes", () =
       .toThrow(/UNIQUE constraint failed: studio_deployment_control_writes\.deployment_id, studio_deployment_control_writes\.operation_id/u);
     expect(readDeploymentControlWrite(store.sqlite, write.deploymentId, write.operationId)).toBe(3);
     expect(readDeploymentControl(store.sqlite, write.deploymentId)).toMatchObject({ version: 3, mode: "stopped" });
+  });
+});
+
+describe("StudioDevStore.checkReadiness: studio_run_checkpoints", () => {
+  it("a store without the table reads needs-migration, then ready after migrate(), with its runs as they were", async () => {
+    const location = await liveStore();
+    const runs = () => withDb(location, (db) => db.prepare("SELECT * FROM studio_runs ORDER BY id").all());
+    const before = await runs();
+    await withDb(location, (db) => db.exec("DROP TABLE studio_run_checkpoints"));
+    expect(await StudioDevStore.checkReadiness({ location })).toEqual({ state: "needs-migration", missing: ["table studio_run_checkpoints"] });
+    const store = await StudioDevStore.openForAdmission({ location });
+    open.push(store);
+    claim(store);
+    store.migrate();
+    expect(await StudioDevStore.checkReadiness({ location })).toEqual({ state: "ready" });
+    expect(await runs()).toEqual(before);
   });
 });
 

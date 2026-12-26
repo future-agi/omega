@@ -201,8 +201,8 @@ import {
 import { createSocietyReceiptCarryLedger, type SocietyReceiptCarry } from "./society-receipt-carry.js";
 import { APPROVAL_REJECTION_CONTINUATION_INSTRUCTION, toolApprovalWasRejected } from "./tool-approval-rejection.js";
 import {
-  approvalEditedResult, approvalEditJournalMetadata, editedArgumentsProblem, editedCallMessage, journaledApprovalEdit, replayedApprovalEdit, replayedToolMessage, runNestedRuntimeToolCall, settleApprovalDecision, withApprovalEditDetail, withNestedToolCallRunner
-} from "./approval-arguments.js";
+  approvalEditedResult, approvalEditJournalMetadata, editedArgumentsProblem, editedCallMessage, journaledApprovalEdit, rememberRanCall, replayedApprovalAnswer, replayedApprovalEdit, replayedCall, replayedToolMessage, runNestedRuntimeToolCall, settleApprovalDecision, withApprovalEditDetail, withNestedToolCallRunner
+} from "./approval-arguments.js"; import { answeredCallMessage, approvalFollowUp, approvalFollowUpsOf } from "./approval-follow-up.js";
 import {
   executedCompletionClaimIssue,
   type ExecutedCompletionToolEvidence
@@ -1449,7 +1449,7 @@ export interface OmegaRuntimeRunOptions {
   /**
    * Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back
    * from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the
-   * run starts with no carried receipts.
+   * run starts with no carried receipts, and it counts replies cut at the output limit from zero.
    */
   readonly receiptCarry?: SocietyReceiptCarry;
   /** Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. */
@@ -3973,7 +3973,7 @@ export class OmegaRuntime {
           ? await this.transcribeAudioInput([...initial.messages], runSignal)
           : [...pendingToolTurn.messages.slice(0, -1)];
         throwIfRuntimeAborted(runSignal); if (this.screenUntrustedToolResults && pendingToolTurn === undefined) noteRunInjectionFromMessages(context, messages); // a flagged result in the caller's history taints the run
-        const latestUserContent = [...messages].reverse().find((message) => message.role === "user")?.content; rememberConversationUserTurns(messages, pendingToolTurn === undefined);
+        const followUps = approvalFollowUpsOf(messages), latestUserContent = [...messages].reverse().find((message) => message.role === "user" && !followUps.has(message))?.content; rememberConversationUserTurns(messages, pendingToolTurn === undefined);
         const semanticGoal = projectSemanticGoal(latestUserContent ?? input.input);
         const pendingAssistant = pendingToolTurn?.messages.at(-1);
         const pendingResponse: ModelResponse | undefined = pendingAssistant === undefined
@@ -4126,7 +4126,7 @@ export class OmegaRuntime {
             spent: { inputTokens: spend.inputTokens + pendingSelectorSpend.inputTokens,
               outputTokens: spend.outputTokens + pendingSelectorSpend.outputTokens,
               totalTokens: spend.totalTokens + pendingSelectorSpend.totalTokens, usd: spend.usd + pendingSelectorSpend.usd },
-            messages: request.messages, tools: request.tools, modelId: runProvider.id
+            messages: request.messages, tools: request.tools, modelId: runProvider.id, ...(runProvider.requestModel !== undefined ? { requestModel: runProvider.requestModel } : {})
           });
           if (policy !== undefined && plan !== undefined) {
             const uncheckable = (policy.maxRunUsd !== undefined && plan.estimate.usd === undefined)
@@ -4604,7 +4604,7 @@ export class OmegaRuntime {
         hardSpendLedger === undefined || hardSpendLedger["wouldAdmit"](registeredProvider, {
           ...request, messages: [...request.messages, ...suffix]
         });
-      let finalizationAttempted = false;
+      let finalizationAttempted = false; let cutToolTurns = ownField(options, "receiptCarry") === undefined ? 0 : cutToolTurnsAtEnd(messages); // replies in a row whose tool calls the output limit cut
       let stopReason: RunOutput["stopReason"];
       // Terminal model-limit checkpoints must see the output-guarded transcript.
       let modelCallLimitCheckpointTurn: number | undefined;
@@ -5401,7 +5401,7 @@ export class OmegaRuntime {
               spent: spend,
               messages: turnMessages,
               tools,
-              modelId: provider.id
+              modelId: provider.id, ...(provider.requestModel !== undefined ? { requestModel: provider.requestModel } : {})
             })
           : undefined;
         const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending
@@ -6468,7 +6468,7 @@ export class OmegaRuntime {
         // calls are counted; a cut turn is counted and admitted below like any plan, then asks the model again.
         const providerNotRunTurn = notRunToolTurn(response);
         const notRunTurn = providerNotRunTurn ?? notRunHandoffRepair(response, capturedResponseHandoffs);
-        const declinedToolTurn = notRunTurn?.reason === "provider_declined";
+        const declinedToolTurn = notRunTurn?.reason === "provider_declined"; cutToolTurns = notRunTurn?.reason === "output_limit_stop" ? cutToolTurns + 1 : turnOutputTruncation !== undefined ? cutToolTurns : 0;
         const recordNotRunToolCalls = async (calls: readonly ToolCall[], notRun: NotRunToolTurn): Promise<void> => {
           const injectedMessages: Message[] = [];
           for (const call of calls) {
@@ -7171,12 +7171,12 @@ export class OmegaRuntime {
         }
         // A turn cut at its output limit was counted and admitted above, so `toolCallLimits`, `maxToolCalls`
         // and a shared `toolCallBudget` bound it as they bound any plan. None of its calls runs: each is
-        // recorded as not run, and the model is asked again.
+        // recorded as not run, and the model is asked again, until it was cut MAX_CUT_TOOL_TURNS times in a row.
         if (notRunTurn !== undefined) {
           if (options.onSelectedToolPlan !== undefined) await options.onSelectedToolPlan(createRuntimeSelectedToolPlan(messages, undefined, resumedToolTurn !== undefined ? "restored" : "fresh")); await recordNotRunToolCalls(responseToolCalls(response, capturedResponseHandoffs)!, notRunTurn);
           await onTurnCommitted?.({ index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() }, context);
           if (!this.unboundedTurns && !finalizationAttempted && turn + 1 >= this.maxTurns) finalizeAtTurnLimit(turn);
-          continue;
+          if (cutToolTurns >= MAX_CUT_TOOL_TURNS && !finalizationPending && !finalizationAttempted) throw new OmegaOutputLimitRepeatedError(turn); continue;
         }
         let requestedHandoff: HandoffRequest | undefined;
         // Allocate by plan index, preserving the pre-turn counts for an approval checkpoint.
@@ -7192,7 +7192,7 @@ export class OmegaRuntime {
         // observable behavior is byte-identical to the original sequential loop.
         // The calls a `beforeTool` middleware edited, by plan index, so completion evidence pairs each
         // result with the arguments that actually ran.
-        const editedCalls: (ToolCall | undefined)[] = [];
+        const editedCalls: (ToolCall | undefined)[] = [], ranCalls: (ToolCall | undefined)[] = [], personAnswered = new Set<number>(); // ranCalls: a call an approver changed, its arguments screened, for the managed loop's record; personAnswered: a reviewer answered it, by plan index
         // Completion audit: the plan indexes of second and later mutating calls in this turn
         // (disabled in headless autonomous mode so frontier models can batch parallel mutations).
         const auditDeferred = shouldDeferParallelMutations({
@@ -7842,7 +7842,7 @@ export class OmegaRuntime {
                   );
                 }
               }
-              if (!journalMediaBypass && existing?.status === "succeeded") {
+              if (!journalMediaBypass && existing?.status === "succeeded") { ranCalls[callIndex] = replayedCall(call, existing.metadata); if (heldMetadataField(existing, "reviewerResponded") === true) personAnswered.add(callIndex);
                 if (toolAnnotation(toolDefinition, "readOnly") !== true && heldMetadataField(existing, "reviewerResponded") !== true) {
                   repeatGuardMutationEpoch += 1;
                   repeatGuardResults.clear();
@@ -7862,7 +7862,7 @@ export class OmegaRuntime {
                   content: replayedContent as JsonValue,
                   metadata: {
                     replayed: true,
-                    ...(heldMetadataField(existing, "reviewerResponded") === true ? { reviewerResponded: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "reviewerResponded") === true ? { reviewerResponded: true, toolExecuted: false, ...replayedApprovalAnswer(existing.metadata) } : {}),
                     ...(heldMetadataField(existing, "suppliedByMiddleware") === true ? { suppliedByMiddleware: true, toolExecuted: false } : {}),
                     ...(heldMetadataField(existing, "wrapAnswered") === true ? { wrapAnswered: true, toolExecuted: false } : {}),
                     ...(heldMetadataField(existing, "toolExecuted") === false ? { toolExecuted: false } : {}),
@@ -7902,7 +7902,7 @@ export class OmegaRuntime {
                     : replayGuard.value;
                 }
                 modelBoundToolContents.set(replayedResult, modelBoundPayload);
-                const replayedRaw = serializeToolMessageContent(replayedToolMessage(existing.metadata, toolMessageWithMaskedSecretNote(this.maskedSecretNotes, call, modelBoundPayload)), ownField(options, "rawStringToolResults") === true && replayedResult.ok);
+                const replayedRaw = serializeToolMessageContent(replayedToolMessage(existing.metadata, toolMessageWithMaskedSecretNote(this.maskedSecretNotes, call, modelBoundPayload), ownField(context, "userId")), ownField(options, "rawStringToolResults") === true && replayedResult.ok);
                 const replayedAdmitted =
                   cmAdmissionGate !== undefined
                     ? cmAdmissionGate.admit({
@@ -7958,7 +7958,7 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
-                if (existing !== undefined && (isReplayableMiddlewareFailureRecord(existing) || returnedToolFailure(existing) !== undefined)) { return await replayJournaledFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenUntrustedToolResults: this.screenUntrustedToolResults, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
+                if (existing !== undefined && (isReplayableMiddlewareFailureRecord(existing) || returnedToolFailure(existing) !== undefined)) { ranCalls[callIndex] = replayedCall(call, existing.metadata); return await replayJournaledFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenUntrustedToolResults: this.screenUntrustedToolResults, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
                 if (existing !== undefined && !retryablePreExecution && resumedSuspension === undefined) { if (existing.status === "started" && isJournalStepOwnedByOtherActiveRun(journalStore, journalTaskId, activeJournalRunToken, existing.metadata)) { throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId }); }
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
@@ -8025,7 +8025,7 @@ export class OmegaRuntime {
                 metadata: editedMeta
               };
             }
-            if (journalResponse !== undefined) {
+            suppliedResult = jsonToolResult(suppliedResult); if (journalResponse !== undefined) {
               const suppliedClaimId = createId("journal-claim");
               const claimMeta: JsonObject = {
                 ...journalResponse.identity.metadata,
@@ -8277,9 +8277,9 @@ export class OmegaRuntime {
             throwIfRuntimeAborted(runSignal);
             // A reviewer answer is not tool output: do not run the tool's projection on it.
             const modelContent = await this.screenModelBoundToolResult(content, call, traceId, runId);
-            modelBoundToolContents.set(result, modelContent);
+            modelBoundToolContents.set(result, modelContent); personAnswered.add(callIndex);
             return {
-              message: { role: "tool", name: call.name, toolCallId: call.id, content: JSON.stringify(modelContent) },
+              message: { role: "tool", name: call.name, toolCallId: call.id, content: JSON.stringify(answeredCallMessage(modelContent, metadata, ownField(context, "userId"))) },
               toolResult: result
             };
           }
@@ -8943,7 +8943,7 @@ export class OmegaRuntime {
                     return retried;
                   }, toolOneKeyAttempts.forbidden) } : {}) }
               ).finally(() => { retryClosed = true; if (retrySuspended !== undefined) throw retrySuspended.error; });
-              if (sourceTimestamps && JSON.stringify(applied.value.content) !== JSON.stringify(result.content)) resultProducedAtMs = Date.now();
+              if (sourceTimestamps && jsonDiffers(applied.value.content, result.content)) resultProducedAtMs = Date.now();
               result = toolMediaWindow.readmit(result, applied.value);
               resultEditedBy = applied.editedBy;
             }
@@ -8958,7 +8958,7 @@ export class OmegaRuntime {
               };
             }
           }
-          if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;
+          result = jsonToolResult(result); if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject; if (editedForModel !== undefined) ranCalls[callIndex] = { ...call, arguments: editedForModel };
           if (repeatGuardEnabled && result.ok && runCall === call) {
             repeatGuardResults.set(repeatGuardKey, {
               epoch: repeatGuardMutationEpoch,
@@ -9036,7 +9036,7 @@ export class OmegaRuntime {
             ? { error: "guardrail withheld this tool result", guardrailId: resultGuard.denied.guardrailId, reason: resultGuard.denied.reason }
             : resultGuard.value;
           if (result.ok) modelBoundToolContents.set(result, modelBoundPayload); else modelBoundToolErrors.set(result, modelBoundPayload);
-          if (sourceTimestamps && JSON.stringify(modelBoundPayload) !== JSON.stringify(result.content)) resultProducedAtMs = Date.now();
+          if (sourceTimestamps && jsonDiffers(modelBoundPayload, result.content)) resultProducedAtMs = Date.now();
           if (resultProducedAtMs !== undefined) toolResponseProducedAtMs?.set(result, resultProducedAtMs);
           // A call an approver edited tells the model what ran (approval-arguments.ts), arguments screened.
           const rawMessageContent = serializeToolMessageContent(runCall === call ? toolMessageWithMaskedSecretNote(this.maskedSecretNotes, call, modelBoundPayload) : editedCallMessage(
@@ -9201,7 +9201,7 @@ export class OmegaRuntime {
         // order regardless of concurrency, so this preserves transcript shape + first-handoff-wins.
         // Messages returned by onToolResult are queued until every sibling tool message is present;
         // callbacks still run (and fail) at the same ordered boundary as before.
-        let pendingToolResultMessages: Message[] | undefined;
+        let pendingToolResultMessages: Message[] | undefined; const approvalFollowUps: Message[] = []; // what a person answered or changed, said to the model (approval-follow-up.ts)
         const guidanceTurnOutcomes: ObservedToolCallOutcome[] = [];
         for (const [outcomeIndex, outcome] of outcomes.entries()) {
           messages.push(outcome.message);
@@ -9227,11 +9227,11 @@ export class OmegaRuntime {
                     OMEGA_TOOL_EXECUTION_ORDER_SERIAL)
               });
             }
-            toolResults.push(outcome.toolResult);
+            toolResults.push(outcome.toolResult); const followUp = approvalFollowUp(outcome.toolResult, personAnswered.has(outcomeIndex) ? modelBoundToolContents.get(outcome.toolResult) : undefined, ranCalls[outcomeIndex], ownField(context, "userId")); if (followUp !== undefined) approvalFollowUps.push(followUp);
             if (compactLongRunToolResults) compactOlderToolResults(toolResults);
             const hookOutput = call === undefined
               ? undefined
-              : await options.onToolResult?.(outcome.toolResult, { ...context, turn, call });
+              : await options.onToolResult?.(rememberRanCall(outcome.toolResult, ranCalls[outcomeIndex]), { ...context, turn, call });
             const directive = isRuntimeToolResultDirective(hookOutput) ? hookOutput : undefined;
             if (directive?.action === "finalize" && !finalizationAttempted) {
               // Sticky across siblings: a later continue result cannot revoke an earlier request.
@@ -9291,7 +9291,7 @@ export class OmegaRuntime {
             }
           }
         }
-        if (pendingToolResultMessages !== undefined) {
+        messages.push(...approvalFollowUps); if (pendingToolResultMessages !== undefined) {
           messages.push(...pendingToolResultMessages);
         }
         if (steerHandle.hasPending()) {
@@ -10536,7 +10536,7 @@ export class OmegaRuntime {
     }
     const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));
     if (unsupported.length) {
-      throw new Error(`Model provider ${provider.id} does not support required modalities: ${unsupported.join(", ")}.`);
+      throw untypedInputError(providerRequest.messages) ?? new Error(`Model provider ${provider.id} does not support required modalities: ${unsupported.join(", ")}.`);
     }
 
     if (this.streaming === "required" && !isStreamingModelProvider(provider)) {
@@ -12305,7 +12305,7 @@ import { TOOL_EXECUTION_ORDER_IN_TURN, handedOn, heldMetadataField, isOrUndeterm
 
 // A tool-call turn the provider declined or stopped at its output limit runs none of its calls. Imported
 // last (imports are hoisted) so the lines above keep the numbers the docs cite.
-import { DECLINED_TURN_TOOL_CALL_ERROR, MIDDLEWARE_MODEL_NOT_RUN, declineTraceData, notRunToolMessage, notRunToolResult, notRunToolTurn, outputLimitTurnToolCallError, withoutToolCalls, type NotRunToolTurn } from "./runtime-not-run-tool-turn.js";
+import { DECLINED_TURN_TOOL_CALL_ERROR, MAX_CUT_TOOL_TURNS, MIDDLEWARE_MODEL_NOT_RUN, OmegaOutputLimitRepeatedError, cutToolTurnsAtEnd, declineTraceData, notRunToolMessage, notRunToolResult, notRunToolTurn, outputLimitTurnToolCallError, withoutToolCalls, type NotRunToolTurn } from "./runtime-not-run-tool-turn.js";
 
 /**
  * The `memory.recalled` fields that name the quarantined context repair policies of the run's agent that prefer a
@@ -14342,3 +14342,5 @@ function sendBackOf(verdict: AdversarialVerifyResult): string | undefined {
     : undefined;
   return typeof own === "string" && own.length > 0 ? own : undefined;
 }
+import { jsonDiffers, jsonToolResult } from "./tool-result-json.js";
+import { untypedInputError } from "./run-call-problems.js";

@@ -30,7 +30,7 @@ function servedPage(model = "echo"): string {
   const code = ts.transpileModule(functions.map((node) => node.getText(parsed)).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  const context = createContext({ model, regExpReplace, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE });
+  const context = createContext({ model, regExpReplace, WEB_ECHO_CONNECT_HINT, WEB_ECHO_NOTICE, WEB_PAGE_CONVERSATION });
   return runInContext(code + '\nrenderWebChatPage(model, "test-nonce");', context) as string;
 }
 
@@ -95,8 +95,11 @@ function browser(responses: Record<string, unknown>, error?: string, html = serv
     document: {
       getElementById: element,
       createElement: (tag: string) => new DomNode(tag, onHtml),
-      createTextNode: (text: string) => { const node = new DomNode("#text", onHtml); node.textContent = text; return node; }
+      createTextNode: (text: string) => { const node = new DomNode("#text", onHtml); node.textContent = text; return node; },
+      addEventListener: () => undefined
     },
+    window: { location: { hash: "", pathname: "/", search: "" }, history: { replaceState: () => undefined, pushState: () => undefined }, addEventListener: () => undefined },
+    AbortController, setTimeout: () => 0, // the page tries a lost connection again; here it stays lost
     crypto: webcrypto, TextDecoder, navigator: {},
     fetch: async (url: string) => { if (error !== undefined) throw new Error(error); const key = url.replace(/^\/api\/s\/[^/]+\//, "/api/"); return { json: async () => responses[key] }; }
   });
@@ -163,7 +166,9 @@ describe("WDS", () => {
     assertText(page.element("evalv"), value.safe);
     page.element("m").value = "hello";
     await page.element("f").fire("submit");
-    assertText(page.element("log"), value.safe);
+    // The chat does not show the browser's own words for a server that does not answer.
+    assertText(page.element("log"), "Not sent: omega web does not answer.");
+    expect(page.element("log").textContent).not.toContain(value.safe);
     expect(page.inert(page.element("log")) && page.inert(page.element("evalv")), "WDS-ERROR-INERT").toBe(true);
   });
 
@@ -276,6 +281,7 @@ async function assertExtendedFormatRenderers(raw: string, safe: string): Promise
 
 // Imported last (imports are hoisted).
 import { regExpReplace } from "./own-fields.js";
+import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js";
 
 
 // C26 checks use inert text fixtures and the actual server response, not a copied renderer.
@@ -303,6 +309,22 @@ describe("C26 web forward-port behavior", () => {
       expect(descendants(page.element("learning")).some((node) => node.tagName === "em")).toBe(false);
       expect(JSON.stringify(data)).toBe(before);
     } finally { await server.close(); }
+  });
+
+  it("a conversation that the server tells again reaches text nodes only, never an HTML sink", async () => {
+    const markup = '<img src=x onerror="steal()"><script>steal()</script>';
+    const raw = markup + String.fromCodePoint(0x202e, 0x200b);
+    const safe = markup + "\\u202e\\u200b";
+    const page = browser({});
+    const earlier = [{ answer: raw, note: raw }];
+    const turn = { you: raw, earlier, answer: raw, notes: [raw], state: "running", meta: raw };
+    await page.run("take(" + JSON.stringify({ turns: [turn] }) + ")");
+    await page.run("take(" + JSON.stringify({ at: 0, delta: raw }) + ")");
+    await page.run("take(" + JSON.stringify({ at: 1, turn: { ...turn, state: "done" } }) + ")");
+    const log = page.element("log");
+    expect(page.inert(log)).toBe(true);
+    expect(log.textContent.split(safe).length - 1, "2 questions, 3 answers, 2 refused ones, 4 lines and 2 small prints").toBe(13);
+    expect(log.textContent).not.toContain(String.fromCodePoint(0x202e));
   });
 
   it("cli-b-09 chat and trace labels visibly escape format characters without changing input", async () => {

@@ -24,6 +24,7 @@
 import { cellsAtMost } from "ink";
 import wrapAnsi from "wrap-ansi";
 import { SHORT_TEXT, linkCheck, replaceEach } from "../../forward-match.js";
+import { widthMayVary } from "../cell-width.js";
 import { receiptCellWidth } from "./receipt-layout.js";
 import { BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence, withoutCodeMarks } from "./markdown-format.js";
 import { INLINE_MARKS_AND_LINKS } from "./inline-marks.js";
@@ -122,13 +123,10 @@ function wrapLine(line: string, columns: number): string[] {
   return rows;
 }
 
-/** The text Ink's `wrap-text.js` lays out again in fewer cells where a row can take more than there are. */
-const VARIES_RE = /[\u00AD\p{M}\p{Cf}\p{Emoji_Modifier}\u0E33\u0EB3]/u;
-
-/** Any line, laid out as Ink does it: word wrap, then again where {@link VARIES_RE} finds something. */
+/** Any line, laid out as Ink does it: word wrap, then again where a row can take more cells than there are. */
 function wrapLikeInk(line: string, columns: number, width = columns): string[] {
   const rows = wrapAnsi(line, width, { trim: false, hard: true }).split("\n");
-  if (!VARIES_RE.test(line)) return rows;
+  if (!widthMayVary(line)) return rows;
   const most = Math.max(...rows.map((row) => cellsAtMost(row)));
   if (most <= columns || width <= 1) return rows;
   const fewer = Math.max(1, Math.min(width - 1, Math.floor((width * columns) / most)));

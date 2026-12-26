@@ -48,7 +48,7 @@ async function waitingBridge() {
   const input = { note: "start" };
   const run = await client.runOnThread(thread.id, { input });
   expect(run.status).toBe("waiting");
-  const resume = () => client.resume(run.id, { checkpointId: run.checkpoints.at(-1)!.id, input }, { background: true });
+  const resume = () => client.resume(run.id, { checkpointId: run.checkpoints.at(-1)!.id, command: { resume: "yes" } }, { background: true });
   return { client, runId: run.id, resume, finish, stored: () => new StudioLiveBreakpoints(devStore.sqlite).get(run.id) };
 }
 

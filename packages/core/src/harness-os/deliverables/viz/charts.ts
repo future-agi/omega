@@ -190,13 +190,14 @@ function renderBar(chart: VizChart): string {
       });
     } else {
       const n = series.length;
-      const barW = Math.max(2, (groupW - (n - 1) * 2) / n);
+      const gap = groupW >= n * 4 - 2 ? 2 : 0; // bars of less than 2 px stand side by side, so none covers another
+      const barW = (groupW - (n - 1) * gap) / n;
       series.forEach((s, j) => {
         const v = valueAt(s, c);
         const yTop = yToPx(Math.max(0, v), niceMin, niceMax);
         const yZero = yToPx(0, niceMin, niceMax);
         const h = Math.abs(yZero - yToPx(v, niceMin, niceMax));
-        const bx = gx + j * (barW + 2);
+        const bx = gx + j * (barW + gap);
         bars.push(barRect(bx, Math.min(yTop, yZero), barW, h, true, seriesVar(j), `${s.name} · ${c}: ${formatValue(v, yAxis?.format, yAxis?.unit)}`));
       });
     }
@@ -247,6 +248,8 @@ function renderLineArea(chart: VizChart, area: boolean): string {
   const { ticks, niceMin, niceMax } = niceTicks(Math.min(0, dataMin), dataMax);
   const band = PLOT_W / Math.max(1, cats.length);
   const cx = (i: number): number => PLOT_LEFT + (i + 0.5) * band;
+  // Dots with a light edge cover the line where many points stand close together.
+  const dot = band >= 10 ? `r="4" stroke="var(--viz-surface)" stroke-width="2"` : `r="1"`;
   const yAxis = chart.axes?.y;
   const marks: string[] = [];
   const runningBelow = new Array(cats.length).fill(0) as number[];
@@ -274,7 +277,7 @@ function renderLineArea(chart: VizChart, area: boolean): string {
     marks.push(`<path d="${line}" fill="none" stroke="var(${seriesVar(j)})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
     pts.forEach((p) => {
       marks.push(
-        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="var(${seriesVar(j)})" stroke="var(--viz-surface)" stroke-width="2">` +
+        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" ${dot} fill="var(${seriesVar(j)})">` +
           `<title>${escapeXml(`${s.name} · ${p.c}: ${formatValue(p.raw, yAxis?.format, yAxis?.unit)}`)}</title></circle>`
       );
     });

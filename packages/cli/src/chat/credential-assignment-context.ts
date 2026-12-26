@@ -36,9 +36,9 @@ const QUOTED_VALUE_RE = /^\\?["']?[^\S\r\n]*:[^\S\r\n]*\\?["']/u;
 /**
  * The key is the tail of an English phrase when a lowercase word runs straight into it
  * (`Check saved ` + `credentials`). A key at the start of a line, or after `{`, `,`, `"` or a dash,
- * is a field name.
+ * is a field name. The last two characters say it: the whole text before the key is long, and a text can hold many keys.
  */
-const PHRASE_TAIL_RE = /[a-z]+[^\S\r\n]$/u;
+const PHRASE_TAIL_RE = /^[a-z][^\S\r\n]$/u;
 
 /**
  * The sentence carries on: whitespace, then something that is not the punctuation a structured field
@@ -62,5 +62,5 @@ export function credentialAssignmentIsProse(input: {
 }): boolean {
   if (!regExpTest(COLON_SEPARATOR_RE, input.separatorAndValue)) return false;
   if (regExpTest(QUOTED_VALUE_RE, input.separatorAndValue)) return false;
-  return regExpTest(PHRASE_TAIL_RE, input.before) && regExpTest(SENTENCE_CONTINUES_RE, input.after);
+  return regExpTest(PHRASE_TAIL_RE, input.before.slice(-2)) && regExpTest(SENTENCE_CONTINUES_RE, input.after);
 }

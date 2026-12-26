@@ -10,6 +10,13 @@ A planner splits a question (should a bus depot go electric?) into facets. One r
 omega hub run research-society
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.ts
+```
+
 Scripted models play the planner and the researchers. The pages, the parallel crew, the claim check and the report are real code.
 
 It prints:

@@ -5,12 +5,13 @@
 // studio_runs: a run's rows are written beside its index row, never ahead of the link that names it.
 
 import { copiedStartMetadataJson } from "../content-lane/copy-provenance.js";
-import { workflowRunRecord, type JsonObject } from "@omega/core";
+import { workflowRunRecord, type AgentWorkflowCheckpoint, type JsonObject } from "@omega/core";
 import type { StudioRunLineage } from "@omega/studio-protocol";
 import type { StudioRunGraph } from "../drift/run-graphs.js";
 import { lineageFromRow } from "../lineage/lineage-store.js";
 import type { StudioRunLink } from "../threads/thread-store.js";
 import { query, transaction, type PostgresPool, type Transact } from "./postgres-connection.js";
+import { readRunWithCheckpoints, writePostgresRunCheckpoints } from "./postgres-run-checkpoints.js";
 import { PostgresRevisionOwnership } from "./postgres-revision-ownership.js";
 import { writeRunPolicy } from "./postgres-run-policies.js";
 import type { StudioForkRecord, StudioForkRecords, StudioRunGraphRecords, StudioRunLineageRecords, StudioThreadCopy } from "./run-store-lineage.js";
@@ -142,37 +143,37 @@ async function insertCoreRecord(sql: Transact, create: NonNullable<StudioThreadC
 
 /** One run's rows under its new id, every original run or thread id inside them replaced, no claim and no owner. True when the run has an index row. */
 async function copyRun(sql: Transact, copy: StudioThreadCopy, runId: string, id: string, toolReviewForms?: readonly string[]): Promise<boolean> {
-  const stored = (await sql(`SELECT workflow_id, status, attempt, execution_id, trace_id, created_at, started_at, updated_at, interrupted_at, last_checkpoint_id,
-    workflow_json, breakpoints_json, input_json, steps_json, checkpoints_json, published_metadata_json, start_metadata_json, mask_scope FROM studio_runs WHERE id = $1`, [runId])).rows[0];
-  const row = stored === undefined ? undefined : Object.assign(Object.create(null) as Record<string, unknown>, stored);
-  if (row !== undefined) {
+  const stored = await readRunWithCheckpoints(sql, runId);
+  const row = stored === undefined ? undefined : Object.assign(Object.create(null) as Record<string, unknown>, stored.row);
+  if (stored !== undefined && row !== undefined) {
     // History copies preserve the published projection, unlike execution forks/replays; input is not a fallback. Ids inside it are renamed too.
     const renamedMetadata = typeof row.published_metadata_json === "string" ? copy.rewriteMetadata(JSON.parse(row.published_metadata_json) as JsonObject) : undefined;
     const published = renamedMetadata === undefined ? null : JSON.stringify(renamedMetadata);
     // A fork's last run ends at the chosen checkpoint; when that drops later ones it is a run paused there, so Continue resumes from it.
     let status: unknown = Object.hasOwn(row, "status") ? row.status : null, interruptedAt: unknown = row.interrupted_at, lastCheckpointId: unknown = row.last_checkpoint_id;
-    let checkpointsJson = String(row.checkpoints_json);
+    let checkpoints = stored.checkpoints;
     if (copy.fork?.runId === runId) {
-      const checkpoints = JSON.parse(checkpointsJson) as unknown;
-      const at = !Array.isArray(checkpoints) ? -1 : checkpoints.findIndex((item: unknown) => typeof item === "object" && item !== null && (item as { id?: unknown }).id === copy.fork!.checkpointId);
-      if (at >= 0 && Array.isArray(checkpoints) && at < checkpoints.length - 1) {
-        checkpointsJson = JSON.stringify(checkpoints.slice(0, at + 1));
+      const at = checkpoints.findIndex((item) => item.id === copy.fork!.checkpointId);
+      if (at >= 0 && at < checkpoints.length - 1) {
+        checkpoints = checkpoints.slice(0, at + 1);
         status = "interrupted"; interruptedAt = copy.at; lastCheckpointId = copy.fork.checkpointId;
       }
     }
     const start = typeof row.start_metadata_json === "string" ? row.start_metadata_json : undefined;
     const startMetadata = copiedStartMetadataJson(start, String(row.input_json), copy.rewrite, toolReviewForms);
-    await sql(`INSERT INTO studio_runs (id, workflow_id, status, owner_pid, owner_server, owner_attempt, attempt, execution_id, trace_id, created_at,
+    const copied = checkpoints.map((checkpoint) => JSON.parse(copy.rewrite(JSON.stringify(checkpoint))) as AgentWorkflowCheckpoint);
+    await writePostgresRunCheckpoints(sql, id, copied, false, (checkpointsJson, returning) => sql(`INSERT INTO studio_runs (id, workflow_id, status, owner_pid, owner_server,
+      owner_attempt, attempt, execution_id, trace_id, created_at,
       started_at, updated_at, interrupted_at, last_checkpoint_id, core_claim_id, workflow_json, input_json, breakpoints_json, steps_json, checkpoints_json,
       published_metadata_json, start_metadata_json, mask_scope)
-      VALUES ($1, $2, $3, NULL, NULL, NULL, $4, $5, $6, $7, $8, $9, $10, $11, NULL, $12, $13, $14, $15, $16, $17, $18, $19)`,
+      VALUES ($1, $2, $3, NULL, NULL, NULL, $4, $5, $6, $7, $8, $9, $10, $11, NULL, $12, $13, $14, $15, $16, $17, $18, $19) ${returning}`,
     [id, row.workflow_id, status, row.attempt, row.execution_id, row.trace_id, row.created_at, row.started_at, row.updated_at, interruptedAt,
       lastCheckpointId, row.workflow_json, copy.rewrite(String(row.input_json)), row.breakpoints_json, copy.rewrite(String(row.steps_json)),
-      copy.rewrite(checkpointsJson), published,
+      checkpointsJson, published,
       // The start metadata is the record thread history reads: a copy keeps it, so a resume's keys stay off earlier checkpoints.
       startMetadata,
       // A copy carries what its source's servers knew: the same mask scope (runs/run-masks.ts checkRun).
-      typeof row.mask_scope === "string" ? row.mask_scope : null]);
+      typeof row.mask_scope === "string" ? row.mask_scope : null]));
     await sql(`INSERT INTO studio_run_graphs (run_id, entry_id, generation, fingerprint, nodes_json, recorded_at)
       SELECT $1, entry_id, generation, fingerprint, nodes_json, recorded_at FROM studio_run_graphs WHERE run_id = $2`, [id, runId]);
     // Keep only the seed's provenance, not the original run's scheduling or delivery policy.

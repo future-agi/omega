@@ -368,6 +368,13 @@ function joinFileMoves(moves: readonly FileMove[]): FileMove[] {
   return [...placed.values()];
 }
 
+/** Asked for every entry before the first write: a file cannot come back where a folder is now. */
+function assertNoFolderInPlace(entry: RewindFileDiffEntry, file: string): void {
+  if (entry.change !== "deleted" && statAt(file)?.isDirectory() === true) {
+    throw new Error(`${entry.path} is a folder now, so the file of that name cannot be put back. No file was changed. Move the folder away, then try again.`);
+  }
+}
+
 /** What is at this path. Nothing is there either when a folder of the path is a file by now. */
 function statAt(file: string): BigIntStats | undefined {
   try {
@@ -570,6 +577,9 @@ export function assertWorkspaceConfinedPath(
           );
         }
       }
+    } else if (!isLeaf && !stat.isDirectory()) {
+      // Windows would call the path below missing.
+      throw new Error(`${segments.slice(0, index + 1).join("/")} is a file now, so ${relativePath} cannot be in it. Move that file away, then try again.`);
     }
   }
 
@@ -1778,6 +1788,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const resolvedMutations: Array<{ readonly entry: RewindFileDiffEntry; readonly confined: WorkspaceConfinedPath }> = [];
       for (const entry of diff.entries) {
         const confined = assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
+        assertNoFolderInPlace(entry, confined.absolutePath);
         resolvedMutations.push({ entry, confined });
       }
 
@@ -1963,7 +1974,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         const { diff, targetContents } = await computeDiff(canonicalRoot, snapshot, lastRestoreIncludedUnscoped, false, lastTouched);
         const checkpoint = toPublicRecord(snapshot);
         for (const entry of diff.entries) {
-          assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
+          assertNoFolderInPlace(entry, assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true }).absolutePath);
         }
         for (const entry of diff.entries) {
           const confined = assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });

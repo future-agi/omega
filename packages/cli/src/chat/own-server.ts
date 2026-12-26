@@ -19,13 +19,12 @@ export function ownServerName(
   env: NodeJS.ProcessEnv,
 ): string | undefined {
   const sent = providerCredential(provider);
-  if (sent?.elsewhere !== undefined) return sent.elsewhere.host;
   const known = vendorForBackend(vendor);
   if (known === undefined)
     return vendor === "" || BUILT_IN.has(vendor) || chatProviderCatalogEntryForBackend(vendor)
       ? undefined
       : vendor;
-  return ownServerHost(known, sent?.authMode === "oauth", env);
+  return ownServerHost(known, sent?.authMode === "oauth", env, sent?.meta);
 }
 
 /** The names of a chat that no person added. */

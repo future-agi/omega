@@ -128,7 +128,8 @@ describe("Calls, the content lane and the local trace (function model, determini
     const reply = model(done.body.calls[2]!);
     expect(reply).toMatchObject({ turn: 1, usage: null, costUsd: null, toolCalls: [] });
     expect(reply.content?.promptSource).toBe("transcript");
-    expect(reply.content?.prompt.map((message) => message.role)).toEqual(["system", "user", "assistant", "tool"]);
+    expect(reply.content?.prompt.map((message) => message.role)).toEqual(["system", "user", "assistant", "tool", "user"]);
+    expect(reply.content?.prompt[4]!.content).toMatch(/^\[Omega's note, typed by nobody\] .* changed the call before allowing it\./);
     expect(reply.content?.prompt[2]!.toolCalls).toEqual([{ id: WRITE_CALL_ID, name: "write_file" }]);
     expect(reply.content?.response).toMatch(/^The write_file call came back: .*"wrote":"ticket-42.txt".* I told the support desk what happened\.$/);
     expect(reply.durationMs).toBeGreaterThan(0);

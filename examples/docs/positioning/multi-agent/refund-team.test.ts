@@ -113,7 +113,7 @@ test("one budget: a ledger too small for the team refuses the call that would ov
   t.mock.method(console, "log", () => {});
   await assert.rejects(
     withRoutedReplay(MODEL, responder(), () => main(MODEL, 0.001)),
-    (error: unknown) => error instanceof OmegaSpendBudgetExceededError && /USD budget/.test(error.message)
+    (error: unknown) => error instanceof OmegaSpendBudgetExceededError && /^Cost limit/.test(error.message)
   );
 });
 

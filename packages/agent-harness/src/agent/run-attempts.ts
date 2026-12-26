@@ -1795,7 +1795,7 @@ export async function runAttempts(factory: AttemptFactory, task: AgentTaskInput,
   }
 
   function newAttempt(index: number, copy: string): Attempt {
-    const ledger = createSpendBudgetLedger({ id: `attempt-${index}`, policy: { maxRunUsd: options.budgetUsd, mode: "block", ...(options.priceTable === undefined ? {} : { priceTable: options.priceTable }) } });
+    const ledger = createSpendBudgetLedger({ id: `attempt-${index}`, policy: { maxRunUsd: options.budgetUsd, mode: "block", [Symbol.for("omega.spend.limit-names")]: { usd: "budgetUsd" }, ...(options.priceTable === undefined ? {} : { priceTable: options.priceTable }) } });
     return { index, controller: new AbortController(), calls: [], copy, ledger, unpriced: false, startedAt: Date.now(), endedAt: undefined, result: undefined,
       step: 0, status: "running", ownCheckEvaluated: false, stopped: false, settled: false, finished: false, passed: false, zeroExits: 0, ranTests: false,
       unreadable: false };

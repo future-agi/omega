@@ -1,3 +1,4 @@
+import { isPostureRefusal } from "@omega/core";
 import { describe, expect, it, vi } from "vitest";
 import type { LocalSandbox, ToolApprovalRequest } from "@omega/core";
 import { withBuiltInToolIdentity } from "@omega/core";
@@ -218,6 +219,40 @@ describe("chat approval gate", () => {
     expect(confirmCalls).toBe(0);
     expect((await approve(approval("terminal_exec", { command: "cp", args: ["a.ts", "b.ts"] }))).approved).toBe(false);
     expect(confirmCalls).toBe(1);
+  });
+
+  it("tells the model when a new file is too long for a card, and asks nobody", async () => {
+    let asked = 0;
+    const approve = makeChatApproveTool({ confirm: async () => { asked += 1; return true; } }, true, fakeSandbox({}), false, () => []);
+
+    const long = await approve(approval("file_write", { path: "long.txt", content: "a".repeat(1_000_001) }));
+    expect(long).toMatchObject({ approved: false });
+    expect(long.reason).toBe("Not written: the new text for long.txt has 1,000,001 characters, and Omega can show at most 999,900 at once for a yes. Nobody was asked. "
+      + "Write the file in parts: the first with file_write, each other one with file_write and mode \"append\", every part well below that.");
+    // Not a no of the person: a later part of the file is asked about as usual.
+    expect(isPostureRefusal(long)).toBe(true);
+    expect(asked).toBe(0);
+
+    expect(await approve(approval("file_write", { path: "long.txt", content: "a".repeat(999_900) }))).toMatchObject({ approved: true });
+    expect(asked).toBe(1);
+  });
+
+  it("shows what an append adds to a long file, exactly", async () => {
+    const lines = (from: number, to: number): string => Array.from({ length: to - from }, (_, i) => `line ${from + i}\n`).join("");
+    const details: (string | undefined)[] = [];
+    const approve = makeChatApproveTool({ confirm: async (request) => { details.push(request.detail); return true; } }, true,
+      fakeSandbox({ "long.txt": lines(0, 18_000), "open.txt": `${lines(0, 18_000)}no end` }), false, () => []);
+
+    await approve(approval("file_write", { path: "long.txt", mode: "append", content: lines(18_000, 36_000) }));
+    await approve(approval("file_write", { path: "long.txt", mode: "append", content: "one more" }));
+    await approve(approval("file_write", { path: "open.txt", mode: "append", content: " yet\nlast\n" }));
+    expect(details[0]).toBe(["@@ at the end of the file, from line 18001 on · 18000 lines @@", ...lines(18_000, 36_000).trimEnd().split("\n").map((line) => `+${line}`)].join("\n"));
+    expect(details[1]).toBe("@@ at the end of the file, from line 18001 on · 1 line @@\n+one more");
+    expect(details[2]).toBe("@@ at the end of the file, from line 18001 on · 2 lines @@\n-no end\n+no end yet\n+last");
+
+    // Anything but text at the end still says that it cannot be reviewed.
+    await approve(approval("file_write", { path: "long.txt", content: `other\n${lines(0, 18_000)}` }));
+    expect(details[3]).toMatch(/^@@ rewrites the file .* \(too large to diff here\) @@$/u);
   });
 
   it("says that the operator declined a file_write", async () => {

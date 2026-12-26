@@ -236,7 +236,7 @@ afterEach(async () => {
 });
 
 /** Opens a bridge whose tunnel is `cat`, its page, and its WebSocket; `report` posts a change of control and resolves to the answer's status. */
-async function bridge(options: { readonly onControl?: (who: ViewerControl) => void | PromiseLike<void>; readonly onPersonInput?: () => void | PromiseLike<void>; readonly written?: Buffer[] }) {
+async function bridge(options: { readonly onControl?: (who: ViewerControl) => void | PromiseLike<void>; readonly onPersonInput?: (press?: "click" | "key") => void | PromiseLike<void>; readonly written?: Buffer[] }) {
   const { written, ...viewerOptions } = options;
   const spawnTunnel = () => {
     const child = spawn("cat", [], { stdio: ["pipe", "pipe", "ignore"] });
@@ -290,6 +290,25 @@ describe("the bridge tells onPersonInput at the person's first press after each 
     expect(await report("you")).toBe(204);
     await send(key(true));
     expect(presses).toBe(2);
+  });
+
+  it("tells it whether that press is a click, which names a window, or a key or a wheel step, which does not", async () => {
+    const told: string[] = [];
+    const { report, send } = await bridge({ onControl: () => undefined, onPersonInput: (press) => { told.push(String(press)); } });
+    await send(HANDSHAKE);
+    for (const press of [pointer(1), pointer(4), key(true), pointer(8)]) {
+      expect(await report("you")).toBe(204);
+      await send(pointer(0));
+      await send(press);
+      await send(key(true));
+      expect(await report("agent")).toBe(204);
+    }
+    expect(told).toEqual(["click", "click", "key", "key"]);
+    // Taken over with the keyboard, the mouse at rest on the picture: no move comes first, and the desktop's pointer is where the agent
+    // left it. The point is the one of the last Take over, which says nothing now.
+    expect(await report("you")).toBe(204);
+    await send(pointer(1));
+    expect(told.slice(4)).toEqual(["key"]);
   });
 
   it("answers a Take over whose focus restore outlasts the bridge's 3 s with 503, and goes back to the agent", async () => {

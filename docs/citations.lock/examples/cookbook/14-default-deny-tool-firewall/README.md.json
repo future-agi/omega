@@ -19,7 +19,7 @@
       "packages/core/src/runtime.ts:7259-7302": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
       "packages/core/src/runtime.ts:7721-7725": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
       "packages/core/src/runtime.ts:7807": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/runtime.ts:7807-7864": [{ "text": "}", "sha": "df821e4fbc7a" }],
+      "packages/core/src/runtime.ts:7807-7864": [{ "text": "}", "sha": "f5d8cef8078c" }],
       "packages/core/src/runtime.ts:7829-7838": [{ "text": "}", "sha": "2946db185565" }],
       "packages/core/src/runtime.ts:7891": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }]
     }

@@ -6,7 +6,7 @@
       "packages/cli/src/prompt-command.ts:103-116": [{ "text": "const name = valueAfter(args, \"--name\");", "sha": "d824adc33159" }],
       "packages/cli/src/prompt-command.ts:155": [{ "text": "}, versions.map((version) => `${version.id} v${version.version} ${version.promptId} ${version.name}`));", "sha": "ec80fd295827" }],
       "packages/cli/src/prompt-command.ts:36": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "28b0b77dfa12" }],
-      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }],
+      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "0f8730c8e0a4" }],
       "packages/core/src/agent-contract.ts:483": [{ "text": "throw markCoreRefusal(new Error(`Agent contract blocked:\\n${errors.map((issue) => `${issue.path}: ${issue.message}`).join(\"\\n\")}`), \"setup\");", "sha": "4c03806df881" }],
       "packages/core/src/prompts.ts:136-146": [{ "text": "/** Which versions `listVersions` returns. A string is shorthand for `{ promptId }`. */", "sha": "619aea35190a" }],
       "packages/core/src/prompts.ts:152-161": [{ "text": "export interface PromptRegistry {", "sha": "5adaba0190e1" }],

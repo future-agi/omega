@@ -5,6 +5,7 @@
 // Without a strategy the new run runs beside the busy one, as every run start did before strategies existed.
 
 import { StudioProtocolError, type RunRecordControl, type StudioMultitaskStrategy } from "@omega/studio-protocol";
+import { runRow } from "./run-row.js";
 import type { StudioServerState } from "../routes/route.js";
 import { cancelStudioRunWith } from "./cancel.js"; import { STUDIO_SYSTEM_STOPPER } from "./run-stopper.js";
 import { rollbackOwed } from "./owed-rollback.js";
@@ -18,7 +19,7 @@ export async function busyRunsOf(state: StudioServerState, threadId: string): Pr
   const busy: string[] = [];
   for (const runId of await state.devStore.records.threads.runsOf(threadId)) {
     if (state.reads.registry.active.has(runId) || existingStudioScheduler(state)?.isCancelling(runId) || rollbackOwed(state.reads.registry, runId)) { busy.push(runId); continue; }
-    const status = (await state.devStore.runStore.index.get(runId))?.status;
+    const status = (await runRow(state.devStore.runStore.index, runId))?.status;
     if (status === "running" || status === "queued") busy.push(runId);
   }
   return busy;
@@ -28,7 +29,7 @@ export async function busyRunsOf(state: StudioServerState, threadId: string): Pr
 export async function waitingRunsOf(state: StudioServerState, threadId: string): Promise<string[]> {
   const waiting: string[] = [];
   for (const runId of await busyRunsOf(state, threadId)) {
-    if (!state.reads.registry.active.has(runId) && (await state.devStore.runStore.index.get(runId))?.status === "queued") waiting.push(runId);
+    if (!state.reads.registry.active.has(runId) && (await runRow(state.devStore.runStore.index, runId))?.status === "queued") waiting.push(runId);
   }
   return waiting;
 }
@@ -70,7 +71,7 @@ export async function applyMultitaskStrategy(
   for (const runId of busy) {
     // Explicit cancel routes do not take thread admission; let their rollback settle before rereading.
     while (scheduler?.isCancelling(runId)) await scheduler.waitForCancellation(runId);
-    if (await state.devStore.runStore.index.get(runId) === undefined) continue;
+    if (await runRow(state.devStore.runStore.index, runId) === undefined) continue;
     assertRunning?.();
     try {
       await (assertRunning === undefined ? cancelStudioRunWith(state, runId, action) : cancelStudioRunWith(state, runId, action, assertRunning));

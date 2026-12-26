@@ -281,7 +281,7 @@ export function slashArgSourcesWithOverrides(
 /** All choices for a command (empty when the command has no picker). */
 export function slashArgChoices(command: string, sources?: SlashArgSources): readonly SlashArgChoice[] {
   const key = command.toLowerCase();
-  if (isOwnSlashCommand(key)) return []; // the values are the built-in's
+  if (isOwnSlashCommand(key, true)) return []; // the values are the built-in's
   return sources?.(key) ?? SLASH_ARG_CHOICES[key] ?? [];
 }
 

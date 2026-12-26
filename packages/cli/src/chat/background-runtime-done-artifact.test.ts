@@ -115,7 +115,14 @@ async function coderLaneSummarizing(prepare: (workspace: string) => void = () =>
   expect(started).toMatchObject({ ok: true, id: "bg-1" });
   // The model has answered; the lane is now summarizing its checkout.
   await entered;
-  const startAgain = async () => start((await sessionStore.get(sessionRecord.id))!);
+  /** The chat before ended without closing. Its process is gone, so its marks in the checkouts count no more. */
+  const startAgain = async () => {
+    const folders = path.join(workspace, ".git", "worktrees");
+    for (const name of existsSync(folders) ? readdirSync(folders, { recursive: true, encoding: "utf8" }) : []) {
+      if (/omega-window-[\d-]+$/u.test(name)) rmSync(path.join(folders, name));
+    }
+    return start((await sessionStore.get(sessionRecord.id))!);
+  };
   return { runtime, release, lane: runtime.tasks[0]!, startAgain };
 }
 

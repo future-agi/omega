@@ -252,7 +252,7 @@ describe("what no flag says", () => {
     }
     expect(spent).toBeCloseTo(0.3, 6);
     const stopped = cap(1);
-    expect(() => stopped.assertCanSpend()).toThrow(/Hard spend cap reached/u);
+    expect(() => stopped.assertCanSpend()).toThrow(/^Cost limit reached \(\$1\.00 of \$\d+\.\d\d used\)/u);
     expect(hardBudgetSpentUsd(stopped)).toBe(1);
   });
 

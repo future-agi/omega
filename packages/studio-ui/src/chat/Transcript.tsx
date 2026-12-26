@@ -7,6 +7,8 @@
 // A settled reply whose model calls returned a reasoning summary shows it closed under the reply, the text the Calls list
 // shows for those calls. A reply that asked other agents says where each ask stands (ChatAskState): live while it runs,
 // from the run stream the chat follows, and once it ends the final states (in the tool rows when tool calls are shown).
+// With tool calls hidden, a call that failed still shows its row: a reply that reads "Done" must not hide it. One that was
+// rejected did not run, so it did not fail, and stays hidden.
 // A stopped ask's row offers Collect (onCollect), which ChatView sends as a message in the same thread.
 
 import { Suspense, lazy, useEffect, useRef, useState, type ReactElement } from "react";
@@ -15,16 +17,17 @@ import { StartedByLine, startedInGraph, starterNoun } from "../run/StartedBy.js"
 import { runStatusLook } from "../run/status.js";
 import { ReplyInterrupted } from "./ReplyInterrupted.js";
 import { StatusMark } from "../run/StatusMark.js";
-import { failureCause } from "../failure/failure-cause.js";
+import { failureCause, failureDisplayText } from "../failure/failure-cause.js";
 import { ranWithLabel } from "../presets/assistant-words.js";
 import { RunDefaultsChip, RunReasoningSummary } from "../story/DefaultsChip.js";
 import { ReplyRunLine } from "../story/RunLineView.js";
 import { SubagentChip } from "../subagents/subagent-chip-loader.js";
 import { TURN_COMPLETE } from "../threads/turn-subagents.js";
+import { ChatAddModel } from "./ChatAddModel.js";
 import { ChatAskState } from "./ChatAskState.js";
 import type { CollectableAsk } from "./chat-asks.js";
 import type { LiveReply } from "./chat-model.js";
-import { ToolCallRow } from "./ToolCallRow.js";
+import { isRejectedCall, ToolCallRow } from "./ToolCallRow.js";
 import { useAskedRunsState } from "./useAskedRuns.js";
 import { TurnSteers } from "../story/TurnSteers.js";
 import { chatItems, type GraphRun } from "./graph-runs.js";
@@ -171,7 +174,7 @@ export function Transcript(props: TranscriptProps): ReactElement {
           {items.map((item, at) => {
             if (item.kind === "graph") return <GraphRunRow key={`g:${item.run.id}`} run={item.run} onOpen={props.onOpenGraphRun} focus={item.run.id === props.focusRun} unseen={afterMessages(at)} />;
             const { message, index } = item;
-            if (message.role === "agent") return <AgentMessage key={`a:${message.runId}`} {...props} message={message} choices={navigation[index]} names={names} picked={later !== undefined && at === lastAt} />;
+            if (message.role === "agent") return <AgentMessage key={`a:${message.runId}`} {...props} message={message} choices={navigation[index]} names={names} picked={later !== undefined && at === lastAt} newest={later === undefined && message === lastReply} />;
             const reply = messages[index + 1];
             const asRun = reply?.role === "agent" && props.startedInGraph?.has(reply.runId) === true;
             // A turn Chat did not send names who started it: an API client or a schedule in the chip's place, the page's Graph start as before.
@@ -195,7 +198,7 @@ export function Transcript(props: TranscriptProps): ReactElement {
 }
 
 type RowProps<M> = Omit<TranscriptProps, "navigation" | "messages"> & { readonly message: M; readonly choices: StudioChatNavigation | undefined };
-type AgentRowProps = RowProps<StudioChatAgentMessage> & { readonly names: ReadonlyMap<string, string>; readonly picked: boolean };
+type AgentRowProps = RowProps<StudioChatAgentMessage> & { readonly names: ReadonlyMap<string, string>; readonly picked: boolean; readonly newest: boolean };
 
 /** A run started in Graph with an input that is no message, in thread order: what it was started with, what came of it, a way back to it. */
 /** Said on a turn started in Graph after earlier messages: it went as a run, which is not given them. */
@@ -238,15 +241,24 @@ function UserMessage({ message, choices, actions, onChoose, onEdit, fromGraph, c
   );
 }
 
-/** The next step for a reply that failed because the provider ran a tool the agent denies (failure-cause.ts). */
-export function deniedNext(error: string | null): string | undefined {
+/**
+ * What a person should know before the next step (failure-cause.ts): the provider ran a tool the agent denies, or a call has no
+ * known end and Retry can make it a second time.
+ */
+export function failedNext(error: string | null): string | undefined {
   if (error === null) return undefined;
   const cause = failureCause(error, "agent");
-  return cause.kind === "denied-tool" ? cause.next : undefined;
+  return cause.kind === "denied-tool" || cause.kind === "open-call" ? cause.next : undefined;
+}
+
+/** The error as recorded; a call without a known end in a person's words, as the card in Graph says it. */
+export function shownError(error: string): string {
+  const cause = failureCause(error, "agent");
+  return cause.kind === "open-call" ? failureDisplayText(error, cause) : error;
 }
 
 function AgentMessage({
-  message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, live, names, onDraftQuestion, onCollect, collectDisabled,
+  message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, newest, live, names, onDraftQuestion, onCollect, collectDisabled,
   reviewOf, readReviews, waitingOn, captureOff = false
 }: AgentRowProps): ReactElement {
   const running = message.status === "running";
@@ -261,13 +273,15 @@ function AgentMessage({
   ]);
   const directSteers = steers?.filter((item) => !askRunIds.has(item.runId));
   const askTurnComplete = message.status === "succeeded" && message.toolCalls.some((call) => call.ask !== undefined);
+  const calls = showTools ? message.toolCalls : message.toolCalls.filter((call) =>
+    call.ok === false && call.ask === undefined && !isRejectedCall(call, reviewOf?.(message.runId, call.id)));
   const failedWith = message.status === "failed" && message.preset !== undefined ? message.preset : undefined;
   return (
     <li className="chat-message chat-agent" data-testid="chat-message" data-role="agent" data-run-id={message.runId} data-status={message.status}
       {...(picked ? { "data-picked": "true" } : {})}>
-      {showTools && message.toolCalls.length > 0 && (
-        <ul className="chat-calls" aria-label="Tool calls" data-testid="chat-tool-calls">
-          {message.toolCalls.map((call, index) => <ToolCallRow key={`${index}:${call.id}`} call={call} calls={message.toolCalls} caller={title} onDraftQuestion={onDraftQuestion}
+      {calls.length > 0 && (
+        <ul className="chat-calls" aria-label={showTools ? "Tool calls" : "Failed tool calls"} data-testid="chat-tool-calls">
+          {calls.map((call, index) => <ToolCallRow key={`${index}:${call.id}`} call={call} calls={message.toolCalls} caller={title} onDraftQuestion={onDraftQuestion}
             onCollect={onCollect} collectDisabled={collectDisabled} names={names} asked={asked.get(call.id)} steers={steers}
             review={reviewOf?.(message.runId, call.id)} waiting={call.id === waitingCall} captureOff={captureOff}
             onNeedReview={readReviews === undefined ? undefined : () => readReviews(message.runId)} />)}
@@ -291,7 +305,7 @@ function AgentMessage({
         <div className="chat-state" data-testid="chat-reply-status" data-status={waits ? "waiting" : message.status}>
           <StatusMark look={askTurnComplete ? { ...runStatusLook(message.status), word: TURN_COMPLETE } : runStatusLook(waits ? "waiting" : message.status)} compact />
           {message.status === "interrupted" && <ReplyInterrupted runId={message.runId} />}
-          {message.error !== null && failedWith === undefined && <span className="problem chat-error" data-testid="chat-error">{message.error}</span>}
+          {message.error !== null && failedWith === undefined && <span className="problem chat-error" data-testid="chat-error">{shownError(message.error)}</span>}
           {failedWith !== undefined && (
             <span className="chat-error-cause">
               <span className="problem" data-testid="chat-error-cause">
@@ -305,7 +319,10 @@ function AgentMessage({
               )}
             </span>
           )}
-          {deniedNext(message.error) !== undefined && <span className="quiet chat-error-next" data-testid="chat-error-next">{deniedNext(message.error)}</span>}
+          {failedNext(message.error) !== undefined && <span className="quiet chat-error-next" data-testid="chat-error-next">{failedNext(message.error)}</span>}
+          {newest && actions && message.status === "failed" && (
+            <ChatAddModel entryId={entryId} title={title} error={message.error} refused={refused} again={() => onRetry(message.runId)} />
+          )}
         </div>
       )}
       {/* The turn's meta line, as Graph shows it under the same turn: it says which assistant the reply ran with. */}

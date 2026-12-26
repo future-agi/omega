@@ -100,9 +100,10 @@ export interface ShellProgramHost {
   readonly namesAsWritten?: boolean;
   /**
    * A program the line starts, with its words from the program word on. `wrapped`: reached through a wrapper
-   * (`env`, `xargs`, `find -exec`…), so looked up as a program even when its name is a shell builtin.
+   * (`env`, `xargs`, `find -exec`…), so looked up as a program even when its name is a shell builtin. `fields`: the same words
+   * with what is known of one that has no single value.
    */
-  program?(words: readonly (string | undefined)[], wrapped: boolean): void;
+  program?(words: readonly (string | undefined)[], wrapped: boolean, fields?: readonly ShellFieldInfo[]): void;
 }
 
 const SIGNAL_NAME = /^(?:[A-Z][A-Z0-9]*(?:[+-]\d+)?|\d+)$/i;
@@ -156,7 +157,7 @@ export async function checkShellPrograms(
       await denyAny(host, fields.slice(i + 1));
       return;
     }
-    host.program?.(words.slice(i), wrapped || fed || hop > 0);
+    host.program?.(words.slice(i), wrapped || fed || hop > 0, fields.slice(i));
     if (isShellProgram(name)) { await shell(host, fields, words, i, stdin, fed); return; }
     if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && readsProgramFromStdin(name, words, i)) {
       host.unresolve("unresolvable_shell_construct", `${name} executes code supplied via stdin`);

@@ -35,8 +35,9 @@ export function stubReply(body: { messages?: ChatMessage[]; tools?: { function?:
   const messages = body.messages ?? [];
   const tools = new Set((body.tools ?? []).map((t) => t.function?.name));
   const system = messages.filter((m) => m.role === "system").map((m) => text(m.content)).join("\n");
-  const question = text([...messages].reverse().find((m) => m.role === "user")?.content);
-  const topic = QUESTIONS.get(question) ?? [...QUESTIONS].find(([q]) => question.includes(q))?.[1] ?? "unknown";
+  // The newest message that asks one of the questions: a note of the agent's own can stand after it.
+  const asked = messages.filter((m) => m.role === "user").map((m) => text(m.content)).reverse();
+  const topic = asked.flatMap((said) => [...QUESTIONS].filter(([q]) => said.includes(q)).map(([, id]) => id))[0] ?? "unknown";
   const called = messages.flatMap((m) => (m.tool_calls ?? []).map((c) => c.function?.name ?? ""));
   const results = messages.filter((m) => m.role === "tool").map((m) => text(m.content));
   const answered = results.map((r) => /"answer"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(r)?.[1]).find((a) => a !== undefined);

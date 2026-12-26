@@ -67,7 +67,7 @@ describe("omega setup project sandbox readiness", () => {
     }
   }
 
-  it.each(["none", "egress"] as const)("does not claim ready when local network %s cannot be enforced", async (network) => {
+  it.each(["none", "egress"] as const)("with a model, says the chat works without shell commands when local network %s cannot be enforced", async (network) => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-home-"));
     const workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-sandbox-ws-"));
     try {
@@ -83,9 +83,11 @@ describe("omega setup project sandbox readiness", () => {
         prompt: async () => (prompted = true, "skip"),
         sandboxNetworkHost: RESTRICTED_SETUP_HOST
       });
-      expect(code).toBe(1);
+      expect(code).toBe(0);
       expect(prompted).toBe(false);
-      expect(out.text()).toContain("Not ready to chat");
+      expect(out.text()).not.toContain("Not ready to chat");
+      expect(out.text()).toContain("Shell commands are refused in this project");
+      expect(out.text()).toContain("you can still chat, without shell commands: omega chat");
       if (network === "none") {
         expect(out.text()).toContain("Docker");
         expect(out.text()).toContain("sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0");

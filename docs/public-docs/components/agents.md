@@ -988,7 +988,11 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 | --- | --- |
 | The model, a tool or a skill is not registered | The run rejects before any model call: `Agent contract blocked:` and one line per problem. |
 | A `contractPolicy` refuses the agent | The run rejects before any model call: `Agent contract policy '<id>' failed:`. |
-| `app.run` names an unknown agent | Throws `Unknown agent: <id>`. |
+| `app.run` names an unknown agent | Throws `Unknown agent: <id>`. When the text is an agent's name, the message gives its id. |
+| `app.run(input, options)` gets an object with no run option, such as `{ maxTurns: 2 }` | Throws a `TypeError` that names the option and where it goes: `createOmega`, or beside `run` in `runAgent`. |
+| An app option is among a run's options, or a run option beside `run` in `runAgent` | It is not applied. The process prints one warning with the code `OMEGA_OPTION_IGNORED` that names it, unless `run` holds the same option with the same value. |
+| A `tool()` has `parameters` and no `inputSchema` | The tool takes no arguments. The same warning says to use `inputSchema`, or `schema` for a Zod schema. |
+| A tool's `inputSchema` holds a Zod or other library schema that cannot be written as JSON Schema, such as one with a date | The model sees the library's own fields and that schema checks nothing. The same warning names the tool and says what to pass. `tool()` throws for a schema it cannot read at all, such as one of Zod 3. |
 | The model's arguments break a tool's input schema | A failed tool result the model reads; the tool does not run. The run goes on. |
 | A tool throws, or an approval or authorizer refuses it | A failed tool result the model reads. With a `fail_fast` reliability policy the run stops there. |
 | The model keeps calling tools past `maxTurns` | `OmegaFinalResponseRequiredError` after `maxTurns + 2` calls. |

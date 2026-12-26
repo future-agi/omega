@@ -148,7 +148,8 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
 
     const bodies: Array<{ messages: Array<Record<string, unknown>> }> = [];
     const provider = gatewayModel({
-      env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL: "qwen4-35b" },
+      // Its server takes a reminder behind a tool result; for others see chat-message-order.test.ts.
+      env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL: "glm-4.6" },
       keepsTurnHints: true,
       fetch: makeChatToolFetch(bodies, 3),
     });
@@ -281,7 +282,7 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
     const bodies: Array<{ messages: Array<Record<string, unknown>> }> = [];
     const provider = new ChatCompletionsCompatibleProvider({
       id: "reask-default-cc",
-      model: "qwen4-35b",
+      model: "gpt-5.5", // takes a system message where it stands
       baseUrl: "http://127.0.0.1:9/v1",
       fetch: makeReasoningReplyFetch(bodies, [
         { content: "", reasoning_content: "hmm" },
@@ -334,7 +335,7 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
     const bodies: Array<{ messages: Array<Record<string, unknown>> }> = [];
     const provider = new ChatCompletionsCompatibleProvider({
       id: "reask-kept-cc",
-      model: "qwen4-35b",
+      model: "gpt-5.5", // takes a system message where it stands
       baseUrl: "http://127.0.0.1:9/v1",
       keepsTurnHints: true,
       fetch: makeReasoningReplyFetch(bodies, [

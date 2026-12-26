@@ -674,7 +674,7 @@ export interface TaskStepResult {
    * `create_deliverable` emits `{ id, kind, title }` so a client watching the run's event stream correlates
    * the produced artifact by EXACT id (not "newest of kind", which is wrong under concurrency). Additive
    * (2026-07-06): steps whose tool emitted none omit it (byte-identical to before); a malformed or
-   * oversized envelope is dropped rather than truncated, keeping the durable step bounded.
+   * oversized envelope is dropped rather than truncated, keeping the durable step bounded. The agent loop itself adds `omegaApproval` when a person changed the call or answered it (agent-loop/approval-step-meta.ts).
    */
   readonly resultMeta?: JsonObject;
 }

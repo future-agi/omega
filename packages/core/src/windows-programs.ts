@@ -52,6 +52,13 @@ interface Reading {
   now: ReadonlySet<string>;
   readonly words: OpenedWord[];
   readonly questions: Set<string>;
+  readonly started: StartedInText[];
+}
+
+/** A program that a text for cmd or PowerShell starts, with its words, and the folders it may run in. */
+export interface StartedInText {
+  readonly words: readonly string[];
+  readonly folders: readonly string[];
 }
 
 const setOf = (names: string): ReadonlySet<string> => new Set(names.split(" "));
@@ -445,6 +452,8 @@ function readCommand(
     readFolderOptions(program, words, reading, env, depth);
   // Started directly, `echo` shows the names a pattern finds; a program of Git for Windows still reads its `@FILE`.
   const onlyShows = use === "program" && regExpTest(/^(?:echo|printf)$/, program);
+  if (use !== "program" || depth > 0)
+    reading.started.push({ words: [program, ...words.slice(1)], folders: [...reading.now] });
   const nothing = opensNothing(program, words, use === "cmd", handsOn);
   const deep = program === "findstr" ? /^[-/]{1,2}[a-z]*s[a-z]*$/i : /^\/{1,2}(?:s|e|mir)$/i;
   const isDeep = words.some((word) => regExpTest(deep, word));
@@ -870,6 +879,8 @@ export interface WindowsFinding {
   readonly matched?: string;
   /** What a person has to be asked about. */
   readonly questions: readonly { readonly detail: string; readonly matched?: string }[];
+  /** The programs in its texts for cmd and PowerShell. */
+  readonly started: readonly StartedInText[];
 }
 
 /**
@@ -890,6 +901,7 @@ export async function readWindowsPrograms(
   const ask = (detail: string, matched?: string) =>
     questions.set(detail, { detail, ...(matched === undefined ? {} : { matched }) });
   const seen = new Set<string>();
+  const started: StartedInText[] = [];
   for (const words of programs) {
     if (words[0] === undefined) continue;
     const key = JSON.stringify(words);
@@ -903,6 +915,7 @@ export async function readWindowsPrograms(
       now: inFolders,
       words: [],
       questions: new Set(),
+      started,
     };
     const isOwnWord = !readShell(program, words, reading, env, 0, isHandedOn);
     if (isOwnWord) {
@@ -928,20 +941,20 @@ export async function readWindowsPrograms(
         for (const place of places) {
           if (!regExpTest(WILDCARD, place) && !isDeep) {
             const matched = await checks.protectedPathOf(place);
-            if (matched !== undefined) return { matched, questions: [] };
+            if (matched !== undefined) return { matched, questions: [], started };
             continue;
           }
           // `[` and `{` may also stand in a name; `*` and `?` never do.
           const named = regExpTest(/[*?]/, place) ? undefined : await checks.protectedPathOf(place);
           const matched = named ?? (await protectedByPattern(place, isDeep, checks));
           if (matched === undefined) continue;
-          if (isSure) return { matched, questions: [] };
+          if (isSure) return { matched, questions: [], started };
           ask(PATTERN_FINDS, matched);
         }
       }
     }
   }
-  return { questions: [...questions.values()] };
+  return { questions: [...questions.values()], started };
 }
 
 /** Programs whose words are no files at all: numbers, names of processes and computers. */

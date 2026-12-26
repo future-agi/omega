@@ -407,3 +407,14 @@ export function composeSteerFlushText(input: {
   }
   return lines.join("\n");
 }
+
+const TURN_STEER_START = `[steering] ${TURN_STEER_NOTE}`;
+const SOCIETY_STEER_START = /^\[steering → [^\n]*\] The user is redirecting the "/u;
+
+/**
+ * True for a message sent into a running turn (`frameTurnSteer`, `frameSocietySteer`): it belongs to that turn's
+ * question. The message sent after an interrupt (chat-steering.ts) starts with `[steering]` too, but opens a turn.
+ */
+export function isSteerIntoRunningTurn(text: string): boolean {
+  return text.startsWith(TURN_STEER_START) || SOCIETY_STEER_START.test(text);
+}

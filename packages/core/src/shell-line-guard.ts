@@ -34,7 +34,7 @@
  * followed. This module walks the line in order and owns what the line itself changes: variable
  * values (a literal `x=5` is bound from there on), loop values, functions.
  */
-import path from "node:path"; import { withSlashes } from "./windows-paths.js";
+import path from "node:path"; import { withSlashes } from "./windows-paths.js"; import { FOLDER_LINKS_MS, foldersAmong, isInFolder, linksBelowFolder, type FolderLinks, type FolderPlace } from "./folder-links.js"; import { folderWalk, isInPattern, patternFolder, type FolderWalk } from "./shell-line-walks.js"; import { takesOnlyNames } from "./shell-line-find.js";
 import { access, constants, realpath, stat } from "node:fs/promises";
 import { ownCopy, ownField, regExpTest } from "./own-fields.js";
 import { checkReadingOnce, type PathReads } from "./path-lookups.js";
@@ -269,6 +269,12 @@ function zshOnlyConstructs(text: string): readonly ZshOnlyConstruct[] {
   return found;
 }
 
+/** `name` with the home folder for a leading `~`: a program started directly may fill it in itself. */
+function withHomeFolder(name: string, env: Readonly<Record<string, string | undefined>>): string {
+  const home = env.HOME ?? env.USERPROFILE;
+  return home === undefined ? name : name.replace(/^~(?=[\\/]|$)/, () => home);
+}
+
 /** The text of a word that the shell takes as it stands: quoted or not, without a pattern, a `{a,b}` or a value in it. */
 function writtenText(word: ShellWord): string | undefined {
   let text = "";
@@ -398,7 +404,7 @@ async function walkAs(way: "bash" | "plain sh" | "simple" | "partly", argv: read
   walk.readingCost = spent;
   walk.search = search;
   try {
-    const verdict = await walk.withWindowsPrograms(await walkWhole(walk, argv, policy), argv);
+    const verdict = await walk.refuseFollowedLinks(await walk.withWindowsPrograms(await walkWhole(walk, argv, policy), argv));
     return { verdict: walk.unread !== undefined ? walk.unfinished(argv, walk.unread, walk.notFollowed ? UNFOLLOWED_PROGRAMS : UNREAD_PROGRAMS) : verdict, differs: walk.differs, partly: walk.partly, early: walk.early };
   } catch (error) {
     if (!(error instanceof ReadingStopped) && !(error instanceof RangeError)) throw error;
@@ -579,12 +585,156 @@ class ShellLineWalk implements ShellProgramHost {
     await this.paths.start(this.policy.cwd, this.policy.cwdOnHost);
   }
 
-  program(words: readonly (string | undefined)[], wrapped: boolean): void {
+  program(words: readonly (string | undefined)[], wrapped: boolean, fields?: readonly ShellFieldInfo[]): void {
     if (this.keepsParameters && (words[0] === "set" || words[0] === "shift")) this.unresolve("unresolvable_shell_construct", `\`${words[0]}\`, which changes $1, $2 and so on, under a name the line puts together`);
     if (words !== UNFOLLOWED_PROGRAMS) this.spendAgain(words.length * SECOND_READING_COST.word);
     this.policy.onProgram?.(words, wrapped);
+    this.noteWalk(words, wrapped, undefined, fields);
     if (this.paths.onWindows && words !== UNFOLLOWED_PROGRAMS) this.startedOnWindows.push(words);
   }
+  /** The folders that a program of the line goes through with its links, each with the folder it is read from. */
+  private readonly walks: { readonly walk: FolderWalk; readonly from: readonly string[] }[] = [];
+  /** Whether what `find` prints may go to a program that opens the names, as far as the command being read is known. */
+  private namesGoOn = true;
+
+  /** There were more of them than are looked at. */
+  private walksCut = false;
+
+  /** Remembers a walk, to be looked at once the line is read ({@link refuseFollowedLinks}). `wrapped`: `xargs` and others started it. */
+  private noteWalk(words: readonly (string | undefined)[], wrapped: boolean, inText?: readonly string[], fields?: readonly ShellFieldInfo[]): void {
+    if (this.policy.elsewhere === true || this.policy.protectedPathOf === undefined || words === UNFOLLOWED_PROGRAMS || this.walksCut) return;
+    if (words[0] === undefined || (wrapped && words.length < 2)) return;
+    // A pattern of file names keeps its text: it is part of an option (`--include=*.ts`), or stands for names in a folder.
+    const texts = words.map((word, index) => word ?? patternText(fields?.[index]));
+    const isGiven = wrapped && (texts.some((word) => word.includes("{}")) || this.matches(NAMES_XARGS));
+    const from = inText ?? this.paths.folders();
+    const note = (walk: FolderWalk | undefined): void => {
+      if (walk === undefined) return;
+      if (this.walks.length >= MAX_WALKS) this.walksCut = true;
+      else this.walks.push({ walk, from });
+    };
+    note(folderWalk(texts, inText !== undefined || (this.namesGoOn && this.matches(HANDS_ON)), inText !== undefined, isGiven));
+    // With `globstar` a `**` names every file below a folder. Only the ones right in it are among the paths that were checked.
+    if (!this.matches(NAMES_GLOBSTAR) || takesOnlyNames(texts)) return;
+    const deep = texts.filter((word, index) => words[index] === undefined && word.includes("**"));
+    if (deep.length > 0) note({ folders: deep.map((name) => ({ name })), staysOut: true, isSure: true, instead: "name the files you want" });
+  }
+
+  /** What becomes of the names that a program prints: `xargs` gives them to one that opens them, or only to such as `rm` and `ls`. */
+  private namesGoTo(): "a reader" | "names" | "unknown" {
+    const joined = this.joinedAll(), started = joined.split(/\bxargs\b/).slice(1);
+    if (started.length === 0) return "unknown";
+    const opens = started.some((rest) => {
+      const words = rest.slice(0, 1_024).trim().split(/\s+/);
+      let at = 0;
+      while (words[at]?.startsWith("-")) at += /^-[EILPdns]$/.test(words[at]!) ? 2 : 1;
+      const end = words.findIndex((word, index) => index >= at && /^[|;&)]/.test(word));
+      const started = words.slice(at, end < 0 ? undefined : end).map((word) => word.replace(/['"]/g, ""));
+      return started.length > 0 && started[0] !== "" && !takesOnlyNames(started);
+    });
+    if (opens) return "a reader";
+    return regExpTest(MAY_READ_NAMES, joined) ? "unknown" : "names";
+  }
+
+  /** The folders of `from` that are there. The last one is where the shell is, unless a `cd` before it did not run or failed. */
+  private async likelyFirst(from: readonly string[]): Promise<{ readonly folder: string; readonly isLikely: boolean }[]> {
+    const there: { folder: string; real: string }[] = [];
+    for (const folder of [...from].reverse()) {
+      const real = await this.paths.realPath(folder);
+      if (real !== undefined && !there.some((other) => other.real === real)) there.push({ folder, real });
+    }
+    return there.map(({ folder }, index) => ({ folder, isLikely: index === 0 }));
+  }
+
+  /**
+   * `found`, refused when a program of the line goes through a folder with a link to a protected path and opens what is there. No word
+   * of the line names such a file. Asked about where the program is not known to follow links, or not every folder could be looked at.
+   */
+  async refuseFollowedLinks(found: ShellLineVerdict): Promise<ShellLineVerdict> {
+    const { protectedPathOf } = this.policy;
+    if (this.walks.length === 0 || protectedPathOf === undefined || found.protectedPath !== undefined || found.denied !== undefined) return found;
+    const questions = new Map<string, ShellLineUnresolved>();
+    const ask = (detail: string, file?: string): void => { questions.set(detail, { factor: "unresolvable_path_shape", detail, ...(file === undefined ? {} : { path: file }) }); };
+    if (this.walksCut || this.walks.some(({ walk }) => walk.isCut === true)) ask("the command goes through more folders than are looked through for links to protected files");
+    const looked = new Set<string>();
+    const goTo = this.walks.some(({ walk }) => walk.isHandedOn === true) ? this.namesGoTo() : "unknown";
+    for (const { walk, from } of this.walks) {
+      if (walk.isHandedOn === true && goTo === "names") continue;
+      const folders = await this.realFolders(walk, from);
+      if (folders === undefined) ask("the command goes through more folders than are looked through for links to protected files");
+      for (const { name, from: moved = "", isGuess } of folders ?? []) {
+        const pattern = patternFolder(name);
+        for (const { folder, isLikely } of await this.likelyFirst(from)) {
+          const isSure = (walk.isSure || (walk.isHandedOn === true && goTo === "a reader")) && isLikely && isGuess !== true;
+          const root = path.resolve(folder, withHomeFolder(moved, this.policy.env), withHomeFolder(pattern?.folder ?? name, this.policy.env));
+          const key = JSON.stringify([root, name, pattern?.parts, walk.rule?.key, walk.staysOut]);
+          if (looked.has(`${isSure} ${key}`)) continue;
+          looked.add(`${isSure} ${key}`);
+          const opens = (place: FolderPlace): boolean =>
+            (pattern === undefined || isInPattern(pattern.parts, { ...place, folder: "" })) && walk.rule?.opens({ ...place, folder: pattern === undefined ? name : pattern.folder === "." ? "" : pattern.folder }) !== false;
+          const way = { opens, goesIn: walk.staysOut !== true, within: this.policy.root, dependsOnPath: pattern !== undefined || walk.rule?.dependsOnPath === true };
+          const { start, links, unclear, isIncomplete } = await this.linksBelow(key, root, way);
+          for (const { below, target, leadsToFolder } of links) {
+            // What lies in the folder itself is reached without the link as well, unless the command leaves it out there.
+            if (walk.passesSome !== true && start !== undefined && isInFolder(start, target) && opens({ below: path.relative(start, target) || ".", isLink: false, isFolder: leadsToFolder })) continue;
+            const within = leadsToFolder ? this.policy.protectedTargets?.find((entry) => isInFolder(target, entry.path) && (start === undefined || !isInFolder(start, entry.path))) : undefined;
+            const itself = await protectedPathOf(target), matched = itself ?? within?.matched;
+            if (matched === undefined || (await this.policy.mayRead?.(within?.path ?? target)) === true) continue;
+            if (!walk.isSure && walk.isHandedOn !== true && itself !== undefined && (await this.isTheSameByName(below, target, itself))) continue;
+            const link = path.join(path.relative(this.policy.root, root), below);
+            if (isSure) {
+              const protectedPath = { matched };
+              followedLinks.set(protectedPath, link);
+              return { ...found, protectedPath, instead: `To leave the link alone, ${walk.instead}` };
+            }
+            ask(`the link ${link} leads to this protected path, and the command may open it`, matched);
+            break;
+          }
+          for (const below of unclear) ask(`the link ${path.join(path.relative(this.policy.root, root), below)} leads through /proc or /dev, to another place for each program`);
+          if (isIncomplete) ask(`the folder ${path.relative(this.policy.root, root) || "."} could not be looked through for links to protected files`);
+        }
+      }
+    }
+    return questions.size === 0 ? found : { ...found, unresolved: [...found.unresolved, ...questions.values()] };
+  }
+
+  /**
+   * Whether a link has the name of the protected file of the project it ends at (`packages/web/.env` to `.env`). A program that is only
+   * asked about meets a file of that very name in a folder without a question, so such a link is no news to a person.
+   */
+  private async isTheSameByName(link: string, target: string, matched: string): Promise<boolean> {
+    const project = await this.paths.realPath(this.policy.root), names = [link, target, matched].map((place) => path.basename(place).toLowerCase());
+    return new Set(names).size === 1 && project !== undefined && isInFolder(project, target);
+  }
+
+  /** The folders of a walk. Of very many names only the folders are kept, looked for side by side; undefined when there is no time for all. */
+  private async realFolders(walk: FolderWalk, from: readonly string[]): Promise<FolderWalk["folders"] | undefined> {
+    if (walk.folders.length <= MANY_NAMES) return walk.folders;
+    const placesOf = ({ name, from: moved = "" }: FolderWalk["folders"][number]): string[] => (patternFolder(name) === undefined ? from.map((folder) => path.resolve(folder, withHomeFolder(moved, this.policy.env), withHomeFolder(name, this.policy.env))) : []);
+    const there = await this.timed((until) => foldersAmong([...new Set(walk.folders.flatMap(placesOf))], until, this.paths.realPath));
+    return there === undefined ? undefined : walk.folders.filter((entry) => { const places = placesOf(entry); return places.length === 0 || places.some((place) => there.has(place)); });
+  }
+
+  /** Runs a look at the disk within {@link FOLDER_LINKS_MS} for all readings of the line together. */
+  private async timed<T>(look: (until: number) => Promise<T>): Promise<T> {
+    const looks = this.looks(), began = performance.now();
+    try { return await look(began + looks.left); } finally { looks.left -= performance.now() - began; }
+  }
+  private looks(): { left: number; readonly found: Map<string, FolderLinks> } {
+    let looks = linkLooks.get(this.reads);
+    if (looks === undefined) linkLooks.set(this.reads, (looks = { left: FOLDER_LINKS_MS, found: new Map() }));
+    return looks;
+  }
+
+  /** The links of one walk, looked for once in all readings of a line, which have {@link FOLDER_LINKS_MS} for it together. */
+  private async linksBelow(key: string, root: string, way: Parameters<typeof linksBelowFolder>[1]): Promise<FolderLinks> {
+    const known = this.looks().found.get(key);
+    if (known !== undefined) return known;
+    const found = await this.timed((until) => linksBelowFolder(root, way, until, this.policy.signal));
+    this.looks().found.set(key, found);
+    return found;
+  }
+
   /** The programs the line starts, for Windows: they read their words by rules of their own there. */
   private readonly startedOnWindows: (readonly (string | undefined)[])[] = [];
   /** `found` with what those programs open. `argv`: the command itself. */
@@ -593,7 +743,8 @@ class ShellLineWalk implements ShellProgramHost {
     const isDirect = !found.shellLine || isPowerShell(shellProgramName(argv[0] ?? ""));
     // `2>&1` and `>/dev/null` hand nothing on.
     const isHandedOn = !isDirect && /[|>`]|\$\(|<\(/.test(argv.join(" ").replace(/\d*>&\d|\d*>+\s*\/dev\/null/g, ""));
-    await this.paths.readWindowsPrograms(isDirect ? [argv, ...this.startedOnWindows] : this.startedOnWindows, isDirect, isHandedOn);
+    const started = await this.paths.readWindowsPrograms(isDirect ? [argv, ...this.startedOnWindows] : this.startedOnWindows, isDirect, isHandedOn);
+    for (const { words, folders } of started) this.noteWalk(words, false, folders);
     const { protectedPath, unresolved } = this.verdict(found.shellLine === true, [], [], []);
     return { ...found, unresolved, ...(protectedPath !== undefined ? { protectedPath } : {}) };
   }
@@ -629,8 +780,9 @@ class ShellLineWalk implements ShellProgramHost {
         await this.plainWord(field, { starts, signsIn: keys?.has(index) === true, excluded: this.policy.elsewhere !== true && excluded.has(field), git, patterns: patterns(index) === "yes" ? "yes" : "no", reads: reads.has(index), changes, inside: !isLongerText(field.literal) || plain.code.has(index) ? "all" : plain.agent ? "none" : "paths" }, plain.detached.has(index));
       }
     }
-    this.paths.leaveCommand();
+    this.namesGoOn = false; // what it prints is shown
     await checkShellPrograms(this, fields, 0, stdin);
+    this.paths.leaveCommand();
     return { mentions, reads, passed };
   }
 
@@ -990,6 +1142,7 @@ class ShellLineWalk implements ShellProgramHost {
     const outer = this.gitIsCommand;
     this.gitIsCommand = this.depth === 0 && this.subDepth === 0 && path.basename(fields[0]?.literal ?? "") === "git";
     const reported = this.reports;
+    this.namesGoOn = output === undefined || !output.listed;
     try {
       await checkShellPrograms(this, fields, 0, effectiveStdin, false, false, onlyIgnoresSignals(event.words));
       // `time -f %e CMD`: Bash looks for a program `-f`, but after a `|`, in its POSIX mode and in another shell the program `time` runs CMD.
@@ -1497,6 +1650,24 @@ const MAY_RENAME = /[<>]\(|\bcoproc\b|\bPATH=/;
 const NAMES_LAST_WORD = /\$\{?[!#]?_(?!\w)|\bBASH_(?:ARGV|COMMAND|EXECUTION_STRING|REMATCH)\b|\bfc\s|\bhist(?:expand|ory)\b|\bset\s+-\w*H|\$\{!|\b(?:declare|local|typeset)\s+-\w*n|\/cmdline\b|\bp(?:grep|s|stree)\s/;
 /** Options of a shell that change neither its comments nor what it keeps of its commands. */
 const PLAIN_OPTIONS = /^(?:-[celux]+|-[eux]*o|pipefail|--(?:login|noprofile|norc))$/;
+/** So many walks of one line are looked at. */
+const MAX_WALKS = 4_096;
+/** From so many names on they are looked at side by side first. */
+const MANY_NAMES = 32;
+const NAMES_GLOBSTAR = /\bglobstar\b/;
+/** For a protected path that no word of the line names: the link that leads to it, in a folder that the command goes through. */
+const followedLinks = new WeakMap<object, string>();
+export const followedLinkTo = (found: NonNullable<ShellLineVerdict["protectedPath"]>): string | undefined => followedLinks.get(found);
+/** What the readings of one line share. */
+const linkLooks = new WeakMap<PathReads, { left: number; readonly found: Map<string, FolderLinks> }>();
+/** The text of a word with a pattern of file names; empty for one whose text the line does not tell. */
+const patternText = (field: ShellFieldInfo | undefined): string =>
+  field === undefined || field.unknown ? "" : field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join("");
+const NAMES_XARGS = /\bxargs\b/;
+/** Beside `xargs`: what may take names out of what another command prints. */
+const MAY_READ_NAMES = /`|[<>](?!&\d|\s*\/dev\/null)|\$\(|\b(?:mapfile|read|readarray|while)\b|(?<!\|)\|&?(?!\|)\s*(?!(?:cat|grep|head|sort|tail|tee|uniq|wc|xargs)\b)[^\s|&;]/;
+/** Without one of these signs the output of a command only goes to the screen. */
+const HANDS_ON = /(?:^|[^|])\|(?!\|)|[`>]|[$<]\(|\b(?:coproc|exec)\b/;
 const NAMES_EXEC = /\bexec\b/;
 /** Each look for the variable of a loop goes through the whole line. */
 const MAX_SHOWN_LOOPS = 16;

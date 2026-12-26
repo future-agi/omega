@@ -74,7 +74,7 @@ The [Browser tools](../../integrations/tools/browser.md) are a separate Playwrig
 
 <details><summary>Source</summary>
 
-Packages in the stock image (`docker/computer-use/Dockerfile:66-81`); browser app configuration and launch (`packages/computer-use-provider/src/sandbox-desktop.ts:44-56`, `packages/computer-use-provider/src/sandbox-desktop.ts:155-173`, `packages/computer-use-provider/src/sandbox-desktop.ts:343-349`, `packages/computer-use-provider/src/sandbox-desktop.ts:597-608`); tool registration and launch policy (`packages/computer-use-provider/src/tools.ts:251-260`, `packages/computer-use-provider/src/policy.ts:125-139`). The visible Chromium helper (`packages/browser-tools-provider/src/sandbox-chromium.ts:23-27`, `packages/browser-tools-provider/src/sandbox-chromium.ts:44-68`); the viewer (`packages/computer-use-provider/src/viewer-bridge.ts:1-14`).
+Packages in the stock image (`docker/computer-use/Dockerfile:66-81`); browser app configuration and launch (`packages/computer-use-provider/src/sandbox-desktop.ts:44-56`, `packages/computer-use-provider/src/sandbox-desktop.ts:155-173`, `packages/computer-use-provider/src/sandbox-desktop.ts:343-349`, `packages/computer-use-provider/src/sandbox-desktop.ts:602-613`); tool registration and launch policy (`packages/computer-use-provider/src/tools.ts:251-260`, `packages/computer-use-provider/src/policy.ts:125-139`). The visible Chromium helper (`packages/browser-tools-provider/src/sandbox-chromium.ts:23-27`, `packages/browser-tools-provider/src/sandbox-chromium.ts:44-68`); the viewer (`packages/computer-use-provider/src/viewer-bridge.ts:1-14`).
 
 </details>
 
@@ -85,7 +85,7 @@ Packages in the stock image (`docker/computer-use/Dockerfile:66-81`); browser ap
 
 <details><summary>Source</summary>
 
-Local-only startup and the missing-image error (`packages/computer-use-provider/src/docker-desktop.ts:88-94`, `packages/computer-use-provider/src/docker-desktop.ts:786-792`); provider validation (`packages/computer-use-provider/src/agent.ts:138-155`).
+Local-only startup and the missing-image error (`packages/computer-use-provider/src/docker-desktop.ts:88-94`, `packages/computer-use-provider/src/docker-desktop.ts:791-797`); provider validation (`packages/computer-use-provider/src/agent.ts:138-155`).
 
 </details>
 

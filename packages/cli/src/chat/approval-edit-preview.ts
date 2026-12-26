@@ -2,11 +2,12 @@ import { applyFileEdits, applyFileEditsForReview, structuredUnifiedDiff, unified
   type CoreDiffReview, type CoreReviewSpan, type CoreReviewRow, type FileEditRequest, type JsonObject } from "@omega/core";
 import { isDeepStrictEqual, types as utilTypes } from "node:util";
 import { ownField } from "../own-fields.js";
-import { layoutDecisionProjection, projectRedactedDecisionField } from "./decision-surface-projection.js";
+import { redactedPreviewText } from "./decision-surface-projection.js";
 import { buildK1Display, k1OriginalRedactions, type K1DisplayEnvelope, type K1SemanticIdentity,
   type K1FieldInput, type K1SourceSpan, type K1Part, type K1ByteDomain, type K1Line,
   type K1Requirement, type K1Problem } from "./decision-surface-envelope.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
+import { countLines } from "./utils.js";
 import { sanitizeApprovalText } from "./approval-visible-text.js";
 
 /**
@@ -137,6 +138,45 @@ export function editApprovalPreview(
   return diff.length > 0 ? diff : capLines(literalEditLines(edits), maxLines);
 }
 
+/** The longest new text a card can show, in characters: the envelope's own limit, less what names the text there. */
+const LONGEST_SHOWN = 999_900;
+/** Words of the refusal below. The chat's row about the step knows it by them ({@link isTooLongToShow}). */
+const TOO_LONG = "and Omega can show at most";
+export const isTooLongToShow = (text: string): boolean => text.includes(TOO_LONG);
+
+/** What a write puts behind the text that is there, from the start of its last line on; undefined when it changes more than that. */
+function addedAtEnd(current: string, proposed: string): { readonly before: string; readonly after: string } | undefined {
+  if (!proposed.startsWith(current)) return undefined;
+  const from = current.lastIndexOf("\n") + 1;
+  return { before: current.slice(from), after: proposed.slice(from) };
+}
+
+/**
+ * Why the text of a write cannot be put on a card, or undefined when it can. It is said to the model, which can then write
+ * the file in parts: an exception here would end the whole turn, and with it everything the model wrote.
+ */
+export function textTooLongToShow(path: string, current: string | undefined, proposed: string): string | undefined {
+  const text = current === undefined ? proposed : addedAtEnd(current, proposed)?.after;
+  if (text === undefined || text.length <= LONGEST_SHOWN) return undefined;
+  const count = (value: number): string => value.toLocaleString("en-US");
+  return `Not written: the new text for ${displayLine(path) || "the file"} has ${count(text.length)} characters, ${TOO_LONG} ${count(LONGEST_SHOWN)} at once for a yes. Nobody was asked. `
+    + "Write the file in parts: the first with file_write, each other one with file_write and mode \"append\", every part well below that.";
+}
+
+/** New text as it stands on a card, line by line, and how many places in it are masked. */
+function shownLines(text: string): { readonly lines: readonly string[]; readonly count: string; readonly maskedSpanCount: number } {
+  // K1-M1 compatibility display: project the entire original before any split.
+  // This string remains non-authoritative; K1 grants use the mapped builder.
+  const redactions = k1OriginalRedactions(k1Field("f0", text, ["proposed"]));
+  const shown = redactedPreviewText(text, redactions);
+  return {
+    lines: shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n"),
+    count: lineCount(countLines(text)), // of the text itself: a masked place can hide a line break
+    maskedSpanCount: redactions.reduce((sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(text, redaction.replacement)), 0)
+  };
+}
+const lineCount = (count: number): string => `${count} line${count === 1 ? "" : "s"}`;
+
 export interface WriteApprovalPreviewResult {
   readonly text: string;
   readonly maskedSpanCount: number;
@@ -154,20 +194,9 @@ export function writeApprovalPreviewWithCount(
   maxLines = APPROVAL_PREVIEW_MAX_LINES
 ): WriteApprovalPreviewResult {
   if (current === undefined) {
-    // K1-M1 compatibility display: project the entire original before any split.
-    // This string remains non-authoritative; K1 grants use the mapped builder.
-    const redactions = k1OriginalRedactions(k1Field("f0", proposed, ["proposed"]));
-    const maskedSpanCount = redactions.reduce(
-      (sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(proposed, redaction.replacement)),
-      0
-    );
-    const projection = projectRedactedDecisionField("f0", proposed, () => redactions);
-    const shown = layoutDecisionProjection(projection, "preview").text;
-    const lines = shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n");
-    const count = proposed.length === 0 ? 0 : proposed.replace(/\n$/u, "").split("\n").length;
-    const header = `@@ new file · ${count} line${count === 1 ? "" : "s"} @@`;
+    const { lines, count, maskedSpanCount } = shownLines(proposed);
     return {
-      text: capLines([header, ...lines.map((line) => `+${line}`)], maxLines),
+      text: capLines([`@@ new file · ${count} @@`, ...lines.map((line) => `+${line}`)], maxLines),
       maskedSpanCount
     };
   }
@@ -178,6 +207,19 @@ export function writeApprovalPreviewWithCount(
     };
   }
   const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed), maxLines);
+  // Text at the end of a long file needs no comparison with it: the card shows exactly what is added, and to which line.
+  const added = diff.length > 0 ? undefined : addedAtEnd(current, proposed);
+  if (added !== undefined) {
+    const { lines, count, maskedSpanCount } = shownLines(added.after);
+    const joined = added.before === "" ? { lines: [], maskedSpanCount: 0 } : shownLines(added.before);
+    return {
+      text: capLines([
+        `@@ at the end of the file, from line ${current.split("\n").length} on · ${count} @@`,
+        ...joined.lines.map((line) => `-${line}`), ...lines.map((line) => `+${line}`)
+      ], maxLines),
+      maskedSpanCount: maskedSpanCount + joined.maskedSpanCount
+    };
+  }
   // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file. That line is
   // not a review, so the card never unlocks a grant for it (REG2-001), whatever maxLines asked for.
   return {

@@ -316,7 +316,7 @@ describe("native bridge thread state update (scripted transport)", () => {
     try {
       expect(await Promise.race([reached.promise.then(() => "native"), editing.then(() => "returned", () => "refused")])).toBe("native");
       let resumed = false;
-      resuming = client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId }).finally(() => { resumed = true; });
+      resuming = client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } }).finally(() => { resumed = true; });
       void resuming.catch(() => undefined);
       await new Promise(resolve => setTimeout(resolve, 40));
       expect(resumed).toBe(false);
@@ -349,7 +349,7 @@ describe("native bridge thread state update (scripted transport)", () => {
   it("RESUME-PROOF-TIMEOUT-KEEPS-WAITING: a resume answered pause_proof_timeout keeps the waiting run, and the same resume sent again is dispatched", async () => {
     const { client, thread, first, requests, devStore } = await serve({ interrupted: true, timeoutFirstResume: true });
     const before = await client.getRun(first.id);
-    await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId }))
+    await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } }))
       .rejects.toMatchObject({ status: 409, code: "thread_busy" });
     const after = await client.getRun(first.id);
     expect(after.status).not.toBe("failed");
@@ -359,7 +359,7 @@ describe("native bridge thread state update (scripted transport)", () => {
     expect(threadsBeingAdmitted(devStore)).toBe(0);
     expect((await client.threadState(thread.id)).runId, "the waiting run is still the thread's waiting run").toBe(first.id);
     const dispatched = requests.length;
-    const resumed = await client.send<{ id: string; status: string }>("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId });
+    const resumed = await client.send<{ id: string; status: string }>("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } });
     expect(requests.length, "the same resume is sent to the bridge again").toBe(dispatched + 1);
     expect(resumed).toMatchObject({ id: first.id, status: "waiting" });
   });
@@ -370,7 +370,7 @@ describe("native bridge thread state update (scripted transport)", () => {
     expect((await paused.client.threadState(paused.thread.id)).runId, "the waiting run is still the thread's head").toBe(paused.first.id);
     const dispatched = paused.requests.length;
     const resumed = await paused.client.send<{ id: string; status: string }>("POST", `/studio/v1/runs/${paused.first.id}/resume`,
-      { checkpointId: paused.first.lastCheckpointId });
+      { checkpointId: paused.first.lastCheckpointId, command: { resume: "yes" } });
     expect(paused.requests.length, "the resume is dispatched, not refused").toBe(dispatched + 1);
     expect(resumed).toMatchObject({ id: paused.first.id, status: "waiting" });
 
@@ -386,7 +386,7 @@ describe("native bridge thread state update (scripted transport)", () => {
   it("R24R2-RESUME-CHILD-BUSY preserves a waiting record and releases its pre-execution claim", async () => {
     const { client, thread, first, devStore } = await serve({ interrupted: true, resumeBusy: true });
     const before = await client.getRun(first.id);
-    await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId }))
+    await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } }))
       .rejects.toMatchObject({ status: 409, code: "thread_busy" });
     expect(await client.getRun(first.id)).toMatchObject({ id: before.id, status: "waiting", output: before.output,
       lastCheckpointId: before.lastCheckpointId, checkpoints: before.checkpoints, steps: before.steps });
@@ -421,7 +421,7 @@ describe("native bridge thread state update (scripted transport)", () => {
   it("NS-RESUME answers the original waiting run natively after a committed subgraph-namespace edit", async () => {
     const { client, thread, first, requests } = await serve({ interrupted: true });
     await write(client, thread.id, { values: { count: 7 }, asNode: "inner", checkpointNs: "sub:task-1" });
-    const resumed = await client.send<{ status: string }>("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId });
+    const resumed = await client.send<{ status: string }>("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } });
     expect(resumed.status).toBeDefined();
     expect(requests).toHaveLength(3); // run, namespace edit, native resume dispatched
   });
@@ -429,7 +429,7 @@ describe("native bridge thread state update (scripted transport)", () => {
   it("NS-RESUME-ROOT-FENCE still refuses to answer a waiting run after a committed ROOT edit", async () => {
     const { client, thread, first } = await serve({ interrupted: true });
     await write(client, thread.id, { values: { count: 7 }, asNode: "native_one" });
-    await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId }))
+    await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } }))
       .rejects.toMatchObject({ status: 409, code: "invalid_run" });
   });
 

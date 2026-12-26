@@ -4,7 +4,7 @@
 // not load. The Runs, Memory, Keyed store and Evaluators drawers come from their registrations as such chunks.
 import { act, useEffect, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { lazyChunk } from "./lazy-chunk.js";
 import { EvaluatorsSheet, evaluatorsDrawer, evaluatorsMenuItem } from "../evaluators/evaluators-menu.js";
 import { KeyedStoreSheet, keyedStoreDrawer, keyedStoreMenuItem, memoryDrawer, memoryMenuItem } from "../memory/memory-menu.js";
@@ -43,6 +43,21 @@ describe("a component loaded as its own chunk", () => {
     view.unmount();
     const again = await mount(<Sheet label="third" />);
     expect(again.host.innerHTML).toBe('<p class="sheet">third</p>');
+    again.unmount();
+  });
+
+  it("asks for a sheet marked whenShown only once it is first opened, not as its module loads", async () => {
+    const load = vi.fn(async () => () => <p>the sheet</p>);
+    const Sheet = lazyChunk<object>(load, { label: "Sheet", whenShown: true, Shell: ({ failed }) => <TestShell title="Sheet" failed={failed} /> });
+    await act(async () => { await Promise.resolve(); });
+    expect(load).not.toHaveBeenCalled();
+    const view = await mount(<Sheet />);
+    await act(async () => { await Promise.resolve(); });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(view.host.innerHTML).toBe("<p>the sheet</p>");
+    view.unmount();
+    const again = await mount(<Sheet />);
+    expect(load).toHaveBeenCalledTimes(1);
     again.unmount();
   });
 
@@ -93,11 +108,10 @@ describe("a component loaded as its own chunk", () => {
   });
 
   it("the Runs, Evaluators, Memory and Keyed store chunks carry their own loading shell", () => {
-    // These chunks start loading when their menu module is imported, so by the time a test renders them they are in;
-    // the shell each one shows while it is held is read from the chunk itself.
+    // These chunks start loading when their sheet is first opened; the shell each one shows while it is held is read from the chunk itself.
     const chunks = [RunsSheet, EvaluatorsSheet, memoryDrawer.Drawer, KeyedStoreSheet] as const;
     expect(chunks.map((chunk) => (chunk as { readonly shell?: unknown }).shell)).toEqual([
-      { label: "Runs", Shell: RunsShell }, { label: "Evaluators", Shell: EvaluatorsShell }, { label: "Memory", Shell: MemoryShell }, { label: "Keyed store", Shell: KeyedStoreShell }
+      { label: "Runs", whenShown: true, Shell: RunsShell }, { label: "Evaluators", whenShown: true, Shell: EvaluatorsShell }, { label: "Memory", whenShown: true, Shell: MemoryShell }, { label: "Keyed store", whenShown: true, Shell: KeyedStoreShell }
     ]);
   });
 

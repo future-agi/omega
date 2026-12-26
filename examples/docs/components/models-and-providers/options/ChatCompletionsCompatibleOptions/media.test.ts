@@ -21,9 +21,10 @@ test("the tool's image arrives in a user message after the tool result", async (
   assert.equal(result.content, "Yes, it is green.");
   assert.deepEqual(result.toolResults[0]!.content, { captured: true });
   const messages = requests[1]!.body.messages as Wire;
-  assert.deepEqual(messages.map((m) => m.role), ["system", "user", "assistant", "tool", "user"]);
+  // Some servers refuse a user message right behind a tool result, so one that Omega does not know gets a short assistant message first.
+  assert.deepEqual(messages.map((m) => m.role), ["system", "user", "assistant", "tool", "assistant", "user"]);
   assert.match(String(messages[3]!.content), /\[image attached in following user message\]/);
-  const bridged = messages[4]!.content as { type: string; image_url?: { url: string } }[];
+  const bridged = messages[5]!.content as { type: string; image_url?: { url: string } }[];
   assert.deepEqual(bridged.map((part) => part.type), ["text", "image_url"]);
   assert.equal(bridged[1]!.image_url!.url, `data:image/png;base64,${PIXEL}`);
   // imageDetailPolicy "standard" keeps the input image's detail level.

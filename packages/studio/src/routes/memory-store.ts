@@ -1,4 +1,5 @@
 import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
+import { runRow } from "../runs/run-row.js";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { fixtureMemoryWriter, memoryWritableScopes } from "../runs/memory-write.js";
 import { readRunView } from "../threads/run-views.js";
@@ -11,7 +12,7 @@ export async function runMemoryStore(context: StudioRouteContext) {
   const run = await readRunView(state, runIdOf(context));
   const entry = run.entryId === null ? undefined : state.entries.get(run.entryId);
   const fixture = entry?.body?.fixture;
-  const input = (await state.devStore.runStore.index.get(run.id))?.input;
+  const input = (await runRow(state.devStore.runStore.index, run.id))?.input;
   if (fixture === undefined || input === undefined || entry?.kind === "omega-agent" || entry?.kind === "bridge" ||
     isOmegaAgentWorkflow(fixture.workflow) || isBridgeWorkflow(fixture.workflow)) return undefined;
   if (state.dev !== undefined) {

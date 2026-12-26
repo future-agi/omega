@@ -5,6 +5,7 @@
  * they're unit-testable without Ink; the `Markdown` component turns these into `<Box>`/`<Text>`.
  */
 
+import { cellWidth, headOf, lettersOf } from "../cell-width.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { SHORT_TEXT, placeFinder, replaceEach } from "../../forward-match.js";
 import { INLINE_MARKS } from "./inline-marks.js";
@@ -94,61 +95,7 @@ function stripLongAnsi(text: string): string {
   return replaceEach(text, ANSI_STRIP_RE, /\u001b[[\]]|\u009b/g, escapeCheck, "");
 }
 
-const GRAPHEME_SEGMENTER = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
-  ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
-  : undefined;
-const EMOJI_PICTOGRAPHIC_RE = /\p{Extended_Pictographic}/u;
-const ZERO_WIDTH_CLUSTER_RE = /^[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]+$/u;
-const COMBINING_ONLY_RE = /^\p{Mark}+$/u;
-
-function isWideCodePoint(cp: number): boolean {
-  return (
-    (cp >= 0x1100 && cp <= 0x115f) ||
-    cp === 0x2329 || cp === 0x232a ||
-    (cp >= 0x2e80 && cp <= 0x303e) ||
-    (cp >= 0x3040 && cp <= 0x3247) ||
-    (cp >= 0x3250 && cp <= 0x4dbf) ||
-    (cp >= 0x4e00 && cp <= 0xa4c6) ||
-    (cp >= 0xa960 && cp <= 0xa97c) ||
-    (cp >= 0xac00 && cp <= 0xd7a3) ||
-    (cp >= 0xf900 && cp <= 0xfaff) ||
-    (cp >= 0xfe10 && cp <= 0xfe19) ||
-    (cp >= 0xfe30 && cp <= 0xfe6b) ||
-    (cp >= 0xff01 && cp <= 0xff60) ||
-    (cp >= 0xffe0 && cp <= 0xffe6) ||
-    (cp >= 0x1b000 && cp <= 0x1b001) ||
-    (cp >= 0x1f200 && cp <= 0x1f251) ||
-    (cp >= 0x20000 && cp <= 0x3fffd)
-  );
-}
-
-function splitGraphemes(text: string): string[] {
-  if (text.length === 0) return [];
-  if (GRAPHEME_SEGMENTER === undefined) return [...text];
-  const out: string[] = [];
-  for (const seg of GRAPHEME_SEGMENTER.segment(text)) {
-    out.push(seg.segment);
-  }
-  return out;
-}
-
-function graphemeDisplayWidth(cluster: string): number {
-  if (cluster.length === 0 || ZERO_WIDTH_CLUSTER_RE.test(cluster) || COMBINING_ONLY_RE.test(cluster)) {
-    return 0;
-  }
-  // Emoji presentation / ZWJ sequences / regional indicator flags render 2 columns wide in Unicode 11 terminals.
-  if (cluster.includes("\u200d") || cluster.includes("\ufe0f") || EMOJI_PICTOGRAPHIC_RE.test(cluster)) {
-    // Text presentation selector (FE0E) narrows emoji to 1 cell.
-    if (cluster.includes("\ufe0e") && !cluster.includes("\ufe0f")) return 1;
-    return 2;
-  }
-  const cp = cluster.codePointAt(0) ?? 0;
-  if (cp >= 0x1f1e6 && cp <= 0x1f1ff) return 2;
-  if (isWideCodePoint(cp)) return 2;
-  return 1;
-}
-
-/** Terminal display column width of `text` (CJK/Fullwidth = 2, Emoji/ZWJ clusters = 2, combining/ANSI = 0). */
+/** Terminal columns of `text`, by the one measure of the chat (cell-width.ts); escape sequences take none. */
 export function terminalDisplayWidth(text: string): number {
   if (text.length === 0) return 0;
   let clean = text;
@@ -163,12 +110,9 @@ export function terminalDisplayWidth(text: string): number {
     const c = clean.charCodeAt(i);
     if (c < 0x20 || c > 0x7e) { ascii = false; break; }
   }
+  // An escape sequence without an end is text, but string-width would look for that end again at each of them.
   if (ascii) return clean.length;
-  let width = 0;
-  for (const cluster of splitGraphemes(clean)) {
-    width += graphemeDisplayWidth(cluster);
-  }
-  return width;
+  return cellWidth(/[\u001b\u009b]/u.test(clean) ? clean.replace(/[\u001b\u009b]/gu, "") : clean);
 }
 
 /** Pad `s` to `width` terminal columns per alignment (used by the component to lay out cells). */
@@ -630,12 +574,12 @@ function pictureWords(text: string): string {
 function elideMiddle(text: string, width: number): string {
   if (terminalDisplayWidth(text) <= width) return text;
   if (width <= 1) return "…";
-  const clusters = splitGraphemes(text);
+  const clusters = lettersOf(text);
   const take = (from: readonly string[], cells: number): string[] => {
     const out: string[] = [];
     let used = 0;
     for (const cluster of from) {
-      used += graphemeDisplayWidth(cluster);
+      used += cellWidth(cluster);
       if (used > cells) break;
       out.push(cluster);
     }
@@ -807,12 +751,12 @@ export function wrapCellText(text: string, width: number): string[] {
     let tok = word;
     while (terminalDisplayWidth(tok) > w) {
       if (line.length > 0) { out.push(line); line = ""; lineWidth = 0; }
-      const clusters = splitGraphemes(tok);
+      const clusters = lettersOf(tok);
       let slice = "";
       let sliceW = 0;
       let taken = 0;
       for (const cl of clusters) {
-        const cw = graphemeDisplayWidth(cl);
+        const cw = cellWidth(cl);
         if (taken > 0 && sliceW + cw > w) break;
         slice += cl;
         sliceW += cw;
@@ -903,15 +847,7 @@ function clipLabel(s: string, width: number): string {
   if (terminalDisplayWidth(s) <= width) return s;
   if (width <= 1) return "…";
   const target = width - 1;
-  let out = "";
-  let used = 0;
-  for (const cl of splitGraphemes(s)) {
-    const cw = graphemeDisplayWidth(cl);
-    if (used + cw > target) break;
-    out += cl;
-    used += cw;
-  }
-  return `${out}…`;
+  return `${headOf(s, target)}…`;
 }
 
 /** Pick the width strategy: natural fits → compact separators fit → wrapped columns fit → transpose. */

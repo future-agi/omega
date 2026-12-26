@@ -93,9 +93,10 @@ const baseRequest: TuiApprovalRequest = {
 describe("what an Enter does with text on the card", () => {
   it.each([
     ["y", "yes"], ["yes", "yes"], ["YES", "yes"], ["ok", "yes"], ["Ok.", "yes"], ["once", "yes"], ["oui", "yes"], ["हाँ", "yes"],
-    ["n", "no"], ["no", "no"], ["No!", "no"], ["deny", "no"],
+    ["n", "no"], ["no", "no"], ["No!", "no"], ["deny", "no"], ["nope", "no"], ["no \\", "no"], ["no??", "no"],
+    ["stop", "wish"], ["cancel", "wish"], ["wait", "wish"], ["don't", "wish"], ["later", "wish"],
     ["ok do this instead", "wish"], ["stop, run the tests first", "wish"], ["yes but only the first one", "wish"], ["no, use npm ci", "wish"],
-    ["x", "none"], ["?!", "none"], ["yes?", "none"], ["no \\", "none"], ["session", "none"], ["always", "none"],
+    ["x", "none"], ["?!", "none"], ["yes?", "none"], ["ok?", "none"], ["yse", "none"], ["session", "none"], ["always", "none"],
     ["/model", "message"], ["!ls", "message"]
   ] as const)("%j is %s", (line, kind) => {
     expect(approvalWords(line, "").kind).toBe(kind);

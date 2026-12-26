@@ -11,6 +11,7 @@ import {
   parseStudioEntryRunRequest, parseStudioRerunRequest, STUDIO_REASONING_EFFORT_METADATA_KEY, STUDIO_SUBAGENT_MODEL_METADATA_KEY, STUDIO_TEAM_METADATA_KEY, StudioProtocolError,
   studioChatTurnOf, studioReasoningEffortOf, studioSubagentModelOf
 } from "@omega/studio-protocol";
+import { runRow } from "./run-row.js";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { studioLineage } from "../lineage/lineage-store.js";
 import { STUDIO_BOUND_APPROVALS } from "../interrupts/bound-approvals.js";
@@ -45,7 +46,7 @@ async function rerun(context: StudioRouteContext): Promise<void> {
   if (seeded && resolved === undefined) {
     throw new StudioProtocolError("invalid_run", `Run ${runId} has no resolved thread-state input to run again`, 409, { runId });
   }
-  const stored = resolved ?? await state.devStore.runStore.index.get(runId) ?? await state.devStore.runs.get(runId);
+  const stored = resolved ?? await runRow(state.devStore.runStore.index, runId) ?? await state.devStore.runs.get(runId);
   const input = stored?.input;
   if (input === undefined) throw new StudioProtocolError("invalid_run", `Run ${runId} has no stored input to run again`, 409, { runId });
   const current = state.executions.get(link.entryId)?.fixture.workflow;

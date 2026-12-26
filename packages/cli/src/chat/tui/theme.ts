@@ -277,10 +277,16 @@ export const DEFAULT_TUI_THEME_NAME = "auto";
  * the live `/theme` handler) read the same truth without threading a parameter through the shared App seam.
  */
 let terminalGround: TerminalGround = {};
+/** This terminal said nothing: its background is what an earlier start measured under the same name, and that can have been another window. */
+let groundOnlyRemembered = false;
 let terminalDepth: ColourDepth = "truecolor";
 
-/** Register the launch-time background detection result (tests reset with undefined), and its colour when measured. */
-export function setAutoThemeBackground(background: "light" | "dark" | undefined, colour?: string): void {
+/**
+ * Register the launch-time background detection result (tests reset with undefined), its colour when measured, and
+ * whether it is only remembered from an earlier start.
+ */
+export function setAutoThemeBackground(background: "light" | "dark" | undefined, colour?: string, onlyRemembered = false): void {
+  groundOnlyRemembered = background !== undefined && onlyRemembered;
   terminalGround = { background, ...(background !== undefined && colour !== undefined ? { colour } : {}) };
 }
 
@@ -292,6 +298,25 @@ export function setTuiColourDepth(depth: ColourDepth): void {
 /** The currently-registered detected background (receipts + tests). */
 export function detectedAutoThemeBackground(): "light" | "dark" | undefined {
   return terminalGround.background;
+}
+
+/**
+ * The colour of a line that has to be read: the message that was sent, what a command did. Where the background is only
+ * remembered it is the terminal's own text colour, because this window can be the other one; `colour` otherwise.
+ */
+export function readInEveryWindow(colour: string): string {
+  return groundOnlyRemembered ? TERMINAL_DEFAULT_FOREGROUND : colour;
+}
+
+/**
+ * The text colour on a card with a fill. The terminal's own colour reads on its window, but not on the fill of the
+ * other half. So as long as the terminal has not said which window this is, the text gets a colour made for the fill.
+ */
+export function textOnCard(theme: TuiTheme): string {
+  const fill = shownHex(theme.panel ?? "");
+  if (theme.text !== TERMINAL_DEFAULT_FOREGROUND || fill === undefined) return theme.text;
+  if (terminalGround.background !== undefined && !groundOnlyRemembered) return theme.text;
+  return relativeLuminance(fill) > 0.18 ? "#171717" : "#e4e4e4";
 }
 
 /** One stable corrected copy per palette and terminal, so a re-resolve returns the same object (React state, `toBe`). */
@@ -402,4 +427,4 @@ export function resolveSpinnerFrames(name: string): readonly string[] {
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readablePalette, type ColourDepth, type TerminalGround } from "./readable-palette.js";
+import { readablePalette, relativeLuminance, shownHex, type ColourDepth, type TerminalGround } from "./readable-palette.js";

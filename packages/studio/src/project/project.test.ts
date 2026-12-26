@@ -72,7 +72,8 @@ describe("Studio project loading", () => {
       hint: "Install it (for example `pnpm add @omega-fixture/not-installed` or `npm install @omega-fixture/not-installed`), then restart omega dev."
     });
     expect(byId.get("badpath")!.loadError!.message).toContain("imports ./missing-helper.mjs, which does not exist");
-    expect(byId.get("throws")!.loadError!.message).toContain("TypeError: boom at load");
+    expect(byId.get("throws")!.loadError!.message).toMatch(/^Entry "throws": importing \.\/throws\.mjs failed: TypeError(?: \(\.\/throws\.mjs:1\))?$/);
+    expect(byId.get("throws")!.loadError!.hint).toContain("run `node ./throws.mjs`");
     expect(byId.get("noexport")!.loadError!.hint).toBe("It exports `workflow`.");
     expect(byId.get("mismatch")!.loadError!.message).toBe('Entry "mismatch" is declared as a agent, but ./good.mjs#workflow is a workflow.');
     expect(loaded).toMatchObject({ name: "demo", source: "manifest", root: dir });

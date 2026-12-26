@@ -20,7 +20,7 @@ import collections.abc
 import functools
 import inspect
 
-from . import EventStream, _telemetry, connect, get_sync_client
+from . import _DEFAULT_TIMEOUT, EventStream, _telemetry, connect, get_sync_client
 from .fleet import (
     AsyncFleetClient,
     AsyncFleetEventStream,
@@ -273,7 +273,7 @@ class AsyncClient(_Proxy):
             cached = AsyncFleetClient(
                 url=self._target.url,
                 api_key=self._target._token,
-                timeout=self._target.timeout if self._target.timeout is not None else 45.0,
+                timeout=None if self._target.timeout is _DEFAULT_TIMEOUT else self._target.timeout,
                 headers=self._target._headers,
             )
             self.__dict__["_fleet"] = cached
@@ -289,11 +289,11 @@ class AsyncClient(_Proxy):
         await self.aclose()
 
 
-def async_connect(url, token, *, timeout=45, headers=None, connect_timeout=None):
+def async_connect(url, token, *, timeout=_DEFAULT_TIMEOUT, headers=None, connect_timeout=None):
     """Return an ``AsyncClient``; like ``connect``, this sends no request."""
     return AsyncClient(connect(url, token, timeout=timeout, headers=headers, connect_timeout=connect_timeout))
 
 
-def get_client(*, url=None, api_key=None, headers=None, timeout=45, connect_timeout=None) -> AsyncClient:
+def get_client(*, url=None, api_key=None, headers=None, timeout=_DEFAULT_TIMEOUT, connect_timeout=None) -> AsyncClient:
     """Return the same asyncio facade; url and api_key default as in get_sync_client (OMEGA_URL, OMEGA_API_KEY)."""
     return AsyncClient(get_sync_client(url=url, api_key=api_key, headers=headers, timeout=timeout, connect_timeout=connect_timeout))

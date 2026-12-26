@@ -232,7 +232,7 @@ test("a subtask out of budget is refused before its call is sent, and the featur
     assert.deepEqual(requests.map(sender), ["planner"], "only the planner's call was sent");
     const subtasks = result.result.nodes.filter((node) => node.depth === 1);
     assert.ok(subtasks.every((node) => node.status === "abandoned"));
-    assert.ok(subtasks.every((node) => /^out of budget: No output token fits/.test(node.evidence ?? "")));
+    assert.ok(subtasks.every((node) => /^out of budget: Cost limit too low \(\$/.test(node.evidence ?? "")));
     assert.equal(readTrace(join(dir, "trace.jsonl")).filter((entry) => entry.kind === "spend").length, 1);
     assert.equal(createPromotionLedger(() => "", { filePath: join(dir, "promotions.jsonl") }).size(), 0);
   });

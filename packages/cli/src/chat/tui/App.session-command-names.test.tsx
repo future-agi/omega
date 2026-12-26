@@ -182,8 +182,36 @@ describe("names only the session knows", () => {
     stdin.write("\u0015");
 
     setSkillActive({ workspaceRoot: root, sessionId: "fixture", name: "mod", active: false });
-    await new Promise((resolve) => setTimeout(resolve, 550)); // an answer holds for half a second
     await type("/mod", "⏎ run /mode"); // no longer a command: half a name again
+  }, 90_000);
+
+  it("a project command that comes, changes or goes while the chat is open is so in the menu at the next /", async () => {
+    const { frame, stdin, type } = await openChat();
+    const menu = async (text: string, isThere: boolean): Promise<void> => {
+      await type("/user:", "/user:sum");
+      await vi.waitFor(() =>
+        isThere ? expect(frame()).toContain(text) : expect(frame()).not.toContain(text),
+      );
+      stdin.write("\u0015");
+      await vi.waitFor(() => expect(frame()).not.toContain("/user:"));
+    };
+    await menu("/user:three", false);
+    write(".omega/slash-commands/three.json", { name: "three", summary: "First words", prompt: "Hi" });
+    await menu("First words", true);
+    write(".omega/slash-commands/three.json", { name: "three", summary: "Other words", prompt: "Hi" });
+    await menu("Other words", true);
+    rmSync(path.join(root, ".omega/slash-commands/three.json"));
+    await menu("/user:three", false);
+
+    recordDirectoryTrustDecision({
+      workspaceRoot: root,
+      decision: "reduced",
+      sessionId: "another window",
+      env: { OMEGA_HOME: home },
+    });
+    stdin.write("/user:");
+    await vi.waitFor(() => expect(frame()).toContain("No command"));
+    expect(frame()).not.toContain("/user:sum");
   }, 90_000);
 
   it("typed before the session has started, a skill and a workflow run as typed too", async () => {
@@ -236,7 +264,6 @@ describe("names only the session knows", () => {
     await type("/omega:p", "⏎ fill /omega:pr"); // from a part of its name it only fills in, as /pr does
     stdin.write("\u0015");
     setSkillActive({ workspaceRoot: root, sessionId: "fixture", name: "pr", active: false });
-    await new Promise((resolve) => setTimeout(resolve, 1_100)); // the list is read again every half second
     await type("/pr", "⏎ fill /pr "); // the built-in's own first Enter again
   }, 90_000);
 

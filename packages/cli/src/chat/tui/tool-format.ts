@@ -158,6 +158,14 @@ function cap(s: string, max: number): string {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 }
 
+/** The last folders and the name of a path, as many as fit: `…/notes/todo.txt`. */
+function endOfPath(file: string, max: number): string {
+  const one = file.replace(/\s+/g, " ").trim();
+  if (one.length <= max) return one;
+  const from = one.slice(-(max - 1)).search(/[\\/]/);
+  return `…${one.slice(one.length - (max - 1) + Math.max(0, from))}`;
+}
+
 export function salientToolDetail(args: unknown, max = 60): string {
   if (args === undefined || args === null) return "";
   if (typeof args === "string") {
@@ -194,6 +202,11 @@ export function salientToolDetail(args: unknown, max = 60): string {
  */
 export function salientToolCallDetail(toolName: string, args: unknown, max = 60): string {
   const normalizedName = toolName.trim().toLowerCase();
+  if (normalizedName === "file_write" || normalizedName === "edit_file") {
+    // The row says which file was changed, so a long path gives up its beginning and not the name.
+    const file = typeof args === "object" && args !== null ? asString((args as Record<string, unknown>).path) : undefined;
+    if (file !== undefined) return endOfPath(file, max);
+  }
   if (normalizedName !== "find_files" && normalizedName !== "glob") {
     return salientToolDetail(args, max);
   }

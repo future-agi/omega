@@ -38,6 +38,22 @@ describe("scaffold capability manifest", () => {
     expect(approval?.annotations.approval.mode).toBe("always");
   });
 
+  it("marks a tool that acts as one that asks, and only that", () => {
+    const tools = ["analyze_table", "approval_request", "calendar_lookup", "code_interpreter", "create_ticket", "document_search", "draft_response", "email_draft",
+      "extract_pdf", "file_search", "handoff_to_human", "lookup_account", "quote_sources", "read_url", "schedule_callback", "search_docs", "terminal_exec",
+      "terminal_list", "terminal_read", "terminal_write", "web_search", "a_tool_nobody_described"];
+    const manifest = scaffoldCapabilitiesManifest({ ...SPEC, tools } as unknown as AgentSpec) as {
+      tools: Array<{ name: string; annotations: { readOnly: boolean; idempotent: boolean; risk: string; approval: { mode: string; reason: string } } }>;
+    };
+    const acts = ["code_interpreter", "create_ticket", "schedule_callback", "terminal_exec", "terminal_write", "a_tool_nobody_described"];
+    for (const { name, annotations } of manifest.tools) {
+      const asks = acts.includes(name) || name === "approval_request" || name === "handoff_to_human";
+      expect([name, annotations.readOnly, annotations.risk, annotations.approval.mode]).toEqual([name, !asks, asks ? "high" : "low", asks ? "always" : "never"]);
+      expect([name, annotations.idempotent]).toEqual([name, !acts.includes(name)]);
+      if (acts.includes(name)) expect(annotations.approval.reason).toContain("set approval.mode to \"never\"");
+    }
+  });
+
   it("says in the manifest itself that the tools are stubs", () => {
     const manifest = scaffoldCapabilitiesManifest(SPEC) as { metadata: { note: string } };
     expect(manifest.metadata.note).toContain("STUBS");
@@ -83,6 +99,8 @@ describe("omega init produces a project whose spec it can actually run (OMEGA-QA
       pnpmVersion: () => "10.12.1"
     });
     const spec = JSON.parse(await readFile(path.join(target, "omega.agent.json"), "utf8")) as AgentSpec;
+    const tools = await readFile(path.join(target, "tools.ts"), "utf8");
+    expect(/name: "create_ticket"[\s\S]*?idempotent: (\w+)/u.exec(tools)?.[1], "tools.ts carries the same mark").toBe("false");
     const skills = await readFile(path.join(target, "skills.ts"), "utf8");
     const quickstart = await readFile(path.join(target, "quickstart.ts"), "utf8");
     for (const skill of spec.skills ?? []) {

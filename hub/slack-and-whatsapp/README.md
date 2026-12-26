@@ -10,6 +10,13 @@ A support bot for two chat platforms on one server. It receives Slack Events API
 omega hub run slack-and-whatsapp
 ```
 
+Without the Omega command line, in this folder:
+
+```bash
+npm install
+node main.mjs
+```
+
 The webhooks are signed and delivered in-process, a scripted model plays the agent, and the platform APIs are a fake `fetch` that records what would have been sent to slack.com and graph.facebook.com. Nothing leaves your machine.
 
 It prints:
@@ -52,7 +59,7 @@ The agent runs on your model: two calls, one per platform message. The platform 
 
 ## How it works
 
-- The adapters come from `@omega/gateway`: a decoder, a signature check and a sender per platform, plus Slack's `url_verification` and Meta's `hub.challenge`.
+- The adapters come from `@future-agi/omega-gateway`: a decoder, a signature check and a sender per platform, plus Slack's `url_verification` and Meta's `hub.challenge`.
 - `main.mjs` mounts them on a `node:http` server and shows each outcome: good signature, bad signature, replayed event, handshake.
 - The registry answers first and runs the turn in the background. A crash or deploy before the turn ends loses that message, since the platform will not retry it; set `ackFirst: false` on an entry, or put a durable queue in front, if you cannot lose one. A failed send is logged with `console.error` unless you pass `onDeliveryError`.
 - Teaching version with more detail: cookbook recipe 63 in the Omega repository.

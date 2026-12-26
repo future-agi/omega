@@ -7,8 +7,9 @@
 // way. With lease liveness on (A7 slice a1: runs/runtime-leases.ts), a legacy owner's incarnation lease, not its PID,
 // says whether its owner is alive.
 
+import type { StudioRunRow } from "./run-row.js";
 import type { StudioRunStatus } from "@omega/studio-protocol";
-import { ownIncarnation, type StudioRunIndex, type StudioRunIndexEntry, type StudioRunOwner } from "./run-index.js";
+import { ownIncarnation, type StudioRunIndex, type StudioRunOwner } from "./run-index.js";
 import type { StudioRunIndexStore } from "./run-store.js";
 
 /** Studio server instances alive in this process; an owner naming another one in this process is gone. */
@@ -74,12 +75,12 @@ export async function recoverInterruptedRuns(index: StudioRunIndexStore, now: ()
  * The same for one run read from the index (used on reads, so a peer's crash shows without a restart). True when it
  * ended the run, interrupted or as core saved it: the caller reads the run again.
  */
-export async function recoverInterruptedRun(index: StudioRunIndexStore, entry: StudioRunIndexEntry, now: () => string = () => new Date().toISOString()): Promise<boolean> {
+export async function recoverInterruptedRun(index: StudioRunIndexStore, entry: StudioRunRow, now: () => string = () => new Date().toISOString()): Promise<boolean> {
   return await endIfOwnerGone(index, entry, now) !== undefined;
 }
 
 /** The status a running run whose owner is gone was ended with, or undefined when it was left alone or moved on. */
-async function endIfOwnerGone(index: StudioRunIndexStore, entry: StudioRunIndexEntry, now: () => string): Promise<StudioRunStatus | undefined> {
+async function endIfOwnerGone(index: StudioRunIndexStore, entry: StudioRunRow, now: () => string): Promise<StudioRunStatus | undefined> {
   if (entry.status !== "running") return undefined;
   const owner = Object.hasOwn(entry, "owner") ? entry.owner : undefined;
   if (owner !== undefined && Object.hasOwn(owner, "runtime") && owner.runtime !== undefined) {

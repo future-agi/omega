@@ -7,7 +7,8 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { resetHostLaunchEnvironmentForTest } from "../boundary/host-launch-environment.js";
 import type { StudioProjectEntry } from "../project/types.js";
 import { checkStudioKey, MAX_SERVICE_ACCOUNT_BYTES } from "./key-check.js";
 import { entryModels, modelNeedOf } from "./model-need.js";
@@ -86,6 +87,30 @@ describe("a key check", () => {
     const claude = answering(200);
     await checkStudioKey(anthropic, "sk-ant-good", { fetch: claude.fetch });
     expect(claude.asked[0]!.headers).toMatchObject({ "x-api-key": "sk-ant-good", "anthropic-version": "2023-06-01" });
+  });
+
+  describe("at the address runs use", () => {
+    afterEach(() => { vi.unstubAllEnvs(); resetHostLaunchEnvironmentForTest(); });
+
+    it.each([
+      ["openai", "OPENAI_BASE_URL", " http://127.0.0.1:9/v1/ ", "http://127.0.0.1:9/v1/models"],
+      ["openai", "OPENAI_BASE_URL", "http://127.0.0.1:9/v1/chat/completions", "http://127.0.0.1:9/v1/models"],
+      ["openai", "OPENAI_BASE_URL", "  ", "https://api.openai.com/v1/models"],
+      ["anthropic", "ANTHROPIC_BASE_URL", "http://127.0.0.1:9", "http://127.0.0.1:9/v1/models"],
+      ["anthropic", "ANTHROPIC_BASE_URL", "http://127.0.0.1:9/claude/v1/messages", "http://127.0.0.1:9/claude/v1/models"],
+      ["groq", "OPENAI_BASE_URL", "http://127.0.0.1:9/v1", "https://api.groq.com/openai/v1/models"]
+    ])("%s with %s=%j is checked at %s", async (id, name, value, url) => {
+      // As omega dev makes it: no environment is handed over, so the one this process was started with decides.
+      vi.stubEnv(name, value);
+      resetHostLaunchEnvironmentForTest();
+      const { fetch, asked } = answering(200);
+      expect(await checkStudioKey(studioProvider(id)!, "made-up", { ...new StudioSessionKeys().check, fetch })).toEqual({ outcome: "ok" });
+      expect(asked.map((item) => item.url)).toEqual([url]);
+      // As omega serve makes it: with the environment its worker runs in, not the one of this process.
+      const served = answering(200);
+      await checkStudioKey(studioProvider(id)!, "made-up", { ...new StudioSessionKeys({ env: { [name]: "http://127.0.0.1:8/v1" } }).check, fetch: served.fetch });
+      expect(served.asked.map((item) => item.url)).toEqual([id === "groq" ? url : "http://127.0.0.1:8/v1/models"]);
+    });
   });
 
   it("is refused on 400, 401 or 403, and never repeats what the provider said (some echo the key)", async () => {

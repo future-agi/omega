@@ -116,10 +116,10 @@ it("shows no value in the terminal, the page, the API or a file it writes", asyn
   const inTerminal = projectLines(handle.worker.project, new Set(["desk"]));
   const said = (id: string) => inTerminal.find((line) => line.startsWith(`  ${id} did not load: `));
 
-  // Each says what is wrong, in Omega's words, the first line of the error, or Omega's own reason for a wrong definition.
+  // Each says what is wrong: the kind of the error and its line, never its text, or Omega's own reason for a wrong definition.
   for (const id of Object.keys(BROKEN)) expect(said(id), id).toBeDefined();
-  expect(said("list")).toMatch(/Error: Invalid environment variables:\.?$/);
-  expect(said("account")).toContain(`no such account: ${REDACTED_PLACEHOLDER}`);
+  expect(said("list")).toContain("failed: Error (./list.mjs:1). ");
+  expect(said("account")).toContain("failed: Error (./account.mjs:1). ");
   expect(said("flow")).toContain(`Edge target "${REDACTED_PLACEHOLDER}" does not exist.`);
 
   expect(inTerminal.join("\n")).not.toContain("decorator");
@@ -143,8 +143,11 @@ it("shows no value in the terminal, the page, the API or a file it writes", asyn
       ["list", "account", "flow"].map((id) => get(`/studio/v1/entries/${id}/graph`)),
     )
   ).join("\n");
-  expect(entries).toContain("Invalid environment variables:");
-  expect(ofOne).toContain("no such account: ");
+  expect(entries).toContain("Error (./list.mjs:1)");
+  expect(ofOne).toContain("Error (./account.mjs:1)");
+  expect([...lines, ...inTerminal, entries, ofOne].join("\n")).not.toMatch(
+    /Invalid environment|no such account/,
+  );
   expect({
     terminal: valuesIn([...lines, ...inTerminal].join("\n")),
     page: valuesIn(await get("/")),

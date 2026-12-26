@@ -7,7 +7,8 @@ Each folder here is one Omega Hub entry: an app, agent, team, skill, plugin, MCP
 ```
 hub/<id>/
   omega.hub.json   the manifest (omega-hub/v1; schema: packages/hub/schema/omega.hub.schema.json)
-  package.json     { "private": true, "type": "module" }, so the files run as ES modules wherever they are copied
+  package.json     { "private": true, "type": "module" }, so the files run as ES modules wherever they are copied,
+                   and "dependencies" with the published name of each Omega package that the code imports
   README.md        What it does, Run it with no key, Run it with your key (when it lists live models), How it works, Make it yours
   main.ts          what run.keyless starts (any name, .ts or .mjs)
   main.test.ts     the keyless test CI runs (node:test)
@@ -15,7 +16,9 @@ hub/<id>/
   .env.example     one NAME= line per key, values empty (when models.live lists a model)
 ```
 
-Folders starting with `_` or `.` are not entries. An entry is self-contained: relative imports stay inside its folder, and it imports only `node:*` built-ins and `@omega/*` packages.
+Folders starting with `_` or `.` are not entries. An entry is self-contained: relative imports stay inside its folder, and it imports only `node:*` built-ins and Omega packages.
+
+The code imports a package by its name in this repository, and npm has it under its published name. So `package.json` says both, for example `"@omega/core": "npm:@future-agi/omega-core@^1"`, and `npm install` then `node main.ts` starts a copy without this repository. `scripts/release/hub-entries.test.mjs` checks it.
 
 ## Add one
 

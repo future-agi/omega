@@ -275,7 +275,7 @@ function deleteStatements(db: SqliteConnection): SqliteStatement[] {
     db.prepare("DELETE FROM studio_run_links WHERE run_id = ?"),
     db.prepare("DELETE FROM studio_idempotency WHERE resource_id = ?"),
     ...(hasCoreTable(db) ? [db.prepare("DELETE FROM omega_workflow_runs WHERE id = ?")] : []),
-    // Per-run rows with no cascade (run graphs and lineage cascade from studio_runs). Tables a store never opened are absent.
+    // Per-run rows with no cascade (run graphs, lineage and checkpoint rows cascade from studio_runs). Tables a store never opened are absent.
     ...(hasTable(db, "studio_run_policies") ? [db.prepare("DELETE FROM studio_run_policies WHERE run_id = ?")] : []),
     // The run's webhook goes with it. Its run notices stay: one still pending is sent, and the queue purges the rest.
     ...(hasTable(db, "studio_run_webhooks") ? [db.prepare("DELETE FROM studio_run_webhooks WHERE run_id = ?")] : []),

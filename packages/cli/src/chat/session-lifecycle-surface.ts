@@ -8,7 +8,7 @@ import {
   listChatSessionSummaries,
   createForkedSession,
   formatForkReceipt,
-  loadSessionTranscript,
+  adoptLoadedTranscript, loadedTurnsRemovedNote, loadSessionTranscript, noteDeletedMessages,
   persistSessionTitle,
   persistTranscript,
   updateSessionMetadata,
@@ -48,7 +48,7 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js"; import { chatWordsLeftFields, chatWordsLeftText, typedIn, type ChatWordsLeft } from "../chat-words-left.js";
 import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
-import type { ChatSessionIndexLookup } from "./session-store-v2.js";
+import type { ChatSessionIndexLookup } from "./session-store-v2.js"; import { sessionOpenElsewhereNote } from "./live-sessions.js";
 
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
@@ -231,11 +231,11 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
-      const removedMessages = input.history.length, typed = typedIn(input.history);
+      const removedMessages = input.history.length, typed = typedIn(input.history), deletedAt = new Date().toISOString(); noteDeletedMessages(input.history);
       input.history.length = 0;
       await input.afterDelete();
-      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true });
-      await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt: new Date().toISOString() });
+      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true, deletedAt });
+      await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt });
       const left = await removeSavedTraces(input.sessionStore, targetRecordId, () => input.markTurnsDeleted?.(activeSessionId)); writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
@@ -332,7 +332,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       const switched = previous.sessionId !== target;
       switchLiveChatSession(input.sessionStore, { sessionId: target, recordId: loaded.recordId });
       input.history.length = 0;
-      input.history.push(...loaded.history);
+      input.history.push(...loaded.history); adoptLoadedTranscript(input.sessionStore, loaded);
       const turnCount = countTranscriptTurns(input.history); const turns = turnCount.live; // a `/compact` summary row is not a turn
       input.restoreChatUsageAccounting?.(loaded.usage);
       const restoredQueueItems = input.restoreActiveTurnQueue?.(loaded.tuiTurnQueue) ?? 0;
@@ -359,7 +359,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
-      })); if (!parsed.json && loaded.unreadNote !== undefined) writeOut(input.io, `${loaded.unreadNote}\n`);
+      })); if (!parsed.json) for (const note of [loaded.unreadNote, switched ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined, loadedTurnsRemovedNote(loaded)]) if (note !== undefined) writeOut(input.io, `${note}\n`);
     }
   };
 }

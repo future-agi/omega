@@ -586,6 +586,9 @@ describe("drive_task_tree tool", () => {
       stopReason: "complete",
       stepCount: 0,
       finalStatus: { counts: { total: 4, done: 4, remaining: 0 } },
+      // Nobody is started again, so what was found before stands in the answer.
+      earlierResults: nodes.map(({ id, title }) => ({ node: { id, title }, text: `${id} done`, completedAt: "2026-06-29T00:00:01.000Z" })),
+      nextActions: expect.arrayContaining([expect.stringContaining("nobody was started now")]),
     });
   });
 

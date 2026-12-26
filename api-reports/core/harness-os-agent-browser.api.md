@@ -106,7 +106,6 @@ export interface BrowserActionResult {
 
 // @public
 export interface BrowserApprovalDecision {
-    // (undocumented)
     readonly approved: boolean;
     // (undocumented)
     readonly approver?: string;

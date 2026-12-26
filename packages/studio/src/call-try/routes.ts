@@ -13,6 +13,7 @@ import {
   parseStudioCallTryRequest, STUDIO_CALL_TRY_TIMEOUT_MS, STUDIO_MODEL_CALL_EVENT_KIND, studioCallCostUsd, studioPresetRunOf, StudioProtocolError,
   type StudioCallTryChange, type StudioCallTryMessage, type StudioCallTryResult, type StudioCallTryStart, type StudioModelCall, type StudioToolCall
 } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import { assertRunPresetCurrent } from "../presets/incarnation.js";
 import { studioPresetOptions } from "../presets/options.js";
 import { usageOf } from "../calls/model-calls.js";
@@ -144,7 +145,7 @@ async function tryBase(context: StudioRouteContext, runId: string, callId: strin
     throw new StudioProtocolError("entry_unavailable", `Studio cannot tell which agent made this call (step ${recorded.nodeId}).`, 409, { nodeId: recorded.nodeId });
   }
   const allowed = agentTools(entry.body, agent);
-  const metadata = (await state.devStore.runStore.index.get(runId))?.input?.metadata ?? (await state.devStore.runs.get(runId))?.input?.metadata;
+  const metadata = (await runRow(state.devStore.runStore.index, runId))?.input?.metadata ?? (await state.devStore.runs.get(runId))?.input?.metadata;
   return { runId, callId, recorded, entryId: entry.id, body: entry.body, agent, allowed, metadata, ran: studioCallRanWith(agent, allowed, metadata) };
 }
 

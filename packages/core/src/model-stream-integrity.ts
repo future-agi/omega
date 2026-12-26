@@ -295,3 +295,19 @@ function maskStreamErrorDiagnostic(value: unknown, mask: (text: string) => strin
   }
   return value;
 }
+
+/**
+ * True for the last event of a stream when the connection ended in the middle of it: neither whole JSON nor `[DONE]`.
+ * A connection often ends in good order there (a relay that closes, a server that sent `Connection: close`), so
+ * no error says that it was cut. The event counts as not sent, and the adapter then finds the end of the answer missing,
+ * or, after a whole answer, not.
+ */
+export function isCutStreamEvent(data: string): boolean {
+  if (data === "[DONE]") return false;
+  try {
+    JSON.parse(data);
+    return false;
+  } catch {
+    return true;
+  }
+}

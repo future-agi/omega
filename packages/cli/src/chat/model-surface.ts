@@ -71,7 +71,7 @@ export interface ChatModelReceipt {
     /** The raw runtime provider id (additive; may equal the model string for custom providers). */
     readonly providerId: string; /** True once the choice is kept for the project: the next chat there starts on it. */ readonly savedForProject?: boolean;
   };
-  readonly reason?: string;
+  readonly reason?: string; /** Something to know about the model switched to. */ readonly note?: string;
   readonly safety: {
     readonly modelTurn: false;
     readonly networkCall: false;
@@ -297,7 +297,7 @@ function buildModelReceipt(
   const catalog = extra.includeCatalog === true
     ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(effectiveEnv), backend, effectiveEnv)
     : undefined;
-  const workflow = modelWorkflowCockpit(input);
+  const workflow = modelWorkflowCockpit(input), note = extra.result === undefined ? undefined : deprecatedModelNote(vendorForBackend(backend), extra.result.model, effectiveEnv);
   const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());
   const currentLabel = formatChatModelLabel(input.getModel(), requestedModel);
   return {
@@ -339,7 +339,7 @@ function buildModelReceipt(
           }
         }
       : {}),
-    ...(extra.reason !== undefined ? { reason: extra.reason } : {}),
+    ...(extra.reason !== undefined ? { reason: extra.reason } : {}), ...(note !== undefined ? { note } : {}),
     safety: {
       modelTurn: false,
       networkCall: false,
@@ -509,7 +509,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}${receipt.result.savedForProject === true ? " (saved for this project)" : ""}`] : []),
-    ...(receipt.reason !== undefined ? [`    reason    : ${receipt.reason}`] : []),
+    ...(receipt.reason !== undefined ? [`    reason    : ${receipt.reason}`] : []), ...(receipt.note !== undefined ? [`    note      : ${receipt.note}`] : []),
     ...autoPerformanceLines(receipt.autoPerformance),
     `    switch    : ${receipt.picker.switchHint}`,
     `    auth      : ${receipt.picker.authHint}`,
@@ -643,3 +643,5 @@ async function writeModelListRefresh(input: ModelSlashCommandInput, line: string
   writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
   return true;
 }
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { deprecatedModelNote } from "./deprecated-model.js";

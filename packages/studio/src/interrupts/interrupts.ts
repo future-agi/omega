@@ -7,6 +7,7 @@
 
 import type { JsonObject, WorkflowRunRecord, WorkflowRunStore } from "@omega/core";
 import type { StudioInterrupt, StudioInterruptEvent, StudioInterruptResolution, StudioReceipt } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import type { ReviewNotes } from "../content-lane/review-decision-view.js";
 import { toolReviewNoteVariants } from "../content-lane/reviewer-notes.js";
 import type { PostgresStudioInterruptStore } from "../runs/postgres-interrupts.js";
@@ -135,7 +136,7 @@ export class StudioInterrupts {
   /** Brings one run's rows up to date with the run. */
   async syncRun(runId: string): Promise<void> {
     if (this.external !== undefined) return this.syncRunShared(this.external, runId);
-    const entry = await this.deps.index.get(runId);
+    const entry = await runRow(this.deps.index, runId);
     if (entry?.status === "running") { this.continuedPauses(runId); return; }
     if (entry?.status === "interrupted") return;
     const record = await this.deps.runs.get(runId);
@@ -162,7 +163,7 @@ export class StudioInterrupts {
 
   /** `syncRun` on the shared rows: the same decisions, each row write one transaction there. */
   private async syncRunShared(external: PostgresStudioInterruptStore, runId: string): Promise<void> {
-    const entry = await this.deps.index.get(runId);
+    const entry = await runRow(this.deps.index, runId);
     if (entry?.status === "running") { await this.continuedPausesShared(external, runId); return; }
     if (entry?.status === "interrupted") return;
     const record = await this.deps.runs.get(runId);

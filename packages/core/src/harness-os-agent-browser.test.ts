@@ -142,6 +142,24 @@ describe("agent browser governance gate", () => {
     expect(events.filter((e) => e.kind === "navigate")).toHaveLength(1);
   });
 
+  it("reads an approver's yes or no in words, and refuses what is neither", async () => {
+    const answered = async (approved: unknown) => {
+      const p = provider({ governance: { flaggedDomains: ["blocked.example"], approver: () => ({ approved, reason: "from a form" }) as never } });
+      const s = await p.openSession({ agentRef: AGENT });
+      return p.navigate(s.id, { url: "https://app.blocked.example/x" });
+    };
+    for (const no of ["false", "no", "", 0, undefined, "later", {}]) {
+      expect((await answered(no)).outcome, JSON.stringify(no)).toBe("blocked");
+    }
+    for (const yes of [true, "yes", "true", 1]) {
+      expect((await answered(yes)).outcome, JSON.stringify(yes)).toBe("ok");
+    }
+    expect((await answered("later")).approval).toMatchObject({
+      granted: false,
+      decisionReason: "The approver answered neither yes nor no, so the operation does not run. Return approved: true or approved: false. The approver's reason: from a form"
+    });
+  });
+
   it("gates a sensitive act fail-closed and never logs raw typed text", async () => {
     const p = provider();
     const s = await p.openSession({ agentRef: AGENT });

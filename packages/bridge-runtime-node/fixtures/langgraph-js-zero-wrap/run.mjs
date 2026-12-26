@@ -271,7 +271,10 @@ try {
   await test('E1.child-model-error-generic-no-fake-final', async () => withChild(async ({ child, model }) => {
     await requireEntry(child);
     const frames = await runWire(child, { input: rejectionPrompt });
-    assert.deepEqual(frames, [{ event: 'error', payload: { message: 'Agent execution failed', code: 'adapter_failed' } }]);
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].event, 'error');
+    assert.equal(frames[0].payload.code, 'adapter_failed');
+    assert.match(frames[0].payload.message, /^Agent execution failed: \w+(?:: [\w ]+)?(?: \([\w./-]+:\d+\))?$/);
     assert.ok(model.audit.length >= 1 && model.audit.length <= 3);
     assert.equal(model.failures.length, 0);
   }));

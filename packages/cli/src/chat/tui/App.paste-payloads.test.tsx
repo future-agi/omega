@@ -39,6 +39,7 @@ const pause = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function open(props: Partial<Parameters<typeof ChatApp>[0]> = {}) {
   const sent: string[] = [];
+  const ran: string[] = [];
   let handlers: TuiEventHandlers | undefined;
   const controller: ChatTuiController = {
     start(next) {
@@ -47,6 +48,13 @@ async function open(props: Partial<Parameters<typeof ChatApp>[0]> = {}) {
     },
     submit(text) {
       sent.push(text);
+    },
+    dispatchSlash(line) {
+      ran.push(line);
+    },
+    async rememberUserFact(text) {
+      ran.push(`/remember ${text}`);
+      return { ok: true, content: text };
     },
     interrupt() {},
     resolveApproval() {},
@@ -83,6 +91,7 @@ async function open(props: Partial<Parameters<typeof ChatApp>[0]> = {}) {
   return {
     ...view,
     sent,
+    ran,
     box,
     press,
     paste,
@@ -192,5 +201,52 @@ describe("a line sends the pastes that were put into it", () => {
     await pause(900);
     await chat.press("\r");
     expect(chat.sent).toEqual([WORDS + B]);
+  });
+});
+
+describe("a big paste that starts with a slash", { timeout: 30_000 }, () => {
+  const NOTE = "the build uses pnpm and node twenty two; ".repeat(28).trim();
+  /** A chat whose list of command names has loaded. */
+  const openWithCommands = async () => {
+    const chat = await open();
+    await chat.press("/mod");
+    await vi.waitFor(() => expect(chat.lastFrame()).toContain("⏎ run /model"), { timeout: 20_000 });
+    await chat.press(CTRL_U);
+    return chat;
+  };
+
+  it("runs the command it names, with all of its text", async () => {
+    const chat = await openWithCommands();
+    await chat.paste(`/remember ${NOTE}`);
+    expect(chat.box()).toBe(`/remember [pasted ${NOTE.length} chars — sent in full]`);
+    await chat.press("\r");
+    await vi.waitFor(() => expect(chat.ran).toEqual([`/remember ${NOTE}`]));
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("runs a command whose text was pasted after it", async () => {
+    const chat = await openWithCommands();
+    await chat.press("/remember ");
+    await chat.paste(NOTE);
+    await chat.press("\r");
+    await vi.waitFor(() => expect(chat.ran).toEqual([`/remember ${NOTE}`]));
+    expect(chat.sent).toEqual([]);
+  });
+
+  it("gives /steer the text and not the token", async () => {
+    const chat = await openWithCommands();
+    await chat.paste(`/steer ${NOTE}`);
+    await chat.press("\r");
+    await vi.waitFor(() => expect(chat.sent).toEqual([NOTE]));
+  });
+
+  it("stays a message when the first word names no command", async () => {
+    const chat = await openWithCommands();
+    const path = `/usr/lib/node is where it fails: ${NOTE}`;
+    await chat.paste(path);
+    expect(chat.box()).toBe(`[pasted ${path.length} chars — sent in full]`);
+    await chat.press("\r");
+    expect(chat.sent).toEqual([path]);
+    expect(chat.ran).toEqual([]);
   });
 });

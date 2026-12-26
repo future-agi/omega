@@ -39,7 +39,7 @@ import {
   readServerSentEventData
 } from "./models.js";
 import { createServiceAccountTokenSource, vertexGeminiProviderId, type ServiceAccount } from "./vertex-auth.js";
-import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
+import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js"; import { withoutBodyImages } from "./request-image-tokens.js";
 import { VertexGeminiServerToolReport, withoutCodeExecutionText } from "./vertex-gemini-server-tools.js";
 import { BUILTIN_MODELS } from "./model-registry/builtin-models.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
@@ -258,10 +258,10 @@ class VertexGeminiStreamingProvider implements ModelProvider {
         if (this.serverToolEntries.length > 0) {
           throw new Error(`Hard budgets cannot price Vertex Gemini's server tools, since no price table holds the Google Search fee and URL context and code execution add input that is unknown before the call: turn off serverTools or remove the hard spend budget.`);
         }
+        const images = withoutBodyImages(this.nativeBody(request), [options.model], this.hardBudget, request);
         return estimateSerializedInputTokensUpperBound(
-          this.nativeBody(request),
-          nativeGeminiFramingAllowance(request)
-        );
+          images.body, nativeGeminiFramingAllowance(request)
+        ) + images.tokens;
       }
     };
   }

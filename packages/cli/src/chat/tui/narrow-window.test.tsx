@@ -287,12 +287,12 @@ it("never erases down from the first column: tmux would copy the window to its s
   expect(stdout.written).not.toContain("\u001B[1G\u001B[J");
 });
 
-it("keeps the cursor in the input in the frame it draws at once for a new width", async () => {
+it("keeps the cursor in the input in the first frame it draws for a new width", async () => {
   const { stdout } = await mountFrame(110, true, "cursor on its text");
   await stdout.resizeWindow(80);
   stdout.written = "";
   stdout.tellProgram();
-  expect(stdout.written).toContain("ready");
+  await vi.waitFor(() => expect(stdout.written).toContain("ready"));
   expect(stdout.written.lastIndexOf("\u001B[?25h")).toBeGreaterThan(
     stdout.written.lastIndexOf("ready"),
   );

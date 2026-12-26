@@ -11,6 +11,21 @@ import { stepReason } from "../interrupts/decision-words.js";
 import { newestRunOf } from "../input/useAgentLastInput.js";
 
 describe("failureCause", () => {
+  it("a call without a known end: names it, and says beside Retry what that can do, without the ids of the journal", () => {
+    // Core's words: an agent's step (runtime.ts) names the tool, a tool step (workflow-tool-node-journal.ts) does not.
+    const refused = "Durable tool step tool-46a2ebcb-1 is started; its external effect is indeterminate, so Omega will not execute it again.";
+    const words = `${refused} The step is a call of place_order, and no saved result says how it ended. Check whether it took effect, then start a new run and tell the agent what you found.`;
+    const agent = failureCause(words, "agent");
+    expect(agent.kind).toBe("open-call");
+    expect(agent.headline).toBe("Omega was cut off in the middle of a call and does not know how it ended.");
+    expect(agent.next).toBe("Then tell the agent what you found. Retry can run place_order a second time, and the calls before it.");
+    expect(failureDisplayText(words, agent)).toBe("place_order may have gone through. Check there first.");
+    const step = failureCause(refused, "tool");
+    expect(step.next).toBe("If it did not, start a new run: Retry stops at this call again.");
+    expect(failureDisplayText(refused, step)).toBe("The call may have gone through. Check there first.");
+    expect(failureCause("Durable tool step tool-1 previously succeeded with tool-result media", "tool").kind).toBe("tool");
+  });
+
   it("missing credentials: Studio's own sentence, which names the variables to set, is shown as written", () => {
     const error = "vertex:gemini-3.5-flash needs Google credentials, and none were found: set OMEGA_VERTEX_CREDS or OMEGA_VERTEX_SA or " +
       "GOOGLE_APPLICATION_CREDENTIALS to a service-account key file, then run it again.";
@@ -20,6 +35,9 @@ describe("failureCause", () => {
     expect(failureDisplayText(error, cause)).toBe(error);
     expect(failureDisplayText(error, cause)).not.toContain("refused");
     expect(failureCause("Vertex credentials are required; set one of GOOGLE_APPLICATION_CREDENTIALS.", "agent").credentials).toBe("missing");
+    // The Support sample's (packages/studio/samples/support-desk/entries/house-model.ts).
+    expect(failureCause("vertex:gemini-3.5-flash needs model credentials, and none were found: set ANTHROPIC_API_KEY, OPENAI_API_KEY, or ...", "agent"))
+      .toMatchObject({ kind: "credentials", credentials: "missing", model: "vertex:gemini-3.5-flash" });
   });
 
   it("refused credentials: one sentence naming the provider and its own short reason, never its raw response; the node's model when the error names none", () => {
@@ -39,6 +57,17 @@ describe("failureCause", () => {
     expect(failureCause('openai:gpt-5 failed: 401 {"error":{"message":"Incorrect API key provided"}}', "agent", "vertex:gemini-3.5-flash").model).toBe("openai:gpt-5");
     expect(failureDisplayText('openai:gpt-5 failed: 401 {"error":{"message":"Incorrect API key provided"}}',
       failureCause('openai:gpt-5 failed: 401 {"error":{"message":"Incorrect API key provided"}}', "agent"))).toBe("OpenAI refused the credentials Studio found on this machine (Incorrect API key provided).");
+  });
+
+  it("a key the provider turned down, in core's own sentence: the card offers another key, and shows the sentence as written", () => {
+    const error = "OpenAI refused the key (401: Incorrect API key provided). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/x.";
+    const cause = failureCause(error, "agent", "openai:gpt-5");
+    expect(cause).toMatchObject({ kind: "credentials", credentials: "refused", model: "openai:gpt-5", headline: "openai:gpt-5 could not be reached with the credentials this machine has." });
+    expect(failureDisplayText(error, cause)).toBe(error);
+    expect(failureCause("Anthropic refused the key (403). Set ANTHROPIC_API_KEY to a valid key and run again.", "agent").credentials).toBe("refused");
+    // A tool that says the same of its own service, and a locksmith's order, are no matter of the model's key.
+    expect(failureCause("CRM refused the key (401: expired).", "tool").kind).toBe("tool");
+    expect(failureCause("The customer refused the key (4011) for flat 3.", "agent").kind).toBe("step");
   });
 
   it("a key added from the card before the retry's plan is in runs the retry once the plan is in, never nothing", () => {

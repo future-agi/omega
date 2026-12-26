@@ -3,11 +3,13 @@
  * nothing runs, no question or menu is open, the message box is empty and nobody has typed for a moment.
  */
 import { useEffect, useRef } from "react";
+import { markOf, sameTexts } from "../file-marks.js";
 import type { UpdateLine, UpdateWatch } from "../update-watch.js";
 
 const LOOK_MS = 500;
 const FIRST_POLL_MS = 3_000;
 const POLL_MS = 60_000;
+const POLL_ANYWAY_MS = 60 * 60_000;
 const PAUSE_MS = 3_000;
 
 export interface UpdateLineInput {
@@ -34,6 +36,21 @@ export function useUpdateLine(input: UpdateLineInput): void {
     let nextPoll = Date.now() + FIRST_POLL_MS;
     let draft = live.current.readDraft();
     let typedAt = 0;
+    let marks: readonly string[] | undefined;
+    let polledAt = 0;
+    let isAsking = false;
+    let isOver = false;
+    /** The files are read only after a change of one of them, and nothing waits for the disk to tell that. */
+    const poll = async ({ places, poll: read }: UpdateWatch): Promise<void> => {
+      if (places !== undefined) {
+        const now = await Promise.all(places.map(markOf));
+        const isSame = marks !== undefined && sameTexts(marks, now);
+        marks = now;
+        if (isOver || (isSame && Math.abs(Date.now() - polledAt) < POLL_ANYWAY_MS)) return;
+      }
+      polledAt = Date.now();
+      waiting = read() ?? waiting;
+    };
     const open = async (): Promise<void> => {
       const { openChatUpdateWatch } = await import("../../chat-command/update-notice.js");
       watch = await openChatUpdateWatch(live.current.cwd, live.current.env);
@@ -48,7 +65,12 @@ export function useUpdateLine(input: UpdateLineInput): void {
       if (now >= nextPoll) {
         nextPoll = watch === undefined ? Number.POSITIVE_INFINITY : now + POLL_MS;
         if (watch === undefined) open().catch(() => undefined);
-        else waiting = watch.poll() ?? waiting;
+        else if (!isAsking) {
+          isAsking = true;
+          void poll(watch)
+            .catch(() => undefined)
+            .then(() => (isAsking = false));
+        }
       }
       if (waiting === undefined || busy || text.length > 0 || now - typedAt < PAUSE_MS) return;
       const line = waiting(savedChat());
@@ -56,7 +78,10 @@ export function useUpdateLine(input: UpdateLineInput): void {
       say(line);
     }, LOOK_MS);
     timer.unref?.();
-    return () => clearInterval(timer);
+    return () => {
+      isOver = true;
+      clearInterval(timer);
+    };
   }, [enabled]);
 }
 

@@ -39,7 +39,7 @@ export interface BrowserApprovalRequest {
 
 /** An approver's ruling on a risky operation. */
 export interface BrowserApprovalDecision {
-  readonly approved: boolean;
+  /** `true` lets the operation run. Text such as `"yes"` or `"false"` counts as what it says; any other value refuses it. */ readonly approved: boolean;
   readonly approver?: string;
   readonly reason?: string;
 }
@@ -148,5 +148,17 @@ export async function decideBrowserApproval(
   if (config.approver === undefined) {
     return BROWSER_APPROVAL_DENIED_NO_APPROVER;
   }
-  return config.approver(request);
+  const decision = await config.approver(request);
+  if (typeof decision.approved === "boolean") return decision;
+  const answer = approvalAnswer(decision.approved);
+  if (answer !== "unclear") return { ...decision, approved: answer === "yes" };
+  const own = decision.reason === undefined ? "" : ` The approver's reason: ${decision.reason}`;
+  return {
+    ...decision,
+    approved: false,
+    reason: `The approver answered neither yes nor no, so the operation does not run. Return approved: true or approved: false.${own}`,
+  };
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, stay put.
+import { approvalAnswer } from "../../approval-answer.js";

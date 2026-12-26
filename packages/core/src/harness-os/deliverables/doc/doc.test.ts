@@ -320,3 +320,43 @@ describe("doc generator (DeliverableGenerator adapter)", () => {
     expect(input).toMatchObject({ prompt: "brief", docType: "report", tone: "Plain", audience: "Board", sections: 5 });
   });
 });
+
+describe("a long table", () => {
+  it("keeps all 300 rows and 12 columns of a table, and all 300 entries of a list", () => {
+    const columns = Array.from({ length: 12 }, (_, i) => `c${i}`);
+    const rows = Array.from({ length: 300 }, (_, r) => columns.map((_, c) => `${r}-${c}`));
+    const spec = normalizeDocSpec({
+      title: "Orders",
+      blocks: [{ kind: "table", columns, rows }, { kind: "list", items: rows.map((row) => ({ text: row[0] })) }]
+    });
+    const text = JSON.stringify(spec);
+    expect(text).toContain("299-11");
+    expect(text.match(/"299-0"/g)?.length).toBe(2);
+  });
+});
+
+describe("a table on paper", () => {
+  const table = (columns: number) =>
+    renderDocHtml(
+      normalizeDocSpec({
+        title: "Orders",
+        blocks: [
+          {
+            kind: "table",
+            columns: Array.from({ length: columns }, (_, i) => `c${i}`),
+            rows: [Array.from({ length: columns }, (_, i) => `v${i}`)],
+          },
+        ],
+      }),
+    );
+
+  it("is not cut at the edge of the page, and one with many columns has smaller type there", () => {
+    expect(table(20)).toContain('<div class="tw wide"><table>');
+    expect(table(8)).toContain('<div class="tw"><table>');
+    const print = table(20).split("@media print{")[1]!;
+    expect(print).toContain(".tw{overflow:visible}");
+    expect(print).toContain("tbody td{overflow-wrap:anywhere}"); // a long word does not push the last columns off the page
+    expect(print).toMatch(/\.tw\.wide th,\.tw\.wide td\{[^}]*overflow-wrap:anywhere/u);
+    expect(print).not.toMatch(/\.tw[^{}]*\{break-inside:avoid\}/u);
+  });
+});

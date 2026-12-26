@@ -198,7 +198,7 @@ describe("a .cjs module that requires a file another entry failed on", () => {
     );
     write("src/agent.cjs", 'module.exports = require("node:fs");\n');
     expect(errorOf(again, "./src/agent.cjs").message).toBe(
-      'Entry "desk": importing ./src/agent.cjs failed: Error: This is caused by either a bug in Node.js or incorrect usage of Node.js internals.',
+      'Entry "desk": importing ./src/agent.cjs failed: Error: ERR_INTERNAL_ASSERTION',
     );
   });
 });
@@ -245,7 +245,7 @@ describe("a decorator", () => {
         code: "module_failed",
         message:
           'Entry "desk": importing ./src/agent.ts failed: SyntaxError: Invalid or unexpected token',
-        hint: null,
+        hint: "To see the whole error, run `node ./src/agent.ts`. Repair the cause and save the file.",
       });
     }
   });

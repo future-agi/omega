@@ -24,7 +24,7 @@ import { ownOption } from "./own-options.js";
 import { createPersistentExec } from "./machine-exec-helper.js";
 import { INPUT_AND_CAPTURE, attachPersonControl, inputReleasesOf, inputUnknownOf, SandboxComputerDesktop, type SandboxExec, type SandboxStream } from "./sandbox-desktop.js";
 import { ComputerDesktopError, PERSON_IN_CONTROL_MESSAGE } from "./desktop-error.js";
-import { PersonControl } from "./xdotool-input.js";
+import { PersonControl, type PersonPress } from "./xdotool-input.js";
 import { sandboxExecFromProvider } from "./sandbox-provider-exec.js";
 
 /** The desktop a {@link createMachineDesktop} caller drives: the parts of {@link SandboxComputerDesktop} the helper itself uses. */
@@ -400,7 +400,7 @@ export async function createMachineDesktop(options: CreateMachineDesktopOptions<
     // input command whose termination is unconfirmed.
     let control: PersonControl | undefined;
     const onControl: NonNullable<VncViewerHost["onControl"]> = (who) => control?.onControl(who);
-    const onPersonInput = () => control?.onPersonInput();
+    const onPersonInput = (press?: PersonPress) => control?.onPersonInput(press);
     const viewer = stream === undefined || containerRef === undefined ? undefined : (): Promise<ComputerViewerEndpoint> => openVncViewer(machineViewerHost(containerRef, { ...(dockerBinary === undefined ? {} : { dockerBinary }), onControl, onPersonInput }));
     const desktop: MachineDesktopHandle = ownOption(options, "createDesktop")?.call(options, exec) ?? (() => {
       const made = new SandboxComputerDesktop({ exec, ...(stream === undefined ? {} : { stream }), ...(viewer === undefined ? {} : { viewer }) });

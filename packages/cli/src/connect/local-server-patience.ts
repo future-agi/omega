@@ -46,14 +46,18 @@ export interface LocalServerCallOptions {
   readonly firstByteTimeoutMs?: number;
   readonly streamIdleTimeoutMs?: number;
   readonly fetch?: typeof fetch;
+  /** It is Ollama, also at an address of its own: core sends it a system message where it stands (chat-message-order.ts). */
+  readonly ollama?: true;
 }
 
 export function localServerCallOptions(
   options: LocalServerPatienceOptions,
 ): LocalServerCallOptions {
-  if (!isOwnServer(options)) return {};
+  const kind = options.vendor === "ollama" ? { ollama: true as const } : {};
+  if (!isOwnServer(options)) return kind;
   const set = limitsSet(options);
   return {
+    ...kind,
     timeoutMs: 0,
     ...(set.total ? {} : { totalTimeoutMs: 0 }),
     ...(set.firstByte ? {} : { firstByteTimeoutMs: 0 }),

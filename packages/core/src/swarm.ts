@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { chmod, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { approvalFollowUpsOf } from "./approval-follow-up.js";
 import { createOmega, type OmegaApp, type OmegaAppOptions } from "./framework.js";
 import { withFileLock } from "./file-lock.js";
 import { ownField } from "./own-fields.js";
@@ -85,9 +86,10 @@ export function createSwarm(options: OmegaSwarmOptions): OmegaSwarm {
   });
   const historyFilter = handoffHistory === "last-turn"
     ? (messages: Message[]) => {
+      const followUps = approvalFollowUpsOf(messages);
       let index = messages.length - 1;
       while (index >= 0 && (
-        messages[index]?.role !== "user" || messages[index]?.metadata?.runtimeContinuation !== undefined
+        messages[index]?.role !== "user" || messages[index]?.metadata?.runtimeContinuation !== undefined || followUps.has(messages[index]!)
       )) index -= 1;
       return index < 0 ? [] : messages.slice(index);
     }

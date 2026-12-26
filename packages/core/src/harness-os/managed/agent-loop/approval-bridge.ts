@@ -23,7 +23,9 @@ import { ownField } from "../../../own-fields.js";
 import type { ToolApprovalDecision, ToolApprovalRequest } from "../../../types.js";
 import { approvalReviewCommand } from "../approval-action.js";
 import type { ManagedTaskExecutionContext } from "../types.js";
+import { managedToolCommand } from "./activity.js";
 import { AgentLoopAwaitingApproval } from "./errors.js";
+import type { ManagedObservationTrace } from "./observations.js";
 
 export interface ApprovalBridge {
   /** The runtime `approveTool` handler. Throws {@link AgentLoopAwaitingApproval} on a suspend. */
@@ -42,8 +44,14 @@ export function nextApprovalOrdinal(ctx: ManagedTaskExecutionContext): number {
   return index;
 }
 
-/** Create an approval bridge over the managed task context. */
-export function createApprovalBridge(ctx: ManagedTaskExecutionContext): ApprovalBridge {
+/**
+ * Create an approval bridge over the managed task context. `observations`, when given, names a call a person changed by
+ * the arguments it runs with, so the live row of a running call shows what runs.
+ */
+export function createApprovalBridge(
+  ctx: ManagedTaskExecutionContext,
+  observations?: Pick<ManagedObservationTrace, "noteToolTarget">
+): ApprovalBridge {
   ordinals.set(ctx, 0);
   return {
     handler: async (request: ToolApprovalRequest): Promise<ToolApprovalDecision> => {
@@ -58,6 +66,10 @@ export function createApprovalBridge(ctx: ManagedTaskExecutionContext): Approval
       if (outcome.status === "approved") {
         const reviewedArguments = ownField(outcome, "arguments");
         const reviewerId = ownField(outcome, "reviewerId");
+        // A remote server's call runs with its own arguments whatever the person changed (ToolApprovalRequest.remoteMcp).
+        if (request.remoteMcp !== true && typeof reviewedArguments === "object" && reviewedArguments !== null && !Array.isArray(reviewedArguments)) {
+          observations?.noteToolTarget(request.callId, managedToolCommand(request.toolName, reviewedArguments)[1]);
+        }
         return {
           approved: true,
           reason: "approved (governed)",

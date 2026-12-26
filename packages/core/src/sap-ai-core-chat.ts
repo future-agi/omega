@@ -29,7 +29,7 @@
  * closure, so `JSON.stringify` and `util.inspect` of the provider never show its secret.
  */
 import { maskModelRequestForProvider as maskModelRequestSecrets } from "./provider-secret-mask.js"; import { ChatCompletionsCompatibleProvider, readServerSentEventData, withHiddenSecretFields } from "./models.js";
-import { globalModelFetch } from "./model-http-fetch.js";
+import { globalModelFetch } from "./model-http-fetch.js"; import { shareImageCosts } from "./request-image-tokens.js";
 import { modelServerEndpoints } from "./trace-context/active-embedding-recorder.js";
 import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
 import { modelCallDeadlineOptions, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
@@ -199,7 +199,7 @@ export class SapAiCoreChatProvider implements ModelProvider {
     this.hardBudget = {
       estimateInputTokens: (request: ModelRequest) =>
         this.inner.hardBudget.estimateInputTokens(request) + envelope + 64 * textPartCount(request.messages.at(-1))
-    };
+    }; shareImageCosts(this.hardBudget, this.inner.hardBudget);
   }
 
   /** The `id` given in the options, or `sap-ai-core:<model>`. */

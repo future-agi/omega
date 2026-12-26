@@ -24,7 +24,7 @@
       "packages/cli/src/society/execution-verifier.ts:315-400": [{ "text": "/**", "sha": "80da832ef4ef" }],
       "packages/cli/src/society/roster.ts:17": [{ "text": "export const DEFAULT_SOCIETY_ROSTER: readonly string[] = [\"manager\", \"researcher\", \"implementer\", \"critic\"];", "sha": "8b182c233ec0" }],
       "packages/cli/src/society/roster.ts:179-201": [{ "text": "export async function deriveTaskRoster(provider: ModelProvider, taskText: string, signal?: AbortSignal): Promise<string[]> {", "sha": "5344be0db6bf" }],
-      "packages/cli/src/society/run-budget.ts:164-311": [{ "text": "function callTokens(provider: ModelProvider, request: ModelRequest, response: ModelResponse): { total: number; usage: TurnUsageTokens } {", "sha": "b814f0ac6091" }],
+      "packages/cli/src/society/run-budget.ts:164-311": [{ "text": "function callTokens(provider: ModelProvider, request: ModelRequest, response: ModelResponse): { total: number; usage: TurnUsageTokens } {", "sha": "c8e29ec29194" }],
       "packages/cli/src/society/run-budget.ts:79-126": [{ "text": "/**", "sha": "38b35213a343" }],
       "packages/cli/src/society/run-society.ts:182-185": [{ "text": "const DEFAULT_ROLES = [\"manager\", \"researcher\", \"implementer\", \"critic\"] as const;", "sha": "6b9de7102b3e" }],
       "packages/cli/src/society/run-society.ts:206": [{ "text": "const DEFAULT_STEPS = 16;", "sha": "080f4816efe8" }],

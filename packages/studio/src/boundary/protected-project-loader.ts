@@ -12,7 +12,7 @@ import type { JsonObject } from "@omega/core";
 
 import { bridgeChildEnvironment } from "./bridge-child-environment.js"; import { entryEnvironment, ownEnvironmentOf } from "./entry-environment.js"; import { providerSettingSecrets } from "./provider-setting-secrets.js";
 import { type NameList, addressLeftOut, isProviderAddress, isProviderSetting, keysWithoutTheirSettings, otherHostOf, PROVIDER_KEY_SETTINGS, providerSettingsBeside } from "./provider-settings.js";
-import { workerSessionEnvironment } from "../worker/worker-env.js";
+import { followSessionModelKeys, workerSessionEnvironment } from "../worker/worker-env.js";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -20,7 +20,7 @@ import {
   createOmega, PROJECT_CAPABILITIES_FILENAME, SkillRegistry,
   type ModelProvider, type SkillManifest, type ToolDefinition
 } from "@omega/core";
-import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError } from "@omega/studio-protocol";
+import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError, type StudioManifestEnv } from "@omega/studio-protocol";
 import {
   BRIDGE_ENTRY_KIND, BRIDGE_MAX_VARIABLES, BRIDGE_PASSED_VARIABLES, allowBridgeStarts, bridgeDataRoot, bridgeDeployDeclaredEnv, bridgeEnvPassthrough, bridgeHostConfiguration, bridgeLoadError, stopAllBridgeProcesses, bridgeVariableProblem,
   BRIDGE_PROXY_VARIABLES, bridgeProxyUserinfoSecrets, BRIDGE_ENV_PASSTHROUGH_VARIABLE, projectChildEnvironment, startBridge, type BridgeEntryValue, type BridgeProcess, type BridgeSource, type BridgeStart
@@ -30,11 +30,10 @@ import { modelObjectHint } from "../project/entry-model-hint.js";
 import { STUDIO_ENTRY_KINDS, recognisedEntryKind, studioEntryKind, type StudioEntryKind } from "../project/entry-kinds.js";
 import { readConfinedManifestEnv, StudioEnvironment } from "../project/env.js";
 import { jsonEntryModule } from "../project/init-capabilities.js";
-import { isJavaScriptBridge, isNodeDiscoveryBridge, isPythonDiscoveryBridge, pythonBridgeRuntimeVariableProblem } from "../project/foreign-sources.js";
+import { isJavaScriptBridge, isNodeDiscoveryBridge, isOwnNodeRuntime, isPythonDiscoveryBridge, pythonBridgeRuntimeVariableProblem } from "../project/foreign-sources.js";
 import { StudioSecretValues, StudioStreamRedactor } from "../http/redaction.js";
-import { StudioEntryLoadFailure } from "../project/kinds/kind.js";
 import type { StudioEntryDeclarationSource, StudioProjectSource } from "../project/manifest.js";
-import { importLoadError, reasonOf } from "../project/module-errors.js";
+import { entryLoadError, importLoadError } from "../project/module-errors.js";
 import { projectEntryDisplayMetadata, type StudioEntryBody, type StudioProject, type StudioProjectEntry } from "../project/types.js";
 import type { StudioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
 import { parseStudioPythonDebug, STUDIO_PYTHON_DEBUG_VARIABLE, type StudioPythonDebug } from "../worker/python-debug.js";
@@ -110,6 +109,8 @@ export interface ProtectedProjectLoadOptions {
   readonly secrets?: StudioSecretValues;
   /** `omega serve` started this worker, not a person at their own machine (omega dev). */
   readonly served?: boolean;
+  /** `omega dev` started this worker and shows its output in a person's own terminal. Not said for a program that embeds Studio, nor for a server. */
+  readonly dev?: boolean;
 }
 
 export interface ProtectedProjectLoader {
@@ -243,8 +244,14 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
 
     // Every env (project, then each entry's) is in place before any module runs.
     const environment: StudioEnvironment = new StudioEnvironment();
+    const manifestEnv = new Map<string, string>();
+    const applyManifestEnv = (env: StudioManifestEnv, by: string): void => {
+      const values = readConfinedManifestEnv(env, source.root);
+      environment.apply(values, by);
+      for (const [name, value] of Object.entries(values)) if (!manifestEnv.has(name)) manifestEnv.set(name, value);
+    };
     if (source.env !== undefined) {
-      try { environment.apply(readConfinedManifestEnv(source.env, source.root), "The project env"); }
+      try { applyManifestEnv(source.env, "The project env"); }
       catch (error: unknown) { throw new Error(error instanceof Error ? error.message : String(error)); }
     }
     const inlineExactValues = new Set<string>();
@@ -262,9 +269,11 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     const envErrors: Map<string, StudioEntryLoadError> = new Map<string, StudioEntryLoadError>();
     for (const declaration of source.declarations) {
       if (declaration.type !== "module" || declaration.env === undefined) continue;
-      try { environment.apply(readConfinedManifestEnv(declaration.env, source.root), `Entry "${declaration.id}"`); }
-      catch (error: unknown) { envErrors.set(declaration.id, failureOf(error)); }
+      try { applyManifestEnv(declaration.env, `Entry "${declaration.id}"`); }
+      catch (error: unknown) { envErrors.set(declaration.id, entryLoadError(error, { id: declaration.id, module: declaration.module, root: source.root })); }
     }
+    // The variables as they stand before any project code can write to them, and before this session's keys are sent again.
+    followSessionModelKeys(manifestEnv);
     // The values the PROJECT supplied (manifest env, entry env, langgraph.json env and its env file), captured before any bridge
     // runs: a value the loader later copies from this process's environment for a bridge (requiredEnv/optionalEnv) is staged
     // too, but it is the server's, and under an operator limit it reaches a child only through the operator's list.
@@ -357,7 +366,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         }
         // An omega init project's declared tools and skills, as omega run registers them.
         try { module = jsonEntryModule(declaration.filePath, source.root, value); }
-        catch (error: unknown) { return failed(declaration, failureOf(error)); }
+        catch (error: unknown) { return failed(declaration, entryLoadError(error, { id: declaration.id, module: declaration.module, root: source.root })); }
         if (module["runtime"] === undefined && companion !== undefined) {
           if (!companion.ok) return failed(declaration, companion.error(declaration.id));
           module = companion.module;
@@ -416,7 +425,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         fatal(error);
         const refusal: BoundaryFailure | undefined = guard?.refusal;
         if (refusal !== undefined) throw refusal;
-        return failed(declaration, checked((): StudioEntryLoadError => failureOf(error)));
+        return failed(declaration, checked((): StudioEntryLoadError => entryLoadError(error, { id: declaration.id, module: declaration.module, root: source.root })));
       }
       const swallowed: BoundaryFailure | undefined = guard?.refusal;
       if (swallowed !== undefined) throw swallowed;
@@ -589,7 +598,9 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       let saidOfLangGraph: string | undefined;
       const once = (text: string): string => text.replace(/^LangGraph: this project has .*\n/m, (line) => { if (line === saidOfLangGraph) return ""; saidOfLangGraph = line; return line; });
       // One listener per session: only the first Python child that serves takes --debug-port; a later one gets none (never a port clash).
-      async function begin(command: BridgeSource, variables: Readonly<Record<string, string | undefined>>, debug?: StudioPythonDebug): Promise<BridgeStart> {
+      async function begin(asked: BridgeSource, variables: Readonly<Record<string, string | undefined>>, debug?: StudioPythonDebug): Promise<BridgeStart> {
+        // A failed run shows its whole error in the terminal of omega dev; every other output gets its kind and place alone (tellFailure of the Node runtime).
+        const command = isOwnNodeRuntime(asked) ? { ...asked, argv: [...asked.argv, options.dev === true ? "--errors=whole" : "--errors=short"] } : asked;
         lifecycle.assertLive(ticket, LOAD_STATES);
         // Add current values to the live session source; never snapshot away rotated-out exact values.
         outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {
@@ -818,7 +829,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         try { body = checked((): StudioEntryBody => kind.load(value, { module: {}, where: `${bridge.module}#${value.entry.id}` })); }
         catch (error: unknown) {
           fatal(error);
-          return { ...shown, loadError: checked((): StudioEntryLoadError => failureOf(error)) };
+          return { ...shown, loadError: checked((): StudioEntryLoadError => entryLoadError(error, { id: value.entry.id, module: bridge.module, root: source.root })) };
         }
         const presetDeclarations = value.entry.framework === "langgraph" && value.entry.contextSchema !== undefined
           ? { presetDeclarations: { contextSchema: value.entry.contextSchema } } : {};
@@ -879,11 +890,6 @@ function failed(declaration: StudioEntryDeclarationSource, loadError: StudioEntr
     source: { module: declaration.module, export: exportName },
     loadError
   };
-}
-
-function failureOf(error: unknown): StudioEntryLoadError {
-  if (error instanceof StudioEntryLoadFailure) return error.loadError;
-  return { code: "module_failed", message: reasonOf(error instanceof Error ? error.message : String(error)), hint: null };
 }
 
 function defaultLabel(body: StudioEntryBody, id: string): string {

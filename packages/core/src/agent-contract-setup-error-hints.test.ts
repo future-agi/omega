@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assertAgentContractReady, createAgentContract } from "./agent-contract.js";
-import { ProviderRegistry } from "./models.js";
+import { isHandRoutedModelVendor, ProviderRegistry } from "./models.js";
 import { scriptedModel } from "./testing/scripted-model.js";
 
 const providerHint = "Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, " +
@@ -48,5 +48,15 @@ describe("missing-provider contract repair hint", () => {
     expect(repaired.issues.filter((issue) => issue.severity === "error")).toEqual([]);
     expect(() => assertAgentContractReady(repaired)).not.toThrow();
     expect(model.calls).toBe(0);
+  });
+
+  it("shows the line that builds the provider of a known vendor's model, and nothing more for any other id", () => {
+    const messageFor = (model: string) => createAgentContract({ id: "helper", name: "Helper", instructions: "Answer.", model }, { providers: new ProviderRegistry() })
+      .issues.find((issue) => issue.code === "model.missing_provider")!.message;
+    for (const vendor of ["openai", "anthropic", "azure", "google", "gemini", "groq", "openrouter", "xai", "grok", "deepseek", "mistral", "bedrock", "ollama", "vertex"]) {
+      expect(isHandRoutedModelVendor(vendor), vendor).toBe(true);
+      expect(messageFor(`${vendor}:some-model`)).toContain(`for createOmega/runAgent (for this id: providers: [createProviderFromModel("${vendor}:some-model")]), or registry.register(model)`);
+    }
+    for (const other of ["qwen2.5:7b-instruct", "local-llama", "openai:", ":x"]) expect(messageFor(other)).toBe(`No provider is registered for model '${other}'. ${providerHint}`);
   });
 });

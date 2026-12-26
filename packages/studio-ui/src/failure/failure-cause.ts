@@ -11,7 +11,7 @@
 // code beside its word, "API key", "credentials"), never from a bare number or word that a step's data can contain.
 // The model a step calls is the one its error names, else the one its graph node declares (`config.model`).
 
-export type FailureCauseKind = "credentials" | "rate-limit" | "timeout" | "code" | "tool" | "step" | "denied-tool";
+export type FailureCauseKind = "credentials" | "rate-limit" | "timeout" | "code" | "tool" | "step" | "denied-tool" | "open-call";
 
 export interface FailureCause {
   readonly kind: FailureCauseKind;
@@ -31,10 +31,13 @@ export interface FailureCause {
 // `"code": 403`): "Order 401 was not found" and "429 USD" name no status.
 const STATUS = (codes: string, words: string) => `(?:\\b(?:${codes})\\s+(?:${words})\\b|\\b(?:status|http|code|error)["']?\\s*[:=]?\\s*["']?(?:${codes})\\b)`;
 const CREDENTIALS = new RegExp([
-  "needs? (?:google )?credentials", "credentials (?:are|is) (?:required|missing|not set)", "credentials file is not readable",
+  "needs? (?:google |model )?credentials", "credentials (?:are|is) (?:required|missing|not set)", "credentials file is not readable",
   "refused the credentials", "no api key", "api key (?:is )?(?:missing|invalid|not valid|not set|expired)", "(?:invalid|incorrect) api key",
   "invalid_grant", "\\bunauthenticated\\b", "permission_denied", "authentication_error", STATUS("401|403", "unauthori[sz]ed|forbidden")
 ].join("|"), "i");
+// Core's sentence for a key that the provider turned down (model-spec-hints.ts refusedKeyMessage). It names the provider, its
+// reason and the variable to set, so the card shows it as written.
+const REFUSED_KEY = /refused the key \((?:401|403)\b/i;
 // Studio's own sentence when no credential was found: it names the variables to set, so the card shows it as written.
 const MISSING = /needs? (?:google |\w+ )?credentials|none were found|credentials (?:are|is) (?:required|missing|not set)|no api key|api key (?:is )?(?:missing|not set)|credentials file is not readable/i;
 const RATE = new RegExp([
@@ -67,12 +70,28 @@ export function modelOf(error: string): string | undefined {
 const DENIED_RAN = /\bdenies ([a-z][a-z0-9_]*), but provider \S+ [^.]*\banyway\b/;
 
 /**
+ * Core's words when a run that goes on finds a call it has started and has no end of. An agent's step names the tool, a tool
+ * step does not.
+ */
+const OPEN_CALL = /its external effect is indeterminate, so Omega will not execute it again\.(?: The step is a call of ([^\s,]+),)?/;
+
+/**
  * `declared` is the model the step's node declares (its graph `config.model`), used when the error names none (a
  * provider's token exchange names no model).
  */
 export function failureCause(error: string | undefined, nodeKind: string, declared?: string): FailureCause {
   const text = error ?? "";
   const callsModel = MODEL_STEPS.has(nodeKind);
+  const open = OPEN_CALL.exec(text);
+  if (open !== null) {
+    return {
+      kind: "open-call", headline: "Omega was cut off in the middle of a call and does not know how it ended.",
+      next: open[1] === undefined
+        ? "If it did not, start a new run: Retry stops at this call again."
+        : `Then tell the agent what you found. Retry can run ${open[1]} a second time, and the calls before it.`,
+      waitSeconds: undefined
+    };
+  }
   // Core's words when the provider ran a tool the agent denies (DeniedToolUnavailableError): the error says it all; the
   // next step is what removes the conflict.
   const denied = callsModel ? DENIED_RAN.exec(text) : null;
@@ -81,7 +100,7 @@ export function failureCause(error: string | undefined, nodeKind: string, declar
     const does = tool === "web_search" ? "search" : tool === "web_fetch" ? "fetch pages" : `run ${tool}`;
     return { kind: "denied-tool", headline: undefined, next: `Remove ${tool} from deniedTools, or use a model that does not ${does}.`, waitSeconds: undefined };
   }
-  if (callsModel && CREDENTIALS.test(text)) {
+  if (callsModel && (CREDENTIALS.test(text) || REFUSED_KEY.test(text))) {
     const model = modelOf(text) ?? (declared === undefined || declared === "" ? undefined : declared);
     return {
       kind: "credentials", headline: `${model ?? "The model"} could not be reached with the credentials this machine has.`,
@@ -141,12 +160,15 @@ export function providerReason(error: string): string | undefined {
 
 /**
  * The error as the card and the map show it: as recorded, except a refusal of credentials, which is said in one
- * sentence (who refused, and the provider's own short reason when it gave one), never as the provider's raw response.
+ * sentence (who refused, and the provider's own short reason when it gave one), never as the provider's raw response, and
+ * a call without a known end, which is said without the ids of the journal (Raw events and the run record keep them).
+ * Core's own sentence for a refused key is already one sentence, so it stays.
  */
 export function failureDisplayText(error: string | undefined, cause: FailureCause): string {
-  if (cause.kind === "credentials" && cause.credentials === "refused") {
+  if (cause.kind === "credentials" && cause.credentials === "refused" && !REFUSED_KEY.test(error ?? "")) {
     const reason = error === undefined ? undefined : providerReason(error);
     return `${providerName(cause.model)} refused the credentials Studio found on this machine${reason === undefined ? "." : ` (${reason}).`}`;
   }
+  if (cause.kind === "open-call") return `${OPEN_CALL.exec(error ?? "")?.[1] ?? "The call"} may have gone through. Check there first.`;
   return error ?? "The step failed without a message.";
 }

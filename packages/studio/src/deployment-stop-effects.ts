@@ -1,4 +1,5 @@
 import type { RunControlAffected, StudioRunView } from "@omega/studio-protocol";
+import { runRow } from "./runs/run-row.js";
 import type { StudioDeploymentStop } from "./deployment-stop.js";
 import type { StudioServerState } from "./routes/route.js";
 import { StudioRunCancelled } from "./runs/cancel.js"; import { studioRunRecordActor } from "./receipts/receipt-actor.js"; import { recordStudioRunStopper, type StudioRunStopper } from "./runs/run-stopper.js";
@@ -48,7 +49,7 @@ export function bindStudioDeploymentStop(state: StudioServerState, cancel: Cance
         try { const cancelled = await cancel(id); receipt = { threadId: cancelled.threadId ?? null, status: cancelled.status }; await recordStudioRunStopper(state, id, studioDeploymentStopper(target.by)); }
         catch (error) {
           // Both read at the same moment as before the run store seam: the controller check does not wait for the read.
-          const indexed = state.devStore.runStore.index.get(id), controlled = registry.runControllers.has(id);
+          const indexed = runRow(state.devStore.runStore.index, id), controlled = registry.runControllers.has(id);
           const entry = await indexed, status = entry?.status ?? "";
           if (controlled) throw error;
           if (status === "cancelled") receipt = { threadId: null, status };

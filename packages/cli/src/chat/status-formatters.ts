@@ -2120,6 +2120,10 @@ export function formatSessionStatus(
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
     ...(status.stateDirectory !== undefined ? [`  state: ${status.stateDirectory}`] : []),
+    // The full screen counts what this window sent; a resumed chat holds more turns than that, so the chat's own count comes first.
+    ...(status.cost.outcomes !== undefined && status.turns !== status.cost.outcomes.submitted
+      ? [`  turns this session: ${status.turns} · all turns of this chat; the next line counts only what this window sent`]
+      : []),
     status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
     ...(status.verifyTree !== undefined

@@ -13,11 +13,14 @@ import {
   type AgentWorkflowStepResult, type AgentWorkflowStreamEvent, type JsonObject, type WorkflowBreakpoints, type WorkflowRunRecord
 } from "@omega/core";
 import { studioEventFromCore, type StudioRunStatus } from "@omega/studio-protocol";
+import { runRowSync } from "./run-row.js";
 import { revisionOwner } from "../store/revision-ownership.js";
 import { approvalDispatchId } from "./approval-recovery.js";
+import { sharingParts } from "./checkpoint-difference.js";
 import { withUnsavedCheckpoint } from "./durability.js";
 import type { StudioEventLog, StudioLoggedEvent } from "./event-log.js";
 import type { StudioRunIndex, StudioRunOwner } from "./run-index.js";
+import { trackRecordedProgress } from "./recorded-progress.js";
 
 /** How an attempt comes to own its run. */
 export type StudioRunAttempt =
@@ -75,10 +78,14 @@ export class StudioRunRecorder {
     this.steps = [...(base?.steps ?? [])];
     this.checkpoints = [...(base?.checkpoints ?? [])];
     this.durableId = attempt.kind === "new" ? attempt.runId : attempt.kind === "resume" ? attempt.record.id : attempt.runId;
+    this.indexed(0);
   }
 
   /** The durable run id (known once the first event of a new run is recorded). */
   get runId(): string | undefined { return this.durableId; }
+
+  /** Says how many of this attempt's checkpoints the run index holds now (runs/recorded-progress.ts). */
+  private indexed(count: number): void { trackRecordedProgress(this, { steps: this.steps, checkpoints: this.checkpoints, indexed: count }); }
 
   /** Logs and indexes one event; throws (failing the attempt) when it cannot be made durable. */
   record(event: AgentWorkflowStreamEvent): StudioRecordedEvent {
@@ -94,7 +101,7 @@ export class StudioRunRecorder {
           const eventId = Object.hasOwn(event, "workflowRunId") ? event.workflowRunId : undefined;
           const id = queuedId ?? eventId;
           // Only a run the index holds as queued transfers ownership; a new run with a preassigned id is admitted normally.
-          if (id !== undefined && this.index.get(id)?.status === "queued") {
+          if (id !== undefined && runRowSync(this.index, id)?.status === "queued") {
             return this.index.revisionOwnership.withQueuedRun(id, owner.runtime, write);
           }
         }
@@ -114,7 +121,9 @@ export class StudioRunRecorder {
 
   private recordEvent(event: AgentWorkflowStreamEvent): StudioRecordedEvent {
     const compact = studioEventFromCore(event);
-    const json = this.projectEvent?.(compact) ?? compact;
+    const whole = this.projectEvent?.(compact) ?? compact;
+    // This run's checkpoint shares what it has in common with the one before it, here and in every list that keeps it.
+    const json = (event.path?.length ?? 0) > 0 || whole.checkpoint === undefined ? whole : { ...whole, checkpoint: sharingParts(this.checkpoints.at(-1), whole.checkpoint) };
     if (!this.begun) {
       this.durableId = this.begin(event);
       this.begun = true;
@@ -134,7 +143,7 @@ export class StudioRunRecorder {
     const durable = Object.hasOwn(json, "step") || Object.hasOwn(json, "checkpoint") || event.checkpoint !== undefined
       ? JSON.parse(JSON.stringify(agentWorkflowStreamEventToJson(event, true))) as JsonObject : json;
     const step = Object.getOwnPropertyDescriptor(durable, "step")?.value as AgentWorkflowStepResult | undefined;
-    const checkpoint = Object.getOwnPropertyDescriptor(durable, "checkpoint")?.value as AgentWorkflowCheckpoint | undefined;
+    const checkpoint = sharingParts(json.checkpoint ?? this.checkpoints.at(-1), Object.getOwnPropertyDescriptor(durable, "checkpoint")?.value as AgentWorkflowCheckpoint | undefined);
     const saves = json.kind === "workflow.checkpointed" && this.saveCheckpoints;
     const progress = () => {
       if (step !== undefined) this.steps.push(step);
@@ -154,6 +163,7 @@ export class StudioRunRecorder {
         this.checkpoints.length = checkpoints;
         throw error;
       }
+      this.indexed(this.checkpoints.length);
     } else {
       seq = this.events.append(runId, this.owner.attempt, stored, approvalDispatch);
       progress();

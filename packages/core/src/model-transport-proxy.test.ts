@@ -314,6 +314,16 @@ describe.skipIf(!nodeReadsProxyVariables)("a model call through the process's pr
     expect(connectsTo(`${MODEL_HOST}:${modelPort}`)).toHaveLength(1);
   }, 60_000);
 
+  it("with NODE_USE_ENV_PROXY=0 calls go direct, and no warning speaks against it", async () => {
+    seen.length = 0;
+    requireAuthorization = false;
+    const env = { HTTPS_PROXY: proxyUrl, HTTP_PROXY: proxyUrl, NODE_USE_ENV_PROXY: "0" };
+    const { results, warnings, output } = await runChild(env, { calls: [{ via: "chat", url: `http://127.0.0.1:${modelPort}/v1` }] });
+    expect(results, output).toMatchObject([{ ok: true, content: "through the proxy" }]);
+    expect(seen).toEqual([]);
+    expect(proxyWarnings(warnings), output).toEqual([]);
+  }, 60_000);
+
   it("without NODE_USE_ENV_PROXY or a dispatcher of the application, the proxy variables are not read: calls go direct, and one warning per process names NODE_USE_ENV_PROXY but no proxy URL or credential", async () => {
     seen.length = 0;
     requireAuthorization = false;

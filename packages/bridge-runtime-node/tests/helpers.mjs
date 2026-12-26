@@ -140,7 +140,7 @@ export async function deadline(promise, milliseconds, message) {
   } finally { clearTimeout(timer); }
 }
 
-export async function startRuntime(t, { root = packageRoot, projectRoot, target, env = {}, onLifecycle = () => {}, portAttempts = 3 }) {
+export async function startRuntime(t, { root = packageRoot, projectRoot, target, env = {}, onLifecycle = () => {}, onError, portAttempts = 3 }) {
   const runtimePath = requireRuntime(root);
   const dataRoot = join(await workspace(t), 'data');
   await mkdir(dataRoot, { recursive: true, mode: 0o700 });
@@ -153,8 +153,9 @@ export async function startRuntime(t, { root = packageRoot, projectRoot, target,
       OMEGA_BRIDGE_PROTOCOL: 'omega-bridge/1', OMEGA_BRIDGE_PORT: String(port),
       OMEGA_BRIDGE_TOKEN: syntheticToken, OMEGA_BRIDGE_DATA: dataRoot, ...env,
     },
-    stdio: ['ignore', 'ignore', 'ignore'],
+    stdio: ['ignore', 'ignore', onError === undefined ? 'ignore' : 'pipe'],
   });
+  child.stderr?.setEncoding('utf8').on('data', onError);
   let closed = false;
   const exited = new Promise(resolveExit => child.once('close', () => {
     closed = true;
@@ -201,7 +202,7 @@ export async function startRuntime(t, { root = packageRoot, projectRoot, target,
     await close();
     // Something else can take the port after freePort() releases it. Only then is another port tried: any other failure to start is reported.
     if (exitedEarly && portAttempts > 1 && (foreign || await portTaken(port))) {
-      return startRuntime(t, { root, projectRoot, target, env, onLifecycle, portAttempts: portAttempts - 1 });
+      return startRuntime(t, { root, projectRoot, target, env, onLifecycle, onError, portAttempts: portAttempts - 1 });
     }
     throw error;
   }

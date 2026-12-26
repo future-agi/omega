@@ -7,8 +7,13 @@
  */
 
 export interface FleetAnswerText {
-  /** Text the model is writing; `id` names its message when the server says one. */
-  piece(text: string, id: string | undefined): void;
+  /**
+   * Text the model is writing; `id` names its message when the server says one. `goesOn` when the caller knows more than
+   * the ids tell: the text goes on with `shown`, or it begins a message. Then text that was held back comes with it.
+   */
+  piece(text: string, id: string | undefined, goesOn?: boolean): void;
+  /** What was printed of the message that is being written. */
+  readonly shown: string;
   /** A finished message, whole. */
   finished(whole: string): void;
   /** Text that is no part of a message, such as an error. */
@@ -55,7 +60,16 @@ export function fleetAnswerText(print: (text: string) => void): FleetAnswerText 
   };
 
   return {
-    piece(text, id) {
+    get shown() {
+      return live?.pieces ?? "";
+    },
+    piece(text, id, goesOn) {
+      if (goesOn !== undefined) {
+        last = undefined;
+        if (!goesOn) return begin(text, id);
+        live = { id, pieces: (live?.pieces ?? "") + text };
+        return write(text, true);
+      }
       if (last !== undefined && (last.pieces === undefined || last.id === id)) {
         const before = last.pieces ?? "";
         last.pieces = before + text;

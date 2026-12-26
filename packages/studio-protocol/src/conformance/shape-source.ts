@@ -2,7 +2,8 @@
 // node's code and saves the very same text back (answered, nothing written), and on any server it asks for an entry and
 // a node that are not there and sends bodies that are not a save or an undo. An undo that restores, and files that are
 // too large or not code (or in a folder that cannot be written), need a project made for them, so the suite does not
-// produce those statuses (the server tests do). A server without the `source-edit` capability (not omega dev) answers every real read and save with a 409.
+// produce those statuses (the server tests do). A server without the `source-edit` capability (not omega dev) answers every real read and save with a 409; under
+// omega serve that is the one answer its document declares for them, beside 401 and 403 (openapi-voice.ts).
 
 import { STUDIO_SOURCE_EDIT_CAPABILITY } from "../source.js";
 import type { StudioShapeCall } from "./shape-runs.js";

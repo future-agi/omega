@@ -181,7 +181,11 @@ export interface OmegaOpenAISpeechProviderOptions {
   readonly baseUrl: string;
   /** The API key, sent as `Authorization: Bearer <apiKey>`. */
   readonly apiKey?: string;
-  /** The transcription model used when a request names none. */
+  /**
+   * The transcription model used when a request names none. When OpenAI refuses a request for `gpt-transcribe`, it is
+   * sent once more with `whisper-1`, which OpenAI ends on 2027-02-26.
+   * @default "gpt-transcribe" on OpenAI's own API, else "whisper-1"
+   */
   readonly transcribeModel?: string;
   /** The speech model used when a request names none. OpenAI's own API stops serving the default on 2027-01-06. */
   readonly speechModel?: string;
@@ -208,14 +212,15 @@ const FORMAT_CONTENT_TYPES: Record<string, string> = {
 
 /**
  * Create a speech provider against an OpenAI-compatible audio API. `transcribeModel` defaults
- * to `whisper-1`, `speechModel` to `gpt-4o-mini-tts`, `voice` to `alloy`, synthesis `format` to
- * `mp3`. Pass `fetch` to unit-test the wire shaping without network.
+ * to `gpt-transcribe` on OpenAI's own API and to `whisper-1` elsewhere, `speechModel` to
+ * `gpt-4o-mini-tts`, `voice` to `alloy`, synthesis `format` to `mp3`. Pass `fetch` to unit-test the wire shaping without network.
  */
 export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {
   const id = options.id ?? "openai-speech";
   const baseUrl = options.baseUrl.replace(/\/$/, "");
   const fetchImpl = sameHostFetch(options.fetch ?? fetch);
   const transcribeModel = options.transcribeModel ?? "whisper-1";
+  const openAiTranscribes = options.transcribeModel === undefined && isOpenAiHost(baseUrl);
   const speechModel = options.speechModel ?? "gpt-4o-mini-tts";
   const defaultVoice = options.voice ?? "alloy";
 
@@ -234,20 +239,30 @@ export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProvid
       const mimeType = input.mimeType ?? "audio/wav";
       const filename = input.filename ?? "audio.wav";
       const blob = input.audio instanceof Blob ? input.audio : new Blob([input.audio as BlobPart], { type: mimeType });
-      const form = new FormData();
-      form.set("file", blob, filename);
-      form.set("model", input.model ?? transcribeModel);
-      if (input.language !== undefined) form.set("language", input.language);
-      if (input.prompt !== undefined) form.set("prompt", input.prompt);
+      const send = (model: string, languageField: "language" | "languages[]"): Promise<Response> => {
+        const form = new FormData();
+        form.set("file", blob, filename);
+        form.set("model", model);
+        if (input.language !== undefined) form.set(languageField, input.language);
+        if (input.prompt !== undefined) form.set("prompt", input.prompt);
+        return fetchImpl(`${baseUrl}/audio/transcriptions`, {
+          method: "POST",
+          headers: headers(),
+          body: form,
+          ...(input.signal !== undefined ? { signal: input.signal } : {})
+        });
+      };
 
-      const response = await fetchImpl(`${baseUrl}/audio/transcriptions`, {
-        method: "POST",
-        headers: headers(),
-        body: form,
-        ...(input.signal !== undefined ? { signal: input.signal } : {})
-      });
+      const newer = openAiTranscribes && input.model === undefined;
+      let response = newer
+        ? await send(OPENAI_TRANSCRIBE_MODEL, "languages[]")
+        : await send(input.model ?? transcribeModel, "language");
       if (!response.ok) {
-        throw new Error(`Speech provider ${id} transcribe failed: ${response.status} ${await safeText(response)}`);
+        const failure = `Speech provider ${id} transcribe failed: ${response.status} ${await safeText(response)}`;
+        // It refuses some language codes and long prompts that whisper-1 takes, and a project's key may not allow it.
+        const refused = response.status >= 400 && response.status < 500 && response.status !== 401;
+        if (newer && refused) response = await send(transcribeModel, "language");
+        if (!response.ok) throw new Error(failure);
       }
       const raw = (await response.json()) as { text?: unknown };
       return { text: typeof raw.text === "string" ? raw.text : "", raw };
@@ -1240,6 +1255,9 @@ async function safeText(response: Response): Promise<string> {
   }
 }
 import { sameHostFetch } from "./same-host-fetch.js";
+
+/** OpenAI's replacement for whisper-1 on this endpoint. It answers with `text` too, and takes `languages[]` for `language`. */
+const OPENAI_TRANSCRIBE_MODEL = "gpt-transcribe";
 
 /** The speech models OpenAI's own API stops serving on 2027-01-06 (https://developers.openai.com/api/docs/deprecations, read 2026-12-23). */
 const OPENAI_SPEECH_MODELS_ENDING = /^(?:tts-1|tts-1-hd|gpt-4o-mini-tts(?:-\d{4}-\d{2}-\d{2})?)$/;

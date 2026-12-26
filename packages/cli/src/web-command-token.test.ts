@@ -55,7 +55,7 @@ describe("omega web — per-start token", () => {
 
   it("omega web refuses an API request without the session token (401) even from loopback", async () => {
     handle = await createWebChatServer({ backend: "echo" });
-    for (const [method, path] of [["GET", "/api/traces"], ["GET", "/api/tools"], ["GET", "/api/memory"], ["POST", "/api/chat"], ["POST", "/api/chat/stream"]] as const) {
+    for (const [method, path] of [["GET", "/api/traces"], ["GET", "/api/tools"], ["GET", "/api/memory"], ["POST", "/api/chat"], ["POST", "/api/chat/stream"], ["GET", "/api/conversation?id=web-12345678"], ["POST", "/api/conversation"], ["POST", "/api/conversation/stop"]] as const) {
       const answer = await raw(handle.port, { method, path, headers: LOCAL, ...(method === "POST" ? { body: chat("hello") } : {}) });
       expect(answer.status, `${method} ${path}`).toBe(401);
       expect(JSON.parse(answer.body)).toMatchObject({ error: "unauthorized" });
@@ -183,8 +183,70 @@ describe("omega web — per-start token", () => {
     expect((await exchange(handle)).status).toBe(303);
     const reused = await exchange(handle);
     expect(reused.status).toBe(403);
-    expect(JSON.parse(reused.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; restart omega web for a new one" });
+    expect(JSON.parse(reused.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2" });
     expect(reused.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("a browser that opens a dead address gets the page that says so, and nothing else", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    const headers = { ...LOCAL, accept: "text/html,application/xhtml+xml" };
+    await exchange(handle);
+    const replaced = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    handle.newLaunchUrl();
+    for (const dead of [launchToken(handle), replaced, "x".repeat(43)]) {
+      const answer = await raw(handle.port, { method: "GET", path: `/?token=${dead}`, headers });
+      expect(answer.status).toBe(303);
+      expect(answer.headers.location).toBe("/#used");
+      expect(answer.headers["set-cookie"]).toBeUndefined();
+      expect(answer.body).toBe("");
+    }
+  });
+
+  it("a new address: the ones before are dead, and opening it ends the login before it, which is told why", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    const ask = async (session: string, path = "/api/traces", more: Record<string, string> = {}) =>
+      raw(handle!.port, { method: "GET", path, headers: { ...LOCAL, "x-omega-web-session": session, ...more } });
+    const first = fragmentSessionOf(await exchange(handle));
+    await raw(handle.port, { method: "POST", path: "/api/chat", headers: { ...LOCAL, "x-omega-web-session": first }, body: chat("a question of the first person") });
+    expect((await ask(first)).body).toContain("a question of the first person");
+
+    const unopened = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    const next = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    expect(new Set([launchToken(handle), unopened, next]).size).toBe(3);
+    expect((await ask(first)).status, "making an address ends nothing").toBe(200);
+    for (const dead of [launchToken(handle), unopened]) expect((await exchange(handle, dead)).status).toBe(403);
+    const second = fragmentSessionOf(await exchange(handle, next));
+    expect((await exchange(handle, next)).status, "the new address also works once").toBe(403);
+
+    const ended = await ask(first);
+    expect(ended.status).toBe(401);
+    expect(JSON.parse(ended.body)).toMatchObject({ error: "unauthorized", endedBy: "another login" });
+    expect(ended.body).not.toContain(first);
+    expect(JSON.parse((await ask("x".repeat(43))).body)).not.toHaveProperty("endedBy");
+
+    // Somebody else sees no question of the first person, in no view.
+    for (const view of ["traces", "organs", "memory", "learning", "overview"]) {
+      const answer = await ask(second, `/api/${view}`);
+      expect(answer.status, view).toBe(200);
+      expect(answer.body, view).not.toContain("first person");
+    }
+    expect(JSON.parse((await ask(second, "/api/overview")).body)).toMatchObject({ overview: { runs: 0 } });
+    // The same browser still holds the login before: it goes on with its own runs.
+    expect((await ask(second, "/api/traces", { "x-omega-web-before": "x".repeat(43) })).body).not.toContain("first person");
+    expect((await ask(second, "/api/traces", { "x-omega-web-before": first })).body).toContain("a question of the first person");
+    expect((await ask(first, "/api/traces", { "x-omega-web-before": second })).status, "an ended login stays ended").toBe(401);
+  });
+
+  it("a new address has its own 10 minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    handle = await createWebChatServer({ backend: "echo" });
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    const late = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    vi.setSystemTime(Date.now() + 9 * 60_000);
+    expect((await exchange(handle, late)).status).toBe(303);
+    const expired = new URL(handle.newLaunchUrl()).searchParams.get("token")!;
+    vi.setSystemTime(Date.now() + 10 * 60_000 + 1_000);
+    expect((await exchange(handle, expired)).status).toBe(403);
   });
 
   it("the Origin and Host checks still apply", async () => {
@@ -281,7 +343,7 @@ describe("omega web --allow-remote: cookie-free fragment session, one-time addre
     vi.setSystemTime(Date.now() + 10 * 60_000 + 1_000);
     const late = await exchange(handle);
     expect(late.status).toBe(403);
-    expect(JSON.parse(late.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; restart omega web for a new one" });
+    expect(JSON.parse(late.body)).toEqual({ error: "forbidden", reason: "this address was already used or has expired; for a new one, press Enter in the terminal that runs omega web, or, if it was started with --token-file, send it SIGUSR2" });
     expect(late.headers["set-cookie"]).toBeUndefined();
     expect(late.body).not.toContain(launchToken(handle));
   });
@@ -334,6 +396,8 @@ describe("omega web --allow-remote: cookie-free fragment session, one-time addre
     process.stdout.write = ((chunk: string | Uint8Array) => { out.push(String(chunk)); return true; }) as typeof process.stdout.write;
     let done: Promise<number> | undefined;
     const before = process.listeners("SIGINT");
+    const beforeRenewal = process.listeners("SIGUSR2");
+    const renewals = () => process.listeners("SIGUSR2").filter((one) => !beforeRenewal.includes(one));
     try {
       done = webCommand(["--backend", "echo", "--port", "0", "--token-file", tokenFile]);
       for (let i = 0; i < 1000 && !out.join("").includes("running at"); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
@@ -357,9 +421,18 @@ describe("omega web --allow-remote: cookie-free fragment session, one-time addre
       expect(exchanged.status).toBe(303);
       expect(exchanged.headers["set-cookie"]).toBeUndefined();
       expect(fragmentSessionOf(exchanged)).toMatch(/^[A-Za-z0-9_-]{32,}$/);
+      if (process.platform !== "win32") {
+        expect(renewals()).toHaveLength(1);
+        (renewals()[0] as (signal: string) => void)("SIGUSR2");
+        const renewed = readFileSync(tokenFile, "utf8").trim();
+        expect(renewed).not.toBe(token);
+        expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
+        expect((await raw(port, { method: "GET", path: `/?token=${renewed}`, headers: LOCAL })).status).toBe(303);
+      }
     } finally {
       for (const listener of process.listeners("SIGINT").filter((one) => !before.includes(one))) (listener as (signal: string) => void)("SIGINT");
       await done;
+      expect(renewals()).toEqual([]);
       rmSync(dir, { recursive: true, force: true });
     }
   });

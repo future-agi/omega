@@ -1,5 +1,5 @@
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
-import { answerInWords, saysSomething, soundsLikeYes } from "../../answer-words.js";
+import { answerInWords, couldBeYes, saysNo, saysSomething, soundsLikeYes } from "../../answer-words.js";
 import { ENTER_KEY, type KeyNotUsed } from "../consent-gesture.js";
 import { approvalEnterDefault, type ApprovalTierInput } from "./approval-default-tier.js";
 
@@ -82,7 +82,7 @@ export type ApprovalWords =
   | { readonly kind: "message" }
   /** A yes in other words than the card knows. Nothing runs and nothing is refused: the card names its keys. */
   | { readonly kind: "agrees" }
-  /** A single sign, or the name of a choice that has its own key. */
+  /** A single sign, the name of a choice that has its own key, or a yes with a slip in it ("yse"). */
   | { readonly kind: "none"; readonly digit?: string }
   /** A no, and Omega reads the text. */
   | { readonly kind: "wish" };
@@ -94,10 +94,11 @@ export function approvalWords(line: string, draft: string): ApprovalWords {
   if (/^[/!]/u.test(text) || draft.trim().length > 0) return { kind: "message" };
   const answer = answerInWords(text);
   if (answer !== undefined) return { kind: answer };
+  if (saysNo(text)) return { kind: "no" };
   if (soundsLikeYes(text)) return { kind: "agrees" };
   const digit = Object.hasOwn(APPROVAL_SHORTCUT_DIGITS, text.toLowerCase()) ? APPROVAL_SHORTCUT_DIGITS[text.toLowerCase() as TuiApprovalDecision] : undefined;
   if (digit !== undefined) return { kind: "none", digit };
-  return { kind: saysSomething(text) ? "wish" : "none" };
+  return { kind: saysSomething(text) && !couldBeYes(text) ? "wish" : "none" };
 }
 
 /** Said at the moment a key arrives that still waits to be alone, so that nobody thinks the card is dead. */

@@ -107,6 +107,17 @@ export function createTuiSpeechOutput(options: TuiSpeechOutputOptions = {}): Tui
   };
 }
 
+/** What the chat says when a reply could not be read aloud. A voice that OpenAI ends is named (the words are of core's speech.ts). */
+export function speechFailureLine(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  const model = /OpenAI's own API stops serving ([\w.-]+) on 2027-01-06/u.exec(message)?.[1];
+  if (model === undefined) return "speech output failed; the text reply is still available.";
+  return (
+    `This reply could not be read aloud: OpenAI ends its voice model ${model} on 6 January 2027. To hear replies again, ` +
+    "name another speech server in OMEGA_SPEECH_BASE_URL and its model in OMEGA_SPEECH_MODEL, then start Omega again."
+  );
+}
+
 function disabledSpeechOutput(enabled: boolean): TuiSpeechOutput {
   return {
     enabled,

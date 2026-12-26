@@ -197,7 +197,7 @@ test("step 4: a cap below one call's worst case refuses the lead's first call be
   };
   await assert.rejects(withRoutedReplay(MODEL, counting, () => budget(createProviderFromModel(MODEL), 0.01)), {
     name: "OmegaSpendBudgetExceededError",
-    message: /No output token fits the remaining USD budget \$0\.010000/
+    message: /^Cost limit too low \(\$0\.01\)\. The next call to /
   });
   assert.equal(answered, 0, "no request reached the model");
 });

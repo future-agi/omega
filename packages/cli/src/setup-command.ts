@@ -144,14 +144,14 @@ function setupSandboxBlock(workspaceRoot: string, host?: SandboxNetworkNoneHostI
   };
 }
 
-function formatSetupSandboxBlock(block: SetupSandboxBlock): string {
+function formatSetupSandboxBlock(block: SetupSandboxBlock, says = "✗ Not ready to chat"): string {
   const project = `${block.project.file} sets a ${block.project.mode} sandbox with network "${block.project.network}"`;
   const outcome = block.project.mode === "local"
     ? "this host cannot enforce that local network policy"
     : "that sandbox needs a usable Docker daemon on this host";
   const fix = block.fix ?? "run omega doctor sandbox for the host-specific fix";
   const fixLine = block.summary.includes("Fix:") ? "" : `  Fix: ${fix}.\n`;
-  return `✗ Not ready to chat: ${project}; ${outcome}.\n` +
+  return `${says}: ${project}; ${outcome}.\n` +
     `  Host report: ${block.summary}.\n` +
     fixLine +
     "  Details: omega doctor sandbox\n";
@@ -235,12 +235,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       const receipt = buildSetupChatOnboardingReceipt({ ready, workspaceRoot, projectId, env, sandboxBlock });
       writeOut(io, `${JSON.stringify({ setupOnboarding: receipt })}\n`);
     } else {
-      writeOut(io, formatSetupSandboxBlock(sandboxBlock));
+      writeOut(io, formatSetupSandboxBlock(sandboxBlock, interactive ? "Shell commands are refused in this project" : undefined));
       const saved = savedChatCfg.backend === undefined ? undefined : vendorForBackend(savedChatCfg.backend);
       const start = claudeCodeConfiguredReady || ready.some((backend) => backend.backend === saved) ? "omega chat" : ready[0]?.startCommand ?? "omega chat";
       if (interactive) writeOut(io, `  A model is connected, so you can still chat, without shell commands: ${start}\n`);
     }
-    return 1;
+    return !json && interactive ? 0 : 1; // a person here has a model (else `connects`) and can chat; scripts keep the 1
   }
   const connected = (code: number): number => {
     if (code === 0 && sandboxBlock !== undefined) {

@@ -239,7 +239,7 @@ def envelope(**fields):
     return {"__omega_command__": fields}
 
 
-GO_ON = {}  # After an edit that leaves no next step an input is the thread's next one; an empty one ends the edit.
+GO_ON = {}  # An empty input continues an edit; a run with an input runs that input.
 
 
 def request(runtime, *, resume=None, identity=False, thread="stable", given=None):
@@ -600,7 +600,7 @@ def cases():
                     self.assertEqual(after[1:], before)
                     self.assertEqual(counts(root, MULTI_COUNTS), oracle[0]["counts"])
                     if mode == "same-child":
-                        self.multi_plain(runtime, root, oracle[1], left=oracle[0]["next"])
+                        self.multi_plain(runtime, root, oracle[1])
                 if mode in ("same-child", "edit-only"):
                     return
                 thread = "stable"
@@ -614,10 +614,10 @@ def cases():
                     thread = "copy"
                 with S.child(root) as restarted:
                     self.ready(restarted, ["chosen"])
-                    self.multi_plain(restarted, root, oracle[1], thread=thread, left=oracle[0]["next"])
+                    self.multi_plain(restarted, root, oracle[1], thread=thread)
 
-        def multi_plain(self, runtime, root, expected, thread="stable", left=()):
-            status, frames = request(runtime, thread=thread, given=None if left else GO_ON)
+        def multi_plain(self, runtime, root, expected, thread="stable"):
+            status, frames = request(runtime, thread=thread, given=GO_ON)
             self.assertEqual(status, 200)
             terminal = self.terminal(frames, expected["terminal"]["kind"])
             if expected["terminal"]["kind"] == "final":
@@ -732,7 +732,7 @@ agent = builder.compile()
                     self.assertEqual(counts(root, MULTI_COUNTS), before_counts)
                     self.assertIsNotNone(before[1]["state-edit.json"])
                 # The kept marker still gives the one plain continuation.
-                self.multi_plain(runtime, root, oracle[1], left=oracle[0]["next"])
+                self.multi_plain(runtime, root, oracle[1])
 
         def test_multi_edit_at_declared_subgraph_pauses_matches_native(self):
             # A declared subgraph holding two pauses of its own: every origin is proven, the edit is native update_state.
@@ -829,7 +829,7 @@ agent = builder.compile()
                     self.accepted_multi_edit(runtime, root, checkpoint_id, "ask1")
                 with S.child(root) as restarted:
                     self.ready(restarted, ["chosen"])
-                    status, frames = request(restarted)  # One plain run continues the edited head.
+                    status, frames = request(restarted, given=GO_ON)  # One plain run continues the edited head.
                     self.assertEqual(status, 200)
                     self.terminal(frames)
 
@@ -871,7 +871,7 @@ agent = builder.compile()
                 self.turn(runtime, root, oracle[0])
                 parent = asyncio.run(history(root))[0]["checkpoint_id"]
                 self.edit(runtime, root, {"update": UPDATE, "as_node": "first"}, oracle[1], parent=parent)
-                self.turn(runtime, root, oracle[2])
+                self.turn(runtime, root, oracle[2], given=GO_ON)
                 self.turn(runtime, root, oracle[3])  # Continuation is consumed once, not a permanent input override.
 
         def test_native_update_preserves_plain_input_across_restart_and_copy(self):
@@ -1046,7 +1046,7 @@ agent = builder.compile()
                     self.assertRegex(intent[2], r"^[0-9a-f]{32}$")
                     with S.child(root) as restarted:
                         self.ready(restarted, ["chosen"])
-                        self.turn(restarted, root, oracle[2], given=GO_ON if inferred else None)
+                        self.turn(restarted, root, oracle[2], given=GO_ON)
                         self.assertEqual(oracle[2]["values"]["total"], 120 if inferred else 230)
                     if inferred:
                         # Copy must preserve consumption when None created no new root.
@@ -1085,7 +1085,7 @@ agent = builder.compile()
                         source_thread_id="stable", target_thread_id="copy",
                         source_data_dir=str(scope(root)), target_data_dir=str(target))
                 self.assertEqual(asyncio.run(persisted(root)), before)
-                self.turn(runtime, root, oracle[2], thread="copy")
+                self.turn(runtime, root, oracle[2], thread="copy", given=GO_ON)
                 self.assertEqual(asyncio.run(persisted(root)), before)
 
         def test_edit_replay_copy_consumes_marker_and_accepts_normal_input(self):
@@ -1176,7 +1176,7 @@ agent = builder.compile()
                 self.assertEqual(self.terminal(frames, "error")["code"], "unsupported_resume")
                 self.assertEqual(asyncio.run(persisted(root)), before)
                 self.assertEqual(counts(root), before_counts)
-                self.turn(runtime, root, oracle[2])
+                self.turn(runtime, root, oracle[2], given=GO_ON)
                 self.turn(runtime, root, oracle[3])
 
         def test_inferred_latest_edit_returns_values_without_identity(self):
@@ -1202,7 +1202,7 @@ agent = builder.compile()
                 with S.child(root) as restarted:
                     self.ready(restarted, ["chosen"])
                     self.assertEqual(asyncio.run(history(root))[0], edited)
-                    self.turn(restarted, root, oracle[2])
+                    self.turn(restarted, root, oracle[2], given=GO_ON)
                     after = asyncio.run(history(root))
                     self.assertTrue(any(row["parent_checkpoint_id"] == edited["checkpoint_id"] for row in after))
                     self.assertTrue(all(row in after for row in before))
@@ -1213,7 +1213,7 @@ agent = builder.compile()
                 self.ready(runtime, ["chosen"])
                 oracle = asyncio.run(native_oracle(root / "native.sqlite3", fresh=True))
                 self.edit(runtime, root, {"update": UPDATE, "as_node": "first"}, oracle[1])
-                self.turn(runtime, root, oracle[2])
+                self.turn(runtime, root, oracle[2], given=GO_ON)
 
         def test_unknown_keys_nodes_and_malformed_edits_refused_atomically(self):
             bad = [
@@ -1233,7 +1233,7 @@ agent = builder.compile()
                     self.refused(runtime, root, value)
                 parent = asyncio.run(history(root))[0]["checkpoint_id"]
                 self.edit(runtime, root, {"update": UPDATE, "as_node": "first"}, oracle[1], parent=parent)
-                self.turn(runtime, root, oracle[2])
+                self.turn(runtime, root, oracle[2], given=GO_ON)
 
         def test_foreign_and_missing_checkpoint_ids_preserve_edited_head(self):
             with S.project(SOURCE, GRAPHS) as root:
@@ -1254,7 +1254,7 @@ agent = builder.compile()
                         self.refused(runtime, root, envelope(update=UPDATE, as_node="first", checkpoint_id=checkpoint_id))
                         self.assertEqual(asyncio.run(persisted(root, "other")), other_before)
                 with S.child(root) as restarted:
-                    self.turn(restarted, root, shifted[2])
+                    self.turn(restarted, root, shifted[2], given=GO_ON)
 
     class StateEditControls(S.Assertions):
         def exercise(self, commands, *, plain=False):

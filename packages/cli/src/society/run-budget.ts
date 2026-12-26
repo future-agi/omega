@@ -168,7 +168,7 @@ function callTokens(provider: ModelProvider, request: ModelRequest, response: Mo
     if (total > 0) return { total, usage };
   }
   if (provider.billing === "free") return { total: 0, usage: {} };
-  const input = estimateRequestTokens(request.messages ?? [], 0, request.tools ?? []).inputTokens;
+  const input = estimateRequestTokensFor(request.messages ?? [], 0, request.tools ?? [], provider.requestModel ?? provider.id).inputTokens;
   const output = Math.ceil(textOf(response.content).length / 4);
   return { total: input + output, usage: { inputTokens: input, outputTokens: output } };
 }
@@ -198,7 +198,7 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
   const snapshotInFlight = (): SocietyRunBudgetInFlight => {
     let estimatedInputTokens = 0;
     for (const [request, provider] of running) {
-      if (provider.billing !== "free") estimatedInputTokens += estimateRequestTokens(request.messages ?? [], 0, request.tools ?? []).inputTokens;
+      if (provider.billing !== "free") estimatedInputTokens += estimateRequestTokensFor(request.messages ?? [], 0, request.tools ?? [], provider.requestModel ?? provider.id).inputTokens;
     }
     return { calls: running.size, estimatedInputTokens };
   };
@@ -309,3 +309,5 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     inFlightAtStop: () => inFlight
   };
 }
+
+const estimateRequestTokensFor: (...input: [...Required<Parameters<typeof estimateRequestTokens>>, model: string]) => ReturnType<typeof estimateRequestTokens> = estimateRequestTokens; // the last one says how an image is counted

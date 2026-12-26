@@ -51,7 +51,7 @@ async function assertSummary(memory: InMemoryMemoryStore, includesExcerpts: bool
   // Directory trust controls excerpts, not the names-only structure scan or manifest signals.
   expect(summary).toContain("AGENTS.md");
   expect(summary).toContain("CLAUDE.md");
-  expect(summary).toContain(".omega");
+  expect(summary).toContain("directories: (none).");
   expect(summary).toContain("init-trust-fixture");
   // The real chat sandbox already forbids .omega reads even when trusted. The sandbox-seam test
   // separately covers all three instruction paths when the sandbox itself allows those reads.
@@ -66,6 +66,31 @@ const cases = [
   { name: "trusted directory keeps instruction excerpts", initialTrusted: true, downgrade: false, includesExcerpts: true },
   { name: "a downgrade after startup applies to the next init", initialTrusted: true, downgrade: true, includesExcerpts: false }
 ];
+
+describe("/init names what is at the top of the project", () => {
+  it.each(["folder", "file"])("leaves out .omega and a .git that is a %s, and calls no folder a file", async (git) => {
+    const f = fixture(true);
+    const at = (...names: string[]) => path.join(f.workspace, ...names);
+    if (git === "folder") mkdirSync(at(".git"));
+    else writeFileSync(at(".git"), "gitdir: ../elsewhere\n");
+    // The chat may list neither .ssh nor read .env.
+    for (const folder of ["src", "omega", ".github", ".ssh"]) mkdirSync(at(folder));
+    for (const file of [".env", ".gitignore", ".omega-notes.md"]) writeFileSync(at(file), "own\n");
+    const output: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    await chatCommand(["--json", "--model", "fixture-init", "--session", "init-names", "--no-society-auto"], {
+      workspace: f.workspace, memory: f.memory, provider: f.provider, env: process.env, isTty: false,
+      stdin: (async function* () { yield "/init --json"; yield "/exit"; })(),
+      stdout: { write: (chunk: string) => { output.push(chunk); return true; } }
+    });
+    const line = output.join("").split("\n").find((text) => text.startsWith('{"init":"ok"'));
+    const { projectInit } = JSON.parse(line ?? "{}");
+    const listed = (kind: string) =>
+      new RegExp(`Top-level ${kind}: (.*)`, "u").exec(projectInit.writes.agentsMd.preview)?.[1]?.split(", ").sort();
+    expect(listed("directories")).toEqual([".github", ".ssh", "omega", "src"]);
+    expect(listed("files")).toEqual([".env", ".gitignore", ".omega-notes.md", "AGENTS.md", "CLAUDE.md", "package.json"]);
+  }, 60_000);
+});
 
 describe("/init uses the session directory-trust decision", () => {
   for (const scenario of cases) {

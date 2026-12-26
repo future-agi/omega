@@ -174,7 +174,9 @@ export function AddModelSheet({ agent, need: first, refused = false, done, benea
                   <input ref={field} type={keyFieldType(need)} className="add-model-key" autoComplete="off" spellCheck={false} value={key} data-testid="add-model-key"
                     aria-label={need.provider?.keyLabel ?? "API key"} onChange={(event) => {
                       setKey(event.target.value);
-                      setState((current) => current.phase === "readiness-failed" ? { ...current, phase: "idle" } : current);
+                      // What the sheet says and offers is about the key kept before, not the one typed now.
+                      setState((current) => current.phase === "readiness-failed" || (current.phase === "unreachable" && current.problem === undefined)
+                        ? { ...current, phase: "idle" } : current);
                     }} />
                   <p className="muted">omega dev sets it for this session; it is gone when omega dev stops.</p>
                 </div>
@@ -218,6 +220,10 @@ export function AddModelSheet({ agent, need: first, refused = false, done, benea
         {actionHint !== undefined && <p className="muted" data-testid="add-model-action-hint">{actionHint}</p>}
         <div className="add-model-actions">
           <button type="button" className="button" data-variant="secondary" onClick={() => done(false)}>Cancel</button>
+          {/* A provider that lists no models, or a network that is away, can never pass the check: the kept key goes on without it. */}
+          {state.phase === "unreachable" && state.problem === undefined && (
+            <button type="button" className="button" data-variant="secondary" onClick={() => void lookAgain(true)} data-testid="add-model-send-anyway">Send anyway</button>
+          )}
           <button type="submit" className="button" data-variant="primary" disabled={busy} data-testid="add-model-continue" ref={continueButton}>
             {state.phase === "readiness-failed" ? "Check again" : "Continue"}
           </button>

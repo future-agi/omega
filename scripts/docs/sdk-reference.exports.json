@@ -66,7 +66,7 @@
       "name": "FleetClient",
       "kind": "class",
       "from": "./fleet.js",
-      "declaredAt": "packages/sdk/src/fleet.ts:725",
+      "declaredAt": "packages/sdk/src/fleet.ts:955",
       "summary": "Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*).",
       "chain": [
         "packages/sdk/src/fleet.ts"
@@ -76,7 +76,7 @@
       "name": "FleetClientError",
       "kind": "class",
       "from": "./fleet.js",
-      "declaredAt": "packages/sdk/src/fleet.ts:559",
+      "declaredAt": "packages/sdk/src/fleet.ts:573",
       "summary": "Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors.",
       "chain": [
         "packages/sdk/src/fleet.ts"
@@ -187,7 +187,7 @@
       "name": "createFleetClient",
       "kind": "function",
       "from": "./fleet.js",
-      "declaredAt": "packages/sdk/src/fleet.ts:2044",
+      "declaredAt": "packages/sdk/src/fleet.ts:2406",
       "summary": "Factory helper for creating a FleetClient.",
       "chain": [
         "packages/sdk/src/fleet.ts"
@@ -240,7 +240,7 @@
       "name": "isFleetClientError",
       "kind": "function",
       "from": "./fleet.js",
-      "declaredAt": "packages/sdk/src/fleet.ts:582",
+      "declaredAt": "packages/sdk/src/fleet.ts:599",
       "summary": "Type guard for FleetClientError, optionally narrowing by error code.",
       "chain": [
         "packages/sdk/src/fleet.ts"

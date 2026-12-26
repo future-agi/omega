@@ -557,7 +557,7 @@ export async function resolveChatBackend(
       }
       // A model the operator NAMED never runs on echo: with no backend to send it to, `--model gpt-4o-mini`
       // answered "Echo: …" and exited 0, so a script could not tell it had not reached a model.
-      if (requestedModel !== undefined && chatProviderBackendId(requestedModel, "") !== "echo") { const declined = declinedCustomProviders(readChatModelMemory(io.env ?? process.env).refusedEnvKeys, io.env ?? process.env), listing = [...customProvidersListing(requestedModel, io.env ?? process.env)].sort((one, other) => Number(declined.has(one)) - Number(declined.has(other))); if (listing.length > 0) return { ok: false, message: formatModelWithoutBackendMessage(requestedModel, listing, declined.get(listing[0]!)) };
+      if (requestedModel !== undefined && chatProviderBackendId(requestedModel, "") !== "echo") { const declined = declinedCustomProviders(declinedEnvKeys(io.env ?? process.env), io.env ?? process.env), listing = [...customProvidersListing(requestedModel, io.env ?? process.env)].sort((one, other) => Number(declined.has(one)) - Number(declined.has(other))); if (listing.length > 0) return { ok: false, message: formatModelWithoutBackendMessage(requestedModel, listing, declined.get(listing[0]!)) };
         return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };
       }
       const stored = await firstStoredVendor(io.env ?? process.env);
@@ -650,7 +650,7 @@ export async function resolveCanonicalModelSelection(
   const home = env.OMEGA_PROVIDERS_FILE?.trim() ? {} : { dir: credentialHome }, accounts = new OmegaProviderStore({ env, ...home });
   const resolution = await resolveModelSelection({
     selection: { ref: withWholeModelId(parsed.ref, registry) },
-    registry,
+    registry, allowDeprecated: true, // the person named it, and its provider may still serve it
     store: accounts, signIn: async (account, material) => await accountSignIn(account, material, { accounts, connect: new OmegaConnectStore({ env, ...home }) }, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }),
     env,
     ...stallOptions,
@@ -760,7 +760,7 @@ import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
 import { modelRetryOption, resolveExplicitMaxRetries, type ModelRetryOption } from "./retry-policy.js"; import { tellChatOfWaits } from "./inner-waits.js";
 import { bedrockModelNamed, builtInBedrock } from "./bedrock-backend.js";
-import { dropRefusedEnvKeys, personAtTerminal, personAutoChoice, personChatChoice, readChatModelMemory, storedChatVendors, type PersonAutoChoice } from "./unnamed-model.js";
+import { dropRefusedEnvKeys, personAtTerminal, personAutoChoice, personChatChoice, storedChatVendors, type PersonAutoChoice } from "./unnamed-model.js"; import { declinedEnvKeys } from "./chat-model-memory.js";
 import { keyHomeOf, keyHomes } from "./key-homes.js";
 import { gatewayCredential } from "./gateway-billed-cost.js";
 import { providerCredential, withProviderCredential } from "../connect/provider-credential.js";

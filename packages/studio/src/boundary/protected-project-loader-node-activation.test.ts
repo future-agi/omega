@@ -120,7 +120,7 @@ describe("protected Node automatic environment activation", () => {
     expect(ports.start).toHaveBeenCalledTimes(1);
     const first: StartOptions = ports.start.mock.calls[0]![0];
     expect(first.source.env).toEqual([]);
-    expect(first.source.argv).toHaveLength(2);
+    expect(first.source.argv.slice(2)).toEqual(["--errors=short"]);
     expect(first.source.argv[0]).toBe("node");
     expect(first.source.argv[1]).toMatch(/[/\\]node_runtime[/\\]runtime\.mjs$/);
     expect(names(first)).toEqual(baseline());

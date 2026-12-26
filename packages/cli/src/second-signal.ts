@@ -9,6 +9,13 @@ const SECOND_SIGNAL_END_MS = 2_000;
 const GROUP_CHECK_MS = 1_000;
 /** A turn of the event loop that takes longer can have had a signal arrive that it did not see. */
 const SHORT_TURN_MS = 5;
+/**
+ * How much longer the signals are handled after the last command has ended. The handler cannot stay until the process
+ * ends: while a large output or answer is worked through no handler runs, and only the system's own action ends the
+ * process. But a signal that arrives in the moment in which the handler goes, about 0.1 ms, is lost, and Node.js does
+ * not tell. Right after a command's end that is not rare: a script may wait for just that before it signals again.
+ */
+const AFTER_COMMAND_MS = 100;
 /** How long a command's result waits for that. A signal that comes to light later is still handled. */
 const RESULT_WAIT_MS = 250;
 /** The field of a run command whose function the local sandbox tells what it started. */
@@ -158,6 +165,8 @@ export function createSecondSignal(
   let stopping = false;
   let end: (() => void) | undefined;
   let handled = false;
+  let hasRun = false;
+  let endedAt = -Infinity;
   let releasing: Promise<void> | undefined;
   let check: NodeJS.Timeout | undefined;
   const handle = (needed: boolean): void => {
@@ -168,6 +177,11 @@ export function createSecondSignal(
       else process.off(name, onSignal);
   };
   const needed = (): boolean => stopping && (groups.size > 0 || withoutGroup > 0);
+  /** Resolves `AFTER_COMMAND_MS` after the last command has ended, also when that one began meanwhile. */
+  const quiet = async (): Promise<void> => {
+    for (let left = 0; (left = endedAt + AFTER_COMMAND_MS - performance.now()) > 0; )
+      await sleep(left);
+  };
   /**
    * Forgets the groups that have ended, also when the system has given the id to another program since: a group is the
    * same one while a process last seen in it, or another one of its sandbox, is there. The first process of `ended` has
@@ -197,12 +211,19 @@ export function createSecondSignal(
       clearInterval(check);
       check = undefined;
     }
-    if (needed()) handle(true);
-    else if (handled)
-      releasing ??= signalsHandled().then(() => {
-        releasing = undefined;
-        handle(needed());
-      });
+    if (needed()) {
+      hasRun = true;
+      handle(true);
+    } else if (handled) {
+      if (hasRun) endedAt = performance.now();
+      hasRun = false;
+      releasing ??= quiet()
+        .then(signalsHandled)
+        .then(() => {
+          releasing = undefined;
+          handle(needed());
+        });
+    }
     if (commands === 0 || (groups.size === 0 && withoutGroup === 0)) end?.();
   };
   const onSignal = (signal: NodeJS.Signals): void => {

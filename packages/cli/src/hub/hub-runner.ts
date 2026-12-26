@@ -88,6 +88,11 @@ export function checkoutRequired(sub: string, detail: string, source: string = g
   return `omega hub ${sub}: this form requires an Omega checkout. ${detail}${runs}\nWithout a checkout, read or run the public catalog from GitHub: omega hub list --from ${source}; omega hub search <words> --from ${source}; omega hub show <id> --from ${source}; omega hub add <id> --from ${source}; omega hub run <id> --from ${source}.\nRegistry forms without a checkout: omega hub list; omega hub search <words>; omega hub show hub:<publisher>/<name>; omega hub add hub:<publisher>/<name>; omega hub new <id> --from hub:<publisher>/<name>.\n`;
 }
 
+/** Why a registry entry does not run from an installed CLI, and what starts it instead. */
+export function registryRunRefusal(ref: string): string {
+  return `omega hub run ${ref}: this command line cannot start it, because running a registry entry needs an Omega checkout. Copy the entry and start it with Node instead: omega hub add ${ref} prints the lines.\n`;
+}
+
 /** "keyless": sign-in guard + network guard; "live": sign-in guard only (the vendor is reached on purpose). */
 export type GuardMode = "keyless" | "live";
 

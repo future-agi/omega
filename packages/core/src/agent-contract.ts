@@ -1009,7 +1009,7 @@ function resolveModel(
       severity: "error",
       code: "model.missing_provider",
       path: "$.model",
-      message: `No provider is registered for model '${agent.model}'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`
+      message: `No provider is registered for model '${agent.model}'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent${providerCallHint(agent.model)}, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`
     });
     return { id: agent.model, status: "missing" };
   }
@@ -1293,4 +1293,14 @@ function stableHash(value: string): string {
   }
   return [h0, h1, h2, h3, h4, h5, h6, h7]
     .map((hash) => hash.toString(16).padStart(8, "0")).join("");
+}
+
+/** Vendors createProviderFromModel builds. Written out here: importing the model providers would make this small module load all of them. */
+const HINTED_VENDORS = new Set(["openai", "anthropic", "azure", "google", "gemini", "groq", "openrouter", "xai", "grok", "deepseek", "mistral", "bedrock", "ollama", "vertex"]);
+/** The one line that builds the provider of a `vendor:model` id whose vendor is in the list above; empty for any other id. */
+function providerCallHint(model: string): string {
+  const at = model.indexOf(":");
+  if (at < 1 || at === model.length - 1) return "";
+  if (!HINTED_VENDORS.has(model.slice(0, at).toLowerCase())) return "";
+  return ` (for this id: providers: [createProviderFromModel(${JSON.stringify(model)})])`;
 }

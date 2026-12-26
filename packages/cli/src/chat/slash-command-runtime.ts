@@ -211,7 +211,7 @@ function createLiveSkillsDispatcher<Ctx extends ChatSlashRuntimeContext>(
     summary: "run a live signed skill as /skill-name",
     acceptsArgs: true,
     hidden: true,
-    source: "extension",
+    source: "extension", matchesFromDisk: true,
     // `has` reads the project's commands, so it is asked only for a name that is a skill's.
     match: (line) => find(line) !== undefined && !registry.has(line.trim().split(/\s+/)[0] ?? ""),
     run: (line, ctx) => {

@@ -34,12 +34,12 @@ export type ServerKind = "dev" | "serve";
 export type StudioServerKind = ServerKind;
 
 /**
- * The server a 401 names. Each says who it is in the refusal itself: omega dev's asks to open "the link omega dev printed"
- * (studio request-gate.ts), omega serve's names "this agent server" and its bearer token (agent-server front-server.ts). A
+ * The server a 401 names. Each says who it is in the refusal itself: omega dev's names the "Studio key" the request is without
+ * (studio request-gate.ts; an older one asks to open "the link omega dev printed"), omega serve's names "this agent server" and its bearer token (agent-server front-server.ts). A
  * refusal in any other words (or a server with a project sign-in, which `served` covers) names no server.
  */
 export function serverOfRefusal(message: string): ServerKind | undefined {
-  if (/link omega dev printed/i.test(message)) return "dev";
+  if (/carries no valid Studio key|link omega dev printed/i.test(message)) return "dev";
   // No token ("no valid bearer token for this agent server") or one it does not take ("bearer token is not accepted by this agent server").
   if (/bearer token (?:for|is not accepted by) this agent server/i.test(message)) return "serve";
   return undefined;
@@ -54,9 +54,9 @@ export function gateForInfo(info: StudioInfo): GateState {
 /** The gate a failed request calls for, or undefined when the failure is about that request alone. */
 export function gateForFailure(error: unknown, hadToken: boolean, opening = false): GateState | undefined {
   const status = error instanceof StudioClientError || error instanceof StudioStreamRefused ? error.status : undefined;
-  // omega serve with a project sign-in says the request carries no valid identity (not "bearer token"): the page then asks for a
-  // sign-in in those words, not for omega dev's key.
-  const served = error instanceof Error && /no valid identity/i.test(error.message);
+  // omega serve with a project sign-in says "No valid project identity" (agent-server credential-refusal.ts; "no valid identity" before
+  // that), not "bearer token": the page then asks for a sign-in in those words, not for omega dev's key.
+  const served = error instanceof Error && /no valid (?:project )?identity/i.test(error.message);
   const via = error instanceof Error ? serverOfRefusal(error.message) : undefined;
   const named = { ...(served ? { served } : {}), ...(via === undefined ? {} : { via }) };
   if (status === 401) return hadToken ? { kind: "rejected", ...named } : { kind: "no-token", ...named };

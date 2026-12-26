@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo } from "react"; import { readInEveryWindow } from "../theme.js";
 import { Box, Text } from "ink";
 import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
@@ -236,7 +236,7 @@ function ToolLine({ theme, tool, line }: WithTheme & { readonly tool: NonNullabl
       <Text wrap="wrap">
         <Text color={failed ? theme.danger : theme.success} bold>{failed ? "✗ " : "✓ "}</Text>
         <Text color={theme.accent} bold>{screenToolName(tool.name)}</Text>
-        {line.detail !== undefined ? <Text color={theme.muted}>{` · ${line.detail}`}</Text> : null}
+        {line.detail !== undefined ? <Text color={readInEveryWindow(theme.muted)}>{` · ${line.detail}`}</Text> : null}
         {line.outcome !== undefined ? <Text color={failed ? theme.danger : theme.muted}>{` · ${line.outcome}`}</Text> : null}
         {tool.elapsedMs !== undefined ? <Text color={theme.dim}>{`  ${fmtElapsed(tool.elapsedMs)}`}</Text> : null}
         {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
@@ -252,11 +252,11 @@ function RunRow({ theme, message }: WithTheme & { readonly message: TuiMessage }
   const [first = "", ...more] = message.text.slice(mark.length).split("\n");
   return (
     <Box flexDirection="column" marginLeft={BODY_INDENT} marginTop={message.id.startsWith("run-time-") ? 0 : 1}>
-      <Text wrap="truncate-end" color={theme.muted}>
+      <Text wrap="truncate-end" color={readInEveryWindow(theme.muted)}>
         <Text color={color} bold>{mark}</Text>
         {first}
       </Text>
-      {more.map((line, index) => <Text key={index} wrap="truncate-end" color={theme.muted}>{line === "" ? " " : line}</Text>)}
+      {more.map((line, index) => <Text key={index} wrap="truncate-end" color={readInEveryWindow(theme.muted)}>{line === "" ? " " : line}</Text>)}
     </Box>
   );
 }
@@ -345,7 +345,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           {/* UXC-5: the user's echoed prompt is slightly recessive (muted, not full white) so the
               conversation reads question → ANSWER — the assistant's reply is the focus (Codex convention).
               Color-only; not visible in ink-testing frames (no ANSI), verified in a real terminal. */}
-          <Text color={theme.muted} wrap="wrap">{bidiVisualText(message.text)}</Text>
+          <Text color={readInEveryWindow(theme.muted)} wrap="wrap">{bidiVisualText(message.text)}</Text>
         </Box>
       </Box>
     );
@@ -414,7 +414,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
         <Text wrap="truncate-end">
           <Text color={theme.success} bold>{"✓ "}</Text>
           <Text color={theme.accent}>{grp.title}</Text>
-          <Text color={theme.muted}>{` ${summary}`}</Text>
+          <Text color={readInEveryWindow(theme.muted)}>{` ${summary}`}</Text>
           {elapsed !== undefined ? <Text color={theme.dim}>{` · ${elapsed}`}</Text> : null}
           {hasDetails ? <Text color={theme.dim}>{" · Ctrl+O details"}</Text> : null}
           {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
@@ -427,7 +427,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
               <Text wrap="truncate-end">
                 <Text color={theme.dim}>{"› "}</Text>
                 <Text color={theme.accent}>{screenToolName(tool.name)}</Text>
-                {detail !== undefined ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
+                {detail !== undefined ? <Text color={readInEveryWindow(theme.muted)}>{` ${detail}`}</Text> : null}
                 {outcome !== undefined ? <Text color={theme.dim}>{` · ${outcome}`}</Text> : null}
                 {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
               </Text>
@@ -516,7 +516,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
             <Text color={statusColor} bold>{failed ? "✗ " : refused ? "○ " : "✓ "}</Text>
             <Text color={theme.accent} bold>{screenToolName(message.tool.name)}</Text>
             {message.tool.detail !== undefined && message.tool.detail.length > 0 ? (
-              <Text color={theme.muted}>{` · ${message.tool.detail}`}</Text>
+              <Text color={readInEveryWindow(theme.muted)}>{` · ${message.tool.detail}`}</Text>
             ) : null}
             {message.tool.elapsedMs !== undefined ? (
               <Text color={theme.dim}>{`  ${fmtElapsed(message.tool.elapsedMs)}`}</Text>

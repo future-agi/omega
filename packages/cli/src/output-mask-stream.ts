@@ -54,8 +54,8 @@ export interface OutputMaskSources {
   readonly candidateRuns?: boolean;
   /** Asked right after {@link gated}: true when the source exists but could not be read, so candidate runs are masked. */
   readonly gatedFailClosed?: () => boolean;
-  /** Changes when the gated spellings may have changed; checked on each piece after the read. */
-  readonly gatedVersion?: () => unknown;
+  /** Changes when the gated spellings may have changed; checked on each piece after the read. `isNew`: it shows a candidate run that was not written before. */
+  readonly gatedVersion?: (isNew?: boolean) => unknown;
   /**
    * True once the gated spellings were read for any stream sharing them (fw107b r21, review SEC-01): a masker that has
    * not seen a trigger itself then takes them up before it writes anything more, without a read of its own.
@@ -180,7 +180,7 @@ export class OutputMaskStream {
   private hexAutomaton = new Automaton([]);
   /** The occurrences in the held text, merged, as [start, end) in the held text; sorted and disjoint. */
   private ranges: [number, number][] = [];
-  private readonly runs = new RunScanner();
+  private readonly runs = new RunScanner(); private readonly shown: ShownRuns = { runs: new Set(), tail: "" };
   /** The JSON string state of the text consumed so far, and of the text written so far. */
   private readonly textJson = new JsonState();
   /** The JSON state at the end of the text scanned so far (held text included), kept as it is fed. */
@@ -347,7 +347,7 @@ export class OutputMaskStream {
   }
 
   private pushText(piece: string): string {
-    if (piece === "") return "";
+    if (piece === "") return ""; const written = this.shown.tail.slice(0, Math.max(0, this.shown.tail.length - this.held.length)), isNew = showsNewRun(this.shown, piece);
     // The JSON state at the start of the text is the consumed state when nothing is held.
     if (this.held === "") this.scanJson = this.textJson.clone();
     const text = this.held + piece;
@@ -358,8 +358,8 @@ export class OutputMaskStream {
         this.load();
         restart = true;
       }
-    } else if (this.sources.gatedVersion !== undefined && this.sources.gatedVersion() !== this.version) {
-      this.load();
+    } else if (this.sources.gatedVersion !== undefined && this.sources.gatedVersion(isNew) !== this.version) {
+      this.load(); if (this.prime === "") this.prime = written; // a key that began before it was known: its rest is found and hidden
       restart = true;
     }
     if (this.withheld()) return this.withhold(text);
@@ -2144,3 +2144,26 @@ function warnLibraryStoreUnreadable(reason: StoredSecretValuesUnreadableReason):
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpTest } from "./own-fields.js";
+
+/** The candidate runs a stream has written, and the run its last piece ended in. */
+interface ShownRuns {
+  readonly runs: Set<string>;
+  tail: string;
+}
+const SHOWN_RUNS_MAX = 1_000;
+const SHOWN_TAIL_MAX = 1_024;
+
+/** Whether `piece`, with the run that the piece before it ended in, holds a candidate run that this stream has not written yet. */
+function showsNewRun(shown: ShownRuns, piece: string): boolean {
+  const text = shown.tail + piece;
+  let isNew = false;
+  for (const [start, end] of candidateRuns(text)) {
+    const run = text.slice(start, end);
+    if (shown.runs.has(run)) continue;
+    isNew = true;
+    if (shown.runs.size >= SHOWN_RUNS_MAX) shown.runs.clear();
+    shown.runs.add(run);
+  }
+  shown.tail = text.slice(Math.max(trailingRunStart(text), text.length - SHOWN_TAIL_MAX));
+  return isNew;
+}

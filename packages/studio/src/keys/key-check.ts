@@ -1,5 +1,6 @@
 // Checking a key before Studio keeps it: one concern. One cheap request that needs the key (listing models, or for
-// Vertex minting an access token from the service-account file), at most KEY_CHECK_MS. The provider taking it is
+// Vertex minting an access token from the service-account file), at most KEY_CHECK_MS, sent where runs send the key:
+// the address OPENAI_BASE_URL or ANTHROPIC_BASE_URL named at the start, else the provider's own. The provider taking it is
 // `ok`; refusing it (400, 401 or 403: every provider Studio knows answers a bad key with one of these, checked
 // 2026-10-16 with made-up keys) is `refused`; anything else (a timeout, no network, a 429 or a 5xx) is `unreachable`.
 // A service-account path is typed by a person, so a wrong one is the usual mistake: the file is opened without
@@ -16,7 +17,7 @@
 import { createPrivateKey } from "node:crypto";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
-import { createServiceAccountTokenSource, ModelProviderHttpError, type ServiceAccount } from "@omega/core";
+import { createServiceAccountTokenSource, ModelProviderHttpError, normalizeOpenAIBaseUrl, type ServiceAccount } from "@omega/core";
 import {
   isOneKeyShape, ONE_KEY_MESSAGES, ONE_KEY_MODELS_PATH, ONE_KEY_PROVIDER_ID, ONE_KEY_SAYS, oneKeyCatalogueOf, oneKeyGatewayUrl, oneKeyRefusal
 } from "./one-key.js";
@@ -38,7 +39,7 @@ export type StudioKeyCheck =
 export interface StudioKeyCheckOptions {
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
-  /** For Vertex: the project a service-account file without one would bill (`GOOGLE_CLOUD_PROJECT`). */
+  /** The address a provider's key is sent to (`OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`), and for Vertex the project a service-account file without one would bill (`GOOGLE_CLOUD_PROJECT`). */
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -54,12 +55,20 @@ export async function checkStudioKey(provider: StudioProviderDefinition, key: st
     ? { "x-api-key": key, "anthropic-version": "2023-06-01" }
     : { authorization: `Bearer ${key}` };
   try {
-    const response = await timed(route.url, { method: "GET", redirect: "error", headers: { accept: "application/json", ...headers } });
+    const response = await timed(checkUrl(provider.id, route.url, options.env ?? hostRelayEnvironment()), { method: "GET", redirect: "error", headers: { accept: "application/json", ...headers } });
     await response.body?.cancel().catch(() => undefined);
     return verdict(provider, response.status);
   } catch (error) {
     return unreachable(provider, error, timeoutMs);
   }
+}
+
+/** Where runs send the key (createProviderFromModel reads these two addresses, in this way), or `url`, the provider's own. */
+function checkUrl(providerId: string, url: string, env: Readonly<Record<string, string | undefined>>): string {
+  const base = (providerId === "openai" ? env.OPENAI_BASE_URL : providerId === "anthropic" ? env.ANTHROPIC_BASE_URL : undefined)?.trim();
+  if (base === undefined || base === "") return url;
+  if (providerId === "openai") return `${normalizeOpenAIBaseUrl(base)}/models`;
+  return `${base.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")}/v1/models`;
 }
 
 function verdict(provider: StudioProviderDefinition, status: number): StudioKeyCheck {

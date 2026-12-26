@@ -7,6 +7,7 @@
  * this module is the TUI wrapper so the transcript and the failure notification
  * share one honest "what happened + what to do next".
  */
+import { DecisionProjectionError } from "../decision-surface-projection.js";
 import {
   isUnknownModelResolutionMessage,
   UNKNOWN_MODEL_FIX,
@@ -28,7 +29,7 @@ import { ORCHESTRATION_OUTCOME_TOOL_NAME, orchestrationScriptGateRefusal } from 
 import { loadSkillTrustRefusal } from "../load-skill-trust-refusal.js";
 import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
 import { safeTuiDetailText, safeTuiErrorDetail } from "./error-safety.js";
-import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js";
+import { isGatewayInsufficientCreditsError } from "../gateway-billed-cost.js"; import { findChatHardBudgetExceededError } from "../hard-budget.js";
 
 export const UNKNOWN_MODEL_TURN_HEADLINE = "Message failed: that model isn't available.";
 export const SANDBOX_TURN_HEADLINE = "Message failed: the sandbox blocked this action.";
@@ -63,6 +64,37 @@ export function isUnknownModelError(message: string): boolean {
   return /unknown model|model (?:'[^']*' )?not found|invalid model|no such model/iu.test(message);
 }
 
+export const OWN_FAULT_TURN_HEADLINE = "Message failed: Omega itself broke on it, not your model or your account.";
+export const OWN_FAULT_TURN_FIX = "Fix: /retry sends the message again. If it comes back, type /bug to report it.";
+
+/** What the engine says about a fault in the code. Its error classes alone prove nothing: a wrong setting and a bad key throw them too. */
+const ENGINE_FAULT =
+  /^(?:Cannot (?:read|set) properties of (?:undefined|null)|Cannot destructure|Cannot access .+ before initialization|Cannot convert undefined or null to object|Maximum call stack size exceeded|Invalid (?:string|array|typed array) length|Assignment to constant variable|Reduce of empty array|.+ is not (?:a function|a constructor|iterable|defined)\b)/u;
+
+/** Whether the program broke, and nobody else said anything: a fault in the code, or the card builder's refusal. */
+export function isOwnFault(error: unknown): boolean {
+  if (error instanceof DecisionProjectionError) return true;
+  const isKind = [TypeError, RangeError, ReferenceError].some((kind) => error instanceof kind);
+  if (!isKind) return false;
+  const { cause, code, message } = error as Error & { readonly code?: unknown };
+  return cause === undefined && code === undefined && regExpTest(ENGINE_FAULT, message);
+}
+
+/**
+ * A key or header that no request can carry, such as a key copied with an ellipsis, a curly quote or a line break. `fetch`
+ * refuses it before anything is sent. The text of that error can hold the whole key, so none of it is shown.
+ */
+function unsendableKeyLines(error: unknown): readonly string[] | undefined {
+  if (!(error instanceof TypeError)) return undefined;
+  const code = /^Cannot convert argument to a ByteString because the character at index \d+ has a value of (\d+)/u.exec(error.message)?.[1];
+  if (code === undefined && !/ is an invalid header value\.?$/u.test(error.message)) return undefined;
+  const sign = code === undefined ? "such as a line break" : `“${safeTuiDetailText(String.fromCodePoint(Number(code)))}”`;
+  return [
+    `Message failed: the key for this provider has a character that no key has: ${sign}.`,
+    "Fix: copy the key again and enter it with /login. If you gave this provider headers of its own, look there too."
+  ];
+}
+
 export function isSandboxError(message: string): boolean {
   return (
     /\bsandbox\b/iu.test(message)
@@ -92,7 +124,7 @@ export function formatTuiTurnError(error: unknown): string {
       "[TUI-CREDITS-402]"
     ].join("\n");
   }
-  const cause = causeText(error);
+  const limit = spendLimitCopy(error); if (limit !== undefined) return limit; const cause = causeText(error);
   const diagnostic = providerTurnDiagnostic(error, `${withoutQuotedText(cause)} ${providerReason(error)}`);
   const addDiagnostic = (text: string): string => {
     if (diagnostic === undefined) return text;
@@ -151,7 +183,11 @@ export function formatTuiTurnError(error: unknown): string {
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }
-  return `${addDiagnostic(decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause))}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
+  const unsendable = unsendableKeyLines(error);
+  if (unsendable !== undefined) return [...unsendable, `[${TUI_TURN_CODE}]`].join("\n");
+  const known = decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause);
+  if (known.startsWith("Message failed.\n") && isOwnFault(error)) return `${OWN_FAULT_TURN_HEADLINE}\n${OWN_FAULT_TURN_FIX}\n[${TUI_TURN_CODE}]`;
+  return `${addDiagnostic(known)}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
 
 const TUI_CRASH_CODE = "TUI-CRASH-001";
@@ -409,7 +445,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `Nothing was changed. If you want it after all, say so in your next message and name ${what}.`
     ].join("\n");
   }
-  if (/^(?:file_write|edit_file|file_delete|file_move)$/u.test(toolName) && outsideFolderSentence(error) !== undefined)
+  if (/^(?:file_write|edit_file|file_delete|file_move)$/u.test(toolName) && (outsideFolderSentence(error) !== undefined || isTooLongToShow(error)))
     return [`Tool ${toolName} was not run. [${TUI_TOOL_SANDBOX_CODE}]`, safeTuiDetailText(error, Number.POSITIVE_INFINITY)].join("\n");
   if (DECLINED_RE.test(error)) {
     const headline = error.includes(APPROVAL_CHOSE_DENY_MARK)
@@ -481,7 +517,7 @@ function providerReason(error: unknown): string {
 
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
-import { ownField, regExpExec, regExpMatchAll } from "../../own-fields.js"; import { outsideFolderSentence, outsideFolderWords, refusedGitSentence, refusesOwnFolder } from "../own-folder-refusal.js";
+import { ownField, regExpExec, regExpMatchAll, regExpTest } from "../../own-fields.js"; import { isTooLongToShow } from "../approval-edit-preview.js"; import { outsideFolderSentence, outsideFolderWords, refusedGitSentence, refusesOwnFolder } from "../own-folder-refusal.js";
 
 /** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
 export function formatTuiBackgroundError(error: unknown): string {
@@ -503,10 +539,25 @@ export function whyToolDidNotRun(card: string): string | undefined {
   if (card.startsWith("Tool was not executed because the provider failed")) return "the model did not answer";
   if (!/^Tool \S+ (?:was declined|was refused|was not run|was blocked|did not run|did not load)\b/u.test(card)) return undefined;
   if (/you chose deny|you declined/u.test(card)) return "you said no";
-  return card.includes("got no answer") ? "nobody answered" : outsideFolderWords(card) ?? "not allowed here";
+  return card.includes("got no answer") ? "nobody answered" : outsideFolderWords(card) ?? (isTooLongToShow(card) ? "too long to show for a yes" : "not allowed here");
 }
 
 /** A call that had started when the work was stopped or ended, or one that waited for its turn then. */
 export function isToolCutOffCard(card: string): boolean {
   return /^Tool (?:was interrupted before it produced|did not produce) a result\b/u.test(card);
+}
+
+export const SPEND_LIMIT_TURN_HEADLINE = "Message stopped: the cost limit of this chat is reached.";
+export const UNCOUNTED_SPEND_TURN_HEADLINE = "Message stopped: the cost limit of this chat cannot count this model.";
+
+/** A stop at `--max-budget-usd`: how much is used, and how the chat goes on. Another model or a retry would be stopped as well. */
+function spendLimitCopy(error: unknown): string | undefined {
+  const stop = findChatHardBudgetExceededError(error);
+  if (stop === undefined) return undefined;
+  const text = safeTuiDetailText(stop.message, 4_000);
+  const reached = /^Cost limit reached \((.+? used)\)(.*)$/su.exec(text);
+  return [
+    ...(reached === null ? [UNCOUNTED_SPEND_TURN_HEADLINE, text] : [SPEND_LIMIT_TURN_HEADLINE, `${reached[1]}${reached[2]}`]),
+    `[${TUI_TURN_CODE}]`
+  ].join("\n");
 }

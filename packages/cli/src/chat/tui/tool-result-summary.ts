@@ -15,6 +15,7 @@ import { forgeToolCardSummary } from "../forge-surface.js";
 import { isRefusedLookup } from "./tool-result-status.js";
 import { orchestrationScriptGateRefusal, orchestrationScriptOutcomeLines } from "../orchestration-script-outcome.js";
 import { releasedWorktreeContinuation } from "../background-continue-presentation.js";
+import { OUTSIDE_FILE } from "../outside-files.js";
 
 /** Pluralize a count noun: `count(1,"file") → "1 file"`, `count(9,"file") → "9 files"`,
  *  `count(5,"match") → "5 matches"` (sibilant endings take -es). */
@@ -167,6 +168,12 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
       const lines = numField(content, ["lines", "lineCount"]);
       if (lines !== undefined) return count(lines, "line");
     }
+  }
+
+  // A file outside the open folder, changed with a yes to exactly it: no diff card, since the text is not in the result.
+  if (/^(?:file_write|edit_file)$/.test(n) && isObj(content) && content[OUTSIDE_FILE] === true) {
+    const added = numField(content, ["linesAdded"]) ?? 0, removed = numField(content, ["linesRemoved"]) ?? 0;
+    return `${content.change === "new file" ? "new file" : "changed"} outside the open folder · +${added} −${removed}`;
   }
 
   // Write / edit: the path written (a diff summary is handled separately by the card).

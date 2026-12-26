@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineWorkflow, inputStep, outputStep, workflowEdge } from "@omega/core";
-import { importLoadError, reasonOf } from "./module-errors.js";
+import { definitionReason, importLoadError } from "./module-errors.js";
 
 // Node's own ERR_MODULE_NOT_FOUND for a relative import that resolved to a missing file.
 function notFound(missing: string, importer: string): Error {
@@ -126,14 +126,15 @@ describe("importLoadError for invalid JSON", () => {
     expect(JSON.stringify(error)).not.toContain(path.dirname(root));
   });
 
-  it("keeps the general message for a SyntaxError that is not about a JSON file", () => {
+  it("keeps the general message for a SyntaxError that is not about a JSON file, without the word of the source", () => {
     const error = importLoadError(new SyntaxError("Unexpected identifier 'x'"), { id: "workflow", module: "./flow.ts", root });
-    expect(error.message).toBe('Entry "workflow": importing ./flow.ts failed: SyntaxError: Unexpected identifier \'x\'');
+    expect(error.message).toBe('Entry "workflow": importing ./flow.ts failed: SyntaxError: Unexpected identifier');
   });
 });
 
 describe("an error that announces a list of reasons", () => {
   const failed = (message: string) => importLoadError(new Error(message), { id: "booker", module: "./src/booker.ts", root: "/p" }).message;
+  const reasonOf = (message: string) => definitionReason(new Error(message));
 
   it("gives the reasons of a wrong workflow definition, as the core writes them", () => {
     const wrong = () => defineWorkflow({
@@ -161,10 +162,11 @@ describe("an error that announces a list of reasons", () => {
 
   it("does the same for an error thrown while an entry is set up", () => {
     expect(reasonOf("Agent contract blocked:\n$.tools[0]: not registered\n$.model: unknown")).toBe("Agent contract blocked: $.tools[0]: not registered $.model: unknown");
-    expect(reasonOf("The table is closed\nsince noon")).toBe("The table is closed");
+    expect(reasonOf("defineWorkflow requires at least one step.")).toBe("defineWorkflow requires at least one step.");
+    expect(reasonOf("The table is closed\nsince noon")).toBeUndefined();
   });
 
-  it("shows no further line of an error of the project's own code, whatever its first line announces", () => {
+  it("shows no line of an error of the project's own code, whatever its first line announces", () => {
     const value = "made-up-value-7f3a";
     const own = [
       `Invalid environment variables:\n  API_KEY: received ${value}\n  in /home/someone`,
@@ -173,15 +175,15 @@ describe("an error that announces a list of reasons", () => {
       `Invalid workflow definition\n$.key: ${value}`
     ];
     for (const message of own) {
-      expect(failed(message)).toBe(`Entry "booker": importing ./src/booker.ts failed: Error: ${message.split("\n")[0]}`);
-      expect(reasonOf(message)).toBe(message.split("\n")[0]);
+      expect(failed(message)).toBe('Entry "booker": importing ./src/booker.ts failed: Error');
+      expect(reasonOf(message)).toBeUndefined();
     }
     // A reason of Omega's own is one line; what a value with a line break puts after it is left out.
     expect(reasonOf(`Invalid AgentSpec:\n$.name: too long\n${value}\n$.model: unknown`)).toBe("Invalid AgentSpec: $.name: too long $.model: unknown");
   });
 
-  it("still gives only the first line of any other error: what follows it may quote the project's code", () => {
-    expect(failed("The table is closed\n    const key = 1;\n    ^")).toBe('Entry "booker": importing ./src/booker.ts failed: Error: The table is closed');
+  it("gives nothing of any other error's text", () => {
+    expect(failed("The table is closed\n    const key = 1;\n    ^")).toBe('Entry "booker": importing ./src/booker.ts failed: Error');
     expect(failed("Invalid workflow definition:")).toBe('Entry "booker": importing ./src/booker.ts failed: Error: Invalid workflow definition:');
   });
 });

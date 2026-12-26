@@ -17,5 +17,5 @@ export const STUDIO_GLOSSARY: ReadonlyArray<readonly [string, string]> = [
   ["Turn & Branch", "Each send is a turn. Editing a step or rerunning from an earlier step creates a new branch without overwriting the original."],
   ["Pause points (⏸)", "Click the top ring on a graph card to pause before a step, or the bottom ring to pause after it. Saved pause points apply to reruns and forks too."],
   ["Timing & History", "Open Timing on the map pane for latency, tokens and cost per call; open History to inspect checkpoints and edit state."],
-  ["Offline echo model", "New omega init scaffolds default to the offline echo model (repeats your message). Use Switch to a real model or omega login <vendor> to connect an LLM."]
+  ["Offline echo model", "New omega init scaffolds default to the offline echo model (repeats your message). Use Switch to a real model, or set your provider's API key (such as OPENAI_API_KEY) before you start omega dev."]
 ];

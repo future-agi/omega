@@ -2,6 +2,7 @@
 // live projection; one a peer process sharing the dev store executes, or one still queued, is polled in the
 // index until its owner lets go (or is found gone, which marks it interrupted). Stops early when the caller goes away.
 
+import { runRow } from "../runs/run-row.js";
 import { recoverInterruptedRun } from "../runs/interrupted-recovery.js";
 import type { StudioServerState } from "../routes/route.js";
 
@@ -20,7 +21,7 @@ export async function joinStudioRun(state: StudioServerState, runId: string, sig
       await new Promise((resolve) => setImmediate(resolve));
       continue;
     }
-    const entry = await state.devStore.runStore.index.get(runId);
+    const entry = await runRow(state.devStore.runStore.index, runId);
     if (entry === undefined || (entry.status !== "running" && entry.status !== "queued") || await recoverInterruptedRun(state.devStore.runStore.index, entry)) return;
     await new Promise((resolve) => {
       const timer = setTimeout(resolve, PEER_POLL_MS);

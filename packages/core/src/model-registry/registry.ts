@@ -246,7 +246,7 @@ export class ModelRegistry {
       return {
         ok: false,
         code: "model_retired",
-        message: `"${modelId}" is marked deprecated in the catalog. Pick a replacement, or pass an explicit allow-deprecated.`
+        message: `"${modelId}" is marked deprecated in the catalog. Pick a replacement, or pass allowDeprecated: true to use it until its provider ends it.`
       };
     }
 

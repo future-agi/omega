@@ -7,6 +7,7 @@
 
 import type { JsonObject } from "@omega/core";
 import { StudioProtocolError, studioPresetRunOf, type StudioPreset, type StudioPresetRef } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import type { StudioServerState } from "../routes/route.js";
 
 /** A stored preset reference: the run's `studioPreset` (or a request's `preset`) and, for a run, when it started. */
@@ -47,7 +48,7 @@ export function storedPresetRefOf(metadata: JsonObject | undefined, runCreatedAt
 
 /** Checks a run's own stored preset reference (an action on an existing run: resume, continue). */
 export async function assertRunPresetCurrent(state: StudioServerState, runId: string): Promise<void> {
-  const stored = await state.devStore.runStore.index.get(runId);
+  const stored = await runRow(state.devStore.runStore.index, runId);
   if (stored === undefined) return;
   const ref = storedPresetRefOf(stored.input.metadata, stored.createdAt);
   if (ref !== undefined) assertPresetIncarnation(state, ref);

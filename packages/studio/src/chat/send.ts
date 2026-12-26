@@ -17,6 +17,7 @@
 
 import { createId, type JsonValue } from "@omega/core";
 import { StudioProtocolError, type StudioChatHistoryMessage, type StudioChatImage, type StudioChatTurnInput, type StudioPresetRef, type StudioReasoningEffort } from "@omega/studio-protocol";
+import { runRow, runRowSync } from "../runs/run-row.js";
 import type { StudioExecutionContext } from "../run-execution.js";
 import type { StudioRouteContext, StudioServerState } from "../routes/route.js";
 import { busyRunsOf } from "../runs/multitask.js";
@@ -157,7 +158,7 @@ function activeRunInWrite(state: StudioServerState, threadId: string): string | 
   const index = sqliteRunCore(state.devStore.runStore.index, state.devStore.runStore.events).index;
   return state.devStore.threads.runsOf(threadId).filter((runId) => {
     if (runHeldHere(state, runId)) return true;
-    const status = index.get(runId)?.status;
+    const status = runRowSync(index, runId)?.status;
     return status === "running" || status === "queued";
   })[0] ?? null;
 }
@@ -215,7 +216,7 @@ async function assertGraphAppends(state: StudioServerState, threadId: string, wr
   const external = state.devStore.runStoreExternal;
   const newest = external ? await newestRunOnRunStore(state, threadId) : newestRunOf(state, threadId);
   // A graph paused at an interrupt or breakpoint waits for its answer: a new message would start over and drop the pause.
-  const status = newest === null ? undefined : (await state.devStore.runStore.index.get(newest))?.status;
+  const status = newest === null ? undefined : (await runRow(state.devStore.runStore.index, newest))?.status;
   // A run linked while the status was read is the newest now: check it instead.
   if ((external ? await newestRunOnRunStore(state, threadId) : newestRunOf(state, threadId)) !== newest) return assertGraphAppends(state, threadId, write);
   if (status === "waiting" || status === "paused") {

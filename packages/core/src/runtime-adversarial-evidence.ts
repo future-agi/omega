@@ -1,3 +1,4 @@
+import { type ApprovalFollowUp, approvalFollowUpsOf } from "./approval-follow-up.js";
 import { isUserTurn } from "./context-dropped-digest.js"; import { projectSemanticGoal } from "./semantic-goal.js";
 import type { Message, ToolResult } from "./types.js";
 
@@ -46,8 +47,10 @@ In runtime record order (parallel siblings retain request order, not wall-clock 
   }).join("\n");
 }
 
-function renderMessage(message: Message): string {
-  const header = `[${message.role}${message.name ? `:${excerpt(message.name, 96)}` : ""}${message.toolCallId ? ` call=${excerpt(message.toolCallId, 96)}` : ""}]`;
+function renderMessage(message: Message, about: ApprovalFollowUp | undefined): string {
+  // The words a person answered an approval with are about that one call, and may not be the user's.
+  const who = about?.decision === "answered" ? `answer on an approval${about.another ? ", from a reviewer" : ""}` : message.role;
+  const header = `[${who}${message.name ? `:${excerpt(message.name, 96)}` : ""}${message.toolCallId ? ` call=${excerpt(message.toolCallId, 96)}` : ""}]`;
   const content = projectSemanticGoal(message.content, MAX_MESSAGE_CHARS);
   // Keep bounded request targets for grounding; requested calls are not proof of execution.
   // Opaque provider metadata is transport data and never belongs in verifier evidence.
@@ -66,10 +69,11 @@ export function adversarialVerificationEvidence(
   const observed = observations(toolResults);
   const recent = recentTranscriptMessages(messages);
   const entries: string[] = [];
+  const followUps = approvalFollowUpsOf(messages);
   // Reserve space for the header even when its omission count grows. Prefer the newest context.
   let remaining = MAX_CHARS - observed.length - 200;
   for (let index = recent.length - 1; index >= 0 && remaining >= 100; index--) {
-    const entry = excerpt(renderMessage(recent[index]!), remaining - 2);
+    const entry = excerpt(renderMessage(recent[index]!, followUps.get(recent[index]!)), remaining - 2);
     entries.unshift(entry);
     remaining -= entry.length + 2;
   }

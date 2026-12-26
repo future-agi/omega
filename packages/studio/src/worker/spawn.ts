@@ -353,7 +353,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
       child.once("exit", onExit);
     });
     try {
-      const request = { target: options.target, typescript: typescript.loader, startup, ...(options.startupMode === "serve" ? { served: true as const } : {}) } satisfies StudioWorkerLoadStartup & {
+      const request = { target: options.target, typescript: typescript.loader, startup, ...(options.startupMode === "serve" ? { served: true as const } : {}), ...(options.startupMode === "dev" ? { dev: true as const } : {}) } satisfies StudioWorkerLoadStartup & {
         readonly target: StudioWorkerTarget; readonly typescript: StudioTypeScriptChoice["loader"];
       };
       const load = observation === undefined ? Promise.race([ipc.call("load", request), exitedWhileLoading, aborted]) :

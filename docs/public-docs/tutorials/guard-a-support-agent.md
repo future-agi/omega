@@ -573,7 +573,7 @@ export async function reviewInTheRun(provider: ModelProvider) {
 ```
 
 <!-- annotations -->
-1. On an edit the model reads `{ approval: "edited", reason, arguments, result }`, so its answer describes the refund that ran, not the one it asked for.
+1. On an edit the model reads `{ approval: "edited", reason, arguments, result }` and then a note that says what ran, so its answer describes the refund that ran, not the one it asked for.
 
 The runtime checks the reviewer's arguments against the tool's input schema before the call runs, and refuses the call if they fail. The trace's `tool.approval.resolved` event records `argumentsEdited: true` and only the keys that changed, not their values.
 

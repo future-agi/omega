@@ -14,8 +14,8 @@
  *
  * ## Scope, stated honestly, because a half-working connector is a dead affordance
  *
- * SUPPORTED: unencrypted PDFs, `FlateDecode` and uncompressed streams, the page tree including
- * PDF 1.5+ cross-reference/object streams, and multi-part `/Contents` arrays.
+ * SUPPORTED: unencrypted PDFs, `FlateDecode`, `ASCII85Decode`, `ASCIIHexDecode` and uncompressed streams, the page tree
+ * including PDF 1.5+ cross-reference/object streams, and multi-part `/Contents` arrays.
  *
  * NOT SUPPORTED, and REFUSED rather than approximated: encrypted documents, LZW/JBIG2/CCITT
  * streams, and scanned images (a page of pixels has no text and no amount of parsing invents one).
@@ -911,31 +911,129 @@ export function decodePdfStream(object: PdfObject, context?: PdfDecodeContext): 
     return undefined;
   }
   const filters = pdfStreamFilterChain(object.dict);
-  if (filters?.length === 0) {
-    return accountDecodedStream(object, object.stream, context);
+  let decoded: Uint8Array | undefined = filters === undefined || filters.length > PDF_STREAM_MAX_FILTERS ? undefined : object.stream;
+  for (const [index, filter] of (filters ?? []).entries()) {
+    if (decoded === undefined) break;
+    decoded = decodePdfFilter(object, filter, decoded, context);
+    // What one filter hands to the next costs memory and time too, so it counts for the document's budget.
+    if (decoded !== undefined && context !== undefined && index < filters!.length - 1) context.decompressedBytes += decoded.byteLength;
   }
-  if (filters?.length === 1 && filters[0] === "/FlateDecode") {
-    const remaining = context === undefined
-      ? PDF_STREAM_MAX_DECOMPRESSED_BYTES
-      : context.maxDecompressedBytes - context.decompressedBytes;
-    if (remaining <= 0) {
-      refuseDecompressionBudget(object, context?.maxDecompressedBytes ?? PDF_STREAM_MAX_DECOMPRESSED_BYTES);
+  if (decoded === undefined) {
+    context?.cache.set(object, null);
+    return undefined;
+  }
+  return accountDecodedStream(object, decoded, context);
+}
+
+/** The most filters of one stream that are followed; a producer writes one or two. */
+const PDF_STREAM_MAX_FILTERS = 4;
+
+/** Undo one filter within the document's budget. `undefined` for an unsupported filter and for a damaged stream. */
+function decodePdfFilter(object: PdfObject, filter: string, bytes: Uint8Array, context: PdfDecodeContext | undefined): Uint8Array | undefined {
+  if (filter !== "/FlateDecode" && filter !== "/ASCII85Decode" && filter !== "/ASCIIHexDecode") return undefined;
+  const remaining = context === undefined
+    ? PDF_STREAM_MAX_DECOMPRESSED_BYTES
+    : context.maxDecompressedBytes - context.decompressedBytes;
+  if (remaining <= 0) {
+    refuseDecompressionBudget(object, context?.maxDecompressedBytes ?? PDF_STREAM_MAX_DECOMPRESSED_BYTES);
+  }
+  const maxOutputLength = Math.min(PDF_STREAM_MAX_DECOMPRESSED_BYTES, remaining);
+  if (filter !== "/FlateDecode") {
+    const decoded = filter === "/ASCII85Decode" ? decodeAscii85(bytes, maxOutputLength) : decodeAsciiHex(bytes, maxOutputLength);
+    return decoded === "too long" ? refuseDecompressionBudget(object, maxOutputLength) : decoded;
+  }
+  try {
+    return new Uint8Array(inflateSync(Buffer.from(bytes), { maxOutputLength }));
+  } catch (error) {
+    if (isOutputLimitError(error)) {
+      refuseDecompressionBudget(object, maxOutputLength);
     }
-    const maxOutputLength = Math.min(PDF_STREAM_MAX_DECOMPRESSED_BYTES, remaining);
-    try {
-      const inflated = inflateSync(Buffer.from(object.stream), { maxOutputLength });
-      return accountDecodedStream(object, new Uint8Array(inflated), context);
-    } catch (error) {
-      if (isOutputLimitError(error)) {
-        refuseDecompressionBudget(object, maxOutputLength);
-      }
-      // A truncated or mis-lengthed stream. Skipping it loses one page; guessing corrupts all of them.
-      context?.cache.set(object, null);
-      return undefined;
+    // A truncated or mis-lengthed stream. Skipping it loses one page; guessing corrupts all of them.
+    return undefined;
+  }
+}
+
+/** The six characters PDF calls white space: both ASCII filters skip them. */
+function isPdfWhiteSpace(byte: number): boolean {
+  return byte === 0x20 || byte === 0x0a || byte === 0x0d || byte === 0x09 || byte === 0x0c || byte === 0x00;
+}
+
+/**
+ * `ASCII85Decode`: each five characters from `!` to `u` are four bytes, `z` is four zero bytes, and `~>` ends the data.
+ * A last group of n characters is n - 1 bytes. `undefined` when the text is not that.
+ */
+function decodeAscii85(text: Uint8Array, maxOutputLength: number): Uint8Array | "too long" | undefined {
+  const out = Buffer.alloc(Math.min(maxOutputLength, text.byteLength * 4));
+  let length = 0;
+  let group = 0;
+  let digits = 0;
+  // Some producers write the `<~` that begins the text elsewhere.
+  let at = 0;
+  while (at < text.byteLength && isPdfWhiteSpace(text[at]!)) at += 1;
+  if (text[at] === 0x3c && text[at + 1] === 0x7e) at += 2;
+  for (; at < text.byteLength; at += 1) {
+    const byte = text[at]!;
+    if (isPdfWhiteSpace(byte)) continue;
+    if (byte === 0x7e) {
+      // Only `~>` ends the text, or a `~` that is its last character: one in the middle is damage, not the end of a page.
+      let next = at + 1;
+      while (next < text.byteLength && isPdfWhiteSpace(text[next]!)) next += 1;
+      if (next < text.byteLength && text[next] !== 0x3e) return undefined;
+      break;
+    }
+    if (byte === 0x7a && digits === 0) {
+      if (length + 4 > maxOutputLength) return "too long";
+      length += 4;
+      continue;
+    }
+    if (byte < 0x21 || byte > 0x75) return undefined;
+    group = group * 85 + (byte - 0x21);
+    digits += 1;
+    if (digits === 5) {
+      if (group > 0xffff_ffff) return undefined;
+      if (length + 4 > maxOutputLength) return "too long";
+      out.writeUInt32BE(group, length);
+      length += 4;
+      group = 0;
+      digits = 0;
     }
   }
-  context?.cache.set(object, null);
-  return undefined;
+  if (digits === 1) return undefined;
+  if (digits > 1) {
+    for (let missing = digits; missing < 5; missing += 1) group = group * 85 + 84;
+    if (group > 0xffff_ffff) return undefined;
+    if (length + digits - 1 > maxOutputLength) return "too long";
+    for (let i = 0; i < digits - 1; i += 1) out[length + i] = Math.floor(group / 256 ** (3 - i)) % 256;
+    length += digits - 1;
+  }
+  return new Uint8Array(out.subarray(0, length));
+}
+
+/** `ASCIIHexDecode`: two hexadecimal digits are one byte, `>` ends the data, and a last digit alone is followed by a 0. */
+function decodeAsciiHex(text: Uint8Array, maxOutputLength: number): Uint8Array | "too long" | undefined {
+  const out = Buffer.alloc(Math.min(maxOutputLength, Math.ceil(text.byteLength / 2)));
+  let length = 0;
+  let high = -1;
+  for (const byte of text) {
+    if (isPdfWhiteSpace(byte)) continue;
+    if (byte === 0x3e) break;
+    const lower = byte | 0x20;
+    const digit = byte >= 0x30 && byte <= 0x39 ? byte - 0x30 : lower >= 0x61 && lower <= 0x66 ? lower - 0x57 : -1;
+    if (digit < 0) return undefined;
+    if (length >= maxOutputLength) return "too long";
+    if (high < 0) {
+      high = digit;
+    } else {
+      out[length] = high * 16 + digit;
+      length += 1;
+      high = -1;
+    }
+  }
+  if (high >= 0) {
+    out[length] = high * 16;
+    length += 1;
+  }
+  return new Uint8Array(out.subarray(0, length));
 }
 
 /** `[]` means no `/Filter`; `undefined` means malformed, duplicated, or unsupported syntax. */

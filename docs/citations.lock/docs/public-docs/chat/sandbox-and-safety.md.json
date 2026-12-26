@@ -5,11 +5,11 @@
     "docs/public-docs/chat/sandbox-and-safety.md": {
       "packages/cli/src/chat-command.ts:1889-1893": [{ "text": "agent: agent.spec,", "sha": "3725e0c456d6" }],
       "packages/cli/src/chat-command.ts:587-599": [{ "text": "", "sha": "0275af448d92" }],
-      "packages/cli/src/chat/approval-gate.ts:1043-1048": [{ "text": "return sandbox.inspectCommand(spawn);", "sha": "72aa6d1ece8d" }],
-      "packages/cli/src/chat/approval-gate.ts:1174-1182": [{ "text": "const command = commandLineFromArgs(request.arguments);", "sha": "a66ee099d5ce" }],
+      "packages/cli/src/chat/approval-gate.ts:1064-1069": [{ "text": "return sandbox.inspectCommand(spawn);", "sha": "72aa6d1ece8d" }],
+      "packages/cli/src/chat/approval-gate.ts:1195-1203": [{ "text": "const command = commandLineFromArgs(request.arguments);", "sha": "a66ee099d5ce" }],
       "packages/cli/src/chat/approval-rules.ts:20-25": [{ "text": "*", "sha": "26afa0436e24" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
-      "packages/cli/src/chat/background-worktrees.ts:185-230": [{ "text": "export async function prepareBackgroundWorktree(input: {", "sha": "b0893eb88e5c" }],
+      "packages/cli/src/chat/background-worktrees.ts:185-230": [{ "text": "export async function prepareBackgroundWorktree(input: {", "sha": "4a21d8b4f3ad" }],
       "packages/cli/src/chat/config-surface.ts:1052-1061": [{ "text": "request: parsed.requestedMode === undefined", "sha": "8b8fb8ba49ef" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:1-12": [{ "text": "/**", "sha": "bfb6e06142b4" }],
       "packages/cli/src/chat/directory-trust.ts:21-31": [{ "text": "* OMEGA_HOME/OMEGA_PROFILE), NEVER in the workspace — a cloned repo could ship a `.omega/…` file", "sha": "b4e5dd1b2ba0" }],
@@ -23,7 +23,7 @@
       "packages/cli/src/chat/sandbox-policy.ts:393-410": [{ "text": "/**", "sha": "f6218d172ce0" }, { "text": "/**", "sha": "f6218d172ce0" }],
       "packages/cli/src/chat/spend-cap-guard.ts:1-32": [{ "text": "/**", "sha": "b471a8b49bea" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:136-189": [{ "text": "", "sha": "34e1ff7c17ce" }],
-      "packages/cli/src/chat/tui/live-controller.ts:10382-10387": [{ "text": "});", "sha": "1fd7095db5b0" }],
+      "packages/cli/src/chat/tui/live-controller.ts:10389-10394": [{ "text": "});", "sha": "1fd7095db5b0" }],
       "packages/core/src/sandbox-network-fix.ts:213-224": [{ "text": "* One line, without a trailing period: the alternatives that make a refused setting work on this host.", "sha": "ecd85ad2f05c" }],
       "packages/core/src/sandbox-network-host.ts:154-209": [{ "text": "/** `docker info`'s `SecurityOptions` (5 s at most), or `undefined` where it does not answer with a JSON list. */", "sha": "c55ca759a9e3" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }, { "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }]

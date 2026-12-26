@@ -29,13 +29,14 @@ import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, protectedGrepOptions, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js"; import { withSearchText } from "./sandbox-request.js";
 import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
+import { checkWrittenDocuments } from "./written-document-check.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
 import { inspectWslSearch, searchWithoutWslMounts, takeWslWorkspaceNotice, wslMountSkipHint } from "./wsl-mounts.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
-import type { JsonObject, JsonValue, SandboxRunCommand, SandboxSearchProtection, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
+import type { JsonObject, JsonValue, SandboxCommandResult, SandboxRunCommand, SandboxSearchProtection, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
 
 export interface BaselineBashToolOptions {
   /**
@@ -281,7 +282,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           if (remaining <= 0 && !context.signal?.aborted) return { exitCode: 1, timedOut: true, stdout: "", stderr: "Command not started: deadline reserve exhausted." };
           effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
         }
-        const blockingWatch = observeBlockingShell(context, command); const r = await context.sandbox.run({
+        const startedAtMs = Date.now(); const blockingWatch = observeBlockingShell(context, command); const r = await context.sandbox.run({
           command: shellExecutable,
           args: [bashCommandFlag, command],
           cwd: optString(input, "cwd") ?? baseCwd,
@@ -294,6 +295,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const networkIsolation = detectShellNetworkIsolation(r);
         // A refused write to /tmp is easy to miss when a later step of the line exits 0: say so, and where scratch goes.
         const scratchWriteRefused = detectScratchWriteRefusal(r);
+        // A document that the command wrote and that will not open: the model learns it here, before it says it is done.
+        const brokenDocument = r.timedOut || r.cancelled === true ? undefined : await checkWrittenDocuments(context.sandbox, { command, output: r.stdout, cwd: optString(input, "cwd") ?? baseCwd, startedAtMs });
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
         const saving = { tool: "shell", ...spill, redactSecrets: context.redactToolResultSecrets === true };
         const stdout = await spillCommandOutput(context.sandbox, r.stdout, {
@@ -317,6 +320,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
           ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
+          ...(brokenDocument !== undefined ? { brokenDocument } : {}),
           evidence: {
             commandLine: [shellExecutable, bashCommandFlag, command],
             stdoutPreview: truncate(r.stdout, 2_000),
@@ -393,18 +397,18 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // no pattern, glob or path is ever interpolated into a shell string. Preserve real searcher
         // errors (rc >= 2) instead of masking them with `head`'s exit 0; treat no-match (1) and
         // head's early-close SIGPIPE (141) as clean 0.
-        const capped = (binary: string) =>
-          `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
+        // `cappedSearch` and `ripgrepProblem` are shared with find_files, so both give up on ripgrep in the same cases.
         const named = searchPathArgument(protection, searchPath);
         let result = await context.sandbox.run({
           command: "bash",
-          args: withSearchText([bashCommandFlag, named.read + capped("rg"), "grep", cap, ...named.without(plan.ripgrep)]),
+          args: withSearchText([bashCommandFlag, named.read + cappedSearch("rg"), "grep", cap, ...named.without(plan.ripgrep)]),
           cwd: baseCwd, ...named.input,
           timeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
         });
         let engine = "ripgrep";
-        if (result.exitCode === 127) {
+        const problem = ripgrepProblem(result);
+        if (problem !== undefined) {
           engine = "grep";
           const start = findStart(searchPath);
           const root = searchPathArgument(protection, start);
@@ -412,7 +416,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           result = await context.sandbox.run({
             command: "bash",
             args: withSearchText(left === undefined
-              ? [bashCommandFlag, capped("grep"), "grep", cap, ...plan.posix]
+              ? [bashCommandFlag, cappedSearch("grep"), "grep", cap, ...plan.posix]
               : [bashCommandFlag, root.read + PROTECTED_POSIX_GREP, "grep", cap, String(walk.length), String(plan.posix.length), ...walk, ...plan.posix, ...root.without([start])]),
             cwd: baseCwd, ...root.input,
             timeoutMs,
@@ -437,7 +441,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...notice,
           ...(wsl.skippedMounts.length > 0 ? { skippedMounts: wsl.skippedMounts, hint: wslMountSkipHint() } : {}),
           ...(engine === "grep" && plan.posixDropped.length > 0
-            ? { degraded: `ripgrep is not installed; this search did not apply: ${plan.posixDropped.join("; ")}` }
+            ? { degraded: `${problem}; this search did not apply: ${plan.posixDropped.join("; ")}` }
             : {}),
           ...(result.stderr.length > 0 ? { stderr: truncate(result.stderr, 2_000) } : {}),
           evidence: { pattern: request.pattern, path: request.path, engine, ...(request.glob !== undefined ? { glob: request.glob } : {}) },
@@ -498,8 +502,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...(optBool(input, "includeIgnored") === true ? { includeIgnored: true } : {}),
           ...(optBool(input, "includeHidden") === true ? { includeHidden: true } : {}),
         };
-        const capped = (binary: string) =>
-          `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
+        // Shared with grep: how the search is run, and when `find` takes over (`cappedSearch`, `ripgrepProblem`).
+        // A search that failed for another reason keeps its own words in `stderr`.
         const rgArgs = ripgrepFileListArgs(name, path, search);
         const rgSepIndex = rgArgs.indexOf("--");
         const left = searchWithoutWslMounts(protection, wsl, searchPathFromRoot(baseCwd, path), context.sandbox.root);
@@ -512,15 +516,15 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const named = searchPathArgument(protection, path);
         let result = await context.sandbox.run({
           command: "bash",
-          args: withSearchText([bashCommandFlag, named.read + capped("rg"), "find", String(cap), ...named.without(safeRgArgs)]),
+          args: withSearchText([bashCommandFlag, named.read + cappedSearch("rg"), "find", String(cap), ...named.without(safeRgArgs)]),
           cwd: baseCwd, ...named.input,
           timeoutMs: findFilesTimeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
         });
         let engine = "ripgrep";
         let paths = result.stdout.split("\n").filter((line) => line.length > 0);
-        if (result.exitCode === 127 || result.exitCode === 126) {
-          // No ripgrep (or unexecutable binary): `find` LISTS and we do the globbing, because `find -name` matches
+        if (ripgrepProblem(result) !== undefined) {
+          // No ripgrep that runs: `find` LISTS and we do the globbing, because `find -name` matches
           // the basename only — the exact reason `**/*.ts` used to return zero against a tree of .ts.
           // Prune hidden entries (unless includeHidden) and large ignored directories (unless includeIgnored),
           // so `head` is not starved by `.git` / `node_modules` / `.venv` / `.cache` / build trees.
@@ -921,4 +925,27 @@ import { rememberFileContent } from "./file-last-seen.js";
  */
 function shellCallsRunAlone(): boolean {
   return false;
+}
+
+/**
+ * The `bash` line of a search: `$1` is the line cap, the rest is the searcher's own argv. Keep its text: a sandbox policy
+ * reads it (a denylist, or `trustedCommandLines`, which holds the exact line), so another word in it can refuse the search.
+ */
+function cappedSearch(binary: string): string {
+  return `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
+}
+
+/** Exit codes of a `rg` that is there but does not run: it cannot be started, or it crashes, as a damaged file or one built for another processor does. */
+const RIPGREP_DOES_NOT_RUN: ReadonlySet<number> = new Set([126, 127, 132, 134, 135, 139]);
+
+/**
+ * Why {@link cappedSearch} could not use ripgrep, so that `grep` or `find` must search; undefined when ripgrep ran.
+ * 127 means two things: no `rg` on the PATH, which prints nothing, or one whose interpreter or library is missing, which the
+ * shell or the loader names after `rg: `. A login profile that calls a missing `rg` prints "command not found" there.
+ */
+function ripgrepProblem(result: Pick<SandboxCommandResult, "exitCode" | "stderr">): string | undefined {
+  if (!RIPGREP_DOES_NOT_RUN.has(result.exitCode)) return undefined;
+  const words = /\brg: (?!command not found)(\S[^\n]*)/u.exec(result.stderr)?.[1];
+  if (result.exitCode === 127 && words === undefined) return "ripgrep is not installed";
+  return `ripgrep is installed but does not run here (${truncate(words ?? `exit ${result.exitCode}`, 200)})`;
 }

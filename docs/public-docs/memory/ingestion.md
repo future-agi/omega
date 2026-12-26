@@ -441,7 +441,7 @@ The HTML loader removes scripts, navigation, footers, asides and elements whose 
 
 ## PDF connector
 
-The PDF loader reads the text of text-based PDFs, one segment per page, using only `node:zlib`. A page under 12 characters is dropped as image-only. A scan, with no text on any page, is refused: there is no OCR. So is text under 85% legible, which fonts without a character map produce. It needs `bytes`, not `text`.
+The PDF loader reads the text of text-based PDFs, one segment per page, using only `node:zlib`. It undoes DEFLATE, ASCII85 and hexadecimal text, also in a chain. A page under 12 characters is dropped as image-only. A scan, with no text on any page, is refused: there is no OCR. So is text under 85% legible, which fonts without a character map produce. It needs `bytes`, not `text`.
 
 ## Text connector
 

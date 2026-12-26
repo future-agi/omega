@@ -41,14 +41,14 @@ index 0000000000000000000000000000000000000000..bc9cc5ee3f9b8f3b73b2359a38f82436
 +};
 +export default cellsAtMost;
 diff --git a/build/components/App.d.ts b/build/components/App.d.ts
-index e121e4a836f4ce800ec3cdc4075b38e50100e45a..9a8a699a052cf3e00312f9f27c7e49e197323f32 100644
+index e121e4a836f4ce800ec3cdc4075b38e50100e45a..d1eca634f36ac350d1f38826f55926703de040c4 100644
 --- a/build/components/App.d.ts
 +++ b/build/components/App.d.ts
 @@ -7,11 +7,14 @@ type Props = {
      readonly stderr: NodeJS.WriteStream;
      readonly writeToStdout: (data: string) => void;
      readonly writeToStderr: (data: string) => void;
-+    readonly paintPending: () => void;
++    readonly paintPending: (now?: boolean) => boolean;
 +    readonly repaint: () => void;
 +    readonly holdFrames: (held: boolean) => void;
      readonly exitOnCtrlC: boolean;
@@ -148,7 +148,7 @@ index c80a9bfe2cca435b949819bbfb82963f8c14b5f8..5d5f9bad12ea0b12acf959fb349f9cef
          stderr,
          write: writeToStderr,
 diff --git a/build/components/StdoutContext.d.ts b/build/components/StdoutContext.d.ts
-index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..d5dbfda925a84c6034e575a3f175b3f38b0e52a2 100644
+index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..ef3d4e2a21c1be2be194f9a55e70ef3ed1cee404 100644
 --- a/build/components/StdoutContext.d.ts
 +++ b/build/components/StdoutContext.d.ts
 @@ -7,6 +7,18 @@ export type Props = {
@@ -158,7 +158,7 @@ index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..d5dbfda925a84c6034e575a3f175b3f3
 +    /**
 +    Paint a frame that is waiting for its turn now. Nothing happens when the terminal already shows the last commit.
 +    */
-+    readonly paintPending: () => void;
++    readonly paintPending: (now?: boolean) => boolean;
 +    /**
 +    Write every row of a frame that fills the terminal again, in case something else drew over it.
 +    */
@@ -171,21 +171,21 @@ index 8e25a54db43d83d4c9a44ed0125dfea9763d441a..d5dbfda925a84c6034e575a3f175b3f3
  /**
  `StdoutContext` is a React context that exposes the stdout stream where Ink renders your app.
 diff --git a/build/components/StdoutContext.js b/build/components/StdoutContext.js
-index daf29bdd536dfc7d4c4e4a1918d2eb955aa71dbc..97c7782b0aab459a4be8f9ded4ab960a65f29f2c 100644
+index daf29bdd536dfc7d4c4e4a1918d2eb955aa71dbc..af9bab50340fef775e5281cf0df9ab55191c619b 100644
 --- a/build/components/StdoutContext.js
 +++ b/build/components/StdoutContext.js
 @@ -7,6 +7,9 @@ import { createContext } from 'react';
  const StdoutContext = createContext({
      stdout: process.stdout,
      write() { },
-+    paintPending() { },
++    paintPending: () => true,
 +    repaint() { },
 +    holdFrames() { },
  });
  StdoutContext.displayName = 'InternalStdoutContext';
  export default StdoutContext;
 diff --git a/build/cursor-helpers.js b/build/cursor-helpers.js
-index be493545f0a22d2972a36ad858d2e4bbc4c9326a..58104ffb699e5641f58b93bdac1089fd574a75f1 100644
+index be493545f0a22d2972a36ad858d2e4bbc4c9326a..ad2fb8771e440af9e6c02edc6dbc6e2d5ccd22a8 100644
 --- a/build/cursor-helpers.js
 +++ b/build/cursor-helpers.js
 @@ -53,4 +53,21 @@ export const buildReturnToBottomPrefix = (cursorWasShown, previousLineCount, pre
@@ -211,6 +211,23 @@ index be493545f0a22d2972a36ad858d2e4bbc4c9326a..58104ffb699e5641f58b93bdac1089fd
 +    '\r';
  //# sourceMappingURL=cursor-helpers.js.map
 \ No newline at end of file
+diff --git a/build/dom.js b/build/dom.js
+index 9aed5ff83891673dfd577a9b9b1cddd03167ad65..7da4fe5fdd5016c43f116361fe3e929d49d9489b 100644
+--- a/build/dom.js
++++ b/build/dom.js
+@@ -74,7 +74,12 @@ export const setAttribute = (node, key, value) => {
+     node.attributes[key] = value;
+ };
+ export const setStyle = (node, style) => {
++    // Omega patch: a text that is cut now, or no longer, has another height.
++    const isCutNow = node.nodeName === 'ink-text' && node.style?.textWrap !== style.textWrap;
+     node.style = style;
++    if (isCutNow) {
++        markNodeAsDirty(node);
++    }
+ };
+ export const createTextNode = (text) => {
+     const node = {
 diff --git a/build/hooks/use-input.js b/build/hooks/use-input.js
 index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a560073f3b5 100644
 --- a/build/hooks/use-input.js
@@ -240,34 +257,36 @@ index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a56
          if (options.isActive === false) {
              return;
 diff --git a/build/index.d.ts b/build/index.d.ts
-index 91f3bc4f2c03bbf74878f7012e031d602014aee5..06fdd3329a4bfa75a46c22d64b460090e2e40680 100644
+index 91f3bc4f2c03bbf74878f7012e031d602014aee5..2ed942de66269d7d764072f7eb60c56b995fca5e 100644
 --- a/build/index.d.ts
 +++ b/build/index.d.ts
-@@ -29,6 +29,7 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
+@@ -29,6 +29,8 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
  export { default as useCursor } from './hooks/use-cursor.js';
  export type { CursorPosition } from './log-update.js';
  export { default as measureElement } from './measure-element.js';
 +export { default as cellsAtMost } from './cells-at-most.js';
++export { knownToWrap, wrapsRows } from './wraps-rows.js';
  export type { DOMElement } from './dom.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  export type { KittyKeyboardOptions, KittyFlagName } from './kitty-keyboard.js';
 diff --git a/build/index.js b/build/index.js
-index 2324f29aa6b00acb66fb7f3a1364aac394d94898..952310c4f0de4699fadcbb69c5a652d410f9ceb7 100644
+index 2324f29aa6b00acb66fb7f3a1364aac394d94898..b8f951ae7a2b6b28b6094990b9d8f1b121dd5ccb 100644
 --- a/build/index.js
 +++ b/build/index.js
-@@ -16,5 +16,6 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
+@@ -16,5 +16,7 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
  export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reader-enabled.js';
  export { default as useCursor } from './hooks/use-cursor.js';
  export { default as measureElement } from './measure-element.js';
 +export { default as cellsAtMost } from './cells-at-most.js';
++export { knownToWrap, wrapsRows } from './wraps-rows.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8e639c1f1 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..06e81d76dcf7d1e6b5370764a54674b121dd9b45 100644
 --- a/build/ink.js
 +++ b/build/ink.js
-@@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
+@@ -15,12 +15,19 @@ import reconciler from './reconciler.js';
  import render from './renderer.js';
  import * as dom from './dom.js';
  import logUpdate from './log-update.js';
@@ -279,13 +298,15 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
  import { resolveFlags, } from './kitty-keyboard.js';
  const noop = () => { };
 +const fullRepaintMs = 10_000;
++const resizePauseMs = 25;
++const tallPauseMs = 150;
 +const noAutoWrap = '\u001B[?7l';
 +const eraseWholeScreen = ansiEscapes.eraseScreen + ansiEscapes.cursorTo(0, 0);
 +const autoWrap = '\u001B[?7h';
  const kittyQueryEscapeByte = 0x1b;
  const kittyQueryOpenBracketByte = 0x5b;
  const kittyQueryQuestionMarkByte = 0x3f;
-@@ -108,6 +113,10 @@ export default class Ink {
+@@ -108,6 +115,12 @@ export default class Ink {
      restoreConsole;
      unsubscribeResize;
      throttledOnRender;
@@ -293,10 +314,12 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
 +    // undefined until a frame first fills the terminal.
 +    screen;
 +    framesHeld = false;
++    paintAfterResize;
++    resizedSince;
      hasPendingThrottledRender = false;
      kittyProtocolEnabled = false;
      cancelKittyDetection;
-@@ -116,6 +125,7 @@ export default class Ink {
+@@ -116,6 +129,7 @@ export default class Ink {
          this.options = options;
          this.rootNode = dom.createNode('ink-root');
          this.rootNode.onComputeLayout = this.calculateLayout;
@@ -304,7 +327,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
          this.isScreenReaderEnabled =
              options.isScreenReaderEnabled ??
                  process.env['INK_SCREEN_READER'] === 'true';
-@@ -127,17 +137,14 @@ export default class Ink {
+@@ -127,17 +141,14 @@ export default class Ink {
              this.throttledOnRender = undefined;
          }
          else {
@@ -324,17 +347,54 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
          this.log = logUpdate.create(options.stdout, {
              incremental: options.incrementalRendering,
          });
-@@ -210,6 +217,9 @@ export default class Ink {
-             this.lastOutputToRender = '';
+@@ -203,15 +214,40 @@ export default class Ink {
+     };
+     resized = () => {
+         const currentWidth = this.getTerminalWidth();
+-        if (currentWidth < this.lastTerminalWidth) {
+-            // We clear the screen when decreasing terminal width to prevent duplicate overlapping re-renders.
+-            this.log.clear();
+-            this.lastOutput = '';
+-            this.lastOutputToRender = '';
++        // A frame that fills the terminal puts every row to its place.
++        if (this.screen !== undefined) {
++            if (currentWidth < this.lastTerminalWidth) {
++                this.log.clear();
++                this.lastOutput = '';
++                this.lastOutputToRender = '';
++            }
++            this.calculateLayout();
++            // Omega patch: this frame comes before the app has drawn itself for the new size. It keeps the cursor in the
++            // input, so that another resize right after it finds the cursor where the app says it is.
++            this.log.setCursorPosition(this.cursorPosition);
++            this.onRender();
++            this.lastTerminalWidth = currentWidth;
++            return;
          }
          this.calculateLayout();
-+        // Omega patch: this frame comes before the app has drawn itself for the new size. It keeps the cursor in the
-+        // input, so that another resize right after it finds the cursor where the app says it is.
-+        this.log.setCursorPosition(this.cursorPosition);
-         this.onRender();
+-        this.onRender();
++        const isTall = this.log.resized(currentWidth) > this.options.stdout.rows;
          this.lastTerminalWidth = currentWidth;
++        // Omega patch: the app draws itself for the new size in more than one step. Until it has, nothing is drawn: a frame of the
++        // old size is higher or wider than the window, and leaves rows behind that nobody counts. A window that is being
++        // drawn to its new size is shown on the way too, unless the terminal has folded the old frame higher than the window:
++        // its top is in the scrollback then, and every frame on the way would leave another one there.
++        const now = performance.now();
++        this.resizedSince ??= now;
++        clearTimeout(this.paintAfterResize);
++        this.paintAfterResize = setTimeout(this.paintResized, isTall ? tallPauseMs : Math.min(resizePauseMs, Math.max(0, this.resizedSince + 4 * resizePauseMs - now)));
++    };
++    paintResized = () => {
++        clearTimeout(this.paintAfterResize);
++        this.resizedSince = undefined;
++        if (!this.isUnmounted) {
++            this.log.setCursorPosition(this.cursorPosition);
++            this.onRender();
++        }
      };
-@@ -244,7 +254,7 @@ export default class Ink {
+     resolveExitPromise = () => { };
+     rejectExitPromise = () => { };
+@@ -244,7 +280,7 @@ export default class Ink {
      };
      onRender = () => {
          this.hasPendingThrottledRender = false;
@@ -343,10 +403,30 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
              return;
          }
          const startTime = performance.now();
-@@ -319,12 +329,26 @@ export default class Ink {
+@@ -252,6 +288,10 @@ export default class Ink {
+         this.options.onRender?.({ renderTime: performance.now() - startTime });
+         // If <Static> output isn't empty, it means new children have been added to it
+         const hasStaticOutput = staticOutput && staticOutput !== '\n';
++        // What goes into the scrollback is written at once: it is in this frame only.
++        if (this.resizedSince !== undefined && !hasStaticOutput) {
++            return;
++        }
+         if (this.options.debug) {
+             if (hasStaticOutput) {
+                 this.fullStaticOutput += staticOutput;
+@@ -318,13 +358,32 @@ export default class Ink {
+         // Detect fullscreen: output fills or exceeds terminal height.
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
          const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
-         const outputToRender = isFullscreen ? output : output + '\n';
+-        const outputToRender = isFullscreen ? output : output + '\n';
+-        if (this.lastOutputHeight >= this.options.stdout.rows) {
++        // Omega patch: of a frame that is still higher than the window only the last rows are drawn again. The others went above
++        // the window with the first one.
++        const cut = isFullscreen && this.lastOutputHeight > this.options.stdout.rows ? outputHeight - this.options.stdout.rows : 0;
++        if (cut > 0 && this.cursorPosition !== undefined) {
++            this.log.setCursorPosition(this.cursorPosition.y < cut ? undefined : { x: this.cursorPosition.x, y: this.cursorPosition.y - cut });
++        }
++        const outputToRender = isFullscreen ? (cut > 0 ? output.split('\n').slice(cut).join('\n') : output) : output + '\n';
 +        // The App draws a frame of exactly the terminal's height and no <Static> output in full-screen mode.
 +        if (this.lastOutputHeight >= this.options.stdout.rows && outputHeight === this.options.stdout.rows && this.fullStaticOutput === '') {
 +            this.lastOutput = output;
@@ -359,24 +439,31 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
 +        if (wasFullScreen) {
 +            this.screen = {};
 +        }
-         if (this.lastOutputHeight >= this.options.stdout.rows) {
++        // Omega patch: only on the second screen. The first one is never cleared: what stood in the terminal before stays there.
++        if (wasFullScreen && this.lastOutputHeight >= this.options.stdout.rows) {
              const sync = shouldSynchronize(this.options.stdout);
              if (sync) {
                  this.options.stdout.write(bsu);
              }
 -            this.options.stdout.write(ansiEscapes.clearTerminal + this.fullStaticOutput + output);
-+            // The frame between a resize and the App's own new layout: full-screen mode keeps the scrollback here too.
-+            const clear = wasFullScreen && this.fullStaticOutput === '' ? eraseWholeScreen : ansiEscapes.clearTerminal;
-+            this.options.stdout.write(clear + this.fullStaticOutput + output);
++            this.options.stdout.write(eraseWholeScreen + this.fullStaticOutput + outputToRender);
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -355,9 +379,85 @@ export default class Ink {
+@@ -355,9 +414,93 @@ export default class Ink {
          this.lastOutputToRender = outputToRender;
          this.lastOutputHeight = outputHeight;
      };
-+    paintPending = () => {
-+        this.throttledOnRender?.flush();
++    // Writes a frame that waits for its turn. After a resize it goes on waiting until the size rests, unless `now` is set:
++    // before a key decides on what the frame shows. The answer is whether the terminal has what React has drawn.
++    paintPending = (now = false) => {
++        if (now && this.resizedSince !== undefined) {
++            this.paintResized();
++        }
++        else {
++            this.throttledOnRender?.flush();
++        }
++        return this.resizedSince === undefined;
 +    };
 +    // Writes every row again, at the pace of any other frame: something else may have drawn over what a person is
 +    // about to decide on. Only for frames that fill the terminal.
@@ -458,7 +545,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +472,15 @@ export default class Ink {
+@@ -372,6 +515,15 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -474,7 +561,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -404,6 +513,16 @@ export default class Ink {
+@@ -404,6 +556,16 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -491,15 +578,17 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
          const sync = shouldSynchronize(this.options.stdout);
          if (sync) {
              this.options.stdout.write(bsu);
-@@ -456,6 +575,7 @@ export default class Ink {
+@@ -455,7 +617,9 @@ export default class Ink {
+         // Mark as unmounted after the final render but before stdout writes
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
++        clearTimeout(this.paintAfterResize);
          this.unsubscribeExit();
 +        process.off('SIGCONT', this.repaintAfterStop);
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -544,6 +664,9 @@ export default class Ink {
+@@ -544,6 +708,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
@@ -510,18 +599,58 @@ index 30019a073d38ed05dca08f6221af187c429a536b..b2012cb87707a2a25be40c2c04fed8b8
              // Sync lastOutput so that unmount's final onRender
              // sees it as unchanged and log-update skips it
 diff --git a/build/log-update.js b/build/log-update.js
-index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087ed989663e 100644
+index 73e297d0185fa4861c33eaa11761d1418588f0c9..0fde140146ec6747ef29276a3e8db1f08c89b454 100644
 --- a/build/log-update.js
 +++ b/build/log-update.js
-@@ -1,6 +1,6 @@
+@@ -1,12 +1,46 @@
  import ansiEscapes from 'ansi-escapes';
  import cliCursor from 'cli-cursor';
 -import { cursorPositionChanged, buildCursorSuffix, buildCursorOnlySequence, buildReturnToBottomPrefix, hideCursorEscape, } from './cursor-helpers.js';
++import cellsAtMost from './cells-at-most.js';
++import { wrapsRows } from './wraps-rows.js';
 +import { cursorPositionChanged, buildCursorSuffix, buildCursorOnlySequence, buildReturnToBottomPrefix, buildEraseFrame, buildRelease, hideCursorEscape, } from './cursor-helpers.js';
  // Count visible lines in a string, ignoring the trailing empty element
  // that `split('\n')` produces when the string ends with '\n'.
  const visibleLineCount = (lines, str) => str.endsWith('\n') ? lines.length - 1 : lines.length;
-@@ -31,7 +31,8 @@ const createStandard = (stream, { showCursor = false } = {}) => {
++// Omega patch: the last column that a row reaches. A border is put to its column, whatever stands before it.
++const lastColumn = (line) => {
++    const [first, ...pinned] = line.split(/\u001B\[(\d+)G/u);
++    let last = cellsAtMost(first);
++    for (let index = 0; index < pinned.length; index += 2) {
++        last = Math.max(last, Number(pinned[index]) - 1 + cellsAtMost(pinned[index + 1]));
++    }
++    return last;
++};
++// A terminal that is not known to wrap its rows may cut them off: then one row stays one, and counting more would take rows
++// of the text above the frame.
++const rowsOfWidth = (width, columns) => wrapsRows ? Math.max(1, Math.ceil(width / columns)) : 1;
++const rowsOf = (widths, columns) => widths.reduce((sum, width) => sum + rowsOfWidth(width, columns), 0);
++// Omega patch: of the rows with these widths, the first `count` ones on the terminal. The last of them can be a part of a row.
++const widthsAbove = (widths, count, columns) => {
++    const above = [];
++    let left = count;
++    for (const width of widths) {
++        if (left <= 0) {
++            break;
++        }
++        const rows = rowsOfWidth(width, columns);
++        above.push(rows <= left ? width : left * columns);
++        left -= rows;
++    }
++    return above;
++};
+ const createStandard = (stream, { showCursor = false } = {}) => {
+     let previousLineCount = 0;
+     let previousOutput = '';
++    // Omega patch: the last frame as the terminal got it, and the widths of the rows of frames that stand above the window.
++    let written = '';
++    let writtenCursor;
++    let above = [];
++    let isMeasured = false;
+     let hasHiddenCursor = false;
+     let cursorPosition;
+     let cursorDirty = false;
+@@ -31,7 +65,8 @@ const createStandard = (stream, { showCursor = false } = {}) => {
              return false;
          }
          const lines = str.split('\n');
@@ -531,7 +660,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087e
          const cursorSuffix = buildCursorSuffix(visibleCount, activeCursor);
          if (str === previousOutput && cursorChanged) {
              stream.write(buildCursorOnlySequence({
-@@ -44,11 +45,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+@@ -44,48 +79,83 @@ const createStandard = (stream, { showCursor = false } = {}) => {
          }
          else {
              previousOutput = str;
@@ -541,16 +670,45 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087e
 -                str +
 -                cursorSuffix);
 +            stream.write(buildEraseFrame(previousLineCount, previousCursorPosition) + str + cursorSuffix);
++            if (isMeasured) {
++                above = widthsAbove([...above, ...written.split('\n').map(lastColumn)], (previousCursorPosition?.y ?? previousLineCount - 1) + 1 - stream.rows, stream.columns);
++                isMeasured = false;
++            }
              previousLineCount = lines.length;
++            written = str;
          }
          previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
-@@ -56,22 +53,28 @@ const createStandard = (stream, { showCursor = false } = {}) => {
++        writtenCursor = previousCursorPosition;
+         cursorWasShown = activeCursor !== undefined;
          return true;
      };
++    // Omega patch: after a resize the last frame stands on the terminal in another height. A narrower window has wrapped its
++    // rows, a lower one has pushed the first of them above its top, and a higher one brings those back. All of them are
++    // counted, so that the next frame takes their place. The way up ends at the top of the window by itself.
++    render.resized = (columns) => {
++        if (written !== '') {
++            const widths = written.split('\n').map(lastColumn);
++            const top = rowsOf(above, columns);
++            previousLineCount = top + rowsOf(widths, columns);
++            if (writtenCursor) {
++                previousCursorPosition = { x: writtenCursor.x, y: top + rowsOf(widths.slice(0, writtenCursor.y), columns) + (wrapsRows ? Math.floor(writtenCursor.x / columns) : 0) };
++            }
++        }
++        isMeasured = true;
++        previousOutput = undefined;
++        return previousLineCount;
++    };
++    const forget = () => {
++        written = '';
++        writtenCursor = undefined;
++        above = [];
++        isMeasured = false;
++    };
      render.clear = () => {
 -        const prefix = buildReturnToBottomPrefix(cursorWasShown, previousLineCount, previousCursorPosition);
 -        stream.write(prefix + ansiEscapes.eraseLines(previousLineCount));
 +        stream.write(buildEraseFrame(previousLineCount, previousCursorPosition));
++        forget();
          previousOutput = '';
          previousLineCount = 0;
          previousCursorPosition = undefined;
@@ -560,8 +718,9 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087e
 +    // Omega patch: see buildRelease. The next frame starts where the cursor stands then.
 +    render.release = () => {
 +        if (stream.isTTY) {
-+            stream.write(buildRelease(previousOutput, previousLineCount, previousCursorPosition));
++            stream.write(buildRelease(previousOutput ?? written, previousLineCount, previousCursorPosition));
 +        }
++        forget();
          previousOutput = '';
          previousLineCount = 0;
          previousCursorPosition = undefined;
@@ -576,7 +735,13 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087e
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -83,7 +86,7 @@ const createStandard = (stream, { showCursor = false } = {}) => {
+         cursorDirty = false;
+         const lines = str.split('\n');
++        forget();
++        written = str;
+         previousOutput = str;
+         previousLineCount = lines.length;
+         if (!activeCursor && cursorWasShown) {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {
@@ -584,8 +749,19 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087e
 +            stream.write(buildCursorSuffix(lines.length - 1, activeCursor));
          }
          previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
++        writtenCursor = previousCursorPosition;
          cursorWasShown = activeCursor !== undefined;
-@@ -198,15 +201,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+     };
+     render.setCursorPosition = (position) => {
+@@ -190,6 +260,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+         previousLines = nextLines;
+         return true;
+     };
++    render.resized = () => { };
+     render.clear = () => {
+         const prefix = buildReturnToBottomPrefix(cursorWasShown, previousLines.length, previousCursorPosition);
+         stream.write(prefix + ansiEscapes.eraseLines(previousLines.length));
+@@ -198,15 +269,22 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
          previousCursorPosition = undefined;
          cursorWasShown = false;
      };
@@ -609,7 +785,7 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..80a65f06004d8e0db6faf89cb5cc087e
      };
      render.sync = (str) => {
          const activeCursor = cursorDirty ? cursorPosition : undefined;
-@@ -218,7 +228,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
+@@ -218,7 +296,7 @@ const createIncremental = (stream, { showCursor = false } = {}) => {
              stream.write(hideCursorEscape);
          }
          if (activeCursor) {
@@ -653,37 +829,42 @@ index 6934dc529bf94feed37afdf95633e4f36c6aad32..2bf313f4df18c081804d7d4c8e01a854
  };
  export default measureText;
 diff --git a/build/output.js b/build/output.js
-index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d0244678059517 100644
+index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..bb7d0fcb1d9073bdb4c44325f2c38ebe6938384f 100644
 --- a/build/output.js
 +++ b/build/output.js
-@@ -1,6 +1,38 @@
+@@ -1,6 +1,42 @@
  import sliceAnsi from 'slice-ansi';
- import stringWidth from 'string-width';
+-import stringWidth from 'string-width';
 -import { styledCharsFromTokens, styledCharsToString, tokenize, } from '@alcalzone/ansi-tokenize';
 +import ansiEscapes from 'ansi-escapes';
-+import { mayVary } from './cells-at-most.js';
++import cellsAtMost, { mayVary } from './cells-at-most.js';
 +import { ansiCodesToString, diffAnsiCodes, styledCharsFromTokens, tokenize, } from '@alcalzone/ansi-tokenize';
 +// Omega patch: a row is a pure function of the text written on it, so a row whose text did not change
 +// since the last frame reuses its string, and only the other rows are laid out cell by cell.
 +const blankCell = { type: 'char', value: ' ', fullWidth: false, styles: [] };
++// The cells of one character, as it was measured and wrapped with (Omega patch). In fewer, the blanks after a text are too
++// many for the row, and a terminal that draws the text as wide as measured breaks the row. Bounded.
++const characterCells = new Map();
++const cellsOf = (character) => {
++    let cells = characterCells.get(character);
++    if (cells === undefined) {
++        if (characterCells.size >= 2000) {
++            characterCells.clear();
++        }
++        cells = Math.max(1, cellsAtMost(character));
++        characterCells.set(character, cells);
++    }
++    return cells;
++};
 +const sameStyles = (a, b) => a === b || (a.length === b.length && a.every((code, index) => code.code === b[index].code));
 +// The same string as styledCharsToString(), without a style diff between cells that look alike.
-+// After text a terminal may draw wider or narrower than measured, the next piece is placed by its column.
-+const cellsToString = (cells, starts) => {
++const cellsToString = (cells) => {
 +    let result = '';
-+    let drifted = false;
 +    let styles = blankCell.styles;
-+    for (const [x, cell] of cells.entries()) {
++    for (const cell of cells) {
 +        // See https://github.com/vadimdemedes/ink/pull/564#issuecomment-1637022742
 +        if (cell === undefined) {
 +            continue;
-+        }
-+        if (starts !== undefined) {
-+            if (drifted && starts.has(x)) {
-+                result += ansiEscapes.cursorTo(x);
-+                drifted = false;
-+            }
-+            drifted ||= mayVary.test(cell.value);
 +        }
 +        if (!sameStyles(styles, cell.styles)) {
 +            result += ansiCodesToString(diffAnsiCodes(styles, cell.styles));
@@ -696,7 +877,16 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d02446
  class OutputCaches {
      widths = new Map();
      blockWidths = new Map();
-@@ -37,12 +69,15 @@ class OutputCaches {
+@@ -16,7 +52,7 @@ class OutputCaches {
+     getStringWidth(text) {
+         let cached = this.widths.get(text);
+         if (cached === undefined) {
+-            cached = stringWidth(text);
++            cached = cellsAtMost(text);
+             this.widths.set(text, cached);
+         }
+         return cached;
+@@ -37,12 +73,15 @@ class OutputCaches {
  export default class Output {
      width;
      height;
@@ -713,7 +903,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d02446
      }
      write(x, y, text, options) {
          const { transformers } = options;
-@@ -69,19 +104,10 @@ export default class Output {
+@@ -69,19 +108,10 @@ export default class Output {
          });
      }
      get() {
@@ -735,7 +925,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d02446
          }
          const clips = [];
          for (const operation of this.operations) {
-@@ -118,7 +144,7 @@ export default class Output {
+@@ -118,7 +148,7 @@ export default class Output {
                              const from = x < clip.x1 ? clip.x1 - x : 0;
                              const width = this.caches.getStringWidth(line);
                              const to = x + width > clip.x2 ? clip.x2 - x : width;
@@ -744,7 +934,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d02446
                          });
                          if (x < clip.x1) {
                              x = clip.x1;
-@@ -144,40 +170,66 @@ export default class Output {
+@@ -144,40 +174,101 @@ export default class Output {
                      for (const transformer of transformers) {
                          line = transformer(line, index);
                      }
@@ -797,40 +987,75 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..c3982b2278f4c6b672aadb9749d02446
      }
 +    slice(line, from, to) {
 +        const key = `${from}:${to}:${line}`;
-+        const sliced = this.rowCache.slices?.get(key) ?? sliceAnsi(line, from, to);
++        const sliced = this.rowCache.slices?.get(key) ?? (mayVary.test(line) ? this.sliceCells(line, from, to) : sliceAnsi(line, from, to));
 +        this.slices.set(key, sliced);
 +        return sliced;
 +    }
++    // sliceAnsi() goes by string-width too.
++    sliceCells(line, from, to) {
++        const kept = [];
++        let x = 0;
++        for (const character of this.caches.getStyledChars(line)) {
++            const end = x + cellsOf(character.value);
++            if (x >= from && end <= to) {
++                kept.push(character);
++            }
++            x = end;
++        }
++        return cellsToString(kept);
++    }
++    place(cells, x, characters) {
++        for (const character of characters) {
++            cells[x] = character;
++            const characterWidth = cellsOf(character.value);
++            // For multi-column characters, clear following cells to avoid stray spaces/artifacts
++            for (let index = 1; index < characterWidth; index++) {
++                cells[x + index] = {
++                    type: 'char',
++                    value: '',
++                    fullWidth: false,
++                    styles: character.styles,
++                };
++            }
++            x += characterWidth;
++        }
++    }
 +    layOutRow(writes) {
 +        const cells = Array.from({ length: this.width }, () => blankCell);
-+        const starts = this.rowCache.pinColumns && writes.some(({ line }) => mayVary.test(line)) ? new Set() : undefined;
++        // Omega patch: text that a terminal may draw wider or narrower than measured goes to its place last, over the
++        // background and between the frames of its row. So these keep their columns, and no letter is written over.
++        const uncertain = [];
 +        for (const { x, line } of writes) {
-+            let offsetX = x;
-+            for (const character of this.caches.getStyledChars(line)) {
-+                cells[offsetX] = character;
-+                // Determine printed width using string-width to align with measurement
-+                const characterWidth = Math.max(1, this.caches.getStringWidth(character.value));
-+                // For multi-column characters, clear following cells to avoid stray spaces/artifacts
-+                if (characterWidth > 1) {
-+                    for (let index = 1; index < characterWidth; index++) {
-+                        cells[offsetX + index] = {
-+                            type: 'char',
-+                            value: '',
-+                            fullWidth: false,
-+                            styles: character.styles,
-+                        };
-+                    }
-+                }
-+                offsetX += characterWidth;
++            const characters = this.caches.getStyledChars(line);
++            const isUncertain = this.rowCache.pinColumns && mayVary.test(line);
++            if (!isUncertain && uncertain.length === 0) {
++                this.place(cells, x, characters);
++                continue;
 +            }
-+            for (const start of starts ?? []) {
-+                if (start >= x && start < offsetX) {
-+                    starts.delete(start);
++            const end = characters.reduce((sum, { value }) => sum + cellsOf(value), x);
++            // What lies on top of such a text covers it cell by cell, as any other text.
++            for (const text of uncertain.filter(text => text.x < end && x < text.end)) {
++                this.place(cells, text.x, text.characters);
++                uncertain.splice(uncertain.indexOf(text), 1);
++            }
++            if (!isUncertain) {
++                this.place(cells, x, characters);
++                continue;
++            }
++            for (let index = x; index < Math.min(end, this.width); index++) {
++                if (cells[index]?.value !== ' ') {
++                    cells[index] = blankCell;
 +                }
 +            }
-+            starts?.add(x);
++            const length = characters.findLastIndex(({ value }) => value !== ' ') + 1;
++            this.place(cells, end - (characters.length - length), characters.slice(length));
++            uncertain.push({ x, end, characters: characters.slice(0, length) });
 +        }
-+        return cellsToString(cells, starts).trimEnd();
++        return cellsToString(cells).trimEnd()
++            + uncertain
++                .sort((a, b) => a.x - b.x)
++                .map(({ x, characters }) => ansiEscapes.cursorTo(x) + cellsToString(characters))
++                .join('');
 +    }
  }
  //# sourceMappingURL=output.js.map
@@ -1001,6 +1226,29 @@ index 7cee4b8a500df85b2df3294904834c0091289e8c..8865ac6e01df8c356adba84a1957245f
      }
      cache[cacheKey] = wrappedText;
      return wrappedText;
+diff --git a/build/wraps-rows.d.ts b/build/wraps-rows.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..844f89709b6bed2130ced1b4d8b05bc65d6cc553
+--- /dev/null
++++ b/build/wraps-rows.d.ts
+@@ -0,0 +1,3 @@
++/** Whether the terminal is known to wrap the rows it shows when its window becomes narrower, and to join them again. */
++export declare const wrapsRows: boolean;
++export declare const knownToWrap: (env: Readonly<Record<string, string | undefined>>) => boolean;
+diff --git a/build/wraps-rows.js b/build/wraps-rows.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..15614c68f61ffdd2f734170f837c4a437c727a05
+--- /dev/null
++++ b/build/wraps-rows.js
+@@ -0,0 +1,8 @@
++// Omega patch: whether the terminal is known to wrap the rows it shows when its window becomes narrower, and to join them again.
++// xterm, a Linux console and the terminals of Windows cut them off. One that does not say its name counts as one that cuts.
++export const knownToWrap = (env) => env.TMUX !== undefined
++    || env.VTE_VERSION !== undefined
++    || env.KITTY_WINDOW_ID !== undefined
++    || env.ALACRITTY_WINDOW_ID !== undefined
++    || /^(?:iTerm\.app|Apple_Terminal|WezTerm|ghostty)$/u.test(env.TERM_PROGRAM ?? '');
++export const wrapsRows = process.platform !== 'win32' && knownToWrap(process.env);
 diff --git a/build/write-synchronized.js b/build/write-synchronized.js
 index 8874e1208d3a9040d674eb819a14d33eaecd898c..c796d3f579b21c3b8559ce227f162ae6f8e7b5c5 100644
 --- a/build/write-synchronized.js

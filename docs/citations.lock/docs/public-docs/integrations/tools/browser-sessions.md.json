@@ -14,7 +14,7 @@
       "packages/core/src/harness-os/agent-browser/conformance.ts:46-55": [{ "text": "export interface RunBrowserSessionConformanceOptions {", "sha": "5306af8b0fb1" }],
       "packages/core/src/harness-os/agent-browser/conformance.ts:62-230": [{ "text": "export async function runBrowserSessionConformance(", "sha": "61ba17e36a86" }],
       "packages/core/src/harness-os/agent-browser/content-screen.ts:33-38": [{ "text": "export type BrowserContentClass =", "sha": "84c52665ea9d" }],
-      "packages/core/src/harness-os/agent-browser/governance.ts:57-151": [{ "text": "export interface BrowserGovernanceConfig {", "sha": "e3c4b742090e" }],
+      "packages/core/src/harness-os/agent-browser/governance.ts:57-151": [{ "text": "export interface BrowserGovernanceConfig {", "sha": "a253a7160a2f" }],
       "packages/core/src/harness-os/agent-browser/governance.ts:57-72": [{ "text": "export interface BrowserGovernanceConfig {", "sha": "a36ead75a948" }],
       "packages/core/src/harness-os/agent-browser/human-action-log.ts:122-243": [{ "text": "export class HumanActionLog {", "sha": "e21b642586fd" }],
       "packages/core/src/harness-os/agent-browser/in-memory-provider.ts:81": [{ "text": "export class InMemoryBrowserSessionProvider implements BrowserSessionProvider {", "sha": "17f8e5f86dd0" }],

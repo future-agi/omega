@@ -85,7 +85,8 @@ for (const [vendor, providerId] of Object.entries(VENDOR_MAP)) {
       rates[id] = [Math.round(input * 1e4) / 1e4, Math.round(output * 1e4) / 1e4];
     }
   }
-  snapshot[vendor] = { models: ids, rates };
+  const deprecated = ids.filter(isDeprecated);
+  snapshot[vendor] = { models: ids, rates, ...(deprecated.length > 0 ? { deprecated } : {}) };
 }
 
 const body = `/**
@@ -104,6 +105,8 @@ export const MODELS_DEV_SNAPSHOT_GENERATED_AT = ${JSON.stringify(generatedAt)};
 export interface BundledVendorCatalog {
   readonly models: readonly string[];
   readonly rates: Readonly<Record<string, readonly number[]>>;
+  /** The models of the list that models.dev marks as deprecated. */
+  readonly deprecated?: readonly string[];
 }
 
 export const MODELS_DEV_SNAPSHOT: Readonly<Record<string, BundledVendorCatalog>> = ${JSON.stringify(snapshot, null, 0)};

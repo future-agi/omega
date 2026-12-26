@@ -59,7 +59,12 @@ beforeEach(() => {
   write("new.txt", "new\n");
 }, 30_000);
 
-const sandbox = (handsOn: boolean | ((file: string) => boolean) = true): LocalSandbox =>
+/** The files that are read without a question, by their way from the top; undefined when that is not known. */
+type Reads = (root: string) => ((file: string) => boolean) | undefined;
+const sandbox = (
+  handsOn: boolean | ((file: string) => boolean) = true,
+  reads?: Reads,
+): LocalSandbox =>
   new LocalSandbox({
     mode: "local",
     root,
@@ -69,6 +74,7 @@ const sandbox = (handsOn: boolean | ((file: string) => boolean) = true): LocalSa
       forbiddenPaths: [".git", ".env", "secrets", ".config/gcloud"],
       forbiddenNames: [".ssh"],
       ...(handsOn === false ? {} : { [Symbol.for("omega.sandbox.git-work")]: handsOn }),
+      ...(reads === undefined ? {} : { [Symbol.for("omega.sandbox.git-reads")]: reads }),
     },
   });
 const shell = (line: string) => ({ command: "bash", args: ["-lc", line] });
@@ -319,6 +325,132 @@ describe("a protected file", () => {
     expect(await saysOf("git commit -m more README.md")).toEqual([]);
   });
 
+  it("is named by a commit that finds it in the index, or that takes its text from it", async () => {
+    const holds = (file: string): boolean => /prod\.env$/.test(file);
+    const says = async (line: string): Promise<string[]> =>
+      (await sandbox(holds).inspectCommand(shell(line))).unresolved.flatMap(({ detail }) =>
+        detail.startsWith("git: ") ? [detail.slice(5)] : [],
+      );
+    write("prod.env", "made up\n");
+    symlinkSync("prod.env", path.join(root, "notes"));
+    for (const line of [
+      "git commit --allow-empty -F prod.env",
+      "git commit --allow-empty -qFprod.env",
+      "git commit --allow-empty --file=prod.env",
+      "cd sub && git commit --allow-empty -F ../prod.env",
+      "git tag -a v5 -F prod.env",
+    ])
+      expect(await says(line)).toEqual(["this takes prod.env into git"]);
+    expect(await says("git commit --allow-empty -F notes")).toEqual(["this takes notes into git"]);
+    git("add", "-f", "prod.env", ".env");
+    const both = ["this takes .env, prod.env into git"];
+    for (const line of [
+      "git commit -m x",
+      "git switch -c q && git commit -qm x",
+      "git tag v7 && git commit -m x",
+      "git commit -m x -i README.md",
+    ])
+      expect(await says(line)).toEqual(both);
+    expect(await says("git commit -m x README.md")).toEqual([]);
+    for (const line of ["git commit -m x .", "cd sub && git commit -m x .."])
+      expect(await says(line)).toEqual(both);
+    for (const line of [
+      "git commit -m x prod.env",
+      "git commit -m x -o 'prod*'",
+      "git commit -m x -- README.md prod.env",
+      "cd sub && git commit -m x ../prod.env",
+    ])
+      expect(await says(line)).toEqual(["this takes prod.env into git"]);
+    git("commit", "-qm", "with both");
+    expect(await says("git commit -am x")).toEqual([]);
+    git("rm", "-q", "--cached", "prod.env");
+    expect(await says("git commit -m 'out of git'")).toEqual([]);
+  });
+
+  it("is named whatever signs its name holds", async () => {
+    write(".gitignore", ".env\n");
+    const holds = (file: string): boolean => /prod\.env$/.test(file);
+    for (const name of [
+      'a"b.prod.env',
+      "tab\there.prod.env",
+      "größe.prod.env",
+      "two\nlines.prod.env",
+    ]) {
+      write(name, "made up\n");
+      for (const line of ["git add -A", "git add . && git commit -m x"]) {
+        const { unresolved } = await sandbox(holds).inspectCommand(shell(line));
+        const says = unresolved
+          .map(({ detail }) => detail)
+          .filter((text) => text.startsWith("git: "));
+        expect(says, name).toEqual([`git: this takes ${name.replace(/[\t\n]/g, "?")} into git`]);
+      }
+      git("add", "-A");
+      const { unresolved } = await sandbox(holds).inspectCommand(shell("git commit -m x"));
+      expect(
+        unresolved.some(({ detail }) => detail.includes(" into git")),
+        name,
+      ).toBe(true);
+      git("reset", "-q");
+      rmSync(path.join(root, name));
+    }
+  });
+
+  it("says when `git add -f` takes what git ignores here", async () => {
+    write(".gitignore", ".env\ndist/\n*.local\n");
+    for (const file of ["dist/a.js", "dist/b.js", "my.local"]) write(file, "x\n");
+    const kept = "into git, which .gitignore keeps out";
+    expect(await saysOf("git add -f dist")).toEqual([`this takes dist/a.js, dist/b.js ${kept}`]);
+    expect(await saysOf("git add --force . && git commit -m x")).toEqual([
+      `this takes dist/a.js, dist/b.js, my.local ${kept}`,
+    ]);
+    expect(await saysOf("git add -f README.md new.txt")).toEqual([]);
+    expect(await saysOf("git add -A")).toEqual([]);
+  });
+
+  it("is not taken unseen when an earlier part of the line made it", async () => {
+    const holds = (file: string): boolean => /prod\.env$/.test(file);
+    const run = (line: string) => sandbox(holds).run(shell(line));
+    for (const [line, file] of [
+      ["cp README.md prod.env && git add -A && git commit -qm x", "prod.env"],
+      ["git add new.txt && cp README.md prod.env && git add prod.env", "prod.env"],
+      ["cp README.md prod.env; ln -s prod.env notes; git commit --allow-empty -qF notes", "notes"],
+    ] as const) {
+      const { exitCode, stderr } = await run(line);
+      expect([exitCode, subject()]).toEqual([1, "first"]);
+      expect(stderr).toContain(`would take ${file} into git now, and that was not there`);
+      expect(staged()).not.toContain("prod.env");
+      rmSync(path.join(root, "prod.env"));
+    }
+    rmSync(path.join(root, "notes"));
+    const asked = await sandbox(holds).inspectCommand(
+      shell("cp README.md prod.env; git commit --allow-empty -qF prod.env"),
+    );
+    expect(asked.unresolved.map(({ detail }) => detail)).toContain(
+      "git: this takes prod.env into git",
+    );
+    write("prod.env", "made up\n");
+    expect((await run("git add prod.env && ls && git commit -qm asked")).exitCode).toBe(0);
+    expect(subject()).toBe("asked");
+  });
+
+  it("is safe from `git stage`, which is `git add`", async () => {
+    write(".gitignore", "");
+    const { unresolved } = await sandbox().inspectCommand(shell("git stage -A && git commit -m x"));
+    const details = unresolved.map(({ detail }) => detail);
+    expect(details).toContain("git changes this repository: git add, git commit");
+    expect(details).toContain("git commands of the line: git add      && git commit     ");
+    expect((await sandbox().run(shell("git stage ."))).stderr).toContain("omega: .env stays out");
+    expect(staged()).toEqual([".gitignore", "README.md", "new.txt"]);
+    for (const line of [
+      "git stage -A",
+      "echo a | xargs git stage",
+      "find . -name a -exec git stage {} +",
+    ])
+      expect((await sandbox(false).inspectCommand(shell(line))).refusal).toContain(
+        "writes .git, which this sandbox protects",
+      );
+  });
+
   it("names every other file that holds secrets by the rule of whoever asks the person", async () => {
     const holds = (file: string): boolean => /(?:\.key|prod\.env)$/.test(file);
     const says = async (line: string): Promise<string[]> =>
@@ -359,16 +491,269 @@ describe("a protected file", () => {
   });
 });
 
-describe("commands that put another version of files into the folder", () => {
+describe("to another branch of this computer", () => {
+  const branch = (): string => git("branch", "--show-current");
+  const reads: Reads = () => (file) => /^\.tools(?:\/|$)/.test(file);
+  const box = (rule: Reads = reads): LocalSandbox =>
+    sandbox((file) => /(?:^|\/)(?:\.env|prod\.env)$/.test(file), rule);
+  const says = async (line: string): Promise<string[]> =>
+    (await box().inspectCommand(shell(line))).unresolved.flatMap(({ detail }) =>
+      detail.startsWith("git: ") ? [detail.slice(5)] : [],
+    );
+  /** What both answer, the question and the run, and that nothing has changed then. */
+  const refused = async (line: string, rule: Reads = reads): Promise<string> => {
+    const state = (): string[] => [
+      git("rev-parse", "HEAD"),
+      branch(),
+      git("status", "--porcelain", "--ignored"),
+    ];
+    const before = state();
+    const { refusal } = await box(rule).inspectCommand(shell(line));
+    expect(refusal, line).toContain("a terminal of their own");
+    await expect(box(rule).run(shell(line)), line).rejects.toThrow("Sandbox command is refused");
+    expect(state(), line).toEqual(before);
+    return refusal!;
+  };
+  /** Another branch with these files; `null` takes one away. */
+  const other = (files: Readonly<Record<string, string | null>>, name = "third"): void => {
+    git("stash", "-qu");
+    git("switch", "-qc", name);
+    for (const [file, text] of Object.entries(files)) {
+      if (text === null) git("rm", "-qr", file);
+      else {
+        write(file, text);
+        git("add", "-f", file);
+      }
+    }
+    git("commit", "-qm", `of ${name}`);
+    git("switch", "-q", "main");
+    git("stash", "pop", "-q");
+    write(".env", "A=1\n");
+  };
+
   it.each([
     "git switch other",
+    "git checkout other",
+    "git checkout other 2>&1",
+    "cd sub && git switch other && git log -1 --oneline",
+    "git status --short && git switch other; ls",
+    "git switch other && npm --version",
+  ])("goes there after one question, and leaves your own files alone: %s", async (line) => {
+    expect(await says(line)).toEqual(["this puts the files of the branch other into this folder"]);
+    expect((await box().run(shell(line))).exitCode).toBe(0);
+    expect([branch(), readFileSync(path.join(root, "other.txt"), "utf8")]).toEqual([
+      "other",
+      "other\n",
+    ]);
+    expect(readme()).toBe("one\ntwo\n");
+    expect(readFileSync(path.join(root, ".env"), "utf8")).toBe("A=1\n");
+  });
+
+  it("knows the branch before this one by `-`, and names it", async () => {
+    git("switch", "-q", "other");
+    git("tag", "main", "other");
+    expect(await says("git switch -")).toEqual([
+      "this puts the files of the branch main into this folder",
+    ]);
+    expect((await box().run(shell("git switch -"))).exitCode).toBe(0);
+    expect([branch(), subject()]).toEqual(["main", "first"]);
+  });
+
+  it("says when commits stay behind that no branch holds", async () => {
+    git("commit", "-qam", "x");
+    git("switch", "-q", "--detach");
+    expect(await says("git switch other")).toHaveLength(1);
+    git("commit", "--allow-empty", "-qm", "held by nothing");
+    expect(await says("git switch other")).toContain("this can lose commits that no branch holds");
+  });
+
+  it.each([
+    "git switch -f other",
+    "git switch --discard-changes other",
+    "git switch -m other",
+    "git switch -q other",
+    "git checkout -f other",
+    "git switch --recurse-submodules other",
+    "git switch --detach other",
+    "git checkout other~0",
+    "git checkout HEAD",
+    "git checkout v1",
+    "git checkout $(git rev-parse other)",
+    "git switch far",
+    "git checkout far",
+    "git switch nowhere",
+    "git switch ''",
+    "git -C . switch other",
+    "git -c core.autocrlf=true switch other",
+    "git switch other || true",
+    "git switch other 2>&1 | cat",
+    "git switch other && git tag x",
+    "git tag x && git switch other",
+    "git branch -f other main; git switch other",
+    "git switch other && git switch main",
+    "touch made && git switch other",
+    "git merge other",
+  ])("stays with the person in every other form: %s", async (line) => {
+    git("tag", "v1");
+    git("update-ref", "refs/remotes/origin/far", "other");
+    if (line.includes("$(")) {
+      expect((await box().inspectCommand(shell(line))).refusal).toBeDefined();
+      return;
+    }
+    const { refusal } = await box().inspectCommand(shell(line));
+    expect(refusal, line).toBeDefined();
+    await expect(box().run(shell(line)), line).rejects.toThrow();
+    expect([branch(), existsSync(path.join(root, "made")), git("tag")]).toEqual([
+      "main",
+      false,
+      "v1",
+    ]);
+  });
+
+  it("is closed where nobody says which files are read without a question", async () => {
+    expect(await refused("git switch other", () => undefined)).toContain("Omega cannot tell");
+    expect((await sandbox().inspectCommand(shell("git switch other"))).refusal).toContain(
+      "Omega cannot tell",
+    );
+  });
+
+  // The disk of Windows has no names like the last two.
+  const spellings = [".tools/hooks.json", ".TOOLS/hooks.json", ".tools./x", ".to\u200cols/x"];
+  it.each(process.platform === "win32" ? spellings.slice(0, 2) : spellings)(
+    "does not go where such a file is another one: %s",
+    async (file) => {
+      other({ [file]: "{}\n" });
+      expect(await refused("git switch third")).toMatch(
+        /another version of .*Omega reads such files without a question/,
+      );
+    },
+  );
+
+  it("says of a branch that is not there how to find its name", async () => {
+    git("update-ref", "refs/remotes/origin/far", "other");
+    expect(await refused("git switch far")).toContain("only the other side has this branch");
+    const { refusal } = await box().inspectCommand(shell("git switch fra"));
+    expect(refusal).toBe(
+      "Sandbox command is refused: there is no branch fra. `git branch --all` lists the names.",
+    );
+  });
+
+  it("names the command for the person only when the branch name can be typed as it stands", async () => {
+    const reason =
+      "Sandbox command is refused: only the other side has this branch. Say so, and that the person can";
+    git("update-ref", "refs/remotes/origin/team/far-1.2_x", "other");
+    expect(await refused("git switch team/far-1.2_x")).toBe(
+      `${reason} type it in a terminal of their own: \`git switch team/far-1.2_x\``,
+    );
+    for (const name of [
+      "a;b",
+      "a|b",
+      "a&b",
+      "a$b",
+      "a$(b)",
+      "a`b",
+      "a'b",
+      'a"b',
+      "a>b",
+      "a%b",
+      "a!b",
+      "#a",
+      "a{b,c}",
+      "\u00e4",
+    ]) {
+      git("update-ref", `refs/remotes/origin/${name}`, "other");
+      const { refusal } = await box().inspectCommand(
+        shell(`git switch '${name.replaceAll("'", "'\\''")}'`),
+      );
+      expect(refusal, name).toBe(`${reason} run this command in a terminal of their own.`);
+    }
+    other({ [`${"long/".repeat(40)}hooks.json`]: "{}\n", ".tools/hooks.json": "{}\n" }, "b;c");
+    const { refusal } = await box().inspectCommand(shell("git switch 'b;c'"));
+    expect(refusal).toMatch(
+      /^Sandbox command is refused: the branch b;c has another version of .+ Say so, and that the person can run this command in a terminal of their own\.$/,
+    );
+  });
+
+  it("does not go where a file that holds secrets is another one, or would be gone", async () => {
+    other({ ".env": "A=2\n" });
+    for (const line of ["git switch third", "git checkout third"])
+      expect(await refused(line)).toContain("another version of .env, and such files hold secrets");
+    other({ "app/prod.env": "A=2\n" }, "fourth");
+    expect(await refused("git switch fourth")).toContain("another version of app/prod.env");
+    git("add", "-f", ".env");
+    git("commit", "-qm", "with it");
+    expect(await refused("git switch other")).toContain("another version of .env");
+  });
+
+  it("is not misled by a file or a tag of that name", async () => {
+    write("HEAD", "a file\n");
+    git("tag", "other", "main");
+    expect((await box().run(shell("git switch other"))).exitCode).toBe(0);
+    expect([branch(), subject()]).toEqual(["other", "of the other branch"]);
+  });
+
+  it("does not write over what is in no commit: a file, a folder, a repository", async () => {
+    write(".gitignore", ".env\nlocal\nkept/\n");
+    git("commit", "-qam", "ignores more");
+    other({ local: "of the other branch\n", "local2/a": "x\n" });
+    write("local", "mine\n");
+    expect(await refused("git switch third")).toContain("write over local here");
+    rmSync(path.join(root, "local"));
+    write("local/deep/note", "mine\n");
+    expect(await refused("git switch third")).toContain("write over local/deep/note here");
+    rmSync(path.join(root, "local"), { recursive: true });
+    write("local2", "mine\n");
+    expect(await refused("git switch third")).toContain("write over local2 here");
+    rmSync(path.join(root, "local2"));
+    other({ kept: "a file\n" }, "fourth");
+    other({ "kept/zz/a": "a file\n" }, "fifth");
+    mkdirSync(path.join(root, "kept", "zz"), { recursive: true });
+    spawnSync("git", ["init", "-q"], { cwd: path.join(root, "kept", "zz"), env: env() });
+    for (const name of ["fourth", "fifth"])
+      expect(await refused(`git switch ${name}`)).toContain("write over kept/zz/ here");
+    expect((await box().run(shell("git switch other"))).exitCode).toBe(0);
+  });
+
+  it("does not go while git is in the middle of something, or where a repository of its own is another one", async () => {
+    const inner = path.join(root, "inner");
+    mkdirSync(inner);
+    const inside = (...args: string[]) => spawnSync("git", args, { cwd: inner, env: env() });
+    inside("init", "-q");
+    inside("commit", "--allow-empty", "-qm", "one");
+    git("-c", "advice.addEmbeddedRepo=false", "add", "inner");
+    git("commit", "-qm", "with another repository");
+    expect(await refused("git switch other")).toContain("inner is a repository of its own");
+    write(".git/MERGE_HEAD", `${git("rev-parse", "other")}\n`);
+    expect(await refused("git checkout other")).toContain("in the middle of a merge");
+  });
+
+  it("stops when the branch or the folder is another one by then", async () => {
+    write(".gitignore", ".env\nlocal\n");
+    git("commit", "-qam", "ignores more");
+    other({ local: "of the other branch\n" });
+    let looks = 0;
+    const movesIt: Reads = (top) => {
+      looks += 1;
+      if (looks === 1) git("branch", "-f", "other", "third");
+      return reads(top);
+    };
+    await expect(box(movesIt).run(shell("git switch other"))).rejects.toThrow(
+      "the branch other moved while Omega looked at it. Try it once more.",
+    );
+    const running = box().run(shell("sleep 1; git switch third"));
+    setTimeout(() => write("local", "mine\n"), 400);
+    const { exitCode, stderr } = await running;
+    expect([exitCode, branch()]).toEqual([1, "main"]);
+    expect(stderr).toContain("git would write over local here");
+  }, 20_000);
+});
+
+describe("commands that put another version of files into the folder", () => {
+  it.each([
     "git switch -c next other",
     "git switch -C main other",
     "git switch --detach",
     "git switch --orphan empty",
-    "git switch -",
-    "git checkout other",
-    "git checkout main~0",
     "git checkout other -- other.txt",
     "git checkout other other.txt",
     "git checkout -b next other",
@@ -432,12 +817,24 @@ describe("what the person hears before a yes", () => {
       "this can lose commits that are only on the branch it writes over",
     ],
     ["git commit --amend --no-edit", "this writes your last commit anew"],
+    ["git branch -d other", "this deletes a branch whose commits another one has too"],
+    ["git branch -m other third", "this gives a branch another name"],
+    ["git branch -c other third", "this copies a branch"],
+    ["git branch -u origin/main", "this changes which branch of the other side a branch follows"],
+    ["git remote rename origin up", '"origin" is called "up" in this project from now on'],
+    ["git fetch --depth 1 origin", "this can cut off the older history that is known here"],
   ])("%s", async (line, text) => {
     git("remote", "add", "origin", "https://example.com/a.git");
     expect(await saysOf(line)).toEqual([text]);
   });
 
-  it.each(["git branch -d other", "git reset README.md"])("nothing for %s", async (line) => {
+  it.each([
+    "git branch third",
+    "git fetch origin",
+    "git tag v1",
+    "git mv README.md two.md",
+    "git reset README.md",
+  ])("nothing for %s", async (line) => {
     git("remote", "add", "origin", "https://example.com/a.git");
     expect(await saysOf(line)).toEqual([]);
   });
@@ -446,7 +843,7 @@ describe("what the person hears before a yes", () => {
     ["git fetch https://example.com/a.git", "https://example.com/a.git"],
     ["git push -o ci.wait https://example.com/a.git main", "https://example.com/a.git"],
     ["git push --repo=https://example.com/a.git", "https://example.com/a.git"],
-    ["git fetch --depth 1 ../other", "../other"],
+    ["git fetch ../other", "../other"],
     ["git fetch sub", "sub"],
     ["git add -A && git ls-remote -o x ../other", "../other"],
   ])("where it goes, when that is no remote: %s", async (line, place) => {

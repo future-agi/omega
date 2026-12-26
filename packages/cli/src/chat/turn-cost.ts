@@ -520,7 +520,7 @@ export function createChatSessionBudgetedProvider(
     (request) => {
       const spend = getSpend();
       if (spend === undefined) return;
-      const estimate = estimateRequestTokens(request.messages, request.maxOutputTokens ?? 1024, request.tools);
+      const estimate = estimateRequestTokensFor(request.messages, request.maxOutputTokens ?? 1024, request.tools, provider.requestModel ?? provider.id);
       reservations.set(request, spend.reserve({
         inputTokens: estimate.inputTokens,
         outputTokens: estimate.reservedOutputTokens,
@@ -923,3 +923,5 @@ export const CHAT_LOCAL_REASON = "local usage · unpriced";
 
 /** Whether a route's answers come from a model that runs locally. */
 export const isLocalRoute = (route: ModelProvider["route"] | undefined): boolean => LOCAL_ROUTE.test(route?.providerId ?? "");
+
+const estimateRequestTokensFor: (...input: [...Required<Parameters<typeof estimateRequestTokens>>, model: string]) => ReturnType<typeof estimateRequestTokens> = estimateRequestTokens; // the last one says how an image is counted

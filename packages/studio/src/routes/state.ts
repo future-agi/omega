@@ -4,6 +4,7 @@
 import {
   StudioProtocolError, STUDIO_SUBGRAPHS_UNAVAILABLE, type StudioCheckpoint, type StudioRunView, type StudioThreadState
 } from "@omega/studio-protocol";
+import { runRow } from "../runs/run-row.js";
 import { decodePathSegment } from "../http/body.js";
 import { runCheckpoint, runCheckpointOf, runState } from "../threads/history-view.js";
 import { threadFromRecords } from "../threads/thread-lookup.js";
@@ -28,7 +29,7 @@ async function reply(context: StudioRouteContext, body: StudioThreadState, subgr
   const entryId = view?.entryId ?? null;
   const entryKind = entryId === null ? undefined : context.state.entries.get(entryId)?.kind;
   const runKind = view === undefined ? undefined
-    : subgraphlessRunKind((await context.state.devStore.runStore.index.get(view.id))?.workflow, checkpoint, entryKind);
+    : subgraphlessRunKind((await runRow(context.state.devStore.runStore.index, view.id))?.workflow, checkpoint, entryKind);
   // A bridge run reads its children from the agent's own checkpointer, as of the selected root checkpoint.
   const native = runKind === "bridge" && view !== undefined && body.threadId !== ""
     ? await bridgeSubgraphStates(context.state, entryId, body.threadId, view.id, checkpoint, view.checkpoints) : undefined;

@@ -30,11 +30,11 @@ export async function cancelRuns(context: StudioRouteContext): Promise<void> {
       (body.status !== "running" && run.status === "queued") || (body.status !== "pending" && run.status === "running")).map(run => run.id);
   }
   // In particular, an unknown id after an owned busy id must not partially cancel the batch.
-  await Promise.all(ids.map(id => readRunView(state, id)));
+  await Promise.all(ids.map(id => readRunView(state, id, "public", "row")));
   const cancelled: string[] = [], skipped: string[] = [];
   const affected: RunControlAffected[] = [], why: RunControlSkipped[] = [];
   for (const id of ids) {
-    const from = (await readRunView(state, id)).status;
+    const from = (await readRunView(state, id, "public", "row")).status;
     if (ended(from)) { skipped.push(id); why.push({ runId: id, why: from }); continue; }
     try {
       const run = await cancelStudioRunWith(state, id, body.action, undefined, undefined, { stoppedBy: { actor: studioRunRecordActor(studioReceiptActor(context)) } });
@@ -54,9 +54,9 @@ export async function cancelRuns(context: StudioRouteContext): Promise<void> {
       const details = error instanceof StudioProtocolError ? error.details : undefined;
       const status = details !== undefined && Object.hasOwn(details, "status") ? details.status : undefined;
       if (error instanceof StudioProtocolError && error.code === "run_not_cancellable" && (status === "succeeded" || status === "failed" || status === "refused" ||
-          (error.details?.refusal === "changed" && ended((await readRunView(state, id)).status)))) {
+          (error.details?.refusal === "changed" && ended((await readRunView(state, id, "public", "row")).status)))) {
         skipped.push(id);
-        why.push({ runId: id, why: typeof status === "string" ? status : (await readRunView(state, id)).status });
+        why.push({ runId: id, why: typeof status === "string" ? status : (await readRunView(state, id, "public", "row")).status });
       }
       else throw error;
     }

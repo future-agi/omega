@@ -3,6 +3,7 @@ import { ownField } from "../own-fields.js";
 import type { AllowedFamily } from "./yes-kinds.js";
 import { placeIn } from "./looking-commands.js";
 import { CardFacts } from "./card-facts.js";
+import { OutsideFiles } from "./outside-files.js";
 
 /**
  * How often each MCP server was connected or changed a tool while the chat ran. The definition below does not show
@@ -89,6 +90,7 @@ export class SessionToolApprovals {
   /** Calls that stood on the card of another call of the same reply, with what they were then. One yes, one run. */
   #together = new Map<string, string>();
   #facts = new CardFacts();
+  #outside = new OutsideFiles();
   /** Command lines a person said yes to once: the second time, the card offers the same line for the whole chat. */
   #seen = new Set<string>();
 
@@ -159,9 +161,15 @@ export class SessionToolApprovals {
     return [...this.#edits.keys()];
   }
 
+  /** The single files outside the open folder that were allowed. */
+  get outside(): OutsideFiles {
+    return this.#outside;
+  }
+
   /** `/mode default`: every edit asks again. */
   clearEdits(): void {
     this.#edits.clear();
+    this.#outside = new OutsideFiles();
   }
 
   /** The person chose no on a card. `keys` say what it was, `label` names it in a sentence. */
@@ -185,6 +193,7 @@ export class SessionToolApprovals {
   nextMessage(text: string): void {
     this.#message += 1;
     this.#together.clear();
+    this.#outside.nextMessage();
     this.#facts.noteTyped(text);
     for (const [key, { label }] of this.#noes) if (text.includes(label)) this.#noes.delete(key);
   }
@@ -262,6 +271,7 @@ export class SessionToolApprovals {
       ...this.#families.map(({ answer }) => `"${answer.name}" with plain options, in ${answer.place}`),
       ...[...this.#commands.values()].map(({ answer }) => `exactly: ${answer}`),
       ...this.editFolders.map((folder) => `edits, new files and renames in ${folder}`),
+      ...this.#outside.files.map((file) => `changes to the one file ${file}`),
       ...(this.pagesForChat ? ["searches and public pages"] : []),
       ...this.tools.map((tool) => `${tool} (this exact tool call)`),
     ];
@@ -281,6 +291,7 @@ export class SessionToolApprovals {
     this.#together = new Map();
     this.#pages = [];
     this.#facts = new CardFacts();
+    this.#outside = new OutsideFiles();
     this.#seen = new Set();
   }
 
@@ -292,6 +303,7 @@ export class SessionToolApprovals {
     copy.#edits = new Map(this.#edits);
     copy.#noes = new Map(this.#noes);
     copy.#facts = this.#facts;
+    copy.#outside = this.#outside.copy();
     copy.#pages = [...this.#pages];
     copy.#message = this.#message;
     copy.#seen = new Set(this.#seen);

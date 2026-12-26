@@ -20,7 +20,7 @@ const begin = "BEGIN ISOLATION LEVEL READ COMMITTED";
 const logLock = "SELECT pg_advisory_xact_lock(hashtext($1))";
 const ownerFence = "SELECT 1 FROM studio_runs WHERE id = $1 AND owner_attempt = $2 AND owner_runtime IS NOT DISTINCT FROM $3 FOR UPDATE";
 const insertEvent = "INSERT INTO studio_run_events (run_id, seq, kind, event_json) SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3 FROM studio_run_events WHERE run_id = $1 RETURNING seq";
-const updateIndex = "UPDATE studio_runs SET last_checkpoint_id = $1, steps_json = $2, checkpoints_json = $3, updated_at = $4 WHERE id = $5 AND owner_attempt = $6 AND owner_runtime IS NOT DISTINCT FROM $7";
+const updateIndex = "UPDATE studio_runs SET last_checkpoint_id = $1, steps_json = $2, checkpoints_json = $3, updated_at = $4 WHERE id = $5 AND owner_attempt = $6 AND owner_runtime IS NOT DISTINCT FROM $7 RETURNING EXISTS (SELECT 1 FROM studio_run_checkpoints AS c WHERE c.run_id = studio_runs.id) AS has_checkpoint_rows";
 const normalize = (text: string) => text.trim().replace(/\s+/gu, " ");
 
 function fakeStore(failIndex = false, ownsRuntime = true) {

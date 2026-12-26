@@ -170,7 +170,7 @@ describe("the models line (names only)", () => {
     const mixed = projectModels(projectModelSpecs(project), credentialNames({ OMEGA_VERTEX_CREDS: "/k.json" }));
     expect(modelsLine(mixed, false)).toBe("Models: gemini-3.5-flash (Vertex); none found for gpt-5-mini (OpenAI), set OPENAI_API_KEY to run the agents that use it");
     expect(modelsLine([], false)).toBe("Models: none needed");
-    expect(modelsLine([], true, true)).toBe("Models: echo (offline stub — repeats your message); connect a real model in Studio or run omega login <vendor>");
+    expect(modelsLine([], true, true)).toBe("Models: echo (offline stub — repeats your message); connect a real model in Studio, or set its API key before omega dev");
     expect(projectUsesEcho({ entries: [{ body: { agents: [{ model: "echo" }], workflow: { nodes: [] } } }] } as never)).toBe(true);
     expect(projectUsesEcho(project)).toBe(false);
     expect(projectModels(["acme:big"], new Set())[0]).toMatchObject({ vendor: "acme", ready: null });

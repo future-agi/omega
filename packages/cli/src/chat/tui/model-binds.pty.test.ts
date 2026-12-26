@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Terminal } from "@xterm/headless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loopbackOnlyNodeOptions } from "./loopback-only.test-helper.js";
 
 /**
  * TUI-B06 "the model you pick binds" (plan X09, X10, X11, X14; audit FR-03, PWR-19, FR-02, FR-04, FR-05), in a
@@ -112,8 +113,8 @@ function freshMachine(extra: Record<string, string> = {}): Machine {
     LANG: "en_US.UTF-8",
     TSX_TSCONFIG_PATH: path.join(CLI_ROOT, "tsconfig.json"),
     OLLAMA_HOST: ollamaHost,
-    // Loopback only: no catalog refresh, no update check, no license server; any other request goes to a
-    // proxy address nothing listens on (127.0.0.1:9), so it fails on this machine.
+    // Loopback only: no catalog refresh, no update check, no license server; any other request is refused in the
+    // process (NODE_OPTIONS), and where Node reads the proxy variables it goes to an address nothing listens on.
     OMEGA_MODELS_DEV_REFRESH: "0",
     OMEGA_NO_UPDATE_CHECK: "1",
     FUTURE_AGI_LICENSE_URL: "http://127.0.0.1:9",
@@ -121,6 +122,7 @@ function freshMachine(extra: Record<string, string> = {}): Machine {
     HTTP_PROXY: "http://127.0.0.1:9",
     HTTPS_PROXY: "http://127.0.0.1:9",
     NO_PROXY: "127.0.0.1",
+    NODE_OPTIONS: loopbackOnlyNodeOptions(base),
     ...extra,
   };
   return { env, work, omegaHome: env.OMEGA_HOME! };

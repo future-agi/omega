@@ -7,6 +7,8 @@ import { type LocalSandbox, type ToolApprovalRequest, withBuiltInToolIdentity } 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { beginReply, createEditHistoryMiddleware } from "./edit-history-recorder.js";
 import { stepEditHistory } from "./edit-history-step.js";
+import { outsideChange } from "./outside-file-yes.js";
+import { OutsideFiles } from "./outside-files.js";
 import { outsideFolderRefusal } from "./outside-folder-refusal.js";
 import { ReadRootSandbox } from "./read-root-sandbox.js";
 
@@ -64,6 +66,7 @@ vi.mock("./read-root-sandbox.js", () => ({
   },
 }));
 
+vi.mock("./sandbox-policy.js", () => ({ chatForbiddenPaths: () => [] }));
 vi.mock("./reduced-run-stop.js", () => ({ insideBackgroundLane: () => false }));
 
 const { platform } = process;
@@ -123,6 +126,23 @@ it("a link to a disk of this computer by its volume name is on this computer", (
 
 it("a drive letter that stands for a share gets no look by the name of that computer", () => {
   expect(refusal("file_write", { path: "Z:\\x.txt" })).toMatch(BY_HAND);
+  expect(looksThere()).toEqual([]);
+});
+
+it.each([
+  "//server/share/x.txt",
+  "\\\\?\\UNC\\server\\share\\x.txt",
+  "share\\x.txt",
+  "C:\\work\\near\\x.txt",
+  "Z:\\x.txt",
+])("%s gets no card either, and no look by the name of that computer", (named) => {
+  const request = {
+    callId: "c",
+    toolName: "file_write",
+    arguments: { path: named, content: "x" },
+  } as unknown as ToolApprovalRequest;
+  const sandbox = new (ReadRootSandbox as unknown as new () => LocalSandbox)();
+  expect(outsideChange(request, "file_write", sandbox, new OutsideFiles(), true)).toBeUndefined();
   expect(looksThere()).toEqual([]);
 });
 

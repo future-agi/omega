@@ -298,7 +298,7 @@ async function runDefaultCodeWorkerChatRuntime(
   const hardSpendLedger = spendBudget !== undefined && (spendBudget.mode ?? "block") === "block"
     ? createSpendBudgetLedger({
         id: `code-worker:${input.mailboxBridgeRunSessionId ?? "local"}`,
-        policy: spendBudget
+        policy: { ...spendBudget, [Symbol.for("omega.spend.limit-names")]: { usd: "--spend-max-usd", tokens: "--spend-max-tokens" } }
       })
     : undefined;
   const taskProvider = hardSpendLedger !== undefined

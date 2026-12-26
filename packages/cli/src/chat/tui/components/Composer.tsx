@@ -65,20 +65,22 @@ import {
 } from "../../input-completion.js";
 import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
-  collapsePaste,
   collapsePasteAtCursor,
   expandPasteAtCursor,
+  pasteInsert,
   pastesIn,
   placeholderSpanAfter,
   placeholderSpanBefore,
   renumberPastes,
   splitPastePlaceholders,
-  type CollapsedPaste
+  type CollapsedPaste,
+  type PasteInsert
 } from "../paste-collapse.js";
 import { createKillRing, kill, yankLatest, type KillRing } from "../kill-ring.js";
 import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRight } from "../composer-word-motion.js";
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
-import { bidiCursorLogicalOffset, bidiCursorVisualOffset, bidiLayout, moveBidiCursor } from "../bidi.js";
+import { bidiCursorLogicalOffset, bidiCursorVisualOffset, bidiLayout, moveBidiCursor, resolveTuiBidiMode } from "../bidi.js";
+import { regExpTest } from "../../../own-fields.js";
 
 /** The prompt glyph drawn before the first input line. `theme.userPrefix` is its COLOR. */
 const PROMPT_GLYPH = "›";
@@ -120,57 +122,17 @@ export interface ComposerVisualLine {
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
- * Terminal cell width of one code point. Wide/fullwidth CJK and emoji occupy two columns; combining
- * marks and zero-width joiners occupy none. Used so wrap and ↑/↓ land on the column the operator
- * sees, not the UTF-16 index (HEAD wrapped "你好世界" as 4 cells — it is 8).
+ * The cells a terminal moves its cursor by for one letter: here the exact number is asked, not the most. Emoji of several
+ * parts are drawn in two cells; in Hindi or Tamil the signs beside a letter have cells of their own.
  */
-function codePointCellWidth(cp: number): number {
-  if (cp === 0) return 0;
-  if (cp === 0x09) return 2; // Ink draws a tab as two spaces
-  if (cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) return 0;
-  if (
-    (cp >= 0x300 && cp <= 0x36f)
-    || (cp >= 0x1ab0 && cp <= 0x1aff)
-    || (cp >= 0x20d0 && cp <= 0x20ff)
-    || (cp >= 0xfe00 && cp <= 0xfe0f)
-    || (cp >= 0xfe20 && cp <= 0xfe2f)
-    || (cp >= 0xe0100 && cp <= 0xe01ef)
-    || cp === 0x200b || cp === 0x200c || cp === 0x200d || cp === 0xfeff
-  ) {
-    return 0;
-  }
-  if (
-    (cp >= 0x1100 && cp <= 0x115f)
-    || cp === 0x2329 || cp === 0x232a
-    || (cp >= 0x2e80 && cp <= 0xa4cf && cp !== 0x303f)
-    || (cp >= 0xac00 && cp <= 0xd7a3)
-    || (cp >= 0xf900 && cp <= 0xfaff)
-    || (cp >= 0xfe10 && cp <= 0xfe19)
-    || (cp >= 0xfe30 && cp <= 0xfe6f)
-    || (cp >= 0xff00 && cp <= 0xff60)
-    || (cp >= 0xffe0 && cp <= 0xffe6)
-    || (cp >= 0x1aff0 && cp <= 0x1affe)
-    || (cp >= 0x1b000 && cp <= 0x1b16f)
-    || (cp >= 0x1f200 && cp <= 0x1faff)
-    || (cp >= 0x20000 && cp <= 0x3fffd)
-  ) {
-    return 2;
-  }
-  return 1;
-}
-
 function graphemeCellWidth(g: string): number {
-  let max = 0;
-  let sum = 0;
-  for (const ch of g) {
-    const w = codePointCellWidth(ch.codePointAt(0) ?? 0);
-    max = Math.max(max, w);
-    sum += w;
-  }
-  return max >= 2 ? 2 : sum;
+  if (g === "\t") return 2; // Ink draws a tab as two spaces
+  const joined = stringWidth(g);
+  return joined === 1 ? cellsAtMost(g) : joined;
 }
 
-function displayWidth(text: string): number {
+/** The columns the terminal's cursor moves by for `text`. */
+export function displayWidth(text: string): number {
   let w = 0;
   for (const seg of GRAPHEMES.segment(text)) {
     w += graphemeCellWidth(seg.segment);
@@ -237,6 +199,28 @@ function wrapByDisplayWidth(line: string, width: number): string[] {
   return chunks;
 }
 
+/** Printable ASCII: each character is one cell, and nothing in it is reordered. */
+const PLAIN = /^[\x20-\x7e]*$/u;
+/** The rows of the other lines of the draft, by width, bidi mode and text. Emptied when full: it only has to hold one draft. */
+const rowsWithoutCursor = new Map<string, readonly ComposerVisualLine[]>();
+const MOST_KEPT_LINES = 5_000;
+
+/** The rows of a line in which the cursor does not stand. An opened paste has thousands of them, and each key asks for all. */
+function lineRowsWithoutCursor(line: string, width: number): readonly ComposerVisualLine[] {
+  if (regExpTest(PLAIN, line)) {
+    if (line.length <= width) return [{ text: line }];
+    return Array.from({ length: Math.ceil(line.length / width) }, (_, row) => ({ text: line.slice(row * width, (row + 1) * width) }));
+  }
+  const key = `${width} ${resolveTuiBidiMode()} ${line}`;
+  let rows = rowsWithoutCursor.get(key);
+  if (rows === undefined) {
+    rows = wrapByDisplayWidth(line, width).map((text) => ({ text: bidiLayout(text).text }));
+    if (rowsWithoutCursor.size >= MOST_KEPT_LINES) rowsWithoutCursor.clear();
+    if (line.length <= 1_000) rowsWithoutCursor.set(key, rows);
+  }
+  return rows;
+}
+
 /**
  * S10 — width-aware soft-wrap with a HANGING INDENT. Splits `value` on explicit newlines, then hard-wraps each
  * logical line into chunks of `width` DISPLAY CELLS (CJK/emoji are 2, so a 4-cell box holds two
@@ -251,33 +235,35 @@ export function composerVisualLines(value: string, cursor: number, width: number
   const out: ComposerVisualLine[] = [];
   let offset = 0; // global char index where the current logical line starts
   for (const line of logical) {
-    const cursorInLine = cursor >= offset && cursor <= offset + line.length;
+    if (cursor < offset || cursor > offset + line.length) {
+      for (const row of lineRowsWithoutCursor(line, w)) out.push(row);
+      offset += line.length + 1;
+      continue;
+    }
     const chunks = wrapByDisplayWidth(line, w);
     let cursorChunk = -1;
     let cursorColInChunk = 0;
-    if (cursorInLine) {
-      const col = cursor - offset; // string index into this logical line
-      if (w === Infinity) {
-        cursorChunk = 0;
-        cursorColInChunk = col;
-      } else {
-        let acc = 0;
-        cursorChunk = 0;
-        for (let ci = 0; ci < chunks.length; ci += 1) {
-          const next = acc + (chunks[ci]?.length ?? 0);
-          if (col < next || ci === chunks.length - 1) {
-            cursorChunk = ci;
-            cursorColInChunk = col - acc;
-            break;
-          }
-          acc = next;
+    const col = cursor - offset; // string index into this logical line
+    if (w === Infinity) {
+      cursorChunk = 0;
+      cursorColInChunk = col;
+    } else {
+      let acc = 0;
+      cursorChunk = 0;
+      for (let ci = 0; ci < chunks.length; ci += 1) {
+        const next = acc + (chunks[ci]?.length ?? 0);
+        if (col < next || ci === chunks.length - 1) {
+          cursorChunk = ci;
+          cursorColInChunk = col - acc;
+          break;
         }
-        // Caret past a chunk that exactly fills the box → a fresh visual line, ASCII and CJK alike.
-        if (col === line.length && chunks.length > 0 && wrapCellWidth(chunks[chunks.length - 1] ?? "") === w) {
-          chunks.push("");
-          cursorChunk = chunks.length - 1;
-          cursorColInChunk = 0;
-        }
+        acc = next;
+      }
+      // Caret past a chunk that exactly fills the box → a fresh visual line, ASCII and CJK alike.
+      if (col === line.length && chunks.length > 0 && wrapCellWidth(chunks[chunks.length - 1] ?? "") === w) {
+        chunks.push("");
+        cursorChunk = chunks.length - 1;
+        cursorColInChunk = 0;
       }
     }
     chunks.forEach((logicalText, ci) => {
@@ -290,6 +276,21 @@ export function composerVisualLines(value: string, cursor: number, width: number
   }
   return out;
 }
+
+/** Rows of the terminal that stay free for the frame, the hint and the status line below a long draft. */
+const ROWS_BESIDE_DRAFT = 10;
+
+/**
+ * Which rows of the draft are drawn: all that fit the terminal, else the ones around the cursor. A box taller than the
+ * terminal pushed the chat out of it, and each key wrote all of its rows again, 2,000 of them in 0.4 s.
+ */
+export function draftWindow(total: number, cursorRow: number, terminalRows: number | undefined): { readonly start: number; readonly end: number } {
+  const most = terminalRows === undefined ? total : Math.max(3, terminalRows - ROWS_BESIDE_DRAFT);
+  if (total <= most) return { start: 0, end: total };
+  const start = Math.min(Math.max(0, Math.max(0, cursorRow) - Math.floor(most / 2)), total - most);
+  return { start, end: start + most };
+}
+const hiddenRowsText = (count: number, where: "above" | "below"): string => `${count.toLocaleString("en-US")} more line${count === 1 ? "" : "s"} ${where}`;
 
 /** One styled run within a visual composer line (plain text, atomic paste token, or active mid-line cursor cell). */
 export interface ComposerLineRun {
@@ -825,6 +826,7 @@ export function applyComposerKey(
   commands: readonly string[] = [],
   options: {
     readonly collapsePastes?: boolean;
+    readonly isCommand?: (name: string) => boolean;
     readonly forcePaste?: boolean;
     readonly newlineBinding?: KeyBindingSpec;
     readonly submitBinding?: KeyBindingSpec;
@@ -858,6 +860,8 @@ function applyComposerKeyStep(
      * and the token's "sent in full" would be a lie, so the fail-safe default inserts verbatim.
      */
     readonly collapsePastes?: boolean;
+    /** Whether a name such as `/plan` is a command: a big paste that starts with one keeps the name in the draft. */
+    readonly isCommand?: (name: string) => boolean;
     /**
      * T2 — the terminal PROVED this input is pasted content (it arrived between bracketed-paste
      * markers), so insert it verbatim without consulting {@link pasteChunkText}. That heuristic can
@@ -870,7 +874,9 @@ function applyComposerKeyStep(
   } = {}
 ): ComposerKeyResult {
   const { value, historyIndex } = state;
-  const collapsePastes = options.collapsePastes === true;
+  const inserted = (text: string): PasteInsert => options.collapsePastes === true
+    ? pasteInsert(text, value, options.isCommand ?? ((name) => commands.includes(name)))
+    : { text };
   const newlineBinding = options.newlineBinding ?? DEFAULT_NEWLINE_BINDING;
   const submitBinding = options.submitBinding ?? DEFAULT_SUBMIT_BINDING;
   const cursor = clampCursor(value, state.cursor);
@@ -897,8 +903,7 @@ function applyComposerKeyStep(
   if (!key.ctrl && !key.meta) {
     const pasted = options.forcePaste === true ? input : pasteChunkText(input);
     if (pasted !== undefined) {
-      const collapsed = collapsePastes ? collapsePaste(pasted, value) : undefined;
-      const insert = collapsed?.placeholder ?? pasted;
+      const { text: insert, paste: collapsed } = inserted(pasted);
       const next = value.slice(0, cursor) + insert + value.slice(cursor);
       const result: ComposerKeyResult = { value: next, historyIndex: 0, cursor: cursor + insert.length };
       return collapsed !== undefined ? { ...result, collapsedPaste: collapsed } : result;
@@ -1063,13 +1068,9 @@ function applyComposerKeyStep(
   // Printable input → insert at the cursor. W1-13 — a huge single-line paste has no newlines/tabs
   // (so it missed pasteChunkText above) and lands here as one multi-char chunk: collapse it too.
   if (isPrintable(input)) {
-    const collapsed = collapsePastes ? collapsePaste(input, value) : undefined;
-    if (collapsed !== undefined) {
-      const next = value.slice(0, cursor) + collapsed.placeholder + value.slice(cursor);
-      return { value: next, historyIndex: 0, cursor: cursor + collapsed.placeholder.length, collapsedPaste: collapsed };
-    }
-    const next = value.slice(0, cursor) + input + value.slice(cursor);
-    return { value: next, historyIndex: 0, cursor: cursor + input.length };
+    const { text: insert, paste: collapsed } = inserted(input);
+    const next = value.slice(0, cursor) + insert + value.slice(cursor);
+    return { value: next, historyIndex: 0, cursor: cursor + insert.length, ...(collapsed !== undefined ? { collapsedPaste: collapsed } : {}) };
   }
 
   return keep;
@@ -1538,16 +1539,14 @@ export const Composer = memo(function Composer({
       : undefined;
     // W1-13 — a big clipboard paste collapses to an atomic token, exactly like a terminal paste
     // (only when a ledger listener exists — otherwise the payload would have nowhere to live).
-    const collapsed = clipText !== undefined && onPasteCollapsed !== undefined
-      ? collapsePaste(clipText, value)
-      : undefined;
-    const insert = collapsed !== undefined
-      ? collapsed.placeholder
-      : clipText !== undefined
-        ? clipText
-        : content.kind === "image" && attachmentsEnabled
-          ? `@${JSON.stringify(content.path)} `
-          : "";
+    const { text: pastedText, paste: collapsed }: Partial<PasteInsert> = clipText === undefined
+      ? {}
+      : onPasteCollapsed !== undefined ? pasteInsert(clipText, value, knownCommands.has) : { text: clipText };
+    const insert = pastedText !== undefined
+      ? pastedText
+      : content.kind === "image" && attachmentsEnabled
+        ? `@${JSON.stringify(content.path)} `
+        : "";
     if (insert.length === 0) {
       // Say so: a ⌃V that silently does nothing reads as a broken key.
       setFooterNotice(content.kind === "image"
@@ -2081,6 +2080,7 @@ export const Composer = memo(function Composer({
       commands,
       {
         collapsePastes: onPasteCollapsed !== undefined,
+        isCommand: knownCommands.has,
         forcePaste,
         newlineBinding,
         submitBinding
@@ -2347,6 +2347,7 @@ export const Composer = memo(function Composer({
   // The hardware cursor sits on the row that holds the caret: the prompt, then the text before it.
   const cursorRow = visualLines.findIndex((vline) => vline.cursorCol !== undefined);
   const cursorRowLine = cursorRow >= 0 ? visualLines[cursorRow] : undefined;
+  const shownRows = draftWindow(visualLines.length, cursorRow, stdout?.isTTY === true ? stdout.rows : undefined);
   const cursorColumn = cursorRowLine === undefined
     ? 0
     : displayWidth(cursorRow === 0 ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT)
@@ -2440,7 +2441,9 @@ export const Composer = memo(function Composer({
         flexDirection="column"
         {...boxWidthProp}
       >
-        {visualLines.map((vline, index) => {
+        {shownRows.start > 0 ? <Text color={theme.dim}>{`  ↑ ${hiddenRowsText(shownRows.start, "above")}`}</Text> : null}
+        {visualLines.slice(shownRows.start, shownRows.end).map((vline, at) => {
+          const index = shownRows.start + at;
           const isFirst = index === 0;
           const prefix = isFirst ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT;
           if (empty && isFirst) {
@@ -2465,6 +2468,7 @@ export const Composer = memo(function Composer({
             </Box>
           );
         })}
+        {shownRows.end < visualLines.length ? <Text color={theme.dim}>{`  ↓ ${hiddenRowsText(visualLines.length - shownRows.end, "below")}`}</Text> : null}
       </Box>
       <Box {...(fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: Math.max(1, Math.floor(effectiveColumns)) } : {})}>
         {/* UI-G9: the hint is context-aware — dropdown nav while a menu is open, a "working · type to queue"

@@ -100,7 +100,7 @@ class CardHost {
   }
 }
 
-type ButtonProps = { "data-testid"?: string; children?: ReactNode; disabled?: boolean; onClick?: () => void };
+type ButtonProps = { "data-testid"?: string; "data-variant"?: string; children?: ReactNode; disabled?: boolean; onClick?: () => void };
 function retryButton(node: ReactNode): ReactElement<ButtonProps> | undefined {
   for (const child of Children.toArray(node)) {
     if (!isValidElement<ButtonProps>(child)) continue;
@@ -175,6 +175,19 @@ describe("a mounted rate-limit failure requires an explicit retry", () => {
       card.unmount();
     }
     expect(fixture.api.previewFork).toHaveBeenCalledTimes(6);
+  });
+
+  it("leads with Retry after an ordinary failure, and never after a call nobody knows the end of", async () => {
+    const failed = { nodeId: "draft", nodeKind: "agent", attempts: 1, declared: 1, step: 1, input: undefined, durationMs: 100 };
+    const ordinary = await mount({ primary: true, failed: { ...failed, error: "socket hang up" } });
+    expect(retryButton(ordinary.tree)!.props["data-variant"]).toBe("primary");
+    const open = await mount({ primary: true, failed: { ...failed,
+      error: "Durable tool step tool-1 is started; its external effect is indeterminate, so Omega will not execute it again. The step is a call of place_order, and no saved result says how it ended." } });
+    expect(retryButton(open.tree)!.props["data-variant"]).toBe("secondary");
+    const card = renderToStaticMarkup(open.tree);
+    expect(card).toContain("place_order may have gone through. Check there first.");
+    expect(card).toContain("Retry can run place_order a second time");
+    expect(fixture.api.fork).not.toHaveBeenCalled();
   });
 
   it("cannot retry by itself after retry eligibility is revoked", async () => {

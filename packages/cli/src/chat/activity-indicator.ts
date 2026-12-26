@@ -1,4 +1,4 @@
-import stringWidth from "string-width";
+import { cellWidth, headOf } from "./cell-width.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -6,7 +6,6 @@ import { BRAILLE_SPINNER_FRAMES, chatStyle, resolveChatColor } from "./theme.js"
 
 // Premium braille spinner (modern CLI standard), replacing the old ASCII `- \ | /`.
 const ACTIVITY_FRAMES = BRAILLE_SPINNER_FRAMES;
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const DEFAULT_INTERRUPT_HINT = "Ctrl-C, /stop, or /cancel to interrupt";
 const ACTIVE_INPUT_HINT = "input: text queues next; command slash drains after turn";
 const FIRST_RESPONSE_HINT = "first response can take a moment";
@@ -327,18 +326,10 @@ function formatElapsed(ms: number): string {
 }
 
 function truncateActivityLine(line: string, maxWidth: number | undefined): string {
-  if (maxWidth === undefined || stringWidth(line) <= maxWidth) return line;
+  if (maxWidth === undefined || cellWidth(line) <= maxWidth) return line;
   if (maxWidth <= 0) return "";
   const suffix = maxWidth <= 3 ? "" : "...";
-  let left = maxWidth - suffix.length;
-  let prefix = "";
-  for (const { segment } of GRAPHEMES.segment(line)) {
-    const width = stringWidth(segment);
-    if (width > left) break;
-    left -= width;
-    prefix += segment;
-  }
-  return prefix + suffix;
+  return headOf(line, maxWidth - suffix.length) + suffix;
 }
 
 function activityAttemptHint(input: Pick<ChatActivityDescriptorInput, "attempt" | "maxAttempts">): string | undefined {

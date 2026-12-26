@@ -122,6 +122,42 @@ describe("a LangGraph command answers the pending set an answer does (per-id key
     }
   });
 
+  it("an answer by the id of a question that does not wait is refused: sent twice, it never answers the next question", () => {
+    const [first, second, third] = ["1", "2", "3"].map((digit) => digit.repeat(32)) as [string, string, string];
+    const refusal = (record: WorkflowRunRecord, resume: JsonValue): unknown => {
+      try { studioResumeInput(record, { checkpointId: CHECKPOINT, command: { resume } }); } catch (error) {
+        const { status, message, details } = error as { status: number; message: string; details: JsonObject };
+        return { status, message: message.split(". ")[0], details };
+      }
+      return "taken";
+    };
+    const answered = { status: 409, message: "This question has been answered already; another one waits" };
+    const one = waitingAt({ question: "pay?" }, { [`langgraph:id:${first}`]: "yes" }, { kind: "interrupt", interrupts: [{ id: second, value: { question: "pay?" } }] });
+    expect(refusal(one, { [first]: "yes" })).toEqual({ ...answered, details: { refusal: "interrupt_already_answered", interruptIds: [first], pendingInterruptIds: [second] } });
+    expect(refusal(one, { [first]: "yes", [third]: "yes" })).toMatchObject(answered);
+    expect(refusal(one, { [third]: "yes" })).toMatchObject({ status: 409, message: "No question with this interrupt id waits here; another one does", details: { refusal: "interrupt_not_pending" } });
+    // The answers of the question that waits, in the forms LangGraph takes; a map with any other key is an answer itself.
+    for (const resume of [{ [second]: "yes" }, { [first]: "no", [second]: "yes" }, "yes"]) {
+      expect(resumeOf(one, [{ checkpointId: CHECKPOINT, command: { resume } }]).value, JSON.stringify(resume)).toEqual({ __omega_command__: { resume_map: { [second]: "yes" } } });
+    }
+    expect(resumeOf(one, [{ checkpointId: CHECKPOINT, command: { resume: { [first]: "yes", note: 1 } } }]).value)
+      .toEqual({ __omega_command__: { resume_map: { [second]: { [first]: "yes", note: 1 } } } });
+    // The id of its row in Studio's interrupts names a question too.
+    const row = (id: string): string => `workflow_run_1:wait:langgraph:id:${id}`;
+    expect(resumeOf(one, [{ checkpointId: CHECKPOINT, command: { resume: { [row(second)]: "yes" } } }]).value).toEqual({ __omega_command__: { resume_map: { [second]: "yes" } } });
+    expect(refusal(one, { [row(first)]: "yes" })).toMatchObject({ ...answered, details: { interruptIds: [row(first)], pendingInterruptIds: [second] } });
+    // A pause of an older bridge has no id: LangGraph reads its own ids itself, and a row's id is compared with the checkpoint.
+    const unmarked = waitingAt({ question: "pay?" }, { "langgraph:earlier": "yes" });
+    expect(resumeOf(unmarked, [{ checkpointId: CHECKPOINT, command: { resume: { [first]: "yes" } } }]).value).toEqual({ [first]: "yes" });
+    expect(resumeOf(unmarked, [{ checkpointId: CHECKPOINT, command: { resume: { [`run:wait:langgraph:${CHECKPOINT}`]: "yes" } } }]).value).toBe("yes");
+    expect(refusal(unmarked, { "run:wait:langgraph:earlier": "yes" })).toMatchObject(answered);
+    const two = waitingAt("both", { [`langgraph:id:${first}`]: "yes" }, { kind: "interrupts", interrupts: [{ id: second, value: "a" }, { id: third, value: "b" }] });
+    expect(refusal(two, { [first]: "yes" })).toEqual({ ...answered, details: { refusal: "interrupt_already_answered", interruptIds: [first], pendingInterruptIds: [second, third] } });
+    expect(refusal(two, { [first]: "yes", [second]: "yes" })).toMatchObject(answered);
+    expect(resumeOf(two, [{ checkpointId: CHECKPOINT, command: { resume: { [row(second)]: "yes", [third]: "no" } } }]).value).toEqual({ __omega_command__: { resume_map: { [second]: "yes", [third]: "no" } } });
+    expect(refusal(two, { [row(second)]: "yes", [second]: "no" })).toMatchObject({ status: 409, message: `command.resume answers interrupt ${second} more than once` });
+  });
+
   it("at a marked interrupt() whose value looks like several, the command answers that one interrupt", () => {
     const listShaped = [{ id: "first", value: 1 }, { id: "second", value: 2 }];
     const record = waitingAt(listShaped, {}, { kind: "interrupt", interrupts: [{ id: "only", value: listShaped }] });

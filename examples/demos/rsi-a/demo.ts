@@ -339,7 +339,8 @@ class ModelRoute {
         id: this.modelId,
         model: this.choice.model,
         // Live: OMEGA_MODEL_BASE_URL and OMEGA_MODEL_API_KEY are read by gatewayModel from process.env.
-        ...(live ? {} : { env: { OMEGA_MODEL_BASE_URL: "https://replay.invalid/v1", OMEGA_MODEL_API_KEY: "replay" } }),
+        // The recorded server took a note of the agent's as a system message where it stood; a server on port 11434 gets it so.
+        ...(live ? {} : { env: { OMEGA_MODEL_BASE_URL: "https://replay.invalid:11434/v1", OMEGA_MODEL_API_KEY: "replay" } }),
         fetch
       });
     }

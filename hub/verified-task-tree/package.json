@@ -1,5 +1,8 @@
 {
   "name": "omega-hub-verified-task-tree",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@omega/core": "npm:@future-agi/omega-core@^1"
+  }
 }

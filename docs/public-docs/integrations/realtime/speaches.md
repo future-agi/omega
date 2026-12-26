@@ -21,7 +21,7 @@ Run speech-to-text and text-to-speech on your own machine. [speaches](https://gi
 
 <details><summary>Source</summary>
 
-The provider is `packages/core/src/speech.ts:214-325`. The live tests are `examples/docs/integrations/realtime/speaches/local-speech.test.ts` and `packages/core/src/speech-openai-compatible.docker.test.ts`.
+The provider is `packages/core/src/speech.ts:218-340`. The live tests are `examples/docs/integrations/realtime/speaches/local-speech.test.ts` and `packages/core/src/speech-openai-compatible.docker.test.ts`.
 
 </details>
 

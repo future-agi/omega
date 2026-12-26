@@ -255,10 +255,10 @@ export function runMcpRefusalLine(refusal: RunMcpRefusal, json: boolean): string
  * `omega run`'s tap on its trace for {@link RunMcpRefusals}: `use` takes the bridge's refusals, `tap` (or a sink `tee`
  * wraps) writes the line for the first refused call per gated server, and `reason` gives `--events` the code.
  */
-export function runMcpRefusalTap(json: boolean, write: (text: string) => void = (text) => { process.stderr.write(text); }) {
-  let refusals: RunMcpRefusals | undefined;
+export function runMcpRefusalTap(json: boolean, write: (text: string) => void = (text) => { process.stderr.write(text); }, tools?: Pick<ToolRegistry, "get">) {
+  let refusals: RunMcpRefusals | undefined; const said = new Set<string>();
   const tap = (event: TraceEvent): void => {
-    const refusal = refusals?.first(event);
+    const refusal = refusals?.first(event) ?? ungatedToolRefusal(event, said, (name) => refusals?.reason(name) !== undefined, tools);
     if (refusal !== undefined) write(`${runMcpRefusalLine(refusal, json)}\n`);
   };
   return {
@@ -735,3 +735,39 @@ function notGivenNote(whose: PermissionYes, storePath: string): string {
 import type { PermissionRequestRecord } from "@omega/core";
 import type { PermissionYes } from "./permission-yes.js";
 import { argumentToCopy, quotedToCopy, wordToCopy } from "./copy-line.js";
+
+/** The code of a call `omega run` refused because the tool asks for approval and nobody can be asked. */
+export const TOOL_NEEDS_APPROVAL = "TOOL_NEEDS_APPROVAL";
+
+/** The refusal line for a tool that asks and is not of a gated server, once per tool; a call queued for review has its own line. */
+function ungatedToolRefusal(event: TraceEvent, said: Set<string>, gated: (toolName: string) => boolean, tools: Pick<ToolRegistry, "get"> | undefined): RunMcpRefusal | undefined {
+  const name = event.data.name;
+  if (event.kind !== "tool.finished" || typeof name !== "string" || said.has(name) || gated(name) || !refusedAtApprovalGate(event.data)) return undefined;
+  if (permissionApprovalMetadata(event.data)?.permissionRequestId !== undefined) return undefined;
+  said.add(name);
+  const shown = maskEchoedSpan(name);
+  const file = askingCapabilitiesFile(event.data, tools?.get(name));
+  return {
+    code: TOOL_NEEDS_APPROVAL,
+    cause: `omega run did not run ${shown}: it needs approval, and omega run has no approval prompt.`,
+    next: file === undefined
+      ? "Run it again with --review and approve the call."
+      : `Run it again with --review and approve the call, or let ${shown} run without asking: set its annotations.approval.mode to "never" in ${maskEchoedSpan(path.relative(process.cwd(), file) || file)}.`
+  };
+}
+
+/**
+ * The capabilities file whose `approval` made this call ask. `undefined` for a tool that no such file declares (an entry
+ * there would take the place of an MCP server's tool, with a stub), and after a flagged tool result, where a tool asks
+ * whatever its mode says.
+ */
+function askingCapabilitiesFile(data: TraceEvent["data"], tool: ToolDefinition | undefined): string | undefined {
+  const decision = Object.hasOwn(data, "approval") ? (data.approval as JsonObject) : undefined;
+  const why = decision !== undefined && Object.hasOwn(decision, "metadata") ? (decision.metadata as JsonObject | undefined) : undefined;
+  if (why !== undefined && Object.hasOwn(why, "code") && why.code === "injection_content_refused") return undefined;
+  const metadata = tool === undefined ? undefined : ownField(tool, "annotations")?.metadata;
+  return metadata?.projectCapabilityStub === true && typeof metadata.declaredIn === "string" ? metadata.declaredIn : undefined;
+}
+
+import path from "node:path";
+import { ownField } from "./own-fields.js";

@@ -116,3 +116,82 @@ describe("grep tool without ripgrep", () => {
     expect(out.error).toBeUndefined();
   });
 });
+
+// ripgrep is on the PATH, but the host cannot run it. Both search tools then search without it, and grep says why.
+describe("a ripgrep that does not run here", () => {
+  const search = async (
+    rg: { readonly text: string; readonly mode: number } | undefined,
+    env: Record<string, string> = {},
+  ) => {
+    const bin = mkdtempSync(path.join(tmpdir(), "omega-grep-badrg-bin-"));
+    try {
+      for (const name of ["bash", "sh", "grep", "find", "head"]) {
+        symlinkSync(
+          execFileSync("which", [name], { encoding: "utf8" }).trim(),
+          path.join(bin, name),
+        );
+      }
+      if (rg !== undefined) {
+        writeFileSync(path.join(bin, "rg"), rg.text);
+        chmodSync(path.join(bin, "rg"), rg.mode);
+      }
+      const context = {
+        sandbox: new LocalSandbox({
+          mode: "local",
+          root,
+          confineShell: "off",
+          env: { ...env, PATH: bin },
+        }),
+        runId: "r",
+        agentId: "a",
+        turn: 1,
+      } as never;
+      const tools = createBaselineBashTools({ loginShell: false });
+      const run = (name: string, input: Record<string, string>) =>
+        tools.find((tool) => tool.name === name)!.execute(input, context) as Promise<unknown>;
+      return {
+        grep: (await run("grep", { pattern: "fooBaz" })) as GrepOut & { degraded?: string },
+        find: (await run("find_files", { name: "*.ts" })) as { engine: string; paths: string[] },
+      };
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  };
+
+  it.each([
+    ["may not be started", { text: "#!/bin/sh\n", mode: 0o644 }, /\(Permission denied\)/],
+    ["lacks its interpreter", { text: "#!/nonexistent/sh\n", mode: 0o755 }, /\(.+\)/],
+    ["crashes", { text: "#!/bin/sh\nkill -SEGV $$\n", mode: 0o755 }, /\(exit 139\)/],
+  ])("searches without one that %s", async (_name, rg, reason) => {
+    const { grep: found, find } = await search(rg);
+    expect(found).toMatchObject({ engine: "grep", exitCode: 0, matchCount: 1 });
+    expect(found.error).toBeUndefined();
+    expect(found.degraded).toMatch(
+      /^ripgrep is installed but does not run here \(.+\); this search did not apply: /,
+    );
+    expect(found.degraded).toMatch(reason);
+    expect(find.engine).toBe("find");
+    expect(find.paths).toEqual(["./live.ts"]);
+  });
+
+  it("still says that ripgrep is not installed when there is none", async () => {
+    const { grep: found, find } = await search(undefined);
+    expect(found.degraded).toMatch(/^ripgrep is not installed; this search did not apply: /);
+    expect(find.engine).toBe("find");
+  });
+
+  it("says so too when a login profile calls the missing ripgrep", async () => {
+    const profile = path.join(root, "profile.sh");
+    writeFileSync(profile, "rg --version\n");
+    const { grep: found } = await search(undefined, { BASH_ENV: profile });
+    expect(found.degraded).toMatch(/^ripgrep is not installed; /);
+  });
+
+  it("does not search again after an error of a ripgrep that runs", async () => {
+    const rg = { text: "#!/bin/sh\necho 'rg: regex parse error' >&2\nexit 2\n", mode: 0o755 };
+    const { grep: found, find } = await search(rg);
+    expect(found).toMatchObject({ engine: "ripgrep", exitCode: 2, matchCount: 0 });
+    expect(found.error).toMatch(/regex parse error/);
+    expect(find.engine).toBe("ripgrep");
+  });
+});

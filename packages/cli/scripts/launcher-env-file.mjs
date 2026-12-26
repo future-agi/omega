@@ -174,7 +174,8 @@ const PROXY_VARIABLES = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy
 const GROUP_DELIVERED_SIGNALS = ['SIGINT', 'SIGQUIT'];
 const proxyVersionSupported = major >= 24 || (major === 22 && minor >= 21);
 const proxyConfigured = PROXY_VARIABLES.some((name) => typeof process.env[name] === 'string' && process.env[name].trim() !== '');
-const proxyAlreadyEnabled = process.env.NODE_USE_ENV_PROXY === '1' || process.execArgv.includes('--use-env-proxy') || /(?:^|\\s)--use-env-proxy(?:\\s|$)/u.test(process.env.NODE_OPTIONS || '');
+// A person who set 0 said no: then Omega starts without the proxy variables, as Node does.
+const proxyDecided = process.env.NODE_USE_ENV_PROXY === '1' || process.env.NODE_USE_ENV_PROXY === '0' || process.execArgv.includes('--use-env-proxy') || /(?:^|\\s)--use-env-proxy(?:\\s|$)/u.test(process.env.NODE_OPTIONS || '');
 ${compileCache === undefined ? '' : `// Compiled code of the last start (src/compile-cache-folder.ts).
 const compileCache = { exports: {} };
 ((module) => {
@@ -185,7 +186,7 @@ if (startEnv.OMEGA_HOME_AT_START !== undefined) {
   startEnv.OMEGA_HOME = startEnv.OMEGA_HOME_AT_START;
   if (startEnv.OMEGA_HOME === '') delete startEnv.HOME; // there was no home
 }
-`}if (proxyVersionSupported && proxyConfigured && !proxyAlreadyEnabled) {
+`}if (proxyVersionSupported && proxyConfigured && !proxyDecided) {
   // From here this process only waits for the Omega it starts. Its own name keeps a command from taking it for an Omega
   // that ran the command as a tool; the Omega below it is still named omega.
   process.title = 'omega-launcher';

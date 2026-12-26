@@ -78,12 +78,15 @@ const sameFile = (file: string): string => file.normalize("NFC").toLowerCase();
 /**
  * The kinds of `line`, started in the folder `cwd` of the open one. Undefined when Omega cannot read the line to its end.
  * `isItsOutput`: this very line made the file with its output (`> file`) in this chat, and nobody has changed it since.
+ * `writes`: the git commands of the line that write the repository. The sandbox has read them, and here they stand by their name
+ * alone: `git branch` is then a new branch, and not the list of them.
  */
 export function kindsOfLine(
   folder: OpenFolder,
   line: string,
   cwd = ".",
   isItsOutput: (file: string) => boolean = () => false,
+  writes: readonly string[] = [],
 ): LineKinds | undefined {
   const commands = readPlainCommandLine(line);
   const start = realPlace(path.resolve(folder.root, cwd));
@@ -127,7 +130,9 @@ export function kindsOfLine(
       rest = plain;
     }
     const look = lookOf(folder, rest, dir);
-    if (look.looks) {
+    const isWriting =
+      rest.words.length === 2 && writes.includes(`${program.text} ${rest.words[1]!.text}`);
+    if (look.looks && !isWriting) {
       steps.push({ kind: "looks", changed: look.changes.length > 0 });
       changes.push(...look.changes);
       continue;
@@ -160,7 +165,7 @@ export function kindsOfLine(
     }
     steps.push({
       kind: "other",
-      why: family.unknown === true ? look.why : family.why,
+      why: family.unknown === true && !look.looks ? look.why : family.why,
       program: program.text,
       no: { ...whatWordsSend(rest.words), ...family },
     });
@@ -246,6 +251,8 @@ const STARTS_ALONE =
 /** Names that programs load without being told. */
 const LOADED_ALONE =
   /^(?:GNUmakefile|makefile|conftest\.py|package\.json|setup\.py|build\.rs|.*\.config\.[cm]?[jt]s)$/iu;
+export const isLoadedAlone = (file: string): boolean =>
+  regExpTest(LOADED_ALONE, path.basename(file));
 /** Folders of the home folder that belong to the system or hold programs. */
 const NOT_FOR_WORK = new Set(["Library", "Applications", "bin"]);
 

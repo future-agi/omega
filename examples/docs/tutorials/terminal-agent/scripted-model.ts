@@ -191,7 +191,10 @@ export function replyFor(messages: readonly ChatMessage[]): { step: ScriptedStep
   const user = last >= 0 ? messages[last]!.text : "";
   const entry = REPLIES.find(([key]) => user.includes(key));
   if (entry === undefined) return { step: say(NO_REPLY), matched: null };
-  const done = messages.slice(last + 1).filter((m) => m.role === "assistant").length;
+  // The short answer before a note the chat sends in between is the chat's own, not one of these replies.
+  const isReply = (m: ChatMessage, i: number, later: readonly ChatMessage[]): boolean =>
+    m.role === "assistant" && (later[i + 1] === undefined || !isInlineReminder(later[i + 1]!));
+  const done = messages.slice(last + 1).filter(isReply).length;
   const steps = entry[1];
   return { step: steps[Math.min(done, steps.length - 1)]!, matched: entry[0] };
 }

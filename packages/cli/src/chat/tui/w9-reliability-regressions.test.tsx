@@ -251,7 +251,8 @@ describe("3. wide Unicode / CJK / ZWJ emoji table alignment", () => {
     expect(terminalDisplayWidth("日本語")).toBe(6);
     expect(terminalDisplayWidth("中文数据表格")).toBe(12);
     expect(terminalDisplayWidth("🚀")).toBe(2);
-    expect(terminalDisplayWidth("👨‍👩‍👧‍👦")).toBe(2);
+    // As many as Ink lays out and as the Linux console draws, which shows its four parts; most terminals need two of them.
+    expect(terminalDisplayWidth("👨‍👩‍👧‍👦")).toBe(8);
     expect(terminalDisplayWidth("e\u0301")).toBe(1);
     expect(terminalDisplayWidth("\x1b[31mhi\x1b[0m")).toBe(2);
   });

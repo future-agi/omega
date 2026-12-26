@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.12.3` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
+Install Omega `v1.13.0` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
 
-## Quick install (GA `v1.12.3`)
+## Quick install (GA `v1.13.0`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.12.3   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.13.0   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -152,7 +152,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.12.3 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.13.0 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -160,8 +160,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.12.3.tgz
-npm install -g /tmp/packs/omega-cli-1.12.3.tgz
+CLI tarball: /tmp/packs/omega-cli-1.13.0.tgz
+npm install -g /tmp/packs/omega-cli-1.13.0.tgz
 ```
 
 ### One-command install
@@ -246,6 +246,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/models.json` | `omega models` overlay edits (and user-edited `models.yaml` / `models.yml`) | Global model-registry overlay merged underneath `<workspace>/.omega/models.json`, which cannot change its providers (0600) |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/composer-drafts/<digest>.json` | full-screen `omega chat`, as you type | The message you have not sent yet, one file per chat session, so a crash does not lose it. Pastes and secrets are included, without masking; a draft over 1 MiB is not saved. Readable only by you. Sending or clearing the message deletes the file |
+| `~/.omega/undo-copies/<time>-<file>` | `/undo --force` and `/redo --force` in `omega chat`, for a file outside the open folder | The file as it was before, readable only by you. A copy older than 30 days goes when the next one is made |
 | `~/.omega/browser-profiles/<profile>.json` | `omega chat` with `browser.profile` set, when the session ends, and `/browser profile save` | The saved browser login: cookies and local storage, readable only by you. Treat it as a secret. `/browser profile clear` deletes it and leaves `<profile>.cleared`, an id that stops an open chat from saving the old login again. `<profile>.json.lock` is there while a change runs. See [`browser.profile`](../chat/customize.md) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |
 | `~/.omega/live-sessions/<pid>.json` | `omega chat`, while it runs | One small file per running chat on this machine: its folder, session id, state, cost so far and pending approvals, which `omega sessions --live` and `/sessions live` list. It holds no prompt or reply text, except for a chat started with `--session-messaging`: that one keeps a short, secret-masked copy of its latest prompt and reply, which only `omega sessions inspect` shows. The chat deletes its file when it exits, and a listing deletes the file of a chat that is no longer running. In full screen, `<pid>.sock` is beside it, the socket for `omega chat send`, and for a moment an empty `<pid>.sock.<name>` while a prompt is handed over |

@@ -15,8 +15,8 @@ a time. The front end and its UI hooks stay as they are.
    generateImage(, transcribe(, generateSpeech(, and provider imports such as @ai-sdk/openai.
    List every route or job that calls a model, with its tools and its stop condition.
 2. Pick one route that works today and has an input whose good output you know.
-3. Port its tools first: each key of the tools object becomes the tool's name; rewrite each Zod
-   schema as JSON Schema. Then port the call: the model object becomes a vendor:model string such
+3. Port its tools first: each key of the tools object becomes the tool's name; keep each Zod
+   schema and pass it as `schema`. Then port the call: the model object becomes a vendor:model string such
    as openai:gpt-6-luna, and the stop condition becomes maxTurns. The AI SDK retries twice by
    default; Omega's vendor:model factory retries refused requests three times. Use
    createRetryingModelProvider to replace that policy, or retry: false for one attempt.
@@ -1079,7 +1079,7 @@ A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-3
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.12.3<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.13.0<!-- /n -->: [Installation](../installation.md).
 >
 > - UI hooks, the UI message stream and generative UI: Omega has no UI library.
 >
@@ -1118,7 +1118,7 @@ A model request's only sampling setting is `temperature` (`packages/core/src/typ
 ## Checklist
 
 1. List every route or job that calls a model, with its tools and its stop condition.
-2. For each tool, keep its key as its `name`, and rewrite its schema as JSON Schema.
+2. For each tool, keep its key as its `name`. Keep its Zod schema and pass it as `schema`, or write it as JSON Schema in `inputSchema`.
 3. Port each call: `instructions` or `system` to `instructions`, the model object to a `vendor:model` string, the stop condition to `maxTurns`.
 4. Replace `toolApproval` with an approval annotation and a handler, and `wrapLanguageModel`, `toolChoice` and `activeTools` with a provider wrapper. Wrap the provider with `createRetryingModelProvider` where the route relied on `maxRetries`.
 5. Write a keyless test for the route that asserts its tool calls and what the model was shown, with the replay helpers in [Testing](../../production/testing.md#replay-a-vendors-wire-format).

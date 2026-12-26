@@ -1,7 +1,7 @@
 import type { JsonObject } from "@omega/core";
 import { isStudioAskOutcome, StudioProtocolError, type StudioRunView } from "@omega/studio-protocol";
+import { runRow, type StudioRunRow } from "../runs/run-row.js";
 import type { StudioServerState } from "../routes/route.js";
-import type { StudioRunIndexEntry } from "../runs/run-index.js";
 import { StudioCallSteps } from "../summary/call-steps.js";
 import { askIdOf, openAskCallOf, scopedToolCallKey, StudioAskCollections, toolFinish } from "./ask-collections.js";
 import type { LoggedEvent } from "./node-calls.js";
@@ -10,7 +10,7 @@ import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { recordedStudioAskPrincipal } from "../runs/ask-handle-scope.js";
 
 /** Group runs already linked to one recorded thread. Native collection evidence uses the server binding. */
-export async function askSessionOf(state: StudioServerState, row: StudioRunIndexEntry): Promise<string | undefined> {
+export async function askSessionOf(state: StudioServerState, row: StudioRunRow): Promise<string | undefined> {
   if (!isOmegaAgentWorkflow(row.workflow)) {
     const principal = await recordedStudioAskPrincipal(state, row.id);
     return principal === undefined ? undefined : JSON.stringify([row.workflowId, principal]);
@@ -40,7 +40,7 @@ export async function readAskCollections(state: StudioServerState, run: StudioRu
   if (unresolved.size === 0) return history;
 
   const { runStore: { index, events }, threads, records, runStoreExternal } = state.devStore;
-  const row = await index.get(run.id);
+  const row = await runRow(index, run.id);
   if (row === undefined) return history;
   const session = await askSessionOf(state, row);
   const started = Date.parse(row.startedAt);
@@ -51,7 +51,7 @@ export async function readAskCollections(state: StudioServerState, run: StudioRu
   let read = 0;
   for (let i = asking + 1; i < related.length && read < MAX_PEER_LOGS; i++) {
     const id = related[i]!;
-    const other = await index.get(id);
+    const other = await runRow(index, id);
     if (other === undefined || other.workflowId !== row.workflowId || await askSessionOf(state, other) !== session) continue;
     const peerStarted = Date.parse(other.startedAt);
     if (!(peerStarted > started)) continue;
@@ -80,7 +80,7 @@ export async function readEarlierAskSends(state: StudioServerState, run: StudioR
   if (wanted.size === 0 || run.threadId === null) return undefined;
 
   const { runStore: { index, events }, threads, records, runStoreExternal } = state.devStore;
-  const row = await index.get(run.id);
+  const row = await runRow(index, run.id);
   if (row === undefined) return undefined;
   const session = await askSessionOf(state, row);
   const started = Date.parse(row.startedAt);
@@ -92,7 +92,7 @@ export async function readEarlierAskSends(state: StudioServerState, run: StudioR
   let read = 0;
   for (let i = collecting - 1; i >= 0 && read < MAX_PEER_LOGS && sends.size < wanted.size; i--) {
     const id = related[i]!;
-    const other = await index.get(id);
+    const other = await runRow(index, id);
     if (other === undefined || other.workflowId !== row.workflowId || await askSessionOf(state, other) !== session) continue;
     if (!(Date.parse(other.startedAt) < started)) continue;
     if (!await readable(state, id)) continue;

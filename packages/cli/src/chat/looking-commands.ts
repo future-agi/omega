@@ -52,7 +52,7 @@ export const NAMES_SECRETS = "it names a file that holds secrets";
 export const LEADS_OUTSIDE = "it leads outside this folder";
 
 /** Names that hold secrets or decide what git and Omega do. Templates such as `.env.example` are not among them. */
-const HOLDS_SECRETS = new RegExp(
+export const HOLDS_SECRETS = new RegExp(
   `(?:^|/)(?:${[
     "\\.git|\\.omega",
     "\\.env(?!\\.(?:example|sample|template|dist)$)[^/]*|(?!(?:example|sample|template)\\.)[^/]*\\.env",
@@ -68,6 +68,13 @@ const SECRETS_FOLDER = /^secrets(?:\/|$)/iu;
 /** Whether a file of the open folder, or a folder on the way to it, holds secrets. */
 export const holdsSecrets = (place: string): boolean =>
   regExpTest(HOLDS_SECRETS, place) || regExpTest(SECRETS_FOLDER, place);
+/** A folder of that name further down holds them too, or the program text that reads them. */
+const IN_SECRETS = /\/secrets\/(?:.*\/)?[^/]+$/iu;
+const PROGRAM_TEXT =
+  /\.(?:[cm]?[jt]sx?|vue|svelte|py|go|rs|java|kts?|rb|php|cs|swift|scala|c|cc|cpp|h|hpp|sh|mdx?|html?|css)$/iu;
+/** Whether a person should know that git takes this file. */
+export const isSecretForGit = (place: string): boolean =>
+  holdsSecrets(place) || (regExpTest(IN_SECRETS, `/${place}`) && !regExpTest(PROGRAM_TEXT, place));
 /** The same names for the searches Omega runs itself, as `grep` and `rg` take them. */
 const SECRET_FILES = [
   ".env*",
