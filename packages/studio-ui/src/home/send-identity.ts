@@ -12,7 +12,7 @@ export interface SendIdentity {
 
 function projectIdentity(info: StudioInfo | undefined): string {
   // Counts, load errors and worker status change within a project; they are not its identity.
-  return JSON.stringify([info?.server, info?.project.name, info?.project.source,
+  return JSON.stringify([info?.server, info?.project?.name, info?.project?.source,
     info?.store?.kind, info?.store?.location, info?.deployment ?? null]);
 }
 
@@ -22,7 +22,7 @@ export function captureSendIdentity(connection: StudioConnection): SendIdentity 
   const previous = captured.get(connection);
   if (previous !== undefined && previous.api === connection.api && previous.epoch === connection.epoch
     && (connection.info === undefined || previous.project === projectIdentity(connection.info))) return previous;
-  const identity = { api: connection.api, epoch: connection.epoch, project: projectIdentity(connection.info), label: connection.info?.project.name ?? "this project" };
+  const identity = { api: connection.api, epoch: connection.epoch, project: projectIdentity(connection.info), label: connection.info?.project?.name ?? "this project" };
   captured.set(connection, identity);
   return identity;
 }
