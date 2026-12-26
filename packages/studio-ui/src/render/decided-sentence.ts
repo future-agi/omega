@@ -1,4 +1,5 @@
 import { isRecord } from "../util/shared-guards.js";
+import { ownerFirst } from "../run/reader-words.js";
 // A person's step record read as the sentence it means (the story's answer view and the step panel): "You approved
 // Review: “Looks right.”", "You chose refund and discount", "You answered: Plan — Pro. Seats — 5." Every field is named
 // by its label (the question's own title when the record carries the schema, else the key in words) with its value
@@ -72,13 +73,13 @@ export function decidedSentence(output: unknown): string | undefined {
   const name = stepName(output);
   if (output.kind === "approval" && typeof output.approved === "boolean") {
     const reason = typeof output.reason === "string" && output.reason.trim() !== "" ? `: “${output.reason.trim()}”` : ".";
-    return `You ${output.approved ? "approved" : "rejected"} ${name}${reason}`;
+    return `${ownerFirst()} ${output.approved ? "approved" : "rejected"} ${name}${reason}`;
   }
   if (output.kind !== "approval" && "value" in output && output.value !== undefined && output.value !== null) {
     const answer = answerWords(output.value, output.answerSchema);
-    if (answer.chose) return `You chose ${answer.text}.`;
-    if (isRecord(output.value)) return answer.text === "" ? `You answered ${name}.` : `You answered: ${answer.text}`;
-    return `You answered ${name}: ${answer.text}${answer.text.endsWith("”") ? "" : "."}`;
+    if (answer.chose) return `${ownerFirst()} chose ${answer.text}.`;
+    if (isRecord(output.value)) return answer.text === "" ? `${ownerFirst()} answered ${name}.` : `${ownerFirst()} answered: ${answer.text}`;
+    return `${ownerFirst()} answered ${name}: ${answer.text}${answer.text.endsWith("”") ? "" : "."}`;
   }
   return undefined;
 }

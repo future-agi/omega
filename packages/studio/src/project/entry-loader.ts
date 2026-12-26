@@ -17,7 +17,7 @@ import { jsonEntryModule } from "./init-capabilities.js";
 import { StudioEntryLoadFailure } from "./kinds/kind.js";
 import { jsonReason, type StudioEntryDeclarationSource, type StudioProjectSource } from "./manifest.js";
 import { loadInitCompanion, type ImportModule, type InitCompanion } from "./init-project.js";
-import { importLoadError } from "./module-errors.js";
+import { importLoadError, reasonOf } from "./module-errors.js";
 import type { StudioEntryBody, StudioProject, StudioProjectEntry } from "./types.js";
 import { projectEntryUi, withEntryUi } from "../ui/project-ui.js";
 import { importUserModule } from "../module-scope.js";
@@ -81,7 +81,7 @@ export async function loadStudioProject(source: StudioProjectSource, options: St
     entries.push(entry);
   }
   const project: StudioProject = withEntryUi({
-    name: source.name, root: source.root, source: source.source, entries, secretValues: environment.secretValues(),
+    name: source.name, root: source.root, source: source.source, entries: withMaskedLoadErrors(entries, new StudioSecretValues(environment.secretValues())), secretValues: environment.secretValues(),
     ...(source.skippedConfigs === undefined ? {} : { skippedConfigs: source.skippedConfigs })
   }, await projectEntryUi(source.root));
   return { project, modules };
@@ -197,7 +197,7 @@ function failed(declaration: StudioEntryDeclarationSource, loadError: StudioEntr
 
 function failureOf(error: unknown): StudioEntryLoadError {
   if (error instanceof StudioEntryLoadFailure) return error.loadError;
-  return { code: "module_failed", message: error instanceof Error ? error.message : String(error), hint: null };
+  return { code: "module_failed", message: reasonOf(error instanceof Error ? error.message : String(error)), hint: null };
 }
 
 function defaultLabel(body: StudioEntryBody, id: string): string {
@@ -231,3 +231,5 @@ function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefi
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { readProjectJson } from "./project-text.js";
+import { StudioSecretValues } from "../http/redaction.js";
+import { withMaskedLoadErrors } from "./load-error-mask.js";

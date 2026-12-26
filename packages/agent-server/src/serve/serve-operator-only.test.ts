@@ -1,5 +1,5 @@
 // Under omega serve the deployment's operator (the serve bearer with no project authentication, or the platform's
-// service identity) can edit a node's source, set and forget session model keys, try a model call again, start and read
+// service identity) can set and forget session model keys, try a model call again, start and read
 // a deploy and use samples. An app end user (a `user` principal from the project's authenticate hook), a channel and a
 // dispatch subject cannot, whatever the project's handlers say: the front refuses with 403 before any handler runs.
 // Three layers: a unit test of decideServeRequest, the front server in front of a recording Studio, and the real agent
@@ -212,16 +212,17 @@ const userHeaders = { authorization: `Bearer ${REAL_TOKEN}`, "x-omega-project-au
 const byId = (id: string) => ALL.find((operation) => operation.id === id)!;
 
 describe("the real omega serve: what the operator reaches", () => {
-  it("node source: the operator's read and stale save reach Studio's handler (the file is read; a stale hash writes nothing)", async () => {
-    const before = hashOf(path.join(FIXTURE, "entries", "greet.ts"));
-    const read = await call(operator, byId("getNodeSource"), operatorHeaders);
-    expect(read.status, JSON.stringify(read.body)).toBe(200);
-    expect(read.body).toMatchObject({ entryId: "greet", nodeId: "greeter", file: "entries/greet.ts" });
-    const wrong = `${String(read.body.hash).slice(0, -1)}${String(read.body.hash).endsWith("0") ? "1" : "0"}`;
-    const stale = await call(operator, { ...byId("saveNodeSource"), body: { baseHash: wrong, content: String(read.body.content) + "\n// edited\n" } }, operatorHeaders);
-    expect(stale.status).toBe(409);
-    expect(stale.body.error.code).toBe("source_changed");
-    expect(hashOf(path.join(FIXTURE, "entries", "greet.ts"))).toBe(before);
+  it("node source: not even the operator reads or saves code; the answer says where to, and the file stays as it is", async () => {
+    const file = path.join(FIXTURE, "entries", "greet.ts");
+    const before = hashOf(file);
+    const save = { baseHash: before, content: `${readFileSync(file, "utf8")}\n// edited\n` };
+    for (const [id, body] of [["getNodeSource"], ["saveNodeSource", save], ["saveNodeSource", { ...save, baseHash: `sha256:${before}` }], ["undoNodeSource", { hash: before }]] as const) {
+      const answer = await call(operator, { ...byId(id), ...(body === undefined ? {} : { body }) }, operatorHeaders);
+      expect(answer.status, id).toBe(409);
+      expect(answer.body.error, id).toMatchObject({ code: "source_edit_unavailable", message: expect.stringContaining("in Studio with omega dev") });
+      expect(JSON.stringify(answer.body), id).not.toContain("defineWorkflow");
+    }
+    expect(hashOf(file)).toBe(before);
   }, 30_000);
 
   it("team: the operator's add reaches Studio's handler (an agent the entry does not carry: 404 agent_not_found); an app user gets 403", async () => {
@@ -272,7 +273,8 @@ describe("the real omega serve: what the operator reaches", () => {
 
   it("/info advertises the features the operator can use", async () => {
     const info = await (await fetch(`${operator.url}/studio/v1/info`, { headers: operatorHeaders })).json() as { capabilities: string[] };
-    for (const feature of ["source-edit", "model-keys", "samples"]) expect(info.capabilities, feature).toContain(feature);
+    for (const feature of ["model-keys", "samples"]) expect(info.capabilities, feature).toContain(feature);
+    expect(info.capabilities).not.toContain("source-edit");
   }, 30_000);
 });
 

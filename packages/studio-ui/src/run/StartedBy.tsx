@@ -8,12 +8,13 @@ import type { StudioRunRequestView, StudioRunStarter } from "@omega/studio-proto
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { When } from "../app/when-words.js";
 import { openSchedule } from "../app/header-actions.js";
+import { ownerFirst } from "./reader-words.js";
 
 type JsonObject = NonNullable<StudioRunRequestView["metadata"]>;
 
 /** The short who of a turn's label: "You", a person's name, "API client", "Schedule" or "Caller unknown". */
 export function starterWho(starter: StudioRunStarter): string {
-  if (starter.kind === "person") return starter.name ?? "You";
+  if (starter.kind === "person") return starter.name ?? ownerFirst();
   if (starter.kind === "api") return starter.channel === undefined ? "API client" : starterNoun(starter);
   if (starter.kind === "schedule") return "Schedule";
   return "Caller unknown";

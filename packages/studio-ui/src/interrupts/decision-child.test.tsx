@@ -14,7 +14,7 @@ import { childStepName } from "./decision-words.js";
 import { WaitingBadge } from "./WaitingBadge.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
-vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection, gate: connection.gate, epoch: connection.epoch }) }));
+vi.mock("../connection/ConnectionProvider.js", () => ({ useOptionalConnection: () => undefined, useConnection: () => ({ connection, gate: connection.gate, epoch: connection.epoch }) }));
 vi.mock("../changes/ProjectProvider.js", () => ({ useProject: () => ({ project: { threads: {}, runs: {} } }), useWaiting: () => ({ pending, decisions: pending, known: Object.fromEntries(pending.map((item) => [item.id, item])),
   record: () => undefined }) }));
 vi.mock("../run/PanelFrame.js", () => ({ PanelFrame: ({ children }: { children: unknown }) => createElement("aside", {}, children as never) }));

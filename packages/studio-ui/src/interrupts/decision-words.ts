@@ -6,6 +6,7 @@
 import type { StudioAnswerProblem, StudioCaller, StudioInterrupt, StudioInterruptResolution } from "@omega/studio-protocol/client";
 import { StudioClientError } from "@omega/studio-protocol/client";
 import { personWords } from "../connection/caller-words.js";
+import { owner } from "../run/reader-words.js";
 
 /**
  * What a decision is on: its step's label (else id); for a wait lifted from an embedded child, "Parent › child", the
@@ -127,7 +128,7 @@ export function actorWords(actor: string): string {
 
 /** actorWords, with the signed-in caller (info.caller) so a record of their own reads "Name (id)". */
 export function callerActorWords(actor: string, caller: StudioCaller | null | undefined): string {
-  if (actor === "local") return "you";
+  if (actor === "local") return owner();
   if (actor === "token") return "the access token";
   if (actor === "cron") return "a schedule";
   return actor.startsWith("user:") && actor.length > 5 ? personWords(actor.slice(5), caller) : actor;

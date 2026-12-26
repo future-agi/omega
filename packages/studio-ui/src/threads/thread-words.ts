@@ -8,6 +8,7 @@ import type { StudioRunListQuery, StudioThread, StudioThreadStatus } from "@omeg
 import { conversationTitle } from "../home/conversation-title.js";
 import { relativeTime } from "../home/home-model.js";
 import { metadataQuery } from "./thread-metadata.js";
+import { waitingWords } from "../run/reader-words.js";
 
 export function threadName(thread: Pick<StudioThread, "id" | "name">): string {
   return thread.name === thread.id ? `Chat ${thread.id.replace(/^thread_/, "").slice(0, 6)}` : thread.name;
@@ -85,7 +86,7 @@ export function threadLabels(threads: readonly Pick<StudioThread, "id" | "name" 
 export const STATUS_FILTERS: ReadonlyArray<{ readonly value: StudioThreadStatus | ""; readonly label: string }> = [
   { value: "", label: "Any status" },
   { value: "busy", label: "Running" },
-  { value: "waiting", label: "Waiting for you" },
+  { value: "waiting", get label() { return waitingWords(); } },
   { value: "paused", label: "Paused" },
   { value: "interrupted", label: "Interrupted" },
   { value: "error", label: "Failed" },

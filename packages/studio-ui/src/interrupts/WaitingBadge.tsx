@@ -1,4 +1,5 @@
-// The header's one count (UX spec §0.4, §4.11): "N waiting for you", only when N > 0. It opens the waiting
+// The header's one count (UX spec §0.4, §4.11): "N waiting for you", only when N > 0 ("N waiting" to who opened a shared link:
+// it waits for the person at the machine). It opens the waiting
 // list: one row per pending decision across runs (what waits, which run, how long it has waited); a row opens
 // that run with its decision panel. Esc or a click elsewhere closes the list. A row names its step as the decision card
 // does (its label, else its id in words), with the name of its chat, and, for a tool step's question (workflowInterrupt), quotes the question.
@@ -7,6 +8,8 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { StudioInterrupt, StudioThread } from "@omega/studio-protocol/client";
 import { routeHash } from "../router/routes.js";
 import { useProject, useWaiting } from "../changes/ProjectProvider.js";
+import { useOptionalConnection } from "../connection/ConnectionProvider.js";
+import { onSharedLink } from "../connection/caller-may.js";
 import { humanize } from "../graph/node-words.js";
 import { Icon } from "../icons/icons.js";
 import { decisionTitle, waitingQuestion } from "./decision-words.js";
@@ -18,6 +21,7 @@ const KIND_WORD = { approval: "needs approval", wait: "needs an answer", breakpo
 export function WaitingBadge(): ReactElement | null {
   const { decisions: pending } = useWaiting();
   const { project } = useProject();
+  const shared = onSharedLink(useOptionalConnection()?.connection.info);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -30,18 +34,19 @@ export function WaitingBadge(): ReactElement | null {
   }, [open]);
   useEffect(() => { if (pending.length === 0) setOpen(false); }, [pending.length]);
   if (pending.length === 0) return null;
+  const name = shared ? `${pending.length} waiting in all chats` : `${pending.length} waiting for you in all conversations`;
   return (
     <div className="waiting" ref={box}>
       {/* At a phone's width the words hide (studio.css) and the pill is the icon and the count; its name stays whole. */}
       <button type="button" className="waiting-badge" data-testid="waiting-badge" aria-expanded={open} aria-haspopup="true"
-        aria-label={`${pending.length} waiting for you in all conversations`} title={`${pending.length} waiting for you in all conversations`}
+        aria-label={name} title={name}
         onClick={() => setOpen((value) => !value)}>
         <Icon name="wait" size={14} className="waiting-icon" />
-        <span className="waiting-text"><span className="waiting-count">{pending.length}</span><span className="waiting-words"> waiting <span className="waiting-more">for you</span></span></span>
+        <span className="waiting-text"><span className="waiting-count">{pending.length}</span>{shared ? <span className="waiting-words"> waiting</span> : <span className="waiting-words"> waiting <span className="waiting-more">for you</span></span>}</span>
       </button>
       {open && (
-        <div className="waiting-list" role="dialog" aria-label="Waiting for you" data-testid="waiting-list">
-          <p className="waiting-scope" data-testid="waiting-scope">{pending.length} waiting for you in all conversations</p>
+        <div className="waiting-list" role="dialog" aria-label={shared ? "Waiting for an answer" : "Waiting for you"} data-testid="waiting-list">
+          <p className="waiting-scope" data-testid="waiting-scope">{shared ? <>{pending.length} waiting in all chats</> : <>{pending.length} waiting for you in all conversations</>}</p>
           <ul>
             {pending.map((item) => (
               <li key={item.id}>

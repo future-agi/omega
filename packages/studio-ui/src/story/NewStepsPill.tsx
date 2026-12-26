@@ -5,6 +5,7 @@
 // question), it says that instead of a count: it is what the run cannot go on without.
 
 import type { ReactElement } from "react";
+import { waitingWords } from "../run/reader-words.js";
 
 export interface NewStepsPillProps {
   /** Steps that arrived below while the reader was scrolled up. */
@@ -19,7 +20,7 @@ export function NewStepsPill({ count, waiting, onFollow }: NewStepsPillProps): R
   return (
     <p className="new-steps">
       <button type="button" className="new-steps-pill" data-testid="new-steps" onClick={onFollow} aria-live="polite">
-        <span aria-hidden="true">↓</span> {waiting ? "Waiting for you" : `${count} new step${count === 1 ? "" : "s"}`}
+        <span aria-hidden="true">↓</span> {waiting ? waitingWords() : `${count} new step${count === 1 ? "" : "s"}`}
       </button>
     </p>
   );

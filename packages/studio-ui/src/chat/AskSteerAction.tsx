@@ -3,6 +3,7 @@ import type { StudioRunSteer } from "@omega/studio-protocol/client";
 import { lazyChunk } from "../app/lazy-chunk.js";
 import { CopyButton } from "../connection/CopyButton.js";
 import { steerReceiptEntry, subscribeSteerReceipts } from "./ask-steer-receipts.js";
+import { ownerFirst } from "../run/reader-words.js";
 
 const AskSteerBox = lazyChunk(() => import("./AskSteerBox.js").then((module) => module.AskSteerBox));
 
@@ -12,7 +13,7 @@ const withServer = (command: string): string =>
 
 /** Format one durable steer row in calm words (never contains message text). */
 export function steerLineText(steer: StudioRunSteer): string {
-  const who = steer.actor === "local" || steer.actor === "" ? "You" : steer.actor;
+  const who = steer.actor === "local" || steer.actor === "" ? ownerFirst() : steer.actor;
   const target = steer.agent.name;
   if (steer.status === "delivered") {
     return `${who} steered ${target} - delivered at step ${steer.step}${steer.afterTool === undefined ? "" : ` after ${steer.afterTool}`}`;

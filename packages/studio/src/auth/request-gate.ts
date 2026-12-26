@@ -12,6 +12,7 @@ import { studioRequestForbiddenReason } from "../http/local-guard.js";
 import { isSharedRunRequest } from "../shares/routes.js";
 import type { StudioOriginPolicy } from "./origins.js";
 import type { StudioTokenCheck } from "./token.js";
+import { servingVisitor, VISITOR_NO_KEY } from "./visitors.js";
 
 export interface StudioRequestGateOptions {
   readonly bindHost: string;
@@ -84,9 +85,10 @@ export class StudioRequestGate {
  * The 401 message for a request without this start's key: what the link needs, where the key is, and one shell command
  * that prints a working link with the key. A printed link off a terminal holds `<key>`, not the key, so pointing back
  * at it does not help. The link's address is the Host the request used (the Host check above accepted it); the message
- * names the key file and the variable, not a key value.
+ * names the key file and the variable, not a key value. A visitor is told none of that: only to ask who sent the link.
  */
 function studioKeyRefusal(host: string | undefined): string {
+  if (servingVisitor()) return VISITOR_NO_KEY;
   const origin = host !== undefined && /^[A-Za-z0-9.:[\]-]+$/.test(host) ? `http://${host}` : "http://127.0.0.1:<port>";
   return "This request carries no valid Studio key. The link needs this project's Studio key: it is in .omega/studio.key in the project, " +
     "readable only by you, or in OMEGA_STUDIO_TOKEN when omega dev was started with it. " +

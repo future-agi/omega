@@ -9390,7 +9390,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
         });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
-          const liveAsked = askLiveAdvisorOrShadowUndo(line, options.workspaceRoot, options.io.env ?? process.env); const liveAdvOrUndo = liveAsked === undefined ? undefined : await liveAsked; if (liveAdvOrUndo !== undefined) { if (liveAdvOrUndo.advisor !== undefined) handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields(), advisor: liveAdvOrUndo.advisor }); currentCommandOutput().push(liveAdvOrUndo.text); return undefined; } // the answer is shown; a returned text would go to the model as the user's message
+          const liveAsked = askLiveAdvisorOrShadowUndo(line, options.workspaceRoot, options.io.env ?? process.env, () => composition.registry.resolve(line)?.command.source === "extension"); const liveAdvOrUndo = liveAsked === undefined ? undefined : await liveAsked; if (liveAdvOrUndo !== undefined) { if (liveAdvOrUndo.advisor !== undefined) handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields(), advisor: liveAdvOrUndo.advisor }); currentCommandOutput().push(liveAdvOrUndo.text); return undefined; } // the answer is shown; a returned text would go to the model as the user's message
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
           if (slashToken !== undefined) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -17216,7 +17216,7 @@ function declaredSocietyLimit(value: number | undefined): number | string | null
   return value === undefined ? null : Number.isFinite(value) ? value : "unlimited";
 }
 import { createChatSpendGate, type ChatSpendGate } from "../spend-gate.js";
-import { BUILTIN_SLASH_PREFIX, isOwnSlashCommand, setOwnSlashCommands } from "./slash-newer-commands.js";
+import { BUILTIN_SLASH_PREFIX, builtinSlashLine, isOwnSlashCommand, setOwnSlashCommands } from "./slash-newer-commands.js";
 import { keyFileLeftNote, keyHomeOf, keyHomes } from "../key-homes.js";
 import type { ResolveTuiConnectProviderRebindOptions } from "./provider-rebind.js";
 import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "../git-programs.js";
@@ -17315,10 +17315,12 @@ function askLiveAdvisorOrShadowUndo(
   line: string,
   workspaceRoot: string | undefined,
   env: Record<string, string | undefined>,
+  /** The person has a skill or a command of their own under this name: that one runs, and `/omega:advisor` is the built-in. */
+  isTheirOwn: () => boolean,
 ): Promise<LiveSlashAnswer | undefined> | undefined {
-  const trimmed = line.trim();
-  if (/^\/advisor(?:\s|$)/iu.test(trimmed)) return answerLiveAdvisor(trimmed, env);
-  const checkpoint = /^\/undo\s+(?!--)(.+)$/iu.exec(trimmed)?.[1]; // `/undo --json` and `/undo --force` take back the last edit
+  const trimmed = builtinSlashLine(line) ?? line.trim();
+  if (/^\/advisor(?:\s|$)/iu.test(trimmed)) return isTheirOwn() ? undefined : answerLiveAdvisor(trimmed, env);
+  const checkpoint = /^\/undo\s+(?!\s|--)(.+)$/iu.exec(trimmed)?.[1]; // `/undo --json` and `/undo --force` take back the last edit
   return checkpoint === undefined || workspaceRoot === undefined ? undefined : answerShadowUndo(checkpoint, workspaceRoot);
 }
 

@@ -53,6 +53,7 @@ import type { ReadingLevel } from "./reading-level.js";
 import type { ConversationRunRecord } from "./useConversation.js";
 import type { StudioCaller } from "@omega/studio-protocol/client";
 import { StartedByLine, starterWho } from "../run/StartedBy.js";
+import { awaited, ownerFirst } from "../run/reader-words.js";
 
 export interface TurnViewProps {
   readonly turn: Turn;
@@ -104,7 +105,7 @@ export interface TurnViewProps {
   /** The failure card's dry run: refused means Retry is not offered (the composer takes the primary back). */
   readonly onRetryPlan: (runId: string, refused: boolean) => void;
   /** Why this turn was interrupted, when the page can tell (drift/interruption.ts). */
-  readonly interruptedCause?: InterruptionCause | undefined;
+  readonly interruptedCause?: InterruptionCause | undefined; readonly interruptedFiles?: readonly string[] | undefined; // The changed files that began the reload.
   /** The story follows its end now: a decision card that appears takes focus only then (never one the reader cannot see). */
   readonly following?: () => boolean;
   /** The workspace's items for the turn's ⋯ (turn-actions.ts). */
@@ -214,7 +215,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
   const line = runLine({ status, totals, failedAt: failed === undefined ? undefined : title(failed.nodeId), rejected, parent, elsewhere: ranElsewhere(view) });
   const summary = input === undefined ? undefined : inputSummary(input);
   // Who the label names: the run's own stamp when it has one, else (a run with no stamp) "You" on omega dev, which reports no caller.
-  const who = view?.startedBy !== undefined ? starterWho(view.startedBy) : props.caller === undefined ? "You" : undefined;
+  const who = view?.startedBy !== undefined ? starterWho(view.startedBy) : props.caller === undefined ? ownerFirst() : undefined;
   // The bar under the turns continues this turn (the last one shown), unless the story ends at a branch note instead.
   const barContinues = props.last && props.branchBelow !== true;
   // A click anywhere on a turn the map does not show moves the map to it (§6.3), except on a control or while text is
@@ -278,7 +279,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
       )}
       {!barContinues && (status === "paused" || (status === "interrupted" && !noCheckpointsSaved(view))) && (
         <p className="turn-note turn-stopped" data-testid="turn-stopped">
-          <span>{status === "paused" ? "Paused here." : interruptedNote(props.interruptedCause)}</span>
+          <span>{status === "paused" ? "Paused here." : interruptedNote(props.interruptedCause, props.interruptedFiles)}</span>
           {onContinue !== undefined && !awaitsBridgeAnswer(view) && (
             <>
               {" "}
@@ -362,7 +363,7 @@ function Decisions({ decisions, view, title, onDecided, onSelectNode, canOpenRec
       ))}
       {shown.filter((item) => isOpenDecision(item) && item.id !== active).map((item) => (
         <p key={item.id} className="decision-also">
-          <span className="quiet">Also waiting for you: </span>{alsoWaiting(title(item.nodeId), item.tool?.toolName ?? childStepName(item) ?? item.label ?? null)}{" "}
+          <span className="quiet">Also waiting for {awaited()}: </span>{alsoWaiting(title(item.nodeId), item.tool?.toolName ?? childStepName(item) ?? item.label ?? null)}{" "}
           <button type="button" className="text-button" data-testid="decision-choice" data-interrupt-id={item.id} onClick={() => onChoose(item.id)}>Decide</button>
         </p>
       ))}

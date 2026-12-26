@@ -14,6 +14,7 @@ import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"
 import type { StudioChatAgentMessage, StudioChatMessage, StudioChatNavigation, StudioChatUserMessage, StudioInterrupt, StudioRunStarter } from "@omega/studio-protocol/client";
 import { StartedByLine, startedInGraph, starterNoun } from "../run/StartedBy.js";
 import { runStatusLook } from "../run/status.js";
+import { ReplyInterrupted } from "./ReplyInterrupted.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { failureCause } from "../failure/failure-cause.js";
 import { ranWithLabel } from "../presets/assistant-words.js";
@@ -291,6 +292,7 @@ function AgentMessage({
       {(message.status !== "succeeded" || askTurnComplete) && (
         <div className="chat-state" data-testid="chat-reply-status" data-status={waits ? "waiting" : message.status}>
           <StatusMark look={askTurnComplete ? { ...runStatusLook(message.status), word: TURN_COMPLETE } : runStatusLook(waits ? "waiting" : message.status)} compact />
+          {message.status === "interrupted" && <ReplyInterrupted runId={message.runId} />}
           {message.error !== null && failedWith === undefined && <span className="problem chat-error" data-testid="chat-error">{message.error}</span>}
           {failedWith !== undefined && (
             <span className="chat-error-cause">

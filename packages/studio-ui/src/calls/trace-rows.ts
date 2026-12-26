@@ -27,6 +27,7 @@ import { plural, seconds, usd } from "../story/run-line.js";
 import { DECISION_WORD, decisionWords, recordedStatus } from "../story/step-rows.js";
 import { askOutcomeWords, isAskProblem } from "./ask-words.js";
 import { approvalWords, noPriceSet, noPriceSetWords, TOOL_STATUS_WORDS, UNKNOWN_USAGE_COST } from "./call-words.js";
+import { askedWords, awaited, owner, waitingWords } from "../run/reader-words.js";
 
 export type TraceRowKind = "run" | StudioTraceNode["kind"];
 
@@ -119,16 +120,16 @@ export function unpricedWhy(cost: StudioCostTotals): string | undefined {
  */
 export function statusWords(node: StudioTraceNode, actor?: string | undefined): string {
   if (node.kind === "wait") {
-    if (node.status === "waiting") return "Waiting for you";
+    if (node.status === "waiting") return waitingWords();
     if (node.withdrawn) return "Withdrawn";
-    return node.decision === null ? "Waited for you" : Object.hasOwn(DECISION_WORD, node.decision) ? decisionWords(node.decision, actor) : "Decided";
+    return node.decision === null ? `Waited for ${awaited()}` : Object.hasOwn(DECISION_WORD, node.decision) ? decisionWords(node.decision, actor) : "Decided";
   }
   return TOOL_STATUS_WORDS[node.status];
 }
 
 const join = (parts: ReadonlyArray<string | undefined | null | false>) => parts.filter((part): part is string => typeof part === "string" && part !== "").join(" · ");
 
-const STOPPED_WORDS = "Withdrawn when you stopped";
+const stoppedWords = () => `Withdrawn when ${owner()} stopped`;
 
 const time = (iso: string | null) => (iso === null ? Number.NaN : Date.parse(iso));
 
@@ -150,7 +151,7 @@ export function stepStatus(step: StudioTraceStep, tree: StudioTraceTree): Studio
  * A step status in words. The record that asked and was then resumed says what the step did, "Asked you", beside its
  * own time before it asked: "Waited for you" is a wait row's word, whose time is the person's.
  */
-const stepStatusWords = (status: StudioTraceNodeStatus) => (status === "waited" ? "Asked you" : TOOL_STATUS_WORDS[status]);
+const stepStatusWords = (status: StudioTraceNodeStatus) => (status === "waited" ? askedWords() : TOOL_STATUS_WORDS[status]);
 
 /**
  * A step's status in words, on its Timing row and in its details alike ("Cancelled" for the step a Stop ended while it
@@ -181,7 +182,7 @@ function stoppedWaits(tree: StudioTraceTree): ReadonlySet<string> {
 
 /** A wait's words, on its Timing row and in its details alike: the question a Stop withdrew says "Withdrawn when you stopped". */
 export function waitWords(wait: StudioTraceWait, tree: StudioTraceTree, actors?: DecisionActors | undefined): string {
-  return stoppedWaits(tree).has(wait.id) ? STOPPED_WORDS : statusWords(wait, waitActor(wait, actors));
+  return stoppedWaits(tree).has(wait.id) ? stoppedWords() : statusWords(wait, waitActor(wait, actors));
 }
 
 /**
@@ -264,7 +265,7 @@ export function traceTreeRows(tree: StudioTraceTree, title: (nodeId: string) => 
           node.call.approval === undefined ? undefined : approvalWords(node.call.approval)])
       });
     } else {
-      const word = stopped.has(node.id) ? STOPPED_WORDS : statusWords(node, waitActor(node, actors));
+      const word = stopped.has(node.id) ? stoppedWords() : statusWords(node, waitActor(node, actors));
       rows.push({
         ...base, kind: "wait", depth: 0, name: node.label ?? node.waitKind, label: word, title: word, hatched: true,
         meta: join([waitAbout(node, title), took])
@@ -274,7 +275,7 @@ export function traceTreeRows(tree: StudioTraceTree, title: (nodeId: string) => 
   const summary = join([
     tree.endedAt === null && tree.live ? `${seconds(tree.wallMs)} so far` : `${seconds(tree.wallMs)} wall-clock`,
     `agent ${seconds(tree.agentMs)}`,
-    tree.humanWaitMs > 0 ? `waiting for you ${seconds(tree.humanWaitMs)}` : undefined,
+    tree.humanWaitMs > 0 ? `waiting for ${awaited()} ${seconds(tree.humanWaitMs)}` : undefined,
     tree.modelCalls === 0 ? undefined : plural(tree.modelCalls, "model call"),
     toolCallWords(tree),
     traceTokenWords(tree.tokens, tree.modelCalls),

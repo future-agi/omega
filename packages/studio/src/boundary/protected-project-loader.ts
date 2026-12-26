@@ -12,7 +12,7 @@ import type { JsonObject } from "@omega/core";
 
 import { bridgeChildEnvironment } from "./bridge-child-environment.js";
 import { workerSessionEnvironment } from "../worker/worker-env.js";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -33,7 +33,7 @@ import { isJavaScriptBridge, isNodeDiscoveryBridge, isPythonDiscoveryBridge, pyt
 import { StudioSecretValues, StudioStreamRedactor } from "../http/redaction.js";
 import { StudioEntryLoadFailure } from "../project/kinds/kind.js";
 import type { StudioEntryDeclarationSource, StudioProjectSource } from "../project/manifest.js";
-import { importLoadError } from "../project/module-errors.js";
+import { importLoadError, reasonOf } from "../project/module-errors.js";
 import { projectEntryDisplayMetadata, type StudioEntryBody, type StudioProject, type StudioProjectEntry } from "../project/types.js";
 import type { StudioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
 import { parseStudioPythonDebug, STUDIO_PYTHON_DEBUG_VARIABLE, type StudioPythonDebug } from "../worker/python-debug.js";
@@ -212,7 +212,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       if (checked((): boolean => isBoundaryFailure(error))) throw error;
     }
 
-    const rootUrl: FileUrl = pathToFileURL(source.root).href;
+    const rootUrl: FileUrl = pathToFileURL(source.root).href, canonicalRoot: string = realpathSync.native(source.root);
     const failures: Map<FileUrl, unknown> = new Map<FileUrl, unknown>();
     const modules: Map<string, ModuleNamespace> = new Map<string, ModuleNamespace>();
     let pythonDebugTaken = false;
@@ -227,9 +227,9 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       try {
         return await after(checked((): Promise<ModuleNamespace> => imports.importFile(ticket, edge)));
       } catch (error: unknown) {
-        fatal(error);
-        failures.set(targetFileUrl, error);
-        throw error;
+        const unsupported: Error | undefined = checked((): Error | undefined => unsupportedSourceOf(error, canonicalRoot)); if (unsupported === undefined) fatal(error); // A project file of a kind Studio does not load is that entry's error; each other refusal is fatal.
+        failures.set(targetFileUrl, unsupported ?? error);
+        throw unsupported ?? error;
       }
     }
 
@@ -679,7 +679,7 @@ function failed(declaration: StudioEntryDeclarationSource, loadError: StudioEntr
 
 function failureOf(error: unknown): StudioEntryLoadError {
   if (error instanceof StudioEntryLoadFailure) return error.loadError;
-  return { code: "module_failed", message: error instanceof Error ? error.message : String(error), hint: null };
+  return { code: "module_failed", message: reasonOf(error instanceof Error ? error.message : String(error)), hint: null };
 }
 
 function defaultLabel(body: StudioEntryBody, id: string): string {
@@ -743,3 +743,6 @@ function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefi
   }
   return undefined;
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { unsupportedSourceOf } from "../project/unsupported-source.js";

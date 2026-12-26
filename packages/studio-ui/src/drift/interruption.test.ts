@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { StudioDevEvent } from "@omega/studio-protocol/client";
 import { applyDevEvent, initialDevState, replayIsWhole, restartBegan, restartEnded, RESTARTS_KEPT, WORKER_START_MS, type DevState } from "./dev-state.js";
-import { interruptedLead, interruptedNote, interruptionCause } from "./interruption.js";
+import { interruptedLead, interruptedNote, interruption, interruptionCause, interruptionWords } from "./interruption.js";
 
 const t = (seconds: number) => new Date(Date.UTC(2026, 9, 18, 7, 30, seconds)).toISOString();
 const reloading = (seconds: number): StudioDevEvent => ({ kind: "studio.worker.reloading", at: t(seconds), files: ["entries/support-tools.ts"], inFlight: 1, graceMs: 10_000 });
@@ -17,7 +17,7 @@ const apply = (state: DevState, ...events: StudioDevEvent[]) => events.reduce((c
 describe("worker restarts", () => {
   it("keeps each restart from its first sign to its new worker, a save and a crash alike", () => {
     let state = apply(initialDevState(undefined), reloading(0));
-    expect(state.restarts).toEqual([{ reason: "files", from: t(0), to: undefined, withinMs: 10_000 + WORKER_START_MS }]);
+    expect(state.restarts).toEqual([{ reason: "files", files: ["entries/support-tools.ts"], from: t(0), to: undefined, withinMs: 10_000 + WORKER_START_MS }]);
     // A second save while the first restart is on its way is the same restart.
     state = apply(state, reloading(3), reloaded(11, "files", 2), exited(20), reloaded(21, "crash", 3));
     expect(state.restarts).toMatchObject([{ reason: "files", from: t(0), to: t(11) }, { reason: "crash", from: t(20), to: t(21) }]);
@@ -64,6 +64,20 @@ describe("why a turn was interrupted", () => {
     expect(interruptionCause(new Date(Date.parse(t(0)) + 10_000 + WORKER_START_MS + 60_000).toISOString(), onItsWay)).toBe("stopped");
   });
 
+  it("a reload names the file that began it, so a file nobody meant as code is found at once", () => {
+    const began = (...files: string[]) => apply({ ...initialDevState(undefined), fullHistory: true }, { ...reloading(0), files } as StudioDevEvent);
+    expect(interruption(t(10), began("nohup.out"))).toEqual({ cause: "reload", files: ["nohup.out"] });
+    expect(interruptionWords(interruption(t(10), began("nohup.out")))).toBe("your code reloaded (nohup.out changed)");
+    expect(interruptedLead("reload", ["a.ts", "b.ts"])).toBe("Interrupted: your code reloaded (a.ts and b.ts changed)");
+    expect(interruptedNote("reload", ["a.ts", "b.ts", "c.ts"])).toBe("Interrupted: your code reloaded (a.ts and 2 other files changed) during this turn. Every finished step is kept.");
+    expect(interruptionWords(interruption(t(10), began()))).toBe("your code reloaded");
+    expect(interruptionWords(interruption(t(10), { restarts: [], fullHistory: false }))).toBeUndefined();
+  });
+
+  it("under an omega dev that is gone, no record says whether it was stopped or reloaded: the words claim neither alone", () => {
+    expect(interruptionWords(interruption(t(10), { restarts: [], fullHistory: true }))).toBe("omega dev stopped or reloaded your code");
+  });
+
   it("inside an exit's restart: the worker exited", () => {
     expect(interruptionCause(t(40), saved)).toBe("crash");
   });
@@ -79,7 +93,7 @@ describe("why a turn was interrupted", () => {
   it("in words", () => {
     expect(interruptedLead("reload")).toBe("Interrupted: your code reloaded");
     expect(interruptedLead("crash")).toBe("Interrupted: the worker running your code exited");
-    expect(interruptedLead("stopped")).toBe("Interrupted: omega dev stopped");
+    expect(interruptedLead("stopped")).toBe("Interrupted: omega dev stopped or reloaded your code");
     expect(interruptedLead(undefined)).toBe("Interrupted");
     expect(interruptedNote("reload")).toBe("Interrupted: your code reloaded during this turn. Every finished step is kept.");
     expect(interruptedNote(undefined)).toBe("Interrupted during this turn. Every finished step is kept.");

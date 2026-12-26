@@ -14,7 +14,7 @@ import type { StudioCheckpoint, StudioClient, StudioHistoryPage, StudioRunListIt
 import type { DrawerProps } from "../app/registry.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
-import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
+import { onSharedLink, refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { relativeTime, runOrigin, runRole } from "../annotation-queues/run-words.js";
 import { originTitle, runFallbackTitle, useRunRowTitles } from "./run-title.js";
 import { useQueuedRuns } from "../annotation-queues/queued-runs.js";
@@ -33,11 +33,12 @@ import { useEntryNames, useRunAssistants } from "../presets/run-assistants.js";
 import { monitorGroupLabel } from "../monitor/monitor-model.js";
 import { formatDuration } from "../state/lifecycle.js";
 import type { BranchPlace } from "../fork/useBranchNames.js";
-import { ChatSessionRow, isStudioChatSessionRun, listRunsWithChatSessions, studioRuns } from "./chat-session-rows.js";
+import { ChatSessionRow, isStudioChatSessionRun, listRunsOnly, listRunsWithChatSessions, studioRuns } from "./chat-session-rows.js";
 import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, RunsLine, runsHeading, statusWords } from "./runs-frame.js";
 import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters.js";
 import { RunsMoreFilters } from "./runs-more-menu.js";
 import { isGoing, StopRuns } from "./StopRuns.js";
+import { awaited } from "../run/reader-words.js";
 import "../presets/presets.css";
 import "./runs.css";
 
@@ -281,7 +282,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     const id = ++reads.current;
     if (!append) query.current = runsListQuery(filter, Date.now());
     setLoading(true); setProblem(undefined);
-    connection.call((api) => listRunsWithChatSessions(api, { ...query.current, limit, offset })).then(
+    connection.call((api) => (onSharedLink(connection.info) ? listRunsOnly : listRunsWithChatSessions)(api, { ...query.current, limit, offset })).then(
       (page: StudioRunListPage) => {
         if (!active.current || id !== reads.current) return;
         const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];
@@ -431,7 +432,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
       {noticeQueue !== undefined && <> <button type="button" className="link-button" data-testid="runs-notice-review" onClick={() => openStudioDrawer("review", noticeQueue)}>Start reviewing</button></>}</p>}
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     {!loading && problem === undefined && shown.length === 0 && emptyWords !== undefined && <p className="muted" data-testid="runs-empty">{emptyWords}</p>}
-    {queueCheckFailed && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
+    {queueCheckFailed && !onSharedLink(connection.info) && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
     {countWords !== undefined && (rows.length > 0 || !loading) && <div className="runs-count"><p className="quiet" data-testid="runs-count">{countWords}</p>
       {!readOnly && pickRefused === null && pickable.length > 1 && <button type="button" className="link-button" data-testid="runs-select-all"
         onClick={() => setPicked(allPicked ? [] : pickable)}>{allPicked ? "Select none" : `Select all ${pickable.length} shown`}</button>}</div>}
@@ -484,7 +485,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
             <RunOriginMark runId={run.id} titles={titles} place={places.get(run.id)} forked={parents.has(run.id)} />
             <span className="quiet preset-row-detail" data-status={run.status}>{agent} · <time dateTime={run.createdAt} title={run.createdAt.replace("T", " ").replace(/\.\d+Z$/, " UTC")}>{relativeTime(run.createdAt)}</time> · {statusWords(run.status)}{duration === "" ? "" : ` · ${duration}`}{runRole(run.id)}</span>
             {/* The time it sat paused before Continue, or waited for an answer, apart from its own. */}
-            {time != null && time[1] > 0 && <span className="quiet preset-row-detail" data-testid="runs-row-wait">{formatDuration(time[1])} waiting for you</span>}
+            {time != null && time[1] > 0 && <span className="quiet preset-row-detail" data-testid="runs-row-wait">{formatDuration(time[1])} waiting for {awaited()}</span>}
             {/* Every run keeps its number, a run of a turn with branches too: its branch (above) says where it stands in its conversation. */}
             {numberOf(run.id) !== undefined && <span className="quiet preset-row-detail" data-testid="runs-row-label">Run {numberOf(run.id)}</span>}
             {run.entryId != null && assistants.has(run.id) && <span className="quiet preset-row-detail" data-testid="runs-row-assistant">{runAssistantWords(assistants.get(run.id), run.entryId, entryNames.get(run.entryId))}</span>}

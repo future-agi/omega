@@ -16,6 +16,7 @@ import type { ThreadTotals, TurnCostTotals, TurnTotals } from "../run/run-totals
 import { countWords } from "../threads/rail-turns.js";
 import { plural } from "../util/shared-guards.js";
 import { ECHO_RUN_COST_HINT, ECHO_RUN_COST_TEXT, isEchoModel } from "./echo-model.js";
+import { awaited, waitingWords } from "../run/reader-words.js";
 export { plural };
 
 /** "0.4 s", "6.3 s", "2 min 5 s". */
@@ -89,7 +90,7 @@ export function workedMs(totals: Pick<TurnTotals, "agentMs" | "idleMs">): number
  */
 export function timeWords(totals: Pick<TurnTotals, "wallMs" | "agentMs" | "humanWaitMs" | "idleMs">): string {
   const asides = [
-    ...(totals.humanWaitMs > 0 ? [`${seconds(totals.humanWaitMs)} waiting for you`] : []),
+    ...(totals.humanWaitMs > 0 ? [`${seconds(totals.humanWaitMs)} waiting for ${awaited()}`] : []),
     ...(totals.idleMs >= STOPPED_SAID_MS ? [`${seconds(totals.idleMs)} stopped`] : [])
   ];
   return asides.length === 0 ? seconds(totals.wallMs) : [`${seconds(workedMs(totals))} run`, ...asides].join(" · ");
@@ -147,7 +148,7 @@ export interface RunLine {
 }
 
 const WORDS: Readonly<Record<RunPhase, string>> = {
-  starting: "Starting…", running: "Running", succeeded: "Done", failed: "Failed", refused: "Refused", waiting: "Waiting for you", paused: "Paused",
+  starting: "Starting…", running: "Running", succeeded: "Done", failed: "Failed", refused: "Refused", get waiting() { return waitingWords(); }, paused: "Paused",
   interrupted: "Interrupted", cancelled: "Stopped", queued: "Queued"
 };
 

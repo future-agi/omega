@@ -42,6 +42,7 @@ import { DecisionRefusal, refusedLineId } from "./decision-refused.js";
 import { approvalInputSchemaOf } from "./approval-edit.js";
 import { splitUnenforcedGuardrails } from "./unenforced-guardrails.js";
 import { UnenforcedGuardrailNotes } from "./UnenforcedGuardrailNotes.js";
+import { onlyLooks } from "../run/reader-words.js";
 import "./interrupts.css";
 
 export interface DecisionCardProps {
@@ -438,14 +439,14 @@ export function DecisionCard({
         {(interrupt.kind !== "approval" || ownInput) && led !== undefined && (
           <p className="decision-led" data-testid="decision-led">
             <span className="quiet">What led here: </span>
-            {led.step === 0 ? "your input: " : `${title(led.nodeId)} said: `}
+            {led.step === 0 ? (onlyLooks() ? "the input: " : "your input: ") : `${title(led.nodeId)} said: `}
             {led.marked ? <span data-testid="decision-led-quote">{led.quote}</span> : <q data-testid="decision-led-quote">{led.quote}</q>}{" "}
             {led.step > 0 && <button type="button" className="text-button" onClick={() => onSelectNode(led.nodeId)}>step {ledStepNumber(view, led)} ▸</button>}
           </p>
         )}
         {interrupt.kind === "approval" && !ownInput && led !== undefined && !ledInForm && (
           <div className="decision-approving" data-testid="decision-approving">
-            <span className="field-label">{canApprove ? "What you are approving" : "What you are reviewing"} (from {title(led.nodeId)})</span>
+            <span className="field-label">{onlyLooks() ? "What is to be decided on" : canApprove ? "What you are approving" : "What you are reviewing"} (from {title(led.nodeId)})</span>
             <AnswerView agent={title(led.nodeId)} output={approving.output} />
           </div>
         )}

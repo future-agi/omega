@@ -448,7 +448,7 @@ export class StudioWorkerHost implements StudioDevControl {
     if (current.observation === undefined) void ended(spawned.child).then(({ code, signal }) => this.exited(current, code, signal));
     const before = this.fingerprints;
     this.description = spawned.project;
-    this.loaded = withEntryUi(remoteProject(spawned.project, generation, (bound, attempt) => this.execute(bound, attempt),
+    this.loaded = withEntryUi(remoteProject({ ...spawned.project, entries: withMaskedLoadErrors(spawned.project.entries, this.secrets) }, generation, (bound, attempt) => this.execute(bound, attempt),
       (request) => this.whenReady().then(() => this.current!.ipc.call("tryCall", request)),
       async (bound, request) => {
         const current = this.current;
@@ -803,3 +803,6 @@ const now = () => new Date().toISOString();
 function effectiveTypeScriptLoader(choice: StudioTypeScriptChoice): StudioTypeScriptChoice["loader"] {
   try { return studioTypeScriptPlan(choice, "fork").loader; } catch { return choice.loader; }
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { withMaskedLoadErrors } from "../project/load-error-mask.js";

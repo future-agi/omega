@@ -31,7 +31,7 @@
       "packages/studio-ui/src/deployment/stop-words.ts:45-47": [{ "text": "export function stopTitle(project: string | null): string {", "sha": "ba73fb2a9925" }],
       "packages/studio-ui/src/story/HeldNote.tsx:11-14": [{ "text": "export function heldReleasedAt(view: StudioRunView | undefined): string | undefined {", "sha": "e5ad1f55975c" }],
       "packages/studio-ui/src/story/HeldNote.tsx:16-28": [{ "text": "export function HeldNote({ view }: { readonly view: StudioRunView | undefined }) {", "sha": "23a4f5f545ec" }],
-      "packages/studio-ui/src/story/TurnView.tsx:167-170": [{ "text": "/** A cancelled turn's note: the steps it finished before the cancel (the input step that ran included, as the group line counts; the aborted step is not among them). */", "sha": "92741784f87e" }],
+      "packages/studio-ui/src/story/TurnView.tsx:168-171": [{ "text": "/** A cancelled turn's note: the steps it finished before the cancel (the input step that ran included, as the group line counts; the aborted step is not among them). */", "sha": "92741784f87e" }],
       "packages/studio/src/deployment-stop.ts:53-56": [{ "text": "export const STUDIO_WORK_OPERATIONS: ReadonlySet<string> = new Set([", "sha": "863309988fe7" }],
       "packages/studio/src/deployment-stop.ts:53-72": [{ "text": "export const STUDIO_WORK_OPERATIONS: ReadonlySet<string> = new Set([", "sha": "f803a7b7c072" }],
       "packages/studio/src/deployment-stop.ts:703-752": [{ "text": "recover(): Promise<StudioStopState> {", "sha": "1a4be1d4faa2" }],
