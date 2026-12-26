@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { main } from "./sdk-surface.ts";
 
-test("the pinned list and the package's value exports are the same 43 names", async (t) => {
+test("the pinned list and the package's value exports are the same 53 names", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const result = await main();
   assert.equal(result.same, true);
-  assert.equal(result.pinned.length, 43);
-  assert.equal(log.mock.calls[0]?.arguments[0], "pinned: 43, exported: 43, same: true");
+  assert.equal(result.pinned.length, 53);
+  assert.equal(log.mock.calls[0]?.arguments[0], "pinned: 53, exported: 53, same: true");
   for (const name of ["runAgent", "createOmega", "agent", "tool", "defineHarness"]) {
     assert.ok((result.pinned as readonly string[]).includes(name), `${name} is pinned`);
   }

@@ -35,6 +35,20 @@ import {
   type PolicyPreMutationVerifierOptions,
   type ReasoningEffortDropInput,
   type ReasoningEffortDropSignal,
+  CapabilityAcquisitionEngine,
+  SocietyDeliberationOrchestrator,
+  createAcquireCapabilityTool,
+  createCapabilityAcquisitionEngine,
+  createCognitiveAutoRouter,
+  createResilientProviderRouter,
+  createShadowUndoManager,
+  createSocietyDeliberationOrchestrator,
+  routeTaskCognitively,
+  shouldAutoEnableDeliberation,
+  type CapabilityAcquisitionResult,
+  type CognitiveRoutingDecision,
+  type DeliberationResult,
+  type ShadowUndoManager,
 } from "@omega/core/framework";
 // The client for a deployed agent: implemented in this package (./remote/), not re-exported from core.
 import { evaluate } from "./evaluate.js";
@@ -157,7 +171,17 @@ export const PUBLIC_SDK_VALUE_EXPORTS = [
   "detectReasoningEffortDrop",
   "ensurePendingExecutionFraming",
   "isAbstentionOrRefusalAnswer",
-  "isProviderRefusalError"
+  "isProviderRefusalError",
+  "CapabilityAcquisitionEngine",
+  "SocietyDeliberationOrchestrator",
+  "createAcquireCapabilityTool",
+  "createCapabilityAcquisitionEngine",
+  "createCognitiveAutoRouter",
+  "createResilientProviderRouter",
+  "createShadowUndoManager",
+  "createSocietyDeliberationOrchestrator",
+  "routeTaskCognitively",
+  "shouldAutoEnableDeliberation"
 ] as const;
 
 /** Compile-time binding check: every name in the manifest is bound to the real imported value (no drift). */
@@ -204,7 +228,17 @@ const _valueBindings: Record<(typeof PUBLIC_SDK_VALUE_EXPORTS)[number], unknown>
   detectReasoningEffortDrop,
   ensurePendingExecutionFraming,
   isAbstentionOrRefusalAnswer,
-  isProviderRefusalError
+  isProviderRefusalError,
+  CapabilityAcquisitionEngine,
+  SocietyDeliberationOrchestrator,
+  createAcquireCapabilityTool,
+  createCapabilityAcquisitionEngine,
+  createCognitiveAutoRouter,
+  createResilientProviderRouter,
+  createShadowUndoManager,
+  createSocietyDeliberationOrchestrator,
+  routeTaskCognitively,
+  shouldAutoEnableDeliberation
 };
 void _valueBindings;
 
@@ -348,5 +382,9 @@ interface _PublicTypeSurface {
   policyPreMutationVerifierOptions: PolicyPreMutationVerifierOptions;
   reasoningEffortDropInput: ReasoningEffortDropInput;
   reasoningEffortDropSignal: ReasoningEffortDropSignal;
+  capabilityAcquisitionResult: CapabilityAcquisitionResult;
+  cognitiveRoutingDecision: CognitiveRoutingDecision;
+  deliberationResult: DeliberationResult<string>;
+  shadowUndoManager: ShadowUndoManager;
 }
 export type { _PublicTypeSurface };

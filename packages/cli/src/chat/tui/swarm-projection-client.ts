@@ -5,6 +5,8 @@ import type {
   SocietyBoardView,
 } from "@omega/studio-protocol";
 import { ownField } from "../../own-fields.js";
+import { pathSegment } from "../../path-segment.js";
+import { sameHostFetch } from "../../same-host-fetch.js";
 import type { SocietyStatus, SocietyTree, SocietyTreeNode } from "../../society/contract.js";
 import type { SocietyLaneTreeSummary } from "../society-lane-tree.js";
 
@@ -1670,7 +1672,9 @@ export function createSwarmFabricHttpClient(
   options: SwarmFabricHttpClientOptions,
 ): SwarmFabricClient {
   const base = normalizeBaseUrl(options.baseUrl);
-  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  const fetchFn = sameHostFetch(options.fetchImpl ?? globalThis.fetch, {
+    what: "Swarm fabric",
+  });
   const authToken = ownField(options, "bearerToken");
 
   const makeHeaders = (accept: string): Record<string, string> => {
@@ -1717,14 +1721,14 @@ export function createSwarmFabricHttpClient(
       const qs = params.toString();
       return requestJson<SwarmProjectionSnapshot>(
         "GET",
-        `/swarms/${encodeURIComponent(swarmId)}/tree${qs.length > 0 ? `?${qs}` : ""}`,
+        `/swarms/${pathSegment(swarmId)}/tree${qs.length > 0 ? `?${qs}` : ""}`,
       );
     },
 
     async scaleSwarm(swarmId, targetAgents, opts) {
       const optPool = opts !== undefined ? ownField(opts, "pool") : undefined;
       const optDryRun = opts !== undefined ? ownField(opts, "dryRun") : undefined;
-      return requestJson<SwarmScaleResult>("POST", `/swarms/${encodeURIComponent(swarmId)}/scale`, {
+      return requestJson<SwarmScaleResult>("POST", `/swarms/${pathSegment(swarmId)}/scale`, {
         targetAgents,
         ...(optPool !== undefined ? { pool: optPool } : {}),
         ...(optDryRun !== undefined ? { dryRun: optDryRun } : {}),
@@ -1748,7 +1752,7 @@ export function createSwarmFabricHttpClient(
     async launchOrg(blueprintId, opts) {
       return requestJson<SwarmCommandRibbon>(
         "POST",
-        `/orgs/${encodeURIComponent(blueprintId)}/launch`,
+        `/orgs/${pathSegment(blueprintId)}/launch`,
         opts?.targetAgents !== undefined ? { targetAgents: opts.targetAgents } : {},
       );
     },
@@ -1756,7 +1760,7 @@ export function createSwarmFabricHttpClient(
     async fetchMerkleProof(swarmId) {
       return requestJson<SwarmMerkleProofBadge>(
         "GET",
-        `/swarms/${encodeURIComponent(swarmId)}/merkle-proof`,
+        `/swarms/${pathSegment(swarmId)}/merkle-proof`,
       );
     },
 
@@ -1792,7 +1796,7 @@ export function createSwarmFabricHttpClient(
     },
 
     async subscribeStream(swarmId, onEvent, opts) {
-      const streamPath = `/swarms/${encodeURIComponent(swarmId)}/stream`;
+      const streamPath = `/swarms/${pathSegment(swarmId)}/stream`;
       const fullUrl = `${base}${SWARM_FABRIC_BASE_PATH}${streamPath}`;
       const response = await fetchFn(fullUrl, {
         method: "GET",

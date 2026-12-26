@@ -18,7 +18,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/sdk` value exports
 
-`@omega/sdk` is a thin facade: most of its names are re-exports from `@omega/core`. The list is `PUBLIC_SDK_VALUE_EXPORTS` (`packages/sdk/src/surface.ts:117`), and `packages/sdk/src/surface.test.ts` checks that the facade exports exactly these 43 names. The SDK's types are not listed here.
+`@omega/sdk` is a thin facade: most of its names are re-exports from `@omega/core`. The list is `PUBLIC_SDK_VALUE_EXPORTS` (`packages/sdk/src/surface.ts:131`), and `packages/sdk/src/surface.test.ts` checks that the facade exports exactly these 53 names. The SDK's types are not listed here.
 
 | Export | Kind | Summary | Imported from | Declared at |
 | --- | --- | --- | --- | --- |
@@ -65,6 +65,16 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `ensurePendingExecutionFraming` | function | Appends pending-execution confirmation framing if not already present. | `@omega/core/framework` | `packages/core/src/policy-prewrite-verifier.ts:466` |
 | `isAbstentionOrRefusalAnswer` | function | Returns true when a candidate answer is an empty string, abstention, or refusal phrase that must never short-circuit into fast-path consensus. | `@omega/core/framework` | `packages/core/src/dual-family-tribunal.ts:158` |
 | `isProviderRefusalError` | function | Returns true when an error or message indicates an upstream provider safety or policy refusal. | `@omega/core/framework` | `packages/core/src/dual-family-tribunal.ts:139` |
+| `CapabilityAcquisitionEngine` | class | Universal 5-tier demand-driven capability acquisition & self-evolving toolbelt engine. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:418` |
+| `SocietyDeliberationOrchestrator` | class | Generalized N-agent society deliberation orchestrator supporting both `answer` mode (quality-gated quorum, anonymized peer cross-exam, orthogonal adjudication) and `patch` mode (parallel build proposals, N x N adversarial cross-testing matrix, policy pre-mutation verification, and patch synthesis). | `@omega/core/framework` | `packages/core/src/society-deliberation.ts:796` |
+| `createAcquireCapabilityTool` | function | Produces a standard `ToolDefinition` (`name: "acquire_capability"`) that lets any Omega agent request missing capabilities mid-task and hot-mount tools live into the active `ToolRegistry`. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:868` |
+| `createCapabilityAcquisitionEngine` | function | Creates a `CapabilityAcquisitionEngine` instance. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:857` |
+| `createCognitiveAutoRouter` | function | Create a reusable `CognitiveAutoRouter` with optional default weights and workspace signals. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1486` |
+| `createResilientProviderRouter` | function | Create a self-healing `ModelProvider` router over an ordered list of providers. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1703` |
+| `createShadowUndoManager` | function | Create a `ShadowUndoManager` bound to a git repository root. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1978` |
+| `createSocietyDeliberationOrchestrator` | function | Creates a `SocietyDeliberationOrchestrator` instance. | `@omega/core/framework` | `packages/core/src/society-deliberation.ts:1376` |
+| `routeTaskCognitively` | function | Compute the Expected Value of Computation across all 5 tiers and select the optimal zero-flag execution tier in <50 ms. | `@omega/core/framework` | `packages/core/src/autonomous-runtime.ts:1361` |
+| `shouldAutoEnableDeliberation` | function | Returns true when multi-model society deliberation should auto-activate. | `@omega/core/framework` | `packages/core/src/society-deliberation.ts:511` |
 
 ### Other `@omega/sdk` entry points
 
