@@ -165,12 +165,20 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
   res.end(payload);
 }
 
+function stripTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw[end - 1] === "/") {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
 function normalizeFabricBaseUrl(raw: string): string {
   const parsed = new URL(raw);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(`Unsupported joinFabricUrl protocol: ${parsed.protocol}`);
   }
-  return raw.replace(/\/+$/, "");
+  return stripTrailingSlashes(raw);
 }
 
 /** Zero-dependency local/remote compute host daemon for joining any machine to a swarm mesh. */
@@ -363,10 +371,12 @@ export class OmegaNodeDaemon {
 
     if (this.joinFabricUrl !== undefined) {
       await this.registerWithFabric();
-      this.heartbeatTimer = setInterval(() => {
-        void this.sendHeartbeat();
-      }, this.heartbeatIntervalMs);
-      this.heartbeatTimer.unref();
+      if (this.server !== null) {
+        this.heartbeatTimer = setInterval(() => {
+          void this.sendHeartbeat();
+        }, this.heartbeatIntervalMs);
+        this.heartbeatTimer.unref();
+      }
     }
 
     return this.boundAddress;

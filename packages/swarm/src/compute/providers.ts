@@ -109,6 +109,7 @@ interface ProvisionedWorkspace {
   readonly repoPath?: string | undefined;
   readonly branchName?: string | undefined;
   readonly ownedTempDir: boolean;
+  readonly ownedParentDir?: string | undefined;
 }
 
 interface SpawnedProcessOutcome {
@@ -123,9 +124,27 @@ function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+function stripTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw[end - 1] === "/") {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
 function sanitizeSegment(raw: string, fallback: string): string {
-  const cleaned = raw.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  let cleaned = raw.replace(/[^a-zA-Z0-9._-]+/g, "-");
+  while (cleaned.startsWith("-")) cleaned = cleaned.slice(1);
+  while (cleaned.endsWith("-")) cleaned = cleaned.slice(0, -1);
   return cleaned.length > 0 ? cleaned.slice(0, 48) : fallback;
+}
+
+function assertSafeGitRef(ref: string, label: string): string {
+  const trimmed = ref.trim();
+  if (trimmed.length === 0 || trimmed.startsWith("-")) {
+    throw new Error(`Invalid git ${label}: "${ref}"`);
+  }
+  return trimmed;
 }
 
 async function runGitQuiet(
@@ -427,7 +446,7 @@ export class LocalWorktreeProvider extends BaseComputeProvider {
     );
     const repo = ownField(options, "repoPath");
     this.defaultRepoPath = repo !== undefined ? resolve(repo) : undefined;
-    this.baseRef = ownField(options, "baseRef") ?? "HEAD";
+    this.baseRef = assertSafeGitRef(ownField(options, "baseRef") ?? "HEAD", "baseRef");
     const rootDir = ownField(options, "worktreeRootDir");
     this.worktreeRootDir = rootDir !== undefined ? resolve(rootDir) : undefined;
   }
@@ -462,11 +481,14 @@ export class LocalWorktreeProvider extends BaseComputeProvider {
       const safeNode = sanitizeSegment(assignment.swarmNodeId, "worker");
       const suffix = randomUUID().slice(0, 8);
       const wtDir = join(parentDir, `wt-${safeNode}-${suffix}`);
-      const branch = ownField(options, "branchName") ?? `swarm/${safeNode}-${suffix}`;
+      const branch = assertSafeGitRef(
+        ownField(options, "branchName") ?? `swarm/${safeNode}-${suffix}`,
+        "branchName",
+      );
       const args =
         assignment.worktree === "shared-readonly"
-          ? ["worktree", "add", "--detach", "-q", wtDir, this.baseRef]
-          : ["worktree", "add", "-q", "-b", branch, wtDir, this.baseRef];
+          ? ["worktree", "add", "--detach", "-q", "--", wtDir, this.baseRef]
+          : ["worktree", "add", "-q", "-b", branch, "--", wtDir, this.baseRef];
       const added = await runGitQuiet(candidateRepo, args);
       if (!added.ok) {
         if (ownsParent) rmSync(parentDir, { recursive: true, force: true });
@@ -478,6 +500,7 @@ export class LocalWorktreeProvider extends BaseComputeProvider {
         repoPath: resolve(candidateRepo),
         ...(assignment.worktree === "shared-readonly" ? {} : { branchName: branch }),
         ownedTempDir: ownsParent,
+        ...(ownsParent ? { ownedParentDir: parentDir } : {}),
       };
       this.workspaces.set(assignment.assignmentId, ws);
       return ws.path;
@@ -563,14 +586,15 @@ export class LocalWorktreeProvider extends BaseComputeProvider {
     if (ws === undefined) return;
     this.workspaces.delete(assignment.assignmentId);
     if (ws.isGitWorktree && ws.repoPath !== undefined) {
-      await runGitQuiet(ws.repoPath, ["worktree", "remove", "--force", ws.path]);
+      await runGitQuiet(ws.repoPath, ["worktree", "remove", "--force", "--", ws.path]);
       if (ws.branchName !== undefined) {
-        await runGitQuiet(ws.repoPath, ["branch", "-D", ws.branchName]);
+        await runGitQuiet(ws.repoPath, ["branch", "-D", "--", ws.branchName]);
       }
     }
     if (ws.ownedTempDir) {
+      const dirToRemove = ws.ownedParentDir ?? ws.path;
       try {
-        rmSync(ws.path, { recursive: true, force: true });
+        rmSync(dirToRemove, { recursive: true, force: true });
       } catch {
         // Ignore best-effort temp cleanup races.
       }
@@ -650,7 +674,7 @@ export class RemoteNodeProvider extends BaseComputeProvider {
 
   /** Register or update an explicit HTTP endpoint URL for a compute node ID. */
   setNodeEndpoint(computeNodeId: string, endpointUrl: string): void {
-    this.endpointsByNodeId.set(computeNodeId, endpointUrl.replace(/\/+$/, ""));
+    this.endpointsByNodeId.set(computeNodeId, stripTrailingSlashes(endpointUrl));
   }
 
   override async provision(
@@ -722,7 +746,7 @@ export class RemoteNodeProvider extends BaseComputeProvider {
   ): Promise<RemoteNodeHealthResult> {
     const base =
       (computeNodeId !== undefined ? this.endpointsByNodeId.get(computeNodeId) : undefined) ??
-      this.baseEndpointUrl?.replace(/\/+$/, "");
+      (this.baseEndpointUrl !== undefined ? stripTrailingSlashes(this.baseEndpointUrl) : undefined);
     if (base === undefined) {
       return { ok: false, statusCode: 0, error: "no remote endpoint configured" };
     }
@@ -762,7 +786,7 @@ export class RemoteNodeProvider extends BaseComputeProvider {
 
     const base =
       this.endpointsByNodeId.get(assignment.computeNodeId) ??
-      this.baseEndpointUrl?.replace(/\/+$/, "");
+      (this.baseEndpointUrl !== undefined ? stripTrailingSlashes(this.baseEndpointUrl) : undefined);
     if (base === undefined || this.dryRun || ownField(request, "dryRun") === true) {
       return await super.execute(assignment, request);
     }
