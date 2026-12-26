@@ -42,14 +42,14 @@ test("a run leaves the scratch folder of another run alone and removes its own",
 // one sentence on cli.md only (scripts/docs/cli-family-summaries.json).
 const publicFamilies = (report) => report.families.map((f) => f.family).filter((name) => !report.internalFamilies.includes(name));
 
-test("one command per public omega family, 7 in-scope binaries, every shard valid", { skip }, () => {
+test("one command per public omega family, 8 in-scope binaries, every shard valid", { skip }, () => {
   const report = JSON.parse(readFileSync(path.join(REPO, "scripts/docs/cli-reference.report.json"), "utf8"));
   const omega = run.shards.find((s) => s.package.slug === "omega");
   assert.equal(report.counts.publicFamilies, publicFamilies(report).length);
   assert.ok(report.counts.publicFamilies >= 40, `${report.counts.publicFamilies} public families`);
   assert.equal(omega.symbols.filter((s) => s.module !== "cli:omega/index").length, report.counts.publicFamilies);
   assert.deepEqual(run.shards.map((s) => s.package.slug).sort(), [
-    "agent-harness", "omega", "omega-agents", "omega-code-worker-adapter-kit", "omega-model-provider-kit", "omega-realtime-provider-kit", "omega-robotics-provider-kit", "omega-workflow-runtime-provider-kit"
+    "agent-harness", "omega", "omega-agents", "omega-code-worker-adapter-kit", "omega-model-provider-kit", "omega-realtime-provider-kit", "omega-robotics-provider-kit", "omega-swarm", "omega-workflow-runtime-provider-kit"
   ]);
   for (const shard of run.shards) assertValid(shard);
   const excluded = omega.diagnostics.filter((d) => d.code === "excluded-binary").map((d) => d.message.split(" ")[0]).sort();

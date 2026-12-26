@@ -1,0 +1,48 @@
+{
+  "flags": {
+    "--version": "Print the omega-swarm CLI version and exit."
+  },
+  "subcommands": {
+    "bench": "Run the hyperscale benchmark harness (up to 1,000,000 nodes) and print the scorecard.",
+    "demo": "Run the zero-mock live swarm demo and optionally emit the offline HTML5 Control Room.",
+    "mcp": "Start the 35-tool bidirectional MCP server over stdio or Streamable HTTP, or print client configs.",
+    "node": "Join a local or remote host to an Omega Swarm compute mesh over authenticated HTTP.",
+    "org": "Instantiate a declarative OrgBlueprint hierarchy with atomic hierarchical micro-USD budgets."
+  },
+  "subcommandFlags": {
+    "bench": {
+      "--json": "Write the structured JSON benchmark report and SHA-256 receipt to this file path.",
+      "--markdown": "Write the Markdown benchmark scorecard to this file path.",
+      "--max-nodes": "Peak fractal tree node count to benchmark (default 1000000)."
+    },
+    "demo": {
+      "--no-html": "Skip writing the standalone omega-swarm-demo.html Control Room file.",
+      "--out": "Output directory where omega-swarm-demo.html is written."
+    },
+    "mcp": {
+      "--client": "Generate setup config for one MCP client id (claude-code, cursor, codex, antigravity, windsurf, vscode).",
+      "--host": "Bind address for Streamable HTTP MCP transport (default 127.0.0.1).",
+      "--http": "Serve the MCP server over Streamable HTTP and SSE.",
+      "--path": "HTTP endpoint path for Streamable HTTP MCP requests (default /mcp).",
+      "--port": "TCP port for Streamable HTTP MCP transport (default 0 for ephemeral).",
+      "--stdio": "Serve the MCP server over newline-delimited JSON-RPC 2.0 on stdin/stdout.",
+      "--token": "Bearer token required on Streamable HTTP MCP requests (mandatory for non-loopback binds).",
+      "--transport": "Client config transport mode when running `mcp configs` (`stdio` or `http`).",
+      "--url": "Streamable HTTP endpoint URL embedded in generated `mcp configs` snippets."
+    },
+    "node": {
+      "--allow-exec": "Enable authenticated `/v1/exec` subprocess command execution on this joined node.",
+      "--capacity": "Maximum concurrent task slots advertised by this compute node (default 8).",
+      "--host": "Bind address for the omega-node HTTP daemon (default 127.0.0.1).",
+      "--node-id": "Explicit identifier for the joined compute node (auto-generated when omitted).",
+      "--port": "TCP port for the omega-node HTTP daemon (default 0 for ephemeral).",
+      "--sharing": "Compute slot sharing mode (`shared-pool`, `dedicated`, or `shared-with-parent`).",
+      "--token": "Bearer secret required to authenticate requests to this omega-node daemon."
+    },
+    "org": {
+      "--budget": "Root swarm budget cap in integer micro-USD overriding the blueprint default.",
+      "--objective": "Mission objective text overriding the selected blueprint description.",
+      "--template": "Built-in OrgBlueprint template id to launch (default engineering-swarm)."
+    }
+  }
+}

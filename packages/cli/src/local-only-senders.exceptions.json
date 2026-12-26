@@ -349,5 +349,15 @@
       "packages/sdk/src/fleet.ts": 1,
       "packages/sdk/src/remote/client.ts": 1
     }
+  },
+  {
+    "reason": "`@omega/swarm` is a standalone zero-dependency package that cannot import `@omega/core` or `@omega/cli`; its fetch calls reach localhost demo/benchmark servers, operator-configured remote omega-node compute hosts, and authenticated P2P federation peers.",
+    "files": {
+      "packages/swarm/src/benchmarks.ts": 1,
+      "packages/swarm/src/compute/providers.ts": 1,
+      "packages/swarm/src/demo.ts": 5,
+      "packages/swarm/src/inventions/federation.ts": 1,
+      "packages/swarm/src/inventions/phase2-proof.ts": 1
+    }
   }
 ]

@@ -69,6 +69,47 @@ jobs:
           echo "## Runner Architecture: x64 (ubuntu-24.04)" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/swarm-benchmarks/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Emit @omega/swarm API surface manifests for reference check
+        run: |
+          node --input-type=module -e '
+          import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+          import os from "node:os";
+          import path from "node:path";
+          import { extractTypeScript } from "./scripts/reference/ts/extract.mjs";
+          import { buildBinaryShard } from "./scripts/reference/cli/extract.mjs";
+          import { readBinaries } from "./scripts/reference/cli/binaries.mjs";
+          import { coverageCounts, manifestText } from "./scripts/reference/model/manifest.mjs";
+          const repoRoot = process.cwd();
+          const commit = "0".repeat(40);
+          const tsRes = extractTypeScript({ repoRoot, packages: ["omega-swarm"], commit });
+          const bin = readBinaries(repoRoot).find((b) => b.binary === "omega-swarm");
+          const scratchRoot = mkdtempSync(path.join(os.tmpdir(), "omega-ref-swarm-"));
+          try {
+            const cliRes = await buildBinaryShard({ repoRoot, commit, bin, scratchRoot });
+            const outDir = path.join(process.env.RUNNER_TEMP, "swarm-benchmarks");
+            writeFileSync(path.join(outDir, "api-surface-ts-omega-swarm.json"), manifestText(tsRes.shards[0]));
+            writeFileSync(path.join(outDir, "api-surface-cli-omega-swarm.json"), manifestText(cliRes.shard));
+            writeFileSync(
+              path.join(outDir, "api-surface-coverage.json"),
+              JSON.stringify(
+                {
+                  undocumented: coverageCounts([...tsRes.shards, cliRes.shard]),
+                  cliDiagnostics: cliRes.shard.diagnostics,
+                },
+                null,
+                2,
+              ),
+            );
+            console.log("API_SURFACE_EMITTED", JSON.stringify(coverageCounts([...tsRes.shards, cliRes.shard])));
+            console.log("CLI_DIAGNOSTICS", JSON.stringify(cliRes.shard.diagnostics));
+          } finally {
+            rmSync(scratchRoot, { recursive: true, force: true });
+          }
+          '
+          pnpm exec biome format --write packages/swarm/src/demo-html.ts
+          git diff -- packages/swarm/src/demo-html.ts > "$RUNNER_TEMP/swarm-benchmarks/demo-html-biome.patch"
+          git checkout -- packages/swarm/src/demo-html.ts
+
       - name: Upload hyperscale benchmark scorecard, live demo HTML, and JSON receipts (x64)
         if: ${{ always() }}
         continue-on-error: true
