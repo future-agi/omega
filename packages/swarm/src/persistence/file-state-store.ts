@@ -85,7 +85,7 @@ export interface PersistedFileLease {
   readonly pathPattern: string;
   readonly mode: FileLease["mode"];
   readonly ttlMs: number;
-  readonly symbolHint?: string;
+  readonly symbols?: readonly string[];
 }
 
 export interface PersistedDriveEntry {
@@ -433,7 +433,7 @@ export class FileSwarmStateStore {
           pathPattern: lease.pathPattern,
           mode: lease.mode,
           ttlMs: Math.max(10_000, lease.expiresAtMs - now),
-          ...(lease.symbolHint !== undefined ? { symbolHint: lease.symbolHint } : {}),
+          ...(lease.symbols.length > 0 ? { symbols: [...lease.symbols] } : {}),
         }));
 
       const driveEntries: PersistedDriveEntry[] = engine
@@ -624,7 +624,7 @@ export class FileSwarmStateStore {
           if (node.digest.length > 0) {
             engine.recordNodeDigest(rec.id, node.id, node.digest);
           }
-          if (node.computeProvider !== undefined) {
+          if (node.computeProvider !== undefined && node.computeNodeId !== undefined) {
             engine.assignCompute(rec.id, node.id, node.computeProvider, node.computeNodeId);
           }
           totalNodes += 1;
@@ -647,7 +647,7 @@ export class FileSwarmStateStore {
         if (node.digest.length > 0) {
           engine.recordNodeDigest(rec.id, node.id, node.digest);
         }
-        if (node.computeProvider !== undefined) {
+        if (node.computeProvider !== undefined && node.computeNodeId !== undefined) {
           engine.assignCompute(rec.id, node.id, node.computeProvider, node.computeNodeId);
         }
         totalNodes += 1;
@@ -690,13 +690,16 @@ export class FileSwarmStateStore {
 
       // Restore active file leases.
       for (const lease of swarmSnap.activeLeases) {
+        const leaseSymbols = ownField(lease, "symbols");
         engine.leases.acquire({
           swarmId: lease.swarmId,
           holderNodeId: lease.holderNodeId,
           pathPattern: lease.pathPattern,
           mode: lease.mode,
           ttlMs: lease.ttlMs,
-          ...(lease.symbolHint !== undefined ? { symbolHint: lease.symbolHint } : {}),
+          ...(leaseSymbols !== undefined && leaseSymbols.length > 0
+            ? { symbols: leaseSymbols }
+            : {}),
         });
       }
 

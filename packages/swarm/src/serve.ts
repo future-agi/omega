@@ -99,6 +99,12 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isRpcResponseList(
+  value: JsonRpcResponse | readonly JsonRpcResponse[],
+): value is readonly JsonRpcResponse[] {
+  return Array.isArray(value);
+}
+
 function readStr(obj: Readonly<Record<string, unknown>>, key: string): string | undefined {
   const val = Object.hasOwn(obj, key) ? obj[key] : undefined;
   return typeof val === "string" && val.trim().length > 0 ? val.trim() : undefined;
@@ -862,7 +868,7 @@ export class LiveSwarmServeDaemon {
     const durationMs = Number((performance.now() - t0).toFixed(2));
     const ok =
       rpcResponse === null ||
-      (Array.isArray(rpcResponse)
+      (isRpcResponseList(rpcResponse)
         ? rpcResponse.every((r) => r.error === undefined)
         : rpcResponse.error === undefined);
 
@@ -1026,7 +1032,11 @@ export class LiveSwarmServeDaemon {
         return args["swarmId"];
       }
     }
-    if (rpcResponse !== null && !Array.isArray(rpcResponse) && isPlainRecord(rpcResponse.result)) {
+    if (
+      rpcResponse !== null &&
+      !isRpcResponseList(rpcResponse) &&
+      isPlainRecord(rpcResponse.result)
+    ) {
       const content = rpcResponse.result["content"];
       if (Array.isArray(content) && content.length > 0 && isPlainRecord(content[0])) {
         const text = content[0]["text"];
