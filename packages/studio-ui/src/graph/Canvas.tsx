@@ -5,7 +5,7 @@
 // loop-routes.ts) and counted in the fit with every pill, so a loop's lane and pill are never cut off at the pane's edge. It fits itself whenever the graph or its pane changes, at a readable scale (map-scale.ts:
 // never below 0.85; on a phone it is fitted above the zoom row and centred across; a graph too tall for that scrolls inside the pane, the wheel pans; on a phone a graph
 // wider than the panel at the floor widens the pane to hold it and the panel scrolls sideways in its own box, opening centred, until Fit), and brings the selected node
-// into view (scrolling the panel first). Zoom in, zoom out, Fit and an overview (minimap) sit on it from the first paint (MapControls.tsx; the keys + - 0 and `f`
+// into view (scrolling the panel first). It opens with the graph's first step in view and follows the step that runs, until the person moves it or selects a step. Zoom in, zoom out, Fit and an overview (minimap) sit on it from the first paint (MapControls.tsx; the keys + - 0 and `f`
 // work too; a ctrl+wheel notch is one 1.15x step); a pan or zoom keeps where the person put the map until Fit. A soft fade at a pane edge says the graph continues past it. When an earlier step is selected one quiet line
 // (announced politely) says the map shows that moment. It renders every node, not only the visible ones, so what is
 // on the page is exactly the graph document. A map that cannot be drawn says so in its place (map-problem.tsx): an
@@ -26,7 +26,7 @@ import type { Box } from "./loop-routes.js";
 import { MapBoundary, MapProblem, tryLayout } from "./map-problem.js";
 import { expandedHeight } from "./node-runs.js";
 import { slotsKey, useSlotHeights } from "./slot-heights.js";
-import { edgesPast, fitPane, inView, MAP_NARROW_QUERY, MAP_PADDING, MAP_ZOOM_FLOOR, MAP_ZOOM_MAX, MAP_ZOOM_MIN, revealBox, sameViewport } from "./map-scale.js";
+import { edgesPast, fitPane, inView, MAP_NARROW_QUERY, MAP_PADDING, MAP_ZOOM_FLOOR, MAP_ZOOM_MAX, MAP_ZOOM_MIN, revealBox, runningBox, sameViewport, type Bounds } from "./map-scale.js";
 import { MapControls } from "./MapControls.js";
 import { StudioGroupCard, StudioNodeCard } from "./NodeCard.js";
 import { InstructionsOpenContext } from "./NodeAssistant.js";
@@ -43,7 +43,7 @@ export interface CanvasProps {
   readonly onXray: (depth: number) => void;
   readonly onOpenSubgraph?: (node: StudioGraphNode) => void;
   /** Opens a step's Calls: an agent card's tool calls (map-tool-calls.ts) lead there. */
-  readonly onOpenCalls?: (nodeId: string) => void;
+  readonly onOpenCalls?: (nodeId: string, callId?: string) => void;
   readonly focusId?: string | undefined;
   /** Bumped to ask for a fit (the `f` key). */
   readonly fitRequest: number;
@@ -61,12 +61,22 @@ const allMeasured = (state: ReactFlowState): boolean => {
 /** Where the canvas itself last put the map (a fit or a reveal): a move that ends anywhere else is the person's. */
 type Settled = MutableRefObject<Viewport | undefined>;
 
+/** A top-level card's box as it is drawn, or undefined while it is not. */
+const boxOf = (flow: ReturnType<typeof useReactFlow>, id: string): Bounds | undefined => {
+  const node = flow.getInternalNode(id);
+  return node === undefined ? undefined : { ...node.internals.positionAbsolute, width: node.measured.width ?? 0, height: node.measured.height ?? 0 };
+};
+
 /**
  * Fits the graph at a readable scale: once its nodes are measured, whenever the pane or a card's size changes (a card
- * grows a line when its step runs) while the person has not moved the map, and on request.
+ * grows a line when its step runs) while the person has not moved the map, and on request. Once the map has gone along with
+ * a run (`followed`), a card that grows moves it no more: it would go back to the first step each time.
  */
-function FitMap({ request, moved, revision, onFitted, settled, loops }: {
+function FitMap({ request, moved, revision, onFitted, settled, loops, start, followed }: {
   readonly request: number; readonly moved: boolean; readonly revision: string; readonly onFitted: () => void; readonly settled: Settled;
+  /** The step the graph begins with. */
+  readonly start: string | undefined;
+  readonly followed: MutableRefObject<string | undefined>;
   /** The box the cards, lines and pills take (lines and pills are edges, so the nodes' bounds leave them out). */
   readonly loops: Box | undefined;
 }): null {
@@ -83,15 +93,18 @@ function FitMap({ request, moved, revision, onFitted, settled, loops }: {
     if (ids.length === 0) return;
     const nodes = flow.getNodesBounds(ids);
     const box = loops === undefined ? nodes : union(nodes, loops);
-    const target = fitPane(box, width, height, whole.current, globalThis.matchMedia?.(MAP_NARROW_QUERY).matches ?? false);
+    const target = fitPane(box, width, height, whole.current, globalThis.matchMedia?.(MAP_NARROW_QUERY).matches ?? false,
+      start === undefined ? undefined : boxOf(flow, start));
+    followed.current = undefined;
     // Recorded before the move: its own end arrives later (debounced) and a person's gesture can cancel it.
     settled.current = target;
     void flow.setViewport(target);
     onFitted();
-  }, [flow, width, height, onFitted, settled, loops]);
+  }, [flow, width, height, onFitted, settled, loops, start, followed]);
   const first = useRef(true);
   useEffect(() => {
     if (!ready) return;
+    if (!first.current && followed.current === `${width}x${height}`) return;
     if (first.current || !moved) { first.current = false; fit(); }
   // A change refits only while the person has not moved the map; their pan and zoom stay until they press Fit.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,37 +116,61 @@ function FitMap({ request, moved, revision, onFitted, settled, loops }: {
 /**
  * Brings the selected node into view (keeping the zoom) when it is outside what is on screen: on a phone, where the panel
  * scrolls sideways over a pane wider than itself, by scrolling the panel first, then by moving the map for what is left.
+ * With nothing selected, and a map the person did not move, it does so for the step that runs (`running`), so that a run is
+ * seen where it is.
  */
-function RevealSelected({ nodeId, settled, host }: { readonly nodeId: string | undefined; readonly settled: Settled; readonly host: RefObject<HTMLDivElement> }): null {
+function RevealSelected({ nodeId, running, moved, followed, settled, host, scrolledTo }: {
+  readonly nodeId: string | undefined;
+  /** The steps that run now, in the graph's order, as one text. */
+  readonly running: string;
+  readonly moved: boolean;
+  readonly followed: MutableRefObject<string | undefined>;
+  readonly settled: Settled; readonly host: RefObject<HTMLDivElement>;
+  /** Where the canvas last scrolled the panel to. */
+  readonly scrolledTo: MutableRefObject<number>;
+}): null {
   const flow = useReactFlow();
   const ready = useStore(allMeasured);
   const width = useStore((state) => state.width);
   const height = useStore((state) => state.height);
+  const follow = nodeId === undefined && !moved ? running : "";
   useEffect(() => {
-    if (!ready || nodeId === undefined || width <= 0) return;
-    const node = flow.getInternalNode(nodeId);
-    if (node === undefined) return;
-    const box = { ...node.internals.positionAbsolute, width: node.measured.width ?? 0, height: node.measured.height ?? 0 };
+    if (!ready || (nodeId === undefined && follow === "") || width <= 0) return;
     const viewport = flow.getViewport();
     const panel = host.current;
     const room = panel === null || panel.clientWidth <= 0 ? width : Math.min(width, panel.clientWidth);
     const seen = (offset: number) => ({ ...viewport, x: viewport.x - offset });
     let offset = panel?.scrollLeft ?? 0;
-    if (inView(box, seen(offset), room, height)) return;
+    const box = nodeId !== undefined ? boxOf(flow, nodeId)
+      : runningBox((JSON.parse(follow) as string[]).flatMap((id) => boxOf(flow, id) ?? []), seen(offset), room, height);
+    if (box === undefined || inView(box, seen(offset), room, height)) return;
+    if (nodeId === undefined) {
+      // A panel the person scrolled is where they look: it stays there.
+      if (panel !== null && panel.scrollWidth > panel.clientWidth && Math.abs(panel.scrollLeft - scrolledTo.current) > 1) return;
+      followed.current = `${width}x${height}`;
+    }
     if (panel !== null && panel.scrollWidth > panel.clientWidth) {
       const left = box.x * viewport.zoom + viewport.x;
       const right = left + box.width * viewport.zoom;
       const want = left < offset ? left - MAP_PADDING : right > offset + room ? right - room + MAP_PADDING : offset;
       panel.scrollLeft = Math.max(0, Math.min(panel.scrollWidth - panel.clientWidth, want));
       offset = panel.scrollLeft;
+      scrolledTo.current = offset;
       if (inView(box, seen(offset), room, height)) return;
     }
     const target = revealBox(box, seen(offset), room, height);
     const moved = { ...target, x: target.x + offset };
     settled.current = moved;
-    void flow.setViewport(moved, { duration: 150 });
-  }, [flow, ready, nodeId, width, height, settled, host]);
+    const still = nodeId === undefined && globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    void flow.setViewport(moved, still ? undefined : { duration: 150 });
+  }, [flow, ready, nodeId, follow, width, height, settled, host, followed, scrolledTo]);
   return null;
+}
+
+/** The step the graph begins with: the first that no other leads to, else the first one. */
+export function firstStep(graph: Pick<StudioGraphDocument, "nodes" | "edges">): string | undefined {
+  const led = new Set(graph.edges.map((edge) => edge.target));
+  return (graph.nodes.find((node) => !led.has(node.id)) ?? graph.nodes[0])?.id;
 }
 
 /** The pane edges the graph runs past, as a soft fade on each (the map pans to show what is there). */
@@ -190,7 +227,7 @@ type Size = { readonly width: number; readonly height: number };
  * fade). Opened, and whenever the scrollable width changes, the panel is scrolled to the middle, so the first view is the
  * fit's own: centred across, the start in view. `recentre` asks for that after a fit.
  */
-function usePanelScroll(host: RefObject<HTMLDivElement>, drawing: string | undefined): () => void {
+function usePanelScroll(host: RefObject<HTMLDivElement>, drawing: string | undefined, scrolledTo: MutableRefObject<number>): () => void {
   const centredAt = useRef(-1);
   const update = useCallback(() => {
     const panel = host.current;
@@ -208,9 +245,10 @@ function usePanelScroll(host: RefObject<HTMLDivElement>, drawing: string | undef
     if (room !== centredAt.current) {
       centredAt.current = room;
       panel.scrollLeft = room / 2;
+      scrolledTo.current = panel.scrollLeft;
     }
     update();
-  }, [host, update]);
+  }, [host, update, scrolledTo]);
   useEffect(() => {
     const panel = host.current;
     if (panel === null) return;
@@ -312,7 +350,9 @@ function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph
   const [fits, setFits] = useState(0);
   useEffect(() => { if (fitRequest > 0) setFits((count) => count + 1); }, [fitRequest]);
   const host = useRef<HTMLDivElement>(null);
-  const recentre = usePanelScroll(host, drawing.problem !== undefined ? undefined : `${graph.fingerprint}:${graph.xray.requested}`);
+  // Where the canvas itself last scrolled the panel to: anywhere else is the person's own scroll.
+  const scrolledTo = useRef(0);
+  const recentre = usePanelScroll(host, drawing.problem !== undefined ? undefined : `${graph.fingerprint}:${graph.xray.requested}`, scrolledTo);
   const fitted = useCallback(() => { setMoved(false); recentre(); }, [recentre]);
   // The width the graph takes at the readable floor with its padding: on a phone (map.css) the pane is at least this wide
   // and the panel scrolls sideways over it, rather than the graph being cut at the panel's edges. Fit lifts it: Fit
@@ -327,6 +367,17 @@ function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph
   // the map; the canvas's own fits and reveals have no event. One comparison at the end covers a pinch that reaches
   // the floor on its first tick and a one-notch wheel pan alike (xyflow reports a start per wheel tick, after it moved).
   const settled = useRef<Viewport | undefined>(undefined);
+  // The pane's size when the map last went along with the run; undefined when it stands where a fit put it.
+  const followed = useRef<string | undefined>(undefined);
+  const start = useMemo(() => firstStep(graph), [graph]);
+  // The steps that run now, or, while none does, those that wait for a person.
+  const running = useMemo(() => {
+    if (overlay.statuses === undefined || overlay.plan !== undefined || overlay.earlierAt !== undefined) return "";
+    const on = (status: string) => graph.nodes.filter((node) => overlay.statuses![node.id] === status).map((node) => node.id);
+    const runs = on("running");
+    const ids = runs.length > 0 ? runs : on("waiting");
+    return ids.length === 0 ? "" : JSON.stringify(ids);
+  }, [graph, overlay.statuses, overlay.plan, overlay.earlierAt]);
   // Each drawing of the map (a graph, an opened or closed nested node) is its own flow with its own store. xyflow
   // ends a gesture on a 150 ms timer that outlives the flow it began in (a click on a nested node's open control), and
   // calls the move-end handler of that flow's store; an end from a flow no longer drawn is ignored: it would compare
@@ -356,8 +407,8 @@ function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph
             proOptions={{ hideAttribution: true }} onlyRenderVisibleElements={false} deleteKeyCode={null} selectionKeyCode={null}
             multiSelectionKeyCode={null} panActivationKeyCode={null} zoomOnDoubleClick={false} aria-label="Map of the agent"
           >
-            <FitMap request={fits} moved={moved} revision={revision} onFitted={fitted} settled={settled} loops={loops} />
-            <RevealSelected nodeId={overlay.selectedNodeId} settled={settled} host={host} />
+            <FitMap request={fits} moved={moved} revision={revision} onFitted={fitted} settled={settled} loops={loops} start={start} followed={followed} />
+            <RevealSelected nodeId={overlay.selectedNodeId} running={running} moved={moved} followed={followed} settled={settled} host={host} scrolledTo={scrolledTo} />
             <MapEdgeCue />
             <MapControls host={host} fit={requestFit} onMoved={markMoved} moved={moved} minimap={minimap} toggleMinimap={toggleMinimap} />
             <MeasureNodes nodes={nodes} />

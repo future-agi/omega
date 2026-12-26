@@ -18,7 +18,7 @@
       "packages/core/src/model-http-fetch.ts:268-275": [{ "text": "if (", "sha": "24a363010a9b" }],
       "packages/core/src/model-http-fetch.ts:288-293": [{ "text": "return closeDelimited && result === false ? true : result;", "sha": "db233ded4b74" }],
       "packages/core/src/test-fetch-mark.ts:25-28": [{ "text": "export function markTestFetch<F extends typeof fetch>(fetchImpl: F): F {", "sha": "dd77bbb07e64" }],
-      "packages/studio-ui/src/app/EntryView.tsx:487-499": [{ "text": "}, [shownView, route, entryId, navigate]);", "sha": "65b5712cfdff" }],
+      "packages/studio-ui/src/app/EntryView.tsx:489-501": [{ "text": "}, [shownView, route, entryId, navigate]);", "sha": "65b5712cfdff" }],
       "packages/studio-ui/src/home/HomeSections.tsx:78": [{ "text": "{live ? <a data-testid=\"recent-newest\" href={routeHash({ kind: \"thread\", threadId: rows[0]!.threadId, runId: undefined, xray: 0 })}>Open newest chat</a> : null}", "sha": "75d208378420" }],
       "packages/studio-ui/src/render/AnswerFiles.tsx:60-71": [{ "text": "/** Per file, why a channel reply holds it back (10 files, 20 MiB each, 25 MiB in all), or \"\" when it goes out. */", "sha": "4979eafe93b0" }],
       "packages/studio-ui/src/run/StartedBy.tsx:15-40": [{ "text": "export function starterWho(starter: StudioRunStarter): string {", "sha": "5acf9c27726d" }],

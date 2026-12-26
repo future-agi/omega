@@ -1,7 +1,7 @@
 // An agent card's tool calls on the map (map-tool-calls.ts): under the card's words, a small lane joined to the agent by a dashed
 // line (the observed look: seen in the run, not declared), one small tool card per tool the step called, in the order first called:
 // the tool icon, its name, ×N when called more than once, its state as icon and word, and the time its calls took. Each is a
-// button that opens the step's Calls, where every call is listed with its arguments and result; its name says the tool, the
+// button that opens the step's Calls at that tool's first call, with its arguments and result; its name says the tool, the
 // count, the state and where it leads. The lane is a group named for the agent, so a screen reader hears whose calls they are.
 // A click never also selects the card under it (the card's own click opens the step's output).
 
@@ -17,12 +17,12 @@ export function MapToolCalls({
 }: {
   readonly agent: string;
   readonly tools: readonly MapToolCall[];
-  /** Opens the step's Calls; undefined where the map cannot (a nested graph's card): the tools are then words, not buttons. */
-  readonly open: (() => void) | undefined;
+  /** Opens the step's Calls at one call; undefined where the map cannot (a nested graph's card): the tools are then words, not buttons. */
+  readonly open: ((callId: string | undefined) => void) | undefined;
 }): ReactElement {
-  const click = (event: MouseEvent) => {
+  const click = (event: MouseEvent, tool: MapToolCall) => {
     event.stopPropagation();
-    open?.();
+    open?.(tool.callIds[0]);
   };
   return (
     <div
@@ -70,7 +70,7 @@ export function MapToolCalls({
                   data-status={tool.status}
                   aria-label={`${name}. Open ${agent}'s calls`}
                   title={`${tool.name}: ${look.word}. Open ${agent}'s calls`}
-                  onClick={click}
+                  onClick={(event) => click(event, tool)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") event.stopPropagation();
                   }}

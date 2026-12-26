@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { layoutGraph } from "./layout.js";
 import { forwardPillOf } from "./loop-layout-checks.js";
 import { DRAFT_REVIEW } from "./loop-test-runs.js";
-import { edgesPast, fitMap, inView, MAP_TALL_PADDING, MAP_ZOOM_FLOOR, revealBox, sameViewport } from "./map-scale.js";
+import { edgesPast, fitMap, fitWholeMap, inView, MAP_PADDING, MAP_TALL_PADDING, MAP_ZOOM_FLOOR, revealBox, runningBox, sameViewport } from "./map-scale.js";
 import { gedge, gnode, graphDoc, ROUTER } from "./map-test-runs.js";
 import { edgeText } from "./model.js";
 
@@ -66,6 +66,36 @@ describe("the map's scale", () => {
     const moved = revealBox(box, view, 640, 600);
     expect(moved.zoom).toBe(0.85);
     expect(inView(box, moved, 640, 600)).toBe(true);
+  });
+
+  it("opens a graph too wide for the pane with its first step in the middle, and leaves no room beside the graph", () => {
+    // Six steps side by side under the first one, in panes of usual laptops.
+    const wide = { x: 0, y: 0, width: 1600, height: 500 };
+    const first = { x: 680, y: 0, width: 240, height: 76 };
+    for (const width of [560, 640, 900, 1200]) {
+      const view = fitMap(wide, width, 700, undefined, undefined, first);
+      expect([width, inView(first, view, width, 700)]).toEqual([width, true]);
+      expect(Math.abs((first.x + 120) * view.zoom + view.x - width / 2)).toBeLessThan(1);
+    }
+    // A first step at one end: the graph's own edge stands at the pane's, not in its middle.
+    const left = fitMap(wide, 640, 700, undefined, undefined, { ...first, x: 0 });
+    expect(left.x).toBe(MAP_PADDING);
+    const right = fitMap(wide, 640, 700, undefined, undefined, { ...first, x: 1360 });
+    expect(1600 * right.zoom + right.x).toBe(640 - MAP_PADDING);
+    // Fit draws the graph smaller, and does the same where it is still too wide.
+    const whole = fitWholeMap({ ...wide, width: 4000 }, 640, 700, { ...first, x: 1880 });
+    expect(inView({ ...first, x: 1880 }, whole, 640, 700)).toBe(true);
+    // One that fits stands in the middle, whatever its first step is.
+    expect(fitMap({ ...wide, width: 500 }, 640, 700, undefined, undefined, { ...first, x: 0 })).toEqual(fitMap({ ...wide, width: 500 }, 640, 700));
+  });
+
+  it("follows the steps that run: all where they fit, else the first, and nothing while one is in view", () => {
+    const view = { x: 0, y: 0, zoom: 1 };
+    const step = (x: number, y: number) => ({ x, y, width: 240, height: 76 });
+    expect(runningBox([], view, 640, 600)).toBeUndefined();
+    expect(runningBox([step(100, 100), step(900, 100)], view, 640, 600)).toBeUndefined();
+    expect(runningBox([step(100, 900), step(400, 900)], view, 700, 600)).toEqual({ x: 100, y: 900, width: 540, height: 76 });
+    expect(runningBox([step(100, 900), step(800, 900)], view, 640, 600)).toEqual(step(100, 900));
   });
 
   it("a move that ends where the map already was is no move; a pinch to the floor or a one-notch pan is", () => {

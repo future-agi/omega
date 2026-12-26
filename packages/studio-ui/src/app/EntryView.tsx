@@ -459,9 +459,11 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const onOpenSubgraph = useCallback((node: StudioGraphNode) => navigate({ ...route, focusId: node.id, xray: node.depth + 1 }), [navigate, route]);
   // A node picked on the map opens its step view, which is in the story's column: a narrow window goes back to it.
   const selectNode = useCallback((nodeId: string) => { rememberStepOpener(); navigate(withNode(route, nodeId)); if (!wide) setMapOpen(false); }, [navigate, route, wide, rememberStepOpener]);
-  // An agent card's tool call opens its step on the Calls, where each call is listed with its arguments and result.
-  const openCalls = useCallback((nodeId: string) => { rememberStepOpener(); navigate({ ...withNode(route, nodeId), tab: "calls" }); if (!wide) setMapOpen(false); },
-    [navigate, route, wide, rememberStepOpener]);
+  // An agent card's tool call opens its step on the Calls, at that call: each is listed with its arguments and result.
+  const openCalls = useCallback((nodeId: string, callId?: string) => {
+    if (callId !== undefined && runId !== undefined) requestOpenCall({ runId, nodeId, callId, tryIt: false });
+    rememberStepOpener(); navigate({ ...withNode(route, nodeId), tab: "calls" }); if (!wide) setMapOpen(false);
+  }, [navigate, route, runId, wide, rememberStepOpener]);
   const ended = model === undefined || ["succeeded", "failed", "cancelled"].includes(model.status);
   const breakpoints = useEntryBreakpoints({ entryId, graph: doc, liveRunId: ended ? undefined : runId, selectedNodeId: route.nodeId });
   const capabilities = connection.info?.capabilities ?? [];
