@@ -1,3 +1,5 @@
+import type { EvidenceTier } from "@omega/core";
+
 export const SOCIETY_CANDIDATE_RECONCILIATION_PROTOCOL =
   "omega-society-candidate-reconciliation/v1" as const;
 
@@ -9,6 +11,7 @@ export interface SocietyWorkerCandidate {
   readonly answer: string;
   readonly normalized: string;
   readonly concrete: boolean;
+  readonly evidenceTier?: EvidenceTier;
 }
 
 export interface SocietyCandidateReconciliationReceipt {
@@ -18,6 +21,8 @@ export interface SocietyCandidateReconciliationReceipt {
   readonly conflictingConcreteCandidates: boolean;
   readonly synthesizedCandidate?: string;
   readonly synthesizedDiffersFromWorkers: boolean;
+  /** Set when a unique PROVEN_100 candidate exists and no competing PROVEN_100 candidate conflicts with it. */
+  readonly provenWinner?: string;
   readonly required: boolean;
 }
 
@@ -103,7 +108,11 @@ function concreteCandidate(normalized: string): boolean {
  * merely prevents a joiner-created third value from erasing the worker evidence that preceded it.
  */
 export function societyCandidateReconciliation(options: {
-  readonly workers: readonly { readonly unitId: string; readonly output: string }[];
+  readonly workers: readonly {
+    readonly unitId: string;
+    readonly output: string;
+    readonly evidenceTier?: EvidenceTier;
+  }[];
   readonly synthesized: string;
 }): SocietyCandidateReconciliationReceipt {
   const workerCandidates = options.workers.flatMap((worker): SocietyWorkerCandidate[] => {
@@ -115,11 +124,18 @@ export function societyCandidateReconciliation(options: {
       answer,
       normalized,
       concrete: concreteCandidate(normalized),
+      ...(worker.evidenceTier !== undefined ? { evidenceTier: worker.evidenceTier } : {}),
     }];
   });
   const concreteCandidates = [...new Set(
     workerCandidates.filter((candidate) => candidate.concrete).map((candidate) => candidate.normalized),
   )];
+  const provenNormalized = [...new Set(
+    workerCandidates
+      .filter((candidate) => candidate.concrete && candidate.evidenceTier === "PROVEN_100")
+      .map((candidate) => candidate.normalized),
+  )];
+  const provenWinner = provenNormalized.length === 1 ? provenNormalized[0] : undefined;
   const synthesizedAnswer = terminalCandidate(options.synthesized);
   const synthesizedCandidate = synthesizedAnswer === undefined
     ? undefined
@@ -136,6 +152,7 @@ export function societyCandidateReconciliation(options: {
     conflictingConcreteCandidates,
     ...(synthesizedCandidate !== undefined ? { synthesizedCandidate } : {}),
     synthesizedDiffersFromWorkers,
+    ...(provenWinner !== undefined ? { provenWinner } : {}),
     required: conflictingConcreteCandidates || synthesizedDiffersFromWorkers,
   };
 }

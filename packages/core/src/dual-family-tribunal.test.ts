@@ -181,4 +181,70 @@ describe("DualFamilyTribunalOrchestrator", () => {
       false,
     );
   });
+
+  it("protects a unique PROVEN_100 primary-source candidate via evidenceGate", async () => {
+    const primaryTribunal = vi.fn(async () => ({
+      answer: "wrong",
+      rawText: "should not run",
+    }));
+    const orchestrator = createDualFamilyTribunalOrchestrator<string>({
+      leadA: async () => ({
+        answer: "wrong",
+        rawText: "ungrounded guess A",
+        evidence: { tier: "UNCERTAIN", method: "ungrounded" },
+      }),
+      leadB: async () => ({
+        answer: "wrong",
+        rawText: "ungrounded guess B",
+        evidence: { tier: "UNCERTAIN", method: "ungrounded" },
+      }),
+      leadC: async () => ({
+        answer: "1538",
+        rawText: "verified from official PDF",
+        evidence: { tier: "PROVEN_100", method: "local_file", sourceUri: "file:///report.pdf" },
+      }),
+      primaryTribunal,
+      evidenceGate: true,
+    });
+
+    const result = await orchestrator.solve({ prompt: "Total earnings in millions?" });
+    expect(result.route).toBe("evidence_gate");
+    expect(result.finalAnswer).toBe("1538");
+    expect(primaryTribunal).not.toHaveBeenCalled();
+  });
+
+  it("runs zero-anchor blindVerifier on disagreement and validates output contract", async () => {
+    const blindVerifier = vi.fn(async (task) => {
+      // Zero-anchor guarantee: blindVerifier only receives raw task prompt
+      expect(task.prompt).toContain("Don't put the percent sign");
+      return {
+        answer: "6.57%",
+        rawText: "Independent zero-anchor derivation: 6.57%",
+        servedModel: "blind-verifier-model",
+      };
+    });
+    const primaryTribunal = vi.fn(async () => ({
+      answer: "3.89",
+      rawText: "should not be needed",
+    }));
+
+    const orchestrator = createDualFamilyTribunalOrchestrator<string>({
+      leadA: async () => ({ answer: "6.57%", rawText: "Lead A" }),
+      leadB: async () => ({ answer: "3.89", rawText: "Lead B" }),
+      blindVerifier,
+      blindVerifyMode: "on_disagreement",
+      primaryTribunal,
+      outputContractGuard: true,
+    });
+
+    const result = await orchestrator.solve({
+      prompt: "What was the annual percent change? Don't put the percent sign in your answer.",
+    });
+    expect(result.route).toBe("blind_verified");
+    expect(result.finalAnswer).toBe("6.57");
+    expect(result.outputContractValidation?.ok).toBe(false);
+    expect(result.outputContractValidation?.normalizedSuggestion).toBe("6.57");
+    expect(blindVerifier).toHaveBeenCalledTimes(1);
+    expect(primaryTribunal).not.toHaveBeenCalled();
+  });
 });

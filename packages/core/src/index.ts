@@ -1645,7 +1645,10 @@ export * from "./society-region-lease-wiring.js";
 export {
   detectReasoningEffortDrop,
   isAbstentionOrRefusalAnswer,
+  type BlindVerifyMode,
   type ReasoningEffortDropInput,
   type ReasoningEffortDropSignal,
 } from "./dual-family-tribunal.js";
+export * from "./output-contract-guard.js";
+export * from "./temporal-source-resolver.js";
 
