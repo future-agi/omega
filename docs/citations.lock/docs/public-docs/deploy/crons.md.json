@@ -57,7 +57,7 @@
       "packages/studio/src/threads/idempotency.ts:112-115": [{ "text": "if (row.fingerprint !== fingerprint) {", "sha": "482a317493c1" }],
       "packages/studio/src/threads/idempotency.ts:12-12": [{ "text": "export const STUDIO_IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;", "sha": "99fec915c965" }],
       "packages/studio/src/threads/idempotency.ts:89-125": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "5d7c416ab256" }],
-      "packages/studio/src/threads/run-start.ts:188-310": [{ "text": "throw new StudioProtocolError(\"invalid_run\", \"Omega Agents sessions are append-only; use interrupt instead of rollback\", 409);", "sha": "69dc2cca5f6a" }],
+      "packages/studio/src/threads/run-start.ts:188-310": [{ "text": "throw new StudioProtocolError(\"invalid_run\", \"Omega Agents sessions are append-only; use interrupt instead of rollback\", 409);", "sha": "19732f4653ec" }],
       "packages/studio/src/threads/run-start.ts:243-250": [{ "text": "if (key !== undefined) {", "sha": "d082e961e4ca" }]
     }
   }
