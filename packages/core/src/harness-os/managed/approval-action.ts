@@ -52,11 +52,24 @@ export function approvalReviewCommand(toolName: string, args: JsonObject): reado
   return [toolName, json];
 }
 
-/** Stable bounded step display. The suffix keeps distinct long actions distinguishable. */
+/**
+ * Stable bounded step display. The suffix keeps distinct long actions distinguishable: it is the hash of the whole
+ * canonical JSON. A long action is cut at its end, so its short values stand first: whom a message was for is not lost
+ * behind its text. Every whole member before the cut is exact.
+ */
 export function approvalActionSummary(args: JsonObject): string {
   const json = canonicalApprovalJson(args ?? {});
   if (json.length <= 400) return json;
   const digest = createHash("sha256").update(json).digest("hex");
-  return `${textStart(json, 320)}...[sha256:${digest}]`;
+  return `${textStart(shortValuesFirst(args), 320)}...[sha256:${digest}]`;
+}
+
+/** The same JSON object with its shortest members first; members of one length stay in the order of their names. */
+function shortValuesFirst(args: JsonObject): string {
+  const members = Object.keys(args)
+    .filter((key) => args[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalApprovalJson(args[key])}`);
+  return `{${members.sort((one, other) => one.length - other.length).join(",")}}`;
 }
 import { textStart } from "../../society-text-cut.js";

@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY } from "../../../spend-budget.js";
 import type { JsonObject, ToolDefinition, ToolExecutionContext } from "../../../types.js";
+import { canonicalApprovalJson } from "../approval-action.js";
 import type { ManagedTaskExecutionContext, TaskStepStart } from "../types.js";
 import { ManagedToolActivityTracker, managedToolCommand } from "./activity.js";
 
@@ -58,6 +60,21 @@ describe("managed agent-loop tool activity", () => {
     expect(command[1]).toHaveLength(396);
     expect(command[1]).toMatch(/^\{"path":"reports\/final\.md","query":"x+/);
     expect(command[1]).toMatch(/\.\.\.\[sha256:[a-f0-9]{64}\]$/);
+  });
+
+  it("keeps the short values of a long call whole, in front of the long ones", () => {
+    const message = `Dear Alder Books, ${"your invoice is open. ".repeat(40)}`;
+    const args = { attachments: ["a.pdf", "b.pdf"], message, subject: "Invoice", to: "Alder Books" };
+    const command = managedToolCommand("send_message", args);
+    expect(command[1]).toMatch(/^\{"to":"Alder Books","subject":"Invoice","attachments":\["a\.pdf","b\.pdf"\],"message":"Dear Alder Books, your invoice is open\. /);
+    expect(command[1]).toHaveLength(396);
+    // The same call in another order is the same text, and the hash is that of the whole canonical JSON, as before.
+    expect(managedToolCommand("send_message", { to: args.to, subject: args.subject, message, attachments: args.attachments })).toEqual(command);
+    expect(managedToolCommand("send_message", { ...args, to: "Birch Cafe" })[1]).not.toBe(command[1]);
+    expect(command[1].endsWith(`...[sha256:${createHash("sha256").update(canonicalApprovalJson(args)).digest("hex")}]`)).toBe(true);
+    // Members of one length stay in the order of their names, and a short call is written as it always was.
+    expect(managedToolCommand("x", { b: "1", a: "2", text: "y".repeat(500) })[1]).toMatch(/^\{"a":"2","b":"1","text":"yy/);
+    expect(managedToolCommand("send_message", { to: "Alder Books", message: "Hello" })[1]).toBe('{"message":"Hello","to":"Alder Books"}');
   });
 
   it("durably begins before entering a long-running physical tool body", async () => {
