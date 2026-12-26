@@ -61,7 +61,7 @@
       "packages/cli/src/deploy-dockerfile.ts:20-73": [{ "text": "export async function deployDockerfileCommand(args: readonly string[], io: DeployCommandIo): Promise<number> {", "sha": "179276707219" }],
       "packages/cli/src/deploy-import.ts:18-36": [{ "text": "export function deployImportCommand(args: readonly string[], io: DeployCommandIo): number {", "sha": "5c7b49a49a6a" }],
       "packages/cli/src/deploy-remote.ts:176-230": [{ "text": "const auth = response.status === 401 || response.status === 403 ? \" Check --token-file or OMEGA_CONTROL_PLANE_TOKEN and workspace permissions.\" : \"\";", "sha": "15f072591512" }],
-      "packages/cli/src/dev/dev-command.ts:320-328": [{ "text": "/** Own the tunnel on both command paths; only announce readiness once origin admission succeeds. */", "sha": "1c7e2a95846d" }],
+      "packages/cli/src/dev/dev-command.ts:321-329": [{ "text": "/** Own the tunnel on both command paths; only announce readiness once origin admission succeeds. */", "sha": "1c7e2a95846d" }],
       "packages/cli/src/dev/dev-deploy.live.test.ts:218-229": [{ "text": "settled = current.state === \"succeeded\" || current.state === \"failed\";", "sha": "9946857b53c2" }],
       "packages/cli/src/dev/dev-start.ts:110-136": [{ "text": "// Capture operator authority before any await; project code never inherits remote management configuration.", "sha": "52e543f581e8" }],
       "packages/cli/src/init-command.ts:239-268": [{ "text": "const files: InitFile[] = [", "sha": "b64e2db19eee" }],

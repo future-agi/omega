@@ -12,7 +12,7 @@ vi.mock("@omega/studio", () => ({ discoverStudioProject: vi.fn(() => ({ declarat
 vi.mock("./dev-human-print.js", () => ({ studioDevHumanLines: (input: { models: string }) => [input.models] }));
 vi.mock("./dev-keys-input.js", () => ({ listenForDevKeys: () => undefined }));
 vi.mock("./dev-open.js", () => ({ studioOpener: () => ({ close: () => undefined }) }));
-vi.mock("./dev-print.js", () => ({ platformLinkLine: () => undefined, printStudioDevStart: vi.fn() }));
+vi.mock("./dev-print.js", () => ({ platformLinkLine: () => undefined, printStudioDevStart: vi.fn(), retentionLine: () => undefined }));
 
 const SPEC = "openai:gpt-5-mini";
 // Constructed, non-real fixture values only; no environment file or real credential is read.

@@ -1,5 +1,7 @@
 // Retention for the local dev store: one concern. Runs that have ended (succeeded, failed or cancelled) are
 // deleted once older than 30 days, and the oldest of them go first while the store holds more than 2 GB.
+// A chat is kept or goes as a whole, by the age of its newest turn (store/retention-chats.ts): no turn is taken out of a chat
+// that is in use. A chat is also kept while a schedule writes into it or a message to it is being sent.
 // A run that is running, waiting, paused or interrupted is never deleted, whatever its age: it still has
 // work or a decision ahead of it. A run is deleted whole (Studio's row, its event log, its thread link and
 // core's record) in one transaction, so it can never come back half-deleted. That needs core's records to
@@ -9,7 +11,7 @@
 // A run that ended within the grace period (default a day) is never deleted, so a result is not gone before anyone
 // reads it; the report then says the store is still over its budget (KI-STUDIO-04). A deleted run takes its per-run
 // policy, live breakpoints and tool-approval rows with it (KI-STUDIO-05), and its webhook; never its run notices.
-// One pass deletes at most `maxDeletes` runs in one transaction; the scheduled pass repeats bounded passes, one turn of
+// One pass deletes at most `maxDeletes` runs in one transaction (a chat with more goes in a pass of its own); the scheduled pass repeats bounded passes, one turn of
 // the event loop apart, until no run is still due, so a large store never holds the server thread for the whole cleanup
 // (KI-STUDIO-02). The size budget is compared with the store's live pages, (page_count - freelist_count) * page_size,
 // not with the file: a store that is not incremental keeps freed pages until a VACUUM, so a file-size budget could never
@@ -17,6 +19,9 @@
 // a WAL checkpoint (KI-STUDIO-03).
 
 import { deleteChildCheckpointRows, sweepUnreachableChildRows } from "@omega/core";
+import { revokeThreadShares } from "../shares/share-store.js";
+import { recordDeletedThreadId } from "../threads/deleted-thread-ids.js";
+import { newestUpdate, type RetentionGroup, retentionGroups, runsIn } from "./retention-chats.js";
 import { SubstringSet } from "./substring-set.js";
 import { statSync } from "node:fs";
 import { types as utilTypes } from "node:util";
@@ -28,7 +33,7 @@ export interface StudioRetentionPolicy {
   readonly maxBytes: number;
   /** A run that ended less than this long ago is never deleted (default DEFAULT_RETENTION_GRACE_MS). */
   readonly graceMs?: number;
-  /** The most runs one pass deletes in one transaction (default DEFAULT_RETENTION_MAX_DELETES). A safe integer from 1 through Number.MAX_SAFE_INTEGER. */
+  /** The most runs one pass deletes in one transaction (default DEFAULT_RETENTION_MAX_DELETES); a chat is never split, so one with more runs goes in a pass of its own. A safe integer from 1 through Number.MAX_SAFE_INTEGER. */
   readonly maxDeletes?: number;
 }
 
@@ -83,7 +88,11 @@ interface RunState {
 
 export function applyStudioRetention(
   db: SqliteConnection,
-  options: { readonly ownsCoreRecords: boolean; readonly now: Date; readonly policy?: StudioRetentionPolicy; readonly location?: string }
+  options: {
+    readonly ownsCoreRecords: boolean; readonly now: Date; readonly policy?: StudioRetentionPolicy; readonly location?: string;
+    /** The row of a chat whose turns go is deleted with them. Without it the row stays: a program may hold the chat's id and come back. */
+    readonly deletesChats?: boolean;
+  }
 ): StudioRetentionReport {
   const policy = options.policy ?? DEFAULT_STUDIO_RETENTION;
   const maxDeletes = policy.maxDeletes ?? DEFAULT_RETENTION_MAX_DELETES;
@@ -99,8 +108,8 @@ export function applyStudioRetention(
   }
   const cutoff = options.now.getTime() - policy.maxAgeMs;
   const graceCutoff = options.now.getTime() - (policy.graceMs ?? DEFAULT_RETENTION_GRACE_MS);
-  const inGrace = (run: RunState) => !(Date.parse(run.updatedAt) < graceCutoff);
-  const aged = (run: RunState) => Date.parse(run.updatedAt) < cutoff;
+  const inGrace = (run: { readonly updatedAt: string }) => !(Date.parse(run.updatedAt) < graceCutoff);
+  const aged = (run: { readonly updatedAt: string }) => Date.parse(run.updatedAt) < cutoff;
   const deletableNow = (run: RunState | undefined): run is RunState => run !== undefined && ENDED.has(run.status) && !STUDIO_RETAINED_STATUSES.has(run.status);
   // The census reads statuses and markers only (no payloads) and takes no write lock; each batch below reads its runs again.
   const census = runStates(db);
@@ -111,48 +120,66 @@ export function applyStudioRetention(
   // Census order first; a protected run with only an event log comes last, as before.
   const skippedRunIds = [...census.filter((run) => protectedIds.has(run.id)).map((run) => run.id),
     ...[...protectedIds].filter((id) => !censusIds.has(id))];
-  const deletable = census.filter((run) => !protectedIds.has(run.id) && deletableNow(run))
-    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id));
   const graceKept = new Set<string>();
-  const ageDue: RunState[] = [];
-  const sizeCandidates: RunState[] = [];
-  for (const run of deletable) {
-    if (!aged(run)) sizeCandidates.push(run);
-    else if (inGrace(run)) graceKept.add(run.id);
-    else ageDue.push(run);
+  const keepForGrace = (group: RetentionGroup) => { for (const id of group.runIds) graceKept.add(id); };
+  const ageDue: RetentionGroup[] = [];
+  const sizeCandidates: RetentionGroup[] = [];
+  for (const group of retentionGroups(census, threadsOfRuns(db), (run) => !protectedIds.has(run.id) && deletableNow(run))) {
+    if (!aged(group)) sizeCandidates.push(group);
+    else if (inGrace(group)) keepForGrace(group);
+    else ageDue.push(group);
   }
   const batch = sqliteTransaction(db, () => {
     const bytesBefore = liveBytes(db);
     const statements = deleteStatements(db);
     const read = runReader(db);
     const deleted: string[] = [];
-    // A run is deleted only when it still qualifies now, inside the write lock: one resumed since the census is kept.
-    const tryDelete = (id: string, stillDue: (run: RunState) => boolean) => {
-      const run = read.state(id);
-      if (!deletableNow(run) || !stillDue(run) || read.isProtected(id)) return;
-      for (const statement of statements) statement.run(id);
-      deleted.push(id);
+    const chats = chatReader(db);
+    // A chat or a run is deleted only when it still qualifies now, inside the write lock: one with a new or a resumed turn
+    // since the census is kept. In doubt a chat is kept.
+    const tryDelete = (group: RetentionGroup, stillDue: (group: { readonly updatedAt: string }) => boolean) => {
+      const { threadId } = group;
+      if (threadId !== null && chats.inUse(threadId)) return;
+      const runs: RunState[] = [];
+      for (const { id, linkedAt } of threadId === null ? group.runIds.map((id) => ({ id, linkedAt: undefined })) : chats.links(threadId)) {
+        const run = read.state(id);
+        // A link without a run is left over from one that is gone, or belongs to one that is just starting.
+        if (run === undefined && linkedAt !== undefined && Date.parse(linkedAt) < graceCutoff && !read.exists(id)) continue;
+        if (!deletableNow(run) || read.isProtected(id)) return;
+        runs.push(run);
+      }
+      const updatedAt = newestUpdate(runs);
+      if (updatedAt === undefined || !stillDue({ updatedAt })) return;
+      // The agent's own process keeps a bridge chat too, and only that process can forget it: its row stays.
+      const whole = threadId !== null && options.deletesChats === true && !runs.some((run) => read.isBridge(run.id));
+      for (const { id } of runs) {
+        for (const statement of statements) statement.run(id);
+        deleted.push(id);
+      }
+      if (whole) chats.delete(threadId, at);
     };
+    // Whether the pass has room for the group: always for its first one, so a chat longer than a pass goes too.
+    const fits = (group: RetentionGroup) => deleted.length === 0 || deleted.length + group.runIds.length <= maxDeletes;
     let ageNext = 0;
-    for (; ageNext < ageDue.length && deleted.length < maxDeletes; ageNext++) {
-      tryDelete(ageDue[ageNext]!.id, (run) => aged(run) && !inGrace(run));
+    for (; ageNext < ageDue.length && fits(ageDue[ageNext]!); ageNext++) {
+      tryDelete(ageDue[ageNext]!, (group) => aged(group) && !inGrace(group));
     }
     let sizeNext = 0;
     if (ageNext === ageDue.length) {
       for (; sizeNext < sizeCandidates.length; sizeNext++) {
         if (liveBytes(db) <= policy.maxBytes) break;
-        const run = sizeCandidates[sizeNext]!;
-        if (inGrace(run)) { graceKept.add(run.id); continue; }
-        if (deleted.length >= maxDeletes) break;
-        tryDelete(run.id, (current) => !inGrace(current));
+        const group = sizeCandidates[sizeNext]!;
+        if (inGrace(group)) { keepForGrace(group); continue; }
+        if (!fits(group)) break;
+        tryDelete(group, (current) => !inGrace(current));
       }
     }
     // Child rows that no run reaches any more (an attempt kept writing after its run was deleted) go in the same transaction.
     sweepChildRows(db);
     const bytesAfter = liveBytes(db);
     const overBudget = bytesAfter > policy.maxBytes;
-    const sizeRemaining = overBudget ? sizeCandidates.slice(sizeNext).filter((run) => !inGrace(run)).length : 0;
-    return { deleted, bytesBefore, bytesAfter, overBudget, remaining: ageDue.length - ageNext + sizeRemaining };
+    const sizeRemaining = overBudget ? runsIn(sizeCandidates.slice(sizeNext).filter((group) => !inGrace(group))) : 0;
+    return { deleted, bytesBefore, bytesAfter, overBudget, remaining: runsIn(ageDue.slice(ageNext)) + sizeRemaining };
   });
   if (batch.deleted.length > 0) reclaimSpace(db);
   const pages = pageCounts(db);
@@ -329,10 +356,13 @@ function readRunState(row: unknown, id?: string): RunState | undefined {
 }
 
 /** Reads one run's status and Omega Agents markers again, by id, for a batch that is about to delete it. */
-function runReader(db: SqliteConnection): { state(id: string): RunState | undefined; isProtected(id: string): boolean } {
+function runReader(db: SqliteConnection): {
+  state(id: string): RunState | undefined; exists(id: string): boolean; isProtected(id: string): boolean; isBridge(id: string): boolean;
+} {
   const core = hasCoreTable(db);
   const studioRun = db.prepare("SELECT status, updated_at FROM studio_runs WHERE id = ?");
   const coreRun = core ? db.prepare("SELECT status, updated_at FROM omega_workflow_runs WHERE id = ?") : undefined;
+  const bridge = db.prepare("SELECT 1 AS marked FROM studio_runs WHERE id = ? AND json_extract(workflow_json, '$.metadata.studioAdapter') = 'bridge'");
   const markers = [
     db.prepare(`SELECT 1 AS marked FROM studio_runs WHERE id = ? AND ${STUDIO_RUN_MARKER}`),
     ...(core ? [db.prepare(`SELECT 1 AS marked FROM omega_workflow_runs WHERE id = ? AND ${CORE_RUN_MARKER}`)] : []),
@@ -349,7 +379,39 @@ function runReader(db: SqliteConnection): { state(id: string): RunState | undefi
       if (run === undefined) return undefined;
       return { id, status: run.status, updatedAt: record !== undefined && record.updatedAt > run.updatedAt ? record.updatedAt : run.updatedAt };
     },
-    isProtected: (id) => markers.some((marker) => marker.get(id) !== undefined)
+    exists: (id) => studioRun.get(id) !== undefined || coreRun?.get(id) !== undefined,
+    isProtected: (id) => markers.some((marker) => marker.get(id) !== undefined),
+    isBridge: (id) => bridge.get(id) !== undefined
+  };
+}
+
+/** The chat each run belongs to; a run without one is absent. */
+function threadsOfRuns(db: SqliteConnection): ReadonlyMap<string, string> {
+  if (!hasTable(db, "studio_run_links")) return new Map();
+  return new Map(db.prepare("SELECT run_id, thread_id FROM studio_run_links WHERE thread_id IS NOT NULL").all()
+    .map((row) => [String(row.run_id), String(row.thread_id)]));
+}
+
+/** Reads a chat again for a batch that is about to delete it, and deletes its row. */
+function chatReader(db: SqliteConnection): {
+  links(threadId: string): readonly { readonly id: string; readonly linkedAt: string }[];
+  inUse(threadId: string): boolean;
+  delete(threadId: string, at: string): void;
+} {
+  let links: SqliteStatement | undefined, users: readonly SqliteStatement[] | undefined;
+  return {
+    links: (threadId) => (links ??= db.prepare("SELECT run_id, created_at FROM studio_run_links WHERE thread_id = ?")).all(threadId)
+      .map((row) => ({ id: String(row.run_id), linkedAt: String(row.created_at) })),
+    // A schedule goes with its chat (its row refers to the chat's), and a message being sent has no run yet.
+    inUse: (threadId) => (users ??= ["studio_crons", "studio_chat_starts"].filter((table) => hasTable(db, table))
+      .map((table) => db.prepare(`SELECT 1 AS present FROM ${table} WHERE thread_id = ? LIMIT 1`))).some((user) => user.get(threadId) !== undefined),
+    delete: (threadId, at) => {
+      revokeThreadShares(db, threadId);
+      db.prepare("UPDATE studio_run_links SET thread_id = NULL WHERE thread_id = ?").run(threadId);
+      if (hasTable(db, "studio_deleted_thread_ids")) recordDeletedThreadId(db, threadId, at);
+      db.prepare("DELETE FROM studio_threads WHERE id = ?").run(threadId);
+      db.prepare("DELETE FROM studio_idempotency WHERE resource_id = ?").run(threadId);
+    }
   };
 }
 

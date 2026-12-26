@@ -119,7 +119,8 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus bounded HTTP headersTimeout/requestTimeout/connectionsCheckingInterval defaults (and optional headersTimeoutMs/requestTimeoutMs) on createServer. The previous pin was 28ead551.
     // Re-pinned for comment-only wording in server.ts (an internal reference dropped from the projectMemory doc comment); the previous pin was ef59ddef.
     // Plus the optional `societyApprovers` option (who may control a society; omitted: `local` under omega dev, none otherwise): its field and its state field. The previous pin was 371dbf68.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("028eeccf2ab8a6c4f9714807dc8c1fb0c0f76f45b14099eff73e2c8c6b73775b");
+    // Plus the rule of the timed clean-up: omega dev deletes a chat with its last runs, a served Studio keeps its row. The previous pin was 028eeccf.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("f47897b062c3b6aa1e20a9f85490421f5c8aa98cb67c92633d2d89b194e3eb85");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

@@ -52,7 +52,7 @@ import {
 import type { LegacyStudioRuns } from "../runs/legacy-runs.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { copyRuntimeIdentity, runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
-import { assertStudioRetentionInterval, scheduleStudioRetention, type StudioRetentionReport } from "../store/retention.js";
+import { applyStudioRetention, assertStudioRetentionInterval, scheduleStudioRetention, type StudioRetentionReport } from "../store/retention.js";
 import { scheduleStudioRetentionOnUrl } from "../store/retention-url.js";
 import { DEFAULT_HEARTBEAT_MS, StudioOpenStreams } from "../stream/sse-writer.js";
 import type { StudioWorkflowFixture } from "../server.js";
@@ -347,7 +347,10 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       });
     } catch (error) { await replica?.release(); unregister(); controls.close(); ownedStore?.close(); throw error; }
   } else {
-    retention = scheduleStudioRetention(devStore, options.retentionIntervalMs,
+    // In omega dev a chat goes with its name. A program that talks to omega serve may hold a chat's id: there its row stays.
+    const { sqlite, ownsCoreRecords, location } = devStore, deletesChats = options.identity?.mode !== "serve";
+    const applyRetention = () => applyStudioRetention(sqlite, { ownsCoreRecords, location, now: devStore.clock(), deletesChats });
+    retention = scheduleStudioRetention({ applyRetention }, options.retentionIntervalMs,
       options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure });
   }
   // Trace files of runs that are gone (retention, a deleted thread) go when Studio starts.
