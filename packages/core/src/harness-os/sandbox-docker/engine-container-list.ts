@@ -12,6 +12,7 @@
 import http from "node:http";
 import path from "node:path";
 import { containerRuntimeFromExecutable } from "../../container-runtime.js";
+import { ownField, regExpTest } from "../../own-fields.js";
 
 const MAX_ANSWER_BYTES = 1024 * 1024;
 const FULL_ID = /^[a-f0-9]{64}$/u;
@@ -24,8 +25,8 @@ function engineSocket(binaryPath: string, cliEnv: NodeJS.ProcessEnv): string | u
     containerRuntimeFromExecutable(binaryPath) !== "docker"
   )
     return undefined;
-  const host = cliEnv["DOCKER_HOST"];
-  return host !== undefined && /^unix:\/\/\/[^\s?#%]+$/u.test(host)
+  const host = ownField(cliEnv, "DOCKER_HOST");
+  return host !== undefined && regExpTest(/^unix:\/\/\/[^\s?#%]+$/u, host)
     ? host.slice("unix://".length)
     : undefined;
 }
@@ -87,9 +88,9 @@ function idsOf(answer: string): readonly string[] | undefined {
   }
   if (!Array.isArray(rows)) return undefined;
   const ids = rows.map((row: unknown) =>
-    typeof row === "object" && row !== null ? (row as { readonly Id?: unknown }).Id : undefined,
+    typeof row === "object" && row !== null ? ownField(row, "Id") : undefined,
   );
-  return ids.every((id): id is string => typeof id === "string" && FULL_ID.test(id))
+  return ids.every((id): id is string => typeof id === "string" && regExpTest(FULL_ID, id))
     ? ids
     : undefined;
 }
