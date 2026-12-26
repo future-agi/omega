@@ -2,6 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { useOptionalConnection } from "../connection/ConnectionProvider.js";
+import { heldText } from "../input/carried-text.js";
 import type { StudioAskOutcome, StudioChatToolCall, StudioChatView, StudioThread } from "@omega/studio-protocol/client";
 import { ChatView } from "./ChatView.js";
 
@@ -57,6 +59,8 @@ afterEach(async () => {
   host?.remove();
   window.localStorage.removeItem("omega-studio-chat-tool-calls");
   held.send.mockClear();
+  // Text left in the box waits for the next opening of the chat; each test starts without any.
+  heldText(useOptionalConnection()!.connection).length = 0;
 });
 
 async function mount(showTools: boolean): Promise<void> {
