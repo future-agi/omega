@@ -1,0 +1,33 @@
+{
+  "name": "@omega/swarm",
+  "version": "1.9.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Standalone, open-source, embeddable hyperscale fractal swarm orchestration framework with atomic BigInt micro-USD budget sub-leases, scoped squad boards, semantic file leases, shared swarm drive, blind verifier proof packs, universal run-anywhere compute mesh, and 3-zoom O(visible) projections up to 1,000,000 nodes.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "swarm",
+    "multi-agent",
+    "fractal-orchestration",
+    "mcp",
+    "compute-mesh",
+    "typescript"
+  ]
+}

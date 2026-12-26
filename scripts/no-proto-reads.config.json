@@ -283,6 +283,11 @@
       "include": "^packages/studio-ui/src/"
     },
     {
+      "name": "@omega/swarm",
+      "tsconfig": "packages/swarm/tsconfig.json",
+      "include": "^packages/swarm/src/"
+    },
+    {
       "name": "@omega/workflow-graph-provider",
       "tsconfig": "packages/workflow-graph-provider/tsconfig.json",
       "include": "^packages/workflow-graph-provider/src/"

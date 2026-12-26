@@ -14,7 +14,8 @@
 // Future AGI SDK (@future-agi/sdk on npm, futureagi on PyPI), not part of Omega.
 
 export const INTERNAL_PACKAGES = Object.freeze([
-  Object.freeze({ dir: "managed-client", name: "@omega/managed-client" })
+  Object.freeze({ dir: "managed-client", name: "@omega/managed-client" }),
+  Object.freeze({ dir: "swarm", name: "@omega/swarm" }),
 ]);
 
 /** `packages/<dir>` names of the internal packages. */

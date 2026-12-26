@@ -91,6 +91,7 @@ export const SHARDS = {
     "realtime-web-provider",
     "robotics-adapter",
     "robotics-ros2-provider",
+    "swarm",
     "workflow-graph-provider",
     "workflow-local-provider",
     "workflow-runtime-adapter",
