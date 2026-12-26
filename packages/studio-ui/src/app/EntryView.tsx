@@ -136,11 +136,17 @@ import { useWorkspaceActions } from "./workspace-actions.js";
 import { lazyChunk } from "./lazy-chunk.js";
 import type { CanvasProps } from "../graph/Canvas.js";
 
-// The map's code (React Flow and the layout) is a chunk of its own, fetched once the page has started (lazy-chunk.ts).
-// If that chunk does not load (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
+// The map's code (React Flow and the layout) is a chunk of its own (lazy-chunk.ts). This view asks for it as it opens, beside
+// the graph's own read; a page without a map (Chat, a task tree, a society) never asks for it. If that chunk does not load
+// (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
 export const Canvas = lazyChunk<CanvasProps>(
   () => import("../graph/Canvas.js").then((module) => module.Canvas),
-  () => <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+  {
+    label: "Map", whenShown: true,
+    Shell: ({ failed }) => failed
+      ? <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+      : <div className="canvas canvas-loading" aria-busy="true"><p className="muted">Loading the map…</p></div>
+  }
 );
 // The timing drawer loads the first time it opens, so its code stays out of the first page.
 export const TimingView = lazy(async () => ({ default: (await import("../calls/TimingView.js")).TimingView }));
@@ -322,6 +328,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // The header, the turns and the model check call it by this: never its id once a good read named it.
   const label = keptEntryLabel(connection, epoch, entryId, read);
   useEffect(() => { if (label !== undefined) onEntry?.(entryId, label); }, [entryId, label, onEntry]);
+  useEffect(() => { void Canvas.load(); }, []);
   const graph = useLoad(`graph:${entryId}:${xray}:${generation}`, async (api) => {
     const stamp = `${epoch}:${generation}`;
     const viewRead = api.entryGraph(entryId, xray);

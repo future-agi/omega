@@ -1,6 +1,5 @@
 // The thread state history drawer's registration (app/registry.ts). The drawer's code (ThreadHistoryDrawer.tsx) is a
-// separate chunk (app/lazy-chunk.ts), loaded after the page's initial load, so the initial load stays in budget.
-// While it is held, or when it does not load, it shows its frame, title, a line and a Close (app/chunk-frame.tsx).
+// separate chunk (app/lazy-chunk.ts), loaded when the drawer is first opened. While it is held, or when it does not load, it shows its frame, title, a line and a Close (app/chunk-frame.tsx).
 
 import { createElement, useState } from "react";
 import type { DrawerProps, DrawerRegistration } from "../app/registry.js";
@@ -9,7 +8,7 @@ import { ModalDrawerShell } from "../app/chunk-frame.js";
 import { THREAD_HISTORY_FRAME, noteHistoryOpener } from "./thread-history-frame.js";
 
 const ThreadHistoryDrawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, "threadhistorydrawer", () => import("./ThreadHistoryDrawer.js")).then((module) => module.ThreadHistoryDrawer),
-  { label: THREAD_HISTORY_FRAME.title, Shell: HistoryShell });
+  { label: THREAD_HISTORY_FRAME.title, whenShown: true, Shell: HistoryShell });
 
 /** The history's frame while its chunk is held: it notes the opener before its Close takes focus. */
 function HistoryShell({ close, failed, retry }: DrawerProps & ChunkShellState) {

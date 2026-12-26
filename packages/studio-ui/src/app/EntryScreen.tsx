@@ -8,6 +8,7 @@ import { useDevState } from "../drift/DevEvents.js";
 import { keptEntryLabel } from "../story/agent-name.js";
 import { EntryView, type EntryViewProps } from "./EntryView.js";
 import { useLoad } from "./hooks.js";
+import { loadRest } from "./lazy-chunk.js";
 import { useBootShellRelease } from "./boot-shell.js";
 import { STUDIO_ENTRY_SCREENS } from "./registry.js";
 
@@ -26,6 +27,9 @@ export function EntryScreen(props: EntryViewProps): ReactElement {
   // does not load (omega dev then names it by its id), by the label it last had (story/agent-name.ts keptEntryLabel).
   const label = trace ? undefined : keptEntryLabel(connection, epoch, entryId, entry.state === "ready" ? entry.value : undefined);
   useEffect(() => { if (label !== undefined) onEntry?.(entryId, label); }, [entryId, label, onEntry]);
+  // Once the agent's page stands and is quiet, the code of its sheets is asked for, so it is there when Omega is updated under this page.
+  const stands = entry.state === "ready";
+  useEffect(() => stands ? loadRest() : undefined, [stands]);
   if (trace) {
     return <Suspense fallback={<main className="home" aria-busy="true"><p role="status">Opening the run trace…</p></main>}>
       <RunTraceScreen key={runId} runId={runId} entryId={entryId} from={from} />

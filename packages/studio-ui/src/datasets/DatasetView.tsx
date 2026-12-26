@@ -24,7 +24,7 @@ import { refusedProps, useDatasetRefusal, useDatasetsVersion, useDatasetWrite, u
 
 // A chosen test run's results and Compare are a separate chunk (experiments/ExperimentShown.tsx).
 const ExperimentShown = lazyChunk<ExperimentShownProps>((retry) => importChunk(retry, "experimentshown", () => import("../experiments/ExperimentShown.js")).then((module) => module.ExperimentShown), {
-  label: "Test run", Shell: TestRunShell
+  label: "Test run", whenShown: true, Shell: TestRunShell
 });
 
 export interface DatasetViewProps {
