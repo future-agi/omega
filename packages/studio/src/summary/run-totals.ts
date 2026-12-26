@@ -14,6 +14,7 @@ import {
   type StudioRunStatus, type StudioRunTotals, type StudioStepTotals, type StudioStepTotalsStatus, type StudioTokenTotals
 } from "@omega/studio-protocol";
 import { StudioCallSteps } from "./call-steps.js";
+import { StudioStepMarks } from "./step-marks.js";
 
 export interface StudioTotalsInput {
   readonly runId: string;
@@ -104,6 +105,7 @@ export function studioRunTotals(input: StudioTotalsInput): StudioRunTotals {
   const run = tally();
   const rows: Row[] = [];
   const placed = new StudioCallSteps<Row>();
+  const marks = new StudioStepMarks();
   const attempts = new Map<string, [number, number]>();
   const modelTallies = new Map<string, Tally>();
   let start = Number.POSITIVE_INFINITY;
@@ -120,27 +122,30 @@ export function studioRunTotals(input: StudioTotalsInput): StudioRunTotals {
     attempts.set(root, span === undefined ? [at, at] : [Math.min(span[0], at), Math.max(span[1], at)]);
     latestAttempt = root;
     const kind = String(event.kind);
-    const nodeId = typeof event.nodeId === "string" && event.nodeId !== "" ? event.nodeId : undefined;
-    if (nodeId === undefined) continue;
-    if (kind === "workflow.step.started") {
-      const occurrence = rows.filter((row) => row.nodeId === nodeId).length + 1;
-      const row: Row = { nodeId, occurrence, startedAt: at, endedAt: null, lastAt: at, status: undefined, tally: tally() };
-      rows.push(row);
-      placed.started(nodeId, row);
-      continue;
-    }
-    // The step this event happened in: a step's own end, else the one path every call is placed by (call-steps.ts).
-    const row = kind in stepEnd ? placed.openStep(nodeId) : placed.ownerOf(event);
-    if (row !== undefined && row.endedAt === null) row.lastAt = Math.max(row.lastAt, at);
-    if (kind in stepEnd && row !== undefined) {
+    for (const { mark, nodeId, key, status } of marks.of(event)) {
+      if (mark === "started") {
+        const occurrence = rows.filter((row) => row.nodeId === nodeId).length + 1;
+        const row: Row = { nodeId, occurrence, startedAt: at, endedAt: null, lastAt: at, status: undefined, tally: tally() };
+        rows.push(row);
+        placed.started(nodeId, row, key);
+        continue;
+      }
+      const row = placed.openStep(key);
+      if (row === undefined) continue;
       const step = event.step as { status?: unknown } | undefined;
       const stepStatus = step !== undefined && Object.hasOwn(step, "status") ? step.status : undefined;
+      row.lastAt = Math.max(row.lastAt, at);
       row.endedAt = at;
       // A step its worker's exit stopped is Interrupted (Continue finishes it), never Failed: the page says the same.
-      row.status = stepStatus === "failed" ? (isStudioInterruptedStep(event.step as { status?: unknown; error?: unknown } | undefined) ? "interrupted" : "failed")
-        : stepStatus === "waiting" ? "waiting" : stepEnd[kind];
-      placed.ended(nodeId);
-    } else if (kind === STUDIO_MODEL_CALL_EVENT_KIND) {
+      row.status = status ?? (stepStatus === "failed" ? (isStudioInterruptedStep(event.step as { status?: unknown; error?: unknown } | undefined) ? "interrupted" : "failed")
+        : stepStatus === "waiting" ? "waiting" : stepEnd[kind]);
+      placed.ended(key);
+    }
+    if (typeof event.nodeId !== "string" || event.nodeId === "" || kind === "workflow.step.started" || kind in stepEnd) continue;
+    // The step this event happened in: the one path every call is placed by (call-steps.ts).
+    const row = placed.ownerOf(event);
+    if (row !== undefined && row.endedAt === null) row.lastAt = Math.max(row.lastAt, at);
+    if (kind === STUDIO_MODEL_CALL_EVENT_KIND) {
       const call = (event.metadata as { modelCall?: StudioModelCall } | undefined)?.modelCall;
       if (call === undefined) continue;
       let modelTally = modelTallies.get(call.model);
