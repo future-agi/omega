@@ -838,3 +838,67 @@ describe("FleetClient 403 route_not_in_manifest fallback", () => {
     }
   });
 });
+
+describe("FleetClient with a key of one organization on a shared server", () => {
+  /** As a server that several organizations share answers a key of one of them. */
+  async function sharedServer(): Promise<{ readonly url: string; readonly requests: string[]; readonly close: () => Promise<void> }> {
+    const requests: string[] = [];
+    const server = http.createServer((req, res) => {
+      const pathOnly = (req.url ?? "/").split("?")[0] ?? "/";
+      requests.push(`${req.method} ${pathOnly}`);
+      const json = (status: number, body: unknown): void => {
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (pathOnly.startsWith("/os/")) return json(403, { schemaVersion: "omega-os-authz/v1", ok: false, code: "forbidden", message: "This /os read exposes deployment-global state and requires an operator credential." });
+      if (pathOnly.startsWith("/studio/")) return json(403, { code: "scope_denied", message: "This route is operator-only on a shared daemon." });
+      if (pathOnly === "/workspace/workforce") return json(200, { agents: [{ id: "agent_1", name: "Clerk", status: "idle" }] });
+      if (pathOnly === "/workspace/workforce/agents/agent_1/runs") {
+        return json(200, { runs: ["conv_3", "conv_2", "conv_1"].map((conversationId, index) => ({ id: `task_${index}`, conversationId, status: "completed" })) });
+      }
+      if (pathOnly === "/workspace/conversations/conv_1") {
+        return json(200, { conversation: { id: "conv_1", status: "done" }, messages: [{ id: "msg_1", role: "user" }, { id: "msg_2", role: "agent" }] });
+      }
+      if (pathOnly === "/workspace/conversations/conv_1/fork") {
+        let body = "";
+        req.on("data", (chunk) => { body += String(chunk); });
+        req.on("end", () => json(201, { conversation: { id: `copy_up_to_${String((JSON.parse(body) as { upToMessageId?: string }).upToMessageId)}` } }));
+        return undefined;
+      }
+      return json(404, { error: { code: "not_found", message: "Agent not found." } });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return {
+      url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+      requests,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+    };
+  }
+
+  it("finds the agents in the key's workspace, and says what was not found there", async () => {
+    const server = await sharedServer();
+    try {
+      const fleet = new FleetClient({ url: server.url, apiKey: "test-key" });
+      expect((await fleet.list()).map((agent) => agent.name)).toEqual(["Clerk"]);
+      expect(server.requests).toEqual(["GET /os/agents", "GET /workspace/workforce"]);
+      await expect(fleet.get("nobody")).rejects.toMatchObject({ status: 404, code: "not_found", message: "Agent not found." });
+      // Without another surface to ask, the refusal itself is the answer.
+      await expect(fleet.list({ surface: "os" })).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("lists the runs of an agent by the id that the other calls take, and no more than were asked for", async () => {
+    const server = await sharedServer();
+    try {
+      const fleet = new FleetClient({ url: server.url, apiKey: "test-key" });
+      const runs = await fleet.runs("agent_1", { limit: 2 });
+      expect(runs.map((run) => [run.id, run.raw.id])).toEqual([["conv_3", "task_0"], ["conv_2", "task_1"]]);
+      for (const all of [{}, { limit: 0 }]) expect(await fleet.runs("agent_1", all)).toHaveLength(3);
+      expect((await fleet.getRun("conv_1")).id).toBe("conv_1");
+    } finally {
+      await server.close();
+    }
+  });
+});

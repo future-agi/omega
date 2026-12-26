@@ -640,3 +640,73 @@ describe("omega fleet budget set", () => {
     }
   });
 });
+
+describe("fleet CLI with a key of one organization on a shared server", () => {
+  /** As a server that several organizations share answers a key of one of them. */
+  async function sharedServer(): Promise<{ readonly url: string; readonly requests: string[]; readonly close: () => Promise<void> }> {
+    const requests: string[] = [];
+    const server = http.createServer((req, res) => {
+      const pathOnly = (req.url ?? "/").split("?")[0] ?? "/";
+      requests.push(`${req.method} ${pathOnly}`);
+      const json = (status: number, body: unknown): void => {
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (pathOnly.startsWith("/os/")) return json(403, { schemaVersion: "omega-os-authz/v1", ok: false, code: "forbidden", message: "This /os read exposes deployment-global state and requires an operator credential." });
+      if (pathOnly.startsWith("/studio/")) return json(403, { code: "scope_denied", message: "This route is operator-only on a shared daemon." });
+      if (pathOnly === "/workspace/workforce") return json(200, { agents: [{ id: "agent_1", name: "Clerk", status: "idle" }] });
+      if (pathOnly === "/workspace/workforce/agents/agent_1/runs") {
+        return json(200, { runs: ["conv_3", "conv_2", "conv_1"].map((conversationId, index) => ({ id: `task_${index}`, conversationId, status: "completed" })) });
+      }
+      if (pathOnly === "/workspace/conversations/conv_1") {
+        return json(200, { conversation: { id: "conv_1", status: "done" }, messages: [{ id: "msg_1", role: "user" }, { id: "msg_2", role: "agent" }] });
+      }
+      if (pathOnly === "/workspace/conversations/conv_1/fork") {
+        let body = "";
+        req.on("data", (chunk) => { body += String(chunk); });
+        req.on("end", () => json(201, { conversation: { id: `copy_up_to_${String((JSON.parse(body) as { upToMessageId?: string }).upToMessageId)}` } }));
+        return undefined;
+      }
+      return json(404, { error: { code: "not_found", message: "Agent not found." } });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return {
+      url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+      requests,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+    };
+  }
+
+  async function run(server: { readonly url: string }, ...args: string[]): Promise<{ readonly code: number; readonly out: string; readonly err: string }> {
+    const cap = captureIo();
+    const code = await fleetCommand([...args, "--url", server.url, "--api-key", "test-key"], cap.io);
+    return { code, out: cap.stdout(), err: cap.stderr() };
+  }
+
+  it("finds the agents in the key's workspace, and says what was not found there", async () => {
+    const server = await sharedServer();
+    try {
+      expect(await run(server, "list")).toMatchObject({ code: 0, out: expect.stringContaining("Clerk") });
+      const missing = await run(server, "get", "nobody");
+      expect(missing).toMatchObject({ code: 1, err: expect.stringContaining("(HTTP 404): Agent not found.") });
+      expect(missing.err).not.toContain("operator");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("lists the runs of an agent by the id that rewind takes, and rewinds by the number of a step", async () => {
+    const server = await sharedServer();
+    try {
+      const runs = JSON.parse((await run(server, "runs", "agent_1", "--limit", "2", "--json")).out) as { id: string; taskId: string }[];
+      expect(runs.map(({ id, taskId }) => [id, taskId])).toEqual([["conv_3", "task_0"], ["conv_2", "task_1"]]);
+      for (const all of [[], ["--limit", "0"]]) expect(JSON.parse((await run(server, "runs", "agent_1", ...all, "--json")).out)).toHaveLength(3);
+      for (const [step, copy] of [["1", "copy_up_to_msg_1"], ["2", "copy_up_to_msg_2"], ["msg_2", "copy_up_to_msg_2"]] as const) {
+        expect(await run(server, "rewind", "conv_1", "--step", step), step).toMatchObject({ code: 0, out: expect.stringContaining(copy) });
+      }
+      expect(await run(server, "rewind", "conv_1", "--step", "3")).toMatchObject({ code: 1, err: expect.stringContaining("Step 3 out of range") });
+    } finally {
+      await server.close();
+    }
+  });
+});

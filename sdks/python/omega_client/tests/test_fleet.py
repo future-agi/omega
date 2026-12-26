@@ -729,3 +729,76 @@ def test_generic_or_rbac_403_fails_closed_without_fallback():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def _shared_server():
+    """As a server that several organizations share answers a key of one of them."""
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def _json(self, status, body):
+            payload = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def _answer(self):
+            path = self.path.split("?")[0]
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            seen.append(f"{self.command} {path}")
+            if path.startswith("/os/"):
+                return self._json(403, {"schemaVersion": "omega-os-authz/v1", "ok": False, "code": "forbidden", "message": "This /os read requires an operator credential."})
+            if path.startswith("/studio/"):
+                return self._json(403, {"code": "scope_denied", "message": "This route is operator-only on a shared daemon."})
+            if path == "/workspace/workforce":
+                return self._json(200, {"agents": [{"id": "agent_1", "name": "Clerk", "status": "idle"}]})
+            if path == "/workspace/workforce/agents/agent_1/runs":
+                return self._json(200, {"runs": [{"id": f"task_{i}", "conversationId": c, "status": "completed"} for i, c in enumerate(["conv_3", "conv_2", "conv_1"])]})
+            if path == "/workspace/conversations/conv_1":
+                return self._json(200, {"conversation": {"id": "conv_1", "status": "done"}, "messages": [{"id": "msg_1", "role": "user"}, {"id": "msg_2", "role": "agent"}]})
+            if path == "/workspace/conversations/conv_1/fork":
+                return self._json(201, {"conversation": {"id": f"copy_up_to_{body.get('upToMessageId')}"}})
+            return self._json(404, {"error": {"code": "not_found", "message": "Agent not found."}})
+
+        do_GET = _answer
+        do_POST = _answer
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_port}", seen, srv
+
+
+def test_key_of_one_organization_finds_its_workspace_on_a_shared_server():
+    url, seen, srv = _shared_server()
+    try:
+        with FleetClient(url=url, api_key="test-key") as fleet:
+            assert [agent.name for agent in fleet.list()] == ["Clerk"]
+            assert seen == ["GET /os/agents", "GET /workspace/workforce"]
+            with pytest.raises(FleetNotFoundError, match="Agent not found"):
+                fleet.get("nobody")
+            # Without another surface to ask, the refusal itself is the answer.
+            with pytest.raises(FleetAuthError):
+                fleet.list(surface="os")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_runs_of_an_agent_have_the_id_that_rewind_takes_and_steps_count_the_messages():
+    url, _seen, srv = _shared_server()
+    try:
+        with FleetClient(url=url, api_key="test-key") as fleet:
+            runs = fleet.runs("agent_1", limit=2)
+            assert [(run.id, run.raw["id"]) for run in runs] == [("conv_3", "task_0"), ("conv_2", "task_1")]
+            assert [len(fleet.runs("agent_1", limit=limit)) for limit in (None, 0)] == [3, 3]
+            assert [fleet.rewind("conv_1", step=step).up_to_message_id for step in (1, 2, "2")] == ["msg_1", "msg_2", "msg_2"]
+            with pytest.raises(omega_client.fleet.FleetValidationError, match="Step 3 is out of range"):
+                fleet.rewind("conv_1", step=3)
+    finally:
+        srv.shutdown()
+        srv.server_close()

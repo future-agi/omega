@@ -1129,7 +1129,9 @@ export class FleetClient {
         if (agent !== undefined) {
           try {
             const res = await this.requestJson({ method: "GET", path: `/workspace/workforce/agents/${seg(agent)}/runs`, query: q, ...reqOpts(options) });
-            return extractRunList(res, "workspace", agent);
+            // Each of these is one task of a chat. `getRun`, `logs`, `rewind` and `fork` take the chat's id. A limit of 0 is none.
+            return extractArray(res, ["runs", "conversations", "items"]).slice(0, query.limit !== undefined && query.limit > 0 ? query.limit : undefined)
+              .map((item) => ({ ...normalizeRun(item, "workspace", agent), ...optField("id", firstString(item, ["conversationId"])) }));
           } catch (err) {
             if (!isFallbackError(err)) throw err;
           }
@@ -1860,18 +1862,21 @@ export class FleetClient {
     surfaces: readonly ("os" | "workspace" | "studio")[],
     fn: (surface: "os" | "workspace" | "studio") => Promise<T>
   ): Promise<T> {
+    /** The last error of a surface that is open to this key, such as "Agent not found". */
+    let answer: unknown;
     let lastError: unknown;
     for (let i = 0; i < surfaces.length; i += 1) {
       const surface = surfaces[i]!;
       try {
         return await fn(surface);
       } catch (err) {
-        lastError = err;
+        if (!isOperatorRouteRefusal(err)) answer = err;
+        lastError = answer ?? err;
         const hasMore = i < surfaces.length - 1;
         if (hasMore && isFallbackError(err)) {
           continue;
         }
-        throw err;
+        throw lastError;
       }
     }
     throw lastError;
@@ -2131,10 +2136,21 @@ function isRedirectResponse(response: Response): boolean {
 
 const ROUTE_NOT_IN_MANIFEST_CODE = "route_not_in_manifest";
 
+const OPERATOR_ROUTE_REFUSAL_SCHEMA = "omega-os-authz/v1";
+
 function isFallbackError(err: unknown): boolean {
   if (!(err instanceof FleetClientError) || err.status === null) return false;
   if (FALLBACK_STATUSES.has(err.status)) return true;
-  return err.status === 403 && err.code === ROUTE_NOT_IN_MANIFEST_CODE;
+  return err.status === 403 && (err.code === ROUTE_NOT_IN_MANIFEST_CODE || err.details?.schemaVersion === OPERATOR_ROUTE_REFUSAL_SCHEMA);
+}
+
+/**
+ * A server that several organizations share keeps `/os` and `/studio` for its operator, and refuses them to every other
+ * key before it does anything. That says nothing about what was asked for: the answer is in the key's workspace.
+ */
+function isOperatorRouteRefusal(err: unknown): boolean {
+  return err instanceof FleetClientError && err.status === 403 &&
+    (err.details?.schemaVersion === OPERATOR_ROUTE_REFUSAL_SCHEMA || (err.code === "scope_denied" && err.path?.startsWith("/studio/") === true));
 }
 
 function isSettledStatus(status: string): boolean {

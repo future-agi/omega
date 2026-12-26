@@ -6,7 +6,7 @@ Supports Omega Console (/os/*), Workspace (/workspace/*), and Core Agent Server
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import hashlib
 import hmac
 from http.client import HTTPException
@@ -32,6 +32,7 @@ _DEFAULT_POLL_INTERVAL = 0.15
 _RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
 _FALLBACK_STATUSES = frozenset({404, 405, 501})
 _ROUTE_NOT_IN_MANIFEST_CODE = "route_not_in_manifest"
+_OPERATOR_ROUTE_REFUSAL_SCHEMA = "omega-os-authz/v1"
 _SETTLED_STATUSES = frozenset({
     "succeeded",
     "completed",
@@ -126,7 +127,20 @@ class FleetServerError(FleetError):
 def _is_fallback_error(err: FleetError) -> bool:
     if err.status in _FALLBACK_STATUSES:
         return True
-    return err.status == 403 and err.code == _ROUTE_NOT_IN_MANIFEST_CODE
+    return err.status == 403 and (err.code == _ROUTE_NOT_IN_MANIFEST_CODE or _is_os_refusal(err))
+
+
+def _is_os_refusal(err: FleetError) -> bool:
+    return isinstance(err.details, Mapping) and err.details.get("schemaVersion") == _OPERATOR_ROUTE_REFUSAL_SCHEMA
+
+
+def _is_operator_route_refusal(err: FleetError) -> bool:
+    """Whether the server keeps this route for its operator.
+
+    A server that several organizations share refuses ``/os`` and ``/studio`` to every other key before it does anything.
+    That says nothing about what was asked for: the answer is in the key's workspace.
+    """
+    return err.status == 403 and (_is_os_refusal(err) or (err.code == "scope_denied" and (err.path or "").startswith("/studio/")))
 
 
 def _error_class_for_status(status: Optional[int]) -> type[FleetError]:
@@ -2008,7 +2022,10 @@ class FleetClient:
                 if agent is not None:
                     try:
                         res = self._request_json("GET", f"/workspace/workforce/agents/{quote(agent, safe='')}/runs", query=q or None)
-                        return [FleetRun.from_dict(r, surface="workspace", fallback_agent=agent) for r in _extract_list(res, ("runs", "conversations", "items"))]
+                        # Each of these is one task of a chat. get_run, logs, rewind and fork take the chat's id. A limit of 0 is none.
+                        items = _extract_list(res, ("runs", "conversations", "items"))[: limit if limit is not None and limit > 0 else None]
+                        found = [FleetRun.from_dict(r, surface="workspace", fallback_agent=agent) for r in items]
+                        return [replace(run, id=_first_str(r, ("conversationId",)) or run.id) for run, r in zip(found, items)]
                     except FleetError as err:
                         if not _is_fallback_error(err):
                             raise
@@ -2350,8 +2367,8 @@ class FleetClient:
         if step < 0:
             raise FleetError(None, "invalid_request", f"Invalid step {step}: must be >= 0.")
         res = self._request_json("GET", f"/workspace/conversations/{quote(run_id, safe='')}")
-        conv = _unwrap_dict(res, ("conversation", "run", "data"))
-        items = _extract_list(conv, ("messages", "steps"))
+        # The messages stand beside the conversation. Some servers have them in it.
+        items = _extract_list(res, ("messages", "steps")) or _extract_list(_unwrap_dict(res, ("conversation", "run", "data")), ("messages", "steps"))
         if not items:
             raise FleetNotFoundError(404, "not_found", f"Run {run_id} has no messages or steps to rewind to.")
         chosen = next((m for m in items if m.get("step") == step or m.get("index") == step or m.get("seq") == step), None)
@@ -2419,17 +2436,20 @@ class FleetClient:
         return f"/studio/v1/runs/{quote(run_id, safe='')}/stream"
 
     def _try_surfaces(self, surfaces: Sequence[str], fn: Any) -> Any:
-        last_err: Optional[Exception] = None
+        # The last error of a surface that is open to this key, such as "Agent not found".
+        answer: Optional[FleetError] = None
         for idx, surf in enumerate(surfaces):
             try:
                 return fn(surf)
             except FleetError as err:
-                last_err = err
+                if not _is_operator_route_refusal(err):
+                    answer = err
                 if idx < len(surfaces) - 1 and _is_fallback_error(err):
                     continue
-                raise
-        assert last_err is not None
-        raise last_err
+                if answer is None or answer is err:
+                    raise
+                raise answer from None
+        raise AssertionError("no surface to try")
 
     def _secrets(self, extra: Sequence[str] = ()) -> List[str]:
         out: List[str] = []
