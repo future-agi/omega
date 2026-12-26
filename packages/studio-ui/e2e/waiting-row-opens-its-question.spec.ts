@@ -6,7 +6,8 @@
 //   support-tools wants to write a file: changed content and the reason are still there after a look at the Runs page, and
 //   Approve writes the changed content
 //   payout asks for three payments at once: a changed amount goes along when the run asks again after another answer, the row
-//   that is opened is the one that is approved, and Approve all asks before it drops a change. What was paid is in a file.
+//   that is opened is the one that is approved, a card that is replaced while a person types gives the field back and holds its
+//   keys, and Approve all asks before it drops a change. What was paid is in a file.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -294,6 +295,84 @@ describe.each(e2eEngines())("a waiting question, in %s", (engine: EngineName) =>
     await expect
       .poll(async () => Object.keys(await asked(runId, "resolved")), { timeout: 20_000 })
       .toEqual(["refund"]);
+    await close();
+  }, 120_000);
+
+  /** Somebody else answers a question; then the run has asked `step` anew, and its card is the one that is open. */
+  const answeredElsewhere = async (page: Page, runId: string, answered: string, step: string) => {
+    const before = await asked(runId, "pending");
+    await dev.api(`/studio/v1/interrupts/${encodeURIComponent(before[answered]!)}/resolve`, {
+      decision: "approve",
+    });
+    await expect
+      .poll(async () => (await asked(runId, "pending"))[step] ?? before[step], { timeout: 20_000 })
+      .not.toBe(before[step]);
+    const { [step]: now } = await asked(runId, "pending");
+    await page.locator(`[data-testid="decision"][data-interrupt-id="${now}"]`).waitFor();
+  };
+  const focused = (page: Page) =>
+    page.evaluate(() => {
+      const field = document.activeElement;
+      return (
+        field?.getAttribute("data-field") ?? field?.getAttribute("data-testid") ?? field?.tagName
+      );
+    });
+
+  it("lets a person type on when the card is replaced under their hands: no letter approves", async () => {
+    writeFileSync(paidFile, "");
+    const { page, runId, close } = await waitingRun("payout", "Order R-2005");
+    await rowOf(page, runId, "refund");
+    await amount(page).fill("");
+    await amount(page).pressSequentially("1");
+    await answeredElsewhere(page, runId, "discount", "refund");
+    await expect.poll(() => focused(page)).toBe("/amount");
+    await page.keyboard.type("00");
+    expect(await amount(page).inputValue()).toBe("100");
+    const reason = card(page).getByTestId("decision-reason");
+    await reason.click();
+    await page.keyboard.type("Only ");
+    await answeredElsewhere(page, runId, "shipping", "refund");
+    await expect.poll(() => focused(page)).toBe("decision-reason");
+    await page.keyboard.type("a chair and a table");
+    expect(await reason.inputValue()).toBe("Only a chair and a table");
+    expect(await amount(page).inputValue()).toBe("100");
+    expect(Object.keys(await asked(runId, "pending"))).toEqual(["refund"]);
+    // Esc leaves the field for the card: then the key is meant for it.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("a");
+    await expect
+      .poll(() => [...paid()].sort(), { timeout: 20_000 })
+      .toEqual(["Discount 50", "Refund 100", "Shipping 10"]);
+    await close();
+  }, 120_000);
+
+  it("holds the keys of a card that came by itself, until the person clicks it", async () => {
+    writeFileSync(paidFile, "");
+    const { page, runId, close } = await waitingRun("payout", "Order R-2006");
+    await rowOf(page, runId, "refund");
+    // Nothing typed yet, only the field chosen: the first letter goes into it.
+    const reason = card(page).getByTestId("decision-reason");
+    await reason.click();
+    await answeredElsewhere(page, runId, "discount", "refund");
+    await expect.poll(() => focused(page)).toBe("decision-reason");
+    await page.keyboard.type("a");
+    expect(await reason.inputValue()).toBe("a");
+    // The question itself is answered elsewhere while they type: the next one is another, and nothing has the focus.
+    const { refund } = await asked(runId, "pending");
+    await dev.api(`/studio/v1/interrupts/${encodeURIComponent(refund!)}/resolve`, {
+      decision: "approve",
+    });
+    await expect
+      .poll(() => head(page).allInnerTexts(), { timeout: 20_000 })
+      .toEqual([expect.stringContaining("Shipping")]);
+    await card(page).getByTestId("decision-keys-held").waitFor();
+    await page.keyboard.type("a chair");
+    expect(Object.keys(await asked(runId, "pending"))).toEqual(["shipping"]);
+    await card(page).locator(".decision-head").click();
+    await card(page).getByTestId("decision-keys-held").waitFor({ state: "detached" });
+    await card(page).focus();
+    await page.keyboard.press("a");
+    await expect.poll(() => paid().length, { timeout: 20_000 }).toBe(3);
     await close();
   }, 120_000);
 

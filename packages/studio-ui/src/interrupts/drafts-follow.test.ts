@@ -8,10 +8,10 @@ import { ActionHost } from "../presets/actions.test-helpers.js";
 import {
   askedNow,
   clearAllDrafts,
-  draftCameFrom,
   draftedIds,
   followQuestions,
   useKept,
+  useDraftCameFrom,
   useStartedAnew,
 } from "./kept-drafts.js";
 
@@ -57,9 +57,11 @@ let hosts: ActionHost[] = [];
 function form(id: string) {
   let held: [string, (next: string) => void] = ["", () => undefined];
   let anew = false;
+  let from: string | undefined;
   const Form = () => {
     held = useKept(id, "edit-json", () => '{"amount":300}');
     anew = useStartedAnew(id);
+    from = useDraftCameFrom(id);
     return createElement("p", {}, held[0]);
   };
   const host = new ActionHost(() => createElement(Form));
@@ -71,6 +73,7 @@ function form(id: string) {
       ),
     type: (next: string) => held[1](next),
     startedAnew: () => anew,
+    from: () => from,
   };
 }
 beforeEach(() => clearAllDrafts());
@@ -88,7 +91,7 @@ describe("a question that is asked again", () => {
     const again = ask("refund#2");
     followQuestions([again], { ...done(discount("discount#1")), ...done(refund, "withdrawn") });
     expect(form("refund#2").text()).toBe('{"amount":100}');
-    expect([draftedIds(["refund#1", "refund#2"]), draftCameFrom("refund#2")]).toEqual([
+    expect([draftedIds(["refund#1", "refund#2"]), form("refund#2").from()]).toEqual([
       ["refund#2"],
       "refund#1",
     ]);

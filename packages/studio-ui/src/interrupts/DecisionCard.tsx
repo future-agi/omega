@@ -15,10 +15,9 @@
 // the attempt that waits for it, which omega dev still delivers.
 
 import { sendKeyLabels } from "../app/platform-keys.js";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type SyntheticEvent } from "react";
 import { isStudioInterruptedStep, type StudioGraphDocument, type StudioInterrupt, type StudioInterruptResolution, type StudioRunView } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
-import { typingIn } from "../input/send-focus.js";
 import type { RunPhase } from "../run/status.js";
 import { seconds } from "../story/run-line.js";
 import { AnswerView } from "../story/AnswerView.js";
@@ -32,7 +31,8 @@ import { openStudioDrawer } from "./drawer-events.js";
 import { ledHere, ledStepNumber } from "./led-here.js";
 import { decidedHere } from "./decided-here.js";
 import { useDecide } from "./useDecide.js";
-import { clearDrafts, draftCameFrom, useDraftCameFrom, useDraftWords } from "./kept-drafts.js";
+import { useCardFocus } from "./card-focus.js";
+import { clearDrafts, useDraftCameFrom, useDraftWords } from "./kept-drafts.js";
 import { StartedAnew } from "./UnsentChanges.js";
 import { useWaiting } from "../changes/ProjectProvider.js";
 import { refusedReason } from "../connection/caller-may.js";
@@ -272,9 +272,6 @@ export function toolInterruptQuestion(interrupt: Pick<StudioInterrupt, "kind" | 
   return toolInterruptAsk(interrupt)?.question;
 }
 
-/** The question whose card was taken away while the person typed in it. */
-let typedIn: string | undefined;
-
 export function DecisionCard({
   interrupt, asker, view, title, onDecided, onSelectNode, canOpenRecord, turnStatus, askedAgain = false, mayTakeFocus, blockedFile, graph
 }: DecisionCardProps): ReactElement {
@@ -299,22 +296,11 @@ export function DecisionCard({
   // box the turn was sent from, untouched since, is not someone typing: send-focus.ts), and never while the reader is
   // scrolled away from the story's end (keys must act on a card that is seen). It takes focus
   // without scrolling: the story brings it into view as it follows, and a scroll of the page's own is never read as the
-  // reader scrolling up (that showed "↓ 1 new step" to a reader who had not moved).
-  useEffect(() => {
-    // The same question asked again while the person typed in its card: the next key is meant for that text, not for `a`.
-    const typing = typedIn !== undefined && typedIn === draftCameFrom(interrupt.id);
-    typedIn = undefined;
-    if (typing || !pending || mayTakeFocus?.() === false) return;
-    if (!typingIn(document.activeElement)) card.current?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interrupt.id]);
-
-  useLayoutEffect(() => {
-    const frame = card.current;
-    return () => { if (frame !== null && frame.contains(document.activeElement) && typingIn(document.activeElement)) typedIn = interrupt.id; };
-  }, [interrupt.id, pending]);
+  // reader scrolling up (that showed "↓ 1 new step" to a reader who had not moved). A card that takes another's place while the
+  // person is at it holds its keys until the person did something on it (card-focus.ts).
   // A draft that was carried here opens its form anew, with it.
   const formKey = useDraftCameFrom(interrupt.id) ?? "own";
+  const focus = useCardFocus({ item: interrupt, open: pending, card, formKey, mayTakeFocus });
 
   const resolution = interrupt.resolution ?? state.lost;
   if (resolution !== undefined && resolution !== null) {
@@ -383,6 +369,8 @@ export function DecisionCard({
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Nothing to decide from the keys either; the page's own ⌘↵ is never taken.
     if (back !== undefined || refusal !== null) return;
+    // A letter can be the next one of a sentence; Tab, Esc, Enter and the arrows are meant for the card.
+    if (event.key.length > 1) focus.touch();
     const target = event.target as HTMLElement;
     const typing = target.closest("input, textarea, select, [contenteditable=true]") !== null;
     // Esc leaves a field for the card itself, so `a` and `r` work again.
@@ -400,7 +388,7 @@ export function DecisionCard({
       card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-reject"]')?.click();
       return;
     }
-    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (typing || focus.held || event.metaKey || event.ctrlKey || event.altKey) return;
     const action = decisionShortcut(event.key, { kind: interrupt.kind, destructive, canApprove, canReject });
     if (action === "approve") { event.preventDefault(); card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-approve"]')?.click(); }
     if (action === "reason") { event.preventDefault(); card.current?.querySelector<HTMLTextAreaElement>('[data-testid="decision-reason"]')?.focus(); }
@@ -417,7 +405,7 @@ export function DecisionCard({
   };
   return (
     <section ref={card} className="decision-card" data-testid="decision" data-interrupt-id={interrupt.id} data-kind={interrupt.kind} tabIndex={-1}
-      aria-label={`${asker} ${refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}`} onKeyDown={onKeyDown} onClick={onClick} onClickCapture={stop} onSubmitCapture={stop}>
+      aria-label={`${asker} ${refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}`} onKeyDown={onKeyDown} onFocus={focus.onFocus} onBlur={focus.onBlur} onInput={focus.onType} onSelect={focus.onCaret} onPointerDownCapture={focus.touch} onClick={onClick} onClickCapture={stop} onSubmitCapture={stop}>
       <header className="decision-head">
         <Icon name="hand" size={16} />
         <strong>{asker} {refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}</strong>
@@ -472,7 +460,7 @@ export function DecisionCard({
         {interrupt.kind === "wait" && state.resumed && <p className="decision-led" data-testid="decision-sent">{COMMAND_SENT_WORDS}</p>}
         {/* The cause card's own quiet line (failure/failure.css), as the map's place says it. */}
         {back !== undefined && <p className="code-not-loading-note quiet" data-testid="decision-comes-back">{back}</p>}
-        {back === undefined && (refusal === null ? <DecisionKeys busy={state.busy} kind={interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
+        {back === undefined && (refusal === null && focus.held ? <p className="decision-keys quiet" role="status" data-testid="decision-keys-held">This card is new: click it before its keys work.</p> : refusal === null ? <DecisionKeys busy={state.busy} kind={interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
           : <p className="decision-keys" id={refusal.line} data-testid="decision-refused"><RefusedNote reason={refusal.reason} /></p>)}
         {state.problem !== undefined && <p className="problem" role="alert" data-testid="decision-error">{state.problem}</p>}
       </div>
