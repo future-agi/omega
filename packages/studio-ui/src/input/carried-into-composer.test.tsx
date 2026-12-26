@@ -4,13 +4,17 @@
 // and conversation. A box that closes hands back what it still holds, and nothing that was sent.
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Composer as ChatComposer } from "../chat/Composer.js";
 import type { SendIdentity } from "../home/send-identity.js";
+import { reloadKeepingText, restoreText } from "../app/reload-keeping-text.js";
 import { heldText, holdText } from "./carried-text.js";
 import { Composer } from "./Composer.js";
 
-const page = vi.hoisted(() => ({ connection: {} as object, identity: { label: "Shop" } }));
+const page = vi.hoisted(() => ({
+  connection: {} as object,
+  identity: { label: "Shop" } as { label: string; project?: string },
+}));
 vi.mock("../connection/ConnectionProvider.js", () => ({
   useOptionalConnection: () => ({ connection: page.connection }),
   useConnection: () => ({ connection: page.connection }),
@@ -207,5 +211,91 @@ describe("a box that closes with text in it", () => {
     await mount(chat("support"));
     close();
     expect(held()).toEqual([]);
+  });
+});
+
+describe("text that stands in a box when the page is loaded anew by its own Reload", () => {
+  const project = (name: string, version = "1.13.2") =>
+    JSON.stringify([{ name: "omega dev", version }, name, "manifest", "file", "/shop", null]);
+  /** The page goes and comes back, by the same tab: nothing but its session storage is left. */
+  const reload = (after = project("shop", "1.13.3")) => {
+    const gone = page.connection;
+    vi.stubGlobal("location", { reload: vi.fn() });
+    reloadKeepingText();
+    expect(location.reload).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    close();
+    heldText(gone).length = 0;
+    page.connection = {};
+    page.identity = { label: "Shop", project: after };
+    restoreText();
+  };
+  beforeEach(() => {
+    page.identity = { label: "Shop", project: project("shop") };
+  });
+  afterEach(() => {
+    heldText(page.connection).length = 0;
+    page.identity = { label: "Shop" };
+    sessionStorage.clear();
+  });
+
+  it("is in the JSON box again as it was typed, also after an update, and once", async () => {
+    await mount(workspace("flow", null));
+    await type("run-input", '{"topic": "refunds",  "depth": 3');
+    reload();
+    await mount(workspace("other", null));
+    expect(box("run-input")).toBe("{}");
+    close();
+    await mount(workspace("flow", null));
+    expect(box("run-input")).toBe('{"topic": "refunds",  "depth": 3');
+    expect(sessionStorage.length).toBe(0);
+    await type("run-input", "{}");
+    reload();
+    await mount(workspace("flow", null));
+    expect(box("run-input")).toBe("{}");
+  });
+
+  it("is in the fields of a form, and in a message box", async () => {
+    await mount(workspace("search", SEARCH));
+    const query = host!.querySelector<HTMLInputElement>('[data-field="/query"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(query), "value")!.set!.call(
+        query,
+        "red lamps",
+      );
+      query.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    reload();
+    await mount(workspace("search", SEARCH));
+    expect(fields()).toContain("red lamps");
+    close();
+    await mount(chat("support", undefined, "t1"));
+    await type("chat-input", "And the slow lane?");
+    reload();
+    await mount(chat("support", undefined, "t2"));
+    expect(box("chat-input")).toBe("");
+    close();
+    await mount(chat("support", undefined, "t1"));
+    expect(box("chat-input")).toBe("And the slow lane?");
+  });
+
+  it("is still there for an agent whose page was left before the Reload", async () => {
+    await mount(workspace("flow", null));
+    await type("run-input", '{"topic":"refunds"}');
+    close();
+    reload();
+    await mount(workspace("flow", null));
+    expect(box("run-input")).toBe('{"topic":"refunds"}');
+  });
+
+  it("is not given to another project, and nothing is stored where nothing was typed", async () => {
+    await mount(workspace("flow", null));
+    reload();
+    expect(sessionStorage.length).toBe(0);
+    await mount(workspace("flow", null));
+    await type("run-input", '{"topic":"refunds"}');
+    reload(project("bank"));
+    await mount(workspace("flow", null));
+    expect(box("run-input")).toBe("{}");
   });
 });

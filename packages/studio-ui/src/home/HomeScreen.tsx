@@ -11,7 +11,7 @@
 
 import { refusedOnAttempt } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
-import { heldText, holdText, type HeldText } from "../input/carried-text.js";
+import { heldText, holdText, takeReloaded, type HeldText } from "../input/carried-text.js";
 import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioClient, StudioEntry, StudioEntryRunRequest, StudioRunOptions } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
@@ -120,7 +120,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   const [historyEntry, setHistoryEntry] = useState<string | undefined>();
   const [historyAsked, setHistoryAsked] = useState(0);
   const [problem, setProblem] = useState<(HomeProblem & { identity: SendIdentity }) | undefined>();
-  const identity = captureSendIdentity(connection);
+  const identity = captureSendIdentity(connection); takeReloaded(connection, identity);
   const pending = book.sends.find((send) => !send.reviewOnly && sendIdentityCurrent(connection, send.identity));
   const sending = pending?.busy === true ? pending.entry.id : undefined;
   // The loading words count only while the page can reach omega dev: stopped, nothing is loading.

@@ -91,6 +91,34 @@ describe.each(e2eEngines())("parts that do not load in %s (built omega dev)", (e
     }
   }, 90_000);
 
+  it("has JSON that was typed and not sent after Reload, not the last input", async () => {
+    const { context } = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+    try {
+      const page = await context.newPage();
+      const json = page.locator('[data-testid="run-input"]');
+      const typed = '{"topic":"refunds","depth":3}';
+      await page.goto(dev.link);
+      await page.waitForSelector('[data-testid="entries-home"]');
+      await page.goto(`${dev.link.split("#")[0]!}#/e/nested`);
+      await json.fill('{"topic":"the first one"}');
+      await page.route("**/assets/chunk-*.js*", (route) => route.abort("connectionfailed"));
+      await page.locator('[data-testid="run-submit"]').click();
+      await page.waitForSelector('[data-testid="turn"][data-status="succeeded"]', {
+        timeout: 30_000,
+      });
+      await page.waitForSelector('[data-testid="part-lost"]');
+      await json.fill(typed);
+      await page.unroute("**/assets/chunk-*.js*");
+      await page.locator('[data-testid="part-reload"]').first().click();
+      await page.waitForSelector('[data-testid="part-lost"]', { state: "detached" });
+      await expect
+        .poll(() => json.inputValue({ timeout: 1_000 }).catch(() => ""), { timeout: 20_000 })
+        .toBe(typed);
+    } finally {
+      await context.close();
+    }
+  }, 90_000);
+
   it("says that Studio was updated when it was", async () => {
     const { context, page } = await cutOff(true);
     try {

@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-// A part of the page whose file does not come: one sentence with Reload in its place, the rest of the page untouched, and
-// the words of the message box over the reload. And no part of the page goes without it.
+// A part of the page whose file does not come: one sentence with Reload in its place, and the rest of the page untouched. And
+// no part of the page goes without it.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { act, type ReactElement, Suspense } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { lazyPart } from "./lazy-part.js";
-import { reloadKeepingText, restoreText } from "./reload-keeping-text.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const Part = ({ name }: { readonly name: string }) => <b>{name}</b>;
@@ -98,42 +97,6 @@ it("lies over the page where the part would, and closes as the part does", async
   });
   expect(close).toHaveBeenCalledTimes(1);
   expect(host.textContent).toBe("the rest");
-});
-
-it("puts the words of the message box back after the reload, once, and never over others", async () => {
-  const box = (text: string) => {
-    host.innerHTML = '<textarea id="chat-input"></textarea>';
-    const field = host.querySelector("textarea")!;
-    field.value = text;
-    return field;
-  };
-  box("And the slow lane?");
-  location.hash = "#/e/router";
-  vi.stubGlobal("location", { hash: location.hash, reload: vi.fn() });
-  reloadKeepingText();
-  expect(location.reload).toHaveBeenCalledTimes(1);
-  host.innerHTML = "";
-  restoreText();
-  const drawn = box("");
-  const heard = vi.fn();
-  drawn.addEventListener("input", heard);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(drawn.value).toBe("And the slow lane?");
-  expect(heard).toHaveBeenCalledTimes(1);
-  restoreText();
-  expect(box("").value).toBe("");
-  // Another address, and a box that already holds words, are left alone.
-  box("one");
-  reloadKeepingText();
-  const other = box("typed since");
-  restoreText();
-  expect(other.value).toBe("typed since");
-  box("two");
-  reloadKeepingText();
-  vi.stubGlobal("location", { hash: "#/e/other", reload: vi.fn() });
-  const elsewhere = box("");
-  restoreText();
-  expect(elsewhere.value).toBe("");
 });
 
 it("is how every part of the page is loaded that React's lazy would load", () => {

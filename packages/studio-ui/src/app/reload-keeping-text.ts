@@ -1,58 +1,58 @@
-// Reload, and what was typed and not sent stands in its box again: one concern. The words wait in this tab only, for the
-// next load of the same address, and are taken out as it begins.
+// Reload, and what was typed and not sent stands in its box again: one concern. Each box says what it holds as the page goes
+// (input/carried-text.ts). It waits in this tab only, for the next load, and is taken out as that load begins.
 
 const KEY = "omega-studio-unsent";
-/** The boxes a person writes to an agent in: Graph's message and JSON box, and Chat's. */
-const BOXES = ["composer-message", "run-input", "chat-input"];
-const WAIT_MS = 20_000;
 
-const boxOf = (id: string): HTMLTextAreaElement | undefined => {
-  const box = document.getElementById(id);
-  return box instanceof HTMLTextAreaElement ? box : undefined;
-};
+/** What was typed for an agent and one conversation of it, or a new one. */
+export interface KeptText {
+  readonly entry: { readonly id: string; readonly label: string };
+  readonly thread?: string | undefined;
+  /** The project it was typed in: another one never gets it. */
+  readonly project: string;
+  readonly text: string;
+  readonly input: unknown;
+  readonly raw?: string | undefined;
+}
+
+const boxes = new Set<() => readonly KeptText[]>();
+let waiting: readonly KeptText[] = [];
+
+/** `holds` is asked as the page goes. Returns what stops that. */
+export function keepOverReload(holds: () => readonly KeptText[]): () => void {
+  boxes.add(holds);
+  return () => {
+    boxes.delete(holds);
+  };
+}
 
 export function reloadKeepingText(): void {
-  const typed = BOXES.flatMap((id) => {
-    const text = boxOf(id)?.value ?? "";
-    return text.trim() === "" ? [] : [{ id, text }];
-  })[0];
+  const held = [...boxes].flatMap((holds) => holds());
   try {
-    if (typed !== undefined)
-      sessionStorage.setItem(KEY, JSON.stringify({ at: location.hash, ...typed }));
+    if (held.length > 0) sessionStorage.setItem(KEY, JSON.stringify(held));
   } catch {
     // A tab without storage loses them, as with the browser's own reload.
   }
   location.reload();
 }
 
-/** Called once as the page starts: puts the words back when their box is drawn, unless something stands in it. */
+/** Called once as the page starts. */
 export function restoreText(): void {
-  let kept: { readonly at?: unknown; readonly id?: unknown; readonly text?: unknown };
   try {
     const stored = sessionStorage.getItem(KEY);
     if (stored === null) return;
     sessionStorage.removeItem(KEY);
-    kept = JSON.parse(stored) as typeof kept;
+    const kept = JSON.parse(stored) as unknown;
+    waiting = Array.isArray(kept) ? (kept as readonly KeptText[]) : [];
   } catch {
-    return;
+    // Nothing that can be read waited.
   }
-  const { at, id, text } = kept;
-  if (at !== location.hash || typeof id !== "string" || typeof text !== "string") return;
-  const put = (): boolean => {
-    const box = boxOf(id);
-    if (box === undefined) return false;
-    // The box's own setter, so that a box whose value React holds takes it as typed.
-    if (box.value.trim() === "") {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
-      box.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    return true;
-  };
-  const drawn = new MutationObserver(() => {
-    if (put()) drawn.disconnect();
-  });
-  if (!put()) {
-    drawn.observe(document.body, { childList: true, subtree: true });
-    setTimeout(() => drawn.disconnect(), WAIT_MS);
-  }
+}
+
+/** What waited for the project that `of` names, once. */
+export function takeWaiting(of: () => string | undefined): readonly KeptText[] {
+  if (waiting.length === 0) return [];
+  const project = of();
+  const mine = waiting.filter((item) => item.project === project);
+  waiting = waiting.filter((item) => item.project !== project);
+  return mine;
 }
