@@ -3,12 +3,12 @@
 // its place, read again while it runs, so the page stays usable meanwhile. Either one opens the datasets
 // sheet (the experiment's results, for the second).
 
-import { lazy, Suspense, useState, type ReactElement } from "react";
+import { Suspense, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { studioExperimentProgress, type StudioGraphDocument } from "@omega/studio-protocol/client";
 import { NODE_STATUS_LOOK } from "../run/status.js";
 import { StatusMark } from "../run/StatusMark.js";
 // The Tests sheet loads the first time it opens, so its code stays out of the first page.
-const DatasetsSheet = lazy(async () => ({ default: (await import("./DatasetsSheet.js")).DatasetsSheet }));
+const DatasetsSheet = lazyPart("Datasets", async () => (await import("./DatasetsSheet.js")).DatasetsSheet, true);
 import { agentDatasets } from "./test-words.js";
 import { startedExperiment, useDatasetList, useDatasetsVersion, useExperiment } from "./useDatasets.js";
 import "./datasets.css";

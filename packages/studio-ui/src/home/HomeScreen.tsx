@@ -12,7 +12,7 @@
 import { refusedOnAttempt } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
 import { heldText, holdText, type HeldText } from "../input/carried-text.js";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioClient, StudioEntry, StudioEntryRunRequest, StudioRunOptions } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
 import { requestRailOpen } from "../threads/rail-open.js";
@@ -29,7 +29,7 @@ import type { Navigate } from "../router/useRoute.js";
 import { agentPurpose, entryInput, exampleTexts, textInput, type AgentInput } from "./agent-input.js";
 import { AgentCard } from "./AgentCard.js";
 import { EmptyProject } from "./EmptyProject.js";
-const LazyStartFromSample = lazy(() => import("./StartFromSample.js").then((module) => ({ default: module.StartFromSample })));
+const LazyStartFromSample = lazyPart("Start from a sample", () => import("./StartFromSample.js").then((module) => module.StartFromSample));
 import { loadingView, NOTE_AFTER_MS, SKELETON_AFTER_MS } from "./loading-note.js";
 import { AttentionSection, RecentSection, WaitingSection } from "./HomeSections.js";
 import { createConversationIntent, isSendRejection, sendNeedsReview, SEND_CHANGED, SEND_REVIEW, startConversation, type ConversationIntent } from "./start-conversation.js";

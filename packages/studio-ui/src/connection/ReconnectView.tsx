@@ -6,7 +6,7 @@
 // page already shown that is a quiet banner under the header; the page behind it keeps its words and shows no controls.
 // A card over a page already shown is modal (aria-modal; Tab stays in it; App makes the header and view inert).
 
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { isStudioToken } from "@omega/studio-protocol/client";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useBootShellRelease } from "../app/boot-shell.js";
@@ -265,7 +265,7 @@ function KeepFocus({ card }: { readonly card: RefObject<HTMLDivElement> }): null
   return null;
 }
 
-const KeyDialogs = lazy(() => import("./KeyDialogs.js"));
+const KeyDialogs = lazyPart("The question about the key", async () => (await import("./KeyDialogs.js")).default, true);
 
 /** The Another key dialog and its refusal alert load with their first use, so the first page carries only this shell.
  * Once loaded they stay, so the kept status can speak after the dialog closes. */

@@ -38,7 +38,7 @@ import { isLangGraphEntry, LangGraphEntryScope } from "../interrupts/langgraph-e
 import { bridgedPause } from "../interrupts/paused-nodes.js";
 import { problemText } from "../interrupts/decision-words.js";
 import { noteEntryGraph, StepNamesProvider } from "../fork/StepNames.js";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactElement, type ReactNode, type SetStateAction } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactElement, type ReactNode, type SetStateAction } from "react"; import { lazyPart } from "./lazy-part.js";
 import { createPortal } from "react-dom";
 import {
   resolveInterrupt, StudioClientError, type StudioClient, type StudioGraphDocument, type StudioGraphNode, type StudioProjectState
@@ -143,7 +143,7 @@ export const Canvas = lazyChunk<CanvasProps>(
   () => <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
 );
 // The timing drawer loads the first time it opens, so its code stays out of the first page.
-export const TimingView = lazy(async () => ({ default: (await import("../calls/TimingView.js")).TimingView }));
+export const TimingView = lazyPart("Timing", async () => (await import("../calls/TimingView.js")).TimingView);
 
 export interface EntryViewProps {
   readonly route: GraphRoute;
