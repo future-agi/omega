@@ -1,12 +1,13 @@
 // Text typed for an agent and not sent yet (one concern). It belongs to the agent and to one conversation of it, or to a new
 // one (no thread), not to the box it was typed in: a card on Home, Chat's box (chat/Composer.tsx) and the workspace's
 // (input/Composer.tsx) take it as they open and hand it back as they close, so Open, Back, Forward and Chat | Graph keep it.
-// Page lifetime only, and never given to another connection, project or signed-in user (home/send-identity.ts).
+// Page lifetime only, and never given to another connection, project or signed-in user (home/send-identity.ts); over a Reload
+// that the page offers it waits in the tab for the same project and the same signed-in person (app/reload-keeping-text.ts).
 
 import { useCallback, useEffect, useRef } from "react";
-import type { JsonValue } from "@omega/studio-protocol";
-import { useOptionalConnection } from "../connection/ConnectionProvider.js";
-import { captureSendIdentity, type SendIdentity } from "../home/send-identity.js";
+import type { JsonValue, StudioInfo } from "@omega/studio-protocol";
+import { useOptionalConnection } from "../connection/ConnectionProvider.js"; import type { StudioConnection } from "../connection/connection.js";
+import { captureSendIdentity, type SendIdentity } from "../home/send-identity.js"; import { keepOverReload, letWaitingGo, takeWaiting, type KeptText } from "../app/reload-keeping-text.js";
 
 export interface Unsent {
   /** The words, for a card and a message box; empty when the input holds more than words. */
@@ -25,9 +26,38 @@ export interface HeldText extends Unsent {
 const held = new WeakMap<object, HeldText[]>();
 /** What is held on this page for a connection; Home shows it on the cards (home/HomeScreen.tsx). */
 export function heldText(connection: object): HeldText[] {
-  let list = held.get(connection);
-  if (list === undefined) { list = []; held.set(connection, list); }
+  const known = held.get(connection);
+  if (known !== undefined) return known;
+  const list: HeldText[] = [];
+  held.set(connection, list);
+  // What an earlier connection of this page left here is given to nobody, so it is not kept either.
+  keepOverReload(() => list.flatMap((item) => (item.identity === captureSendIdentity(connection as StudioConnection) ? keptOf(connection, item) : [])));
   return list;
+}
+
+/**
+ * The project, without its server's version, which an update changes, and the person the server answers for (none under omega
+ * dev): undefined where the project is not known.
+ */
+function ownerOf(connection: object, identity: SendIdentity): string | undefined {
+  const { info } = connection as { readonly info?: StudioInfo | undefined };
+  const caller = info === undefined || !Object.hasOwn(info, "caller") ? undefined : info.caller;
+  try {
+    return JSON.stringify([(JSON.parse(identity.project) as unknown[]).slice(1), caller == null ? null : [caller.kind, Object.hasOwn(caller, "id") ? caller.id : null, caller.name]]);
+  } catch { return undefined; }
+}
+const keptOf = (connection: object, { entry, identity, thread, text, input, raw }: HeldText): KeptText[] => {
+  const owner = ownerOf(connection, identity);
+  return owner === undefined ? [] : [{ entry, thread, owner, text, input, raw }];
+};
+/** What waited over a Reload is held from now on, as if this page had been there all the time. */
+export function takeReloaded(connection: object, identity: SendIdentity): void {
+  for (const { entry, thread, text, input, raw } of takeWaiting(() => ownerOf(connection, identity))) holdText(connection, identity, entry, thread, { text, input: input as JsonValue, raw });
+}
+/** Once the page asks for a key, somebody else can be the one who signs in: what waited over a Reload is let go. */
+export function useKeyAskedLetsTextGo(gate: string): void {
+  const asks = gate === "no-token" || gate === "rejected" || gate === "forbidden";
+  useEffect(() => { if (asks) letWaitingGo(); }, [asks]);
 }
 
 const indexOf = (list: readonly HeldText[], identity: SendIdentity, entryId: string, thread: string | undefined) =>
@@ -70,9 +100,15 @@ export function useUnsentText(entryId: string | undefined, label: string, box: U
     const identity = captureSendIdentity(connection);
     const hold = (unsent: Unsent) => holdText(connection, identity, { id: entryId, label }, latest.current.thread, unsent);
     closed.current = undefined;
+    takeReloaded(connection, identity);
+    const reload = keepOverReload(() => {
+      const left = latest.current.left();
+      return left === undefined ? [] : keptOf(connection, { entry: { id: entryId, label }, identity: captureSendIdentity(connection), thread: latest.current.thread, ...left });
+    });
     const found = takeText(connection, identity, entryId, latest.current.thread, latest.current.wordsOnly);
     if (found !== undefined) latest.current.show(found);
     return () => {
+      reload();
       closed.current = hold;
       const left = latest.current.left();
       if (left !== undefined) hold(left);

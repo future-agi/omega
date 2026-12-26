@@ -4,6 +4,7 @@
 // value (a long one cut, a list or an object said in words), never an id or JSON.
 
 import type { StudioChatMessage, StudioRunStarter, StudioRunView } from "@omega/studio-protocol/client";
+import { waitingWords } from "../run/reader-words.js";
 
 /** A Graph run that is no chat message: when it was made, and what it was started with in words. */
 export interface GraphRun {
@@ -90,7 +91,7 @@ export function runResult(view: Pick<StudioRunView, "status" | "output" | "steps
   }
   const at = (wanted: string) => steps.filter((step) => step.status === wanted).at(-1);
   if (status === "failed") { const step = at("failed") ?? steps.at(-1); return step === undefined ? "Failed before its first step" : `Failed at ${stepWords(step.nodeId)}`; }
-  if (status === "waiting") { const step = at("waiting") ?? steps.at(-1); return step === undefined ? "Waiting for you" : `Waiting for you at ${stepWords(step.nodeId)}`; }
+  if (status === "waiting") { const step = at("waiting") ?? steps.at(-1); return step === undefined ? waitingWords() : `${waitingWords()} at ${stepWords(step.nodeId)}`; }
   const last = steps.at(-1);
   if (last === undefined) return "Stopped before its first step";
   return status === "paused" ? `Paused after ${stepWords(last.nodeId)}` : `Stopped after ${stepWords(last.nodeId)}`;

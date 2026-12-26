@@ -78,6 +78,7 @@ export function subagentRefusalMessages(tree: readonly StudioSubagent[]): string
 }
 
 import { SUBAGENT_SPAWN_TOOLS } from "./spawn-tools.js";
+import { ownerFirst } from "../run/reader-words.js";
 export { SUBAGENT_SPAWN_TOOLS };
 
 /** The spawn tool calls a run planned that did not run, and their reasons, each once, in the order they came. */
@@ -151,7 +152,7 @@ export function subagentNotStartedLine(tree: readonly StudioSubagent[], nodes: r
 
 /** A person's rejection as the line says it ("You rejected the spawn call: <reason>"), as the panel and the decided card do. */
 function rejectedWords(reason: string | undefined): string {
-  return reason === undefined ? "You rejected the spawn call." : `You rejected the spawn call: ${reason}`;
+  return reason === undefined ? `${ownerFirst()} rejected the spawn call.` : `${ownerFirst()} rejected the spawn call: ${reason}`;
 }
 
 /** A recorded reason as the line says it: as recorded when it already starts "Subagent not started:", else after it. */
@@ -189,7 +190,7 @@ export function subagentNoneWords(notAllowed: SubagentSpawnCallsNotAllowed | und
   if (notAllowed === undefined || notAllowed.count === 0) return "This run started no subagents.";
   const spawnCalls = (count: number) => (count === 1 ? "1 spawn call" : `${count} spawn calls`);
   // Every call a person rejected: say so; it is their own decision, not a setting to change.
-  const calls = subagentRejectedAll(notAllowed) ? `You rejected ${spawnCalls(notAllowed.count)}`
+  const calls = subagentRejectedAll(notAllowed) ? `${ownerFirst()} rejected ${spawnCalls(notAllowed.count)}`
     : notAllowed.count === 1 ? "1 spawn call was not allowed" : `${notAllowed.count} spawn calls were not allowed`;
   return notAllowed.reasons.length === 0 ? `No subagent started. ${calls}.` : `No subagent started. ${calls}: ${notAllowed.reasons.join(" ")}`;
 }

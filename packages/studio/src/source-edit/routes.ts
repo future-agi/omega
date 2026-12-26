@@ -1,5 +1,6 @@
 // A node's own code, read and written from the page (`source-edit`): one route module. Beyond the token and the Host and
-// Origin checks every request passes, these answer only on `omega dev` with its worker (the project's files are on
+// Origin checks every request passes, these answer only on `omega dev` with its worker, never on `omega serve`, whose front
+// asks this server over loopback for whoever holds the serve token (the project's files are on
 // this machine), only to a request from this machine (loopback), and only to this server's own page (no Origin, or
 // this server's own): a page that frames Studio and was handed its key still cannot change code. The file is always
 // the one the entry's module leads to (node-file.ts, locate.ts), inside the project (guard.ts); the browser never names
@@ -17,26 +18,19 @@ import {
   type StudioNodeSource, type StudioSourceSaved
 } from "@omega/studio-protocol";
 import { parseJsonBody, readBody } from "../http/body.js";
+import { assertStudioOwnPage } from "../http/own-page.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { assertStudioSourceWritable, guardStudioSource, studioSourceFailure } from "./guard.js";
 import { placeAfterSave, studioNodeCodeMemory } from "./memory.js";
-import { assertOmegaDev, entryOf, nodeFile, nodeOf } from "./node-file.js";
+import { assertNotServed, assertOmegaDev, entryOf, nodeFile, nodeOf } from "./node-file.js";
 import { readStudioSource, studioSourceHash, studioSourceTurn, studioSourceUndo, withFileLineEndings, writeStudioSourceAtomically } from "./write.js";
 
 /** A save carries the whole file as a JSON string (escaping can double it), so its body may be larger than other writes'. */
 const SAVE_BODY_BYTES = 2 * STUDIO_SOURCE_LIMIT_BYTES + 4_096;
-const LOOPBACK = /^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|::ffff:127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/;
 
 /** Throws unless the request comes from this machine and from Studio's own page (checked before anything is read). */
 export function assertStudioSourceRequest(context: StudioRouteContext): void {
-  const { req } = context;
-  const remote = req.socket?.remoteAddress ?? "";
-  if (!LOOPBACK.test(remote)) throw new StudioProtocolError("host_forbidden", "Code is edited only from this machine.", 403);
-  const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
-  const own = Object.hasOwn(req.headers, "host") && typeof req.headers.host === "string" ? `http://${req.headers.host}` : undefined;
-  if (origin !== undefined && origin !== own) {
-    throw new StudioProtocolError("origin_forbidden", "Code is edited only from Studio's own page, never from a page that frames it.", 403);
-  }
+  assertStudioOwnPage(context, "Code is edited");
 }
 
 async function getSource(context: StudioRouteContext): Promise<void> {
@@ -121,10 +115,10 @@ function saved(file: string, hash: string, previousHash: string, changes: Studio
 
 const PATH = "/studio/v1/entries/{entryId}/nodes/{nodeId}/source";
 
-/** A handler whose file-system failures reach the page in words (guard.ts), with no path of this machine in them. */
+/** A handler of omega dev alone, whose file-system failures reach the page in words (guard.ts), with no path of this machine in them. */
 function inWords(handle: (context: StudioRouteContext) => Promise<void>): (context: StudioRouteContext) => Promise<void> {
   return async (context) => {
-    try { await handle(context); } catch (error) { throw await studioSourceFailure(context.state.project.root, error); }
+    try { assertNotServed(context); await handle(context); } catch (error) { throw await studioSourceFailure(context.state.project.root, error); }
   };
 }
 

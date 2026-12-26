@@ -81,13 +81,13 @@ describe("the serve-mode OpenAPI document", () => {
     expect(marked(dev)).toEqual([]);
   });
 
-  it("in serve, the twenty operator-only operations are marked x-omega-serve-operator-only, keep their body and 200, and say who may call them", () => {
+  it("in serve, the twenty-one operator-only operations are marked x-omega-serve-operator-only, keep their body and 200, and say who may call them", () => {
     const sentence = "Under omega serve only the deployment's operator can call this; app users get 403.";
     const operations = Object.values(serve.paths as Record<string, Record<string, Record<string, unknown>>>).flatMap((methods) => Object.values(methods));
     const marked = operations.filter((operation) => operation["x-omega-serve-operator-only"] === true);
     expect(marked.map((operation) => String(operation.operationId)).sort()).toEqual([
       "addTeamMember", "createSample", "eraseDeploymentData", "eraseProjectMemory", "forgetModelKey", "getChatSessionTranscript", "getDeploy", "getDeployToken", "getNodeSource", "getRunCallTry", "getSamples",
-      "listProjectMemoryBlocks", "listProjectMemoryRecords", "resumeDeployment", "saveNodeSource", "setModelKey", "startDeploy", "stopDeployment", "tryRunCall", "undoNodeSource"
+      "listProjectMemoryBlocks", "listProjectMemoryRecords", "resumeDeployment", "saveNodeSource", "setModelKey", "startDeploy", "stopDeployment", "streamDevOutput", "tryRunCall", "undoNodeSource"
     ]);
     for (const operation of marked) {
       const id = String(operation.operationId);
@@ -103,6 +103,23 @@ describe("the serve-mode OpenAPI document", () => {
     expect(description).not.toContain("x-omega-serve-refused");
     expect(description).toContain("x-omega-serve-operator-only");
     expect(JSON.stringify(dev)).not.toContain("x-omega-serve-operator-only");
+  });
+
+  it("in serve, the three operations on a node's code declare what omega serve answers: 401, 403 and one 409 that says why", () => {
+    const one = "/studio/v1/entries/{entryId}/nodes/{nodeId}/source";
+    const at = (document: Record<string, unknown>, path: string, method: string) => (document.paths as Record<string, Record<string, {
+      operationId: string; summary: string; responses: Record<string, { description: string }>;
+    }>>)[path]![method]!;
+    for (const [path, method, id] of [[one, "get", "getNodeSource"], [one, "put", "saveNodeSource"], [`${one}/undo`, "post", "undoNodeSource"]] as const) {
+      const operation = at(serve, path, method);
+      expect(operation.operationId).toBe(id);
+      expect(Object.keys(operation.responses), id).toEqual(["401", "403", "409"]);
+      expect(operation.responses["409"]!.description, id).toContain("omega serve neither shows nor changes a project's code (`source_edit_unavailable`)");
+      expect(operation.summary, id).toMatch(/^Always 409 here: /);
+      expect(Object.keys(at(dev, path, method).responses), id).toEqual(Object.keys(STUDIO_OPERATIONS.find((item) => item.operationId === id)!.responses));
+      expect(at(dev, path, method).responses, id).toHaveProperty("200");
+    }
+    expect(String((serve.info as { description: string }).description)).not.toContain("read and save a node's source");
   });
 
   it("in serve, a public operation's 403 names only the Origin: the auth handlers are never asked about it", () => {
@@ -149,8 +166,8 @@ describe("the serve-mode OpenAPI document", () => {
       .toEqual(["220c5a29b0265e677b50aa2c26b3d8081c19cba0997daff0d023c719f96e5b6a"]);
   });
 
-  it("STUDIO_SERVE_PHRASES words the three operator-only summaries that named omega dev, and nothing else says omega dev", () => {
-    for (const id of ["setModelKey", "createSample", "saveNodeSource"]) {
+  it("STUDIO_SERVE_PHRASES words the operator-only summaries that named omega dev, and nothing else says omega dev", () => {
+    for (const id of ["setModelKey", "createSample"]) {
       const summary = STUDIO_OPERATIONS.find((operation) => operation.operationId === id)!.summary;
       expect(Object.keys(STUDIO_SERVE_PHRASES), id).toContain(summary);
       expect(STUDIO_SERVE_PHRASES[summary], id).not.toMatch(/omega dev/i);
@@ -167,10 +184,10 @@ describe("the serve-mode OpenAPI document", () => {
     expect([...token].map((text) => sha(String(text)))).toEqual(["220c5a29b0265e677b50aa2c26b3d8081c19cba0997daff0d023c719f96e5b6a"]);
   });
 
-  it("the serve description names the operator-only operations (site claims gate AL, AL2 re-worded; pending site approval)", () => {
+  it("the serve description names the operator-only operations (site claims gate AL, AL2 without a node's source; pending site approval)", () => {
     const lines = String((serve.info as { description: string }).description).split("\n");
     const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
-    expect(lines.filter((line) => sha(line) === "197ffdb9fd517d5279d50c1566bf0475ff505e9c4eeb0269443f9407f4f20019")).toHaveLength(1);
+    expect(lines.filter((line) => sha(line) === "d29f06002a36c896d0e3fe2de90db9005e0b07df5e4b3d096abeb2252a2bdaef")).toHaveLength(1);
   });
 
   it("in serve, each operator-only operation's summary ends with the one sentence (site claims gate AT, AT2; pending site approval)", () => {
@@ -179,7 +196,7 @@ describe("the serve-mode OpenAPI document", () => {
     expect(sha(sentence)).toBe("ce7e63698d36deca20e9b0e749837be100ceeb604ac5f025a4c02db3598a575b");
     const marked = Object.values(serve.paths as Record<string, Record<string, Record<string, unknown>>>)
       .flatMap((methods) => Object.values(methods)).filter((operation) => operation["x-omega-serve-operator-only"] === true);
-    expect(marked).toHaveLength(20);
+    expect(marked).toHaveLength(21);
     const devPaths = dev.paths as Record<string, Record<string, { operationId: string; summary: string }>>;
     for (const operation of marked) {
       const summary = String(operation.summary);

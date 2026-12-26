@@ -6,7 +6,7 @@
 // page already shown that is a quiet banner under the header; the page behind it keeps its words and shows no controls.
 // A card over a page already shown is modal (aria-modal; Tab stays in it; App makes the header and view inert).
 
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { isStudioToken } from "@omega/studio-protocol/client";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useBootShellRelease } from "../app/boot-shell.js";
@@ -17,9 +17,10 @@ import { KeyField } from "./KeyField.js";
 import type { ServerKind, StudioServerKind } from "./gate.js";
 import { keyFacts } from "./key-facts-load.js";
 import { isEmbedded } from "./embed.js";
+import { onlyLooks } from "../run/reader-words.js";
 import {
   DEV_KEY_LABEL, DEV_KEY_PLACEHOLDER, DEV_NO_KEY_BODY, DEV_NO_KEY_TITLE, NEUTRAL_BODY, NEUTRAL_KEY_LABEL, NEUTRAL_KEY_PLACEHOLDER, NEUTRAL_TITLE, REJECTED_KEY,
-  SERVE_BODY, SERVE_EMPTY, SERVE_KEY_LABEL, SERVE_KEY_PLACEHOLDER, SERVE_NOT_A_TOKEN, SERVE_REJECTED, SERVE_TITLE, DEV_EMPTY, LINK_NOT_ACCEPTED, NEUTRAL_NOT_A_LINK, SIGNIN_EMPTY, SIGNIN_NOT_A_KEY,
+  SHARED_LINK_BODY, SHARED_LINK_TITLE, SHARED_STOPPED_BANNER, SERVE_BODY, SERVE_EMPTY, SERVE_KEY_LABEL, SERVE_KEY_PLACEHOLDER, SERVE_NOT_A_TOKEN, SERVE_REJECTED, SERVE_TITLE, DEV_EMPTY, LINK_NOT_ACCEPTED, NEUTRAL_NOT_A_LINK, SIGNIN_EMPTY, SIGNIN_NOT_A_KEY,
   EMBED_EMPTY, EMBED_KEY_LABEL, EMBED_KEY_PLACEHOLDER, KEY_OFFER, EMBED_OLD_KEY, EMBED_RECONNECT_BODY, EMBED_RECONNECT_TITLE, DEV_KEY_FILE_LINE, KEY_COMMAND, OTHER_DEVICE_LINE, PRESS_O_LINE,
   NOT_A_LINK, NOT_RUNNING_BODY, PASTE_FIRST, NOT_RUNNING_TITLE, OFFLINE_STATUS, OLD_KEY, RECONNECT_BODY, RECONNECT_POLL_MS, RECONNECT_TITLE, reconnectLook, SKEW_TITLE, skewBody,
   START_COMMAND, stoppedBanner, CONNECTING, DEV_KEY_CHANGED, SERVE_TOKEN_CHANGED, SERVE_CHANGED_TITLE, DEV_CHANGED_TITLE, TAB_ONLY_LINE, EMBED_MEMORY_LINE, isTokenDigest, SERVE_DIGEST_REFUSED, FORBIDDEN_BODY, FORBIDDEN_TITLE, SIGNIN_BODY, SIGNIN_OLD_KEY, SIGNIN_TITLE, SIGNED_OUT,
@@ -71,7 +72,7 @@ export function ReconnectView({ overlay }: { readonly overlay: boolean }): React
     // naming itself answered as omega dev did before it named itself (connection.ts linkCarriesKey).
     const reached = connection.server ?? (connection.wasReady ? "dev" : undefined);
     return <div className={look === "offline" ? "connection-banner" : "connection-banner stopped-banner"} role="status" data-testid="gate" data-gate={gate.kind}>
-      {look === "offline" ? OFFLINE_STATUS : <><span>{stoppedBanner(reached)}</span>{" "}<TryAgain /></>}
+      {look === "offline" ? OFFLINE_STATUS : <><span>{onlyLooks() ? SHARED_STOPPED_BANNER : stoppedBanner(reached)}</span>{" "}<TryAgain /></>}
     </div>;
   }
   return (
@@ -81,7 +82,12 @@ export function ReconnectView({ overlay }: { readonly overlay: boolean }): React
         tabIndex={-1} ref={card}>
         {overlay && <KeepFocus card={card} />}
         <p className="reconnect-mark"><StudioMark /> <span>Studio</span></p>
-        {(gate.kind === "no-token" || gate.kind === "rejected") && (gate.served !== true && gate.via === undefined && gate.server !== undefined && !isEmbedded()
+        {(gate.kind === "no-token" || gate.kind === "rejected") && (gate.shared === true ? (
+          <>
+            <h1 id="gate-title" className="reconnect-title">{SHARED_LINK_TITLE}</h1>
+            <p id="gate-body">{SHARED_LINK_BODY}</p>
+          </>
+        ) : gate.served !== true && gate.via === undefined && gate.server !== undefined && !isEmbedded()
           ? <ServerKeyForm rejected={gate.kind === "rejected"} server={gate.server} />
           : <KeyForm rejected={gate.kind === "rejected"} served={gate.served === true} via={gate.via} />)}
         {gate.kind === "forbidden" && (
@@ -265,7 +271,7 @@ function KeepFocus({ card }: { readonly card: RefObject<HTMLDivElement> }): null
   return null;
 }
 
-const KeyDialogs = lazy(() => import("./KeyDialogs.js"));
+const KeyDialogs = lazyPart("The question about the key", async () => (await import("./KeyDialogs.js")).default, true);
 
 /** The Another key dialog and its refusal alert load with their first use, so the first page carries only this shell.
  * Once loaded they stay, so the kept status can speak after the dialog closes. */

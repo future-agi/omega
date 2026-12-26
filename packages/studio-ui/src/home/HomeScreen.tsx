@@ -9,10 +9,10 @@
 // says only that it shows once connected: no skeleton, and no word of a worker it cannot see. Every state has the
 // page's one heading.
 
-import { refusedOnAttempt } from "../connection/caller-may.js";
+import { refusedOnAttempt, onSharedLink } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
-import { heldText, holdText, type HeldText } from "../input/carried-text.js";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
+import { heldText, holdText, takeReloaded, type HeldText } from "../input/carried-text.js";
+import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioClient, StudioEntry, StudioEntryRunRequest, StudioRunOptions } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
 import { requestRailOpen } from "../threads/rail-open.js";
@@ -29,7 +29,7 @@ import type { Navigate } from "../router/useRoute.js";
 import { agentPurpose, entryInput, exampleTexts, textInput, type AgentInput } from "./agent-input.js";
 import { AgentCard } from "./AgentCard.js";
 import { EmptyProject } from "./EmptyProject.js";
-const LazyStartFromSample = lazy(() => import("./StartFromSample.js").then((module) => ({ default: module.StartFromSample })));
+const LazyStartFromSample = lazyPart("Start from a sample", () => import("./StartFromSample.js").then((module) => module.StartFromSample));
 import { loadingView, NOTE_AFTER_MS, SKELETON_AFTER_MS } from "./loading-note.js";
 import { AttentionSection, RecentSection, WaitingSection } from "./HomeSections.js";
 import { createConversationIntent, isSendRejection, sendNeedsReview, SEND_CHANGED, SEND_REVIEW, startConversation, type ConversationIntent } from "./start-conversation.js";
@@ -120,7 +120,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   const [historyEntry, setHistoryEntry] = useState<string | undefined>();
   const [historyAsked, setHistoryAsked] = useState(0);
   const [problem, setProblem] = useState<(HomeProblem & { identity: SendIdentity }) | undefined>();
-  const identity = captureSendIdentity(connection);
+  const identity = captureSendIdentity(connection); takeReloaded(connection, identity);
   const pending = book.sends.find((send) => !send.reviewOnly && sendIdentityCurrent(connection, send.identity));
   const sending = pending?.busy === true ? pending.entry.id : undefined;
   // The loading words count only while the page can reach omega dev: stopped, nothing is loading.
@@ -326,7 +326,8 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
             {agents.length > 0 && !orientationDismissed && (
               <section className="home-orientation" data-testid="home-orientation" aria-label="Getting started">
                 <p className="home-orientation-copy">
-                  New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> anytime for help and shortcuts.
+                  {onSharedLink(connection.info) ? "Look at the agents and runs of this project."
+                    : <>New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> anytime for help and shortcuts.</>}
                 </p>
                 {live && (
                   <div className="home-orientation-actions">

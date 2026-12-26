@@ -148,7 +148,7 @@ describe("the story's quiet parts", () => {
     ).replace(/<[^>]+>/g, "");
     expect(said("reload", "Assist")).toContain("Interrupted: your code reloaded during Assist. Every finished step is kept.");
     expect(said("crash", "Assist")).toContain("Interrupted: the worker running your code exited during Assist. Every finished step is kept.");
-    expect(said("stopped", "Assist")).toContain("Interrupted: omega dev stopped during Assist. Every finished step is kept.");
+    expect(said("stopped", "Assist")).toContain("Interrupted: omega dev stopped or reloaded your code during Assist. Every finished step is kept.");
     expect(said(undefined, "Assist")).toContain("Interrupted during Assist. Every finished step is kept.");
     expect(said("reload", undefined)).toContain("Interrupted: your code reloaded during this turn.");
     expect(said("reload", "Assist")).not.toContain("omega dev");

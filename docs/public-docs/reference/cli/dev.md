@@ -28,6 +28,26 @@ The line under the address says where the key is: the project's `.omega/studio.k
 - **If it fails:** `cat` reporting `No such file or directory` means the key comes from `OMEGA_STUDIO_TOKEN`; put that variable's value after `#t=`. `That key is from an earlier start` after a paste means `omega dev --new-key` replaced the key; run the command again.
 - **Source:** `packages/studio/src/auth/request-gate.ts` (`studioKeyRefusal`), `packages/studio-ui/src/connection/KeyFacts.tsx` (`KeyFacts`), `packages/cli/src/dev/dev-print.ts` (`keylessLinkLines`), `packages/cli/src/dev/dev-key.ts` (`STUDIO_KEY_FILE`).
 
+## What your project prints
+
+`omega dev` prints your project's own output (`console.log`, `print`, an error's trace) in the terminal. Studio shows the same lines beside a run.
+
+- **Open it:** choose **⋯ → Program output** beside a turn, or in Chat's **⋯** next to **Chat** and **Graph**. You see the lines that came while that turn ran, each with its time, and new ones as they come. `err` marks a line written to standard error.
+- **See more or less:** **Everything** shows the other lines too, such as those printed while the project loaded. **Find** picks out the lines with a word. **Save** writes the lines on the screen to `program-output.txt`.
+- **Which run printed a line:** Studio knows only when a line came. When several runs were going at that moment, the line says how many, for example `2 runs`: any of them may have printed it.
+- **What is hidden:** the values that your project gives its variables (in `omega.studio.json`, an env file or `langgraph.json`) and text that looks like a key show as `[redacted]`. Where your shell sets one of these variables, its value is the one in use, and it is hidden too. A variable that only your shell sets is shown as your code printed it, and so is a value of fewer than eight characters (four in `langgraph.json`).
+- **What is kept:** the newest 2,000 lines, 1 MB at most, in memory until `omega dev` stops. Of a line longer than 8,192 characters only the start is kept. Where older lines are gone, the list says how many.
+- **Where it is missing:** with `--content-lane=off` and under `omega serve` Studio keeps no lines, and the menu has no such item. The lines are only for the page on the same machine: through a `--tunnel` link the panel says that it can't read them.
+
+<details><summary>Source</summary>
+
+- `packages/studio/src/worker/output-log.ts` (`StudioOutputLog`): masks, bounds and keeps the lines.
+- `packages/studio/src/worker/dev-routes.ts` (`streamDevOutput`): `GET /studio/v1/dev/output`, for Studio's own page on this machine.
+- `packages/studio-protocol/src/dev.ts` (`STUDIO_OUTPUT_LIMITS`): the bounds.
+- `packages/studio-ui/src/output/OutputDrawer.tsx` (`OutputDrawer`): the panel.
+
+</details>
+
 ## TypeScript entry modules
 
 `omega dev` loads the TypeScript modules of its own entries (`omega.studio.json`, an `omega init` project, `--workflow`) with Node's built-in type stripping. It does not use the project's `tsx`, installed or not.
@@ -66,6 +86,17 @@ Studio listens on loopback, and it keeps runs, threads and their content in the 
 - `packages/core/src/futureagi-tracing.ts:68-83`: Tracing to Future AGI needs both keys.
 - `packages/core/src/default-trace-sink.ts:266-300`: Traces to a collector named in the environment.
 - `packages/studio/src/keys/key-check.ts:45-64`: The check of a pasted key at its provider.
+
+</details>
+
+## Pages of another origin
+
+`--allow-origin <origin>` lets the pages of that origin use this Studio with its key, as you do: they can start and stop runs, change model keys and prices, deploy, and delete what Studio keeps. Only the code of a node stays closed to them. Name only an origin whose pages you control.
+
+<details><summary>Source</summary>
+
+- `packages/studio/src/auth/request-gate.ts:76-80`: An allowed origin passes the same check as Studio's own page.
+- `packages/studio/src/http/own-page.ts:11-28`: The code of a node answers only Studio's own page.
 
 </details>
 

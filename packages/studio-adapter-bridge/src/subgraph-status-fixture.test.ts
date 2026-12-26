@@ -49,9 +49,9 @@ async function replayBoth() {
   return { first, second, paused, done };
 }
 
-// What a task frame produced: the nested events and the root steps that carry a task, with per-run ids and times removed.
+// What a task frame produced: the nested events and the starts of root steps, with per-run ids and times removed.
 const produced = (events: readonly AgentWorkflowStreamEvent[]) => events
-  .filter((event) => (event.kind as string) === "studio.subgraph" || event.metadata?.langgraphTask !== undefined)
+  .filter((event) => (event.kind as string) === "studio.subgraph" || (event.kind === "workflow.step.started" && event.metadata?.langgraphTask !== undefined))
   .map((event) => JSON.parse(JSON.stringify({ kind: event.kind, nodeId: event.nodeId, metadata: event.metadata }).replace(/[0-9a-f]{8}-[0-9a-f-]{27}(?=:lg:)/g, "RUN")
     .replace(/"parentWorkflowRunId":"[0-9a-f-]{36}"/g, "\"parentWorkflowRunId\":\"RUN\"").replace(/"resumedFromCheckpointId":"[0-9a-f]{8}-[0-9a-f-]{27}"/g, "\"resumedFromCheckpointId\":\"CKPT\"").replace(/,?"timestamp":"[^"]*"/g, "")) as unknown);
 

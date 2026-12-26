@@ -4,7 +4,8 @@
 // hands the batch over once. Changes that arrive while a batch is being handled wait for the next one. Given `since`
 // (when the worker began loading the project), a file last changed before it is no change: the file system may still
 // report, after the watch began, files written just before omega dev started (a fresh copy or checkout), and the
-// worker already loaded them as they are.
+// worker already loaded them as they are. The file that this process's own output goes to (`omega dev > studio.txt`,
+// `nohup omega dev &`) is no change either: each reload prints a line, and that line would start the next reload.
 //
 // On Linux, Node's recursive watch follows each file it found, by its inode: a save that replaces the file (written
 // beside it, then renamed over it, as Studio's code editor and many editors save) is seen once, and the file is then
@@ -14,7 +15,7 @@
 // files (REARM_OVERLAP_MS), so there is no moment when nothing watches: a change made while the watch is opened again is
 // reported by one of them (twice is one change: the batch is a set).
 
-import { realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { fstatSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 
 export const DEFAULT_WATCH_DEBOUNCE_MS = 200;
@@ -29,8 +30,8 @@ const COARSE_STAMP_MS = 2_000;
 const IGNORED_DIRECTORIES = new Set([
   "node_modules", ".git", ".hg", ".svn", ".omega", "dist", "build", "coverage", ".turbo", ".next", ".cache", ".vite", "out"
 ]);
-/** Editor, tool and OS scratch files (`sed -i` writes `.!<pid>!<name>` beside the file it edits). */
-const IGNORED_FILE = /(^\.#|^#.*#$|~$|\.swp$|\.swx$|\.tmp$|\.DS_Store$|^\.~lock|\.log$|^\.![0-9]+!|^\.[^.]+\.sw[a-p]$|\.crswap$)/;
+/** Editor, tool and OS scratch files (`sed -i` writes `.!<pid>!<name>` beside the file it edits), logs, and what `nohup` writes. */
+const IGNORED_FILE = /(^\.#|^#.*#$|~$|\.swp$|\.swx$|\.tmp$|\.DS_Store$|^\.~lock|\.log$|^nohup\.out$|^\.![0-9]+!|^\.[^.]+\.sw[a-p]$|\.crswap$)/;
 
 export interface StudioWatchOptions {
   readonly root: string;
@@ -80,6 +81,27 @@ function statsOf(file: string): { mtimeMs: number; ctimeMs: number } | undefined
   try { return statSync(file); } catch { return undefined; }
 }
 
+/**
+ * A test for paths (relative to `root`) that are the file one of `descriptors` writes to: this process's standard output
+ * and error. The file is known by its device and inode, so by any name and through any link.
+ */
+export function ownOutputFiles(root: string, descriptors: readonly number[] = [1, 2]): (relative: string) => boolean {
+  const outputs = new Set<string>();
+  for (const descriptor of descriptors) {
+    try {
+      const stats = fstatSync(descriptor, { bigint: true });
+      if (stats.isFile()) outputs.add(`${stats.dev}:${stats.ino}`);
+    } catch { /* closed: nothing is written there */ }
+  }
+  return (relative) => {
+    if (outputs.size === 0) return false;
+    try {
+      const stats = statSync(path.join(root, relative), { bigint: true });
+      return outputs.has(`${stats.dev}:${stats.ino}`);
+    } catch { return false; }
+  };
+}
+
 /** SQLite writes these beside a database file while it is open. */
 const SQLITE_SIDECARS = ["", "-journal", "-wal", "-shm"];
 
@@ -113,6 +135,7 @@ function variants(file: string): string[] {
 export function watchStudioProject(options: StudioWatchOptions): StudioProjectWatcher {
   const debounceMs = options.debounceMs ?? DEFAULT_WATCH_DEBOUNCE_MS;
   const isOwn = studioOwnFiles(options.root, options.ignoredFiles ?? []);
+  const isOutput = ownOutputFiles(options.root);
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let handling: Promise<void> | undefined;
@@ -135,7 +158,7 @@ export function watchStudioProject(options: StudioWatchOptions): StudioProjectWa
     const opened = watch(options.root, { recursive: true, persistent: false }, (_event, filename) => {
       if (closed || filename === null) return;
       const relative = String(filename).split(path.sep).join("/");
-      if (isIgnoredProjectPath(relative) || isOwn(relative) || options.ignore?.(relative) === true) return;
+      if (isIgnoredProjectPath(relative) || isOwn(relative) || options.ignore?.(relative) === true || isOutput(relative)) return;
       if (options.since !== undefined && !changedSince(statsOf(path.join(options.root, String(filename))), options.since)) return;
       pending.add(relative);
       schedule();

@@ -399,7 +399,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   const requestTimeout = options.requestTimeoutMs ?? 20_000;
   const headersTimeout = Math.min(options.headersTimeoutMs ?? 15_000, requestTimeout);
   const connectionsCheckingInterval = Math.min(1_000, Math.max(50, Math.floor(requestTimeout / 2)));
-  const server = createServer({ headersTimeout, requestTimeout, connectionsCheckingInterval }, (req, res) => {
+  const serve = (req: IncomingMessage, res: ServerResponse): void => {
     connections.add(res);
     res.once("close", () => connections.delete(res));
     // Consult the flag at header commit: an async handler (including SSE) can outlive close().
@@ -425,16 +425,16 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       return writeHead(statusCode, message, outgoing);
     };
     // Already-committed streams finish normally before their sockets are retired.
-    res.once("finish", () => { if (closing) server.closeIdleConnections(); });
+    res.once("finish", () => { if (closing) { server.closeIdleConnections(); door?.closeIdleConnections(); } });
     void handleRequest(req, res, state, bindHost, redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined, telemetry);
-  });
+  }; const server = createServer({ headersTimeout, requestTimeout, connectionsCheckingInterval }, serve), door = wantsVisitorDoor(options) ? visitorDoor(serve, { headersTimeout, requestTimeout, connectionsCheckingInterval }) : undefined;
   const shutdown = async (stopSweep?: () => Promise<void>): Promise<void> => {
     closing = true;
     const controlWritesStopped = controls.deploymentStop.fenceWrites();
     const controlTimersStopped = controls.stopBackgroundWork();
     const sweepStopped = stopSweep?.() ?? Promise.resolve();
     const reconciliationStopped = closeStudioStopReconciler(controls.deploymentStop);
-    server.closeIdleConnections();
+    server.closeIdleConnections(); door?.closeIdleConnections();
     state.deploy.close();
     let outcomes: PromiseSettledResult<unknown>[] = [];
     let storageWorkTimedOut = false;
@@ -443,7 +443,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       stopDev();
       state.streams.closeAll();
       registry.abort();
-      const draining = Promise.allSettled([registry.drain(CLOSE_TIMEOUT_MS), closeServer(server, connections), retentionStopped]);
+      const draining = Promise.allSettled([registry.drain(CLOSE_TIMEOUT_MS), closeServer(server, connections), door === undefined ? undefined : closeServer(door, connections), retentionStopped]);
       const storageWork = await Promise.allSettled([
         joinShutdownWork(sweepStopped, "orphan queue sweep"),
         joinShutdownWork(reconciliationStopped, "stop reconciliation"),
@@ -487,7 +487,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
           ...(Object.hasOwn(options, "sharedMasks") && options.sharedMasks !== undefined ? { shared: options.sharedMasks } : {}) });
         Object.assign(state, { masks: runMasks });
       }
-      options.beforeListen?.(); await listen(server, bindHost, options.port ?? 0);
+      options.beforeListen?.(); await listen(server, bindHost, options.port ?? 0); if (door !== undefined) await listen(door, bindHost, 0);
       const boundAddress = server.address();
       if (boundAddress === null || typeof boundAddress === "string") throw new Error("Studio server did not receive a TCP address");
       address = boundAddress;
@@ -505,7 +505,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     const stopSweep = scheduleOrphanedQueueSweep(sweepQueue, sweepInterval, true);
     let closePromise: Promise<void> | undefined;
     const handle: Omit<StudioServerHandle, "ownedQueuedRunCount" | "pendingRunCount" | "waitingRunCount" | "trackedRunCount"> = {
-      server, host: bindHost, port, url,
+      server, host: bindHost, port, url, ...(door === undefined ? {} : { [VISITOR_PORT]: (door.address() as AddressInfo).port }),
       deploymentStop: controls.deploymentStop,
       get project() { return state.project; },
       manifest: state.legacy?.manifest, graph: state.legacy?.graph, recoveredRunIds,
@@ -635,7 +635,7 @@ async function handleRequest(
     let url: URL | undefined;
     try { url = new URL(req.url ?? "/", `http://${formatUrlHost(bindHost)}`); } catch { url = undefined; }
     // Host, Origin and token are checked before anything else, an invalid URL included.
-    try { if (gate.check(req, res, url?.pathname ?? "") === "answered") return; }
+    try { if (servingVisitor()) assertOpenToVisitors(req.method ?? "", url, url === undefined ? undefined : matchStudioRoute(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled)?.route); if (gate.check(req, res, url?.pathname ?? "") === "answered") return; }
     catch (error) { req.resume(); reply.error(error); return; }
     if (url === undefined) { req.resume(); reply.error(new StudioProtocolError("invalid_request", "request URL is invalid")); return; }
     if (beforeRoutes !== undefined && await beforeRoutes(req, res, url.pathname, (value) => redactStudioValue(JSON.parse(JSON.stringify(value)), redact))) return; if (await telemetry.handleRequest(req, res, url.pathname, reply)) return;
@@ -704,3 +704,11 @@ function closeServer(server: Server, connections: Set<ServerResponse>): Promise<
 }
 
 import { createStudioTelemetry, recordStudioServerStarted, recordStudioServerStopped, type StudioTelemetryController, type StudioTelemetryOptions } from "../telemetry/routes.js";
+import { assertOpenToVisitors, asVisitor, servingVisitor, VISITOR_PORT, wantsVisitorDoor } from "../auth/visitors.js";
+
+/** The listener of the visitors' door: each request as a visitor's, and no connection that could carry more than requests. */
+function visitorDoor(serve: (req: IncomingMessage, res: ServerResponse) => void, limits: { readonly headersTimeout: number; readonly requestTimeout: number; readonly connectionsCheckingInterval: number }): Server {
+  const door = createServer(limits, (req, res) => asVisitor(() => serve(req, res)));
+  for (const event of ["upgrade", "connect"] as const) door.on(event, (_req, socket) => { socket.destroy(); });
+  return door;
+}

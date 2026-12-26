@@ -176,7 +176,7 @@ describe("the bar under a bridged LangGraph static breakpoint", () => {
     mount({ onContinue, onContinueBreakpoint } as Partial<StoryColumnProps>);
     expect(composer().phase).toEqual({ kind: "paused", before: "Final" });
     composer().onContinue();
-    expect(onContinue).toHaveBeenCalledWith("turn-1");
+    expect(onContinue.mock.calls.map(([id]) => id)).toEqual(["turn-1"]);
     expect(onContinueBreakpoint).not.toHaveBeenCalled();
   });
 });

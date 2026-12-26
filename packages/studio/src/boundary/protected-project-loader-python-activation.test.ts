@@ -26,6 +26,11 @@ vi.mock("./private-runtime-bridge.js", async (importOriginal) => ({
 }));
 
 type StartOptions = Parameters<typeof startBridge>[0];
+/** What this process writes, whichever of its two pipes it takes. */
+const bothPipes = (take: (text: string) => void) => {
+  const spies = [process.stdout, process.stderr].map((pipe) => vi.spyOn(pipe, "write").mockImplementation((chunk) => { take(String(chunk)); return true; }));
+  return { mockRestore: () => { for (const spy of spies) spy.mockRestore(); } };
+};
 const roots: string[] = [];
 let requirements: string[][];
 let optionalRequirements: (string[] | undefined)[];
@@ -201,8 +206,8 @@ describe("imported Python inline env staging", () => {
     vi.stubEnv("STUDIO_TEST_INLINE", "effective-inline-value");
     vi.stubEnv("SYNTHETIC_OPTIONAL", "optional-inline-companion");
     optionalRequirements = [["SYNTHETIC_OPTIONAL"]];
-    let stderr = "";
-    const capture = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { stderr += String(chunk); return true; });
+    let printed = "";
+    const capture = bothPipes((text) => { printed += text; });
     const original = ports.start.getMockImplementation()!;
     ports.start.mockImplementation(async (options: StartOptions & { readonly outputClosed?: () => void }): Promise<BridgeStart> => {
       // Legacy one-argument sinks default to stdout; exercise chunk boundaries and a held final prefix.
@@ -216,16 +221,16 @@ describe("imported Python inline env staging", () => {
     try {
       await loadInline(async () => undefined);
       expect(ports.start).toHaveBeenCalledTimes(failed ? 1 : 2);
-      expect(stderr).not.toContain("declared-inline-value");
-      expect(stderr).not.toContain("effective-inline-value");
-      expect(stderr).toBe("child [redacted] [redacted] done d".repeat(failed ? 1 : 2));
+      expect(printed).not.toContain("declared-inline-value");
+      expect(printed).not.toContain("effective-inline-value");
+      expect(printed).toBe("child [redacted] [redacted] done d".repeat(failed ? 1 : 2));
     } finally { capture.mockRestore(); }
   });
 
   it("ROW28-R06 keeps stdout masking state separate from interleaved stderr and flushes each pipe", async () => {
     vi.stubEnv("STUDIO_TEST_INLINE", undefined);
-    let stderr = "";
-    const capture = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { stderr += String(chunk); return true; });
+    let printed = "";
+    const capture = bothPipes((text) => { printed += text; });
     const original = ports.start.getMockImplementation()!;
     ports.start.mockImplementation(async (options: StartOptions): Promise<BridgeStart> => {
       options.output?.("stdout declared-inli", "stdout");
@@ -237,11 +242,11 @@ describe("imported Python inline env staging", () => {
     });
     try {
       await loadInline(async () => undefined);
-      expect(stderr).not.toContain("declared-inli");
-      expect(stderr).not.toContain("ne-value");
-      expect(stderr).toContain("[redacted] done ");
-      expect(stderr).toContain("stderr diagnostic ");
-      expect(stderr.endsWith("ded"), "both held pipe tails are flushed independently").toBe(true);
+      expect(printed).not.toContain("declared-inli");
+      expect(printed).not.toContain("ne-value");
+      expect(printed).toContain("[redacted] done ");
+      expect(printed).toContain("stderr diagnostic ");
+      expect(printed.endsWith("ded"), "both held pipe tails are flushed independently").toBe(true);
     } finally { capture.mockRestore(); }
   });
 
@@ -250,8 +255,8 @@ describe("imported Python inline env staging", () => {
     vi.stubEnv("SYNTHETIC_OPTIONAL", "optional-inline-companion");
     optionalRequirements = [["SYNTHETIC_OPTIONAL"]];
     const secrets = new StudioSecretValues([], ["old7"]); // Rotated out, below the ordinary eight-character floor.
-    let stderr = "";
-    const capture = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { stderr += String(chunk); return true; });
+    let printed = "";
+    const capture = bothPipes((text) => { printed += text; });
     const original = ports.start.getMockImplementation()!;
     ports.start.mockImplementation(async (options: StartOptions): Promise<BridgeStart> => {
       const result = await original(options) as BridgeStart;
@@ -266,8 +271,8 @@ describe("imported Python inline env staging", () => {
     try {
       await loadInline(async (values, exactValues) => { secrets.add(values, exactValues); }, undefined, { STUDIO_TEST_INLINE: "new7" }, secrets);
       expect(ports.start).toHaveBeenCalledTimes(2);
-      expect(stderr).toBe("replacement [redacted] [redacted] [redacted]");
-      for (const secret of ["old7", "new7", "late7"]) expect(stderr).not.toContain(secret);
+      expect(printed).toBe("replacement [redacted] [redacted] [redacted]");
+      for (const secret of ["old7", "new7", "late7"]) expect(printed).not.toContain(secret);
     } finally { capture.mockRestore(); }
   });
 

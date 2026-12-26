@@ -33,6 +33,7 @@ import { useSubagentFollow } from "./subagent-follow.js";
 import { subagentRunningAt } from "./subagent-running.js";
 import { WAITING_FOCUS, usePendingSpawnAsks } from "./subagent-pending-asks.js";
 import { spawnAskNotStarted, spawnCallQueued, subagentNotStartedLine, subagentRefusalMessages, subagentRejectedAll, subagentSpawnCallsNotAllowed } from "./subagent-rows.js";
+import { awaited, owner, ownerFirst } from "../run/reader-words.js";
 
 export interface SubagentCounts {
   readonly total: number;
@@ -84,8 +85,8 @@ export function subagentCounts(nodes: readonly StudioSubagent[], at?: number): S
 export function subagentChipWords(counts: SubagentCounts): string {
   const waiting = counts.waiting ?? 0;
   if (waiting === 0) return chipWordsOf(counts);
-  if (counts.total === 0 && (counts.notStarted ?? 0) === 0) return `${waiting} ${waiting === 1 ? "subagent" : "subagents"} waiting for you`;
-  return `${chipWordsOf(counts)} · ${waiting} waiting for you`;
+  if (counts.total === 0 && (counts.notStarted ?? 0) === 0) return `${waiting} ${waiting === 1 ? "subagent" : "subagents"} waiting for ${awaited()}`;
+  return `${chipWordsOf(counts)} · ${waiting} waiting for ${awaited()}`;
 }
 
 /** The person's rejections among the spawn calls that did not run, at most all of them. */
@@ -97,8 +98,8 @@ function chipWordsOf(counts: SubagentCounts): string {
   const { total, refused, running = 0, done = false } = counts;
   const rejected = rejectedOf(counts);
   const notStarted = (counts.notStarted ?? 0) - rejected;
-  const byYou = rejected === 0 ? [] : [`${rejected} rejected by you`];
-  if (total === 0 && notStarted === 0 && rejected > 0) return rejected === 1 ? "You rejected the spawn" : `You rejected ${rejected} spawns`;
+  const byYou = rejected === 0 ? [] : [`${rejected} rejected by ${owner()}`];
+  if (total === 0 && notStarted === 0 && rejected > 0) return rejected === 1 ? `${ownerFirst()} rejected the spawn` : `${ownerFirst()} rejected ${rejected} spawns`;
   if (total === 0 && notStarted > 0) return [`${notStarted} ${notStarted === 1 ? "subagent" : "subagents"} not started`, ...byYou].join(" · ");
   const count = `${total} ${total === 1 ? "subagent" : "subagents"}`;
   const rest = [...(refused === 0 ? [] : [`${refused} refused`]), ...(notStarted === 0 ? [] : [`${notStarted} not started`]), ...byYou];
@@ -124,12 +125,12 @@ export function subagentsShortcutLabel(platform: string | undefined): string {
 export function subagentChipTitle(counts: SubagentCounts, refusals: readonly string[], notAllowed: readonly string[] = [], shortcut = SUBAGENTS_SHORTCUT): string {
   const notStarted = counts.notStarted ?? 0;
   const byYou = notStarted > 0 && rejectedOf(counts) === notStarted;
-  const opens = byYou && counts.total === 0 ? `Show the ${notStarted === 1 ? "spawn" : "spawns"} you rejected`
+  const opens = byYou && counts.total === 0 ? `Show the ${notStarted === 1 ? "spawn" : "spawns"} ${owner()} rejected`
     : notStarted > 0 && counts.total === 0 ? "Show why this turn's subagents did not start" : "Show this turn's subagents";
   const once = (list: readonly string[]) => [...new Set(list.map((item) => item.trim()).filter((item) => item !== ""))].join(" ");
   const refused = once(refusals);
   const blocked = once(notAllowed);
-  const why = [refused, blocked === "" ? "" : `${byYou ? "Rejected by you" : "Not started"}: ${blocked}`].filter((part) => part !== "").join(" ");
+  const why = [refused, blocked === "" ? "" : `${byYou ? `Rejected by ${owner()}` : "Not started"}: ${blocked}`].filter((part) => part !== "").join(" ");
   const shown = why.length > TITLE_REASON_CHARS ? `${why.slice(0, TITLE_REASON_CHARS).trimEnd()}…` : why;
   return `${opens} (${shortcut})${shown === "" ? "" : `. ${shown}`}`;
 }

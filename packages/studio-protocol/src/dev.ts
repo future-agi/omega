@@ -97,6 +97,38 @@ export const STUDIO_DEV_EVENT_KINDS: readonly StudioDevEvent["kind"][] = [
   "studio.worker.failed",
 ];
 
+/**
+ * What Studio keeps of a program's output: characters of one line, lines and bytes in all, and how many runs one line
+ * names.
+ */
+export const STUDIO_OUTPUT_LIMITS = { lineCharacters: 8_192, lines: 2_000, bytes: 1_048_576, runs: 8 } as const;
+
+/** One line that the project's code printed (`GET /studio/v1/dev/output`). */
+export interface StudioOutputEvent {
+  readonly kind: "studio.output";
+  readonly at: string;
+  /** The pipe it came through. A framework that runs in a Python process prints through Studio's worker: always `stderr`. */
+  readonly stream: "stdout" | "stderr";
+  /** The line without its line break, colour codes and control characters; secret values are replaced. */
+  readonly text: string;
+  /** The line was longer than `STUDIO_OUTPUT_LIMITS.lineCharacters`: only its start is here. */
+  readonly cut?: true;
+  /** The worker that printed it, as `info.worker.generation` counts them. */
+  readonly generation: number;
+  /**
+   * The runs the worker was executing when the line came, oldest first, at most eight. This is a time, not an origin:
+   * with more than one, any of them may have printed it; with none, the code printed it while it loaded or in between.
+   */
+  readonly runs: readonly string[];
+}
+
+/** Lines that are not here: Studio keeps the newest ones only, and counts those of a program that prints very fast. */
+export interface StudioOutputDroppedEvent {
+  readonly kind: "studio.output.dropped";
+  readonly at: string;
+  readonly lines: number;
+}
+
 /** Server-only deploy adapter events; accessToken is never part of a polling snapshot. */
 export type StudioDeployPhase = "bundling" | "building" | "starting" | "health";
 /** A phase update, deployment URL, access token or structured refusal emitted by a server-side deploy adapter. */

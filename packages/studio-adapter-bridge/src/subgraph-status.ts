@@ -213,7 +213,7 @@ export class SubgraphStatus {
   }
 
   private async result(frame: ResultFrame): Promise<void> {
-    const { ns, id, name, step, status } = frame;
+    const { ns, id, name, step, status } = frame, langgraphTask = { id, step }; // Several runs of one node can go on at once: the end says whose it is.
     const parent = ns.length === 0 ? undefined : this.children.get(ns.join("|"));
     if (ns.length > 0 && parent === undefined) return;
     if (parent !== undefined) {
@@ -225,18 +225,18 @@ export class SubgraphStatus {
         ...(status === "failed" || status === "cancelled" ? { error: this.errorText(frame) } : {})
       }, id);
     } else if (status === "waiting") {
-      await this.options.emit("workflow.step.waiting", { nodeId: name, nodeKind: "agent", superstep: this.options.superstep });
+      await this.options.emit("workflow.step.waiting", { nodeId: name, nodeKind: "agent", superstep: this.options.superstep, metadata: { langgraphTask } });
     } else if (status === "failed" || status === "cancelled") {
       const now = new Date().toISOString();
       const failed: AgentWorkflowStepResult = { nodeId: name, kind: "agent", status: "failed", superstep: this.options.superstep,
         startedAt: now, endedAt: now, input: null, output: null, error: this.errorText(frame) };
-      await this.options.emit("workflow.step.failed", { nodeId: name, nodeKind: "agent", step: failed });
+      await this.options.emit("workflow.step.failed", { nodeId: name, nodeKind: "agent", step: failed, metadata: { langgraphTask } });
     } else if (!frame.wrote) {
       // A root node that wrote no `updates` part has no step result of its own (frames.ts keeps `updates` unchanged).
       const now = new Date().toISOString();
       const finished: AgentWorkflowStepResult = { nodeId: name, kind: "agent", status: "succeeded", superstep: this.options.superstep,
         startedAt: now, endedAt: now, input: null, output: null };
-      await this.options.emit("workflow.step.finished", { nodeId: name, nodeKind: "agent", step: finished, metadata: { langgraphNative: true } });
+      await this.options.emit("workflow.step.finished", { nodeId: name, nodeKind: "agent", step: finished, metadata: { langgraphNative: true, langgraphTask } });
     }
     // The task may have owned a child run: that child ends with it.
     const owned = this.children.get([...ns, `${name}:${id}`].join("|"));

@@ -7646,6 +7646,78 @@
         }
       }
     },
+    "/studio/v1/dev/output": {
+      "get": {
+        "operationId": "streamDevOutput",
+        "summary": "What the project's code prints, line by line: `studio.output` for each line, with the runs that were going on when it came (a time, not an origin), and `studio.output.dropped` where lines are missing. The kept lines are replayed first, then `studio.replayed`; the stream stays open. Secret values are replaced before a line is kept; lines are kept in memory only. Only Studio's own page on this machine gets it, and a deployment keeps none.",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "Replay only lines after this id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The route takes no query parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request does not come from Studio's own page on this machine.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing is kept here: content capture is off, or this server keeps no program's output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/studio/v1/runs/{runId}/drift": {
       "get": {
         "operationId": "getRunDrift",

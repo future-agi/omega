@@ -23,7 +23,7 @@ export function WaitingSection({ items, agentOf, titleOfThread, now, live = true
   /** Accepted from Home (the change stream's first snapshot); the section's words do not change with it. */
   readonly known?: boolean | undefined;
 }): ReactElement | null {
-  if (items.length === 0) return null;
+  const shared = onSharedLink(useOptionalConnection()?.connection.info); if (items.length === 0) return null; // It waits for the person at the machine, not for who opened a shared link.
   // One row per conversation: its questions count together and the row opens the first (oldest) one.
   const groups = new Map<string, StudioInterrupt[]>();
   // A run outside any conversation is its own: its questions group by run.
@@ -32,14 +32,14 @@ export function WaitingSection({ items, agentOf, titleOfThread, now, live = true
   const rows = [...groups.values()].map((group) => ({ item: [...group].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!, count: group.length }));
   return (
     <section className="home-section" aria-labelledby="home-waiting" data-testid="home-waiting">
-      <h2 id="home-waiting" className="home-section-title">Waiting for you</h2>
+      <h2 id="home-waiting" className="home-section-title">{shared ? "Waiting for an answer" : "Waiting for you"}</h2>
       <ul className="home-rows" data-density="content">
         {rows.map(({ item, count }) => {
           const title = titleOfThread(item.threadId);
           const words = (
             <>
               <Icon name="hand" />
-              <span className="wait-row-what">{count > 1 ? `${agentOf(item.entryId)} has ${count} questions waiting for you` : waitingWhat(item, agentOf(item.entryId))}</span>
+              <span className="wait-row-what">{count > 1 ? (shared ? `${agentOf(item.entryId)} has ${count} questions waiting` : `${agentOf(item.entryId)} has ${count} questions waiting for you`) : waitingWhat(item, agentOf(item.entryId), shared)}</span>
               {title !== undefined && (
                 // The quotes sit outside the cut words, so a title cut to fit still closes its quote.
                 <span className="wait-row-title" title={title}>“<span className="wait-row-words">{titleOf(title, 48)}</span>”</span>
@@ -51,7 +51,7 @@ export function WaitingSection({ items, agentOf, titleOfThread, now, live = true
             <li key={item.id}>
               {live ? (
                 <a className="wait-row" href={decisionLink(item)} data-testid="home-waiting-row" data-interrupt-id={item.id}>
-                  {words}<span className="wait-row-go">Review <Icon name="arrow" size={14} /></span>
+                  {words}<span className="wait-row-go">{shared ? "Open" : "Review"} <Icon name="arrow" size={14} /></span>
                 </a>
               ) : <div className="wait-row" data-testid="home-waiting-row" data-interrupt-id={item.id}>{words}</div>}
             </li>
@@ -126,3 +126,7 @@ export function AttentionSection({ items }: { readonly items: readonly Attention
     </section>
   );
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { useOptionalConnection } from "../connection/ConnectionProvider.js";
+import { onSharedLink } from "../connection/caller-may.js";

@@ -266,6 +266,9 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   if (identity.mode === "serve") notApplicable.push(...await exerciseLocalDeployments(call));
   // The dev loop: the worker event stream (replayed, then open), and a run's drift (and a missing run's 404).
   await get("/studio/v1/dev/stream");
+  // What the project's code prints (replayed, then open), a query it does not take, and the 409 of a server that keeps none.
+  await get("/studio/v1/dev/output"); await get("/studio/v1/dev/output?run=any");
+  notApplicable.push(capabilities.includes("dev-output") ? "streamDevOutput 409" : "streamDevOutput 200");
   // The project change stream: the whole project, then open.
   await get("/studio/v1/changes/stream");
   if (samples?.runId !== undefined) await get(`/studio/v1/runs/${encodeURIComponent(samples.runId)}/drift`);
@@ -361,7 +364,7 @@ async function readEvents(response: Response): Promise<string> {
 // (no token) and 403 (another origin, or refused), so only those two are due.
 function coverageGaps(checks: readonly StudioShapeCheck[], document: StudioJsonSchema, operations: readonly StudioOperation[]): string[] {
   const seen = new Set(checks.filter((check) => check.ok).map((check) => `${check.operationId} ${check.status}`));
-  return operations.flatMap((operation) => Object.keys(operation.responses)
+  return operations.flatMap((operation) => declaredStatuses(document, operation)
     .filter((status) => (!OPTIONAL_STATUSES.has(status) || ["startDeploy", "createRunStream", "createThreadRunStream"].includes(operation.operationId)) && !SKIPPED.has(`${operation.operationId} ${status}`) &&
       !(isRefused(document, operation) && status !== "401" && status !== "403") &&
       !seen.has(`${operation.operationId} ${status}`))
@@ -386,7 +389,7 @@ export function checkResponse(
     return { operationId: operation.operationId, ok: false, violations: [{ path: "$", message: `status ${status} for an operation the document marks refused` }] };
   }
   const declared = operation.responses[String(status)];
-  if (declared === undefined) {
+  if (declared === undefined || !declaredStatuses(document, operation).includes(String(status))) {
     return { operationId: operation.operationId, ok: false, violations: [{ path: "$", message: `status ${status} is not declared` }] };
   }
   if (declared.body === "html") {
@@ -482,3 +485,9 @@ async function serverIdentity(doFetch: typeof fetch, base: string, token: string
 
 // Imported here, at the end, so the lines above keep their numbers (public docs cite them).
 import { exerciseScriptRuns } from "./shape-script-runs.js"; import { exerciseScriptApprovals } from "./shape-script-approvals.js";
+
+/** The statuses the served document declares for the operation (omega serve's declares fewer for a node's code than omega dev's). */
+function declaredStatuses(document: StudioJsonSchema, operation: StudioOperation): string[] {
+  const paths = (document as { paths?: Record<string, Record<string, { responses?: Record<string, unknown> }>> }).paths;
+  return Object.keys(paths?.[operation.path]?.[operation.method]?.responses ?? operation.responses);
+}

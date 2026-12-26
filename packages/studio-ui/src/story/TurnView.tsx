@@ -6,7 +6,7 @@
 
 import { useState, type MouseEvent, type ReactElement } from "react";
 import { useParentRun } from "../fork/useParentRun.js";
-import { isStudioInterruptedStep, STUDIO_RESTART_BEFORE_START_MESSAGE, STUDIO_RESTART_QUEUED_MESSAGE, type StudioGraphDocument, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol/client";
+import { STUDIO_RESTART_BEFORE_START_MESSAGE, STUDIO_RESTART_QUEUED_MESSAGE, type StudioGraphDocument, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol/client";
 import { interruptedNote, type InterruptionCause } from "../drift/interruption.js";
 import { NoCheckpointsNote, noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
 import { OlderGraphNote } from "../drift/OlderGraphNote.js";
@@ -23,11 +23,12 @@ import { refusedLineId, refusedProps } from "../interrupts/decision-refused.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedReason } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { UnsentBeforeAll } from "../interrupts/UnsentChanges.js";
 import { WaitingLine } from "../interrupts/WaitingLine.js";
 import { declaredAttempts } from "../node-panel/node-record.js";
 import { answerShape, answerText, type AnswerShape } from "../render/answer-shape.js";
-import { awaitsBridgeAnswer, gateRejection, isRejectedRun, isRunExecuting, rejectedGate, type RunPhase } from "../run/status.js";
-import { runFromView } from "../run/run-model.js";
+import { awaitsBridgeAnswer, failedSteps, gateRejection, isRejectedRun, isRunExecuting, rejectedGate, type RunPhase } from "../run/status.js";
+import { runFromView } from "../run/run-model.js"; import { ranElsewhere } from "../run/graph-steps.js";
 import { stepTotals, type TurnTotals } from "../run/run-totals.js";
 import { AnswerView } from "./AnswerView.js";
 import { plural, runLine } from "./run-line.js";
@@ -42,7 +43,7 @@ import { TurnAsks, turnAsked } from "./TurnAsks.js";
 import { directTurnSteers, TurnSteers } from "./TurnSteers.js";
 import { TurnMenu } from "./TurnMenu.js";
 import { exportName, runningTurnActions, turnActionsFor, type TurnAction } from "./turn-actions.js";
-import { isOpenDecision, type StoryPrimary } from "./primary.js";
+import { isOpenDecision, shownDecisions, type StoryPrimary } from "./primary.js";
 import type { Turn, TurnVersion } from "./turn-model.js";
 import { runSettingLabel } from "../presets/assistant-words.js";
 import { VersionsSwitcher } from "./VersionsSwitcher.js";
@@ -52,6 +53,7 @@ import type { ReadingLevel } from "./reading-level.js";
 import type { ConversationRunRecord } from "./useConversation.js";
 import type { StudioCaller } from "@omega/studio-protocol/client";
 import { StartedByLine, starterWho } from "../run/StartedBy.js";
+import { awaited, ownerFirst } from "../run/reader-words.js";
 
 export interface TurnViewProps {
   readonly turn: Turn;
@@ -90,7 +92,7 @@ export interface TurnViewProps {
    * Continues an interrupted or paused run (an earlier turn's; the last turn's is the composer's). Absent while the agent
    * cannot run here (omega dev would refuse it, as while its file does not load): the turn still says where it stopped.
    */
-  readonly onContinue?: ((runId: string) => void) | undefined; readonly continueBusy?: boolean | undefined; // an action in flight: its Continue is off
+  readonly onContinue?: ((runId: string, view?: StudioRunView | undefined) => void) | undefined; readonly continueBusy?: boolean | undefined; // an action in flight: its Continue is off
   /** The run record can open now (its drawer lives with the map). */
   readonly canOpenRecord: boolean;
   /** The input of the turn this run was forked from: the question shown when the run's own record holds none. */
@@ -103,7 +105,7 @@ export interface TurnViewProps {
   /** The failure card's dry run: refused means Retry is not offered (the composer takes the primary back). */
   readonly onRetryPlan: (runId: string, refused: boolean) => void;
   /** Why this turn was interrupted, when the page can tell (drift/interruption.ts). */
-  readonly interruptedCause?: InterruptionCause | undefined;
+  readonly interruptedCause?: InterruptionCause | undefined; readonly interruptedFiles?: readonly string[] | undefined; // The changed files that began the reload.
   /** The story follows its end now: a decision card that appears takes focus only then (never one the reader cannot see). */
   readonly following?: () => boolean;
   /** The workspace's items for the turn's ⋯ (turn-actions.ts). */
@@ -184,12 +186,12 @@ export function TurnView(props: TurnViewProps): ReactElement {
   // Under way, or queued to start (a delay, a busy conversation): Cancel is its action, as the run bar had it.
   const running = isRunExecuting(status);
   const input = shownInput(view) ?? (Object.hasOwn(props, "parentInput") ? props.parentInput : undefined);
-  // The step that failed the turn: never one omega dev's stop cut off (Interrupted, and run again by Continue).
-  // A rejection that ended the turn refused names its rejected step as a failure does.
-  const failedRecords = status === "failed" || isRejectedRun(status, view) ? view?.steps.filter((step) => step.status === "failed" && !isStudioInterruptedStep(step)) : undefined;
+  // The step that failed the turn. A rejection that ended the turn refused names its rejected step as a failure does.
+  const failedRecords = status === "failed" || isRejectedRun(status, view) ? failedSteps(view) : undefined;
   const failedRecord = failedRecords?.at(-1);
   const subagentFailure = failedRecords?.map(subagentModelFailure).find((reason) => reason !== undefined);
-  const failedRow = failedRecord === undefined ? undefined : rows.filter((row) => row.kind === "step" && row.nodeId === failedRecord.nodeId).at(-1);
+  const failedRows = failedRecord === undefined ? [] : rows.filter((row) => row.kind === "step" && row.nodeId === failedRecord.nodeId);
+  const failedRow = failedRows.filter((row) => row.kind === "step" && row.status === "failed").at(-1) ?? failedRows.at(-1);
   const failed: FailedStep | undefined = failedRecord === undefined || failedRow === undefined ? undefined : {
     nodeId: failedRecord.nodeId, nodeKind: failedRecord.kind, error: failedRecord.error, attempts: failedRecord.attempts ?? 1,
     declared: declaredAttempts(graph?.nodes.find((node) => node.id === failedRecord.nodeId)), input: failedRecord.input,
@@ -210,10 +212,10 @@ export function TurnView(props: TurnViewProps): ReactElement {
   // The shown run's line says the failure as its card does: a rejection by its reason, else the step's error in the card's words.
   const failure = failed === undefined ? undefined : rejected !== undefined ? rejected.reason
     : failureDisplayText(failed.error ?? undefined, failureCause(failed.error ?? undefined, failed.nodeKind, failed.model));
-  const line = runLine({ status, totals, failedAt: failed === undefined ? undefined : title(failed.nodeId), rejected, parent });
+  const line = runLine({ status, totals, failedAt: failed === undefined ? undefined : title(failed.nodeId), rejected, parent, elsewhere: ranElsewhere(view) });
   const summary = input === undefined ? undefined : inputSummary(input);
   // Who the label names: the run's own stamp when it has one, else (a run with no stamp) "You" on omega dev, which reports no caller.
-  const who = view?.startedBy !== undefined ? starterWho(view.startedBy) : props.caller === undefined ? "You" : undefined;
+  const who = view?.startedBy !== undefined ? starterWho(view.startedBy) : props.caller === undefined ? ownerFirst() : undefined;
   // The bar under the turns continues this turn (the last one shown), unless the story ends at a branch note instead.
   const barContinues = props.last && props.branchBelow !== true;
   // A click anywhere on a turn the map does not show moves the map to it (§6.3), except on a control or while text is
@@ -257,7 +259,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
       )}
       {level !== "raw" && turnAsked(view) && <TurnAsks runId={version.runId} view={view} agent={agent} running={running} changed={`${status}:${view.updatedAt}`} />}
       {level !== "raw" && <TurnSteers steers={directTurnSteers(view)} />}
-      <Decisions decisions={decisions} view={view} title={title} onDecided={props.onDecided} canOpenRecord={props.canOpenRecord} status={status}
+      <Decisions decisions={shownDecisions(record, [props.activeDecision])} view={view} title={title} onDecided={props.onDecided} canOpenRecord={props.canOpenRecord} status={status}
         active={props.activeDecision} onChoose={props.onChooseDecision} onSelectNode={(nodeId) => props.onSelectNode(version.runId, nodeId)}
         following={props.following} blockedFile={props.blockedFile} graph={graph} />
       {failed !== undefined && view !== undefined && (
@@ -277,11 +279,11 @@ export function TurnView(props: TurnViewProps): ReactElement {
       )}
       {!barContinues && (status === "paused" || (status === "interrupted" && !noCheckpointsSaved(view))) && (
         <p className="turn-note turn-stopped" data-testid="turn-stopped">
-          <span>{status === "paused" ? "Paused here." : interruptedNote(props.interruptedCause)}</span>
+          <span>{status === "paused" ? "Paused here." : interruptedNote(props.interruptedCause, props.interruptedFiles)}</span>
           {onContinue !== undefined && !awaitsBridgeAnswer(view) && (
             <>
               {" "}
-              <button type="button" className="button" data-variant="secondary" data-testid="run-action" disabled={continueBusy === true} aria-busy={continueBusy === true} onClick={() => onContinue(version.runId)}>{status === "paused" && view?.lineage !== undefined ? "Continue from here" : "Continue"}</button>
+              <button type="button" className="button" data-variant="secondary" data-testid="run-action" disabled={continueBusy === true} aria-busy={continueBusy === true} onClick={() => onContinue(version.runId, view)}>{status === "paused" && view?.lineage !== undefined ? "Continue from here" : "Continue"}</button>
             </>
           )}
         </p>
@@ -361,13 +363,13 @@ function Decisions({ decisions, view, title, onDecided, onSelectNode, canOpenRec
       ))}
       {shown.filter((item) => isOpenDecision(item) && item.id !== active).map((item) => (
         <p key={item.id} className="decision-also">
-          <span className="quiet">Also waiting for you: </span>{alsoWaiting(title(item.nodeId), item.tool?.toolName ?? childStepName(item) ?? item.label ?? null)}{" "}
+          <span className="quiet">Also waiting for {awaited()}: </span>{alsoWaiting(title(item.nodeId), item.tool?.toolName ?? childStepName(item) ?? item.label ?? null)}{" "}
           <button type="button" className="text-button" data-testid="decision-choice" data-interrupt-id={item.id} onClick={() => onChoose(item.id)}>Decide</button>
         </p>
       ))}
       <div className="decisions-send">
         <WaitingLine open={shown.filter(isOpenDecision)} nameOf={(item) => decisionTitle(item, title(item.nodeId))} />
-        {batch.length > 1 && <ApproveAll batch={batch} onDecided={onDecided} card={shown.some((item) => isOpenDecision(item) && item.id === active) ? active : undefined} />}
+        {batch.length > 1 && <ApproveAll batch={batch} nameOf={(item) => decisionTitle(item, title(item.nodeId))} onDecided={onDecided} card={shown.some((item) => isOpenDecision(item) && item.id === active) ? active : undefined} />}
       </div>
     </>
   );
@@ -378,7 +380,7 @@ function Decisions({ decisions, view, title, onDecided, onSelectNode, canOpenRec
  * list refuses running resumes nothing: it is in the one refused look and sends nothing, pointing at the refusal line of the open
  * decision this turn shows as a card (`card`), else at a line of its own beside it.
  */
-function ApproveAll({ batch, onDecided, card }: { readonly batch: readonly StudioInterrupt[]; readonly onDecided: () => void; readonly card: string | undefined }): ReactElement {
+function ApproveAll({ batch, nameOf, onDecided, card }: { readonly batch: readonly StudioInterrupt[]; readonly nameOf: (item: StudioInterrupt) => string; readonly onDecided: () => void; readonly card: string | undefined }): ReactElement {
   const all = useDecideAll();
   const { connection } = useConnection();
   const reason = refusedReason(connection.info, "run");
@@ -393,6 +395,7 @@ function ApproveAll({ batch, onDecided, card }: { readonly batch: readonly Studi
           {refusal !== null && ownLine !== undefined && <>{" "}<span id={ownLine} data-testid="decision-refused"><RefusedNote reason={refusal.reason} /></span></>}
         </p>
       )}
+      {all.asking && !all.busy && refusal === null && <UnsentBeforeAll items={batch} nameOf={nameOf} keep={all.keepDeciding} approve={() => all.approveAll(batch, onDecided, true)} />}
       {all.problem !== undefined && <p className="problem" role="alert" data-testid="decision-all-error">{all.problem}</p>}
     </>
   );

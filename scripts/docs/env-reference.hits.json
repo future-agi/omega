@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5642,
+    "filesScanned": 5661,
     "variables": 714,
     "documented": 535,
     "undocumented": 179,
@@ -235,11 +235,11 @@
     ],
     "OMEGA_MANAGED_ACCOUNT_BEARER": [
       "packages/cli/src/connect/project-provider-boundary.ts:132",
-      "packages/studio/src/worker/spawn.ts:34"
+      "packages/studio/src/worker/spawn.ts:35"
     ],
     "OMEGA_MANAGED_BEARER": [
       "packages/cli/src/connect/project-provider-boundary.ts:133",
-      "packages/studio/src/worker/spawn.ts:34"
+      "packages/studio/src/worker/spawn.ts:35"
     ],
     "OMEGA_MCP_CALL_DENIED": [
       "packages/core/src/runtime.ts:11849"
@@ -8283,7 +8283,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/dev/dev-key.ts:132",
+        "packages/cli/src/dev/dev-key.ts:148",
         "packages/studio-ui/src/connection/key-facts-copy.ts:10"
       ],
       "literals": [

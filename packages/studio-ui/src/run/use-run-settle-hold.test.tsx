@@ -128,6 +128,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** A paused run goes on without a question (run/ContinueAgain.tsx): these cases are about the requests. */
+const PAUSED = { status: "paused" } as StudioRunView;
+
 describe("useRun settle hold after request resolves", () => {
   it("keeps the run busy for ACTION_SETTLE_MS after an action resolves at ACTION_SETTLE_MS - 1 ms when the change stream does not move", async () => {
     vi.useFakeTimers();
@@ -269,7 +272,7 @@ describe("EntryView StoryColumn isContinuing wiring", () => {
     host = new ActionHost(() => <EntryProbe />);
     await host.settle();
 
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     host.render();
 
     shownRunId = "run-b";
@@ -301,7 +304,7 @@ describe("EntryView StoryColumn isContinuing wiring", () => {
     host.render();
     expect(story.isContinuing?.("run-a")).toBe(false);
 
-    story.onContinue("run-a");
+    story.onContinue("run-a", PAUSED);
     host.render();
     expect(h.api.continueRun).toHaveBeenCalledTimes(2);
     expect(story.continuingRuns?.has("run-a")).toBe(true);

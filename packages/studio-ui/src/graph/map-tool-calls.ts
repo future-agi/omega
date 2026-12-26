@@ -13,6 +13,7 @@ import type {
   StudioNodeToolCall,
 } from "@omega/studio-protocol/client";
 import type { StatusLook } from "../run/status.js";
+import { waitingWords } from "../run/reader-words.js";
 import type { CanvasOverlay, CardFacts } from "./flow.js";
 import { seconds } from "./node-times.js";
 
@@ -34,7 +35,7 @@ export interface MapToolCall {
 /** How a tool call's state reads: icon, word and colour together (run/StatusMark.tsx). */
 export const TOOL_CALL_LOOK: Readonly<Record<ToolCallStatus, StatusLook>> = {
   running: { word: "Running", icon: "dot", tone: "info" },
-  waiting: { word: "Waiting for you", icon: "hand", tone: "warning" },
+  waiting: { get word() { return waitingWords(); }, icon: "hand", tone: "warning" },
   succeeded: { word: "Done", icon: "check", tone: "success" },
   failed: { word: "Failed", icon: "cross", tone: "error" },
   "not-run": { word: "Refused", icon: "stop", tone: "muted" },

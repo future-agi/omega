@@ -302,6 +302,7 @@
       "packages/studio-protocol/src/client/fetch.ts": 1,
       "packages/studio-protocol/src/client/sse.ts": 1,
       "packages/studio-ui/src/app/chunk-reimport.ts": 1,
+      "packages/studio-ui/src/app/lazy-part.tsx": 1,
       "packages/studio-ui/src/connection/connection.ts": 3,
       "packages/studio-ui/src/connection/link-offer.ts": 1,
       "packages/studio-ui/src/connection/server-kind.ts": 1

@@ -2,7 +2,7 @@
 // registration line here and keeps its code in its own folder. A list that is empty draws nothing: the ⋯
 // menu is absent until something is in it (no teasers).
 
-import { createElement, lazy, Suspense, type ComponentType } from "react";
+import { createElement, Suspense, type ComponentType } from "react"; import { lazyPart } from "./lazy-part.js";
 import { eventsDrawer, eventsMenuItem } from "../events/events-menu.js";
 import { keyedStoreDrawer, keyedStoreMenuItem, memoryDrawer, memoryMenuItem } from "../memory/memory-menu.js";
 import { evaluatorsDrawer, evaluatorsMenuItem } from "../evaluators/evaluators-menu.js";
@@ -15,6 +15,7 @@ import type { PanelTab } from "../router/routes.js";
 import { applyRunEvent, type RunModel } from "../run/run-model.js";
 import { auditDrawer, auditMenuItem } from "../receipts/audit-menu.js";
 import { traceDrawer, traceMenuItem } from "../calls/trace-menu.js";
+import { outputDrawer } from "../output/output-menu.js";
 import { subagentsDrawer, subagentsMenuItem } from "../subagents/subagents-menu.js";
 import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateMenuItem, runAgainMenuItem, runOptionsMenuItem, threadHistoryMenuItem } from "../run-options/menu-items.js";
 import { threadHistoryDrawer } from "../threads/thread-history-menu.js";
@@ -128,6 +129,7 @@ export const STUDIO_DRAWERS: readonly DrawerRegistration[] = [
   runsDrawer,
   auditDrawer,
   traceDrawer,
+  outputDrawer,
   subagentsDrawer,
   snippetDrawer,
   compareDrawer,
@@ -174,7 +176,7 @@ export type LazyEntryScreen = ComponentType<EntryViewProps> & {
 
 /** A screen whose code loads when an entry of its kind first opens: the page's first load leaves it out. */
 function lazyScreen(load: () => Promise<ComponentType<EntryViewProps>>): LazyEntryScreen {
-  const Loaded = lazy(async () => ({ default: await load() }));
+  const Loaded = lazyPart("This agent's page", load);
   return Object.assign(function LazyScreen(props: EntryViewProps) {
     return createElement(Suspense, { fallback: createElement("main", { className: "home", "aria-busy": "true" }, createElement("h1", { className: "sr-only" }, "Agent"), createElement("p", { className: "muted" }, "Opening the agent…")) }, createElement(Loaded, props));
   }, { load });

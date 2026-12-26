@@ -14,7 +14,7 @@ describe("Try this call in the step view", () => {
     const lazy = readFileSync(resolve(here, "../try-call/LazyTryCallView.tsx"), "utf8");
     expect(step).toContain('import { LazyTryCallView as TryCallView } from "../try-call/LazyTryCallView.js";');
     expect(step).not.toMatch(/^import (?!type )[^;]*from "\.\.\/try-call\/TryCallView\.js"/m);
-    expect(lazy).toMatch(/lazy\([^;]*import\("\.\/TryCallView\.js"\)/);
+    expect(lazy).toMatch(/lazyPart\([^;]*import\("\.\/TryCallView\.js"\)/);
     expect(lazy).not.toMatch(/^import (?!type )[^;]*from "\.\/TryCallView\.js"/m);
     expect(lazy).toMatch(/fallback=\{[^}]*role="status"/);
   });

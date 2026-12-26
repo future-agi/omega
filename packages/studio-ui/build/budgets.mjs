@@ -1,5 +1,7 @@
 // Size budgets of the Studio page, gzipped: the initial load (INITIAL_DEFINITION, initialFiles) and everything the
-// build emits. The build fails when either is over. The README's Build section quotes INITIAL_DEFINITION.
+// build emits. The build fails when either is over. The README's Build section quotes INITIAL_DEFINITION. The first is what a
+// person waits for, so it is the tight one; the total only keeps the whole page from growing unseen: a sheet or an editor that
+// loads when it is opened counts there alone.
 
 /** What counts as the page's initial load: the one definition the build guard measures and the README quotes. */
 export const INITIAL_DEFINITION = "The initial load is every JS and CSS byte the first route (Home) requests before it is " +
@@ -34,7 +36,7 @@ export function initialFiles(metafile, entry, preloads = []) {
 }
 
 export const INITIAL_LIMIT_GZIP_BYTES = 450 * 1024;
-export const TOTAL_LIMIT_GZIP_BYTES = 972_800;
+export const TOTAL_LIMIT_GZIP_BYTES = 1_000 * 1024;
 
 /**
  * @param {{ indexGzipBytes: number, files: ReadonlyArray<{ name: string, gzipBytes: number, initial: boolean }> }} page

@@ -13,7 +13,8 @@ describe("the header's waiting pill at a phone's width", () => {
     expect(badge).toMatch(/className="waiting-icon"/);
     expect(badge).toMatch(/className="waiting-count"/);
     expect(badge).toMatch(/className="waiting-words"/);
-    expect(badge).toMatch(/aria-label=\{`\$\{pending\.length\} waiting for you(?: in all conversations)?`\}/);
+    expect(badge).toMatch(/aria-label=\{name\}/);
+    expect(badge).toMatch(/const name = [^;]*`\$\{pending\.length\} waiting for you in all conversations`;/);
     expect(phone).toMatch(/\.waiting-badge \.waiting-words \{[^}]*display: none;[^}]*\}/);
   });
 

@@ -36,6 +36,7 @@ import { NodeAbout } from "../node-panel/NodeAbout.js";
 import { NodeGear, useHasNodeGear } from "../presets/NodeGear.js";
 import type { RunModel } from "../run/run-model.js";
 import { stepCheckpoints } from "../run/run-model.js";
+import { graphStepValues, type KeptValue } from "../run/graph-steps.js";
 import { isRunExecuting, NODE_STATUS_LOOK } from "../run/status.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { answerShape } from "../render/answer-shape.js";
@@ -127,6 +128,8 @@ export interface StepViewProps {
   readonly child?: ChildStep | undefined;
   /** The map card's own time for this run of the step (graph/map-overlay.ts, from the server's totals), so the step view and the card say one figure; else its record's timestamps. */
   readonly time?: string | undefined;
+  /** Which run of the node is shown (1 for its first), where no saved point tells them apart (routes.ts `pass`). */
+  readonly pass?: number | undefined;
 }
 
 /** A call asked for elsewhere. The page goes to it once: from then on the person decides what the page shows. */
@@ -227,7 +230,7 @@ function TryHost({ run, graph, nodeId, name, entryId, agent, callId, pick, close
   );
 }
 
-function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, visible = true, where, close, openFork, openState, runAgain, callsOpen = false, openRunCalls, moreMenu = [], onTry, tryOff, tryRefusal, tryShown, asked, child, time }: StepViewProps & {
+function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, visible = true, where, close, openFork, openState, runAgain, callsOpen = false, openRunCalls, moreMenu = [], onTry, tryOff, tryRefusal, tryShown, asked, child, time, pass }: StepViewProps & {
   readonly onTry: ((callId: string) => void) | undefined; readonly tryShown: boolean; readonly asked: AskedCall | undefined;
   /** Why this caller may not try a call (null: it may, or the page offers no try). */
   readonly tryOff: string | null; readonly tryRefusal: string | undefined;
@@ -242,7 +245,8 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
   // A child step's record is its child run's (the parent run's checkpoints and lineage do not hold it); a grandchild's,
   // which its parent keeps no saved point of, is read from its own saved points.
   const stored = useStoredChildRecord(run?.view?.threadId, child, node?.localId);
-  const record = child !== undefined ? child.record ?? stored.record : nodeRecord(run?.view, nodeId, checkpoint);
+  const runs = run?.view?.steps.filter((step) => step.nodeId === nodeId) ?? [];
+  const record = child !== undefined ? child.record ?? stored.record : pass === undefined ? nodeRecord(run?.view, nodeId, checkpoint) : runs[pass - 1];
   // Compare this occurrence's state, not the selected strip point or a later node's checkpoint.
   const checkpoints = run?.checkpoints ?? [];
   const afterIndex = record === undefined || record.kind === "input" || child !== undefined ? -1
@@ -283,7 +287,8 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
   </>;
   // How long, which attempt, and where a version's step came from ("taken from run 1, edited in this fork").
   const meta = record === undefined ? undefined : [
-    (child === undefined ? time : undefined) ?? stepDuration(record), (record.attempts ?? 1) > 1 || record.status === "failed" ? attemptLine(record, node).toLowerCase() : "",
+    graphStepValues(record)?.timed === false ? "" : (child === undefined && pass === undefined ? time : undefined) ?? stepDuration(record),
+    graphStepValues(record) !== undefined && runs.length > 1 ? `run ${runs.indexOf(record) + 1} of ${runs.length}` : "", (record.attempts ?? 1) > 1 || record.status === "failed" ? attemptLine(record, node).toLowerCase() : "",
     child !== undefined ? "" : footOrigin(recordOrigin(run?.view?.lineage, record), parent)
   ].filter((part) => part !== "").join(" · ");
   const about = node === undefined || graph === undefined ? undefined : aboutLine(node, graph);
@@ -353,6 +358,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
       {record === undefined && (
         <p className="quiet" data-testid="step-view-not-run">{status === "running" ? "Running now." : status === "paused" || run?.status === "paused" ? "Waiting to run: the run is paused before it."
           : child !== undefined && status !== "not-run" ? stored.reading ? "Reading what it was given and returned…" : "What it was given and returned was not kept."
+          : status === "interrupted" ? "It was at work when this turn was cut off. What it had done by then was not kept."
           : "Not run in this turn."}{about === undefined ? "" : ` ${about}.`}</p>
       )}
       {/* Before it runs: what it is, as declared (its agent's instructions, tools and handoffs, its tool, its retries). */}
@@ -471,6 +477,18 @@ function inputStarter(run: RunModel, record: NodeStepRecord): { readonly runId: 
   return starter === undefined ? undefined : { runId: run.runId, starter };
 }
 
+/** Why a value of a graph's step is not shown (run/graph-steps.ts); undefined for one that is there. */
+function notKept(what: "given" | "returned", known: KeptValue | undefined): string | undefined {
+  const value = what === "given" ? "What it was given" : "What it returned";
+  switch (known) {
+    case "long": return `${value} is not kept: it was too long.`;
+    case "off": return `${value} is not kept: content capture is off (--content-lane=off).`;
+    case "missing": return `${value} is not kept.`;
+    case "reading": return `Reading ${what === "given" ? "what it was given" : "what it returned"}…`;
+    default: return undefined;
+  }
+}
+
 /** What it did (with the verbs under it), Why, What it used, and the raw record when the ⋯ shows it. */
 function StepParts({ node, record, rows, extra, failedState, cancelled = false, verbs, raw, edited, didEdit, started }: {
   readonly node: Node | undefined; readonly record: NodeStepRecord; readonly rows: readonly StudioNodeCall[]; readonly extra?: ReactNode;
@@ -492,18 +510,22 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
   const told = node?.kind === "agent" ? toldText(rows) : undefined;
   const given = node?.kind === "agent" ? givenByCall(rows) ?? inputWords(record.input) : inputWords(record.input);
   const tool = node?.kind === "tool" && typeof node.config?.tool === "string" ? node.config.tool : undefined;
+  const lost = notKept("given", graphStepValues(record)?.given);
   return (
     <>
       <Part title="What it did" testId="step-did">
         {!cancelled && record.status !== "failed" && didEdit}
         {cancelled ? <p className="quiet" data-testid="step-did-cancelled">Stopped before it finished.</p>
           : record.status === "failed" ? <p className="problem" data-testid="step-did-error">{record.error ?? "It failed."}</p>
+          : record.status === "waiting" && graphStepValues(record) !== undefined ? <p className="quiet">It has returned nothing yet: it waits for you.</p>
+          : notKept("returned", graphStepValues(record)?.returned) !== undefined ? <p className="quiet" data-testid="step-returned-not-kept">{notKept("returned", graphStepValues(record)?.returned)}</p>
           : answerShape(record.output).kind === "empty" ? <p className="quiet">It returned nothing.</p>
             : <AnswerBody output={withStepLabel(record.output, node === undefined || !DECISION_KINDS.has(node.kind) ? undefined : nodeName(node))} whole />}
       </Part>
       {verbs}
-      {(told !== undefined || given !== undefined || edited !== undefined || started !== undefined) && (
+      {(told !== undefined || given !== undefined || edited !== undefined || started !== undefined || lost !== undefined) && (
         <Part title="Why" testId="step-why">
+          {lost !== undefined && <p className="quiet" data-testid="step-given-not-kept">{lost}</p>}
           {told !== undefined && <Told text={told} />}
           {(given !== undefined || edited !== undefined) && (
             <Said label={tool !== undefined ? "It was called with" : "It was given"} text={given} testId="step-given">{edited}</Said>

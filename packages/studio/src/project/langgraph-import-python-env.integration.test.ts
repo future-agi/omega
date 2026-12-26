@@ -29,8 +29,9 @@ it.skipIf(!ready).each([
   let host: StudioWorkerHost | undefined;
   let server: StudioServerHandle | undefined;
   let store: StudioDevStore | undefined;
-  let stderr = "";
-  const capture = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { stderr += String(chunk); return true; });
+  const printed = { stdout: "", stderr: "" };
+  // The child's standard output comes on this process's, its error output on its error output.
+  const captures = (["stdout", "stderr"] as const).map((pipe) => vi.spyOn(process[pipe], "write").mockImplementation((chunk) => { printed[pipe] += String(chunk); return true; }));
   try {
     symlinkSync(path.dirname(path.dirname(python)), path.join(root, ".venv"), "dir");
     writeFileSync(path.join(root, "graph.py"), `import os, json, sys
@@ -134,13 +135,13 @@ graph = builder.compile()
     await server.close(); server = undefined;
     store.close(); store = undefined;
     await host.close(); host = undefined;
-    expect(stderr.match(/ROW28-STDOUT/g)).toHaveLength(2);
-    expect(stderr.match(/ROW28-STDERR/g)).toHaveLength(2);
-    for (const secret of [declared, effective]) expect(stderr, "actual child stdout/stderr through worker and parent").not.toContain(secret);
+    expect(printed.stdout.match(/ROW28-STDOUT/g)).toHaveLength(2);
+    expect(printed.stderr.match(/ROW28-STDERR/g)).toHaveLength(2);
+    for (const secret of [declared, effective]) expect(printed.stdout + printed.stderr, "actual child stdout/stderr through worker and parent").not.toContain(secret);
   } finally {
     try { await server?.close(); } finally {
       try { store?.close(); await host?.close(); } finally {
-        capture.mockRestore();
+        for (const capture of captures) capture.mockRestore();
         rmSync(root, { recursive: true, force: true });
       }
     }

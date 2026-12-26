@@ -5,8 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RunDrawerControl } from "./run-drawer.js";
 
-/** The drawers a turn can ask for: its run record, Timing, its state editor and its subagents. */
-export type TurnDrawer = "audit" | "trace" | "edit-state" | "subagents";
+/** The drawers a turn can ask for: its run record, Timing, the program's output, its state editor and its subagents. */
+export type TurnDrawer = "audit" | "trace" | "output" | "edit-state" | "subagents";
 
 export interface TurnMovesInput {
   /** The run the route names. */
@@ -23,7 +23,7 @@ export interface TurnMovesInput {
 }
 
 export interface TurnMoves {
-  /** Opens a turn's run record ("audit"), Timing ("trace"), state editor ("edit-state") or subagents, moving the page to that turn first. */
+  /** Opens a turn's run record ("audit"), Timing ("trace"), the program's output ("output"), state editor ("edit-state") or subagents, moving the page to that turn first. */
   readonly openDrawer: (runId: string, drawer: TurnDrawer, focus?: string) => void;
   /** Runs a turn again as a version of it, moving the page to that turn first. */
   readonly runTurnAgain: (runId: string) => void;

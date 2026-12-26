@@ -2,12 +2,14 @@
 // the "Also waiting for you" lines, through POST /studio/v1/interrupts/resolve. Waits stay per item, a blocked entry file
 // offers nothing, and a refused batch shows the server's words. Cards and the story's other parts are stubbed; the
 // connection's transport is stubbed.
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioClientError, type StudioClient, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol/client";
 import { parentRunOf } from "../fork/lineage.js";
 import type { RunModel } from "../run/run-model.js";
 import { ActionHost, click } from "../presets/actions.test-helpers.js";
+import { clearAllDrafts, useKept } from "../interrupts/kept-drafts.js";
 import { TurnView, type TurnViewProps } from "./TurnView.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
@@ -69,7 +71,7 @@ beforeEach(() => {
     onSelectNode: () => undefined, onWhy: () => undefined, onPickVersion: () => undefined, onRetried: () => undefined, onDecided: () => { decided += 1; },
     canOpenRecord: true, primary: { kind: "composer" }, activeDecision: undefined, onChooseDecision: () => undefined, onRetryPlan: () => undefined };
 });
-afterEach(() => { host?.unmount(); host = undefined; vi.unstubAllGlobals(); });
+afterEach(() => { host?.unmount(); host = undefined; clearAllDrafts(); vi.unstubAllGlobals(); });
 
 describe("Approve all on the story page", () => {
   it("a story turn with two open approvals of one run shows Approve all 2 and sends one POST /interrupts/resolve with both ids", async () => {
@@ -82,6 +84,26 @@ describe("Approve all on the story page", () => {
     await host!.settle();
     expect(recorded.map((item) => [item.id, item.status, item.resolution?.receiptId])).toEqual([["a1", "resolved", "rc-a1"], ["a2", "resolved", "rc-a2"]]);
     expect(decided).toBe(1);
+  });
+
+  it("asks first when one of them was changed and not sent, and sends nothing until it is answered", async () => {
+    let type: (next: string) => void = () => undefined;
+    const Refund = () => { const [, set] = useKept("a2", "edit-json", () => "300"); type = set; return null; };
+    const refund = new ActionHost(() => createElement(Refund));
+    type("100");
+    refund.unmount();
+    render([approval("a1"), approval("a2")]);
+    click(host!, "decision-approve-all");
+    await host!.settle();
+    expect(sent).toEqual([]);
+    expect(html()).toContain("What you changed or typed for A2 is not sent. Approve all approves it as first asked, without that.");
+    click(host!, "approve-all-keep");
+    expect(html()).not.toContain("approve-all-unsent");
+    click(host!, "decision-approve-all");
+    click(host!, "approve-all-as-asked");
+    await host!.settle();
+    expect(sent.map((item) => item.body)).toEqual([{ resolutions: [{ interruptId: "a1", decision: "approve" }, { interruptId: "a2", decision: "approve" }] }]);
+    expect(html()).not.toContain("approve-all-unsent");
   });
 
   it("one approval beside a wait shows no Approve all", () => {

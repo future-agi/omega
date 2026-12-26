@@ -134,7 +134,7 @@ describe("Studio project loading", () => {
     // An unreadable env file is named as the manifest declares it; no value is (the manifest comment says so).
     expect(loaded.entries[3]!.loadError!.message).toBe("omega.studio.json env file .env.missing does not exist.");
     expect(JSON.stringify(loaded.entries.map((entry) => entry.loadError))).not.toMatch(/from-project-file|from-manifest|something-else/);
-    expect([...loaded.secretValues].sort()).toStrictEqual(["from-manifest", "from-project-file", "something-else"]);
+    expect([...loaded.secretValues].sort()).toStrictEqual(["from-manifest", "from-project-file", "from-shell", "something-else"]);
   });
 
   it("names every env value (an entry's too) to beforeImport before any entry module is imported; a throw there imports nothing", async () => {

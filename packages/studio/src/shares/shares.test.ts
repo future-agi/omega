@@ -288,6 +288,24 @@ describe("run share: the public read", () => {
     expect(answers[0]!.body).not.toContain(unknown);
   }, 30_000);
 
+  it("holds what went into a Python graph and came out of it, never the values of its steps, which Timing shows", async () => {
+    const f = await start(), tree = `/studio/v1/runs/${encodeURIComponent(f.run.id)}/trace-tree`;
+    const { seq } = f.store.sqlite.prepare("SELECT MAX(seq) AS seq FROM studio_run_events WHERE run_id = ?").get(f.run.id) as { seq: number };
+    const last = JSON.parse(String(f.store.sqlite.prepare("SELECT event_json FROM studio_run_events WHERE run_id = ? AND seq = ?").get(f.run.id, seq)!.event_json)) as Record<string, unknown>;
+    const part = (type: string, more: object) => ({ kind: "studio.langgraph", metadata: { langgraphDebug: true, mode: "debug", ns: [], data: { type, payload: { id: "t1", name: "price", ...more } } } });
+    [
+      { kind: "workflow.step.started", nodeId: "price", metadata: { langgraphDebug: true, langgraphTask: { id: "t1", step: 0 } } },
+      part("task", { input: { claim: "inside-given" } }),
+      { kind: "workflow.step.failed", nodeId: "price", step: { nodeId: "price", status: "failed", error: "inside-error" }, metadata: { langgraphDebug: true, langgraphTask: { id: "t1", step: 0 } } },
+      part("task_result", { result: { cost: "inside-returned" } })
+    ].forEach((event, index) => f.store.sqlite.prepare("INSERT INTO studio_run_events (run_id, seq, kind, event_json) VALUES (?, ?, ?, ?)")
+      .run(f.run.id, seq + index + 1, event.kind, JSON.stringify({ timestamp: last.timestamp, workflowId: last.workflowId, workflowRunId: last.workflowRunId, traceId: last.traceId, ...event })));
+    const own = await (await f.call("GET", tree)).text(), shared = await (await f.pub((await share(f)).token)).text();
+    for (const value of ["inside-given", "inside-returned", "inside-error"]) { expect(own).toContain(value); expect(shared).not.toContain(value); }
+    expect(shared).toContain("price");
+    expect(shared).toContain("Which lane?");
+  }, 30_000);
+
   it("serves a snapshot frozen at creation and counts each read", async () => {
     const f = await start();
     const issued = await share(f);

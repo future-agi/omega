@@ -18,7 +18,6 @@ import { sendKeyLabels } from "../app/platform-keys.js";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type SyntheticEvent } from "react";
 import { isStudioInterruptedStep, type StudioGraphDocument, type StudioInterrupt, type StudioInterruptResolution, type StudioRunView } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
-import { typingIn } from "../input/send-focus.js";
 import type { RunPhase } from "../run/status.js";
 import { seconds } from "../story/run-line.js";
 import { AnswerView } from "../story/AnswerView.js";
@@ -32,7 +31,9 @@ import { openStudioDrawer } from "./drawer-events.js";
 import { ledHere, ledStepNumber } from "./led-here.js";
 import { decidedHere } from "./decided-here.js";
 import { useDecide } from "./useDecide.js";
-import { clearDrafts, useDraftWords } from "./kept-drafts.js";
+import { useCardFocus } from "./card-focus.js";
+import { clearDrafts, useDraftCameFrom, useDraftWords } from "./kept-drafts.js";
+import { StartedAnew } from "./UnsentChanges.js";
 import { useWaiting } from "../changes/ProjectProvider.js";
 import { refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -41,6 +42,7 @@ import { DecisionRefusal, refusedLineId } from "./decision-refused.js";
 import { approvalInputSchemaOf } from "./approval-edit.js";
 import { splitUnenforcedGuardrails } from "./unenforced-guardrails.js";
 import { UnenforcedGuardrailNotes } from "./UnenforcedGuardrailNotes.js";
+import { onlyLooks } from "../run/reader-words.js";
 import "./interrupts.css";
 
 export interface DecisionCardProps {
@@ -83,6 +85,16 @@ export function askWords(interrupt: StudioInterrupt, canApprove: boolean, canRej
   if (interrupt.kind === "tool" && interrupt.tool?.toolName !== undefined) return `wants to run ${interrupt.tool.toolName}`;
   if (interrupt.kind === "approval" && !canApprove && canReject) return "is a reject-only gate";
   return ASKS[interrupt.kind];
+}
+
+/**
+ * Whether an approval step declares an `input` of its own: then that is what a person approves, and the output of the step
+ * before only led to it. A step that declares none is handed that output, and approves it.
+ */
+function asksAboutItsInput(graph: StudioGraphDocument | undefined, interrupt: StudioInterrupt): boolean {
+  if (interrupt.kind !== "approval" || interrupt.input === null || interrupt.input === undefined) return false;
+  const config = graph?.nodes?.find((node) => node.id === interrupt.nodeId)?.config;
+  return config !== null && config !== undefined && Object.hasOwn(config, "input");
 }
 
 /** The agent a handoff gate passes from: the graph's handoff edge's source, else the step that ran before the gate. */
@@ -285,12 +297,11 @@ export function DecisionCard({
   // box the turn was sent from, untouched since, is not someone typing: send-focus.ts), and never while the reader is
   // scrolled away from the story's end (keys must act on a card that is seen). It takes focus
   // without scrolling: the story brings it into view as it follows, and a scroll of the page's own is never read as the
-  // reader scrolling up (that showed "↓ 1 new step" to a reader who had not moved).
-  useEffect(() => {
-    if (!pending || mayTakeFocus?.() === false) return;
-    if (!typingIn(document.activeElement)) card.current?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interrupt.id]);
+  // reader scrolling up (that showed "↓ 1 new step" to a reader who had not moved). A card that comes by itself
+  // holds its keys until the person did something on it (card-focus.ts).
+  // A draft that was carried here opens its form anew, with it.
+  const formKey = useDraftCameFrom(interrupt.id) ?? "own";
+  const focus = useCardFocus({ item: interrupt, open: pending, card, formKey, mayTakeFocus });
 
   const resolution = interrupt.resolution ?? state.lost;
   if (resolution !== undefined && resolution !== null) {
@@ -352,11 +363,15 @@ export function DecisionCard({
   // An approval card that edits its input shows that input in its form, so the step's same output is not quoted above it:
   // that second copy of each field went stale as soon as the person edited one.
   const ledInForm = back === undefined && approvalInputSchemaOf(interrupt) && JSON.stringify(led?.output) === JSON.stringify(interrupt.input);
+  const ownInput = asksAboutItsInput(graph, interrupt);
+  const inputInForm = back === undefined && approvalInputSchemaOf(interrupt) !== undefined;
   // Unenforced guardrail results are shown apart from what is being approved.
   const approving = splitUnenforcedGuardrails(led?.output);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Nothing to decide from the keys either; the page's own ⌘↵ is never taken.
     if (back !== undefined || refusal !== null) return;
+    // A letter can be the next one of a sentence; Tab, Esc, Enter and the arrows are meant for the card.
+    if (event.key.length > 1) focus.touch();
     const target = event.target as HTMLElement;
     const typing = target.closest("input, textarea, select, [contenteditable=true]") !== null;
     // Esc leaves a field for the card itself, so `a` and `r` work again.
@@ -374,7 +389,7 @@ export function DecisionCard({
       card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-reject"]')?.click();
       return;
     }
-    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (typing || focus.held !== false || event.metaKey || event.ctrlKey || event.altKey) return;
     const action = decisionShortcut(event.key, { kind: interrupt.kind, destructive, canApprove, canReject });
     if (action === "approve") { event.preventDefault(); card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-approve"]')?.click(); }
     if (action === "reason") { event.preventDefault(); card.current?.querySelector<HTMLTextAreaElement>('[data-testid="decision-reason"]')?.focus(); }
@@ -391,7 +406,7 @@ export function DecisionCard({
   };
   return (
     <section ref={card} className="decision-card" data-testid="decision" data-interrupt-id={interrupt.id} data-kind={interrupt.kind} tabIndex={-1}
-      aria-label={`${asker} ${refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}`} onKeyDown={onKeyDown} onClick={onClick} onClickCapture={stop} onSubmitCapture={stop}>
+      aria-label={`${asker} ${refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}`} onKeyDown={onKeyDown} onFocus={focus.onFocus} onInput={focus.onType} onSelect={focus.onType} onPointerDownCapture={focus.touch} onClick={onClick} onClickCapture={stop} onSubmitCapture={stop}>
       <header className="decision-head">
         <Icon name="hand" size={16} />
         <strong>{asker} {refusal !== null && interrupt.kind === "approval" && canApprove ? ASKS_REFUSED.approval : asks}</strong>
@@ -400,6 +415,7 @@ export function DecisionCard({
       <DecisionRefusal.Provider value={refusal}>
       <div className="decision-body">
         {why !== undefined && <p className="decision-why" data-testid="decision-why">{why}</p>}
+        {back === undefined && <StartedAnew id={interrupt.id} />}
         {handoff !== undefined && back === undefined && <p className="decision-why quiet" data-testid="decision-handoff">{handoff}</p>}
         {ask !== undefined && (
           <div className="decision-question" data-testid="decision-question">
@@ -414,32 +430,38 @@ export function DecisionCard({
             )}
           </div>
         )}
-        {interrupt.kind !== "approval" && led !== undefined && (
+        {ownInput && !inputInForm && (
+          <div className="decision-approving" data-testid="decision-approving">
+            <span className="field-label">{onlyLooks() ? "What is to be decided on" : canApprove ? "What you are approving" : "What you are reviewing"}</span>
+            <AnswerView agent={asker} output={interrupt.input} />
+          </div>
+        )}
+        {(interrupt.kind !== "approval" || ownInput) && led !== undefined && (
           <p className="decision-led" data-testid="decision-led">
             <span className="quiet">What led here: </span>
-            {led.step === 0 ? "your input: " : `${title(led.nodeId)} said: `}
+            {led.step === 0 ? (onlyLooks() ? "the input: " : "your input: ") : `${title(led.nodeId)} said: `}
             {led.marked ? <span data-testid="decision-led-quote">{led.quote}</span> : <q data-testid="decision-led-quote">{led.quote}</q>}{" "}
             {led.step > 0 && <button type="button" className="text-button" onClick={() => onSelectNode(led.nodeId)}>step {ledStepNumber(view, led)} ▸</button>}
           </p>
         )}
-        {interrupt.kind === "approval" && led !== undefined && !ledInForm && (
+        {interrupt.kind === "approval" && !ownInput && led !== undefined && !ledInForm && (
           <div className="decision-approving" data-testid="decision-approving">
-            <span className="field-label">{canApprove ? "What you are approving" : "What you are reviewing"} (from {title(led.nodeId)})</span>
+            <span className="field-label">{onlyLooks() ? "What is to be decided on" : canApprove ? "What you are approving" : "What you are reviewing"} (from {title(led.nodeId)})</span>
             <AnswerView agent={title(led.nodeId)} output={approving.output} />
           </div>
         )}
         {interrupt.kind === "approval" && led !== undefined && !ledInForm && <UnenforcedGuardrailNotes rules={approving.unenforced} />}
         {interrupt.kind === "tool" && (
-          <ToolDecisionForm interrupt={interrupt} busy={state.busy} problems={state.problems}
+          <ToolDecisionForm key={formKey} interrupt={interrupt} busy={state.busy} problems={state.problems}
             decide={(decision, reason, edits, response) => state.decide(decision, reason, undefined, edits, undefined, response)} />
         )}
-        {back === undefined && interrupt.kind === "approval" && <ApprovalForm interrupt={interrupt} busy={state.busy} problems={state.problems} decide={state.decide} othersWaiting={othersWaiting} othersNames={othersNames} />}
-        {back === undefined && interrupt.kind === "wait" && !state.resumed && <WaitForm interrupt={interrupt} busy={state.busy} problems={state.problems}
+        {back === undefined && interrupt.kind === "approval" && <ApprovalForm key={formKey} interrupt={interrupt} busy={state.busy} problems={state.problems} decide={state.decide} othersWaiting={othersWaiting} othersNames={othersNames} />}
+        {back === undefined && interrupt.kind === "wait" && !state.resumed && <WaitForm key={formKey} interrupt={interrupt} busy={state.busy} problems={state.problems}
           decide={state.decide} command={waitCommandFor(graph, state.decideWithCommand)} />}
         {interrupt.kind === "wait" && state.resumed && <p className="decision-led" data-testid="decision-sent">{COMMAND_SENT_WORDS}</p>}
         {/* The cause card's own quiet line (failure/failure.css), as the map's place says it. */}
         {back !== undefined && <p className="code-not-loading-note quiet" data-testid="decision-comes-back">{back}</p>}
-        {back === undefined && (refusal === null ? <DecisionKeys busy={state.busy} kind={interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
+        {back === undefined && (refusal === null && focus.held === true ? <p className="decision-keys quiet" role="status" data-testid="decision-keys-held">This card is new: click it before its keys work.</p> : refusal === null ? <DecisionKeys busy={state.busy} kind={interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
           : <p className="decision-keys" id={refusal.line} data-testid="decision-refused"><RefusedNote reason={refusal.reason} /></p>)}
         {state.problem !== undefined && <p className="problem" role="alert" data-testid="decision-error">{state.problem}</p>}
       </div>

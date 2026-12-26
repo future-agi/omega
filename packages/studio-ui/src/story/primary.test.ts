@@ -1,7 +1,7 @@
 // The conversation's one filled button (calm rule 2): every state the verifier found two in, and the order of the rule.
 import { describe, expect, it } from "vitest";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
-import { activeDecision, storyPrimary, type StoryPrimaryInput } from "./primary.js";
+import { activeDecision, shownDecisions, storyPrimary, type StoryPrimaryInput } from "./primary.js";
 
 const base: StoryPrimaryInput = { elsewhere: false, decision: undefined, last: undefined, anyRunning: false, canRetryLast: true, branch: false };
 const ask = (id: string, createdAt: string, open = true, nodeId = "") => ({
@@ -43,5 +43,33 @@ describe("activeDecision", () => {
     expect(activeDecision(pair, undefined)).toBe("discount");
     expect(activeDecision(pair, undefined, [["input", "refund", "discount"]])).toBe("refund");
     expect(activeDecision(pair, "discount", [["refund", "discount"]])).toBe("discount");
+  });
+
+  it("keeps the card that is shown when another question comes before it, until it is answered or another one is chosen", () => {
+    const discount = ask("discount", "2026-10-17T10:00:02Z", true, "discount");
+    const both = [[discount, ask("refund", "2026-10-17T10:00:09Z", true, "refund")]];
+    const order = [["refund", "discount"]];
+    expect(activeDecision([[discount]], undefined, order)).toBe("discount");
+    expect(activeDecision(both, undefined, order, "discount")).toBe("discount");
+    expect(activeDecision(both, "refund", order, "discount")).toBe("refund");
+    expect(activeDecision(both, undefined, order, "gone")).toBe("refund");
+  });
+});
+
+describe("shownDecisions", () => {
+  it("waits for the run where it asks several things at once, and for nothing else", () => {
+    const [one, two, done] = [ask("one", "2026-10-17T10:00:02Z"), ask("two", "2026-10-17T10:00:02Z"), ask("done", "2026-10-17T10:00:01Z", false)];
+    expect(shownDecisions({ decisions: [done, one, two], unread: true })).toEqual([done]);
+    expect(shownDecisions({ decisions: [done, one], unread: true })).toEqual([done, one]);
+    expect(shownDecisions({ decisions: [done, one, two], unread: false })).toEqual([done, one, two]);
+    expect(shownDecisions(undefined)).toEqual([]);
+  });
+
+  it("holds nothing back where the person chose one of them, or where one of them is the open card", () => {
+    const both = [ask("one", "2026-10-17T10:00:02Z"), ask("two", "2026-10-17T10:00:02Z")];
+    expect(shownDecisions({ decisions: both, unread: true }, ["two", undefined])).toEqual(both);
+    expect(shownDecisions({ decisions: both, unread: true }, [undefined, "one"])).toEqual(both);
+    expect(shownDecisions({ decisions: both, unread: true }, ["another run's", undefined])).toEqual([]);
+    expect(shownDecisions({ decisions: both, unread: true }, [], true)).toEqual(both);
   });
 });

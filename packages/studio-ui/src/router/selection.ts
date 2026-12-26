@@ -36,27 +36,28 @@ const stepTab = (tab: PanelTab | undefined) => (tab !== undefined && STEP_TABS.h
  * output is edited for a fork, the picked node's output is edited instead (at the same step); a replay gives way to it.
  */
 export function withNode<R extends GraphRoute>(route: R, nodeId: string): R {
-  if (route.tab === "fork" && route.nodeId === undefined) return { ...route, nodeId, tab: undefined };
-  return { ...route, nodeId, tab: nodeTab(route.tab) };
+  if (route.tab === "fork" && route.nodeId === undefined) return { ...route, nodeId, pass: undefined, tab: undefined };
+  return { ...route, nodeId, pass: undefined, tab: nodeTab(route.tab) };
 }
 
 /**
  * A node picked at one run of it (a story row, Why?, a Timing row): at the step that shows that run (`step`, 1-based;
  * undefined for its newest run), never at a step an earlier pick left, which shows another run of it, or none.
  */
-export function withNodeAt<R extends GraphRoute>(route: R, nodeId: string, step: number | undefined): R {
-  return withNode({ ...route, step }, nodeId);
+export function withNodeAt<R extends GraphRoute>(route: R, nodeId: string, step: number | undefined, pass?: number): R {
+  const next = withNode({ ...route, step }, nodeId);
+  return pass === undefined ? next : { ...next, pass };
 }
 
 /** A dot of the step strip: its panel opens on State, or on Diff when Diff was chosen; a replay moves to that step. */
 export function withStepPanel<R extends GraphRoute>(route: R, index: number): R {
   if (route.tab === "fork" && route.nodeId === undefined) return { ...route, step: index + 1 };
-  return { ...route, step: index + 1, nodeId: undefined, tab: stepTab(route.tab) ?? "state" };
+  return { ...route, step: index + 1, pass: undefined, nodeId: undefined, tab: stepTab(route.tab) ?? "state" };
 }
 
 /** The fork takeover at a step (1-based in the URL): edit `nodeId`'s output there and fork, or, without one, replay from it. */
 export function withFork<R extends GraphRoute>(route: R, index: number, nodeId: string | undefined): R {
-  return { ...route, step: index + 1, nodeId, tab: "fork" };
+  return { ...route, step: index + 1, pass: undefined, nodeId, tab: "fork" };
 }
 
 /** [ ] Home End: the step moves and whatever panel is open follows it. */
@@ -70,7 +71,7 @@ export function withTab<R extends GraphRoute>(route: R, tab: PanelTab): R {
 
 /** Esc or ×: the panel closes; the step stays selected. */
 export function withoutPanel<R extends GraphRoute>(route: R): R {
-  return { ...route, nodeId: undefined, tab: undefined };
+  return { ...route, pass: undefined, nodeId: undefined, tab: undefined };
 }
 
 /** The node the arrow keys move to from `current` along `order`, wrapping at both ends. */

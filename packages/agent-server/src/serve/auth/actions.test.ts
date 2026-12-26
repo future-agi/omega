@@ -11,7 +11,7 @@ import { decideServeRequest, SERVE_ACTION_TABLE, SERVE_ALLOW_ALL, serveActionOf,
  */
 const SERVE_OPERATOR_ONLY = [
   "getNodeSource", "saveNodeSource", "undoNodeSource", "addTeamMember", "setModelKey", "forgetModelKey",
-  "tryRunCall", "getRunCallTry", "getSamples", "createSample", "getDeploy", "startDeploy", "getDeployToken",
+  "tryRunCall", "getRunCallTry", "getSamples", "createSample", "getDeploy", "startDeploy", "getDeployToken", "streamDevOutput",
   "stopDeployment", "resumeDeployment", "eraseDeploymentData", "listProjectMemoryRecords", "listProjectMemoryBlocks", "eraseProjectMemory", "getChatSessionTranscript"
 ].sort();
 

@@ -106,7 +106,7 @@ export class StudioEnvironment {
         throw new StudioEntryLoadFailure("env_unreadable", `${by}: ${reserved}.`, `Remove ${name} from the project env; the host sets it.`);
       }
     }
-    for (const value of Object.values(values)) this.declared.add(value);
+    for (const [name, value] of Object.entries(values)) for (const kept of [value, this.inUse(name)]) if (kept !== undefined) this.declared.add(kept);
     for (const [name, value] of Object.entries(values)) if (!this.given.has(name)) this.given.set(name, value);
     for (const [name, value] of Object.entries(values)) {
       const earlier = this.applied.get(name) ?? this.stagedValues.get(name);
@@ -133,9 +133,14 @@ export class StudioEnvironment {
     return Object.assign(Object.create(null) as Record<string, string>, Object.fromEntries(this.given));
   }
 
-  /** Every value a manifest declared, applied or not: none of them may reach a browser. */
+  /** Every value a manifest declared, applied or not, and the one in use for each name it declares: none of them may reach a browser. */
   secretValues(): string[] {
     return [...this.declared];
+  }
+
+  /** What the target holds for a name now: the shell's value, which wins over the project's, so it is as secret as that one. */
+  private inUse(name: string): string | undefined {
+    return Object.hasOwn(this.target, name) ? this.target[name] : undefined;
   }
 }
 

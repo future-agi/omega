@@ -18,6 +18,7 @@ import { StudioIpcRemoteError } from "./ipc.js";
 import type { StudioProject } from "../project/types.js";
 import type { StudioSocietyControlCall, StudioSocietyControlOutcome } from "../society/watch.js";
 import { StudioRemoteAttempts, type StudioParentIpc, type StudioRemoteAttempt, type StudioRemoteRunStarted } from "./attempts.js";
+import { StudioOutputLog, type StudioOutputReader } from "./output-log.js";
 import { StudioWorkerExited, type StudioDevControl, type StudioDevEventRecord } from "./dev-control.js";
 import type { StudioWorkerProject, StudioWorkerTarget } from "./messages.js";
 import { projectFingerprints, remoteProject } from "./remote-project.js";
@@ -122,6 +123,9 @@ export class StudioWorkerHost implements StudioDevControl {
   // Never seed this from the parent's env or the server token (neither belongs in the worker).
   private readonly secrets = new StudioSecretValues();
   private readonly attempts: StudioRemoteAttempts;
+  /** Undefined with content capture off (a program prints what it works on), and in an observed session (its output is only counted). */
+  readonly output: StudioOutputReader | undefined;
+  private readonly outputLog: StudioOutputLog | undefined;
   private readonly generationFingerprints = new Map<number, ReadonlyMap<string, string | null>>();
   /** Model keys given this session, as variables (null: removed); every worker gets them. */
   private readonly sessionEnv = new Map<string, string | null>();
@@ -141,6 +145,9 @@ export class StudioWorkerHost implements StudioDevControl {
     this.mode = options.reload ?? "restart";
     this.projectPolicyEnv = studioProjectContextRepairPolicyEnv(options.env ?? process.env, options.root, (line) => { process.stderr.write(`${line}\n`); });
     this.attempts = new StudioRemoteAttempts((start) => { for (const listener of this.runListeners) listener(start); }, options.contentLane ?? true);
+    this.outputLog = options.contentLane === false || options.observation !== undefined ? undefined
+      : new StudioOutputLog({ secrets: this.secrets, runs: () => this.attempts.runIds() });
+    this.output = this.outputLog;
   }
 
   /** Starts the first worker; a project that cannot be loaded fails here with its message. */
@@ -375,7 +382,8 @@ export class StudioWorkerHost implements StudioDevControl {
         ...(this.options.inspectPort === undefined ? {} : { inspectPort: this.options.inspectPort }),
         ...(this.options.execArgv === undefined ? {} : { execArgv: this.options.execArgv }),
         ...(this.workerEnv() === undefined ? {} : { env: this.workerEnv()! }),
-        ...(this.options.observation === undefined ? {} : { observation: { ...this.options.observation, generation } })
+        ...(this.options.observation === undefined ? {} : { observation: { ...this.options.observation, generation } }),
+        ...(this.outputLog === undefined ? {} : { output: this.outputLog.tap(generation) })
       }, (ipc) => {
         this.attempts.bind(ipc);
         ipc.handle("modelRefusals", async ({ models }) => modelRefusalAnswers(this.options.modelRefusal, models));
@@ -440,7 +448,7 @@ export class StudioWorkerHost implements StudioDevControl {
     if (current.observation === undefined) void ended(spawned.child).then(({ code, signal }) => this.exited(current, code, signal));
     const before = this.fingerprints;
     this.description = spawned.project;
-    this.loaded = withEntryUi(remoteProject(spawned.project, generation, (bound, attempt) => this.execute(bound, attempt),
+    this.loaded = withEntryUi(remoteProject({ ...spawned.project, entries: withMaskedLoadErrors(spawned.project.entries, this.secrets) }, generation, (bound, attempt) => this.execute(bound, attempt),
       (request) => this.whenReady().then(() => this.current!.ipc.call("tryCall", request)),
       async (bound, request) => {
         const current = this.current;
@@ -795,3 +803,6 @@ const now = () => new Date().toISOString();
 function effectiveTypeScriptLoader(choice: StudioTypeScriptChoice): StudioTypeScriptChoice["loader"] {
   try { return studioTypeScriptPlan(choice, "fork").loader; } catch { return choice.loader; }
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { withMaskedLoadErrors } from "../project/load-error-mask.js";

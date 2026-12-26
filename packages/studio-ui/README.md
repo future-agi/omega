@@ -367,6 +367,20 @@ own.
   said; a screen with no map shows the same rows in a drawer (`TraceDrawer.tsx`). Its Whole turn row says what the
   run's header says; a step or call left open by an attempt that stopped (a crash, a reload) says Interrupted with "no
   end recorded", a wait the run went past says "Waited for you", and nothing says Running unless the run is running.
+- A graph that another framework runs in its own process (LangGraph in Python; `src/run/graph-steps.ts`,
+  `src/run/read-graph.ts`): the server's record of such a run holds one step for the whole graph. The page puts the
+  graph's own steps in its place, one for each task of LangGraph (a pass of a loop, a run of a node that went on beside
+  others), from the run's stream of tasks and its totals, so the map, the story and a step's page say the same after the
+  end as during the run. Such a graph has no step strip: `pass` in the address says which run of a step is shown. A value
+  that was not stored is said not to be kept, and why. Studio does not see the model calls of such a process: the run line
+  says "model calls not counted". A LangGraph graph in TypeScript tells the server no steps of its own yet, so it still
+  shows one step.
+- Program output (`src/output/`): the answer's ⋯ > Program output, or Chat's ⋯, opens what the project printed in a
+  drawer (`OutputDrawer.tsx`), where the server has the capability `dev-output`. `useProgramOutput.ts` follows
+  `GET /studio/v1/dev/output` only while the drawer is open and draws the lines that came together once a frame;
+  `output-lines.ts` keeps the newest 2,000 and says where some are missing. "While this turn ran" is a time: a line of
+  a moment with several runs says "2 runs", and no line is said to belong to a run. The list follows the newest line
+  until a person scrolls up. Save writes the lines on the screen to a text file.
 - Chat shows one live ask headline. It names the sending call and, for an open ask after a timeout, says
   **stopped waiting, answer can be collected later**. The collapsed sending row can preview a matching answer
   collected in the same reply. For a later reply, read the collect row. **Open Travel Desk's run** appears when
@@ -662,7 +676,7 @@ A bridge chat shows each UI message a LangGraph graph pushes (`push_ui_message`)
 `pnpm --filter @omega/studio-ui build` runs `build/build.mjs` through the repository's atomic dist publisher: tsc for
 the Node side (`src/index.ts`: `findStudioUiApp()` locates the built page) and esbuild for the page into `dist/app`
 (`index.html` with a nonce placeholder, `assets/*` and `asset-manifest.json`). The build fails when the page is over
-its size budget: 450 KB gzipped for the initial load, 900 KB for everything (`build/budgets.mjs`). The page links one stylesheet; a lazy chunk's CSS file whose every style is in it is left out of
+its size budget: 450 KB gzipped for the initial load, 1,000 KB for everything (`build/budgets.mjs`). The page links one stylesheet; a lazy chunk's CSS file whose every style is in it is left out of
 `dist/app` and of the budget (`build/page-styles.mjs`). The page displays a
 loading shell before React mounts: a 48 px header with the product name, "Omega Studio", in the app's header tokens,
 and a live status that is empty in the HTML. An inline script sets the status to "Loading Studio…" 100 ms after the

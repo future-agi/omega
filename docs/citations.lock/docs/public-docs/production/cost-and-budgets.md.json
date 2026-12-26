@@ -107,9 +107,9 @@
       "packages/core/src/structured-output-repair.ts:124-133": [{ "text": "/** The usage of every run added up, field by field; `undefined` when no run reported any. */", "sha": "41a810b88f1e" }],
       "packages/studio-protocol/src/prices.ts:109-112": [{ "text": "/** A recorded `costUsd` back in whole picodollars, so costs add up exactly. */", "sha": "75a127fec2d1" }],
       "packages/studio-protocol/src/run-totals.ts:110-113": [{ "text": "/** The models its calls used, in the order first used. */", "sha": "6c2c8bfbf871" }],
-      "packages/studio/src/summary/run-totals.ts:146-152": [{ "text": "let modelTally = modelTallies.get(call.model);", "sha": "5988468f10b7" }],
-      "packages/studio/src/summary/run-totals.ts:195": [{ "text": "byModel: Array.from(modelTallies, ([model, t]) => ({ model, calls: t.modelCalls, tokens: tokensOf(t), cost: costOf(t, input.pricedNow) })),", "sha": "fb6bb0f6cc53" }],
-      "packages/studio/src/summary/run-totals.ts:56-96": [{ "text": "interface Tally { modelCalls: number; toolIds: Set<string>; input: number; output: number; reasoning: number; total: number; reported: number; pico: bigint;", "sha": "bbd9fa088836" }]
+      "packages/studio/src/summary/run-totals.ts:151-157": [{ "text": "let modelTally = modelTallies.get(call.model);", "sha": "5988468f10b7" }],
+      "packages/studio/src/summary/run-totals.ts:200": [{ "text": "byModel: Array.from(modelTallies, ([model, t]) => ({ model, calls: t.modelCalls, tokens: tokensOf(t), cost: costOf(t, input.pricedNow) })),", "sha": "fb6bb0f6cc53" }],
+      "packages/studio/src/summary/run-totals.ts:57-97": [{ "text": "interface Tally { modelCalls: number; toolIds: Set<string>; input: number; output: number; reasoning: number; total: number; reported: number; pico: bigint;", "sha": "bbd9fa088836" }]
     }
   }
 }

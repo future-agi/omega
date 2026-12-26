@@ -10,8 +10,8 @@ export const UI_PROTOCOL_VERSION = "1.0";
 export type GateState =
   | { readonly kind: "checking" }
   | { readonly kind: "ready"; readonly info: StudioInfo }
-  | { readonly kind: "no-token"; readonly served?: boolean; readonly via?: ServerKind; readonly server?: StudioServerKind }
-  | { readonly kind: "rejected"; readonly served?: boolean; readonly via?: ServerKind; readonly server?: StudioServerKind }
+  | { readonly kind: "no-token"; readonly shared?: boolean; readonly served?: boolean; readonly via?: ServerKind; readonly server?: StudioServerKind }
+  | { readonly kind: "rejected"; readonly shared?: boolean; readonly served?: boolean; readonly via?: ServerKind; readonly server?: StudioServerKind }
   | { readonly kind: "forbidden" }
   | { readonly kind: "unreachable" }
   | { readonly kind: "offline" }
@@ -45,6 +45,14 @@ export function serverOfRefusal(message: string): ServerKind | undefined {
   return undefined;
 }
 
+/**
+ * Whether a refusal says that the page was reached by a shared link (studio auth/visitors.ts): with a key that is not the server's
+ * (any more), or on a path a visitor may not ask. Its card is for who was sent the link, not for who runs omega dev.
+ */
+export function refusedOnSharedLink(message: string): boolean {
+  return /^This (?:link does not open Studio|is a shared link)\./.test(message);
+}
+
 /** What an info answer means: ready, or a protocol this page does not speak. */
 export function gateForInfo(info: StudioInfo): GateState {
   const versions = Array.isArray(info.supported) ? info.supported : [];
@@ -58,7 +66,8 @@ export function gateForFailure(error: unknown, hadToken: boolean, opening = fals
   // sign-in in those words, not for omega dev's key.
   const served = error instanceof Error && /no valid identity/i.test(error.message);
   const via = error instanceof Error ? serverOfRefusal(error.message) : undefined;
-  const named = { ...(served ? { served } : {}), ...(via === undefined ? {} : { via }) };
+  const shared = error instanceof Error && refusedOnSharedLink(error.message);
+  const named = { ...(shared ? { shared } : {}), ...(served ? { served } : {}), ...(via === undefined ? {} : { via }) };
   if (status === 401) return hadToken ? { kind: "rejected", ...named } : { kind: "no-token", ...named };
   // A 403 on opening Studio (the first request) is a signed-in caller the server gives no access; any other 403 belongs to its request.
   if (status === 403 && opening) return { kind: "forbidden" };

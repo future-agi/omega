@@ -14,18 +14,21 @@ import type { ReactElement } from "react";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { DecisionCard } from "../interrupts/DecisionCard.js";
 import { isDecline } from "../interrupts/decline.js";
+import { askedNow } from "../interrupts/kept-drafts.js";
 import { SubagentSpawnAsk, SubagentSpawnDecided } from "../subagents/subagent-chip-loader.js";
 import { SUBAGENT_SPAWN_TOOLS } from "../subagents/spawn-tools.js";
 
 /**
- * The first decision that waits for a person on the run shown of this thread (`runId`, the URL's, else `leaf`, the reply
- * the chat view ends at), or undefined.
+ * The decision that waits for a person on the run shown of this thread (`runId`, the URL's, else `leaf`, the reply the
+ * chat view ends at), or undefined: the one the address names (`wanted`, a row of the waiting list), else the first.
  */
 export function pendingAsk(decisions: readonly StudioInterrupt[], known: Readonly<Record<string, StudioInterrupt>>,
-  threadId: string | undefined, runId: string | undefined, leaf: string | null | undefined): StudioInterrupt | undefined {
+  threadId: string | undefined, runId: string | undefined, leaf: string | null | undefined, wanted?: string | undefined): StudioInterrupt | undefined {
   const run = runId ?? leaf ?? undefined;
   if (threadId === undefined || run === undefined) return undefined;
-  return decisions.find((item) => item.threadId === threadId && item.runId === run && known[item.id]?.status !== "resolved");
+  const open = decisions.filter((item) => item.threadId === threadId && item.runId === run && known[item.id]?.status !== "resolved");
+  const now = askedNow(wanted, open);
+  return open.find((item) => item.id === now) ?? open[0];
 }
 
 export function ChatAsk({ ask, agent }: { readonly ask: StudioInterrupt; readonly agent: string }): ReactElement {

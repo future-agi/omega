@@ -10,7 +10,8 @@
 // events (seen in Safari, possible in any browser): so on every reconnect, on the browser's `online` and when the page is
 // shown again, every run the store shows as running or waiting is read again and its status applied (withRunsRead).
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { followQuestions } from "../interrupts/kept-drafts.js";
 import { parseStudioChangeFrame, StudioStreamRefused, type StudioInterrupt } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { openSharedStream } from "../connection/shared-stream.js";
@@ -112,6 +113,8 @@ export function ProjectProvider({ children }: { readonly children: ReactNode }):
     if (on) next.add(threadId); else next.delete(threadId);
     return next;
   }), []);
+  // What was typed for a question that is asked again goes along to it, before the page shows it (interrupts/kept-drafts.ts).
+  useLayoutEffect(() => { if (store.ready) followQuestions(store.pending, store.known); }, [store.ready, store.pending, store.known]);
   return <ProjectContext.Provider value={{ ...store, record, leaving, setLeaving }}>{children}</ProjectContext.Provider>;
 }
 

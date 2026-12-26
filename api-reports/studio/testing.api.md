@@ -55,6 +55,8 @@ import { StudioInterruptStatus } from '@omega/studio-protocol';
 import type { StudioManifest } from '@omega/studio-protocol';
 import type { StudioModelProvider } from '@omega/studio-protocol';
 import type { StudioMultitaskStrategy } from '@omega/studio-protocol';
+import { StudioOutputDroppedEvent } from '@omega/studio-protocol';
+import { StudioOutputEvent } from '@omega/studio-protocol';
 import { StudioPreset } from '@omega/studio-protocol';
 import { StudioPresetConfig } from '@omega/studio-protocol';
 import { StudioPresetFilter } from '@omega/studio-protocol';
@@ -1878,6 +1880,7 @@ interface StudioDevControl {
     onProject(listener: (project: StudioProject) => void): () => void;
     onRunStarted(listener: (start: StudioRemoteRunStarted) => void): () => void;
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
+    readonly output?: StudioOutputReader | undefined;
     readonly project: StudioProject;
     recentEvents(): readonly StudioDevEventRecord[];
     societyControl?(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome>;
@@ -2465,6 +2468,22 @@ export class StudioOpenStreams {
     closeAll(): void;
     // (undocumented)
     delete(writer: StudioSseWriter): void;
+}
+
+// @public
+interface StudioOutputReader {
+    follow(after: number, listener: (records: readonly StudioOutputRecord[]) => void): {
+        readonly records: readonly StudioOutputRecord[];
+        readonly stop: () => void;
+    };
+}
+
+// @public (undocumented)
+interface StudioOutputRecord {
+    // (undocumented)
+    readonly event: StudioOutputEvent | StudioOutputDroppedEvent;
+    // (undocumented)
+    readonly id: number;
 }
 
 // @public

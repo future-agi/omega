@@ -5,6 +5,7 @@
 // concern: the tool card and the approval card each own their buttons and what they send.
 
 import { useMemo, useState, type ReactElement } from "react";
+import { useKept, VIEW } from "../interrupts/kept-drafts.js";
 import { formFromSchema } from "../input/form-schema.js";
 import { draftFromValue, draftHolding, editedDraftValue, formValue, setDraft, valueProblems, type Draft } from "../input/form-value.js";
 import { SchemaForm } from "../input/SchemaForm.js";
@@ -19,6 +20,8 @@ export interface InputEditorOptions {
   readonly testId: string;
   /** The interrupt's id with the card's own suffix, so two cards for one interrupt each label their own boxes. */
   readonly id: string;
+  /** The question whose draft this is (interrupts/kept-drafts.ts): what is changed here outlives the card. */
+  readonly kept: string;
   /** The suffix the form's field ids take. */
   readonly scope: string;
   readonly schema: unknown;
@@ -45,25 +48,17 @@ export interface InputEditor {
   refuse(message: string): void;
 }
 
-export function useInputEditor({ noun, testId, id, scope, schema, original, busy, problems }: InputEditorOptions): InputEditor {
+export function useInputEditor({ noun, testId, id, kept, scope, schema, original, busy, problems }: InputEditorOptions): InputEditor {
   const field = useMemo(() => {
     const form = schema == null ? undefined : formFromSchema(schema);
     return form?.ok === true ? form.field : undefined;
   }, [schema]);
   const first = field === undefined ? undefined : draftFromValue(field, original as Json);
-  const [mode, setMode] = useState<"form" | "raw">(first === undefined ? "raw" : "form");
-  const [draft, setDraftState] = useState<Draft>(first ?? null);
-  const [text, setText] = useState(() => JSON.stringify(original, null, 2));
-  const [firstText] = useState(text);
-  // The problems shown: this card's own once a refusal here or an edit set them, else the server's.
-  const [local, setLocal] = useState<ReadonlyMap<string, string>>();
-  const shown = local ?? problems;
-  // A field the person changes drops the problems at it, inside it and above it: they were about a value it holds no
-  // more. The new value is checked against the schema as it is typed, so a value the schema refuses says so
-  // under its field before any Approve; `checked` holds those problems (none while the JSON does not parse).
+  const firstText = useMemo(() => JSON.stringify(original, null, 2), [original]);
+  const [mode, setMode] = useKept<"form" | "raw">(kept, `${VIEW}edit-mode`, () => (first === undefined ? "raw" : "form"));
+  const [draft, setDraftState] = useKept<Draft>(kept, "edit-form", () => first ?? null);
+  const [text, setText] = useKept(kept, "edit-json", () => firstText);
   const notObject = `The ${noun} ${noun === "input" ? "is" : "are"} not a JSON object.`;
-  const touch = (at: string, checked: readonly (readonly [string, string])[] = []) =>
-    setLocal(new Map([...[...shown].filter(([path]) => !(`${path}/`.startsWith(`${at}/`) || at.startsWith(`${path}/`))), ...checked]));
   const problemsOf = (value: Draft): (readonly [string, string])[] => {
     if (field === undefined) return [];
     const result = formValue(field, value);
@@ -85,6 +80,18 @@ export function useInputEditor({ noun, testId, id, scope, schema, original, busy
       return [path, title !== undefined && message.startsWith(`${path} `) ? `${title}${message.slice(path.length)}` : message] as const;
     });
   };
+  // The problems shown: this card's own once a refusal here or an edit set them (a value kept from before that does not
+  // check brings its own back), else the server's.
+  const [local, setLocal] = useState<ReadonlyMap<string, string> | undefined>(() => {
+    const checked = mode === "form" ? (JSON.stringify(draft) === JSON.stringify(first ?? null) ? [] : problemsOf(draft)) : text === firstText ? [] : rawProblems(text);
+    return checked.length > 0 ? new Map(checked) : undefined;
+  });
+  const shown = local ?? problems;
+  // A field the person changes drops the problems at it, inside it and above it: they were about a value it holds no
+  // more. The new value is checked against the schema as it is typed, so a value the schema refuses says so
+  // under its field before any Approve; `checked` holds those problems (none while the JSON does not parse).
+  const touch = (at: string, checked: readonly (readonly [string, string])[] = []) =>
+    setLocal(new Map([...[...shown].filter(([path]) => !(`${path}/`.startsWith(`${at}/`) || at.startsWith(`${path}/`))), ...checked]));
 
   // What the person has: the form's value, or the raw JSON (undefined while it does not parse to an object).
   const current: JsonRecord | undefined = useMemo(() => {

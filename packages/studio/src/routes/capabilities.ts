@@ -34,6 +34,8 @@ export function studioCapabilities(state: StudioServerState): string[] {
     ["datasets", true],
     ["experiments", runs],
     ["dev-stream", true],
+    // What the project's code prints (worker/output-log.ts): omega dev with its worker, content capture on.
+    ["dev-output", state.identity.mode === "dev" && state.calls.contentLane === "local" && state.dev?.output !== undefined],
     ["worker", state.dev !== undefined],
     ["stream-modes", runs],
     ["run-policies", runs],
@@ -62,8 +64,8 @@ export function studioCapabilities(state: StudioServerState): string[] {
     ["model-key-status", runs],
     // The samples Studio ships, and creating one in an empty project (start-sample/).
     ["samples", true],
-    // A node's own code, read and written from the page: wherever Studio has a worker host, omega dev and omega serve (source-edit/).
-    ["source-edit", state.dev !== undefined],
+    // A node's own code, read and written from the page: omega dev with its worker host, never omega serve (source-edit/).
+    ["source-edit", state.dev !== undefined && state.identity.mode === "dev"],
     // omega serve reads OMEGA_SERVE_PLATFORM_TOKEN_DIGEST, whether or not it is set (agent-server's RUNTIME_CAPABILITIES, an image's label).
     ["platform-token-digest", state.identity.mode === "serve"]
   ];

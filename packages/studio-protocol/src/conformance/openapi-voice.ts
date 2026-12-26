@@ -6,8 +6,9 @@
 // and revision it answers for. A phrase that names omega dev and is not in the table stays as it is, and the
 // "no omega dev in serve mode" test fails on it, so a new module's wording cannot slip through. The serve
 // document also marks, with `x-omega-serve-operator-only: true`, the Studio operations only the deployment's operator
-// can call (its auth action table, @omega/agent-server serve/auth/actions.ts, marks exactly these): a project's source
-// files, session model keys, Try this call, deploy status, starts and tokens, samples, and the project memory store.
+// can call (its auth action table, @omega/agent-server serve/auth/actions.ts, marks exactly these): a node's code (which it
+// answers 409 to the operator too, the one answer the serve document then declares), session model keys, Try this call,
+// deploy status, starts and tokens, samples, and the project memory store.
 
 import type { StudioDeploymentStamp, StudioServerMode } from "../info.js";
 
@@ -43,19 +44,10 @@ export const STUDIO_SERVE_PHRASES: Readonly<Record<string, string>> = {
     "listing its agents (the only writes; nothing else changes). omega dev loads the agents when it sees the new files."]:
     "Creates a sample in this project, once the person confirmed it: copies its folder to ./studio-samples/<id> and writes omega.studio.json " +
     "listing its agents (the only writes; nothing else changes). The deployment loads the agents when it restarts.",
-  ["Write the whole file back, atomically (a temporary file beside it, then a rename), only while the file still has the hash it was read with. " +
-    "omega dev reloads its worker on the change as on any save; nothing runs here."]:
-    "Write the whole file back, atomically (a temporary file beside it, then a rename), only while the file still has the hash it was read with. " +
-    "The deployment does not reload on a change: runs use the new code after it restarts; nothing runs here.",
   "No valid token: open Studio from the link omega dev printed.":
     "No valid bearer token: send the deployment's token as `Authorization: Bearer <token>`.",
   "The run already ended, or executes in another omega dev process.":
-    "The run already ended, or executes in another server process that shares this store.",
-  ["No entry has this id, its graph has no such node, or a file it leads to is not there now (not_found: omega dev may be " +
-    "loading a change to it). The file is named by its path in the project."]:
-    "No entry has this id, its graph has no such node, or its project file is unavailable. The file is named by its path in the project.",
-  "Not served here (source_edit_unavailable): only omega dev, with its worker, edits a project's files.":
-    "Not served here (source_edit_unavailable): this server has no worker host that can edit the project's files."
+    "The run already ended, or executes in another server process that shares this store."
 };
 
 /**
@@ -83,9 +75,17 @@ export const STUDIO_SERVE_OPERATOR_ONLY_SENTENCE = "Under omega serve only the d
  */
 const SERVE_OPERATOR_ONLY_OPERATIONS: ReadonlySet<string> = new Set([
   "getNodeSource", "saveNodeSource", "undoNodeSource", "addTeamMember", "setModelKey", "forgetModelKey", "tryRunCall", "getRunCallTry",
-  "getDeploy", "startDeploy", "getDeployToken", "getSamples", "createSample", "stopDeployment", "resumeDeployment", "eraseDeploymentData",
+  "getDeploy", "startDeploy", "getDeployToken", "streamDevOutput", "getSamples", "createSample", "stopDeployment", "resumeDeployment", "eraseDeploymentData",
   "listProjectMemoryRecords", "listProjectMemoryBlocks", "eraseProjectMemory", "getChatSessionTranscript"
 ]);
+
+/**
+ * A node's code under omega serve (@omega/studio source-edit/node-file.ts assertNotServed): the operator gets 409 for every call, before
+ * the entry, the node or the body is looked at, so the serve document declares that and the two refusals every token operation has.
+ */
+const SERVE_CODE_OPERATIONS: ReadonlySet<string> = new Set(["getNodeSource", "saveNodeSource", "undoNodeSource"]);
+const SERVE_CODE_UNAVAILABLE = "omega serve neither shows nor changes a project's code (`source_edit_unavailable`): edit it on the machine that has the project.";
+const SERVE_CODE_RESPONSES: readonly string[] = ["401", "403", "409"];
 
 /** What a deploy start or token read answers under omega serve: nothing deploys from inside a deployment. */
 const SERVE_DEPLOY_UNAVAILABLE = "A running deployment cannot deploy itself (`deploy_unavailable`): it has no Docker or control-plane credentials; run `omega deploy` from your project.";
@@ -105,7 +105,8 @@ function serveDescription(deployment: StudioDeploymentStamp | null): string {
   return [
     `${what} \`GET /studio/v1/info\` names the server, the deployment and its revision.`,
     "",
-    "Only the deployment's operator can read and save a node's source, set and forget session model keys, use Try this call, read deploy status, start a deploy or read its token, list and create samples, and call `stopDeployment`, `resumeDeployment` and `eraseDeploymentData` (stopping, resuming and erasing the deployment): an app user, channel or dispatch subject gets 403 whatever the auth handlers say. These operations are marked `x-omega-serve-operator-only: true`. Price edits are a `prices:write` action: a non-loopback `omega serve` with no auth handler refuses them with 403.",
+    "Only the deployment's operator can set and forget session model keys, use Try this call, read deploy status, start a deploy or read its token, list and create samples, and call `stopDeployment`, `resumeDeployment` and `eraseDeploymentData` (stopping, resuming and erasing the deployment): an app user, channel or dispatch subject gets 403 whatever the auth handlers say. These operations are marked `x-omega-serve-operator-only: true`. Price edits are a `prices:write` action: a non-loopback `omega serve` with no auth handler refuses them with 403.",
+    "`getNodeSource`, `saveNodeSource` and `undoNodeSource` answer 409 `source_edit_unavailable` to the operator too: omega serve neither shows nor changes a project's code.",
     "Every operation except this document and `/docs` needs the deployment's bearer token as `Authorization: Bearer <token>`.",
     "The server reads its configured token or digest from `--token-file` or OMEGA_SERVE_TOKEN, not from command arguments.",
     "Given the token's sha256 digest instead, the server compares digests; it never prints the token.",
@@ -147,6 +148,7 @@ export function applyStudioDocumentVoice(document: Json, identity: StudioDocumen
       const operatorOnly = typeof operation.operationId === "string" && SERVE_OPERATOR_ONLY_OPERATIONS.has(operation.operationId);
       if (operatorOnly) {
         operation["x-omega-serve-operator-only"] = true;
+        if (SERVE_CODE_OPERATIONS.has(String(operation.operationId))) operation.summary = `Always 409 here: ${SERVE_CODE_UNAVAILABLE}`;
         operation.summary = `${String(operation.summary)} ${STUDIO_SERVE_OPERATOR_ONLY_SENTENCE}`;
       }
       if (!isObject(operation.responses)) continue;
@@ -155,6 +157,10 @@ export function applyStudioDocumentVoice(document: Json, identity: StudioDocumen
         // The dev document words some of these 403s for omega dev (a deploy that is unavailable, a foreign origin): under serve it is the one text every token operation has.
         const responses = operation.responses;
         if (isObject(responses["403"])) responses["403"] = { ...responses["403"], description: SERVE_DEV_FORBIDDEN };
+        if (SERVE_CODE_OPERATIONS.has(String(operation.operationId))) {
+          for (const status of Object.keys(responses)) if (!SERVE_CODE_RESPONSES.includes(status)) delete responses[status];
+          responses["409"] = { ...(isObject(responses["409"]) ? responses["409"] : {}), description: SERVE_CODE_UNAVAILABLE };
+        }
         if (operation.operationId === "startDeploy" || operation.operationId === "getDeployToken") {
           responses["409"] = { ...(isObject(responses["409"]) ? responses["409"] : {}), description: deployment === null ? SERVE_PROJECT_DEPLOY_UNAVAILABLE : SERVE_DEPLOY_UNAVAILABLE };
         }

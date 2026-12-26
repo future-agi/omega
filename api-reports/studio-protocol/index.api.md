@@ -2883,6 +2883,14 @@ export const STUDIO_OPENAPI_PATH: "/studio/v1/openapi.json";
 export const STUDIO_OPERATIONS: readonly StudioOperation[];
 
 // @public
+export const STUDIO_OUTPUT_LIMITS: {
+    readonly lineCharacters: 8192;
+    readonly lines: 2000;
+    readonly bytes: 1048576;
+    readonly runs: 8;
+};
+
+// @public
 export const STUDIO_PICO_PER_USD = 1000000000000;
 
 // @public
@@ -4566,6 +4574,7 @@ export class StudioClient {
     steer(runId: string, message: string): Promise<StudioRunSteerResult>;
     stopDeployment(input?: StudioDeploymentStopInput): Promise<StudioDeploymentControlled>;
     streamDev(handlers: StudioStreamHandlers): StudioEventStream;
+    streamDevOutput(handlers: StudioStreamHandlers): StudioEventStream;
     streamRun(runId: string, handlers: StudioStreamHandlers): StudioEventStream;
     streamRunModes(runId: string, modes: readonly StudioStreamMode[], handlers: StudioStreamHandlers, subgraphs?: boolean): StudioEventStream;
     streamThread(threadId: string, handlers: StudioStreamHandlers): StudioEventStream;
@@ -7414,6 +7423,29 @@ export interface StudioOperationResponse {
 
 // @public
 export type StudioOperationTag = "Server" | "Entries" | "Threads" | "Runs" | "State" | "Decisions" | "Meta" | "Datasets" | "Prompts" | "Annotation queues" | "Memory";
+
+// @public
+export interface StudioOutputDroppedEvent {
+    // (undocumented)
+    readonly at: string;
+    // (undocumented)
+    readonly kind: "studio.output.dropped";
+    // (undocumented)
+    readonly lines: number;
+}
+
+// @public
+export interface StudioOutputEvent {
+    // (undocumented)
+    readonly at: string;
+    readonly cut?: true;
+    readonly generation: number;
+    // (undocumented)
+    readonly kind: "studio.output";
+    readonly runs: readonly string[];
+    readonly stream: "stdout" | "stderr";
+    readonly text: string;
+}
 
 // @public
 export function studioOutputTruncationOf(value: unknown): StudioChatOutputTruncation | undefined;

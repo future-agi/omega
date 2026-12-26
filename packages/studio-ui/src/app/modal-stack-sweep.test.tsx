@@ -12,6 +12,7 @@ vi.mock("../connection/ConnectionProvider.js", async (original) => {
   const gate = { kind: "ready" }, epoch = 0;
   const api = {
     streamRunModes: () => ({ done: Promise.reject(new Error("No stream in this fixture")) }),
+    streamDevOutput: () => ({ done: Promise.reject(new Error("No stream in this fixture")) }),
     listRuns: async () => ({ runs: [], nextOffset: null, total: 0 }),
     send: async (method: string, path: string) => {
       if (method === "GET" && path.endsWith("/model-need")) return {

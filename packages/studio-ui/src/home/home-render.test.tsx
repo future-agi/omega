@@ -89,7 +89,7 @@ describe("Home's lists", () => {
     expect(text(html)).toBe("Waiting for you Review gate needs your approval “ Refund for A-1001 ” 2 min ago Review");
     // The quotes sit outside the words a narrow row cuts, so a cut title still closes its quote.
     expect(html).toContain('“<span class="wait-row-words">Refund for A-1001</span>”');
-    expect(html).toContain('href="#/t/thread_9f8e7d6c5b?run=workflow_run_1a2b3c4d5e&amp;tab=decision"');
+    expect(html).toContain('href="#/t/thread_9f8e7d6c5b?run=workflow_run_1a2b3c4d5e&amp;tab=decision&amp;ask=i1"');
     expect(text(html)).not.toMatch(ID);
     expect(renderToStaticMarkup(<WaitingSection items={[]} agentOf={() => ""} titleOfThread={() => undefined} now={NOW} />)).toBe("");
   });
