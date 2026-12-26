@@ -21,6 +21,12 @@ const SLASH_AS_SIGN = /(["'])\/\1/;
 const SLASH_OPTION = /^-\w\/$/;
 /** What follows a place in one word: `$PWD:/app` of a container, `$PWD/bin:$PATH`. */
 const NEXT_PLACE = /(?<=.{2})[:;].*$/s;
+/** `${PATH%%:*}`: only a part of what `$PATH` holds. */
+const PART_OF_PATH = /\$\{[!#]?PATH(?!\}|:?[-+=?])/;
+/** What a reader of the line takes for the end of a place: the blank of `Program Files`, a comma, the `:` of a drive. */
+const ENDS_A_PLACE = /[^\w.+~\\/-]/g;
+/** The way from a folder to a place that is not in it. */
+const LEADS_AWAY = /^\.\.(?:[\\/]|$)|^(?:[a-z]:|[\\/])/i;
 
 export interface LineOfAShell {
   /** The shell with its line, as it is started. */
@@ -35,26 +41,59 @@ export interface LineOfAShell {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
+const MADE_UP = `${path.sep}omega-program-folder`;
+/** Windows takes `c:\Tools` and `C:\tools` for one place. */
+const sameName = (place: string): string => (path.sep === "\\" ? place.toLowerCase() : place);
+
+/** A folder of `$PATH` under a name that stays in one piece, on the disk of the open folder. It is the real one where that will do. */
+function inOnePiece(folder: string, cwd: string): string {
+  const full = path.resolve(cwd, folder);
+  const { root } = path.parse(full);
+  const name = full.slice(root.length);
+  const plain = regExpReplace(name, ENDS_A_PLACE, "_");
+  const isOnThisDisk = sameName(root) === sameName(path.parse(path.resolve(cwd)).root);
+  return plain === name && isOnThisDisk ? `${path.sep}${name}` : `${MADE_UP}${path.sep}${plain}`;
+}
+
+/** The place itself, when `place` was made from a name of {@link inOnePiece}. */
+function asItIs(place: string, searched: readonly string[], cwd: string): string {
+  if (regExpTest(LEADS_AWAY, path.relative(path.resolve(cwd, MADE_UP), place))) return place;
+  const ways = searched.map((folder) => ({
+    folder,
+    way: path.relative(path.resolve(cwd, inOnePiece(folder, cwd)), place),
+  }));
+  const [nearest] = ways.sort((a, b) => a.way.length - b.way.length);
+  return nearest === undefined ? place : path.resolve(cwd, nearest.folder, nearest.way);
+}
+
 /** The absolute places that no word of the line names as it stands. */
 export async function placesTheShellMakes(line: LineOfAShell): Promise<ReadonlySet<string>> {
   const { argv, cwd, env } = line;
   const text = argv.at(-1) ?? "";
   const found = new Set<string>();
   if (!isReadByShell(text)) return found;
-  // `$PATH` stands for folders of programs, and nothing in the line opens them.
+  // `$PATH` stands for folders of programs, and nothing in the line opens them. A blank or a drive in one makes no new place.
   const searched = (env["PATH"] ?? "").split(path.delimiter).filter((folder) => folder !== "");
-  const written = new Set([...line.written, ...searched].map((word) => path.resolve(cwd, word)));
+  const pieces = searched.map((folder) => inOnePiece(folder, cwd));
+  const PATH =
+    pieces.length === 0 || regExpTest(PART_OF_PATH, text)
+      ? env["PATH"]
+      : pieces.join(path.delimiter);
+  const written = new Set(
+    [...line.written, ...searched, ...pieces].map((word) => sameName(path.resolve(cwd, word))),
+  );
   const isSlashASign =
     regExpTest(SLASH_AS_SIGN, text) || line.words.some((word) => regExpTest(SLASH_OPTION, word));
-  if (isSlashASign) written.add(path.resolve("/"));
+  if (isSlashASign) written.add(sameName(path.resolve("/")));
   const add = (place: string): void => {
     const first = regExpReplace(place, NEXT_PLACE, "");
-    if (!written.has(place) && !written.has(first)) found.add(first);
+    if (written.has(sameName(place)) || written.has(sameName(first))) return;
+    found.add(asItIs(first, searched, cwd));
   };
   const policy = {
     root: line.root,
     cwd,
-    env: { PATH: env["PATH"], HOME: env["HOME"], PWD: cwd },
+    env: { PATH, HOME: env["HOME"], PWD: cwd },
     denylist: [],
     deniedProgram: () => false,
     protectedPathOf: async (place: string) => {

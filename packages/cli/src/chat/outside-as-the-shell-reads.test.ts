@@ -1,4 +1,5 @@
 /** A line that leads out of the open folder asks, also when only its shell makes the place of it. What stays inside does not. */
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -225,14 +226,14 @@ it("a folder called bin beside the project is not the home folder's", () => {
 
 describe("who is asked", () => {
   /** What the chat does in a folder that is trusted, with a person who says no. */
-  async function inChat(line: string): Promise<string> {
+  async function inChat(line: string, opened = root): Promise<string> {
     let asked = 0;
     const confirm = async (): Promise<boolean> => {
       asked += 1;
       return false;
     };
     // Without isolation, as on Windows: a line that only reads runs in a trusted folder.
-    const sandbox = new LocalSandbox(chatSandboxPolicy(root));
+    const sandbox = new LocalSandbox(chatSandboxPolicy(opened));
     Object.defineProperty(sandbox, "describeConfinement", {
       value: () => ({ shell: { writeConfinement: "unenforced" } }),
     });
@@ -256,6 +257,28 @@ describe("who is asked", () => {
     expect(await inChat('cat "$PWD/../beside/x"')).toBe("asks");
     expect(await inChat("cat {a.txt,b.txt}")).toBe("runs");
   });
+
+  it.runIf(process.platform === "win32")(
+    "the short name of the folder makes no difference",
+    async () => {
+      const ask = `for %I in ("${root}") do @echo %~sI`;
+      const asItStands = { encoding: "utf8", windowsVerbatimArguments: true } as const;
+      const short = execFileSync("cmd.exe", ["/d", "/s", "/c", ask], asItStands).trim();
+      for (const line of [
+        "cd src && ls",
+        "echo $PWD",
+        "cat {a.txt,b.txt}",
+        "PATH=.:$PATH git status",
+      ])
+        expect([line, await inChat(line, short)]).toEqual([line, await inChat(line)]);
+      for (const line of [
+        'cat "$PWD/../beside/x"',
+        "cat {a.txt,link/x}",
+        "cat {a.txt,../beside/x}",
+      ])
+        expect([line, await inChat(line, short)]).toEqual([line, "asks"]);
+    },
+  );
 
   it("omega web refuses, because nobody can be asked there", async () => {
     const decide = createWebApprovalHandler({

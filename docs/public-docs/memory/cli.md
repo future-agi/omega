@@ -293,7 +293,7 @@ erase: 3 records match (owner dana or session dana-2) in memory.json
   memory mem_2 erased · sha256=<12 hex>… · links cascaded=0 · audit redacted=1 · verified ✓
   memory mem_3 erased · sha256=<12 hex>… · links cascaded=0 · audit redacted=1 · verified ✓
 3 erased, 3 verified · 3 receipts in .omega/erase-receipts/
-not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)
+not erased here: memory blocks, chat transcripts and what the project remembers for all its chats, with the same words in its other chats (--workspace-id <project> without --sessions erases that too) (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)
 
 $ omega memory list
 Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).

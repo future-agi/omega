@@ -3923,11 +3923,22 @@ function throughLinks(from: string, token: string): string | undefined {
   return at;
 }
 
+/** A place as the disk spells it. The open folder may be given by a link, or on Windows by its short name: `C:\Work\MYPROJ~1`. */
+function asTheDiskSpellsIt(place: string): string | undefined {
+  try {
+    if (lookupSpelling(place) !== place) return undefined; // never on another computer
+    return placeElsewhere(place) ?? realpathSync.native(place);
+  } catch {
+    return undefined;
+  }
+}
+
 /** A place outside the open folder that no word of the line shows: see {@link placesTheShellMakes}. */
 export async function outsideAsTheShellReads(spawn: Pick<SandboxRunCommand, "command" | "args" | "cwd"> | undefined, workspaceRoot: string | undefined): Promise<string | undefined> {
   const [option, line, ...more] = spawn?.args ?? [];
   if (spawn === undefined || workspaceRoot === undefined || line === undefined || more.length > 0 || !/^-l?c$/.test(option!) || !isReadByShell(line)) return undefined;
   const root = path.resolve(workspaceRoot), canonicalRoot = tryRealpath(root) ?? root, programs: string[] = [], words: string[] = [];
+  const spellings = new Set([canonicalRoot, asTheDiskSpellsIt(root) ?? canonicalRoot]), isInFolder = (place: string): boolean => [...spellings].some((folder) => outsideOf(folder, place) === undefined);
   extractShellPathCandidates(stripQuotedDataHeredocBodies(line), programs, words);
   const cwd = path.resolve(root, spawn.cwd ?? "."), hasMoved = isMoved(programs);
   // A word that leads outside as it stands was asked about, unless nobody looked at it: a pattern of `grep`, a program behind a `cd`.
@@ -3946,7 +3957,7 @@ export async function outsideAsTheShellReads(spawn: Pick<SandboxRunCommand, "com
     const folder = path.dirname(place);
     if (!folders.has(folder)) folders.set(folder, tryRealpath(folder));
     const real = folders.get(folder), plain = withoutTheEnds(place);
-    if (real === undefined || isLink(place)) return tryRealpath(place) ?? tryRealpath(plain) ?? place;
+    if (real === undefined || isLink(place)) return tryRealpath(place) ?? tryRealpath(plain) ?? firstDefined([root, ...spellings], (folder) => folderOfNew(folder, place)) ?? place;
     return (plain === place ? undefined : tryRealpath(plain)) ?? path.join(real, path.basename(place));
   };
   // `sqlite3 a.db "select * from t where p like '/x/%'"`, `awk '$1=="/x"' a.txt`: a piece of a longer text that is no file.
@@ -3958,7 +3969,7 @@ export async function outsideAsTheShellReads(spawn: Pick<SandboxRunCommand, "com
   const isOtherDrive = (place: string): boolean => {
     if (process.platform !== "win32" || !/^[a-z]:/i.test(place) || tryRealpath(place) !== undefined) return false;
     const here = path.join(path.parse(root).root, place[0]!.toLowerCase(), place.slice(2));
-    return [...looked].some((one) => one.toLowerCase() === here.toLowerCase()) || outsideOf(root, here) === undefined;
+    return [...looked].some((one) => one.toLowerCase() === here.toLowerCase()) || outsideOf(root, here) === undefined || isInFolder(here);
   };
   // The programs of the line, as the shell reads them: `"$HOME/.local/bin/uv" run`, `cd src && ../.venv/bin/python a.py`.
   const places = await placesTheShellMakes({ argv: [spawn.command, option!, line], words, written, root, cwd, env: process.env });
@@ -3966,7 +3977,8 @@ export async function outsideAsTheShellReads(spawn: Pick<SandboxRunCommand, "com
   for (const place of places) {
     if (isSafeVirtualDevice(place) || known.has(place) || isOnlyText(place) || isOtherDrive(place)) continue;
     const real = realOf(place);
-    if (outsideOf(canonicalRoot, real) !== undefined) return real === place ? place : `${place} -> ${real}`;
+    // Something new lies where the last folder on its way does, and the line may name the open folder by its other name.
+    if (!isInFolder(real) && !isInFolder(asTheDiskSpellsIt(real) ?? real)) return real === place ? place : `${place} -> ${real}`;
   }
   return undefined;
 }
