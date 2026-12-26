@@ -72,6 +72,57 @@ The live model is capped at one call at `examples/cookbook/39-crash-safe-workflo
 
 </details>
 
+### Stop the worker yourself on Windows
+
+The command above works from PowerShell 7. Node uses `SIGKILL` as the name for
+forcibly terminating the child on Windows. To see the checkpoint before
+resuming, run the recipe's worker mode and stop it yourself. Run this from
+the repository root with `OMEGA_LIVE_MODEL` and `OMEGA_LIVE_VERTEX` unset.
+
+<!-- verified-by: examples/cookbook/39-crash-safe-workflow/index.test.mjs -->
+```powershell
+$recipe = 'examples/cookbook/39-crash-safe-workflow/index.mjs'
+$runDir = (New-Item -ItemType Directory -Path (
+  Join-Path ([IO.Path]::GetTempPath()) ('omega-crash-' + [guid]::NewGuid())
+)).FullName
+$worker = Start-Process node -ArgumentList @(
+  $recipe, '--run-with-hanging-courier', ('"{0}"' -f $runDir)
+) -PassThru -WindowStyle Hidden
+$effects = Join-Path $runDir 'effects.jsonl'
+$deadline = (Get-Date).AddSeconds(30)
+
+try {
+  while (!(Test-Path -LiteralPath $effects) -or
+         !(Select-String -LiteralPath $effects -SimpleMatch '"system":"courier"' -Quiet)) {
+    if ($worker.HasExited -or (Get-Date) -gt $deadline) {
+      throw 'The recipe worker did not reach book_courier.'
+    }
+    Start-Sleep -Milliseconds 50
+  }
+} finally {
+  if (!$worker.HasExited) {
+    Stop-Process -InputObject $worker -Force
+    $worker.WaitForExit()
+  }
+}
+
+(Get-Content -Raw -LiteralPath (Join-Path $runDir 'checkpoint.json') |
+  ConvertFrom-Json).checkpoint.nextNodeIds
+
+node --input-type=module -e '
+  import { readEffects, resumeFromDisk } from "./examples/cookbook/39-crash-safe-workflow/index.mjs";
+  const dir = process.argv[1];
+  const run = await resumeFromDisk(dir);
+  const count = (system) => readEffects(dir).filter((effect) => effect.system === system).length;
+  console.log(run.status, "bank charges:", count("bank"), "courier calls:", count("courier"));
+' $runDir
+```
+
+The checkpoint names `book_courier` as the next step. The resume prints
+`succeeded bank charges: 1 courier calls: 2`. The charge stayed complete,
+and the in-flight courier call ran again. The temporary run directory
+contains the final checkpoint and the effects log.
+
 ## How it works
 
 ### 1. The workflow: four steps, one of them retried
