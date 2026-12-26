@@ -167,39 +167,35 @@ describe("Phase 2 Invention #7: LiveSwarmFederationNode Auth Guard", () => {
 });
 
 describe("Phase 2 Zero-Mock Real-Work Proofs (3-Repo Git SAGA + 3-Cluster HTTP Federation)", () => {
-  it(
-    "executes 3-repo Git atomic commit/rollback and 3-cluster HTTP federation with failover",
-    async () => {
-      const report = await runCrossRepoAndFederationProof();
+  it("executes 3-repo Git atomic commit/rollback and 3-cluster HTTP federation with failover", async () => {
+    const report = await runCrossRepoAndFederationProof();
 
-      expect(report.crossRepoSaga.reposCount).toBe(3);
-      expect(report.crossRepoSaga.greenSagaOutcome).toBe("committed");
-      expect(report.crossRepoSaga.greenWaveCount).toBe(3);
-      expect(report.crossRepoSaga.greenMerkleVerified).toBe(true);
-      expect(Object.keys(report.crossRepoSaga.committedShas).sort()).toEqual([
-        "api-sdk",
-        "backend-svc",
-        "web-app",
-      ]);
-      expect(report.crossRepoSaga.rollbackSagaOutcome).toBe("rolled-back");
-      expect(report.crossRepoSaga.rolledBackRepoIds).toContain("api-sdk");
-      expect(report.crossRepoSaga.rolledBackRepoIds).toContain("backend-svc");
-      expect(report.crossRepoSaga.mainHeadsPreservedAfterRollback).toBe(true);
-      expect(report.crossRepoSaga.stagingBranchesCleanedAfterRollback).toBe(true);
+    expect(report.crossRepoSaga.reposCount).toBe(3);
+    expect(report.crossRepoSaga.greenSagaOutcome).toBe("committed");
+    expect(report.crossRepoSaga.greenWaveCount).toBe(3);
+    expect(report.crossRepoSaga.greenMerkleVerified).toBe(true);
+    expect(Object.keys(report.crossRepoSaga.committedShas).sort()).toEqual([
+      "api-sdk",
+      "backend-svc",
+      "web-app",
+    ]);
+    expect(report.crossRepoSaga.rollbackSagaOutcome).toBe("rolled-back");
+    expect(report.crossRepoSaga.rolledBackRepoIds).toContain("api-sdk");
+    expect(report.crossRepoSaga.rolledBackRepoIds).toContain("backend-svc");
+    expect(report.crossRepoSaga.mainHeadsPreservedAfterRollback).toBe(true);
+    expect(report.crossRepoSaga.stagingBranchesCleanedAfterRollback).toBe(true);
 
-      expect(report.federation.clustersBooted).toBe(3);
-      expect(report.federation.unauthorizedRejected401).toBe(true);
-      expect(report.federation.forbiddenEscalationRejected403).toBe(true);
-      expect(report.federation.aggregatedNodes).toBe(report.federation.expectedNodes);
-      expect(report.federation.aggregatedNodes).toBeGreaterThanOrEqual(1_000);
-      expect(report.federation.merkleRootsCollected).toBe(3);
-      expect(report.federation.remoteDelegationAccepted).toBe(true);
-      expect(report.federation.failoverAfterPeerCrashSucceeded).toBe(true);
-      expect(report.federation.quarantinedPeerIds).toContain("cluster-eu-gvisor");
-      expect(report.federation.failoverExecutedByCluster).toBe("cluster-local-apple");
-      expect(report.federation.globalHaltPropagatedAllLive).toBe(true);
-      expect(report.allPassed).toBe(true);
-    },
-    30_000,
-  );
+    expect(report.federation.clustersBooted).toBe(3);
+    expect(report.federation.unauthorizedRejected401).toBe(true);
+    expect(report.federation.forbiddenEscalationRejected403).toBe(true);
+    expect(report.federation.aggregatedNodes).toBe(report.federation.expectedNodes);
+    expect(report.federation.aggregatedNodes).toBeGreaterThanOrEqual(1_000);
+    expect(report.federation.merkleRootsCollected).toBe(3);
+    expect(report.federation.remoteDelegationAccepted).toBe(true);
+    expect(report.federation.failoverAfterPeerCrashSucceeded).toBe(true);
+    expect(report.federation.quarantinedPeerIds).toContain("cluster-eu-gvisor");
+    expect(report.federation.failoverExecutedByCluster).toBe("cluster-local-apple");
+    expect(report.federation.globalHaltPropagatedAllLive).toBe(true);
+    expect(report.allPassed).toBe(true);
+  }, 30_000);
 });

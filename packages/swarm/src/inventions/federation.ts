@@ -273,7 +273,10 @@ export class LiveSwarmFederationNode {
     peerBearerToken: string,
     options?: { readonly hmacSecret?: string; readonly region?: string },
   ): Promise<FederationPeerRecord> {
-    const cleanUrl = baseUrl.replace(/\/+$/u, "");
+    let cleanUrl = baseUrl;
+    while (cleanUrl.endsWith("/")) {
+      cleanUrl = cleanUrl.slice(0, -1);
+    }
     const hmacSecret =
       ownField(options, "hmacSecret") ??
       createHmac("sha256", peerBearerToken).update("omega-federation-hmac-v1").digest("hex");

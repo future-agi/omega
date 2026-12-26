@@ -163,9 +163,7 @@ export function planCrossRepoWaves(
   }
 
   const waves: CrossRepoWave[] = [];
-  let frontier = [...byId.keys()]
-    .filter((id) => (inDegree.get(id) ?? 0) === 0)
-    .sort();
+  let frontier = [...byId.keys()].filter((id) => (inDegree.get(id) ?? 0) === 0).sort();
   let scheduledCount = 0;
 
   while (frontier.length > 0) {
@@ -189,9 +187,7 @@ export function planCrossRepoWaves(
   }
 
   if (scheduledCount !== participants.length) {
-    const cyclic = [...byId.keys()]
-      .filter((id) => (inDegree.get(id) ?? 0) > 0)
-      .sort();
+    const cyclic = [...byId.keys()].filter((id) => (inDegree.get(id) ?? 0) > 0).sort();
     throw new Error(`cross-repo dependency cycle detected involving: ${cyclic.join(", ")}`);
   }
 

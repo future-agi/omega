@@ -98,80 +98,76 @@ const PROOF_SCRIPT = resolve(SWARM_ROOT, "bench/adversarial-proof.mjs");
 const DIST_INDEX = resolve(SWARM_ROOT, "dist/index.js");
 
 describe("Suite #9: Zero-Mock Adversarial Chaos, Security & Fuzz E2E Proof", () => {
-  it(
-    "passes all 5 zero-mock adversarial chaos, security, worktree autofix, and budget fuzz proofs",
-    async () => {
-      expect(existsSync(DIST_INDEX), "dist/index.js must be built before running Suite #9").toBe(
-        true,
-      );
-      expect(existsSync(PROOF_SCRIPT), "bench/adversarial-proof.mjs must exist").toBe(true);
+  it("passes all 5 zero-mock adversarial chaos, security, worktree autofix, and budget fuzz proofs", async () => {
+    expect(existsSync(DIST_INDEX), "dist/index.js must be built before running Suite #9").toBe(
+      true,
+    );
+    expect(existsSync(PROOF_SCRIPT), "bench/adversarial-proof.mjs must exist").toBe(true);
 
-      const scriptUrl = pathToFileURL(PROOF_SCRIPT).href;
-      const mod = (await import(scriptUrl)) as unknown as AdversarialProofModule;
-      const report = await mod.runAdversarialChaosProof({ rootDir: SWARM_ROOT });
+    const scriptUrl = pathToFileURL(PROOF_SCRIPT).href;
+    const mod = (await import(scriptUrl)) as unknown as AdversarialProofModule;
+    const report = await mod.runAdversarialChaosProof({ rootDir: SWARM_ROOT });
 
-      expect(report.schemaVersion).toBe("omega-swarm-adversarial-chaos/v1");
-      expect(report.receiptSha256).toMatch(/^[0-9a-f]{64}$/);
-      expect(report.allPassed).toBe(true);
+    expect(report.schemaVersion).toBe("omega-swarm-adversarial-chaos/v1");
+    expect(report.receiptSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(report.allPassed).toBe(true);
 
-      // 9A: Live SIGKILL crash-recovery & zero-double-spend failover.
-      expect(report.proof9A.passed).toBe(true);
-      expect(report.proof9A.killSignal).toBe("SIGKILL");
-      expect(report.proof9A.inFlightAbortedOnCrash).toBe(true);
-      expect(report.proof9A.deadNodeDetected).toBe(true);
-      expect(report.proof9A.failoverNodeId).not.toBe(report.proof9A.killedNodeId);
-      expect(report.proof9A.revokedLeases).toBe(1);
-      expect(report.proof9A.refundedMicroUsd).toBe("500000");
-      expect(report.proof9A.overshootMicroUsd).toBe("0");
-      expect(report.proof9A.ledgerInvariantHolds).toBe(true);
-      expect(report.proof9A.outputSha256Verified).toBe(true);
-      expect(report.proof9A.lostTasks).toBe(0);
+    // 9A: Live SIGKILL crash-recovery & zero-double-spend failover.
+    expect(report.proof9A.passed).toBe(true);
+    expect(report.proof9A.killSignal).toBe("SIGKILL");
+    expect(report.proof9A.inFlightAbortedOnCrash).toBe(true);
+    expect(report.proof9A.deadNodeDetected).toBe(true);
+    expect(report.proof9A.failoverNodeId).not.toBe(report.proof9A.killedNodeId);
+    expect(report.proof9A.revokedLeases).toBe(1);
+    expect(report.proof9A.refundedMicroUsd).toBe("500000");
+    expect(report.proof9A.overshootMicroUsd).toBe("0");
+    expect(report.proof9A.ledgerInvariantHolds).toBe(true);
+    expect(report.proof9A.outputSha256Verified).toBe(true);
+    expect(report.proof9A.lostTasks).toBe(0);
 
-      // 9B: Concurrent multi-client MCP control (stdio + 2x HTTP + 401 guard).
-      expect(report.proof9B.passed).toBe(true);
-      expect(report.proof9B.unauthHttpStatus).toBe(401);
-      expect(report.proof9B.concurrentClients).toBe(3);
-      expect(report.proof9B.distinctHttpSessions).toBe(true);
-      expect(report.proof9B.sessionIsolated).toBe(true);
-      expect(report.proof9B.stateConverged).toBe(true);
+    // 9B: Concurrent multi-client MCP control (stdio + 2x HTTP + 401 guard).
+    expect(report.proof9B.passed).toBe(true);
+    expect(report.proof9B.unauthHttpStatus).toBe(401);
+    expect(report.proof9B.concurrentClients).toBe(3);
+    expect(report.proof9B.distinctHttpSessions).toBe(true);
+    expect(report.proof9B.sessionIsolated).toBe(true);
+    expect(report.proof9B.stateConverged).toBe(true);
 
-      // 9C: 5-attack zero-trust security & Merkle tamper battery.
-      expect(report.proof9C.passed).toBe(true);
-      expect(report.proof9C.attacksAttempted).toBe(5);
-      expect(report.proof9C.attacksBlocked).toBe(5);
-      expect(report.proof9C.detectionPct).toBe(100);
-      expect(report.proof9C.forgedHmacBlocked).toBe(true);
-      expect(report.proof9C.expiredReplayBlocked).toBe(true);
-      expect(report.proof9C.childEscalationBlocked).toBe(true);
-      expect(report.proof9C.oneByteTamperBlocked).toBe(true);
-      expect(report.proof9C.corruptedSiblingBlocked).toBe(true);
-      expect(report.proof9C.medianInclusionCheckUs).toBeLessThan(100);
+    // 9C: 5-attack zero-trust security & Merkle tamper battery.
+    expect(report.proof9C.passed).toBe(true);
+    expect(report.proof9C.attacksAttempted).toBe(5);
+    expect(report.proof9C.attacksBlocked).toBe(5);
+    expect(report.proof9C.detectionPct).toBe(100);
+    expect(report.proof9C.forgedHmacBlocked).toBe(true);
+    expect(report.proof9C.expiredReplayBlocked).toBe(true);
+    expect(report.proof9C.childEscalationBlocked).toBe(true);
+    expect(report.proof9C.oneByteTamperBlocked).toBe(true);
+    expect(report.proof9C.corruptedSiblingBlocked).toBe(true);
+    expect(report.proof9C.medianInclusionCheckUs).toBeLessThan(100);
 
-      // 9D: Real 4-worktree git conflict + self-healing CI autofix loop.
-      expect(report.proof9D.passed).toBe(true);
-      expect(report.proof9D.worktreesSpawned).toBe(4);
-      expect(report.proof9D.preWriteConflictBlocked).toBe(true);
-      expect(report.proof9D.contractBroadcasts).toBe(1);
-      expect(report.proof9D.mergeWaves).toBe(2);
-      expect(report.proof9D.regressionDetected).toBe(true);
-      expect(report.proof9D.autofixFinalState).toBe("ready_for_merge");
-      expect(report.proof9D.finalMainSha).toMatch(/^[0-9a-f]{40}$/);
-      expect(report.proof9D.merkleRoot).toMatch(/^[0-9a-f]{64}$/);
-      expect(report.proof9D.merkleLeaves).toBe(5);
+    // 9D: Real 4-worktree git conflict + self-healing CI autofix loop.
+    expect(report.proof9D.passed).toBe(true);
+    expect(report.proof9D.worktreesSpawned).toBe(4);
+    expect(report.proof9D.preWriteConflictBlocked).toBe(true);
+    expect(report.proof9D.contractBroadcasts).toBe(1);
+    expect(report.proof9D.mergeWaves).toBe(2);
+    expect(report.proof9D.regressionDetected).toBe(true);
+    expect(report.proof9D.autofixFinalState).toBe("ready_for_merge");
+    expect(report.proof9D.finalMainSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(report.proof9D.merkleRoot).toMatch(/^[0-9a-f]{64}$/);
+    expect(report.proof9D.merkleLeaves).toBe(5);
 
-      // 9E: 100-iteration concurrent atomic budget fuzzing across 5,000 nodes.
-      expect(report.proof9E.passed).toBe(true);
-      expect(report.proof9E.wavesExecuted).toBe(100);
-      expect(report.proof9E.wavesPassed).toBe(100);
-      expect(report.proof9E.nodeCount).toBe(5_000);
-      expect(report.proof9E.deniedOverBudgetAttempts).toBeGreaterThan(0);
-      expect(report.proof9E.overshootMicroUsd).toBe("0");
-      expect(report.proof9E.ledgerInvariantHolds).toBe(true);
+    // 9E: 100-iteration concurrent atomic budget fuzzing across 5,000 nodes.
+    expect(report.proof9E.passed).toBe(true);
+    expect(report.proof9E.wavesExecuted).toBe(100);
+    expect(report.proof9E.wavesPassed).toBe(100);
+    expect(report.proof9E.nodeCount).toBe(5_000);
+    expect(report.proof9E.deniedOverBudgetAttempts).toBeGreaterThan(0);
+    expect(report.proof9E.overshootMicroUsd).toBe("0");
+    expect(report.proof9E.ledgerInvariantHolds).toBe(true);
 
-      // Scorecard markdown includes Suite #9 table and receipt SHA-256.
-      expect(report.markdownSummary).toContain("Suite #9");
-      expect(report.markdownSummary).toContain(report.receiptSha256);
-    },
-    60_000,
-  );
+    // Scorecard markdown includes Suite #9 table and receipt SHA-256.
+    expect(report.markdownSummary).toContain("Suite #9");
+    expect(report.markdownSummary).toContain(report.receiptSha256);
+  }, 60_000);
 });

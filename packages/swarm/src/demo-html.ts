@@ -370,8 +370,7 @@ const DEFAULT_CLIENT_SNIPPETS: readonly DemoMcpClientEntry[] = [
     displayName: "Claude Code",
     configPath: ".mcp.json",
     stdioCommand:
-      "claude mcp add -s user omega-swarm -- " +
-      "npx -y @future-agi/omega-swarm mcp --stdio",
+      "claude mcp add -s user omega-swarm -- " + "npx -y @future-agi/omega-swarm mcp --stdio",
     stdioConfig: JSON.stringify(
       {
         mcpServers: {
@@ -1016,9 +1015,9 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "        '<span class=\"pill ok\">Blind Verifier</span></div>' +",
   "        '<div style=\"font-size:15px;font-weight:700;margin-top:10px\">' + " +
     "esc(sq.label) + '</div>' +",
-  "        '<div class=\"sub\" style=\"margin-top:4px\">Lead: ' + esc(sq.leadModelTier) + " +
+  '        \'<div class="sub" style="margin-top:4px">Lead: \' + esc(sq.leadModelTier) + ' +
     "' · Pool: ' + esc(sq.computePool) + '</div>' +",
-  "        '<div class=\"mono\" style=\"margin-top:8px;color:#7dd3fc\">Projected Fleet " +
+  '        \'<div class="mono" style="margin-top:8px;color:#7dd3fc">Projected Fleet ' +
     "Share: ' + fmtNum(scaledWorkers) + ' workers</div>' +",
   "        '</div>';",
   "    }).join('');",
@@ -1041,23 +1040,23 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "      '<div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\">' +",
   "      '<span class=\"mono\" style=\"color:#7dd3fc\">' + esc(c.branchName) + '</span>' +",
   "      '<span class=\"pill ok\">node --test PASS</span></div>' +",
-  "      '<div class=\"mono\" style=\"margin-top:4px;color:#a7f3d0\">SHA: ' + " +
+  '      \'<div class="mono" style="margin-top:4px;color:#a7f3d0">SHA: \' + ' +
     "esc(c.commitSha) + '</div>' +",
   "      '<div class=\"sub\" style=\"margin-top:3px\">' + esc(c.workerId) + ' · ' + " +
     "esc(c.filePath) + ' — ' + esc(c.summary) + '</div></div>'",
   "    ).join('');",
   "    document.getElementById('zoom2-git').innerHTML =",
-  "      '<div class=\"sub\" style=\"margin-bottom:10px\">Focused Squad: <strong " +
+  '      \'<div class="sub" style="margin-bottom:10px">Focused Squad: <strong ' +
     "style=\"color:#f1f5f9\">' + esc(sqLabel) + '</strong> · Merged main SHA <span " +
-    "class=\"mono\" style=\"color:#6ee7b7\">' + esc(g.mergedMainSha.slice(0,12)) + " +
+    'class="mono" style="color:#6ee7b7">\' + esc(g.mergedMainSha.slice(0,12)) + ' +
     "'</span></div>' +",
-  "      '<div class=\"tamper-banner\" style=\"border-color:rgba(245,158,11,0.45);" +
+  '      \'<div class="tamper-banner" style="border-color:rgba(245,158,11,0.45);' +
     "background:rgba(245,158,11,0.1)\">' +",
-  "      '<div style=\"font-weight:700;color:#fcd34d;font-size:12px\">PRE-WRITE SEMANTIC " +
+  '      \'<div style="font-weight:700;color:#fcd34d;font-size:12px">PRE-WRITE SEMANTIC ' +
     "LEASE BLOCKED (' + esc(g.blockedSymbol) + ')</div>' +",
-  "      '<div class=\"sub\" style=\"color:#fde68a;margin-top:3px\">' + " +
+  '      \'<div class="sub" style="color:#fde68a;margin-top:3px">\' + ' +
     "esc(g.contractBroadcastText) + '</div>' +",
-  "      '<div class=\"mono\" style=\"margin-top:5px;color:#cbd5e1\">Dependency path: ' + " +
+  '      \'<div class="mono" style="margin-top:5px;color:#cbd5e1">Dependency path: \' + ' +
     "esc(g.dependencyPath.join(' -> ')) + ' | Waves: ' + esc(g.mergeWaves.map((w," +
     "i)=>'W'+i+'['+w.join(',')+']').join(' -> ')) + '</div></div>' +",
   "      commitsHtml +",
@@ -1088,9 +1087,9 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "      '<div class=\"' + bannerClass + '\"><div style=\"font-weight:800;" +
     "font-size:12.5px;color:' + (tampered ? '#fda4af' : '#6ee7b7') + '\">' + bannerTitle " +
     "+ '</div>' +",
-  "      '<div class=\"sub\" style=\"margin-top:4px;color:#e2e8f0\">' + bannerSub + " +
+  '      \'<div class="sub" style="margin-top:4px;color:#e2e8f0">\' + bannerSub + ' +
     "'</div></div>' +",
-  "      '<div class=\"code-box\" style=\"margin-bottom:10px\">Expected Root : ' + " +
+  '      \'<div class="code-box" style="margin-bottom:10px">Expected Root : \' + ' +
     "esc(m.merkleRoot) + '\\nComputed Root : ' + esc(displayRoot) + '\\nLeaf #0 Digest: ' " +
     "+ esc(activeDigest) + '\\nHMAC Signature: ' + esc(m.merkleCardSignature.slice(0,48)) " +
     "+ '...\\nStatus        : ' + (tampered ? 'FAIL-CLOSED (ROOT MISMATCH)' : 'VERIFIED " +
@@ -1146,17 +1145,17 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "      : 'Baseline Fork ' + m.forkBranchId + ' @ #' + fmtNum(m.scrubSeq) + ' (scrub " +
     "' + m.scrubLatencyMs + ' ms · fork ' + m.forkLatencyMs + ' ms)';",
   "    document.getElementById('tm-stats').innerHTML =",
-  "      '<div class=\"sub\" style=\"margin-bottom:8px;color:#7dd3fc\">' + esc(branchInfo) " +
+  '      \'<div class="sub" style="margin-bottom:8px;color:#7dd3fc">\' + esc(branchInfo) ' +
     "+ '</div>' +",
   "      '<div class=\"grid-3\">' +",
-  "      '<div class=\"kpi\"><div class=\"kpi-label\">Upstream Receipt Reuse</div><div " +
-    "class=\"kpi-val\" style=\"color:var(--emerald)\">' + reusePct + '%</div><div " +
+  '      \'<div class="kpi"><div class="kpi-label">Upstream Receipt Reuse</div><div ' +
+    'class="kpi-val" style="color:var(--emerald)">\' + reusePct + \'%</div><div ' +
     "class=\"kpi-foot\">' + fmtNum(reused) + ' receipts reused</div></div>' +",
-  "      '<div class=\"kpi\"><div class=\"kpi-label\">Causal Dirty Cone</div><div " +
-    "class=\"kpi-val\" style=\"color:var(--rose)\">' + fmtNum(invalid) + ' nodes</div><div " +
-    "class=\"kpi-foot\">Only target squad recomputed</div></div>' +",
-  "      '<div class=\"kpi\"><div class=\"kpi-label\">Recompute Cost Saved</div><div " +
-    "class=\"kpi-val\" style=\"color:var(--cyan)\">' + saved + '</div><div " +
+  '      \'<div class="kpi"><div class="kpi-label">Causal Dirty Cone</div><div ' +
+    'class="kpi-val" style="color:var(--rose)">\' + fmtNum(invalid) + \' nodes</div><div ' +
+    'class="kpi-foot">Only target squad recomputed</div></div>\' +',
+  '      \'<div class="kpi"><div class="kpi-label">Recompute Cost Saved</div><div ' +
+    'class="kpi-val" style="color:var(--cyan)">\' + saved + \'</div><div ' +
     "class=\"kpi-foot\">Checkpoint scrub: ' + m.scrubLatencyMs + ' ms</div></div></div>';",
   "    void mutKind; void squadTarget;",
   "  }",
@@ -1186,30 +1185,30 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "    const fastW = animated ? 12 : 100;",
   "    const slowW = animated ? 8 : 34;",
   "    document.getElementById('arena-view').innerHTML =",
-  "      '<div style=\"margin-bottom:12px\"><div style=\"display:flex;" +
+  '      \'<div style="margin-bottom:12px"><div style="display:flex;' +
     "justify-content:space-between;font-size:12px;margin-bottom:4px\">' +",
   "      '<span><strong>Runner A (' + esc(a.winnerRunnerId) + ')</strong> · Score ' + " +
     "a.winnerScore + ' · Real node --test PASS</span><span class=\"pill " +
     "ok\">WINNER</span></div>' +",
-  "      '<div class=\"bar-track\"><div id=\"bar-fast\" class=\"bar-fill\" style=\"width:" +
+  '      \'<div class="bar-track"><div id="bar-fast" class="bar-fill" style="width:' +
     "' + fastW + '%;background:linear-gradient(90deg,#10b981," +
     "#38bdf8)\"></div></div></div>' +",
-  "      '<div style=\"margin-bottom:12px\"><div style=\"display:flex;" +
+  '      \'<div style="margin-bottom:12px"><div style="display:flex;' +
     "justify-content:space-between;font-size:12px;margin-bottom:4px\">' +",
   "      '<span><strong>Runner B (' + esc(a.loserRunnerId) + ')</strong> · Killed via " +
-    "AbortSignal @ 34%</span><span class=\"pill rose\">EARLY-ABORTED</span></div>' +",
-  "      '<div class=\"bar-track\"><div id=\"bar-slow\" class=\"bar-fill\" style=\"width:" +
+    'AbortSignal @ 34%</span><span class="pill rose">EARLY-ABORTED</span></div>\' +',
+  '      \'<div class="bar-track"><div id="bar-slow" class="bar-fill" style="width:' +
     "' + slowW + '%;background:linear-gradient(90deg,#f59e0b," +
     "#f43f5e)\"></div></div></div>' +",
   "      '<div class=\"grid-3\">' +",
-  "      '<div class=\"kpi\"><div class=\"kpi-label\">Tokens Saved (Early Kill)</div><div " +
-    "class=\"kpi-val\" style=\"color:var(--emerald)\">' + fmtNum(a.tokensSavedByEarlyKill) + " +
+  '      \'<div class="kpi"><div class="kpi-label">Tokens Saved (Early Kill)</div><div ' +
+    'class="kpi-val" style="color:var(--emerald)">\' + fmtNum(a.tokensSavedByEarlyKill) + ' +
     "'</div><div class=\"kpi-foot\">CI 20-task avg: 25.85% saved</div></div>' +",
-  "      '<div class=\"kpi\"><div class=\"kpi-label\">Pass-Rate Lift</div><div " +
-    "class=\"kpi-val\" style=\"color:var(--cyan)\">+35%</div><div class=\"kpi-foot\">65% -> " +
+  '      \'<div class="kpi"><div class="kpi-label">Pass-Rate Lift</div><div ' +
+    'class="kpi-val" style="color:var(--cyan)">+35%</div><div class="kpi-foot">65% -> ' +
     "100% (Suite #7)</div></div>' +",
-  "      '<div class=\"kpi\"><div class=\"kpi-label\">EVC Gate</div><div class=\"kpi-val\" " +
-    "style=\"font-size:14px;color:var(--violet)\">Positive EVC</div><div " +
+  '      \'<div class="kpi"><div class="kpi-label">EVC Gate</div><div class="kpi-val" ' +
+    'style="font-size:14px;color:var(--violet)">Positive EVC</div><div ' +
     "class=\"kpi-foot\">' + esc(a.evcReason) + '</div></div></div>';",
   "    if (animated) {",
   "      setTimeout(() => {",
@@ -1255,9 +1254,9 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "        '<strong style=\"font-size:13px\">' + esc(p.name) + '</strong>' +",
   "        '<span class=\"pill ' + (hi ? 'ok' : 'cyan') + '\">' + esc(p.arch) + '</span></div>' +",
   "        '<div class=\"sub\" style=\"margin:5px 0 8px\">' + esc(p.tag) + '</div>' +",
-  "        '<div class=\"bar-track\"><div class=\"bar-fill\" style=\"width:' + p.util + '%;" +
+  '        \'<div class="bar-track"><div class="bar-fill" style="width:\' + p.util + \'%;' +
     "background:' + (hi ? '#10b981' : '#38bdf8') + '\"></div></div>' +",
-  "        '<div class=\"mono\" style=\"margin-top:5px;color:var(--muted)\">Utilization: ' " +
+  '        \'<div class="mono" style="margin-top:5px;color:var(--muted)">Utilization: \' ' +
     "+ p.util + '%</div></div>';",
   "    }).join('');",
   "  }",
@@ -1282,7 +1281,7 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "    document.getElementById('tool-grid').innerHTML = list.map(t =>",
   "      '<div class=\"tool-chip' + (t.toolName === selectedTool ? ' selected' : '') + " +
     "'\" data-tool=\"' + esc(t.toolName) + '\">' +",
-  "      '<div class=\"mono\" style=\"color:#7dd3fc;font-weight:700\">' + esc(t.toolName) " +
+  '      \'<div class="mono" style="color:#7dd3fc;font-weight:700">\' + esc(t.toolName) ' +
     "+ '</div>' +",
   "      '<div class=\"sub\" style=\"margin-top:2px\">' + esc(t.summary) + '</div></div>'",
   "    ).join('');",
@@ -1359,10 +1358,10 @@ const CONTROL_ROOM_SCRIPT: readonly string[] = [
   "      '<strong>' + row.label + '</strong><span class=\"mono\" " +
     "style=\"color:#6ee7b7\">Omega ' + row.omega + row.unit + ' vs Capy ' + (row.capy > 0 " +
     "? row.capy + row.unit : 'N/A') + '</span></div>' +",
-  "      '<div class=\"bar-track\" style=\"margin-bottom:5px\"><div class=\"bar-fill\" " +
+  '      \'<div class="bar-track" style="margin-bottom:5px"><div class="bar-fill" ' +
     "style=\"width:' + row.omega + '%;background:linear-gradient(90deg,#10b981," +
     "#38bdf8)\"></div></div>' +",
-  "      '<div class=\"bar-track\"><div class=\"bar-fill\" style=\"width:' + Math.max(2, " +
+  '      \'<div class="bar-track"><div class="bar-fill" style="width:\' + Math.max(2, ' +
     "row.capy) + '%;background:rgba(148,163,184,0.45)\"></div></div></div>'",
   "    ).join('');",
   "  }",
@@ -1420,11 +1419,11 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     '      <div class="brand">',
     '        <div class="brand-mark">',
     '          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">',
-    "            <polygon points=\"12,2 21,7 21,17 12,22 3,17 3,7\" stroke=\"#38bdf8\" " +
-      "stroke-width=\"1.8\"/>",
+    '            <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" stroke="#38bdf8" ' +
+      'stroke-width="1.8"/>',
     '            <circle cx="12" cy="12" r="3.2" fill="#10b981"/>',
-    "            <path d=\"M12 2v6.8M21 7l-6 3.5M21 17l-6-3.5M12 22v-6.8M3 17l6-3.5M3 " +
-      "7l6 3.5\" stroke=\"#a78bfa\" stroke-width=\"1.2\"/>",
+    '            <path d="M12 2v6.8M21 7l-6 3.5M21 17l-6-3.5M12 22v-6.8M3 17l6-3.5M3 ' +
+      '7l6 3.5" stroke="#a78bfa" stroke-width="1.2"/>',
     "          </svg>",
     "        </div>",
     "        <div>",
@@ -1445,7 +1444,7 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     '      <button class="tab-btn active" data-tab="tab-zoom">',
     '        <span class="tab-num">Tab 01 · Hyperscale Canvas</span>',
     '        <span class="tab-title">3-Zoom Swarm Canvas &amp; Merkle Proofs</span>',
-    "        <span class=\"tab-sub\">100 to 1,000,000 nodes · Real git SHAs · Live " +
+    '        <span class="tab-sub">100 to 1,000,000 nodes · Real git SHAs · Live ' +
       "tamper test</span>",
     "      </button>",
     '      <button class="tab-btn" data-tab="tab-tm">',
@@ -1470,7 +1469,7 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     '        <div class="card-head">',
     "          <div>",
     "            <h2>Zoom 0 — Hyperscale Mission HUD (O(visible) Constant Wire Size)</h2>",
-    "            <div class=\"sub\">Switch swarm scale from 100 to 1,000,000 agents: " +
+    '            <div class="sub">Switch swarm scale from 100 to 1,000,000 agents: ' +
       "wire payload stays under 9 KB and root rollups stay sub-microsecond.</div>",
     "          </div>",
     '          <div class="btn-row">',
@@ -1486,7 +1485,7 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     '        <div class="card-head">',
     "          <div>",
     `            <h2>Zoom 1 — Interactive Holonic Org Graph (${bpLabelHtml})</h2>`,
-    "            <div class=\"sub\">Click any squad node to drill into its real git " +
+    '            <div class="sub">Click any squad node to drill into its real git ' +
       "worktree SHAs, pre-write semantic leases, and blind verification proofs.</div>",
     "          </div>",
     `          <span class="pill cyan">Blueprint: ${bpIdHtml}</span>`,
@@ -1510,7 +1509,7 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     '        <div class="card-head">',
     "          <div>",
     "            <h2>Swarm Time-Machine — #seq Scrubber &amp; Counterfactual Branch Forking</h2>",
-    "            <div class=\"sub\">Scrub any #seq across 100 squads and fork 1 mutated " +
+    '            <div class="sub">Scrub any #seq across 100 squads and fork 1 mutated ' +
       "squad: 98.75% of verified upstream receipts are reused with zero " +
       "recomputation.</div>",
     "          </div>",
@@ -1534,10 +1533,10 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     "        </div>",
     '        <div id="tm-stats"></div>',
     '        <div class="matrix" id="tm-matrix"></div>',
-    "        <div class=\"sub\" style=\"margin-top:8px\">Legend: <span " +
-      "style=\"color:#10b981\">Emerald = Reused Verified Squads</span> · <span " +
-      "style=\"color:#f59e0b\">Amber = Mutated Squad</span> · <span " +
-      "style=\"color:#f43f5e\">Rose = Causal Dirty Cone</span></div>",
+    '        <div class="sub" style="margin-top:8px">Legend: <span ' +
+      'style="color:#10b981">Emerald = Reused Verified Squads</span> · <span ' +
+      'style="color:#f59e0b">Amber = Mutated Squad</span> · <span ' +
+      'style="color:#f43f5e">Rose = Causal Dirty Cone</span></div>',
     "      </div>",
     '      <div class="grid-2">',
     '        <div class="card">',
@@ -1568,26 +1567,26 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     `              <div class="kpi-foot">Up from ${g.genomePr1PassRatePct}%</div>`,
     "            </div>",
     "          </div>",
-    "          <svg viewBox=\"0 0 460 120\" style=\"width:100%;height:120px;" +
-      "background:#04070f;border-radius:12px;border:1px solid var(--border)\">",
-    "            <polyline fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"2.5\" points=" +
-      "\"28,26 140,42 260,64 430,92\"/>",
-    "            <polyline fill=\"none\" stroke=\"#10b981\" stroke-width=\"2.5\" points=" +
-      "\"28,74 140,56 260,36 430,22\"/>",
-    "            <circle cx=\"28\" cy=\"26\" r=\"4\" fill=\"#38bdf8\"/><circle cx=\"430\" " +
-      "cy=\"92\" r=\"4\" fill=\"#38bdf8\"/>",
-    "            <circle cx=\"28\" cy=\"74\" r=\"4\" fill=\"#10b981\"/><circle cx=\"430\" " +
-      "cy=\"22\" r=\"4\" fill=\"#10b981\"/>",
-    "            <text x=\"34\" y=\"20\" fill=\"#7dd3fc\" font-size=\"10\" " +
-      "font-family=\"monospace\">Cost/PR (-60%)</text>",
-    "            <text x=\"305\" y=\"18\" fill=\"#6ee7b7\" font-size=\"10\" " +
-      "font-family=\"monospace\">Held-Out Pass (100%)</text>",
-    "            <text x=\"24\" y=\"112\" fill=\"#94a3b8\" font-size=\"10\" " +
-      "font-family=\"monospace\">PR #1 (Gen 1)</text>",
-    "            <text x=\"200\" y=\"112\" fill=\"#94a3b8\" font-size=\"10\" " +
-      "font-family=\"monospace\">PR #25 (Gen 2)</text>",
-    "            <text x=\"372\" y=\"112\" fill=\"#94a3b8\" font-size=\"10\" " +
-      "font-family=\"monospace\">PR #50 (Gen 3)</text>",
+    '          <svg viewBox="0 0 460 120" style="width:100%;height:120px;' +
+      'background:#04070f;border-radius:12px;border:1px solid var(--border)">',
+    '            <polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points=' +
+      '"28,26 140,42 260,64 430,92"/>',
+    '            <polyline fill="none" stroke="#10b981" stroke-width="2.5" points=' +
+      '"28,74 140,56 260,36 430,22"/>',
+    '            <circle cx="28" cy="26" r="4" fill="#38bdf8"/><circle cx="430" ' +
+      'cy="92" r="4" fill="#38bdf8"/>',
+    '            <circle cx="28" cy="74" r="4" fill="#10b981"/><circle cx="430" ' +
+      'cy="22" r="4" fill="#10b981"/>',
+    '            <text x="34" y="20" fill="#7dd3fc" font-size="10" ' +
+      'font-family="monospace">Cost/PR (-60%)</text>',
+    '            <text x="305" y="18" fill="#6ee7b7" font-size="10" ' +
+      'font-family="monospace">Held-Out Pass (100%)</text>',
+    '            <text x="24" y="112" fill="#94a3b8" font-size="10" ' +
+      'font-family="monospace">PR #1 (Gen 1)</text>',
+    '            <text x="200" y="112" fill="#94a3b8" font-size="10" ' +
+      'font-family="monospace">PR #25 (Gen 2)</text>',
+    '            <text x="372" y="112" fill="#94a3b8" font-size="10" ' +
+      'font-family="monospace">PR #50 (Gen 3)</text>',
     "          </svg>",
     "        </div>",
     "      </div>",
@@ -1598,12 +1597,12 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     '        <div class="card-head">',
     "          <div>",
     "            <h2>Run-Anywhere Multi-Arch Compute Mesh (100% Affinity · 97% Packing)</h2>",
-    "            <div class=\"sub\">Select a workload profile to highlight best-fit " +
+    '            <div class="sub">Select a workload profile to highlight best-fit ' +
       "bin-packing across local Apple Silicon, AWS Graviton ARM64, gVisor, E2B, Modal " +
       "&amp; Daytona.</div>",
     "          </div>",
     '          <div class="btn-row">',
-    "            <button class=\"btn active\" data-workload=\"dense\">High-Density Shared " +
+    '            <button class="btn active" data-workload="dense">High-Density Shared ' +
       "Pool</button>",
     '            <button class="btn" data-workload="rust">ARM64 Rust/Go Build</button>',
     '            <button class="btn" data-workload="untrusted">Untrusted Sandbox</button>',
@@ -1620,8 +1619,8 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     '            <span class="pill ok" id="tool-count-label"></span>',
     "          </div>",
     '          <div class="btn-row" style="margin-bottom:10px">',
-    "            <input id=\"tool-search\" class=\"input\" placeholder=\"Filter tools (e" +
-      ".g. merkle, fork, budget)...\" style=\"flex:1\">",
+    '            <input id="tool-search" class="input" placeholder="Filter tools (e' +
+      '.g. merkle, fork, budget)..." style="flex:1">',
     '            <button class="btn active" data-cat="All">All</button>',
     '            <button class="btn" data-cat="Core">Core</button>',
     '            <button class="btn" data-cat="Inventions">Inventions</button>',
@@ -1665,7 +1664,7 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
       `· 38/38 Vitest PASS · Receipt ${escapeHtml(ci.receiptSha256.slice(0, 16))}...</div>`,
     "          </div>",
     '          <div class="btn-row">',
-    "            <button class=\"btn active\" data-chart=\"compression\">Token &amp; Turn " +
+    '            <button class="btn active" data-chart="compression">Token &amp; Turn ' +
       "Compression</button>",
     '            <button class="btn" data-chart="mesh">Packing &amp; Conflicts</button>',
     '            <button class="btn" data-chart="learning">Compounding Learning</button>',
@@ -1682,47 +1681,47 @@ export function renderInteractiveDemoHtml(report: SwarmDemoReport): string {
     "          <tbody>",
     "            <tr><td><strong>Scale &amp; Depth</strong></td><td>3 levels deep; " +
       "104K sessions over 3 weeks</td><td><strong>1,000,000 nodes</strong> (depth 6) in " +
-      "<strong>51.36 ms</strong> (0.32 us rollup, 64 B/node)</td><td><span class=\"pill " +
-      "ok\">Unbounded depth &amp; sub-60ms 1M</span></td></tr>",
+      '<strong>51.36 ms</strong> (0.32 us rollup, 64 B/node)</td><td><span class="pill ' +
+      'ok">Unbounded depth &amp; sub-60ms 1M</span></td></tr>',
     "            <tr><td><strong>UI Wire Projection</strong></td><td>Flat thread tree " +
       "(no 1M-node bounded wire)</td><td>Zoom 0 <strong>0.464 KB</strong>, Zoom 1 " +
       "<strong>6.491 KB</strong>, Zoom 2 <strong>8.719 KB</strong> @ 1M " +
-      "nodes</td><td><span class=\"pill cyan\">&lt;9 KB constant wire</span></td></tr>",
+      'nodes</td><td><span class="pill cyan">&lt;9 KB constant wire</span></td></tr>',
     "            <tr><td><strong>Budget Enforcement</strong></td><td>Deterministic $ " +
       "cap (no concurrency proof)</td><td>Atomic BigInt micro-USD: 10K reservations -&gt;" +
-      " <strong>$0.000000 overshoot</strong></td><td><span class=\"pill ok\">Provably zero " +
+      ' <strong>$0.000000 overshoot</strong></td><td><span class="pill ok">Provably zero ' +
       "overshoot</span></td></tr>",
     "            <tr><td><strong>Compute &amp; Packing</strong></td><td>Closed " +
       "Firecracker VMs (93% sharing)</td><td><strong>97% shared-host packing</strong> + " +
-      "6 providers + live omega-node HTTP daemon</td><td><span class=\"pill ok\">+4 pts " +
+      '6 providers + live omega-node HTTP daemon</td><td><span class="pill ok">+4 pts ' +
       "&amp; run-anywhere</span></td></tr>",
     "            <tr><td><strong>Turn &amp; Noise Filter</strong></td><td>-62% turns, " +
       "-46% global tool noise</td><td><strong>-91.67% turns</strong>, <strong>-98.87% " +
       "noise</strong>, <strong>-99.62% 100-worker rollup</strong></td><td><span " +
-      "class=\"pill cyan\">Stronger compression</span></td></tr>",
+      'class="pill cyan">Stronger compression</span></td></tr>',
     "            <tr><td><strong>Parallel Conflicts</strong></td><td>Can collide on " +
       "overlapping files at merge</td><td>SemanticLeaseGraph: <strong>50 pre-write " +
-      "hazards blocked</strong> in 4.36 ms, 0% silent</td><td><span class=\"pill " +
-      "ok\">Pre-write elimination</span></td></tr>",
+      'hazards blocked</strong> in 4.36 ms, 0% silent</td><td><span class="pill ' +
+      'ok">Pre-write elimination</span></td></tr>',
     "            <tr><td><strong>Cross-Run Learning</strong></td><td>Manual CREW.md " +
       "edits</td><td>Living Memory (<strong>-73.63% cost</strong>) + OrgGenome " +
-      "(<strong>-60% cost</strong>, 100% pass)</td><td><span class=\"pill " +
-      "violet\">Autonomous compounding</span></td></tr>",
+      '(<strong>-60% cost</strong>, 100% pass)</td><td><span class="pill ' +
+      'violet">Autonomous compounding</span></td></tr>',
     "            <tr><td><strong>External MCP Control</strong></td><td>Closed " +
       "proprietary app</td><td><strong>31-tool / 5-resource</strong> bidirectional MCP " +
-      "(stdio 0.18 ms + Streamable HTTP)</td><td><span class=\"pill cyan\">Any MCP " +
+      '(stdio 0.18 ms + Streamable HTTP)</td><td><span class="pill cyan">Any MCP ' +
       "IDE/agent</span></td></tr>",
     "            <tr><td><strong>Cryptographic Proofs</strong></td><td>Blind PoCs (no " +
       "Merkle cards or cap tokens)</td><td>SHA-256 <strong>Merkle Proof Card</strong> " +
-      "(55.4 us O(log N) verify) + HMAC cap tokens</td><td><span class=\"pill " +
-      "ok\">Tamper-evident + zero-trust</span></td></tr>",
+      '(55.4 us O(log N) verify) + HMAC cap tokens</td><td><span class="pill ' +
+      'ok">Tamper-evident + zero-trust</span></td></tr>',
     "            <tr><td><strong>Time-Travel &amp; Racing</strong></td><td>Not " +
       "offered</td><td>Time Machine (<strong>98.75% reuse</strong> @ 9.9K nodes) + " +
-      "Speculative Arena (+35% pass)</td><td><span class=\"pill violet\">2 net-new " +
+      'Speculative Arena (+35% pass)</td><td><span class="pill violet">2 net-new ' +
       "breakthroughs</span></td></tr>",
     "            <tr><td><strong>License &amp; Hosting</strong></td><td>Closed-source " +
       "SaaS</td><td><strong>Apache-2.0</strong> zero-dep TypeScript · VPC / BYOC / Local " +
-      "/ Multi-Cloud</td><td><span class=\"pill ok\">Open enterprise " +
+      '/ Multi-Cloud</td><td><span class="pill ok">Open enterprise ' +
       "standard</span></td></tr>",
     "          </tbody>",
     "        </table></div>",

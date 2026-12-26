@@ -874,7 +874,7 @@ async function runProof9DGitWorktreesAndAutofix(swarm, root) {
   writeFileSync(join(repo, "src/math.mjs"), "export function add(a, b) { return a + b; }\n");
   writeFileSync(
     join(repo, "src/format.mjs"),
-    'export function usd(cents) { return `$${(cents / 100).toFixed(2)}`; }\n',
+    "export function usd(cents) { return `$${(cents / 100).toFixed(2)}`; }\n",
   );
   writeFileSync(
     join(repo, "src/api.mjs"),
@@ -958,8 +958,8 @@ async function runProof9DGitWorktreesAndAutofix(swarm, root) {
 
     writeFileSync(
       join(wtFormat, "src/format.mjs"),
-      'export function usd(cents) { return `$${(cents / 100).toFixed(2)}`; }\n' +
-        'export function eur(cents) { return `EUR ${(cents / 100).toFixed(2)}`; }\n',
+      "export function usd(cents) { return `$${(cents / 100).toFixed(2)}`; }\n" +
+        "export function eur(cents) { return `EUR ${(cents / 100).toFixed(2)}`; }\n",
     );
     runGit(wtFormat, "add", "-A");
     runGit(wtFormat, "commit", "-q", "-m", "feat(format): add eur");
@@ -970,7 +970,7 @@ async function runProof9DGitWorktreesAndAutofix(swarm, root) {
       'import { add } from "./math.mjs";\n' +
         'import { usd } from "./format.mjs";\n' +
         "export function quoteTotal(a, b) { return usd(add(a, b)); }\n" +
-        'export function quoteLine(label, a, b) { return `${label}: ${quoteTotal(a, b)}`; }\n',
+        "export function quoteLine(label, a, b) { return `${label}: ${quoteTotal(a, b)}`; }\n",
     );
     runGit(wtApi, "add", "-A");
     runGit(wtApi, "commit", "-q", "-m", "feat(api): add quoteLine");
@@ -1021,7 +1021,7 @@ async function runProof9DGitWorktreesAndAutofix(swarm, root) {
       'import { add } from "./math.mjs";\n' +
         'import { usd } from "./format.mjs";\n' +
         "export function quoteTotal(a, b) { return usd(add(a, b) + 100); }\n" +
-        'export function quoteLine(label, a, b) { return `${label}: ${quoteTotal(a, b)}`; }\n',
+        "export function quoteLine(label, a, b) { return `${label}: ${quoteTotal(a, b)}`; }\n",
     );
     runGit(repo, "add", "-A");
     runGit(repo, "commit", "-q", "-m", "chore: inject real regression");
@@ -1056,7 +1056,7 @@ async function runProof9DGitWorktreesAndAutofix(swarm, root) {
           'import { add } from "./math.mjs";\n' +
             'import { usd } from "./format.mjs";\n' +
             "export function quoteTotal(a, b) { return usd(add(a, b)); }\n" +
-            'export function quoteLine(label, a, b) { return `${label}: ${quoteTotal(a, b)}`; }\n',
+            "export function quoteLine(label, a, b) { return `${label}: ${quoteTotal(a, b)}`; }\n",
         );
         runGit(wtAutofix, "add", "-A");
         runGit(wtAutofix, "commit", "-q", "-m", "fix(api): restore exact quoteTotal");

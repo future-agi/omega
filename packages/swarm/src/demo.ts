@@ -223,9 +223,7 @@ export function formatDemoTerminalWalkthrough(report: SwarmDemoReport): string {
   const s5 = report.stage5InventionsAndMerkle;
 
   const clientLines = s2.mcpClientConfigs
-    .filter((entry) =>
-      ["claude-code", "cursor", "codex", "antigravity"].includes(entry.client),
-    )
+    .filter((entry) => ["claude-code", "cursor", "codex", "antigravity"].includes(entry.client))
     .map((entry) => {
       const firstLine = entry.stdioCommand.split("\n")[0] ?? entry.stdioCommand;
       return `  ${c("36", entry.displayName.padEnd(13))} ${firstLine}`;
@@ -405,8 +403,7 @@ export async function runInteractiveSwarmDemo(
       budgetSummary.totalSpentMicroUsd > budgetCap
         ? budgetSummary.totalSpentMicroUsd - budgetCap
         : 0n;
-    const ledgerInvariantHolds =
-      overshoot === 0n && engine.budget.verifyInvariant(demoBudgetRoot);
+    const ledgerInvariantHolds = overshoot === 0n && engine.budget.verifyInvariant(demoBudgetRoot);
 
     engine.hibernate(swarm.id);
     const resumed = engine.resume(swarm.id);
@@ -1149,8 +1146,7 @@ export async function runInteractiveSwarmDemo(
       capabilityAttenuationEnforced;
 
     const totalElapsedMs = roundMs(performance.now() - totalStart, 1);
-    const allPassed =
-      stage1Passed && stage2Passed && stage3Passed && stage4Passed && stage5Passed;
+    const allPassed = stage1Passed && stage2Passed && stage3Passed && stage4Passed && stage5Passed;
 
     const stage1FractalScale = {
       passed: stage1Passed,
