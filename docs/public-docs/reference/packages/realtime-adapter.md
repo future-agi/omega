@@ -5,11 +5,11 @@
 
 Vendor-neutral realtime adapter helpers for Omega provider SDK bindings.
 
-Publication receipt: `@future-agi/omega-realtime-adapter@1.13.0` at `https://registry.npmjs.org/` (2026-12-25T22:06:23.402Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-realtime-adapter@1.13.1` at `https://registry.npmjs.org/` (2026-12-26T00:25:05.116Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-realtime-adapter@1.13.0
+npm install @future-agi/omega-realtime-adapter@1.13.1
 ```
 
 ## Entry points
