@@ -309,18 +309,28 @@ describe("a clear-text memory with a journal beside it", () => {
     decide("trusted");
     const file = inFolder("chat-memory.json");
     const journaling = new FileMemoryStore(file, { encryption: false, journal: true });
-    await journaling.put({ scope: "workspace", workspaceId: "w", content: "only in the journal", importance: 0.5, tags: [] });
+    await journaling.put({
+      scope: "workspace",
+      workspaceId: "w",
+      content: "only in the journal",
+      importance: 0.5,
+      tags: [],
+    });
     expect(existsSync(`${file}.journal`)).toBe(true);
     const plain = readFileSync(file, "utf8");
     expect((await ensureMemoryStoreMigrated(file, { env })).migrated).toBe(false);
     expect(readFileSync(file, "utf8")).toBe(plain);
-    await new FileMemoryStore(file, { encryption: false }).put({ scope: "workspace", workspaceId: "w", content: "taken in", importance: 0.5, tags: [] });
+    await new FileMemoryStore(file, { encryption: false }).put({
+      scope: "workspace",
+      workspaceId: "w",
+      content: "taken in",
+      importance: 0.5,
+      tags: [],
+    });
     expect(readFileSync(`${file}.journal`, "utf8")).toBe("");
     expect((await ensureMemoryStoreMigrated(file, { env })).migrated).toBe(true);
-    expect((await new FileMemoryStore(file).list()).map((record) => record.content).sort()).toEqual([
-      "kept in chat-memory.json",
-      "only in the journal",
-      "taken in",
-    ]);
+    expect((await new FileMemoryStore(file).list()).map((record) => record.content).sort()).toEqual(
+      ["kept in chat-memory.json", "only in the journal", "taken in"],
+    );
   });
 });
