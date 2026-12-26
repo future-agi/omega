@@ -6194,6 +6194,12 @@ export interface FileMemoryEncryptionKeySource {
 }
 
 // @public
+export interface FileMemoryJournalOptions {
+    readonly maxBytes?: number;
+    readonly maxEntries?: number;
+}
+
+// @public
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     // (undocumented)
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
@@ -6284,6 +6290,11 @@ export interface FileMemoryStore extends MemoryTombstoneStore {
 export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
     readonly encryption?: FileMemoryEncryption;
     readonly migratePlaintext?: boolean;
+}
+
+// @public
+export interface FileMemoryStoreOptions {
+    readonly journal?: boolean | FileMemoryJournalOptions;
 }
 
 // @public
@@ -12407,6 +12418,19 @@ export interface MemoryFileLoadReport {
     readonly path: string;
     readonly unreadable: readonly MemoryFileUnreadableEntry[];
 }
+
+// @public
+export interface MemoryFileLoadReport {
+    readonly staleJournals?: readonly string[];
+}
+
+// @public
+export type MemoryFileLockedWrite = {
+    readonly replace: string;
+} | {
+    readonly append: string;
+    readonly at: number;
+};
 
 // @public
 export class MemoryFileLockError extends Error {
@@ -22638,6 +22662,13 @@ export function writeFileExclusively(filePath: string, build: () => Promise<stri
     readonly pinnedRoot?: boolean;
 }): Promise<void>;
 
+// @internal
+export function writeFileExclusivelyEmptyingJournal(filePath: string, build: () => Promise<string>, options?: {
+    readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
+    readonly pinnedRoot?: boolean;
+}): Promise<void>;
+
 // @public
 export function writeInstitutionalMemory(store: MemoryStore, result: MemoryPromotionDecisionResult, options?: WriteInstitutionalMemoryOptions): Promise<MemoryRecord>;
 
@@ -22648,6 +22679,13 @@ export interface WriteInstitutionalMemoryOptions {
     readonly queue?: Pick<MemoryPromotionQueue, "receipts" | "verify" | "get">;
     readonly tenancy?: InstitutionalMemoryTenancy;
 }
+
+// @internal
+export function writeMemoryFileExclusively(filePath: string, build: () => Promise<MemoryFileLockedWrite>, options?: {
+    readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
+    readonly pinnedRoot?: boolean;
+}): Promise<void>;
 
 // @public
 export function writeSessionDigests(store: Pick<MemoryStore, "list" | "put" | "delete">, request: SessionDigestRequest): Promise<MemoryRecord[]>;

@@ -126,6 +126,7 @@ export function parseMemoryFileDocument<R, B, L, O>(
 import type { MemoryHeldTenantIdRecord } from "./memory-held-tenant-ids.js";
 
 // The opt-in journal (memory-file-journal.ts). Declared last so the lines above keep their numbers (docs cite them).
+/** What the last read of a `FileMemoryStore`'s file left out: the journals it does not replay. */
 export interface MemoryFileLoadReport {
   /**
    * The journals beside the document that the store does not replay: the journal itself when its lines were written over another version of

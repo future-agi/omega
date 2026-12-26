@@ -322,6 +322,34 @@ describe("a store that reads a journal (whatever its option)", () => {
     expect(await readFile(path.join(dir, aside[0]!), "utf8")).toContain("left behind");
   });
 
+  it("lets a restore replace a damaged document, and moves the journal beside it aside", async () => {
+    const store = clear({ journal: true });
+    await store.put(record("in the backup"));
+    const backup = await store.exportSnapshot();
+    await store.put(record("only in the journal"));
+    expect(await lines()).toHaveLength(2); // the export's log entry, then the put
+    await writeFile(file(), "{"); // the document is damaged
+    await clear().restoreSnapshot(backup);
+    expect(await contents(clear())).toEqual(["in the backup"]);
+    const aside = (await readdir(dir)).filter((name) =>
+      name.startsWith("memory.json.journal.stale-"),
+    );
+    expect(aside).toHaveLength(1);
+    expect(await readFile(path.join(dir, aside[0]!), "utf8")).toContain("only in the journal");
+  });
+
+  it("drops the journal's entries with a restore that replaces the document, as it drops the document's", async () => {
+    const store = sealed({ journal: true });
+    await store.put(record("in the backup"));
+    const backup = await store.exportSnapshot();
+    await store.put(record("after the backup"));
+    expect(await lines()).toHaveLength(2); // the export's log entry, then the put
+    await sealed({ journal: true }).restoreSnapshot(backup);
+    expect((await stat(journal())).size).toBe(0);
+    expect(await contents(sealed())).toEqual(["in the backup"]);
+    expect((await readdir(dir)).filter((name) => name.includes(".stale-"))).toEqual([]);
+  });
+
   it("refuses a journal that is a link or has a second name", async () => {
     const store = sealed({ journal: true });
     await store.put(record());

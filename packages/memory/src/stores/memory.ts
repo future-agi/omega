@@ -4098,9 +4098,9 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     await writeMemoryFileExclusively(this.filePath, async () => { this.refuseReplacedRoot("write"); journaled = undefined; // the directory is held by now; the write appends to the journal or replaces the document (memory-file-journal.ts)
       // `restoreSnapshot` REPLACES the document: merging would resurrect the records it removed (with `readFirst` it
       // reads the document only to compare it, then replaces it). Every other mutation is additive and must merge.
-      if (replaceDocument !== true || readFirst === true || await memoryJournalHasBytes(this.filePath)) { // a journal beside the document is read first, so lines on another version are moved aside, not emptied
-        await this.mergeExternalWrites({ authoritative: true }); this.setAsideStaleJournal();
-      }
+      if (replaceDocument !== true || readFirst === true) {
+        await this.mergeExternalWrites({ authoritative: true }); this.setAsideStaleJournal(); // a journal's lines on another document version are moved aside before this write empties it
+      } else await this.settleJournalBeforeRestore(); // a restore that does not read the document still reads a journal beside it; one it cannot place is moved aside, never emptied
       // From here until `published` is back in place nothing awaits: the drafts are in place only inside this synchronous span,
       // so no read on this instance can observe them. A change that must be checked against the merged
       // document (a portable import refusing an id already on disk) throws here, and nothing is published.
@@ -4143,7 +4143,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   /** The document as parsed JSON: a sealed file is opened with the store's key, a clear-text one read as it is. */
-  private async readDocumentJson(): Promise<unknown> { return this.parseStoreText(await this.readDocumentText()); } private journalView: MemoryJournalView | undefined; private parseStoreText(text: string): Promise<unknown> { return parseMemoryStoreText(this.cipher, text); } private setAsideStaleJournal(): void { this.journalView = setAsideStaleMemoryJournal(this.filePath, this.journalView); } private journalAppend(published: FileMemoryState, staged: FileMemoryState, preserved: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>>, whole: boolean): MemoryJournalAppend | undefined { return memoryJournalAppend(this.journalView, this.cipher, ownField(this.options, "journal"), published, staged, preserved, whole); } private journalFoldedField(): MemoryJournalFoldedField { return memoryJournalFoldedField(this.journalView); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private readonly rootPin: StoreDirectoryPin | undefined; private refuseReplacedRoot(operation: "read" | "write"): void { refuseReplacedRootSync(path.dirname(this.filePath), this.rootPin, operation); } private async readDocumentText(): Promise<string> {
+  private async readDocumentJson(): Promise<unknown> { return this.parseStoreText(await this.readDocumentText()); } private journalView: MemoryJournalView | undefined; private parseStoreText(text: string): Promise<unknown> { return parseMemoryStoreText(this.cipher, text); } private setAsideStaleJournal(): void { this.journalView = setAsideStaleMemoryJournal(this.filePath, this.journalView); } private async settleJournalBeforeRestore(): Promise<void> { if (!(await memoryJournalHasBytes(this.filePath))) return; try { await this.mergeExternalWrites({ authoritative: true }); this.setAsideStaleJournal(); } catch (error) { if (error instanceof StoreFileRefusedError) throw error; this.journalView = setAsideStaleMemoryJournal(this.filePath, undefined); } } private journalAppend(published: FileMemoryState, staged: FileMemoryState, preserved: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>>, whole: boolean): MemoryJournalAppend | undefined { return memoryJournalAppend(this.journalView, this.cipher, ownField(this.options, "journal"), published, staged, preserved, whole); } private journalFoldedField(): MemoryJournalFoldedField { return memoryJournalFoldedField(this.journalView); } private readonly checked = new CheckedMemoryFile(); private readonly sharedPuts = new SharedMemoryPuts((apply, options) => this.flush(apply, options), MEMORY_FILE_LOCK_TIMEOUT_MS); private readonly rootPin: StoreDirectoryPin | undefined; private refuseReplacedRoot(operation: "read" | "write"): void { refuseReplacedRootSync(path.dirname(this.filePath), this.rootPin, operation); } private async readDocumentText(): Promise<string> {
     refuseLinkedDocument(this.filePath); const text = await readStoreDocumentNoFollow(this.filePath); this.refuseReplacedRoot("read"); return withMemoryJournalText(text, await readMemoryJournalBytes(this.filePath)); // with the journal beside it, when it has one (memory-file-journal.ts); a link at the document name is refused, not followed (a hard link too, R6 P1-1); an empty file is a new store; anything else is opened or refused
   }
 
@@ -18677,8 +18677,10 @@ import { separatedRecallTokens } from "./memory-recall-tokens.js";
 // Declared last so the lines above keep their numbers (docs cite them).
 import { EMPTY_MEMORY_JOURNAL_READ, MEMORY_FILE_JOURNAL_FOLDED_KEY, foldMemoryJournal, memoryFileJournalPath, memoryJournalBaseOf, memoryJournalErasureView, memoryJournalFoldedOf, memoryJournalHasBytes, memoryJournalLimits, memoryJournalLine, memoryJournalSizeInStamp, memoryJournalStampPart, readMemoryJournal, readMemoryJournalBytes, setAsideMemoryJournal, staleMemoryJournals, staleMemoryJournalTagSync, type FileMemoryJournalOptions, type MemoryJournalBase, type MemoryJournalFolded, type MemoryJournalRead } from "./memory-file-journal.js";
 import { writeFileExclusivelyEmptyingJournal, writeMemoryFileExclusively } from "../memory-file-lock.js";
+import { StoreFileRefusedError } from "../store-file-write.js";
 export type { FileMemoryJournalOptions } from "./memory-file-journal.js";
 
+/** Options for {@link FileMemoryStore}: the opt-in journal (declared here so the lines above keep their numbers). */
 export interface FileMemoryStoreOptions {
   /**
    * Write additive changes to an append-only journal beside the document (`<file>.journal`, mode 0600) instead of rewriting the
