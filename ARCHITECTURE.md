@@ -114,7 +114,7 @@ cli  depends on core, memory, agent-harness, agent-server, bench, browser-tools-
      code-worker-adapter, gateway, hub, managed-client, model-provider-adapter,
      sandbox-hosted-provider and studio
 
-no workspace dependencies: memory, gateway, hub, managed-client, studio-ui, bridge-runtime-node
+no workspace dependencies: memory, gateway, hub, managed-client, studio-ui, bridge-runtime-node, swarm
 ```
 
 ### Packages
@@ -154,6 +154,7 @@ Start reading at the entry file; each package's `README.md` has its own guide.
 | `studio-adapter-omega-agents` | Omega Agents adapter for local Studio execution and observation | core, agent-harness, studio-protocol | `src/index.ts` |
 | `studio-protocol` | Versioned Studio protocol DTOs and validation | core | `src/index.ts` |
 | `studio-ui` | The local Studio page: a React canvas bundled into the static assets `omega dev` serves | none | `src/index.ts` |
+| `swarm` | Standalone hyperscale fractal swarm orchestration framework, atomic BigInt budget ledger, scoped boards, leases, shared drive, blind verifier, and universal compute mesh | none | `src/index.ts` |
 | `workflow-graph-provider` | Graph workflow runtime provider for `AgentWorkflow` | core, workflow-runtime-adapter, workflow-local-provider | `src/index.ts` |
 | `workflow-local-provider` | Local workflow runtime provider | core, workflow-runtime-adapter | `src/index.ts` |
 | `workflow-runtime-adapter` | Provider-neutral workflow runtime adapter helpers and provider kit | core | `src/index.ts` |

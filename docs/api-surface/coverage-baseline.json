@@ -8,6 +8,7 @@
     "cli:omega-model-provider-kit": 0,
     "cli:omega-realtime-provider-kit": 0,
     "cli:omega-robotics-provider-kit": 0,
+    "cli:omega-swarm": 0,
     "cli:omega-workflow-runtime-provider-kit": 0,
     "http:omega-web": 4,
     "typescript:omega-agent-harness": 160,

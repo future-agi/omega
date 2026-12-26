@@ -1,0 +1,140 @@
+name: Omega Swarm Hyperscale Benchmarks
+
+on:
+  pull_request:
+    paths:
+      - "packages/swarm/**"
+      - ".github/workflows/swarm-benchmarks.yml"
+  push:
+    branches: [develop, main]
+    paths:
+      - "packages/swarm/**"
+      - ".github/workflows/swarm-benchmarks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: omega-swarm-benchmarks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions: {}
+
+jobs:
+  swarm-benchmarks-x64:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @omega/swarm
+        run: pnpm --filter @omega/swarm build
+
+      - name: Typecheck @omega/swarm
+        run: pnpm --filter @omega/swarm typecheck
+
+      - name: Run @omega/swarm unit and zero-mock E2E tests
+        run: pnpm --filter @omega/swarm test
+
+      - name: Run live interactive omega-swarm demo (zero-mock E2E and HTML5 Control Room)
+        run: |
+          mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
+          node packages/swarm/bin/omega-swarm.mjs demo --json --out "$RUNNER_TEMP/swarm-benchmarks" \
+            > "$RUNNER_TEMP/swarm-benchmarks/demo-receipt.json"
+          echo "Live interactive demo passed on x64"
+
+      - name: Run 9-suite hyperscale benchmark and adversarial chaos harness (up to 1,000,000 nodes)
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
+          node packages/swarm/bench/run-benchmarks.mjs \
+            --json "$RUNNER_TEMP/swarm-benchmarks/results.json" \
+            --markdown "$RUNNER_TEMP/swarm-benchmarks/scorecard.md"
+          echo "## Runner Architecture: x64 (ubuntu-24.04)" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/swarm-benchmarks/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload hyperscale benchmark scorecard, live demo HTML, and JSON receipts (x64)
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-swarm-hyperscale-benchmarks-x64
+          path: ${{ runner.temp }}/swarm-benchmarks/
+          if-no-files-found: warn
+          retention-days: 30
+
+  swarm-benchmarks-arm64:
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @omega/swarm
+        run: pnpm --filter @omega/swarm build
+
+      - name: Typecheck @omega/swarm
+        run: pnpm --filter @omega/swarm typecheck
+
+      - name: Run @omega/swarm unit and zero-mock E2E tests
+        run: pnpm --filter @omega/swarm test
+
+      - name: Run live interactive omega-swarm demo (zero-mock E2E and HTML5 Control Room)
+        run: |
+          mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
+          node packages/swarm/bin/omega-swarm.mjs demo --json --out "$RUNNER_TEMP/swarm-benchmarks" \
+            > "$RUNNER_TEMP/swarm-benchmarks/demo-receipt.json"
+          echo "Live interactive demo passed on arm64"
+
+      - name: Run 9-suite hyperscale benchmark and adversarial chaos harness (up to 1,000,000 nodes)
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
+          node packages/swarm/bench/run-benchmarks.mjs \
+            --json "$RUNNER_TEMP/swarm-benchmarks/results.json" \
+            --markdown "$RUNNER_TEMP/swarm-benchmarks/scorecard.md"
+          echo "## Runner Architecture: arm64 (ubuntu-24.04-arm)" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/swarm-benchmarks/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload hyperscale benchmark scorecard, live demo HTML, and JSON receipts (arm64)
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-swarm-hyperscale-benchmarks-arm64
+          path: ${{ runner.temp }}/swarm-benchmarks/
+          if-no-files-found: warn
+          retention-days: 30

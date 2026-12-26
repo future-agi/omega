@@ -276,6 +276,11 @@
       "path": "packages/studio-ui",
       "name": "@omega/studio-ui",
       "classification": "framework"
+    },
+    {
+      "path": "packages/swarm",
+      "name": "@omega/swarm",
+      "classification": "framework"
     }
   ]
 }
