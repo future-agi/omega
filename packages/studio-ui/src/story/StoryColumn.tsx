@@ -134,6 +134,8 @@ export interface StoryColumnProps {
   readonly onOriginal?: (runId: string | undefined) => void;
   /** The run whose Continue the bar under the turns holds (a paused last turn), else undefined: a step view offers its own otherwise. */
   readonly onBarRun?: (runId: string | undefined) => void;
+  /** The question whose card a person opened here: the address names it, so the same row of the waiting list opens its own again. */
+  readonly onAsk?: ((interruptId: string) => void) | undefined;
   /** Filled with how [ ] Home End move along the selected turn's step rows (the page's keys call it). */
   readonly stepper?: MutableRefObject<((move: StepMove) => void) | undefined>;
   /** Send starts a turn that keeps no conversation ("Send without a conversation", in Run settings): the composer says so while it is on. */
@@ -306,7 +308,10 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const lastInput = chatTurnMessage(lastRead) ?? lastRead;
 
   // The conversation's one filled button (calm rule 2), decided once here and read by every card and the composer.
-  const [chosenDecision, setChosenDecision] = useState<string | undefined>();
+  // A "Decide" pressed here counts until the address names another question, as a row of the waiting list does.
+  const [chosenHere, setChosenHere] = useState<{ readonly id: string; readonly asked: string | undefined } | undefined>();
+  const chosenDecision = chosenHere !== undefined && chosenHere.asked === route.ask ? chosenHere.id : route.ask;
+  const setChosenDecision = (id: string) => { setChosenHere({ id, asked: route.ask }); props.onAsk?.(id); };
   const [refusedRetries, setRefusedRetries] = useState<ReadonlySet<string>>(new Set());
   const onRetryPlan = useCallback((runId: string, refused: boolean) => setRefusedRetries((set) => {
     if (set.has(runId) === refused) return set;

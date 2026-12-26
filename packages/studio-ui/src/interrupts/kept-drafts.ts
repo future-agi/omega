@@ -10,6 +10,8 @@ interface Slot { readonly value: unknown; /** Equal to what the form starts with
 const slots = new Map<string, Slot>();
 const listeners = new Set<() => void>();
 let version = 0;
+/** Starts the name of a slot that says how a form is shown (its editor open, Raw JSON): kept like the rest, and nothing typed. */
+export const VIEW = "view:";
 const keyOf = (id: string, slot: string) => `${id}\u0000${slot}`;
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const changed = () => { version += 1; for (const listener of [...listeners]) listener(); };
@@ -32,7 +34,7 @@ export function useKept<T>(id: string, slot: string, initial: () => T): [T, (nex
 
 /** Ids among `ids` whose draft holds something typed or chosen. */
 export function draftedIds(ids: readonly string[]): readonly string[] {
-  return ids.filter((id) => { for (const [key, slot] of slots) if (key.startsWith(`${id}\u0000`) && !slot.blank) return true; return false; });
+  return ids.filter((id) => { for (const [key, slot] of slots) if (key.startsWith(`${id}\u0000`) && !key.startsWith(keyOf(id, VIEW)) && !slot.blank) return true; return false; });
 }
 
 /** The drafted ids among `ids`, as they change. */

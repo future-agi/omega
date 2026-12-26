@@ -79,7 +79,7 @@ export function ApprovalForm({ interrupt, busy, problems, decide, othersWaiting 
   // step's Approve asks for a change first.
   const schema = approvalInputSchemaOf(interrupt);
   const original: JsonRecord = isJsonRecord(interrupt.input) ? interrupt.input : {};
-  const input = useInputEditor({ noun: "input", testId: "approval-input", id: interrupt.id, scope: `-${interrupt.id}`, schema: schema ?? null, original, busy, problems });
+  const input = useInputEditor({ noun: "input", testId: "approval-input", id: interrupt.id, kept: interrupt.id, scope: `-${interrupt.id}`, schema: schema ?? null, original, busy, problems });
   // The input edited names the value it approves as the tool card does ("Approve EUR 25 (was EUR 80)" for one number with a
   // unit, else "Approve with edits"); a problem the editor shows blocks Approve.
   const approveWords = decision !== undefined ? `Approve ${checked.size} of ${calls.length}`

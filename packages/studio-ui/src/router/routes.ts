@@ -55,6 +55,8 @@ export interface RouteSelection {
   readonly view?: "graph" | "transcript" | "trace" | undefined;
   /** Two checkpoints compared side by side (`cmp=<run>,<checkpoint>,<run>,<checkpoint>`, each part encoded), or the left one alone (`cmp=<run>,<checkpoint>,,`). */
   readonly compare?: CompareLink | undefined;
+  /** The waiting question whose card is open, of several in one run (`ask=<interrupt id>`): a row of the waiting list opens its own. */
+  readonly ask?: string | undefined;
   /** A subagent of the selected run (its session id or row id): the Subagents drawer opens at it (`subagent=<id>`). */
   readonly subagent?: string | undefined;
   /** The page that opened this run from an ask_agent call (`from=<hash>`): an asked run's page leads back to it. */
@@ -167,6 +169,7 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
   const tab = params.get("tab");
   const compare = parseCompare(params.get("cmp"));
   const subagent = params.get("subagent");
+  const ask = params.get("ask");
   const from = readFrom ? fromOf(params.get("from")) : undefined;
   const runId = run === null || run === "" ? undefined : run;
   const mode = params.get("view");
@@ -181,6 +184,7 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
     tab: tab !== null && (PANEL_TABS as readonly string[]).includes(tab) ? tab as PanelTab : undefined,
     ...(view === undefined ? {} : { view }),
     ...(compare === undefined ? {} : { compare }),
+    ...(ask === null || ask === "" ? {} : { ask }),
     ...(subagent === null || subagent === "" ? {} : { subagent }),
     ...(from === undefined ? {} : { from })
   };
@@ -215,6 +219,7 @@ export function routeHash(route: StudioPageRoute): string {
     const parts = [left.runId, left.checkpointId, right?.runId ?? "", right?.checkpointId ?? ""];
     params.set("cmp", parts.map(encodeURIComponent).join(","));
   }
+  if (route.ask !== undefined && route.ask !== "") params.set("ask", route.ask);
   if (route.subagent !== undefined && route.subagent !== "") params.set("subagent", route.subagent);
   if (route.from !== undefined && route.from !== "") params.set("from", route.from);
   const query = params.toString();

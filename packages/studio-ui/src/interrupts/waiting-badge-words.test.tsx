@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { WaitingBadge } from "./WaitingBadge.js";
 
-vi.mock("../changes/ProjectProvider.js", () => ({ useWaiting: () => ({ decisions: [{ id: "i1", runId: "r1", kind: "approval", nodeId: "n", threadId: "t", entryId: "e", workflowId: "e", createdAt: "2026-01-01T00:00:00Z", tool: null, label: null }] }) }));
+vi.mock("../changes/ProjectProvider.js", () => ({
+  useProject: () => ({ project: { threads: {}, runs: {} } }), useWaiting: () => ({ decisions: [{ id: "i1", runId: "r1", kind: "approval", nodeId: "n", threadId: "t", entryId: "e", workflowId: "e", createdAt: "2026-01-01T00:00:00Z", tool: null, label: null }] }) }));
 
 describe("the header's waiting count", () => {
   it("keeps a space between waiting and for you, and says which conversations it counts", () => {

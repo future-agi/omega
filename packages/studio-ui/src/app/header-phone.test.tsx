@@ -9,6 +9,7 @@ import { Header } from "./Header.js";
 
 vi.mock("../connection/embed.js", () => ({ isEmbedded: () => false }));
 vi.mock("../changes/ProjectProvider.js", () => ({
+  useProject: () => ({ project: { threads: {}, runs: {} } }),
   useWaiting: () => ({ decisions: [{ id: "a", runId: "run_1", threadId: null, entryId: "x", workflowId: "x", kind: "approval", nodeId: "n", label: null, createdAt: "2026-10-13T10:00:00.000Z" }] satisfies Partial<StudioInterrupt>[] })
 }));
 

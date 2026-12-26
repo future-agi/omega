@@ -85,6 +85,16 @@ export function askWords(interrupt: StudioInterrupt, canApprove: boolean, canRej
   return ASKS[interrupt.kind];
 }
 
+/**
+ * Whether an approval step declares an `input` of its own: then that is what a person approves, and the output of the step
+ * before only led to it. A step that declares none is handed that output, and approves it.
+ */
+function asksAboutItsInput(graph: StudioGraphDocument | undefined, interrupt: StudioInterrupt): boolean {
+  if (interrupt.kind !== "approval" || interrupt.input === null || interrupt.input === undefined) return false;
+  const config = graph?.nodes?.find((node) => node.id === interrupt.nodeId)?.config;
+  return config !== null && config !== undefined && Object.hasOwn(config, "input");
+}
+
 /** The agent a handoff gate passes from: the graph's handoff edge's source, else the step that ran before the gate. */
 function handoffSource(graph: StudioGraphDocument | undefined, interrupt: StudioInterrupt, led: { readonly nodeId: string } | undefined): string | undefined {
   const edgeId = interrupt.key.slice("handoff:".length);
@@ -352,6 +362,8 @@ export function DecisionCard({
   // An approval card that edits its input shows that input in its form, so the step's same output is not quoted above it:
   // that second copy of each field went stale as soon as the person edited one.
   const ledInForm = back === undefined && approvalInputSchemaOf(interrupt) && JSON.stringify(led?.output) === JSON.stringify(interrupt.input);
+  const ownInput = asksAboutItsInput(graph, interrupt);
+  const inputInForm = back === undefined && approvalInputSchemaOf(interrupt) !== undefined;
   // Unenforced guardrail results are shown apart from what is being approved.
   const approving = splitUnenforcedGuardrails(led?.output);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -414,7 +426,13 @@ export function DecisionCard({
             )}
           </div>
         )}
-        {interrupt.kind !== "approval" && led !== undefined && (
+        {ownInput && !inputInForm && (
+          <div className="decision-approving" data-testid="decision-approving">
+            <span className="field-label">{canApprove ? "What you are approving" : "What you are reviewing"}</span>
+            <AnswerView agent={asker} output={interrupt.input} />
+          </div>
+        )}
+        {(interrupt.kind !== "approval" || ownInput) && led !== undefined && (
           <p className="decision-led" data-testid="decision-led">
             <span className="quiet">What led here: </span>
             {led.step === 0 ? "your input: " : `${title(led.nodeId)} said: `}
@@ -422,7 +440,7 @@ export function DecisionCard({
             {led.step > 0 && <button type="button" className="text-button" onClick={() => onSelectNode(led.nodeId)}>step {ledStepNumber(view, led)} ▸</button>}
           </p>
         )}
-        {interrupt.kind === "approval" && led !== undefined && !ledInForm && (
+        {interrupt.kind === "approval" && !ownInput && led !== undefined && !ledInForm && (
           <div className="decision-approving" data-testid="decision-approving">
             <span className="field-label">{canApprove ? "What you are approving" : "What you are reviewing"} (from {title(led.nodeId)})</span>
             <AnswerView agent={title(led.nodeId)} output={approving.output} />
