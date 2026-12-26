@@ -1,6 +1,7 @@
 /**
  * Standalone `OmegaNodeDaemon` for joining any ARM64, Apple Silicon, Linux, or Windows
- * machine into a `ComputeFabric` mesh over HTTP with HMAC-signed join tokens.
+ * machine into a `ComputeFabric` mesh over HTTP with HMAC-signed join tokens and optional
+ * automatic fabric registration + periodic heartbeats.
  */
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
@@ -32,6 +33,14 @@ export interface OmegaNodeDaemonOptions {
   readonly maxSlots?: number | undefined;
   readonly labels?: Readonly<Record<string, string>> | undefined;
   readonly authSecret?: string | undefined;
+  /** Optional base URL of a live Swarm Fabric server to auto-register and heartbeat against. */
+  readonly joinFabricUrl?: string | undefined;
+  /** Optional Bearer token sent to `joinFabricUrl` on register & heartbeat calls. */
+  readonly joinToken?: string | undefined;
+  /** Periodic heartbeat interval in ms when `joinFabricUrl` is set (default 15_000 ms). */
+  readonly heartbeatIntervalMs?: number | undefined;
+  /** Optional hook notified on register/heartbeat failures without crashing the daemon. */
+  readonly onJoinError?: ((phase: "register" | "heartbeat", error: Error) => void) | undefined;
   readonly onExec?:
     | ((payload: NodeDaemonExecPayload) => Promise<NodeDaemonExecResponse> | NodeDaemonExecResponse)
     | undefined;
@@ -156,6 +165,22 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
   res.end(payload);
 }
 
+function stripTrailingSlashes(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw[end - 1] === "/") {
+    end -= 1;
+  }
+  return end === raw.length ? raw : raw.slice(0, end);
+}
+
+function normalizeFabricBaseUrl(raw: string): string {
+  const parsed = new URL(raw);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Unsupported joinFabricUrl protocol: ${parsed.protocol}`);
+  }
+  return stripTrailingSlashes(raw);
+}
+
 /** Zero-dependency local/remote compute host daemon for joining any machine to a swarm mesh. */
 export class OmegaNodeDaemon {
   readonly nodeId: string;
@@ -168,12 +193,22 @@ export class OmegaNodeDaemon {
   readonly memoryMb: number;
   readonly labels: Readonly<Record<string, string>>;
   private readonly authSecret?: string | undefined;
+  private readonly joinFabricUrl?: string | undefined;
+  private readonly joinToken?: string | undefined;
+  private readonly heartbeatIntervalMs: number;
+  private readonly onJoinError?:
+    | ((phase: "register" | "heartbeat", error: Error) => void)
+    | undefined;
   private readonly onExec?:
     | ((payload: NodeDaemonExecPayload) => Promise<NodeDaemonExecResponse> | NodeDaemonExecResponse)
     | undefined;
   private server: Server | null = null;
   private boundAddress: string | null = null;
   private activeJobs = 0;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private heartbeatInFlight = false;
+  private registeredWithFabric = false;
+  private heartbeatSuccessCount = 0;
 
   constructor(options?: OmegaNodeDaemonOptions) {
     this.nodeId = ownField(options, "nodeId") ?? `node_${randomUUID()}`;
@@ -186,7 +221,26 @@ export class OmegaNodeDaemon {
     this.maxSlots = Math.max(1, ownField(options, "maxSlots") ?? this.cpuCores * 2);
     this.labels = { ...(ownField(options, "labels") ?? {}) };
     this.authSecret = ownField(options, "authSecret");
+    const rawJoinUrl = ownField(options, "joinFabricUrl");
+    this.joinFabricUrl =
+      rawJoinUrl !== undefined && rawJoinUrl.trim().length > 0
+        ? normalizeFabricBaseUrl(rawJoinUrl.trim())
+        : undefined;
+    this.joinToken = ownField(options, "joinToken");
+    const rawInterval = ownField(options, "heartbeatIntervalMs") ?? 15_000;
+    this.heartbeatIntervalMs = Math.max(25, Math.min(300_000, rawInterval));
+    this.onJoinError = ownField(options, "onJoinError");
     this.onExec = ownField(options, "onExec");
+  }
+
+  /** Whether this daemon has successfully registered with `joinFabricUrl`. */
+  get isRegisteredWithFabric(): boolean {
+    return this.registeredWithFabric;
+  }
+
+  /** Count of successful heartbeat transmissions sent to `joinFabricUrl`. */
+  get heartbeatsSent(): number {
+    return this.heartbeatSuccessCount;
   }
 
   /** Build a live `ComputeNodeDescriptor` reflecting this host's capabilities and utilization. */
@@ -208,6 +262,88 @@ export class OmegaNodeDaemon {
       healthy: true,
       lastHeartbeatMs: Date.now(),
     };
+  }
+
+  private async postFabricJson(path: string, body: Record<string, unknown>): Promise<boolean> {
+    if (this.joinFabricUrl === undefined) return false;
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (this.joinToken !== undefined && this.joinToken.length > 0) {
+      headers["authorization"] = `Bearer ${this.joinToken}`;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5_000);
+    timer.unref();
+    try {
+      const response = await fetch(`${this.joinFabricUrl}${path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Fabric endpoint ${path} returned HTTP ${response.status}`);
+      }
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Register this live daemon descriptor with the configured `joinFabricUrl`. */
+  async registerWithFabric(): Promise<boolean> {
+    if (this.joinFabricUrl === undefined) return false;
+    const desc = this.describe();
+    try {
+      await this.postFabricJson("/workspace/swarms/fabric/nodes/register", {
+        nodeId: desc.nodeId,
+        label: desc.label,
+        provider: desc.provider,
+        arch: desc.arch,
+        os: desc.os,
+        sharing: desc.sharing,
+        maxSlots: desc.maxSlots,
+        usedSlots: desc.usedSlots,
+        cpuCores: desc.cpuCores,
+        memoryMb: desc.memoryMb,
+        hasGpu: desc.hasGpu,
+        endpointUrl: desc.endpointUrl,
+        labels: desc.labels,
+        healthy: desc.healthy,
+        lastHeartbeatMs: desc.lastHeartbeatMs,
+      });
+      this.registeredWithFabric = true;
+      return true;
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (this.onJoinError !== undefined) this.onJoinError("register", error);
+      return false;
+    }
+  }
+
+  /** Send one liveness heartbeat to the configured `joinFabricUrl`. */
+  async sendHeartbeat(): Promise<boolean> {
+    if (this.joinFabricUrl === undefined || this.heartbeatInFlight) return false;
+    this.heartbeatInFlight = true;
+    try {
+      const desc = this.describe();
+      const encodedId = encodeURIComponent(this.nodeId);
+      await this.postFabricJson(`/workspace/swarms/fabric/nodes/${encodedId}/heartbeat`, {
+        nodeId: desc.nodeId,
+        usedSlots: desc.usedSlots,
+        maxSlots: desc.maxSlots,
+        healthy: true,
+        endpointUrl: desc.endpointUrl,
+        timestampMs: Date.now(),
+      });
+      this.heartbeatSuccessCount += 1;
+      return true;
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (this.onJoinError !== undefined) this.onJoinError("heartbeat", error);
+      return false;
+    } finally {
+      this.heartbeatInFlight = false;
+    }
   }
 
   /** Start the daemon's HTTP control/execution endpoint (defaults to loopback `127.0.0.1`). */
@@ -232,11 +368,27 @@ export class OmegaNodeDaemon {
     }
     this.server = server;
     this.boundAddress = `http://${bindHost}:${addr.port}`;
+
+    if (this.joinFabricUrl !== undefined) {
+      await this.registerWithFabric();
+      if (this.server !== null) {
+        this.heartbeatTimer = setInterval(() => {
+          void this.sendHeartbeat();
+        }, this.heartbeatIntervalMs);
+        this.heartbeatTimer.unref();
+      }
+    }
+
     return this.boundAddress;
   }
 
-  /** Gracefully stop the HTTP server. */
+  /** Gracefully stop the HTTP server and cancel any periodic fabric heartbeats. */
   async stop(): Promise<void> {
+    if (this.heartbeatTimer !== null) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    this.registeredWithFabric = false;
     if (this.server === null) return;
     const server = this.server;
     this.server = null;
