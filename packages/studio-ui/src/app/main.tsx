@@ -3,7 +3,7 @@
 // host (`?embed=1`, omega-embed/1), it takes the key from the host instead, waiting briefly for it before
 // the first request when this tab holds none, and tells the host its route and gate.
 
-import { StrictMode, Suspense, lazy, useSyncExternalStore, type ReactElement } from "react";
+import { StrictMode, Suspense, useSyncExternalStore, type ReactElement } from "react"; import { lazyPart } from "./lazy-part.js";
 import { createRoot } from "react-dom/client";
 import "@xyflow/react/dist/base.css";
 import "../theme/studio.css";
@@ -19,7 +19,7 @@ import { requestThemeChoice } from "../theme/theme.js";
 import { ProjectProvider } from "../changes/ProjectProvider.js";
 import { StudioErrorBoundary } from "../telemetry/ErrorBoundary.js";
 import { installBrowserCrashHandlers, studioTelemetry } from "../telemetry/client.js";
-import { App } from "./App.js";
+import { App } from "./App.js"; import { restoreText } from "./reload-keeping-text.js";
 
 const KEY_WAIT_MS = 3_000;
 
@@ -33,14 +33,14 @@ const connection = new StudioConnection(window.location.origin, token, (next) =>
   (refused) => forgetTokenIf(storage, refused));
 connection.linkRefused = linkRefused === true;
 studioTelemetry.setTransport({ requestJson: (path, init) => connection.requestJson(path, init) });
-installBrowserCrashHandlers(studioTelemetry);
+installBrowserCrashHandlers(studioTelemetry); restoreText();
 // A reload or a close cuts the page's requests short: that says nothing about the server, so the gate is not asked.
 window.addEventListener("pagehide", () => connection.setLeaving(true));
 window.addEventListener("pageshow", () => connection.setLeaving(false));
 // A link's key in a tab holding another key never switches it on its own: it is asked about with a client of its own, and the
 // tab switches only on an explicit yes (link-offer.ts). Its question loads as a chunk of its own, only when a link offers a key.
 const offers = new LinkKeyOffers(separateProbe(window.location.origin));
-const KeyLinkPrompt = lazy(() => import("../connection/KeyLinkPrompt.js"));
+const KeyLinkPrompt = lazyPart("The question about the new key", async () => (await import("../connection/KeyLinkPrompt.js")).default, true);
 function LinkOffer(): ReactElement | null {
   const offer = useSyncExternalStore(offers.subscribe, offers.snapshot);
   return offer === undefined ? null : <Suspense fallback={null}><KeyLinkPrompt offers={offers} /></Suspense>;

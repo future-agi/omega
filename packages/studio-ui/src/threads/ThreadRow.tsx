@@ -10,7 +10,7 @@
 // the children of all its succeeded turns, while ask outcomes are on their turn's row. The turn row's label wraps
 // inside the rail.
 
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioThread } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
 import { refusedReason } from "../connection/caller-may.js";
@@ -32,7 +32,7 @@ import { subagentsRunningLook, useThreadRowConnection, useTurnsSubagentsRunning,
 const ENDED: ReadonlySet<string> = new Set(["succeeded", "failed", "cancelled", "interrupted"]);
 
 // A conversation's metadata panel loads the first time one is opened, so the first page does not carry it.
-const ThreadMetadata = lazy(async () => ({ default: (await import("./ThreadMetadata.js")).ThreadMetadata }));
+const ThreadMetadata = lazyPart("Metadata", async () => (await import("./ThreadMetadata.js")).ThreadMetadata);
 
 export interface ThreadRowProps {
   readonly shown: RailThread;

@@ -21,7 +21,7 @@
 // explanation and the docs link, before the entries; a withheld entry reads "Instruction withheld (content capture off)"
 // or names each edited argument with "Edited value withheld (content capture off)" (withheld-labels.ts).
 
-import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
+import { Fragment, Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import {
   listReceipts, StudioClientError, verifyReceipts, type StudioCaller, type StudioListedReceipt, type StudioReceipt, type StudioReceiptVerification, type StudioRunStarter
 } from "@omega/studio-protocol/client";
@@ -46,7 +46,7 @@ import { CAPTURE_OFF_DOCS, EDITED_VALUE_WITHHELD, INSTRUCTION_WITHHELD, WHY_HIDD
 import "./receipts.css";
 
 // The feedback list loads when a run record is opened, not with the page.
-const RunFeedback = lazy(() => import("../evaluators/RunFeedback.js").then((found) => ({ default: found.RunFeedback })));
+const RunFeedback = lazyPart("Feedback", () => import("../evaluators/RunFeedback.js").then((found) => found.RunFeedback));
 
 /** Below 1024 px the run record takes the map's place over the whole window: a modal sheet there. From 1024 px it sits beside the story. */
 const RECORD_MODAL_QUERY = "(max-width: 1023px)";

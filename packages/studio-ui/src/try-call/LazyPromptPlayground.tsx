@@ -1,9 +1,9 @@
 // Lazy-loaded Prompt Playground wrapper: keeps the Playground & Version Diff chunk out of the initial Studio bundle.
 
-import { lazy, Suspense, type ReactElement } from "react";
+import { Suspense, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { PromptPlaygroundProps } from "./PromptPlayground.js";
 
-const Playground = lazy(() => import("./PromptPlayground.js"));
+const Playground = lazyPart("Prompt Playground", async () => (await import("./PromptPlayground.js")).default);
 
 export function LazyPromptPlayground(props: PromptPlaygroundProps): ReactElement {
   return (

@@ -13,7 +13,7 @@ const read = (file: string) => readFileSync(resolve(here, file), "utf8");
 describe("the settings sheet", () => {
   it("loads PresetSheet as a separate chunk, with a loading panel while it loads", () => {
     const loader = read("LazyPresetSheet.tsx");
-    expect(loader).toMatch(/lazy\([^;]*import\("\.\/PresetSheet\.js"\)/);
+    expect(loader).toMatch(/lazyPart\([^;]*import\("\.\/PresetSheet\.js"\)/);
     expect(loader).not.toMatch(/^import (?!type )[^;]*from "\.\/PresetSheet\.js"/m);
     expect(loader).toContain("<Suspense");
   });

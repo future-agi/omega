@@ -6,7 +6,7 @@
 // scrolled to its end. Its last line is a slot of its own, held open, where a reload is said ("Code reloaded"): what
 // it shows comes and goes there without moving anything, wherever the reader is.
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import { keysReach } from "../app/modal-stack.js";
 import type { StudioCheckpoint, StudioGraphDocument, StudioInterrupt } from "@omega/studio-protocol/client";
 import { useMediaQuery } from "../app/hooks.js";
@@ -55,7 +55,7 @@ import type { TurnAction } from "./turn-actions.js";
 import "./story.css";
 
 // What reviewers said about the run loads on demand, so it adds nothing to the page's first load.
-const ReviewSummary = lazy(() => import("../annotation-queues/ReviewSummary.js").then((found) => ({ default: found.ReviewSummary })));
+const ReviewSummary = lazyPart("What reviewers said", () => import("../annotation-queues/ReviewSummary.js").then((found) => found.ReviewSummary));
 
 /** The map's own message box's way to send (MapHead): off (`busy`) while the composer's Send is. */
 export interface MapSend { readonly send: (message: string) => void; readonly busy: boolean }

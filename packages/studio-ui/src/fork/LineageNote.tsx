@@ -4,7 +4,7 @@
 // (named by its place on the thread, or "a stateless run"); a parent no longer on the thread is said to be gone.
 // Nothing for a run started from its entry.
 
-import { lazy, Suspense, useEffect, useId, useState, type ReactElement } from "react";
+import { Suspense, useEffect, useId, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { RunModel } from "../run/run-model.js";
 import { EditedFields } from "./EditedFields.js";
 import { useStepName } from "./StepNames.js";
@@ -14,7 +14,7 @@ import { stateEditOf } from "./state-edit-record.js";
 import { useParentRun } from "./useParentRun.js";
 
 // The comparison is the same panel the history uses; its code loads when a comparison is first opened.
-const RunCompare = lazy(async () => ({ default: (await import("../compare/RunCompare.js")).RunCompare }));
+const RunCompare = lazyPart("The comparison", async () => (await import("../compare/RunCompare.js")).RunCompare);
 
 export interface LineageNoteProps {
   readonly run: RunModel | undefined;
