@@ -2998,7 +2998,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:1536",
-        "packages/cli/src/fleet-command.ts:1374",
+        "packages/cli/src/fleet-command.ts:1385",
         "packages/sdk/src/fleet.ts:744",
         "packages/sdk/src/remote/client.ts:123",
         "packages/studio/src/keys/routes.ts:119"
@@ -4050,7 +4050,7 @@
         "@omega/sdk"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1357",
+        "packages/cli/src/fleet-command.ts:1368",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [],
@@ -7650,7 +7650,7 @@
       ],
       "reads": [
         "packages/cli/src/account-command.ts:98",
-        "packages/cli/src/fleet-command.ts:1357",
+        "packages/cli/src/fleet-command.ts:1368",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [
@@ -9033,7 +9033,7 @@
         "@omega/studio-ui"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1374",
+        "packages/cli/src/fleet-command.ts:1385",
         "packages/sdk/src/fleet.ts:744",
         "packages/studio-ui/src/run-options/snippet-code.ts:30"
       ],
