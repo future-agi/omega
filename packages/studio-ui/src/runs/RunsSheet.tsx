@@ -1,10 +1,11 @@
 // The runs list, two ways: the Runs sheet (opened from an agent page's ⋯ menu, app/registry.ts, or as a scoped drill from
 // Monitor) and the Runs page (#/runs, RunsScreen), whose filters live in the URL. Every run of the project, stateless ones
-// too, newest first, filtered by status and by tracing project (one project, no project, or a deleted project) and paged with
-// the server's nextOffset. The server filters by status and by one project; "no project" and "deleted project" are picked out
-// of the pages read, and the count says how many runs were looked at. A row opens its run (its record on an agent page, its
+// too, newest first, filtered by status and by tracing project (one project, no project, or a deleted project), behind "More
+// filters" by when they started, agent, model and feedback, and paged with the server's nextOffset. The server filters by all of
+// them but two: "no project" and "deleted project" are picked out of the pages read, and the count says how many runs were looked at. A row opens its run (its record on an agent page, its
 // conversation on the Runs page); its ⋯ menu holds the row's actions (Compare saved points, Compare with the run a fork came
-// from, Delete run on a finished run after an inline confirmation); two picked runs compare with each other. Deleting is
+// from, Delete run on a finished run after an inline confirmation); two picked runs compare with each other, and the picked
+// ones that are still going stop together (StopRuns.tsx). Deleting is
 // offered only on a connected, wider page whose store deletes runs, one run at a time, and never while a page is loading (a
 // delete shifts the server's offsets).
 
@@ -25,7 +26,7 @@ import { deletedProjectOf } from "../projects/was-in.js";
 import { runHref } from "../projects/project-words.js";
 import { historyRowAction, openRunHistory } from "./history-row-action.js";
 import type { Navigate } from "../router/useRoute.js";
-import { isGraphRoute, parseRoute, routeHash, type CheckpointPair } from "../router/routes.js";
+import { isGraphRoute, parseRoute, routeHash, RUN_ERRORS, runsFilterOf, runsRouteOf, type CheckpointPair, type RunsFilter } from "../router/routes.js";
 import { writeLink } from "../compare/write-link.js";
 import { runAssistantWords } from "../presets/assistant-words.js";
 import { useEntryNames, useRunAssistants } from "../presets/run-assistants.js";
@@ -33,17 +34,19 @@ import { monitorGroupLabel } from "../monitor/monitor-model.js";
 import { formatDuration } from "../state/lifecycle.js";
 import type { BranchPlace } from "../fork/useBranchNames.js";
 import { ChatSessionRow, isStudioChatSessionRun, listRunsWithChatSessions, studioRuns } from "./chat-session-rows.js";
-import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, RunsLine, runsHeading, statusWords, type RunsFilter } from "./runs-frame.js";
+import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, RunsLine, runsHeading, statusWords } from "./runs-frame.js";
+import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters.js";
+import { RunsMoreFilters } from "./runs-more-menu.js";
+import { isGoing, StopRuns } from "./StopRuns.js";
 import "../presets/presets.css";
 import "./runs.css";
 
 const PAGE_SIZE = 50;
 export { NO_PROJECT, DELETED_PROJECT };
-const ERRORS = "failed,interrupted";
 const FILTERS = [
   ["", "All"], ["running", "Running"], ["waiting", "Waiting"], ["succeeded", "Succeeded"], ["failed", "Failed"], ["cancelled", "Cancelled"]
 ] as const;
-const DRILL_FILTERS = [...FILTERS, ["queued", "Queued"], ["paused", "Paused"], ["interrupted", "Interrupted"], [ERRORS, "Failed or interrupted"]] as const;
+const DRILL_FILTERS = [...FILTERS, ["queued", "Queued"], ["paused", "Paused"], ["interrupted", "Interrupted"], [RUN_ERRORS, "Failed or interrupted"]] as const;
 /** The statuses the server deletes (routes/runs.ts deleteRun); any other run is still going. */
 const FINISHED = new Set(["succeeded", "failed", "cancelled", "interrupted"]);
 const words = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -174,33 +177,29 @@ export function RunsSheet(props: SheetProps): ReactElement {
 }
 
 function RunsProjectSheet(props: SheetProps): ReactElement {
-  const [status, setStatus] = useState("");
-  const [project, setProject] = useState(Object.hasOwn(props, "project") && props.project !== undefined ? props.project : "");
-  return <RunsList {...props} mode="sheet" status={status} project={project} onFilter={(next) => { setStatus(next.status); setProject(next.project); }} />;
+  const [filter, setFilter] = useState(() => runsFilterOf({ project: Object.hasOwn(props, "project") && props.project !== undefined ? props.project : "" }));
+  return <RunsList {...props} mode="sheet" filter={filter} onFilter={setFilter} />;
 }
 
-type ScreenProps = Pick<ListProps, "readOnly" | "rowActions"> & {
+type ScreenProps = Pick<ListProps, "readOnly" | "rowActions"> & Partial<RunsFilter> & {
   readonly navigate: Navigate;
-  readonly project?: string;
-  readonly status?: string;
 };
 
-/** The Runs page (#/runs?project=&status=): the filters are the URL's, so a link, a reload and Back show the same list. */
+/** The Runs page (#/runs?project=&status=&entry=): the filters are the URL's, so a link, a reload and Back show the same list. */
 export function RunsScreen(props: ScreenProps): ReactElement {
-  const project = Object.hasOwn(props, "project") && props.project !== undefined ? props.project : "";
-  const status = Object.hasOwn(props, "status") && props.status !== undefined ? props.status : "";
   const { navigate } = props;
   const pageRef = useRef<HTMLElement>(null);
   const close = () => undefined;
   // Unlike the sheet frame, the page neither traps focus nor returns it to its launcher on unmount.
   useModalFocus(pageRef, close, false);
-  return <RunsList {...props} mode="page" status={status} project={project} close={close} pageRef={pageRef}
+  return <RunsList {...props} mode="page" filter={runsFilterOf(props)} close={close} pageRef={pageRef}
     openRun={(run) => { const href = runHref(run); if (href !== undefined) location.hash = href; }}
-    onFilter={(next) => navigate({ kind: "runs", ...(next.project === "" ? {} : { project: next.project }), ...(next.status === "" ? {} : { status: next.status }) })} />;
+    onFilter={(next) => navigate(runsRouteOf(next))} />;
 }
 
-function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & { readonly mode: "sheet" | "page"; readonly pageRef?: RefObject<HTMLElement>; readonly onFilter: (next: RunsFilter) => void }): ReactElement {
-  const { close, mode, status, project: projectId, onFilter } = props;
+function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly filter: RunsFilter; readonly mode: "sheet" | "page"; readonly pageRef?: RefObject<HTMLElement>; readonly onFilter: (next: RunsFilter) => void }): ReactElement {
+  const { close, mode, filter, onFilter } = props;
+  const { status, project: projectId } = filter, filterKey = JSON.stringify(filter);
   const page = mode === "page";
   const readOnly = Object.hasOwn(props, "readOnly") && props.readOnly === true;
   const { connection, epoch, gate } = useConnection();
@@ -210,6 +209,8 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
   const deleteRefused = refusedReason(connection.info, "runs:delete");
   // Add to review queue (the row item, and the checkboxes that pick runs for it) is off the same way when the list refuses adding runs to queues.
   const addRefused = refusedReason(connection.info, "queues:add");
+  // The checkboxes also pick runs to stop. The list has no word for stopping: a caller who may run agents is not kept from asking the server.
+  const pickRefused = refusedReason(connection.info, "run") === null ? null : addRefused;
   /** Runs with no project and runs of a deleted project are picked out of the pages the server sends; any other filter is the server's. */
   const picking = projectId === NO_PROJECT || projectId === DELETED_PROJECT;
   /** The caller's tracing projects, for the filter and the names on rows; absent when they cannot be read (the rows then show no project). */
@@ -264,6 +265,10 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
   const heading = useRef<HTMLHeadingElement>(null), keep = useRef<HTMLButtonElement>(null), active = useRef(true);
   // Each read is numbered: a page that answers after the filter changed is dropped.
   const reads = useRef(0);
+  /** What the list was read with: Load more goes on in the same list, also when "last hour" has moved since. */
+  const query = useRef(runsListQuery(filter, 0));
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   // The confirmation takes the focus of the Delete run link it replaces.
   useEffect(() => { if (confirming !== undefined) keep.current?.focus(); }, [confirming]);
@@ -272,11 +277,11 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
   // After an add the toolbar goes away with its button; focus moves to the words saying what was added.
   useEffect(() => { if (noticeAsked > 0) bringIn(noticeLine.current); }, [noticeAsked]);
 
-  const read = (filter: string, offset: number, append: boolean, project = projectId) => {
+  const read = (offset: number, append: boolean, limit = PAGE_SIZE) => {
     const id = ++reads.current;
-    const server = project === NO_PROJECT || project === DELETED_PROJECT ? "" : project;
+    if (!append) query.current = runsListQuery(filter, Date.now());
     setLoading(true); setProblem(undefined);
-    connection.call((api) => listRunsWithChatSessions(api, { ...(filter === "" ? {} : { status: filter }), ...(server === "" ? {} : { project: server }), limit: PAGE_SIZE, offset })).then(
+    connection.call((api) => listRunsWithChatSessions(api, { ...query.current, limit, offset })).then(
       (page: StudioRunListPage) => {
         if (!active.current || id !== reads.current) return;
         const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];
@@ -288,11 +293,21 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
       (error: unknown) => { if (active.current && id === reads.current) { setProblem(words(error)); setLoading(false); } }
     );
   };
+  // Stopping runs goes on when the filter changes meanwhile: the list shown then is read again, not the one it was asked from.
+  const shownNow = useRef({ read, count: 0, filterKey });
+  shownNow.current = { read, count: rows.length, filterKey };
+  const stopped = (askedAt: string, result: string, still: readonly string[]) => {
+    if (!active.current) return;
+    const now = shownNow.current;
+    if (now.filterKey === askedAt) setPicked(still);
+    say(result); setNoticeAsked((count) => count + 1);
+    now.read(0, false, Math.min(1000, Math.max(PAGE_SIZE, now.count)));
+  };
   // A new filter (picked here, or from the URL: a link, Back) starts the list again.
   useEffect(() => {
     setPicked([]); setConfirming(undefined); setDeleteProblem(undefined); setMenuFor(undefined); setRows([]); setNextOffset(null); setTotal(0);
-    if (ready) read(status, 0, false);
-  }, [status, projectId, ready, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (ready) read(0, false);
+  }, [filterKey, ready, epoch]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!ready) return;
     let live = true;
@@ -320,7 +335,8 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
       location.hash = routeHash({ ...route, compare: pair });
     });
   };
-  const choose = (next: RunsFilter) => { say(undefined); onFilter(next); };
+  const choose = (change: Partial<RunsFilter>) => { say(undefined); onFilter({ ...filter, ...change }); };
+  const chips = runsFilterChips(filter, entryNames);
   const projectName = (id: string | null) => id === null ? undefined : projects.find((item) => item.id === id)?.name;
   /** The project a run was in before it was deleted: the server's deletedProject, or the id of a project the server does not list. */
   const wasInOfRun = (run: StudioRunListItem): string | undefined => deletedProjectOf(run);
@@ -372,16 +388,20 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
   const unknownProject = projectId !== "" && !picking && projectsRead && projectName(projectId) === undefined;
   const chosenName = projectName(projectId);
   const headingWords = runsHeading(projectId, chosenName, unknownProject);
-  const emptyWords = picking ? (nextOffset === null ? `No ${filterName === "" ? "" : `${filterName} `}runs ${projectId === NO_PROJECT ? "without a project" : "from a deleted project"}.` : undefined)
+  const emptyWords = chips.length > 0 ? (!picking || nextOffset === null ? "No runs match these filters." : undefined)
+    : picking ? (nextOffset === null ? `No ${filterName === "" ? "" : `${filterName} `}runs ${projectId === NO_PROJECT ? "without a project" : "from a deleted project"}.` : undefined)
     : status === "" && projectId === "" ? "No runs yet." : projectId === "" ? `No ${filterName} runs.` : status === "" ? "No runs in this project." : `No ${filterName} runs in this project.`;
   const countWords = picking
     ? (nextOffset === null ? (shown.length > 0 ? `Showing ${shown.length} of ${shown.length}` : undefined)
       : `${shown.length} found in the newest ${rows.length} of ${total} runs. Load more to look through the rest.`)
     : rows.length > 0 ? `Showing ${rows.length} of ${total}` : undefined;
+  // Every listed run can be picked at once, so that a filter picks many ("Running", then all of them).
+  const pickable = studioRuns(shown).map((run) => run.id), allPicked = pickable.every((id) => picked.includes(id));
+  const going = shown.filter((run) => picked.includes(run.id) && isGoing(run));
   // A run's number, counted from the oldest run: only while the list is the server's whole, unfiltered count, so a run
   // keeps one number (a filter would count it again from its own list).
   // A list that holds saved omega chat sessions counts them in its total, so its runs are not numbered from it.
-  const numbered = !picking && status === "" && projectId === "" && runRows.length === rows.length;
+  const numbered = !picking && status === "" && projectId === "" && chips.length === 0 && runRows.length === rows.length;
   const rowIndex = numbered ? new Map(rows.map((run, index) => [run.id, index])) : undefined;
   const numberOf = (runId: string): number | undefined => {
     const index = rowIndex?.get(runId);
@@ -402,13 +422,19 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
   const content = <>
     {runRows.length > 0 && <Suspense fallback={null}><RunBranchNames report={setPlaces} refresh={runRows.map((run) => run.id).join("\n")}
       threadIds={runRows.map((run) => run.threadId ?? "")} /></Suspense>}
-    <RunsFilters status={status} project={projectId} projects={projects} projectName={chosenName} missing={unknownProject} choose={choose} />
+    <RunsFilters status={status} project={projectId} projects={projects} projectName={chosenName} missing={unknownProject} choose={choose}
+      more={moreOpen} onMore={() => setMoreOpen((open) => !open)} moreRef={moreButton} />
+    {moreOpen && <RunsMoreFilters filter={filter} choose={choose} />}
+    {/* The button of a chip goes away with it, so focus moves to the way back to the filters. */}
+    <RunsFiltersInUse chips={chips} choose={(change) => { moreButton.current?.focus(); choose(change); }} />
     {notice !== undefined && <p ref={noticeLine} tabIndex={-1} className="muted runs-notice" role="status" data-testid="runs-notice"><span>{notice}</span>
       {noticeQueue !== undefined && <> <button type="button" className="link-button" data-testid="runs-notice-review" onClick={() => openStudioDrawer("review", noticeQueue)}>Start reviewing</button></>}</p>}
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     {!loading && problem === undefined && shown.length === 0 && emptyWords !== undefined && <p className="muted" data-testid="runs-empty">{emptyWords}</p>}
     {queueCheckFailed && <p className="muted" data-testid="runs-queued-failed">Could not check which runs are queued</p>}
-    {countWords !== undefined && (rows.length > 0 || !loading) && <p className="quiet" data-testid="runs-count">{countWords}</p>}
+    {countWords !== undefined && (rows.length > 0 || !loading) && <div className="runs-count"><p className="quiet" data-testid="runs-count">{countWords}</p>
+      {!readOnly && pickRefused === null && pickable.length > 1 && <button type="button" className="link-button" data-testid="runs-select-all"
+        onClick={() => setPicked(allPicked ? [] : pickable)}>{allPicked ? "Select none" : `Select all ${pickable.length} shown`}</button>}</div>}
     {/* Two picked runs compare with each other, the older as From: both still in the list. */}
     {!readOnly && picked.length === 2 && picked.every((id) => rows.some((row) => row.id === id)) && <p className="runs-compare-picked"><button type="button" className="button" data-variant="secondary" data-testid="runs-compare-picked"
       onClick={() => {
@@ -416,13 +442,14 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
           .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
         if (two.length === 2) compare(two[0]!, two[1]!);
       }}>Compare the 2 selected runs</button></p>}
-    {!readOnly && picked.length > 0 && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
+    {!readOnly && going.length > 0 && <StopRuns going={going} done={(result, still) => stopped(filterKey, result, still)} />}
+    {!readOnly && picked.length > 0 && addRefused === null && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
       <p ref={toolbar} tabIndex={-1} className="sheet-text runs-toolbar-title" data-testid="runs-add-selected">{`Add ${picked.length} selected to a review queue`}</p>
       {picked.length > 100 && <p className="form-problem">You can add at most 100 runs at once. Select fewer runs.</p>}
       {picked.length <= 100 && <AddToQueue runIds={picked} queued={queued} onDone={(result, queueId) => { setPicked([]); say(result, queueId); setNoticeAsked((count) => count + 1); refreshQueued(); }} />}
     </div>}
     {/* The checkboxes that pick runs for a review queue are off for a caller who may not add to one: the reason is said once, in words, above them. */}
-    {!readOnly && addRefused !== null && shown.length > 0 && <p className="quiet refused-note runs-select-refused" data-testid="runs-select-refused">{addRefused}</p>}
+    {!readOnly && pickRefused !== null && shown.length > 0 && <p className="quiet refused-note runs-select-refused" data-testid="runs-select-refused">{pickRefused}</p>}
     <ul className="runs-list" aria-label="Runs">{shown.map((run) => {
       if (isStudioChatSessionRun(run)) return <ChatSessionRow key={run.id} run={run} />;
       const thread = run.threadId ?? null, agent = (run.entryId == null ? undefined : entryNames.get(run.entryId)) ?? run.entryId ?? run.workflowId, time = times.get(run.id), duration = durationOf(run, time, timed);
@@ -448,7 +475,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
         ...(props.rowActions === undefined ? [] : props.rowActions(run))
       ];
       return <li key={run.id} className="runs-item">
-        {!readOnly && <label className="runs-select"><input type="checkbox" data-testid="runs-select" aria-label={`Select run ${shortRunId(run.id)}`} disabled={addRefused !== null} title={addRefused ?? undefined}
+        {!readOnly && <label className="runs-select"><input type="checkbox" data-testid="runs-select" aria-label={`Select run ${shortRunId(run.id)}`} disabled={pickRefused !== null} title={pickRefused ?? undefined}
           checked={picked.includes(run.id)} onChange={(event) => toggle(run.id, event.target.checked)} /></label>}
         <button type="button" className="preset-row runs-row" data-testid="runs-row" data-run-id={run.id}
           onClick={() => (props.openRun !== undefined ? props.openRun(run) : openStudioDrawer("audit", undefined, run.id, thread))}>
@@ -483,7 +510,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & RunsFilter & {
       </li>;
     })}</ul>
     {loading && problem === undefined && <RunsLine text={RUNS_LOADING} />}
-    {!loading && nextOffset !== null && <button type="button" className="button" data-variant="secondary" data-testid="runs-more" onClick={() => read(status, nextOffset, true)}>Load more</button>}
+    {!loading && nextOffset !== null && <button type="button" className="button" data-variant="secondary" data-testid="runs-more" onClick={() => read(nextOffset, true)}>Load more</button>}
   </>;
   if (page) {
     return <main ref={props.pageRef} className="home-page projects-page runs-page" data-testid="runs-page">
@@ -504,7 +531,7 @@ function RunsDrillSheet({ close, readOnly: readOnlyProp, drill }: {
   const since = drill.since, end = drill.until;
   const entry = drill.by === "entry" ? drill.key : undefined;
   const model = drill.by === "model" ? drill.key : undefined;
-  const presetStatus = drill.by === "status" ? drill.key : drill.errorsOnly ? ERRORS : "";
+  const presetStatus = drill.by === "status" ? drill.key : drill.errorsOnly ? RUN_ERRORS : "";
   const readOnly = readOnlyProp === true;
   const { connection, epoch, gate } = useConnection();
   const ready = gate.kind === "ready";
@@ -583,7 +610,7 @@ function RunsDrillSheet({ close, readOnly: readOnlyProp, drill }: {
     month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone,
     ...(zone === "UTC" ? {} : { timeZoneName: "shortOffset" })
   }).format, [zone]);
-  const listLabel = status === ERRORS ? "Failed or interrupted runs" : status === "" ? "Runs" : `${statusWords(status)} runs`;
+  const listLabel = status === RUN_ERRORS ? "Failed or interrupted runs" : status === "" ? "Runs" : `${statusWords(status)} runs`;
   const group = drill.by === "entry" || drill.by === "model" ? ` ${statusWords(drill.by)}: ${monitorGroupLabel(drill.key, drill.by)}.` : "";
   const list = <div className="sheet-backdrop" style={record === null ? undefined : { visibility: "hidden" }} onClick={close}>
     <div ref={record === null ? root : undefined} className="sheet preset-sheet runs-sheet runs-drill" role="dialog" aria-modal="true" aria-labelledby="runs-title" aria-describedby="runs-scope"
