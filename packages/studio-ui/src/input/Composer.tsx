@@ -22,7 +22,7 @@ import {
 import { ComposerBar, type ComposerPhase } from "./ComposerBar.js";
 import { ComposerBox } from "./ComposerBox.js";
 import { jsonProblem, jsonProblemWords, lineRange, sendsNote } from "./json-problem.js";
-import { fieldsHint, fitProblem, schemaField } from "./json-fit.js";
+import { fieldsHint, fitProblem, fitRemark, schemaField } from "./json-fit.js";
 import { RecentInputs } from "./RecentInputs.js";
 import { rememberInput } from "./recall.js";
 import { commandKeyLabel } from "../app/platform-keys.js";
@@ -32,6 +32,7 @@ import { useCancelKey } from "./useCancelKey.js";
 import { takeCarried } from "./carried-text.js";
 import { useMessageBox } from "./useMessageBox.js";
 import { useRecall } from "./useRecall.js";
+import { useLangGraphEntry } from "../interrupts/langgraph-entry.js";
 import "./input.css";
 import { STATELESS_NOTE } from "./stateless-words.js";
 import { touchFirst } from "./touch-first.js";
@@ -140,11 +141,13 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
   const shape = messageAgent && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, lastInput);
   const plain = shape.kind === "message" && shape.plain === true;
   // What the JSON box is checked against and its hint names: the declared schema's fields (any shape of composer).
-  const checked = schemaField(schema);
+  // A LangGraph graph starts with any part of its state.
+  const graphState = useLangGraphEntry() === true;
+  const checked = schemaField(schema, graphState);
   const field: FormField | undefined = shape.kind === "form" ? checked : undefined;
   // Where a sentence typed in the JSON box goes, and the mode that takes it as it is (none with no schema). A form's
   // example is a sketch of the fields it asks for.
-  const home = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, undefined, lastInput);
+  const home = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, field === undefined && graphState && lastInput === undefined ? { messages: [{ role: "user", content: "…" }] } : undefined, lastInput);
   const textAt = field === undefined ? undefined : textPath(field);
   const textMode: Mode | undefined = shape.kind === "message" ? "message" : textAt !== undefined ? "form" : undefined;
   const initial: Mode = shape.kind === "message" ? "message" : field !== undefined ? "form" : "raw";
@@ -268,6 +271,7 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
         return;
       }
       value = result.value;
+      if (graphState && JSON.stringify(value) === "{}") { setEditing(true); setProblem("Fill in at least one field."); return; }
     } else {
       try { value = JSON.parse(raw) as Json; } catch (error) {
         // Said at the box, and the box takes focus back: the fix is typed there.
@@ -358,14 +362,15 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
   const live = problem === undefined && found !== undefined && !found.unfinished ? jsonProblemWords(found) : undefined;
   const unfinished = problem === undefined && found !== undefined && found.unfinished && paused === raw ? jsonProblemWords(found) : undefined;
   const fit = mode === "raw" && found === undefined && typedText === undefined ? fitProblem(agent, raw, plain, checked) : undefined;
+  const remark = mode === "raw" && found === undefined && typedText === undefined && fit === undefined ? fitRemark(raw, checked) : undefined;
   const sends = mode === "raw" && found === undefined && typedText === undefined && !plain ? sendsNote(raw) : undefined;
   const formatted = mode === "raw" && raw.trim() !== "" && found === undefined && typedText === undefined ? formatJson(raw) : undefined;
   // JSON that is more than a message, for an entry that takes one: the mode is said, with the one click back.
   const back = mode === "raw" && shape.kind === "message" && !inspecting ? messageBack(raw, shape.key) : undefined;
-  const rawDescribed = problem !== undefined ? "composer-problem" : live !== undefined ? "composer-json-live" : hint !== undefined ? "composer-json-hint" : fit !== undefined ? "composer-json-fit" : undefined;
+  const rawDescribed = problem !== undefined ? "composer-problem" : live !== undefined ? "composer-json-live" : hint !== undefined ? "composer-json-hint" : fit !== undefined ? "composer-json-fit" : remark !== undefined ? "composer-json-remark" : undefined;
   // The box is marked invalid (and red) only when Run is stopped by what it says; the quiet note for an Agent that takes one
-  // message (Run still goes) only describes it.
-  const rawInvalid = rawDescribed !== undefined && !(rawDescribed === "composer-json-fit" && plain);
+  // message, and the remark on a format (Run still goes), only describe it.
+  const rawInvalid = rawDescribed !== undefined && rawDescribed !== "composer-json-remark" && !(rawDescribed === "composer-json-fit" && plain);
   // What else the next turn can be: inline beside Send, or, in an Agent entry's Graph, behind its one Options button.
   const choices = (
     <>
@@ -464,6 +469,7 @@ function ComposerEditor({ entryId, agent, schema, lastInput, example, where, pha
             : unfinished !== undefined ? <p key="unfinished" id="composer-json-unfinished" className="quiet composer-note" data-testid="input-json-unfinished">{unfinished}</p>
               : hint !== undefined ? <p key="hint" id="composer-json-hint" className="form-problem" data-testid="input-json-hint">{hint}</p>
                 : fit !== undefined ? <p key="fit" id="composer-json-fit" className={plain ? "quiet composer-note" : "form-problem"} role={plain ? "status" : undefined} data-testid="input-json-shape">{fit}</p>
+                : remark !== undefined ? <p key="remark" id="composer-json-remark" className="quiet composer-note" role="status" data-testid="input-json-remark">{remark} It is sent as it is.</p>
                 : sends !== undefined && <p key="sends" id="composer-send-note" className="quiet composer-note" data-testid="input-send-note">{sends}</p>}
       </div>}
       {offered !== undefined && (
