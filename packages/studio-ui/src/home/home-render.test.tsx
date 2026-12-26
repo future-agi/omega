@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StudioEntry, StudioInterrupt } from "@omega/studio-protocol/client";
 import { AgentCard } from "./AgentCard.js";
-import { EmptyProject, MANIFEST_SNIPPET, NOT_YET, OWN_PROCESS_DOCS } from "./EmptyProject.js";
+import { EmptyProject, LANGGRAPH_JSON_DOCS, MANIFEST_SNIPPET, NOT_YET, OWN_PROCESS_DOCS } from "./EmptyProject.js";
 import {
   StartSampleCard, StartSampleNotice, SAMPLES_EMPTY, SAMPLES_FAILED, SAMPLES_LOADING, SAMPLES_RETRY, type StartSampleCardProps
 } from "./StartSampleCard.js";
@@ -156,11 +156,18 @@ describe("an empty project", () => {
     expect(readFileSync(new URL(`../../../../${OWN_PROCESS_DOCS.split("/blob/main/")[1]!}`, import.meta.url), "utf8")).toContain("bridge.command");
   });
 
-  it("names a langgraph.json it found, in one line, and says which LangGraph configs still do not open", () => {
+  it("lists no LangGraph setting that opens as one that does not, and links the page that names them all", () => {
     const html = renderToStaticMarkup(<EmptyProject project="graphs" found={["langgraph.json"]} />);
-    expect(html).toContain(`<p data-testid="found-framework">Found <code>langgraph.json</code>. LangGraph configs that use dotted module selectors, `
-      + `object-form Python graph locations, a Python env file path, Python dependencies, python_version or other settings Studio does not apply `
-      + `don&#x27;t open here yet.</p>`);
+    expect(text(html)).not.toMatch(/dotted|object-form|env file|Python dependencies|python_version/);
+    expect(html).toContain(`href="${LANGGRAPH_JSON_DOCS}"`);
+    const guide = readFileSync(new URL(`../../../../${LANGGRAPH_JSON_DOCS.split("/blob/main/")[1]!}`, import.meta.url), "utf8");
+    for (const taken of ["module.path:attr", "python_version", "`dependencies` lists"]) expect(guide).toContain(taken);
+  });
+
+  it("names a langgraph.json it found, in one line, and says no more than it knows", () => {
+    const html = renderToStaticMarkup(<EmptyProject project="graphs" found={["langgraph.json"]} />);
+    expect(html).toContain(`<p data-testid="found-framework">Found <code>langgraph.json</code>. Studio got no agent from it. `
+      + `It may hold a setting or a graph location that Studio does not take.</p>`);
     expect(html).not.toContain("TypeScript sources don&#x27;t open here yet.");
     expect(html).not.toContain("LangGraph projects don&#x27;t open here yet.");
     expect(html.match(/data-testid="found-framework"/g)).toHaveLength(1);
@@ -289,8 +296,7 @@ describe("start from a sample", () => {
     expect(html.indexOf('data-testid="start-slot"')).toBeLessThan(html.indexOf('id="start-add"'));
     expect(html).toMatch(/<details class="not-yet" data-testid="not-yet"><summary>What Studio can&#x27;t do yet<\/summary>/);
     expect(html.match(/<li>/g)).toHaveLength(NOT_YET.length);
-    expect(text(html)).toContain("Opening a LangGraph config with dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies,"
-      + " python_version or other settings Studio does not apply · until each is proven on an unmodified project");
+    expect(text(html)).toContain("Opening every langgraph.json · which settings and graph locations Studio takes");
     expect(text(html)).not.toContain("TypeScript sources ·");
     expect(text(html)).toContain("Python LangGraph supports --debug-port (debugpy); Node uses --inspect");
     expect(text(html)).not.toContain("Node's --inspect only");

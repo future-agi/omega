@@ -49,7 +49,7 @@ Export the framework object from the module named below. The entry ID combines t
 | [AutoGen](frameworks/autogen.md) | A native `AssistantAgent` as `agent` in `quickstart.py`; select the export name, not the display name | `quickstart.agent` | `autogen-agentchat==0.7.5`, `autogen-core==0.7.5`, `autogen-ext[openai]==0.7.5` |
 | [Strands](frameworks/strands.md) | `agent` in `quickstart/agent.py`, with demonstration calls under `if __name__ == "__main__":` | `quickstart.agent.agent` | `strands-agents==1.65.0`, Python 3.10 or later |
 | [Claude Agent SDK](frameworks/claude-agent-sdk.md) | A `ClaudeSDKClient` as `client` in `agent.py` | `agent.client` | `claude-agent-sdk==0.2.182` |
-| [LangGraph Python](frameworks/langgraph.md) | The compiled graph as `agent` in `quickstart.py`; the compiled graph must have `checkpointer is None`, and the builder alone is not an entry | `quickstart.agent` | `langgraph==1.2.22`, `langchain==1.5.0`, `langchain-core==1.8.0`, `langgraph-checkpoint==4.3.1`, `langgraph-checkpoint-sqlite==3.1.3` |
+| [LangGraph Python](frameworks/langgraph.md) | The compiled graph as `agent` in `quickstart.py`; the builder alone is not an entry, and a checkpointer that the graph is compiled with is replaced by the bridge's own | `quickstart.agent` | `langgraph==1.2.22`, `langchain==1.5.0`, `langchain-core==1.8.0`, `langgraph-checkpoint==4.3.1`, `langgraph-checkpoint-sqlite==3.1.3` |
 
 ## Node projects
 

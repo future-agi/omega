@@ -132,7 +132,7 @@ Export a `ClaudeSDKClient` as `client` in `agent.py`, for example `client = Clau
 
 ### LangGraph Python
 
-Export the compiled graph as `agent` from `quickstart.py`; the entry ID is `quickstart.agent`, and the compiled graph must have `checkpointer is None`. This block assumes `StateGraph`, `START`, `END`, `MessagesState`, `llm_call`, `tool_node` and `should_continue` are already defined.
+Export the compiled graph as `agent` from `quickstart.py`; the entry ID is `quickstart.agent`. A checkpointer that the graph is compiled with is replaced by the bridge's own. This block assumes `StateGraph`, `START`, `END`, `MessagesState`, `llm_call`, `tool_node` and `should_continue` are already defined.
 
 <!-- include: sdks/python/omega_bridge/fixtures/langgraph-python/project/quickstart.py#L122-L139 -->
 ```python

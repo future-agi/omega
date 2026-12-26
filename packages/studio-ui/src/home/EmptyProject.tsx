@@ -23,17 +23,17 @@ export const MANIFEST_SNIPPET = `{ "entries": [
     "export": "workflow" }
 ] }`;
 
-/** Why a found project file left the list empty: the configs of its framework that still do not open here. */
+/** What a langgraph.json may hold here, setting by setting. */
+export const LANGGRAPH_JSON_DOCS = "https://github.com/future-agi/omega/blob/main/docs/public-docs/deploy/langgraph-json.md";
+
+/** A project file that is there while the list is empty. The server says only that it is there, so the reason is not known here. */
 const FOUND_WORDS: Readonly<Record<string, string>> = {
-  "langgraph.json": "LangGraph configs that use dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies, "
-    + "python_version or other settings Studio does not apply don't open here yet."
+  "langgraph.json": "Studio got no agent from it. It may hold a setting or a graph location that Studio does not take."
 };
 
-/** STUDIO-10X §9.1, the public "Not yet" list: what Studio can't do yet, and until when. */
-export const NOT_YET: ReadonlyArray<readonly [string, string]> = [
-  ["Opening a LangGraph config with dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies, "
-    + "python_version or other settings Studio does not apply",
-    "until each is proven on an unmodified project"],
+/** STUDIO-10X §9.1, the public "Not yet" list: what Studio can't do yet, and until when, or the page that says more. */
+export const NOT_YET: ReadonlyArray<readonly [what: string, until: string, page?: string]> = [
+  ["Opening every langgraph.json", "which settings and graph locations Studio takes", LANGGRAPH_JSON_DOCS],
   ["Hosted review of tests", "not planned for the local Studio"],
   ["Attaching a Python debugger to non-LangGraph Python bridges", "Python LangGraph supports --debug-port (debugpy); Node uses --inspect"]
 ];
@@ -77,7 +77,9 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
           <details className="not-yet" data-testid="not-yet">
             <summary>What Studio can't do yet</summary>
             <ul className="not-yet-list">
-              {NOT_YET.map(([what, until]) => <li key={what}>{what} <span className="quiet">· {until}</span></li>)}
+              {NOT_YET.map(([what, until, page]) => (
+                <li key={what}>{what} <span className="quiet">· {page === undefined ? until : <a href={page} target="_blank" rel="noreferrer">{until}</a>}</span></li>
+              ))}
             </ul>
           </details>
         </section>
