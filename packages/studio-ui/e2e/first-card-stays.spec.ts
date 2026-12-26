@@ -221,6 +221,21 @@ describe.each(e2eEngines())("a run that asks three things at once, in %s", (engi
     await watched.context.close();
   }, 60_000);
 
+  it("shows a card when the change stream is held back, as by a tunnel, and a approves it", async () => {
+    const { page, watched, cards, answered } = await opened(async (page) => {
+      await page.route(
+        (url) => url.pathname.endsWith("/studio/v1/changes/stream"),
+        () => undefined,
+      );
+    });
+    const [card, ...others] = await cards();
+    expect(others).toEqual([]);
+    expect(await page.getByTestId("decision-choice").count()).toBe(2);
+    await page.keyboard.press("a");
+    await expect.poll(answered).toEqual([card]);
+    await watched.context.close();
+  }, 60_000);
+
   it.each([
     ["the question the address names", "two", {}],
     ["a question where the address asks for the decision", undefined, { tab: "decision" }],

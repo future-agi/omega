@@ -130,10 +130,9 @@ export function useConversation(threadId: string | undefined, routeRunId: string
   }, [connection, epoch, ready, streamed, failure, keys, withTotals]);
 
   // A read that hangs holds no question back for long.
-  const reading = ready && (streamed || failure !== undefined);
   const shownRuns = ids.join("|");
   useEffect(() => {
-    if (!reading || shownRuns === "") return;
+    if (!ready || shownRuns === "") return;
     const timer = setTimeout(() => {
       const late = shownRuns.split("|").filter((runId) => cache.current.get(runId) === undefined && !notRead.current.has(runId));
       if (late.length === 0) return;
@@ -141,7 +140,7 @@ export function useConversation(threadId: string | undefined, routeRunId: string
       setVersion((count) => count + 1);
     }, UNREAD_MS);
     return () => clearTimeout(timer);
-  }, [reading, shownRuns]);
+  }, [ready, shownRuns]);
 
   // The conversation's totals: read when the server advertises them, again whenever a turn settles (or the thread's runs
   // change). While a turn runs its time grows and its calls are not all in, so the last settled reading is not shown.
