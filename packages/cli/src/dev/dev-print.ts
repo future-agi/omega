@@ -2,7 +2,7 @@
 // error and its fix), the worker running its code (and its debugger), whether that code traces to Future AGI,
 // and where runs are kept; and, when a reload changes it, whether the code now traces. Never an env value.
 
-import { studioPlatformLink, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio";
+import { studioPlatformLink, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio"; import type { QueuedRunsFound } from "./queued-runs-found.js";
 import { resolveFutureAgiTracingConfig } from "@omega/core";
 import { cannotRunLine, problemLine } from "./dev-human-print.js";
 import { STUDIO_KEY_FILE, type StudioKeyOrigin } from "./dev-key.js";
@@ -116,6 +116,36 @@ export function keyLine(origin: StudioKeyOrigin): string {
   if (origin === "environment") return "  The link carries the key supplied through OMEGA_STUDIO_TOKEN; it is not saved to the project key file."; const where = `${STUDIO_KEY_FILE.split("\\").join("/")}, readable only by you`;
   if (origin === "rotated") return `  The link carries this project's new key (${where}); links with the old key cannot open this server. Other instances still running keep their keys.`;
   return `  Key: ${STUDIO_KEY_FILE.split("\\").join("/")} (only you can read it); the link works after a restart on the same host and port.`;
+}
+
+const runsOf = (count: number) => (count === 1 ? "1 run" : `${count} runs`);
+/** "03:44", or "Dec 27, 03:44" on another day than `now`'s, in this machine's time. */
+function atWords(iso: string, now: number): string {
+  const at = new Date(iso), time = { hour: "2-digit", minute: "2-digit", hour12: false } as const;
+  return at.toDateString() === new Date(now).toDateString() ? at.toLocaleTimeString("en-US", time) : at.toLocaleString("en-US", { month: "short", day: "numeric", ...time });
+}
+
+/**
+ * The queued and delayed runs that an earlier omega dev left, said at the start because this one starts them by itself and
+ * they may send something: how many, when, and how to cancel them instead.
+ */
+export function queuedRunsFoundLines(found: QueuedRunsFound, onRestart: "resume" | "cancel" | undefined, now = Date.now()): string[] {
+  const lines: string[] = [];
+  const later = found.resumed.flatMap(({ startsAt }) => (startsAt === null ? [] : [startsAt])).sort();
+  const waiting = found.resumed.length, first = waiting - later.length;
+  if (waiting > 0) {
+    const starts = [first === 0 ? undefined : first === waiting ? `${waiting === 1 ? "it starts" : "they start"} now${waiting === 1 ? "" : ", in their order"}` : `${first} ${first === 1 ? "starts" : "start"} now`,
+      later.length === 0 ? undefined : later.length === 1 && waiting === 1 ? `it starts at ${atWords(later[0]!, now)}` : `${later.length === 1 ? "one starts" : "the next starts"} at ${atWords(later[0]!, now)}`].filter((part) => part !== undefined);
+    lines.push(`${runsOf(waiting)} of an earlier omega dev ${waiting === 1 ? "was" : "were"} still waiting: ${starts.join(", ")}. To cancel such runs at a start: omega dev --queued-runs-on-restart cancel`);
+  }
+  const cancelled = found.cancelledRunIds.length;
+  if (cancelled > 0) lines.push(`${runsOf(cancelled)} of an earlier omega dev ${cancelled === 1 ? "was" : "were"} still waiting and ${cancelled === 1 ? "is" : "are"} cancelled${onRestart === "cancel" ? " (--queued-runs-on-restart cancel)" : ": the agent no longer loads here, or a test had asked for it"}`);
+  return lines;
+}
+
+/** Said when omega dev stops while runs wait: the next start would begin them. */
+export function queuedRunsLeftLine(count: number, onRestart: "resume" | "cancel" | undefined): string {
+  return `${runsOf(count)} still ${count === 1 ? "waits" : "wait"}. The next omega dev here ${onRestart === "cancel" ? "without --queued-runs-on-restart cancel starts" : "starts"} ${count === 1 ? "it" : "them"}${onRestart === "cancel" ? "" : "; with --queued-runs-on-restart cancel it cancels " + (count === 1 ? "it" : "them")}.`;
 }
 
 function retentionFailureReason(error: unknown): string {

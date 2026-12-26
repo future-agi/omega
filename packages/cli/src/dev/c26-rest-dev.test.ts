@@ -14,7 +14,7 @@ vi.mock("@omega/studio", async (importOriginal) => ({
   StudioWorkerHost: { start: async () => ({ project: { entries: [] }, moduleStore: () => undefined,
     tracing: () => "off", close: async () => undefined, subscribe: () => () => undefined }) },
   // The store has no run notices to send; omega dev's run webhook sender polls this queue.
-  StudioDevStore: { open: async () => ({ close: () => undefined, notices: { due: () => [], expire: () => 0, capPending: () => 0, purge: () => 0 } }) }, LegacyStudioRuns: { find: () => undefined },
+  StudioDevStore: { open: async () => ({ close: () => undefined, policies: { queued: () => [] }, notices: { due: () => [], expire: () => 0, capPending: () => 0, purge: () => 0 } }) }, LegacyStudioRuns: { find: () => undefined },
   startStudioServer: async (options: { token: string }) => ({ token: options.token, port: 4192, close: async () => undefined }),
   studioTraceDirectory: (file: string) => path.join(path.dirname(file), "traces"),
   studioAuditLocation: (file: string) => `${file}.audit`, watchStudioProject: () => ({ close: () => undefined }),

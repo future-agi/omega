@@ -14,7 +14,7 @@
 // and tokens beside its name, where its row said them before the Stop (under its name when narrow); the stop words go on
 // the line under them, and a screen reader reads them in that order.
 
-import { Fragment, useState, type ReactElement } from "react";
+import { Fragment, useState, type ReactElement } from "react"; import { whenWords } from "../app/when-words.js";
 import type { StudioGraphDocument, StudioNodeCall, StudioRunView } from "@omega/studio-protocol/client";
 import { askProgressWords } from "../calls/ask-words.js";
 import { StepNestedCalls } from "../calls/StepNestedCalls.js";
@@ -116,8 +116,15 @@ const clock = (iso: string | null) => {
   return Number.isFinite(at) ? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
 };
 
+/** When a run that was asked for with a delay starts, while that lies ahead: "3:44 AM", "Dec 27, 3:44 AM". */
+export function startsLater(view: Pick<StudioRunView, "status"> & { readonly policy?: StudioRunView["policy"] } | undefined, now = Date.now()): string | undefined {
+  const at = view?.status === "queued" ? Date.parse(view.policy?.startAfter ?? "") : Number.NaN;
+  return at > now ? whenWords(at, now) : undefined;
+}
+
 export function StepsGroup(props: StepsGroupProps): ReactElement | null {
   const { runId, agent, totals, view, running, level, changed, selectedNodeId, onSelectNode } = props;
+  const starts = startsLater(view);
   // One list for the line and the rows: the group says as many steps as it opens to.
   const rows = listedRows(props.rows, view, props.graph, totals);
   const unsettled = rows.some((row) => row.status === "failed" || row.status === "waiting" || row.status === "interrupted" || row.status === "paused" || row.status === "cancelled");
@@ -140,7 +147,7 @@ export function StepsGroup(props: StepsGroupProps): ReactElement | null {
       <button type="button" className="steps-head" aria-expanded={open} data-testid="steps-toggle" onClick={() => setToggled(!open)}>
         {running && askingNode !== undefined
           ? <AskingLine runId={runId} nodeId={askingNode} line={(asks) => groupLine(agent, rows, totals, running, props.stopped, props.cancelled === true, 0, countKnown, asks)} />
-          : <span className="steps-line">{groupLine(agent, rows, totals, running, props.stopped, props.cancelled === true, 0, countKnown)}</span>}
+          : <span className="steps-line">{starts !== undefined ? `${agent} starts at ${starts}` : groupLine(agent, rows, totals, running, props.stopped, props.cancelled === true, 0, countKnown)}</span>}
         {wait !== undefined && <span className="steps-wait" data-testid="steps-wait">{wait}</span>}
         <Icon name={open ? "collapse" : "expand"} size={14} className="steps-caret" />
       </button>
