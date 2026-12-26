@@ -51,7 +51,9 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
   const [live, setLive] = useState<LiveReply | undefined>();
   const [transientProblem, setProblem] = useState<string | undefined>();
   const [stopRefusal, setStopRefusal] = useState<string | undefined>();
-  const problem = stopRefusal ?? transientProblem;
+  // Why the last message, edit or retry was refused: it stays until the next one goes, or another conversation is shown.
+  const [refused, setRefused] = useState<string | undefined>();
+  const problem = stopRefusal ?? refused ?? transientProblem;
   const [graphRun, setGraphRun] = useState<string | undefined>();
   const [sending, setSending] = useState(false);
   const [reads, setReads] = useState(0);
@@ -64,7 +66,9 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
   const reload = useCallback(() => setReads((count) => count + 1), []);
 
   // A refusal belongs to the conversation that produced it, not the next conversation on this page.
-  useEffect(() => { setStopRefusal(undefined); setProblem(undefined); }, [threadId]);
+  useEffect(() => { setStopRefusal(undefined); setRefused(undefined); setProblem(undefined); }, [threadId]);
+  // The conversation made for a first message that was refused: the next try goes into it, so none is left empty in the list.
+  const made = useRef<{ readonly entryId: string; readonly connection: object; readonly thread: string } | undefined>();
 
   // A chat read does not settle a refused write; a confirmed return to running does.
   useEffect(() => {
@@ -117,12 +121,16 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
   const write = useCallback(async (start: (api: StudioClient, thread: string) => Promise<StudioRunView>): Promise<boolean> => {
     setSending(true);
     setStopRefusal(undefined);
+    setRefused(undefined);
     setProblem(undefined);
-    let creating = threadId === undefined;
+    const waiting = made.current?.entryId === entryId && made.current.connection === connection ? made.current.thread : undefined;
+    let creating = threadId === undefined && waiting === undefined;
     try {
-      const thread = threadId ?? (await connection.call((api) => createNamedThread(api, entryId))).id;
+      const thread = threadId ?? waiting ?? (await connection.call((api) => createNamedThread(api, entryId))).id;
       creating = false;
+      if (threadId === undefined) made.current = { entryId, connection, thread };
       const run = await connection.call((api) => start(api, thread));
+      made.current = undefined;
       setStarted({ thread, run: run.id, after: readsNow.current + 1 });
       open(thread, run.id);
       reload();
@@ -133,7 +141,10 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
       // A refusal (403) is said in the words a control the caller's list turns off says.
       const role = refusedOnAttempt(error, creating ? "threads:create" : "run", connection.info);
       if (role === undefined && deploymentRefusal(error) !== undefined) setStopRefusal(refusal(error, servedBy(connection.info)));
-      else setProblem(error instanceof StudioClientError && error.code === "thread_busy" ? BUSY_COPY : role ?? words(error));
+      else if (error instanceof StudioClientError && error.code === "thread_busy") setProblem(BUSY_COPY);
+      else setRefused(role ?? words(error));
+      // It was deleted meanwhile: the next try makes another.
+      if (error instanceof StudioClientError && error.status === 404) made.current = undefined;
       reload();
       return false;
     } finally { setSending(false); }
