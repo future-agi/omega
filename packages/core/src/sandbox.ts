@@ -1015,7 +1015,7 @@ export class LocalSandbox implements Sandbox {
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this), ...(commandToken === undefined ? {} : { [SANDBOX_COMMAND_TOKEN_ENV]: commandToken }) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone. Nor do restored read-only paths.
-        ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), ...sandboxCommandSupervision(confined, commandToken), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine), onStop: (pid: number, graceMs: number) => notifySandboxSpawn(command, { stopping: noteLocalSandboxCommandStop(this, pid, command.command, graceMs) }),
+        ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), ...sandboxCommandSupervision(confined, commandToken), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine), onStop: (pid: number, graceMs: number) => notifySandboxSpawn(command, { stopping: noteLocalSandboxCommandStop(this, pid, command.command, graceMs, command.args) }),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),
@@ -6660,16 +6660,16 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       }
       settled = true;
       cleanup();
-      const output = captured();
+      const output = captured(), isEndedByStop = signal === "SIGKILL" && terminatingSignal === "SIGTERM"; // only the held shell was left
       // Killed by the watchdog: never a success, whatever the wrapper's status.
       const killed = confinementKill === undefined ? undefined : SANDBOX_CONFINEMENT_KILL_MESSAGE[confinementKill];
       const result = {
-        exitCode: cancelled ? 130 : killed !== undefined ? 137 : code ?? 1,
+        exitCode: cancelled ? 130 : killed !== undefined ? 137 : code ?? (isEndedByStop ? 143 : 1),
         ...output,
         stderr: cancelled && !output.stderr ? "Command cancelled." : killed !== undefined ? `${output.stderr}${output.stderr === "" || output.stderr.endsWith("\n") ? "" : "\n"}${killed}\n` : output.stderr,
         timedOut,
         timeoutMs: options.timeoutMs,
-        ...(signal !== null ? { signal } : terminatingSignal !== undefined ? { signal: terminatingSignal } : {}),
+        ...(signal !== null && !isEndedByStop ? { signal } : terminatingSignal !== undefined ? { signal: terminatingSignal } : {}),
         ...(cancelled ? { cancelled: true } : {}),
         ...(confinementKill !== undefined ? { confinementKill } : {})
       };

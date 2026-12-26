@@ -69,19 +69,8 @@ const LINES = {
   "a command in a longer line": "bash work.sh; echo after",
 };
 
-/**
- * Commands that break file.txt and put it back within the time: with no handler for SIGTERM left (or ever) by then, or in the
- * step after the one that SIGTERM ends.
- */
+/** Programs that break file.txt and put it back within the time, with no handler for SIGTERM left (or ever) by then. */
 const CONFINED_COMMANDS = {
-  "a line whose next step puts the file back": {
-    line: "cp file.txt bak; echo broken > file.txt; echo 1 > started.txt; sleep 30; sleep 0.2; mv bak file.txt",
-  },
-  "a line whose next step is a program that puts it back": {
-    file: "restore.mjs",
-    line: `echo broken > file.txt; echo 1 > started.txt; sleep 30; '${process.execPath}' restore.mjs`,
-    text: `import { writeFileSync } from "node:fs"; writeFileSync("file.txt", "whole\\n");\n`,
-  },
   "Python's finally": {
     file: "finally.py",
     line: "exec python3 finally.py",
@@ -137,6 +126,35 @@ while signal.SIGTERM not in signal.sigpending(): time.sleep(0.05)
 time.sleep(0.3); open("file.txt", "w").write("whole\\n")
 `,
   },
+};
+
+/** Lines with more behind the program that is running when they are stopped, and what log.txt holds then. */
+const RUNS = "echo 2 > started.txt; sleep 30";
+const MORE_BEHIND_IT: Record<string, readonly [line: string, log: string]> = {
+  "after a semicolon": [`${RUNS}; echo next > next.txt`, ""],
+  "on the next line": [`${RUNS}\necho next > next.txt`, ""],
+  "in a loop": [`for i in 1 2 3; do ${RUNS}; echo next > next.txt; done`, ""],
+  "in ( ... ) and after a pipe": [
+    `(${RUNS}; echo next > next.txt) | cat; echo next > next.txt`,
+    "",
+  ],
+  "after a wait for a background job": [
+    "sleep 30 & echo 2 > started.txt; wait; echo next > next.txt",
+    "",
+  ],
+  "after a program that cleans up": ["bash work.sh; echo next > next.txt", "TERM\nrestored\n"],
+  "in a line that ignores SIGTERM": [
+    "trap '' TERM; echo 2 > started.txt; sleep 1.6; echo next > next.txt",
+    "",
+  ],
+  "in a loop that ignores SIGTERM": [
+    "trap '' TERM; echo 2 > started.txt; sleep 1.6; while :; do echo next > next.txt; sleep 0.1; done | cat",
+    "",
+  ],
+  "in a line with a trap for its end": [
+    `trap 'echo end >> log.txt' EXIT; ${RUNS}; echo next > next.txt`,
+    "end\n",
+  ],
 };
 
 describe.skipIf(process.platform === "win32")(
@@ -340,6 +358,55 @@ describe.skipIf(process.platform === "win32")(
         20_000,
       );
     }
+
+    for (const [name, [line, log]] of Object.entries(MORE_BEHIND_IT)) {
+      it(`no further command of the line begins: ${name}`, async () => {
+        for (const confineShell of canConfine ? (["off", "auto"] as const) : (["off"] as const)) {
+          for (const isAbort of [true, false]) {
+            const root = workspace(),
+              abort = new AbortController();
+            const sandbox = new LocalSandbox({ mode: "local", root, confineShell });
+            const run = sandbox.run({
+              command: "bash",
+              args: ["-c", line],
+              signal: abort.signal,
+              timeoutMs: isAbort ? 60_000 : 1_200,
+            });
+            await started(root);
+            if (isAbort) await new Promise((resolve) => setTimeout(resolve, 400));
+            if (isAbort) abort.abort();
+            expect(await run).toMatchObject(isAbort ? { cancelled: true } : { timedOut: true });
+            await sandbox.dispose();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            const how = `${confineShell}, ${isAbort ? "abort" : "time limit"}`;
+            expect(read(root, "log.txt"), how).toBe(log);
+            expect(read(root, "next.txt"), how).toBe("");
+          }
+        }
+      }, 30_000);
+    }
+
+    it.runIf(canConfine)(
+      "a stopped line is over as soon as its programs have ended",
+      async () => {
+        const root = workspace(),
+          abort = new AbortController();
+        const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto" });
+        const run = sandbox.run({
+          command: "bash",
+          args: ["-c", "echo 2 > started.txt; sleep 30; echo next > next.txt"],
+          signal: abort.signal,
+          timeoutMs: 60_000,
+        });
+        await started(root);
+        const from = Date.now();
+        abort.abort();
+        expect(await run).toMatchObject({ cancelled: true, exitCode: 130, signal: "SIGTERM" });
+        expect(Date.now() - from).toBeLessThan(1_200);
+        await sandbox.dispose();
+      },
+      20_000,
+    );
 
     for (const [name, program] of Object.entries(CONFINED_COMMANDS)) {
       it.runIf(canConfine)(

@@ -771,15 +771,15 @@ function endTokenMembersNow(token: string): void {
   }
 }
 
-/** True while a process of the group `pgid` still runs. One that has ended and waits for this process to take note does not count. */
-function groupRuns(pgid: number): boolean {
+/** True while a process of the group `pgid` still runs, `except` these. One that has ended and waits for this process to take note does not count. */
+function groupRuns(pgid: number, except: ReadonlySet<number> = new Set()): boolean {
   if (!groupExists(pgid)) return false;
-  if (process.platform === "linux") return groupMembers(pgid, "").length > 0;
+  if (process.platform === "linux") return groupMembers(pgid, "").some(({ pid }) => !except.has(pid));
   try {
-    const rows = execFileSync("ps", ["-axo", "pgid=,stat="], { encoding: "utf8", timeout: 500, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const rows = execFileSync("ps", ["-axo", "pgid=,pid=,stat="], { encoding: "utf8", timeout: 500, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
     return rows.split("\n").some((row) => {
-      const [group, state = ""] = row.trim().split(/\s+/u);
-      return Number(group) === pgid && !state.startsWith("Z");
+      const [group, pid, state = ""] = row.trim().split(/\s+/u);
+      return Number(group) === pgid && !except.has(Number(pid)) && !state.startsWith("Z");
     });
   } catch {
     return true;
@@ -798,18 +798,19 @@ export function noteProcessIsEnding(): void {
  * killed, also when the command has settled and left it. A process that ends meanwhile waits for the rest of the time, for
  * nothing could end the group later; one that wants it gone calls `end()` first.
  *
- * A confined Linux command is process 1 of its PID namespace, and the kernel drops SIGTERM for a process 1 without a handler. It keeps
- * its time all the same: it may be a shell line whose next step puts a file back, or a program in the middle of a change.
+ * No further command of the line begins: a shell that would outlive SIGTERM is held first ({@link holdCommandLine}), and the group is
+ * ended as soon as only it is left. A program that is process 1 of its PID namespace and has no handler for SIGTERM does not notice the
+ * signal. It keeps its time all the same: it may be in the middle of a change. `args`: what `program` was started with.
  */
-export function noteLocalSandboxCommandStop(sandbox: object, pgid: number, program: string, graceMs: number): SandboxCommandStop {
-  const endsAt = performance.now() + graceMs;
+export function noteLocalSandboxCommandStop(sandbox: object, pgid: number, program: string, graceMs: number, args: readonly string[] = []): SandboxCommandStop {
+  const endsAt = performance.now() + graceMs, held = holdCommandLine(pgid, args);
   const isOver = async (): Promise<boolean> => {
     // Until the command settles the sandbox itself sends SIGKILL at that time; a moment more for that to be seen.
     if (!stop.settled) return performance.now() > endsAt + 500;
     return performance.now() >= endsAt || !groupExists(pgid) || (await groupMembersAsync(pgid, program)).length === 0;
   };
   const watch = async (): Promise<void> => {
-    do await new Promise((resolve) => setTimeout(resolve, 25)); while (!(await isOver()));
+    do { await new Promise((resolve) => setTimeout(resolve, 25)); if (held.has(pgid) && (await groupMembersAsync(pgid, program)).every(({ pid }) => held.has(pid))) stop.end(); } while (!(await isOver()));
     // The sandbox's own SIGKILL was for the command, and is gone with it.
     if (!stop.settled || performance.now() < endsAt || !groupExists(pgid)) return;
     const left = groupMembers(pgid, program).map(({ pid, command }) => ({ pid: Math.abs(pid), command }));
@@ -835,7 +836,7 @@ export function noteLocalSandboxCommandStop(sandbox: object, pgid: number, progr
   stoppedCommands.set(pgid, stop);
   const release = isProcessEnding ? undefined : holdUntilProcessEnds(() => {
     const nap = new Int32Array(new SharedArrayBuffer(4));
-    while (performance.now() < endsAt && groupRuns(pgid)) Atomics.wait(nap, 0, 0, 25);
+    while (performance.now() < endsAt && groupRuns(pgid, held)) Atomics.wait(nap, 0, 0, 25);
     if (groupRuns(pgid)) stop.end();
   });
   const stops = sandboxStops.get(sandbox) ?? new Set<Promise<void>>();
@@ -855,3 +856,92 @@ export function localCommandStopOver(pgid: number): Promise<void> | undefined {
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { holdUntilProcessEnds } from "./harness-os/sandbox/service-process-groups.js";
+
+/** The programs that read a command line and start its commands one after the other. */
+const SHELL_NAME = /^(?:ba|da|a|z|k|mk|fi)?sh$/u;
+/** SIGTERM in the signal masks of `/proc/<pid>/status`. */
+const TERM_BIT = 1n << 14n;
+/** `trap '' TERM`, after which a shell and what it starts do not end by SIGTERM. */
+const IGNORES_TERM = /\btrap\s+(?:--\s+)?(?:''|"")\s[^;&|\n]*(?:TERM|\b15\b)/u;
+
+/** A shell of a process group, as `/proc` shows it. */
+interface GroupShell {
+  readonly pid: number;
+  readonly parent: number;
+  /** Process 1 of a PID namespace inside this one: the kernel drops SIGTERM for it when it has no handler. */
+  readonly isFirst: boolean;
+  readonly ignoresTerm: boolean;
+  readonly catchesTerm: boolean;
+  /** The arguments of one that was given its line (`bash -lc <line>`). A copy that the shell makes of itself, for a pipe or `( ... )`, has the same. */
+  readonly line: string | undefined;
+}
+
+function shellsOf(pgid: number): GroupShell[] {
+  return groupMembers(pgid, "").flatMap(({ pid }) => {
+    try {
+      const status = readFileSync(`/proc/${pid}/status`, "utf8");
+      const field = (name: string): string => new RegExp(`^${name}:\\s*(.*)$`, "mu").exec(status)?.[1] ?? "";
+      const has = (mask: string): boolean => (BigInt(`0x${field(mask) || "0"}`) & TERM_BIT) !== 0n;
+      const program = path.basename(readlinkSync(`/proc/${pid}/exe`));
+      if (!SHELL_NAME.test(program === "busybox" ? field("Name") : program)) return [];
+      const args = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+      const isGivenLine = args.split("\0").slice(1, 4).some((arg) => /^-[a-z]*c[a-z]*$/u.test(arg));
+      const pids = field("NSpid").split(/\s+/u);
+      return [{ pid, parent: Number(field("PPid")), isFirst: pids.length > 1 && pids.at(-1) === "1", ignoresTerm: has("SigIgn"), catchesTerm: has("SigCgt"), line: isGivenLine ? args : undefined }];
+    } catch {
+      return []; // it has ended
+    }
+  });
+}
+
+/**
+ * Holds (SIGSTOP) the shells of a command that would go on with the next command of their line after SIGTERM, before it is sent:
+ * - One that is process 1 of its PID namespace and has no handler for SIGTERM. Anywhere else the signal ends it.
+ * - The one that was given the line, and its copies, where it ignores SIGTERM.
+ * SIGSTOP from outside cannot be refused. A shell with a handler of its own runs that. Returns what is held, and the group's leader
+ * when that is the `unshare` in front of such a process 1, which only waits for it.
+ */
+function holdCommandLine(pgid: number, args: readonly string[]): ReadonlySet<number> {
+  const held = new Set<number>();
+  if (process.platform === "win32" || !(pgid > 1)) return held;
+  const hold = (pids: readonly number[]): boolean => {
+    const more = pids.filter((pid) => !held.has(pid));
+    for (const pid of more) {
+      held.add(pid);
+      try {
+        process.kill(pid, "SIGSTOP");
+      } catch {
+        // It has ended.
+      }
+    }
+    return more.length > 0;
+  };
+  const look = (): number[] => {
+    if (process.platform !== "linux") return linesIgnoringTerm(pgid);
+    const shells = shellsOf(pgid);
+    const top = shells.find((shell) => shell.line !== undefined && !shells.some(({ pid }) => pid === shell.parent));
+    return shells.flatMap((shell) => {
+      const isHeld = shell.isFirst && !shell.catchesTerm && !shell.ignoresTerm || shell.ignoresTerm && shell.line !== undefined && shell.line === top?.line;
+      if (isHeld && shell.isFirst && shell.parent === pgid) held.add(pgid); // it only waits, and is not stopped itself
+      return isHeld ? [shell.pid] : [];
+    });
+  };
+  if (process.platform !== "linux" && !args.some((arg) => IGNORES_TERM.test(arg))) return held;
+  // A shell can have made one more copy of itself before it stood still.
+  for (let looks = 0; looks < 3 && hold(look()); looks += 1);
+  return held;
+}
+
+/** Where no `/proc` tells which signals a program ignores, the line does: the leader of the group, and its copies, which show the same line. */
+function linesIgnoringTerm(pgid: number): number[] {
+  try {
+    const rows = execFileSync("ps", ["-axo", "pid=,pgid=,command="], { encoding: "utf8", timeout: 500, maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] })
+      .split("\n").flatMap((row) => { const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(row); return found !== null && Number(found[2]) === pgid ? [{ pid: Number(found[1]), command: found[3]! }] : []; });
+    const leader = rows.find(({ pid }) => pid === pgid);
+    if (leader === undefined || !SHELL_NAME.test(path.basename(leader.command.split(/\s/u, 1)[0]!))) return [];
+    return rows.filter(({ command }) => command === leader.command).map(({ pid }) => pid);
+  } catch {
+    return [];
+  }
+}
+import { readlinkSync } from "node:fs";
