@@ -534,7 +534,8 @@ async function runRuns(args: readonly string[], io: FleetCommandIo): Promise<num
     if (surface === "workspace" || (surface === "os" && agent === undefined)) {
       if (agent !== undefined) {
         const wf = await httpRequest(ctx, "GET", `/workspace/workforce/agents/${seg(agent)}/runs`, { query });
-        if (wf.ok || !isFallbackResponse(wf)) return wf;
+        if (wf.ok) return { ...wf, value: { runs: runsOfAgent(wf.value, flagValue(args, "--limit")) } };
+        if (!isFallbackResponse(wf)) return wf;
       }
       return httpRequest(ctx, "GET", "/workspace/conversations", { query: agent !== undefined ? { ...query, agentId: agent } : query });
     }
@@ -564,6 +565,15 @@ async function runRuns(args: readonly string[], io: FleetCommandIo): Promise<num
   ];
   writeOut(io, `${sanitizeBlock(lines.join("\n"))}\n`);
   return 0;
+}
+
+/** The server lists the tasks of an agent's chats. `logs`, `rewind` and `fork` take the id of the chat. A limit of 0 is none. */
+function runsOfAgent(value: unknown, limit: string | undefined): JsonRecord[] {
+  const runs = extractArray(value, ["runs", "conversations", "items"]).map((run) => {
+    const chatId = firstString(run, ["conversationId"]);
+    return chatId === undefined ? run : { ...run, id: chatId, ...(run.id !== undefined && run.id !== chatId ? { taskId: run.id } : {}) };
+  });
+  return limit !== undefined && /^\d+$/.test(limit.trim()) ? runs.slice(0, Number.parseInt(limit.trim(), 10) || undefined) : runs;
 }
 
 async function runLogs(args: readonly string[], io: FleetCommandIo): Promise<number> {
@@ -652,8 +662,9 @@ async function runRewindOrFork(verb: "rewind" | "fork", args: readonly string[],
         const stepNum = Number.parseInt(stepArg.trim(), 10);
         const convRes = await httpRequest(ctx, "GET", `/workspace/conversations/${seg(runId)}`);
         if (!convRes.ok) return convRes;
-        const conv = unwrapObject(convRes.value, ["conversation", "run", "data"]);
-        const msgs = extractArray(conv, ["messages", "steps"]);
+        // The messages stand beside the conversation. Some servers have them in it.
+        const beside = isRecord(convRes.value) ? extractArray(convRes.value, ["messages", "steps"]) : [];
+        const msgs = beside.length > 0 ? beside : extractArray(unwrapObject(convRes.value, ["conversation", "run", "data"]), ["messages", "steps"]);
         const exact = msgs.find((m) => m.step === stepNum || m.index === stepNum || m.seq === stepNum);
         const chosen = exact ?? (stepNum === 0 ? msgs[0] : msgs[stepNum - 1]);
         upToMessageId = chosen !== undefined ? firstString(chosen, ["id", "messageId", "stepId"]) : undefined;
@@ -1402,15 +1413,16 @@ async function trySurfaces(
   order: readonly FleetSurface[],
   fn: (surface: FleetSurface) => Promise<HttpResult>
 ): Promise<HttpResult> {
-  let last: HttpResult = { ok: false, status: 404, value: {}, rawText: "" };
+  /** The last refusal of a surface that is open to this key, such as "Agent not found". */
+  let answer: HttpResult | undefined;
   for (let i = 0; i < order.length; i += 1) {
     const res = await fn(order[i]!);
     if (res.ok) return res;
-    last = res;
+    if (!isOperatorRouteRefusal(res, order[i]!)) answer = res;
     if (i < order.length - 1 && isFallbackResponse(res)) continue;
-    return res;
+    return answer ?? res;
   }
-  return last;
+  return answer ?? { ok: false, status: 404, value: {}, rawText: "" };
 }
 
 async function httpRequest(
@@ -1736,8 +1748,22 @@ function extractResponseErrorCode(value: unknown): string | undefined {
   );
 }
 
+const OPERATOR_ROUTE_REFUSAL_SCHEMA = "omega-os-authz/v1";
+
 function isFallbackResponse(res: HttpResult): boolean {
   if (FALLBACK_STATUSES.has(res.status)) return true;
-  return res.status === 403 && extractResponseErrorCode(res.value) === ROUTE_NOT_IN_MANIFEST_CODE;
+  return res.status === 403 && (extractResponseErrorCode(res.value) === ROUTE_NOT_IN_MANIFEST_CODE || isOsRefusal(res));
+}
+
+function isOsRefusal(res: HttpResult): boolean {
+  return isRecord(res.value) && res.value.schemaVersion === OPERATOR_ROUTE_REFUSAL_SCHEMA;
+}
+
+/**
+ * A server that several organizations share keeps `/os` and `/studio` for its operator, and refuses them to every other
+ * key before it does anything. That says nothing about what was asked for: the answer is in the key's workspace.
+ */
+function isOperatorRouteRefusal(res: HttpResult, surface: FleetSurface): boolean {
+  return res.status === 403 && (isOsRefusal(res) || (surface === "studio" && extractResponseErrorCode(res.value) === "scope_denied"));
 }
 import { localOnlyFetch } from "./same-host-fetch.js";
