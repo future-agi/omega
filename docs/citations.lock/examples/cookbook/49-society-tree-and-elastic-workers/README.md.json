@@ -25,7 +25,7 @@
       "packages/core/src/society-tree.ts:2173-2216": [{ "text": "if (treeWorkBlockReason(options) === undefined && tokenBudget?.blockReason() === undefined && !escalated", "sha": "273590b38c69" }],
       "packages/core/src/society-tree.ts:2350-2380": [{ "text": "const subArtifacts = [...subResults.values()]", "sha": "3874e9a4ac8f" }],
       "packages/core/src/society-tree.ts:2604-2614": [{ "text": "const maxWallClockMs = options.maxWallClockMs ?? options.runtimeOptions?.termination?.maxWallClockMs", "sha": "ca1a8a0e2164" }],
-      "packages/core/src/society-tree.ts:2745-2762": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "625d799d84cd" }]
+      "packages/core/src/society-tree.ts:2751-2768": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "625d799d84cd" }]
     }
   }
 }

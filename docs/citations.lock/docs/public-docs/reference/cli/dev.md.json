@@ -18,7 +18,7 @@
       "packages/cli/src/telemetry/config.ts:308-311": [{ "text": "/** Shown once, on the first run where telemetry is enabled. It informs and never waits for input. */", "sha": "762fa9eeb921" }],
       "packages/core/src/default-trace-sink.ts:266-300": [{ "text": "* @param env - The environment to read. Defaults to `process.env`.", "sha": "6433cfb3e770" }],
       "packages/core/src/futureagi-tracing.ts:68-83": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "c172c184259f" }],
-      "packages/studio/src/auth/request-gate.ts:75-79": [{ "text": "private allowedOrigin(origin: string, host: string | undefined): { readonly origin: string; readonly cross: boolean } | undefined {", "sha": "66a53cb1c55b" }],
+      "packages/studio/src/auth/request-gate.ts:76-80": [{ "text": "private allowedOrigin(origin: string, host: string | undefined): { readonly origin: string; readonly cross: boolean } | undefined {", "sha": "66a53cb1c55b" }],
       "packages/studio/src/keys/key-check.ts:45-64": [{ "text": "export async function checkStudioKey(provider: StudioProviderDefinition, key: string, options: StudioKeyCheckOptions = {}): Promise<StudioKeyCheck> {", "sha": "2abda06c0359" }],
       "packages/studio/src/source-edit/routes.ts:32-39": [{ "text": "export function assertStudioSourceRequest(context: StudioRouteContext): void {", "sha": "f63e0769d85a" }],
       "packages/studio/src/telemetry/routes.ts:220-234": [{ "text": "export function recordStudioServerStarted(", "sha": "9751f622c452" }],

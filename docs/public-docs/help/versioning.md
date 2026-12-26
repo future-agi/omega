@@ -230,7 +230,7 @@ The current source declares 21 value exports. The example compares that list wit
 
 <details><summary>Source</summary>
 
-The list is `packages/sdk/src/surface.ts:98-128`, and the surface test compares it with the package's runtime exports at `packages/sdk/src/surface.test.ts:27-33`.
+The list is `packages/sdk/src/surface.ts:115-145`, and the surface test compares it with the package's runtime exports at `packages/sdk/src/surface.test.ts:27-33`.
 
 </details>
 
