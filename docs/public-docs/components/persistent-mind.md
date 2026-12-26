@@ -478,7 +478,7 @@ Run the file directly, with `teach` and then `recall` and a directory, and it us
 
 > [!WARNING]
 > **Limits.**
-> - The mind is local: files in one directory, for processes on one machine. Its memory is one JSON file, rewritten whole under a lock on each write (the mind does not turn on the store's [journal](../memory/stores.md#append-instead-of-rewriting-journal), and reads one another store left beside the file), merging other handles' writes; for a large corpus, move to a store in [the memory catalog](../integrations/memory/index.md).
+> - The mind is local: files in one directory, for processes on one machine. Its memory is one JSON file, rewritten whole under a lock on each write (the mind does not turn on the store's [journal](../memory/stores-options.md#append-instead-of-rewriting-journal), and reads one another store left beside the file), merging other handles' writes; for a large corpus, move to a store in [the memory catalog](../integrations/memory/index.md).
 > - The learning file and the capability file are each re-read, changed and atomically replaced under a lock on every write, so handles in one process or several lose nothing. A file this version cannot read (corrupt, or not a list) is refused untouched: `publish` and `recall` throw `CapabilityPlaneFileError` instead of starting from an empty list. Recall order is fitness, then id.
 > - `LayeredMemory` and `MemoryLifecycle` keep their memories in process memory; only `SqliteBrainMemoryBackend` persists.
 > - The private layer of a `LayeredMemory` is private to the instance: any agent context reads it. Give each agent its own instance.

@@ -211,7 +211,7 @@ These limits are open: the erase guard and the verify do not close them, and the
 >
 > A keyfile beside the store protects only against that file leaking alone: anyone who can copy the directory gets both. For a deployment, give the key through the `key` option or `OMEGA_MEMORY_FILE_KEY` from a secret store. `omega memory key export` writes to stdout only and checks the key against the store before it prints; treat its output as a secret, and keep it out of tickets and logs.
 
-A store opened with `journal: true` ([Append instead of rewriting](stores.md#append-instead-of-rewriting-journal)) seals each line of `<file>.journal` with the same key (AES-256-GCM, a fresh iv per line), bound to the document's identity, the version of the document the line builds on, and the line's number. The journal holds no record text in clear either. A store with `encryption: false` writes its journal in clear text, as it writes its document.
+A store opened with `journal: true` ([Append instead of rewriting](stores-options.md#append-instead-of-rewriting-journal)) seals each line of `<file>.journal` with the same key (AES-256-GCM, a fresh iv per line), bound to the document's identity, the version of the document the line builds on, and the line's number. The journal holds no record text in clear either. A store with `encryption: false` writes its journal in clear text, as it writes its document.
 
 Who sees a difference: anything that parses the store's JSON file itself (a script, a test, another tool) finds a sealed envelope. Open the store with `FileMemoryStore` instead, or give that store `encryption: false`. Two processes sharing one file must resolve the same key; an older release cannot read a file this release sealed.
 

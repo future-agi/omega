@@ -34,7 +34,7 @@ Back up, check, restore, prune and consolidate the files that hold agent memory,
 | An event log's `.jsonl` file | `createMemoryEventLog({ filePath })` | Yes: it is only appended to, and a copy that ends inside a line loses that line when it is opened |
 | `<log>.vectors.jsonl` | the event log's embedding cache | Optional: it is rebuilt from the embedder |
 | A SQLite database (`SqliteMemoryStore`, the SQLite event store) | the store | Use SQLite's online backup, or stop the writer and copy the database with its `-wal` and `-shm` files |
-| `<store>.journal` | a `FileMemoryStore` with `journal: true`, or `omega chat` with `OMEGA_MEMORY_JOURNAL=1` | Yes, before the document: the writes since the document was last rewritten are only here, and a document copied after its journal lists every line it took in. Or turn the journal off and write once, and the journal is empty ([Append instead of rewriting](../memory/stores.md#append-instead-of-rewriting-journal)) |
+| `<store>.journal` | a `FileMemoryStore` with `journal: true`, or `omega chat` with `OMEGA_MEMORY_JOURNAL=1` | Yes, before the document: the writes since the document was last rewritten are only here, and a document copied after its journal lists every line it took in. Or turn the journal off and write once, and the journal is empty ([Append instead of rewriting](../memory/stores-options.md#append-instead-of-rewriting-journal)) |
 | `<store>.journal.stale-<hex>` | a store that found journal lines another release left out of the document | Optional: the store does not read it; keep it until you have checked it |
 | `<store>.lock`, `<store>.*.tmp` | a write in progress | No: leave them out |
 

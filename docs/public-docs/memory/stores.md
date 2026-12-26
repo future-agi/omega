@@ -319,7 +319,7 @@ Pass `readLog` in the options of `InMemoryMemoryStore` or `FileMemoryStore`. The
 
 ### Bound the records a chat writes: `automaticRecordLimit`
 
-`FileMemoryStore` rewrites its whole document on every write (unless its journal is on, see [Append instead of rewriting: `journal`](#append-instead-of-rewriting-journal)), so a store that records every chat turn gets slower with each one. The chunks of one document (`ingestMemoryDocument`), records that are stored at the same time, and the records of one erase (`verifiablyDeleteMemories`, `verifiablyEraseMultimodalMemory`) share a write. A `put` or `delete` of your own in front of the store's, such as a wrapper, a subclass, a `Proxy` or a spy in a test, is still called for every record. The chunks of a document and the records of an erase are then a write each. To keep every record and write less, set `automaticRecordLogText: false`: the operation log then names an automatic record without repeating its text, which the record itself holds. `omega chat` does this for `.omega/chat-memory.json` and removes nothing from it.
+`FileMemoryStore` rewrites its whole document on every write (unless its [journal](stores-options.md#append-instead-of-rewriting-journal) is on), so a store that records every chat turn gets slower with each one. The chunks of one document (`ingestMemoryDocument`), records that are stored at the same time, and the records of one erase (`verifiablyDeleteMemories`, `verifiablyEraseMultimodalMemory`) share a write. A `put` or `delete` of your own in front of the store's, such as a wrapper, a subclass, a `Proxy` or a spy in a test, is still called for every record. The chunks of a document and the records of an erase are then a write each. To keep every record and write less, set `automaticRecordLogText: false`: the operation log then names an automatic record without repeating its text, which the record itself holds. `omega chat` does this for `.omega/chat-memory.json` and removes nothing from it.
 
 To remove old records instead, set `automaticRecordLimit`, a positive integer, to keep only the newest automatic records of each owner, workspace and organization. The write that adds one removes the oldest past the limit, and past 1,000 characters of text per allowed record in total, with their operation-log entries.
 
@@ -328,26 +328,6 @@ An automatic record is a turn the runtime stored after a run, or a task episode 
 A removed record also leaves the receipts of earlier dreams and the copy each dream saved for its rollback, so an erase later has nothing of it to miss. Its text in a receipt reads `[redacted]`, and so does a lesson drawn from it; the lesson itself stays in the store. A rollback still takes back what the dream changed. While a dream runs, or while one of its files cannot be read, the store keeps the records, and the first write that can clean the file removes them.
 
 No part of Omega sets a limit. Only a store you open with `automaticRecordLimit` removes records, and they do not come back.
-
-### Append instead of rewriting: `journal`
-
-`journal: true` makes a `FileMemoryStore` append a write that only adds (new records, blocks and links, and new operation-log entries) to `<file>.journal` beside the document, one line per write, instead of rewriting the whole document. Every other write (an erase, a restore, an update, a removal past `automaticRecordLimit`), and the write that would take the journal past 256 entries or 1 MiB, rewrites the document with the journal's entries in it and empties the journal in the same lock. `journal: { maxEntries, maxBytes }` sets the two limits. The option is read as the options' own data and is off by default: a store without it creates no journal and writes the same bytes as before. `omega chat` turns it on for its memory when `OMEGA_MEMORY_JOURNAL=1` is set.
-
-What it saves is the time and the disk of each write. Measured on one Mac, four interleaved runs per size, with the options `omega chat` uses: a chat turn (the question and the answer, saved in one write) took a median of about 6 to 7 ms with the journal at 10, 1,000 and 5,000 records, and about 11, 15 to 17 and 29 to 52 ms without it. It wrote about 9 to 80 KB per turn instead of 0.7 to 20 MB, counting the rewrite each run needed when the journal filled. The rewrite itself costs what a write without the journal costs. How soon an answer shows does not change: `omega chat` saves a turn after the answer is shown. The first write after a store opens is not faster either.
-
-Reading is not optional. Every `FileMemoryStore` reads the journal it finds beside its document, whatever its own option says, takes it in on its next whole rewrite, and scans it when an erase is checked. A sealed store seals each line with its key, bound to the document's identity, the version of the document the line builds on, and the line's number, so a line from another store, a line out of order, or a line after a gap is not replayed. A line cut short by a crash is not replayed either, and the next write cuts it. Lines a rewrite took in but could not empty before a crash are listed in that document as taken in, and the next write empties them.
-
-#### Downgrade risk
-
-A release from before the journal reads only the document. It does not see the writes still in the journal, and its next write replaces the document without them. When this release opens the store again it does not replay those lines over a document another release changed: the next write moves the journal aside to `<file>.journal.stale-<hex>` (mode 0600), `loadReport().staleJournals` lists it, and an erase check still scans it. The records in it are not in the store.
-
-So before you go back to an older release, turn the option off (or unset `OMEGA_MEMORY_JOURNAL`) and write once, for example one chat turn: that write takes the journal in and empties it. A backup copies `<file>.journal` first and the document after it, or is taken after such a write ([List the files to back up](../deploy/memory-operations.md#list-the-files-to-back-up)).
-
-<details><summary>Source</summary>
-
-The line format, the reader and the fold: `packages/memory/src/stores/memory-file-journal.ts:1-34`. The locked append, and the rewrite that empties the journal: `packages/memory/src/memory-file-lock.ts:442-452`. Which writes are appended: `packages/memory/src/stores/memory.ts:18788-18795`.
-
-</details>
 
 ### `SqliteVectorStoreOptions`
 
@@ -1011,7 +991,7 @@ Keeps everything in one JSON file, encrypted at rest unless you pass `encryption
 
 The document has the keys `version`, `records`, `blocks`, `links` and `operations`, and a plain `delete` leaves the record's text in `operations`. The file holds no hash chain, but you can compute one over its log ([The operation log](#the-operation-log)).
 
-The store reads the file on its first call. Each later call checks the file's size and modification time, and reloads the file when another writer changed it. Each write takes a lock, rereads the file, applies this instance's own changes to it, and replaces the file in one rename ([Concurrent writers](#concurrent-writers)). With the journal on, a write that only adds appends one line to `<file>.journal` under the same lock instead, and the size and modification time checked include the journal's ([Append instead of rewriting: `journal`](#append-instead-of-rewriting-journal)).
+The store reads the file on its first call. Each later call checks the file's size and modification time, and reloads the file when another writer changed it. Each write takes a lock, rereads the file, applies this instance's own changes to it, and replaces the file in one rename ([Concurrent writers](#concurrent-writers)).
 
 `isDurable(id)` reads the file itself and says whether the record is in it. `checkMemoryDurability(store, id)` uses that disk check when a store has one, and says `checkedAgainst: "in-memory"` when it does not.
 
