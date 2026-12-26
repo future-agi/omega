@@ -178,6 +178,7 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly retry: ChatSlashCommand<Ctx>;
   readonly backgroundLane: readonly ChatSlashCommand<Ctx>[];
   readonly claims: ChatSlashCommand<Ctx>;
+  readonly swarm?: ChatSlashCommand<Ctx>;
   readonly taskTree: ChatSlashCommand<Ctx>;
   readonly process: ChatSlashCommand<Ctx>;
   readonly feedback: ChatSlashCommand<Ctx>;
@@ -329,6 +330,7 @@ export function createBuiltinSlashCommands<Ctx>(
     input.retry,
     ...input.backgroundLane,
     input.claims,
+    ...(input.swarm !== undefined ? [input.swarm] : []),
     input.taskTree,
     input.process,
     input.feedback,
