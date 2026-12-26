@@ -8,10 +8,9 @@ import { ownField, sha256Hex } from "./own-fields.js";
  *
  * Uses an Expected Value of Competition (EVC) gate to decide when a hard task warrants
  * racing 2-3 heterogeneous model/strategy runners in isolated worktrees. Independently
- * blind-verifies candidates (enforcing writer !== verifier), early-kills losing runners
- * the moment a high-confidence verified winner lands, and fuses the cleanest minimal
- * implementation diff with the strongest non-overlapping test suite when complementary
- * candidates both pass verification.
+ * blind-verifies candidates (enforcing writer !== verifier and runnerId !== verifier),
+ * early-kills losing runners with a bounded grace window so unresponsive losers never hang
+ * `race()`, supports external AbortSignals, and re-verifies any fused patch before adoption.
  */
 
 export interface EvcGateInput {
@@ -85,6 +84,7 @@ export interface EvaluatedCandidate {
   readonly strategy: string;
   readonly worktreeBranch: string;
   readonly abortedEarly: boolean;
+  readonly orphaned?: boolean;
   readonly output?: SpeculativeCandidateOutput;
   readonly verdict?: BlindCandidateVerdict;
   readonly acceptance?: SwarmAcceptanceDecision;
@@ -114,10 +114,16 @@ export interface SpeculativeRaceResult {
 }
 
 export interface SpeculativeArenaOptions {
-  /** Minimum score on a decisive verified pass that triggers immediate early-kill of slower runners. */
+  /** Minimum score on a decisive verified pass that triggers immediate early-kill of losers. */
   readonly earlyKillScoreThreshold?: number;
-  /** Whether to fuse cleanest minimal production diff + strongest non-overlapping tests when >=2 pass. */
+  /** Bounded grace period (ms) to let aborted losers settle before resolving `race()`. */
+  readonly earlyKillGraceMs?: number;
+  /** Whether to fuse cleanest minimal production diff + strongest non-overlapping tests. */
   readonly enablePatchFusion?: boolean;
+}
+
+export interface SpeculativeRaceCallOptions {
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -143,7 +149,6 @@ export function evaluateEvcGate(input: EvcGateInput): EvcGateDecision {
 
   for (let k = 2; k <= maxBranches; k += 1) {
     const failureReduction = pFail - pFail ** k;
-    // Scale in integer basis points (10_000) to stay in exact BigInt arithmetic.
     const reductionBps = BigInt(Math.round(failureReduction * 10_000));
     const expectedBenefit = (input.failurePenaltyMicroUsd * reductionBps) / 10_000n;
     const extraCost = input.marginalBranchCostMicroUsd * BigInt(k - 1);
@@ -182,8 +187,8 @@ export function evaluateEvcGate(input: EvcGateInput): EvcGateDecision {
 }
 
 /**
- * Attempt to fuse the cleanest minimal production patch from one verified candidate with
- * higher-coverage, non-overlapping test files from another verified candidate.
+ * Attempt to fuse the cleanest minimal production patch (requiring >= 1 production file) from
+ * one verified candidate with higher-coverage, non-overlapping test files from another.
  */
 export function fuseVerifiedCandidates(
   passing: readonly EvaluatedCandidate[],
@@ -212,12 +217,16 @@ export function fuseVerifiedCandidates(
     return undefined;
   }
 
-  // Pick cleanest minimal production implementation (highest score tie-broken by smallest diff).
-  const byCleanProd = [...withMetrics].sort(
+  // Require at least one production file so an empty-prod candidate never wins as "cleanest".
+  const prodCandidates = withMetrics.filter((entry) => entry.prodFiles.length > 0);
+  if (prodCandidates.length === 0) {
+    return undefined;
+  }
+
+  const byCleanProd = [...prodCandidates].sort(
     (a, b) =>
       a.prodDiffLines - b.prodDiffLines || b.candidate.verdict.score - a.candidate.verdict.score,
   );
-  // Pick strongest test suite (highest test coverage delta).
   const byBestTests = [...withMetrics].sort(
     (a, b) =>
       b.candidate.verdict.testCoverageDelta - a.candidate.verdict.testCoverageDelta ||
@@ -241,7 +250,6 @@ export function fuseVerifiedCandidates(
     return undefined;
   }
 
-  // Ensure zero path conflicts between prodPick's production files and testPick's test files.
   const prodPaths = new Set(prodPick.prodFiles.map((file) => file.path));
   for (const testFile of testPick.testFiles) {
     if (prodPaths.has(testFile.path)) {
@@ -249,7 +257,6 @@ export function fuseVerifiedCandidates(
     }
   }
 
-  // Merge non-overlapping tests from prodPick alongside testPick's superior tests.
   const fusedFiles: SpeculativePatchFile[] = [...prodPick.prodFiles, ...testPick.testFiles];
   const fusedPaths = new Set(fusedFiles.map((file) => file.path));
   for (const extraTest of prodPick.testFiles) {
@@ -281,98 +288,150 @@ export function fuseVerifiedCandidates(
 
 export class SpeculativeArena {
   private readonly earlyKillScoreThreshold: number;
+  private readonly earlyKillGraceMs: number;
   private readonly enablePatchFusion: boolean;
 
   constructor(options?: SpeculativeArenaOptions) {
     this.earlyKillScoreThreshold = ownField(options, "earlyKillScoreThreshold") ?? 92;
+    this.earlyKillGraceMs = Math.max(10, Math.floor(ownField(options, "earlyKillGraceMs") ?? 100));
     this.enablePatchFusion = ownField(options, "enablePatchFusion") ?? true;
   }
 
   /**
    * Race 1..N shadow-fork runners gated by EVC, blind-verify every finished output
-   * (enforcing writer !== verifier), early-kill slower losers on a decisive high-score win,
-   * and optionally fuse cleanest minimal diff + strongest tests.
+   * (enforcing writer !== verifier and runnerId !== verifier), early-kill slower losers on
+   * a decisive high-score win without blocking on unresponsive losers, and re-verify any
+   * fused patch before returning `mode: "fused"`.
    */
   async race(
     runners: readonly SpeculativeRunnerSpec[],
     verifier: BlindCandidateVerifier,
     evcInput: EvcGateInput,
+    callOptions?: SpeculativeRaceCallOptions,
   ): Promise<SpeculativeRaceResult> {
+    const seenRunnerIds = new Set<string>();
+    for (const runner of runners) {
+      if (seenRunnerIds.has(runner.runnerId)) {
+        throw new Error(`duplicate runnerId "${runner.runnerId}" in speculative race`);
+      }
+      seenRunnerIds.add(runner.runnerId);
+    }
+
     const raceId = `race-${randomUUID()}`;
     const evcDecision = evaluateEvcGate({
       ...evcInput,
       maxBranches: Math.min(ownField(evcInput, "maxBranches") ?? runners.length, runners.length),
     });
 
+    if (runners.length === 0) {
+      return {
+        raceId,
+        mode: "exhausted",
+        evcDecision,
+        candidates: [],
+        earlyKilledRunnerIds: [],
+        tokensSavedByEarlyKill: 0,
+        costSavedMicroUsd: 0n,
+        totalSpentMicroUsd: 0n,
+      };
+    }
+
     const activeRunners = evcDecision.shouldRace
       ? runners.slice(0, evcDecision.recommendedBranches)
       : runners.slice(0, 1);
 
+    const specById = new Map<string, SpeculativeRunnerSpec>();
     const controllers = new Map<string, AbortController>();
     const settledIds = new Set<string>();
     const earlyKilledIds = new Set<string>();
     const evaluatedById = new Map<string, EvaluatedCandidate>();
 
     for (const runner of activeRunners) {
+      specById.set(runner.runnerId, runner);
       controllers.set(runner.runnerId, new AbortController());
     }
 
+    let resolveEarlyFinish: (() => void) | undefined;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    const earlyFinishPromise = new Promise<void>((resolvePromise) => {
+      resolveEarlyFinish = resolvePromise;
+    });
+
+    const triggerGraceDeadline = (): void => {
+      if (graceTimer !== undefined) return;
+      graceTimer = setTimeout(() => {
+        resolveEarlyFinish?.();
+      }, this.earlyKillGraceMs);
+      if (typeof graceTimer.unref === "function") {
+        graceTimer.unref();
+      }
+    };
+
+    const abortAllRunners = (reason: string): void => {
+      for (const [runnerId, controller] of controllers.entries()) {
+        if (settledIds.has(runnerId)) continue;
+        if (!controller.signal.aborted) {
+          earlyKilledIds.add(runnerId);
+          controller.abort(reason);
+        }
+      }
+      triggerGraceDeadline();
+    };
+
     const abortOtherRunners = (winnerId: string): void => {
+      let abortedAny = false;
       for (const [runnerId, controller] of controllers.entries()) {
         if (runnerId === winnerId || settledIds.has(runnerId)) continue;
         if (!controller.signal.aborted) {
           earlyKilledIds.add(runnerId);
           controller.abort(`early-kill: winner ${winnerId} decisively verified`);
+          abortedAny = true;
         }
+      }
+      if (abortedAny) {
+        triggerGraceDeadline();
       }
     };
 
-    await Promise.all(
-      activeRunners.map(async (runner) => {
-        const controller = controllers.get(runner.runnerId);
-        if (controller === undefined) return;
+    const externalSignal = ownField(callOptions, "signal");
+    const onExternalAbort = (): void => {
+      abortAllRunners("external-signal-aborted");
+    };
+    if (externalSignal !== undefined) {
+      if (externalSignal.aborted) {
+        onExternalAbort();
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
 
-        try {
-          const output = await runner.execute({
-            raceId,
+    const runnerPromises = activeRunners.map(async (runner) => {
+      const controller = controllers.get(runner.runnerId);
+      if (controller === undefined) return;
+
+      try {
+        const output = await runner.execute({
+          raceId,
+          runnerId: runner.runnerId,
+          signal: controller.signal,
+        });
+        settledIds.add(runner.runnerId);
+
+        if (controller.signal.aborted) {
+          evaluatedById.set(runner.runnerId, {
             runnerId: runner.runnerId,
-            signal: controller.signal,
+            model: runner.model,
+            strategy: runner.strategy,
+            worktreeBranch: runner.worktreeBranch,
+            abortedEarly: true,
+            output,
           });
-          settledIds.add(runner.runnerId);
+          return;
+        }
 
-          if (controller.signal.aborted) {
-            evaluatedById.set(runner.runnerId, {
-              runnerId: runner.runnerId,
-              model: runner.model,
-              strategy: runner.strategy,
-              worktreeBranch: runner.worktreeBranch,
-              abortedEarly: true,
-              output,
-            });
-            return;
-          }
-
-          const verdict = await verifier(output, runner);
-          // Blind verification invariant: writer must never self-verify.
-          if (verdict.verifierId === output.authorId) {
-            evaluatedById.set(runner.runnerId, {
-              runnerId: runner.runnerId,
-              model: runner.model,
-              strategy: runner.strategy,
-              worktreeBranch: runner.worktreeBranch,
-              abortedEarly: false,
-              output,
-              verdict,
-              acceptance: {
-                accept: false,
-                kind: "failed",
-                reason: "blind-verifier violation: author cannot verify own candidate",
-              },
-            });
-            return;
-          }
-
-          const acceptance = decideSwarmAcceptance(verdict);
+        const verdict = await verifier(output, runner);
+        // Blind verification invariant: verifier must differ from BOTH authorId and runnerId.
+        if (verdict.verifierId === output.authorId || verdict.verifierId === runner.runnerId) {
           evaluatedById.set(runner.runnerId, {
             runnerId: runner.runnerId,
             model: runner.model,
@@ -381,29 +440,76 @@ export class SpeculativeArena {
             abortedEarly: false,
             output,
             verdict,
-            acceptance,
+            acceptance: {
+              accept: false,
+              kind: "failed",
+              reason: "blind-verifier violation: author/runner cannot verify own candidate",
+            },
           });
-
-          if (
-            acceptance.accept &&
-            acceptance.kind === "verified" &&
-            verdict.score >= this.earlyKillScoreThreshold
-          ) {
-            abortOtherRunners(runner.runnerId);
-          }
-        } catch (err) {
-          settledIds.add(runner.runnerId);
-          evaluatedById.set(runner.runnerId, {
-            runnerId: runner.runnerId,
-            model: runner.model,
-            strategy: runner.strategy,
-            worktreeBranch: runner.worktreeBranch,
-            abortedEarly: controller.signal.aborted,
-            error: err instanceof Error ? err.message : String(err),
-          });
+          return;
         }
-      }),
-    );
+
+        const acceptance = decideSwarmAcceptance(verdict);
+        evaluatedById.set(runner.runnerId, {
+          runnerId: runner.runnerId,
+          model: runner.model,
+          strategy: runner.strategy,
+          worktreeBranch: runner.worktreeBranch,
+          abortedEarly: false,
+          output,
+          verdict,
+          acceptance,
+        });
+
+        if (
+          acceptance.accept &&
+          acceptance.kind === "verified" &&
+          verdict.score >= this.earlyKillScoreThreshold
+        ) {
+          abortOtherRunners(runner.runnerId);
+        }
+      } catch (err) {
+        settledIds.add(runner.runnerId);
+        evaluatedById.set(runner.runnerId, {
+          runnerId: runner.runnerId,
+          model: runner.model,
+          strategy: runner.strategy,
+          worktreeBranch: runner.worktreeBranch,
+          abortedEarly: controller.signal.aborted,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    });
+
+    const allSettled = Promise.all(runnerPromises).then(() => undefined);
+    // Attach catch handler so orphaned background promises never cause unhandled rejections.
+    void allSettled.catch(() => undefined);
+
+    try {
+      await Promise.race([allSettled, earlyFinishPromise]);
+    } finally {
+      if (graceTimer !== undefined) {
+        clearTimeout(graceTimer);
+      }
+      if (externalSignal !== undefined) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    }
+
+    // Record any runner that ignored abort past the grace window as orphaned.
+    for (const runner of activeRunners) {
+      if (!evaluatedById.has(runner.runnerId)) {
+        evaluatedById.set(runner.runnerId, {
+          runnerId: runner.runnerId,
+          model: runner.model,
+          strategy: runner.strategy,
+          worktreeBranch: runner.worktreeBranch,
+          abortedEarly: true,
+          orphaned: true,
+          error: "early-kill grace timeout exceeded (runner orphaned)",
+        });
+      }
+    }
 
     const candidates = activeRunners
       .map((runner) => evaluatedById.get(runner.runnerId))
@@ -435,10 +541,6 @@ export class SpeculativeArena {
             costSavedMicroUsd += fullCost - candidate.output.costMicroUsd;
           }
         }
-      } else if (candidate.abortedEarly) {
-        // Runner terminated before emitting any billable output.
-        tokensSavedByEarlyKill += 12_000;
-        costSavedMicroUsd += 36_000n;
       }
     }
 
@@ -455,7 +557,6 @@ export class SpeculativeArena {
       };
     }
 
-    const fusedBundle = this.enablePatchFusion ? fuseVerifiedCandidates(passing) : undefined;
     const ranked = [...passing].sort((a, b) => {
       const strongA = a.acceptance?.kind === "verified" ? 1 : 0;
       const strongB = b.acceptance?.kind === "verified" ? 1 : 0;
@@ -468,12 +569,54 @@ export class SpeculativeArena {
     });
 
     const winner = ranked[0];
+
+    let verifiedFusedBundle: FusedPatchBundle | undefined;
+    if (this.enablePatchFusion) {
+      const candidateFused = fuseVerifiedCandidates(passing);
+      if (candidateFused !== undefined) {
+        const prodEval = evaluatedById.get(candidateFused.productionSourceRunnerId);
+        const testEval = evaluatedById.get(candidateFused.testSourceRunnerId);
+        const prodSpec = specById.get(candidateFused.productionSourceRunnerId);
+        if (
+          prodEval?.output !== undefined &&
+          testEval?.output !== undefined &&
+          prodSpec !== undefined
+        ) {
+          const fusedOutput: SpeculativeCandidateOutput = {
+            authorId: `fused:${prodEval.output.authorId}+${testEval.output.authorId}`,
+            summary:
+              `fused production (${prodEval.runnerId}) + tests (${testEval.runnerId}): ` +
+              prodEval.output.summary,
+            files: candidateFused.files,
+            tokensUsed: prodEval.output.tokensUsed + testEval.output.tokensUsed,
+            costMicroUsd: prodEval.output.costMicroUsd + testEval.output.costMicroUsd,
+            durationMs: Math.max(prodEval.output.durationMs, testEval.output.durationMs),
+          };
+          try {
+            const fusedVerdict = await verifier(fusedOutput, prodSpec);
+            const blindFusedOk =
+              fusedVerdict.verifierId !== prodEval.output.authorId &&
+              fusedVerdict.verifierId !== prodEval.runnerId &&
+              fusedVerdict.verifierId !== testEval.output.authorId &&
+              fusedVerdict.verifierId !== testEval.runnerId &&
+              fusedVerdict.verifierId !== fusedOutput.authorId;
+            if (blindFusedOk && decideSwarmAcceptance(fusedVerdict).accept) {
+              verifiedFusedBundle = candidateFused;
+            }
+          } catch {
+            // Fused verification failed: fall back cleanly to the best verified single winner.
+            verifiedFusedBundle = undefined;
+          }
+        }
+      }
+    }
+
     return {
       raceId,
-      mode: fusedBundle !== undefined ? "fused" : "winner",
+      mode: verifiedFusedBundle !== undefined ? "fused" : "winner",
       evcDecision,
       ...(winner !== undefined ? { winnerRunnerId: winner.runnerId } : {}),
-      ...(fusedBundle !== undefined ? { fusedBundle } : {}),
+      ...(verifiedFusedBundle !== undefined ? { fusedBundle: verifiedFusedBundle } : {}),
       candidates,
       earlyKilledRunnerIds: [...earlyKilledIds],
       tokensSavedByEarlyKill,
@@ -495,8 +638,8 @@ export interface SpeculativeArenaBenchmarkReport {
 }
 
 /**
- * Deterministic benchmark helper quantifying Speculative Arena win-rate lift, early-kill
- * budget savings, and patch fusion frequency over a 20-task hard-engineering suite.
+ * Deterministic simulated benchmark helper quantifying Speculative Arena win-rate lift,
+ * early-kill budget savings, and patch fusion frequency over a 20-task engineering suite.
  */
 export async function runSpeculativeArenaBenchmark(): Promise<SpeculativeArenaBenchmarkReport> {
   const arena = new SpeculativeArena({ earlyKillScoreThreshold: 92, enablePatchFusion: true });
@@ -509,7 +652,7 @@ export async function runSpeculativeArenaBenchmark(): Promise<SpeculativeArenaBe
   let fusedPatches = 0;
 
   for (let i = 0; i < tasksEvaluated; i += 1) {
-    const primaryPasses = i % 3 !== 0; // ~65% single-runner pass rate on hard tasks
+    const primaryPasses = i % 3 !== 0;
     const fastWinsEarly = i % 4 === 1;
     const complementaryFusion = i % 5 === 2;
     if (primaryPasses) singlePasses += 1;

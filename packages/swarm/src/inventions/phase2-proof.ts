@@ -9,6 +9,7 @@ import {
   createGitRepoSagaParticipant,
   runGitCommand,
   verifyCrossRepoMerkleBundle,
+  type CrossRepoSagaOutcome,
 } from "./cross-repo-saga.js";
 import {
   createFederationSecret,
@@ -28,12 +29,12 @@ const execFileAsync = promisify(execFile);
 
 export interface CrossRepoSagaProofSummary {
   readonly reposCount: number;
-  readonly greenSagaOutcome: "committed" | "rolled-back";
+  readonly greenSagaOutcome: CrossRepoSagaOutcome;
   readonly greenWaveCount: number;
   readonly greenMerkleRoot: string;
   readonly greenMerkleVerified: boolean;
   readonly committedShas: Readonly<Record<string, string>>;
-  readonly rollbackSagaOutcome: "committed" | "rolled-back";
+  readonly rollbackSagaOutcome: CrossRepoSagaOutcome;
   readonly rolledBackRepoIds: readonly string[];
   readonly mainHeadsPreservedAfterRollback: boolean;
   readonly stagingBranchesCleanedAfterRollback: boolean;
@@ -106,8 +107,9 @@ async function executeRealThreeRepoSagaProof(): Promise<CrossRepoSagaProofSummar
     await initTempGitRepo(svcDir, "service.mjs", "export const SERVICE_VERSION = 1;\n");
     await initTempGitRepo(webDir, "app.mjs", "export const WEB_VERSION = 1;\n");
 
+    const sagaSigningKey = "phase2-cross-repo-saga-signing-key-32b";
     const coordinator = new CrossRepoTransactionCoordinator({
-      signingKey: "phase2-cross-repo-saga-signing-key-32b",
+      signingKey: sagaSigningKey,
     });
 
     // 1. Full GREEN 3-repo atomic prepare + commit with cross-repo SHA-256 contract pins.
@@ -341,7 +343,8 @@ async function executeRealThreeRepoSagaProof(): Promise<CrossRepoSagaProofSummar
     const stagingBranchesCleanedAfterRollback = branches.every((out) => out === "");
 
     const greenMerkleVerified =
-      greenSaga.merkleBundle !== undefined && verifyCrossRepoMerkleBundle(greenSaga.merkleBundle);
+      greenSaga.merkleBundle !== undefined &&
+      verifyCrossRepoMerkleBundle(greenSaga.merkleBundle, sagaSigningKey);
 
     return {
       reposCount: 3,
@@ -405,15 +408,24 @@ async function executeRealThreeClusterFederationProof(): Promise<LiveFederationP
   const tok1 = createFederationSecret();
   const tok2 = createFederationSecret();
   const tok3 = createFederationSecret();
+  const hmac1 = createFederationSecret();
+  const hmac2 = createFederationSecret();
+  const hmac3 = createFederationSecret();
 
   const node1 = new LiveSwarmFederationNode({
     clusterId: "cluster-us-arm64",
     region: "us-west-2",
     arch: "arm64",
     bearerToken: tok1,
+    hmacSecret: hmac1,
     peerTimeoutMs: 1_500,
     capabilityBroker: sharedBroker,
     getLocalMetrics: c1.metrics,
+    onDelegateTask: async (req) => ({
+      executedBy: "cluster-us-arm64",
+      taskId: req.taskId,
+      toolName: req.toolName,
+    }),
     onLocalHalt: (reason) => {
       c1.engine.halt(c1.swarmId, reason);
     },
@@ -423,9 +435,15 @@ async function executeRealThreeClusterFederationProof(): Promise<LiveFederationP
     region: "eu-central-1",
     arch: "amd64",
     bearerToken: tok2,
+    hmacSecret: hmac2,
     peerTimeoutMs: 1_500,
     capabilityBroker: sharedBroker,
     getLocalMetrics: c2.metrics,
+    onDelegateTask: async (req) => ({
+      executedBy: "cluster-eu-gvisor",
+      taskId: req.taskId,
+      toolName: req.toolName,
+    }),
     onLocalHalt: (reason) => {
       c2.engine.halt(c2.swarmId, reason);
     },
@@ -435,9 +453,15 @@ async function executeRealThreeClusterFederationProof(): Promise<LiveFederationP
     region: "apple-silicon",
     arch: "arm64",
     bearerToken: tok3,
+    hmacSecret: hmac3,
     peerTimeoutMs: 1_500,
     capabilityBroker: sharedBroker,
     getLocalMetrics: c3.metrics,
+    onDelegateTask: async (req) => ({
+      executedBy: "cluster-local-apple",
+      taskId: req.taskId,
+      toolName: req.toolName,
+    }),
     onLocalHalt: (reason) => {
       c3.engine.halt(c3.swarmId, reason);
     },
@@ -450,9 +474,9 @@ async function executeRealThreeClusterFederationProof(): Promise<LiveFederationP
     const unauthRes = await fetch(`${url1}/v1/federation/rollup`);
     const unauthorizedRejected401 = unauthRes.status === 401;
 
-    await node1.joinPeer(url2, tok2);
-    await node1.joinPeer(url3, tok3);
-    await node2.joinPeer(url3, tok3);
+    await node1.joinPeer(url2, tok2, { hmacSecret: hmac2 });
+    await node1.joinPeer(url3, tok3, { hmacSecret: hmac3 });
+    await node2.joinPeer(url3, tok3, { hmacSecret: hmac3 });
 
     const rollup = await node1.getFederatedRollup();
     const expectedNodes =
