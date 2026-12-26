@@ -619,7 +619,7 @@ describe("createSwarmSlashCommand — /swarm CLI surface (all subcommands + JSON
             swarmId: "sw-1",
             previousAgents: 64,
             targetAgents: 128,
-            computeMix: sample.ribbon.computeMix,
+            computeMix: [{ pool: "cpu", arch: "arm64", count: 128 }],
             estimatedBurnMicroUsdPerMin: "18560",
             applied: false,
             mode: "live",

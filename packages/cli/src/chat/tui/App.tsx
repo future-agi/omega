@@ -5977,7 +5977,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   return (
     <TuiCrashBoundary
       recoverOnce
-      onCrash={(detail, error, recoverable) => { setSwarmWatch(undefined); onRenderCrash?.(detail, error, recoverable); }} exitText={() => exitEpilogueRef.current().join("")} {...(plainPart === undefined ? {} : { onFallback: plainPart.onFallback, fallback: () => plainPart.draw(approvalCard, { live: liveStreamStore, tools: state.tools, busy: state.status.busy || pendingTurnSubmit, statusLabel: state.status.statusLabel, queued: queuedCount, columns: cols, rows, fullscreen, regionRef: liveBudget.rootRef, menuOpen, hint: ctrlCExitHint ? "press Ctrl-C again to exit" : undefined, draft: composerDraft, onType: appendStrayText, onErase: eraseStrayText, onSubmit: stableComposerSubmit }) })}
+      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})} exitText={() => exitEpilogueRef.current().join("")} {...(plainPart === undefined ? {} : { onFallback: plainPart.onFallback, fallback: () => plainPart.draw(approvalCard, { live: liveStreamStore, tools: state.tools, busy: state.status.busy || pendingTurnSubmit, statusLabel: state.status.statusLabel, queued: queuedCount, columns: cols, rows, fullscreen, regionRef: liveBudget.rootRef, menuOpen, hint: ctrlCExitHint ? "press Ctrl-C again to exit" : undefined, draft: composerDraft, onType: appendStrayText, onErase: eraseStrayText, onSubmit: stableComposerSubmit }) })}
     >
       {/* R3 — full-screen app mode: a fixed-height root with a bounded transcript (flex-end + overflow hidden clips the OLDEST rows;
           the live region, composer and status stay pinned below). When an approval card needs the rows of the running turn above it,
@@ -7201,7 +7201,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onClose={() => setSocietyWatchOpen(false)}
         /></Suspense>
       ) : swarmWatch !== undefined ? (
-        <Suspense fallback={null}><SwarmFabricWatchOverlay key={swarmWatch.id} theme={theme} projection={swarmWatch.projection} initialZoom={swarmWatch.zoom} maxRows={Math.max(8, rows - 8)} {...(swarmWatch.liveSource !== undefined ? { liveClient: swarmWatch.liveSource.client, liveSwarmId: swarmWatch.liveSource.swarmId } : {})} onClose={() => setSwarmWatch(undefined)} /></Suspense>
+        <TuiCrashBoundary recoverOnce onCrash={() => setSwarmWatch(undefined)} fallback={() => null}><Suspense fallback={null}><SwarmFabricWatchOverlay key={swarmWatch.id} theme={theme} projection={swarmWatch.projection} initialZoom={swarmWatch.zoom} maxRows={Math.max(8, rows - 8)} {...(swarmWatch.liveSource !== undefined ? { liveClient: swarmWatch.liveSource.client, liveSwarmId: swarmWatch.liveSource.swarmId } : {})} onClose={() => setSwarmWatch(undefined)} /></Suspense></TuiCrashBoundary>
       ) : (
         <>
           {queuedItems.length > 0 ? (
