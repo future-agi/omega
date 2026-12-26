@@ -53,6 +53,13 @@ const inBash = (place: string): string =>
 /** Windows takes `c:\Tools` and `C:\tools` for one place. */
 const sameName = (place: string): string => (path.sep === "\\" ? place.toLowerCase() : place);
 
+/**
+ * Whether `/tools` is the same place for the line check as for the open folder. On Windows the check takes the disk that Omega
+ * was started from, and the folder can lie on another one.
+ */
+const hasOneDisk = (cwd: string): boolean =>
+  sameName(path.parse(path.resolve(cwd)).root) === sameName(path.resolve("/"));
+
 /** A folder of `$PATH` under a name that stays in one piece, on the disk of the open folder. It is the real one where that will do. */
 function inOnePiece(folder: string, cwd: string): string {
   const full = path.resolve(cwd, folder);
@@ -62,12 +69,15 @@ function inOnePiece(folder: string, cwd: string): string {
   const isOnThisDisk = sameName(root) === sameName(path.parse(path.resolve(cwd)).root);
   // Only there: a link such as `/tmp/a/link` keeps its name, for a `..` behind it goes up from where it leads.
   const isLikeADrive = path.sep === "\\" && regExpTest(LIKE_A_DRIVE, name);
-  const isWhole = plain === name && isOnThisDisk && !isLikeADrive;
+  const isWhole = plain === name && isOnThisDisk && hasOneDisk(cwd) && !isLikeADrive;
   return isWhole ? `/${inBash(name)}` : `${MADE_UP}/${inBash(plain)}`;
 }
 
 /** The place itself, when `place` was made from a name of {@link inOnePiece}. */
-function asItIs(place: string, searched: readonly string[], cwd: string): string {
+function asItIs(found: string, searched: readonly string[], cwd: string): string {
+  // The line check names it on its own disk.
+  const made = path.relative(path.resolve(MADE_UP), found);
+  const place = regExpTest(LEADS_AWAY, made) ? found : path.resolve(cwd, MADE_UP, made);
   if (regExpTest(LEADS_AWAY, path.relative(path.resolve(cwd, MADE_UP), place))) return place;
   const ways = searched.map((folder) => ({
     folder,
@@ -93,6 +103,8 @@ export async function placesTheShellMakes(line: LineOfAShell): Promise<ReadonlyS
   const written = new Set(
     [...line.written, ...searched, ...pieces].map((word) => sameName(path.resolve(cwd, word))),
   );
+  // On two disks these are all made-up names, so no real place is taken for one of them.
+  for (const piece of pieces) written.add(sameName(path.resolve(piece)));
   const isSlashASign =
     regExpTest(SLASH_AS_SIGN, text) || line.words.some((word) => regExpTest(SLASH_OPTION, word));
   if (isSlashASign) written.add(sameName(path.resolve("/")));

@@ -12,6 +12,7 @@ import {
   outsideWorkspacePathForWorkspace,
 } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { placesTheShellMakes } from "./outside-as-the-shell-reads.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 
 const top = realpathSync.native(mkdtempSync(path.join(tmpdir(), "omega-outside-")));
@@ -389,6 +390,35 @@ describe("who is asked", () => {
         "cat {a.txt,../beside/x}",
       ])
         expect([line, await inChat(line, short)]).toEqual([line, "asks"]);
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "the folders of $PATH are no news when the open folder lies on another disk than Omega was started from",
+    async () => {
+      const folder = "Q:\\shop";
+      const here = path.parse(process.cwd()).root;
+      const env = {
+        PATH: `C:\\Windows;C:\\Program Files\\Git\\bin;D:\\tools\\node;Q:\\bin;${here}tools\\x`,
+        HOME: "C:\\Users\\alice",
+      };
+      const outside = async (line: string): Promise<string[]> => {
+        const words = line.split(" ");
+        const argv = ["bash", "-lc", line];
+        const places = await placesTheShellMakes({
+          argv,
+          words,
+          written: [],
+          root: folder,
+          cwd: folder,
+          env,
+        });
+        return [...places].filter((place) => !place.startsWith(folder));
+      };
+      expect(await outside("PATH=.:$PATH git status")).toEqual([]);
+      // A real place on the disk of Omega that only has the name of one of them.
+      const drive = here.slice(0, 2);
+      expect(await outside(`X=${drive}; cp -r "$X/bin" .`)).toEqual([`${here}bin`]);
     },
   );
 
