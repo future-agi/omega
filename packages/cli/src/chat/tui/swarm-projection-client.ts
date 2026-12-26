@@ -2213,10 +2213,8 @@ function normalizeSwarmProjectionSnapshot(raw: unknown): SwarmProjectionSnapshot
         parentId,
       },
       board: {
-        squadId:
-          (rawBoard !== undefined ? readStr(rawBoard, "squadId") : "") || ribbon.swarmId,
-        squadLabel:
-          (rawBoard !== undefined ? readStr(rawBoard, "squadLabel") : "") || ribbon.title,
+        squadId: (rawBoard !== undefined ? readStr(rawBoard, "squadId") : "") || ribbon.swarmId,
+        squadLabel: (rawBoard !== undefined ? readStr(rawBoard, "squadLabel") : "") || ribbon.title,
         messages,
         workers,
         leases,
@@ -2646,10 +2644,7 @@ function normalizeBaseUrl(raw: string): string {
   return clean;
 }
 
-function combineSignalWithTimeout(
-  caller: AbortSignal | undefined,
-  timeoutMs: number,
-): AbortSignal {
+function combineSignalWithTimeout(caller: AbortSignal | undefined, timeoutMs: number): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs);
   return caller !== undefined ? AbortSignal.any([caller, timeout]) : timeout;
 }
@@ -3109,8 +3104,7 @@ export function createSwarmFabricHttpClient(
         : [];
       const confirmedApplied = hasAppliedFlag
         ? ownField(raw, "applied") === true
-        : ownField(raw, "evcTriggered") !== false &&
-          (winnerId.length > 0 || candidates.length > 0);
+        : ownField(raw, "evcTriggered") !== false && (winnerId.length > 0 || candidates.length > 0);
       return {
         swarmId: readStr(raw, "swarmId") || swarmId,
         goal: readStr(raw, "goal") || readStr(raw, "objective") || opts?.goal || "speculative race",

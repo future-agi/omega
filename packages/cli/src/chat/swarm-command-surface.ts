@@ -781,9 +781,7 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
               const count = formatCompactCount(n.agentCount);
               const archSuffix = n.arch !== undefined ? `/${safeLineText(n.arch)}` : "";
               const poolTag =
-                n.computePool !== undefined
-                  ? ` [${safeLineText(n.computePool)}${archSuffix}]`
-                  : "";
+                n.computePool !== undefined ? ` [${safeLineText(n.computePool)}${archSuffix}]` : "";
               return `    ${pad}${glyph} ${safeLineText(n.label)} (${count})${poolTag}`;
             });
             const moreLine =
