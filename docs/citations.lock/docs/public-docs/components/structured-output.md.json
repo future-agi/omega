@@ -73,7 +73,7 @@
       "packages/core/src/runtime-selected-tool-plan.ts:4-54": [{ "text": "/** The allocator's actual pre-turn state, shared by identity with an approval checkpoint. */", "sha": "bc6601c5c816" }],
       "packages/core/src/runtime-tool-journal-tenancy.ts:68-71": [{ "text": "export function runtimeToolJournalKeyedAs<TInput extends object>(original: Pick<RunInput, \"orgId\" | \"userId\" | \"workspaceId\" | \"sessionId\">, input: TInput): TInput {", "sha": "4be849891889" }],
       "packages/core/src/runtime.ts:12859-12870": [{ "text": "/** Additive selected-plan boundary; merged here so existing citation line numbers do not move. */", "sha": "0fcc3f145eef" }],
-      "packages/core/src/runtime.ts:13163-13169": [{ "text": "/** Run option: per-run live objects for tools and middleware. */", "sha": "9ff65a33ca3a" }],
+      "packages/core/src/runtime.ts:13157-13163": [{ "text": "/** Run option: per-run live objects for tools and middleware. */", "sha": "9ff65a33ca3a" }],
       "packages/core/src/runtime.ts:1341-1347": [{ "text": "/**", "sha": "074c6431f4d2" }],
       "packages/core/src/runtime.ts:1366-1371": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
       "packages/core/src/runtime.ts:1374-1375": [{ "text": "}", "sha": "412ca345ccf7" }],

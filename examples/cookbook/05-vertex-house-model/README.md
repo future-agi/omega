@@ -179,7 +179,7 @@ Gemini signs only the first call of a parallel set. The provider fills each unsi
 
 <details><summary>Source</summary>
 
-The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1345-1347`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:8242-8251`, `packages/core/src/models.ts:8274-8285`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:285`).
+The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1345-1347`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:8232-8241`, `packages/core/src/models.ts:8264-8275`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:285`).
 
 </details>
 
@@ -239,7 +239,7 @@ The fake Google lives in [`fake-vertex.mjs`](fake-vertex.mjs). It answers the to
 
 <details><summary>Source</summary>
 
-The buffering of the OpenAI-compatible endpoint is described in the streaming provider's header (`packages/core/src/vertex-gemini-stream.ts:1-8`). The zero-config vendors: `packages/core/src/models.ts:6977-6992`. The built-in prices: `packages/core/src/model-list-prices.ts:126-133`.
+The buffering of the OpenAI-compatible endpoint is described in the streaming provider's header (`packages/core/src/vertex-gemini-stream.ts:1-8`). The zero-config vendors: `packages/core/src/models.ts:6967-6982`. The built-in prices: `packages/core/src/model-list-prices.ts:126-133`.
 
 </details>
 

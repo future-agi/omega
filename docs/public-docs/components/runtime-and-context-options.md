@@ -213,7 +213,7 @@ The defaults are resolved in the constructor (`packages/core/src/runtime.ts:2366
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9295`, `packages/core/src/runtime.ts:13076-13117`, `packages/memory/src/memory-maintenance.ts:21-31`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:62-85`.
+`packages/core/src/runtime.ts:9295`, `packages/core/src/runtime.ts:13070-13111`, `packages/memory/src/memory-maintenance.ts:21-31`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:62-85`.
 
 </details>
 
@@ -941,7 +941,7 @@ The test also checks that the prompt carries the task, the claim, the evidence a
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3332-3344`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:110-143`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13225-13274`).
+The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3332-3344`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:110-143`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:13219-13268`).
 
 </details>
 
@@ -2748,7 +2748,7 @@ If the parent calls an agent tool whose child does not register the chosen model
 
 <details><summary>Source</summary>
 
-`completionAudit`: `packages/core/src/runtime.ts:1515-1528`, `packages/core/src/runtime.ts:2607-2611`, `packages/core/src/runtime.ts:4756-4761`, `packages/core/src/runtime.ts:6311-6337`, `packages/core/src/runtime.ts:6830-6854`, `packages/core/src/runtime.ts:9749-9751`, `packages/core/src/completion-audit.ts:21-99`. `outputTruncation`: `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:9657-9660`, `packages/core/src/runtime.ts:13143-13160`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7845-7847`, `packages/core/src/runtime.ts:13163-13170`, `packages/core/src/runtime-run-context.ts:8-20`.
+`completionAudit`: `packages/core/src/runtime.ts:1515-1528`, `packages/core/src/runtime.ts:2607-2611`, `packages/core/src/runtime.ts:4756-4761`, `packages/core/src/runtime.ts:6311-6337`, `packages/core/src/runtime.ts:6830-6854`, `packages/core/src/runtime.ts:9749-9751`, `packages/core/src/completion-audit.ts:21-99`. `outputTruncation`: `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:9657-9660`, `packages/core/src/runtime.ts:13137-13154`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7845-7847`, `packages/core/src/runtime.ts:13157-13164`, `packages/core/src/runtime-run-context.ts:8-20`.
 
 </details>
 
@@ -2782,7 +2782,7 @@ The `on…` options are runtime hooks. Each is absent by default and awaited whe
 
 <details><summary>Source</summary>
 
-The hooks (`packages/core/src/runtime.ts:1372-1416`, `packages/core/src/runtime.ts:12860-12871`); the first-dispatch check (`packages/core/src/runtime.ts:13639-13700`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6341-6366`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
+The hooks (`packages/core/src/runtime.ts:1372-1416`, `packages/core/src/runtime.ts:12860-12871`); the first-dispatch check (`packages/core/src/runtime.ts:13633-13694`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6341-6366`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
 
 </details>
 

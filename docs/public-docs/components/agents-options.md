@@ -121,7 +121,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7220`, `packages/core/src/models.ts:7266`, `packages/core/src/models.ts:7302-7316`.
+`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7210`, `packages/core/src/models.ts:7256`, `packages/core/src/models.ts:7292-7306`.
 
 </details>
 
@@ -137,7 +137,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9295`, `packages/core/src/runtime.ts:13077-13091`, `packages/core/src/runtime.ts:13103-13117`, `packages/memory/src/memory-maintenance.ts:22-34`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:63-80`.
+`packages/core/src/runtime.ts:9295`, `packages/core/src/runtime.ts:13071-13085`, `packages/core/src/runtime.ts:13097-13111`, `packages/memory/src/memory-maintenance.ts:22-34`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:63-80`.
 
 </details>
 
@@ -348,7 +348,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:499-568`, `packages/core/src/runtime.ts:9560-9568`, `packages/core/src/runtime.ts:13077-13091`.
+`packages/core/src/framework.ts:499-568`, `packages/core/src/runtime.ts:9560-9568`, `packages/core/src/runtime.ts:13071-13085`.
 
 </details>
 
@@ -1909,7 +1909,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2034-2037`, `packages/core/src/framework.ts:5467-5470`, `packages/core/src/framework.ts:9009-9017`, `packages/core/src/runtime.ts:2495-2499`, `packages/core/src/contexts.ts:4971-4999`. `outputTruncation`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:2276-2284`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:13143-13159`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7845-7847`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:13163-13169`.
+`currentDate`: `packages/core/src/framework.ts:2034-2037`, `packages/core/src/framework.ts:5467-5470`, `packages/core/src/framework.ts:9009-9017`, `packages/core/src/runtime.ts:2495-2499`, `packages/core/src/contexts.ts:4971-4999`. `outputTruncation`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:2276-2284`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:13137-13153`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7845-7847`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:13157-13163`.
 
 </details>
 
@@ -2075,7 +2075,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2734-2750`); per-call forwarding (`packages/core/src/framework.ts:2777-2784`, `packages/core/src/framework.ts:2798-2805`, `packages/core/src/framework.ts:2824-2841`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/framework.ts:5467-5470`); validation and runtime behavior (`packages/core/src/contexts.ts:4971-4999`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:13163-13169`.
+Session construction stores identity only (`packages/core/src/framework.ts:2734-2750`); per-call forwarding (`packages/core/src/framework.ts:2777-2784`, `packages/core/src/framework.ts:2798-2805`, `packages/core/src/framework.ts:2824-2841`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/framework.ts:5467-5470`); validation and runtime behavior (`packages/core/src/contexts.ts:4971-4999`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:13157-13163`.
 
 </details>
 
@@ -2145,7 +2145,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1138-1142`; marker selection and defaults: `packages/core/src/models.ts:5260`, `packages/core/src/models.ts:5305-5311`, `packages/core/src/models.ts:5504-5513`; retained hints: `packages/core/src/runtime.ts:12895-12907`; validation: `packages/core/src/schema.ts:1397`, `packages/core/src/schema.ts:2630-2634`.
+Declaration: `packages/core/src/types.ts:1138-1142`; marker selection and defaults: `packages/core/src/models.ts:5260`, `packages/core/src/models.ts:5305-5311`, `packages/core/src/models.ts:5504-5513`; retained hints: `packages/core/src/runtime.ts:12895-12906`; validation: `packages/core/src/schema.ts:1397`, `packages/core/src/schema.ts:2630-2634`.
 
 </details>
 
@@ -2153,7 +2153,7 @@ Declaration: `packages/core/src/types.ts:1138-1142`; marker selection and defaul
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1121-1126`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2635-2640`, `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:9657-9660`, `packages/core/src/runtime.ts:13143-13153`, `packages/core/src/output-byte-cap.ts:10-21`.
+`packages/core/src/types.ts:1121-1126`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2635-2640`, `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:9657-9660`, `packages/core/src/runtime.ts:13137-13147`, `packages/core/src/output-byte-cap.ts:10-21`.
 
 </details>
 

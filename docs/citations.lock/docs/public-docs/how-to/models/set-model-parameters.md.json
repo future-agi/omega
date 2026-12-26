@@ -19,7 +19,7 @@
       "packages/core/src/models.ts:5153-5477": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "6a7fdada4238" }],
       "packages/core/src/models.ts:5452-5461": [{ "text": "}", "sha": "a02ce042914a" }],
       "packages/core/src/models.ts:5553-5554": [{ "text": "// Anthropic forces temperature=1 when thinking is enabled — only pass an explicit temperature when it's OFF.", "sha": "5fd37504545e" }],
-      "packages/core/src/models.ts:7012-7113": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "8d94ec89467b" }],
+      "packages/core/src/models.ts:7002-7103": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "8d94ec89467b" }],
       "packages/core/src/models.ts:794-801": [{ "text": "/**", "sha": "5c6145023145" }],
       "packages/core/src/models.ts:863-871": [{ "text": "/**", "sha": "33a9cb8ae2aa" }],
       "packages/core/src/models.ts:959-964": [{ "text": "/**", "sha": "6bc3d8c74469" }],

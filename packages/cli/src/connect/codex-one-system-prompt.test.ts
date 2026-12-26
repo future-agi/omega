@@ -146,13 +146,16 @@ describe("the ChatGPT sign-in with one system prompt for the chat", () => {
       });
       expect(fields(request.body)).toEqual(fields(earlier.body));
       expect(rest).toMatchObject({ store: false, stream: true });
-      // The turn's text is one more developer entry, the kind the runtime's own hints have on this route.
+      // The turn's text and the message once more are two more developer entries, the kind the runtime's own hints have on this route.
       const [notes, others] = [
         input.filter((item) => item["role"] === "developer"),
         input.filter((item) => item["role"] !== "developer"),
       ];
       expect(others).toEqual(earlier.body.input);
-      expect(notes.map(fields)).toEqual([{ role: "string", content: "string" }]);
+      expect(notes.map(fields)).toEqual([
+        { role: "string", content: "string" },
+        { role: "string", content: "string" },
+      ]);
     }
   });
 
@@ -168,10 +171,10 @@ describe("the ChatGPT sign-in with one system prompt for the chat", () => {
       const first = after[at]!.body.input;
       expect(after[at + 1]!.body.input.slice(0, first.length)).toEqual(first);
     }
-    expect(after[2]!.body.input.at(-1)).toEqual({
-      role: "developer",
-      content: "Earlier work: two.",
-    });
+    expect(after[2]!.body.input.slice(-2)).toEqual([
+      { role: "developer", content: "Earlier work: two." },
+      { role: "developer", content: expect.stringMatching(/Answer it now: "Question \d\?"$/u) },
+    ]);
     expect(JSON.stringify(after[2]!.body)).not.toContain("Earlier work: one.");
   });
 });

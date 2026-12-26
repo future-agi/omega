@@ -43,7 +43,7 @@ Let an agent use a real browser driven through Playwright, with every action dec
 
 <details><summary>Source</summary>
 
-The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:419-446`); the engines (`packages/browser-tools-provider/src/index.ts:312`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6975`). CI installs Chromium independently in `docs-snippets` before the snippet tests (`.github/workflows/ci.yml:432-433`) and in `docs-outputs-part` before checking displayed output (`.github/workflows/ci.yml:564-565`).
+The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:419-446`); the engines (`packages/browser-tools-provider/src/index.ts:312`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6965`). CI installs Chromium independently in `docs-snippets` before the snippet tests (`.github/workflows/ci.yml:432-433`) and in `docs-outputs-part` before checking displayed output (`.github/workflows/ci.yml:564-565`).
 
 **Run it on a real model.** A live test runs the governed agent with `gemini-3.5-flash` on Vertex AI, a real Chromium and a page served on loopback. The task asks for the allowed page and then for an off-list site; CI does not run it:
 
@@ -702,7 +702,7 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 
 <details><summary>Source</summary>
 
-Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1776-1787`, `packages/core/src/models.ts:3165-3177`). Memory write condition and sweep (`packages/core/src/runtime.ts:10220-10222`, `packages/core/src/runtime.ts:10316`, `packages/core/src/runtime.ts:13094-13117`, `packages/memory/src/memory-maintenance.ts:70-85`).
+Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1776-1787`, `packages/core/src/models.ts:3165-3177`). Memory write condition and sweep (`packages/core/src/runtime.ts:10220-10222`, `packages/core/src/runtime.ts:10316`, `packages/core/src/runtime.ts:13088-13111`, `packages/memory/src/memory-maintenance.ts:70-85`).
 
 </details>
 

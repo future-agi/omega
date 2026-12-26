@@ -6,16 +6,16 @@
       "packages/core/src/model-registry/models-dev-providers.ts:146": [{ "text": "{\"id\":\"nebius\",\"name\":\"Nebius Token Factory\",\"npm\":\"@ai-sdk/openai-compatible\",\"api\":\"https://api.tokenfactory.nebius.com/v1\",\"env\":[\"NEBIUS_API_KEY\"],\"doc\":\"https://docs.tokenfactory.nebius.com/\",\"protocol\":\"openai-compatible\",\"baseUrl\":\"https://api.tokenfactory.nebius.com/v1\",\"urlEnv\":[],\"keyEnv\":[\"NEBIUS_API_KEY\"]},", "sha": "c04ff7bb1d85" }],
       "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
       "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
-      "packages/core/src/models.ts:10081-10085": [{ "text": "", "sha": "43aef85995dd" }],
-      "packages/core/src/models.ts:10196-10218": [{ "text": "const capped = envelope && isObject(value.incomplete_details)", "sha": "db26852e1467" }],
-      "packages/core/src/models.ts:6939-6960": [{ "text": "challengePassed: false", "sha": "7d746c54835e" }],
-      "packages/core/src/models.ts:6997-7014": [{ "text": "const status = modelProviderConformanceStatus(finalGates);", "sha": "67940a1a44e1" }],
-      "packages/core/src/models.ts:7050-7070": [{ "text": "metadata: mergeJsonObjects(options.metadata, {", "sha": "1ed2f1def890" }],
-      "packages/core/src/models.ts:7088-7090": [{ "text": "/** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */", "sha": "f31e068740a9" }],
-      "packages/core/src/models.ts:7144-7146": [{ "text": "* builds. When absent, or 0 or less, there is none.", "sha": "5545e8ef4906" }],
-      "packages/core/src/models.ts:7151-7199": [{ "text": "/**", "sha": "d553d72da34e" }],
-      "packages/core/src/models.ts:7213-7215": [{ "text": "const [name] = Object.keys(responsesOnlyOptionsSet(options));", "sha": "95cdff6bad60" }],
-      "packages/core/src/models.ts:7254-7266": [{ "text": "return wrapped;", "sha": "bcda7697bdcb" }]
+      "packages/core/src/models.ts:10071-10075": [{ "text": "", "sha": "43aef85995dd" }],
+      "packages/core/src/models.ts:10186-10208": [{ "text": "const capped = envelope && isObject(value.incomplete_details)", "sha": "db26852e1467" }],
+      "packages/core/src/models.ts:6929-6950": [{ "text": "challengePassed: false", "sha": "7d746c54835e" }],
+      "packages/core/src/models.ts:6987-7004": [{ "text": "const status = modelProviderConformanceStatus(finalGates);", "sha": "67940a1a44e1" }],
+      "packages/core/src/models.ts:7040-7060": [{ "text": "metadata: mergeJsonObjects(options.metadata, {", "sha": "1ed2f1def890" }],
+      "packages/core/src/models.ts:7078-7080": [{ "text": "/** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */", "sha": "f31e068740a9" }],
+      "packages/core/src/models.ts:7134-7136": [{ "text": "* builds. When absent, or 0 or less, there is none.", "sha": "5545e8ef4906" }],
+      "packages/core/src/models.ts:7141-7189": [{ "text": "/**", "sha": "d553d72da34e" }],
+      "packages/core/src/models.ts:7203-7205": [{ "text": "const [name] = Object.keys(responsesOnlyOptionsSet(options));", "sha": "95cdff6bad60" }],
+      "packages/core/src/models.ts:7244-7256": [{ "text": "return wrapped;", "sha": "bcda7697bdcb" }]
     }
   }
 }

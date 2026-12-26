@@ -105,7 +105,7 @@
       "packages/core/src/runtime-tool-skill.ts:724-751": [{ "text": "private foldArgPriors(", "sha": "756f4bc1d97e" }],
       "packages/core/src/runtime-tool-skill.ts:809-837": [{ "text": "private renderCaution(tool: ToolName, mean: number, m: ToolMastery): string {", "sha": "4c34c5a2ea4a" }],
       "packages/core/src/runtime.ts:11687-11701": [{ "text": "/**", "sha": "f317f08e77d1" }],
-      "packages/core/src/runtime.ts:5180-5196": [{ "text": "evicted: assembled.evictedCount,", "sha": "6c7ef8a296a6" }],
+      "packages/core/src/runtime.ts:5180-5196": [{ "text": "evicted: assembled.evictedCount,", "sha": "7411211295bf" }],
       "packages/core/src/runtime.ts:9127-9157": [{ "text": "})", "sha": "4c345299043a" }],
       "packages/core/src/runtime.ts:9592-9605": [{ "text": "const signal: OmegaReliabilitySignal = {", "sha": "91b3161048bd" }],
       "packages/core/src/skill-artifact.ts:63-127": [{ "text": "export interface OmegaSkillVerificationOptions {", "sha": "6a8a41cf67f9" }],

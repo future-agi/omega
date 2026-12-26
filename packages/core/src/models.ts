@@ -5607,21 +5607,14 @@ function anthropicCacheControl(ttl: "5m" | "1h" | undefined): JsonObject {
   return ttl === undefined ? { type: "ephemeral" } : { type: "ephemeral", ttl };
 }
 
-/** Turns of their own that hold what stands in front of the person's message in this run only. */
-const anthropicRowsInFront = new WeakSet<object>();
-
-/**
- * Anthropic looks back about 20 blocks for a cached prefix: a turn that adds more also marks the previous turn's end. So does one with rows
- * in front of the person's message, there with the answer: the next run does not send them, and what it reads from the cache ends before them.
- */
+/** Anthropic looks back about 20 blocks for a cached prefix: a turn that adds more also marks the previous turn's end. */
 function withAnthropicReachBreakpoint(raw: readonly JsonValue[], ttl: "5m" | "1h" | undefined): JsonValue[] {
   // A marked plain-text message becomes one text block; send every one that way so its shape never changes across turns.
   // A paused turn goes back unchanged (its identity marks it), so it keeps its own shape.
   const messages = raw.map((m) => { const r = m as JsonObject | null; return typeof r?.["content"] === "string" && r["content"] !== "" && r["role"] !== "system" && !anthropicPausedMessages.has(r) ? { ...r, content: [{ type: "text", text: r["content"] }] } : m; });
   let turn = messages.length, added = 0;
   do { turn -= 1; added += anthropicBlockCount(messages[turn]); } while (turn > 0 && (messages[turn] as JsonObject | null)?.["role"] !== "assistant");
-  const hasRowsInFront = messages.slice(turn + 1).some((message) => anthropicRowsInFront.has(message as object));
-  return turn > 0 && (added > 20 || hasRowsInFront) ? withAnthropicMessageBreakpoint(withAnthropicMessageBreakpoint(messages, ttl), ttl, hasRowsInFront ? turn + 1 : turn) : withAnthropicMessageBreakpoint(messages, ttl);
+  return turn > 0 && added > 20 ? withAnthropicMessageBreakpoint(withAnthropicMessageBreakpoint(messages, ttl), ttl, turn) : withAnthropicMessageBreakpoint(messages, ttl);
 }
 const anthropicBlockCount = (message: JsonValue | undefined): number => { const content = (message as JsonObject | null)?.["content"]; return Array.isArray(content) ? content.length : 1; };
 
@@ -5739,8 +5732,7 @@ function splitAnthropicSystemWithTurnHints(
     // A hint never follows a paused turn as a user turn: the model must resume that turn. It is dropped, not moved
     // into the system prompt, which would change that prompt (and break the cache prefix) from one continuation to the next.
     if (before !== undefined && anthropicPausedMessages.has(before as object)) continue;
-    const isInFront = group.hints.some(isRowInFront);
-    if (before === undefined && !isInFront) {
+    if (before === undefined) {
       for (const hint of group.hints) lifted.add(hint);
       continue;
     }
@@ -5758,9 +5750,7 @@ function splitAnthropicSystemWithTurnHints(
     anthropicReminderBlocks.add(reminder);
     if (role(before) !== "user") {
       // A system entry may only follow a user turn: after an assistant turn the hints are a user turn of their own.
-      const turn: JsonObject = { role: "user", content: [reminder] };
-      if (isInFront) anthropicRowsInFront.add(turn);
-      out.splice(group.after, 0, turn);
+      out.splice(group.after, 0, { role: "user", content: [reminder] });
       continue;
     }
     const record = before as JsonObject;
@@ -10764,4 +10754,3 @@ function imageCountedAs(
   return deployed ? [undefined] : [...new Set(named)];
 }
 import { inOrderOfServer, isReport } from "./chat-message-order.js";
-import { isRowInFront } from "./turn-hint-compaction.js";

@@ -63,9 +63,10 @@ export function compactTurnHints(tail: readonly Message[], memory: TurnHintMemor
 
 /**
  * Key under which Omega's own chat gives a run the text that belongs to this run only, and says that recalled memory goes
- * with it. Outside the system prompt both leave it the same from one run to the next, so the vendor's prompt cache holds.
- * They stand in front of the run's input: a model answers what it reads last, and behind the input that was an old message
- * out of memory. No option: a run that does not set it has recalled memory where `MemoryPolicy.recallPlacement` puts it.
+ * with it. Behind the run's input both leave the system prompt the same from one run to the next, so the vendor's prompt
+ * cache holds. In front of the input it would not hold: OpenAI keeps a beginning only up to the newest user message, and
+ * the next run sends none of these rows. A model answers what it reads last, so the input stands once more behind them
+ * ({@link withInputOnceMore}). No option: a run that does not set it has recalled memory where `MemoryPolicy.recallPlacement` puts it.
  */
 const OF_THIS_RUN: unique symbol = Symbol.for("omega.runtime.of-this-run");
 
@@ -96,7 +97,7 @@ export function ofThisRunKind(message: Message): OfThisRunKind | undefined {
 }
 
 /**
- * Recalled memory and the chat's note, shown with the input of one run. Each turn asks for what its request does not
+ * Recalled memory and the chat's note, shown behind the input of one run. Each turn asks for what its request does not
  * hold yet: the first turn gets all of it, later turns none, since the runtime keeps a shown hint in the transcript. A
  * text comes again when it changed (a memory block edited during the run) and when the transcript lost it (a fresh
  * start, a context view that dropped it, a route that does not keep hints).
@@ -134,41 +135,48 @@ export function lastShown(messages: readonly Message[], kind: OfThisRunKind): st
   return undefined;
 }
 
-/** `rows` as they stand in front of the person's message: each as a row of its own, never inside the turn before it. */
-export function asRowsInFront(rows: readonly Message[]): Message[] {
-  return rows.map((row) => {
-    if (row.role !== "system" && row.role !== "developer") return row;
-    const metadata = ownField(row, "metadata") ?? {};
-    return { ...row, metadata: { ...metadata, omegaTurnHint: true, omegaTurnHintInline: false, omegaInFront: true } };
-  });
-}
-
-/** What a run learned about one of its tools (runtime-tool-skill.ts). */
-export function isToolRecord({ content }: Message): boolean {
+/** What a run learned about one of its tools (runtime-tool-skill.ts). It stays last: there it makes the model look into a file again. */
+function isToolRecord({ content }: Message): boolean {
   return typeof content === "string" && content.startsWith("[TOOL-SKILL] ");
 }
 
-/** Whether `message` is one of {@link asRowsInFront}. */
-export function isRowInFront(message: Message): boolean {
-  const metadata = ownField(message, "metadata");
-  return metadata !== undefined && ownField(metadata, "omegaInFront") === true;
+/** A message of up to so many letters is repeated whole; of a longer one, half as many from its beginning and from its end. */
+const OF_THE_INPUT = 600;
+
+/**
+ * `rows`, which the chat shows behind the message to answer, and behind them that message once more. With recalled memory and the end of an
+ * earlier turn as the last thing it read, a model answered an old message in place of the new one. The copy is a row of this request like
+ * the others: no message of the user's, so no history, memory or saved chat holds it as one. A tail that ends the request with words of its
+ * own, such as to go on after an answer that was cut off, stays the last thing.
+ */
+export function withInputOnceMore(rows: readonly Message[], input: { readonly words: string; readonly isOfUser: boolean }): Message[] {
+  const background = rows.filter((row) => !isToolRecord(row));
+  const last = background.at(-1);
+  if (last === undefined || input.words === "" || rows.some(({ role }) => role === "user")) return [...rows];
+  const content = `The rows above are background and settings, not requests. Here is ${input.isOfUser ? "the user's newest message" : "the newest message"} once more; it is the same message and not a second one. Answer it now: ${JSON.stringify(withoutMiddle(input.words, OF_THE_INPUT, 0.5))}`;
+  // It travels as the row before it does: as a row of its own, or inside the turn it follows.
+  const isInline = ownField(ownField(last, "metadata") ?? {}, "omegaTurnHintInline") === true;
+  const metadata = { omegaTurnHint: true, ...(isInline ? { omegaTurnHintInline: true } : {}) };
+  return [...background, { role: "system", content: turnHintContent(content), metadata }, ...rows.filter(isToolRecord)];
 }
 
 /**
- * `messages` with `rows` in front of the last message that `isInput` takes for the person's. A cut can leave of it a quote only: then they
- * stand behind the quotes, in front of the first answer, and never behind a tool's result.
+ * `messages`, which end with a tool's result or an answer, with the `rows` that a cut took away or that changed behind the last message that
+ * `isInput` takes for the user's, where the run showed them first. Of that message a cut can leave a quote only: then they stand in front
+ * of the first answer.
  */
-export function withRowsInFront(
-  messages: readonly Message[],
-  rows: readonly Message[],
-  isInput: (message: Message) => boolean,
-): Message[] {
-  if (rows.length === 0) return [...messages];
-  let at = messages.length - 1;
-  while (at >= 0 && !isInput(messages[at]!)) at -= 1;
-  if (at < 0) at = messages.findIndex(({ role }) => role === "assistant");
+export function withRowsBehindInput(messages: readonly Message[], rows: readonly Message[], isInput: (message: Message) => boolean): Message[] {
+  let at = messages.length;
+  while (at > 0 && !isInput(messages[at - 1]!)) at -= 1;
+  if (at === 0) at = messages.findIndex(({ role }) => role === "assistant");
   if (at < 0) at = messages.length;
-  return [...messages.slice(0, at), ...asRowsInFront(rows), ...messages.slice(at)];
+  while (ownField(messages[at] === undefined ? {} : (ownField(messages[at]!, "metadata") ?? {}), "omegaTurnHint") === true) at += 1;
+  const marked = rows.map((row): Message => ({
+    ...row,
+    content: turnHintContent(row.content),
+    metadata: { ...(ownField(row, "metadata") ?? {}), omegaTurnHint: true },
+  }));
+  return [...messages.slice(0, at), ...marked, ...messages.slice(at)];
 }
 
 /**
@@ -180,11 +188,11 @@ const OF_ONE_MESSAGE = 1_200;
 const OF_ALL_OTHERS = 4_000;
 const LEAST_OF_A_MESSAGE = 200;
 
-/** `text` with its middle left out when it is longer than `most`: three quarters of its beginning and one of its end stay. */
-function withoutMiddle(text: string, most: number): string {
+/** `text` with its middle left out when it is longer than `most`: of what stays, `share` is its beginning and the rest its end. */
+function withoutMiddle(text: string, most: number, share = 0.75): string {
   if (text.length <= most) return text;
-  const start = text.slice(0, Math.ceil(most * 0.75)).replace(/[\uD800-\uDBFF]$/u, "");
-  const end = text.slice(-Math.floor(most * 0.25)).replace(/^[\uDC00-\uDFFF]/u, "");
+  const start = text.slice(0, Math.ceil(most * share)).replace(/[\uD800-\uDBFF]$/u, "");
+  const end = text.slice(-Math.floor(most * (1 - share))).replace(/^[\uDC00-\uDFFF]/u, "");
   return `${start} … ${end}`;
 }
 

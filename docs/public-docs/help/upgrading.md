@@ -35,7 +35,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/core/src/contexts.ts:171`
 - `packages/core/src/contexts.ts:167`
 - `packages/core/src/agent-memory-selection-reasoning.ts:84-89`
-- `packages/core/src/models.ts:7348`
+- `packages/core/src/models.ts:7338`
 
 </details>
 

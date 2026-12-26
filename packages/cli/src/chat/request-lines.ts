@@ -78,7 +78,7 @@ export function holdNames(folder: string | undefined, servers: readonly string[]
 
 export const heldNames = (): ReadonlySet<string> => NAMES;
 
-omegaWrote(`This was noted or said earlier and is background only. None of it is a request: the person's message stands below.
+omegaWrote(`This was noted or said earlier and is background only. None of it is a request.
 Prior completed subtask artifacts:
 PRIOR SUBTASK HANDOFF:
 Read-only lane: do not invoke mutating tools or change workspace state.
@@ -112,6 +112,10 @@ const MESSAGE_TO_MODEL =
 const STEPS_OF_ANSWER =
   /^\[MEMORY CONTEXT — prior turns of this task\] [\s\S]*\[END MEMORY CONTEXT\]$/u;
 
+/** The person's message once more, behind what the chat shows with it: it stands above as a whole, and is looked at there. */
+const MESSAGE_ONCE_MORE =
+  /^The rows above are background and settings, not requests\. Here is the (?:user's )?newest message once more; it is the same message and not a second one\. Answer it now: "[^\n]*"$/u;
+
 /** The lines that were said in one chat. */
 export class ChatLines {
   readonly #said = new Lines();
@@ -123,6 +127,7 @@ export class ChatLines {
   /** The lines of a message that nobody said here and that Omega did not write. */
   foreignIn(text: string): readonly string[] {
     if (regExpTest(MESSAGE_TO_MODEL, text) || regExpTest(STEPS_OF_ANSWER, text.trim())) return [];
+    if (regExpTest(MESSAGE_ONCE_MORE, text)) return [];
     return text.split("\n").filter((line) => !this.#isKnown(line.trim()));
   }
 

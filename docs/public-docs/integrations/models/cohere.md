@@ -329,7 +329,7 @@ The embedder: `packages/core/src/cohere-embedder.ts:105-148`. The known lengths:
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/native-provider-support.ts:80-83`. The retry: `packages/core/src/models.ts:7155-7164`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:90`. The failed finish reasons: `packages/core/src/cohere-chat-stream.ts:189-203`. The deadline: `packages/core/src/native-provider-support.ts:22-27`. The tool choice: `packages/core/src/cohere-chat.ts:217-226`.
+The error: `packages/core/src/native-provider-support.ts:80-83`. The retry: `packages/core/src/models.ts:7145-7154`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:90`. The failed finish reasons: `packages/core/src/cohere-chat-stream.ts:189-203`. The deadline: `packages/core/src/native-provider-support.ts:22-27`. The tool choice: `packages/core/src/cohere-chat.ts:217-226`.
 
 </details>
 
