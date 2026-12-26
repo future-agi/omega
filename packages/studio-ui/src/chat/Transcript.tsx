@@ -1,7 +1,8 @@
 // The transcript (UX spec §4.13): user messages right, the agent's left, centred at most 760 px wide. A
 // message with branches (an edit) or attempts (a retry) shows "‹ 2 / 2 ›" to move between them; hovering a
 // user message offers Edit (send it again changed: a new branch), an agent message Retry (answer it again: a
-// new attempt; the earlier one stays). Text is always text, never markup.
+// new attempt; the earlier one stays). What the person wrote is shown as it was typed; a reply is shown with its headings,
+// lists and bold words, as Graph shows it (render/Markdown.tsx: every part is a text node, no HTML of it is ever read).
 // A reply whose run started subagents shows their chip (subagents/subagent-chip.tsx), which opens the Subagents drawer
 // for that reply's run; a spawn of it that did not start adds its reason under the reply, with a link to its row.
 // A settled reply whose model calls returned a reasoning summary shows it closed under the reply, the text the Calls list
@@ -18,6 +19,7 @@ import { failureCause } from "../failure/failure-cause.js";
 import { ranWithLabel } from "../presets/assistant-words.js";
 import { RunDefaultsChip, RunReasoningSummary } from "../story/DefaultsChip.js";
 import { ReplyRunLine } from "../story/RunLineView.js";
+import { Markdown } from "../render/Markdown.js";
 import { SubagentChip } from "../subagents/subagent-chip-loader.js";
 import { TURN_COMPLETE } from "../threads/turn-subagents.js";
 import { ChatAddModel } from "./ChatAddModel.js";
@@ -277,7 +279,7 @@ function AgentMessage({
         toolsShown={showTools && message.toolCalls.length > 0} asked={asked} steers={steers} onDraftQuestion={onDraftQuestion} onCollect={onCollect} collectDisabled={collectDisabled} />
       {directSteers !== undefined && directSteers.length > 0 && <TurnSteers steers={directSteers} />}
       {(message.text !== "" || (running && !waits)) && (
-        <div className="chat-bubble" data-testid="chat-text">{message.text === "" ? <span className="muted">Writing…</span> : message.text}</div>
+        <div className="chat-bubble" data-testid="chat-text">{message.text === "" ? <span className="muted">Writing…</span> : <Markdown text={message.text} />}</div>
       )}
       {message.outputTruncation !== undefined && (
         <p className="muted" role="status" data-testid="chat-output-truncation">
