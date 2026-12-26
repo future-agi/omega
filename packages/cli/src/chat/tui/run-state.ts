@@ -1,4 +1,5 @@
 /** What is known about the work of the moment: the numbers behind the running rows and the closing rows. */
+import { noProof, type Proof } from "./run-tested.js";
 import type { CommandWords } from "./command-words.js";
 import type { LiveActivityView } from "./live-activity.js";
 import type { MotionLevel } from "./motion.js";
@@ -78,7 +79,8 @@ export type ModelActivity = LiveActivityView & { readonly waitingFor?: string | 
 /** Names that are counted, up to a bound. */
 export class Names {
   readonly all = new Set<string>();
-  private over = false;
+  /** More of them than are kept. */
+  over = false;
   add(name: string): void {
     if (this.all.size < NAMES_KEPT) this.all.add(name);
     else if (!this.all.has(name)) this.over = true;
@@ -105,9 +107,17 @@ export class FileWork {
   /** The new places; the old ones are in {@link from}. */
   readonly moved = new Names();
   private readonly from = new Map<string, string>();
+  /** Those of {@link changed} that were not there before the run. */
+  private readonly created = new Set<string>();
   /** Changed files that lie outside the open folder. */
   private readonly outside = new Names();
 
+  /** Whether something that can be tested was changed in the open folder: more than texts, pictures and pages. */
+  get holdsCode(): boolean {
+    return [...this.changed.all, ...this.moved.all].some(
+      (name) => !this.outside.all.has(name) && !IS_TEXT.test(name),
+    );
+  }
   /** Whether `/diff` shows anything of it. */
   get inDiff(): boolean {
     return this.size > this.outside.size;
@@ -115,8 +125,9 @@ export class FileWork {
   get size(): number {
     return this.changed.size + this.deleted.size + this.moved.size;
   }
-  change(file: string, isOutside = false): void {
+  change(file: string, isOutside = false, isNew = false): void {
     const name = plainPath(file);
+    if (isNew && !this.deleted.all.has(name) && !this.changed.all.has(name)) this.created.add(name);
     this.deleted.delete(name);
     this.changed.add(name);
     if (isOutside) this.outside.add(name);
@@ -127,7 +138,12 @@ export class FileWork {
     this.changed.delete(name);
     if (name.endsWith("/"))
       for (const inside of this.changed.all)
-        if (inside.startsWith(name)) this.changed.delete(inside);
+        if (inside.startsWith(name)) {
+          this.changed.delete(inside);
+          this.created.delete(inside);
+        }
+    // It came and went: nothing is left of it.
+    if (this.created.delete(name)) return;
     this.deleted.add(before ?? name);
   }
   move(from: string, to: string): void {
@@ -138,6 +154,10 @@ export class FileWork {
       this.changed.add(now);
     }
     this.deleted.delete(now);
+    if (this.created.delete(old)) {
+      this.created.add(now);
+      return;
+    }
     if (first === now) return; // it is back where it was
     this.moved.add(now);
     if (this.moved.all.has(now)) this.from.set(now, first);
@@ -148,29 +168,33 @@ export class FileWork {
     this.moved.delete(name);
     return before;
   }
-  /** The files that {@link names} can name and that are there, each with its whole path. */
+  /** The files that {@link names} can name and that are there, each with its whole path, in the order of their first change. */
   shown(): readonly { readonly name: string; readonly path: string }[] {
-    const all = [...this.changed.all].slice(0, 20);
+    const all = [...this.changed.all];
     const short = shortNames([...this.changed.all, ...this.deleted.all]);
     return [
       ...all.map((file, at) => ({
         name: this.outside.all.has(file) ? file : short[at]!,
         path: file,
       })),
-      ...[...this.moved.all].slice(0, 20).map((file) => ({ name: file, path: file })),
+      ...[...this.moved.all].map((file) => ({ name: file, path: file })),
     ];
   }
-  /** `refund.ts, total.ts`, `deleted old.ts`, `moved a.ts to archive/a.ts`: one text for each kind. */
+  /** `added cart.ts`, `changed refund.ts, total.ts`, `deleted old.ts`, `moved a.ts to archive/a.ts`: one text for each kind. */
   names(): readonly string[] {
     const list = (word: string, names: readonly string[]): readonly string[] =>
       names.length === 0 ? [] : [`${word}${names.join(", ")}`];
-    const all = [...this.changed.all, ...this.deleted.all];
+    const isNew = (name: string): boolean => this.created.has(name);
+    const added = [...this.changed.all].filter(isNew);
+    const edited = [...this.changed.all].filter((name) => !isNew(name));
+    const all = [...added, ...edited, ...this.deleted.all];
     // A file outside the open folder keeps its whole path: its bare name would stand for one inside.
     const short = shortNames(all).map((name, at) =>
       this.outside.all.has(all[at]!) ? all[at]! : name,
     );
     return [
-      ...list("changed ", short.slice(0, this.changed.size)),
+      ...list("added ", short.slice(0, added.length)),
+      ...list("changed ", short.slice(added.length, this.changed.size)),
       ...list("deleted ", short.slice(this.changed.size)),
       ...list(
         "moved ",
@@ -188,12 +212,21 @@ export class FileWork {
           ? this.deleted.words("folder")
           : `${this.deleted.words("file")} and folders`;
     const parts: (readonly [string, string])[] = [];
-    if (this.changed.size > 0) parts.push(["changed", this.changed.words("file")]);
+    const added = this.changed.over ? 0 : this.created.size;
+    if (added > 0) parts.push(["added", plural(added, "file")]);
+    if (this.changed.size > added)
+      parts.push([
+        "changed",
+        added === 0 ? this.changed.words("file") : plural(this.changed.size - added, "file"),
+      ]);
     if (this.deleted.size > 0) parts.push(["deleted", deleted]);
     if (this.moved.size > 0) parts.push(["moved", this.moved.words("file")]);
     return fileCounts(parts, wordFirst);
   }
 }
+
+const IS_TEXT =
+  /\.(?:md|mdx|markdown|txt|text|rst|adoc|org|tex|rtf|docx?|odt|pdf|csv|tsv|log|eml|ics|srt|svg|png|jpe?g|gif|webp|ico|xlsx?|pptx?|html?|css)$|(?:^|\/)(?:licen[cs]e|notice|authors|changelog|readme|codeowners|\.gitignore|\.gitattributes|\.editorconfig)$/iu;
 
 function plainPath(file: string): string {
   return file.replace(/^(?:\.\/)+(?=.)/u, "");
@@ -210,11 +243,6 @@ export interface DoneStep {
   readonly elapsedMs: number | undefined;
 }
 
-/** What a step is about as a person reads it: the file, the page, a command in words. */
-export function stepName(step: DoneStep): string {
-  return step.command?.name ?? step.about;
-}
-
 export interface RunningStep {
   readonly row: StepRow;
   readonly kind: StepKind;
@@ -223,12 +251,14 @@ export interface RunningStep {
   readonly first: Pick<TuiTool, "whole" | "call">;
   /** Omega's look-up about itself: never named on the running rows. */
   readonly own: boolean;
+  /** The newest line that it printed. */
+  printed?: string;
 }
 
-/** Something that a run has reached: `✓` a step bears it out, `✗` the tests failed. */
+/** Something that a run has reached: `✓` a step has shown it, `✗` the tests failed, `·` only the agent says it. */
 export interface ReachedMark {
   readonly kind: "said" | "tests" | "otherTests" | "files";
-  readonly mark: "✓" | "✗";
+  readonly mark: "✓" | "✗" | "·";
   /** Empty for files: they are named when they are drawn. */
   readonly text: string;
   /** The command of the tests. */
@@ -276,6 +306,8 @@ export interface Run {
   /** Calls that a rule or the person said no to. */
   notRun: number;
   failed: number;
+  /** Those of them that were commands. */
+  failedCommands: number;
   /**
    * Steps that can have changed files without Omega knowing which: commands, programs of others, agents, a change that
    * was cut off. While there is one, nobody may say that nothing changed.
@@ -300,6 +332,8 @@ export interface Run {
   lastWork: DoneStep | undefined;
   lastStep: DoneStep | undefined;
   cut: { readonly about: string; readonly afterMs: number } | undefined;
+  /** The person stopped it while a second look judged the answer: the answer stays, and nobody has checked it to its end. */
+  answerUnchecked: boolean;
   /** Commands and changes that were cut off: how many, and those that did not run again since. */
   cutOff: number;
   readonly leftCutOff: Map<string, DoneStep>;
@@ -312,6 +346,8 @@ export interface Run {
   endedWell: number;
   endedAtResult: number;
   recent: readonly RecentStep[];
+  /** What the steps show of the tests. */
+  readonly proof: Proof;
   /** Steps of the run when the tests ran last. */
   testsAtStep: number;
   /** The newest text while it stands only in the list. */
@@ -360,6 +396,7 @@ export function newRun(id: number, text: string, startedAt: number): Run {
     },
     notRun: 0,
     failed: 0,
+    failedCommands: 0,
     unseen: 0,
     agentsAtWork: false,
     ownStop: undefined,
@@ -372,6 +409,7 @@ export function newRun(id: number, text: string, startedAt: number): Run {
     lastWork: undefined,
     lastStep: undefined,
     cut: undefined,
+    answerUnchecked: false,
     cutOff: 0,
     leftCutOff: new Map(),
     failedInARow: new Map(),
@@ -380,6 +418,7 @@ export function newRun(id: number, text: string, startedAt: number): Run {
     endedWell: 0,
     endedAtResult: 0,
     recent: [],
+    proof: noProof(),
     testsAtStep: 0,
     unprinted: undefined,
     printed: undefined,
@@ -413,14 +452,22 @@ export interface RunState {
   label: string;
   /** The answer is there and only checks run on: nothing more to say about them. */
   answered: boolean;
-  /** The text that is being written now: its beginning and its length. */
-  written: { readonly head: string; readonly chars: number; readonly lines: number };
+  /**
+   * The text that is being written now: its beginning and its length. `checkedSince`: it is finished, and a second look
+   * judges it from then on.
+   */
+  written: {
+    readonly head: string;
+    readonly chars: number;
+    readonly lines: number;
+    readonly checkedSince?: number;
+  };
   /** The call that is being written now: `index.html`, how much of it came, since when. */
   call: WrittenCall | undefined;
   /** When the last step or text ended: "thinking" is counted from here. */
   quietSince: number;
-  /** Rows that went only into the list and that the closing row has to mention. */
-  notes: number;
+  /** When the person answered a question last. */
+  repliedAt: number;
   facts: RunFacts;
   window: RunWindow;
   /** `/verbose`: the chat draws every step itself. */

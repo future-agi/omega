@@ -157,9 +157,9 @@ describe("/compact, /context and resume speak in plain words", () => {
 
   it("/resume after a fold names no route internals", async () => {
     const all = await run(new FoldProvider(SUMMARY), [...TURNS, "/compact --keep-recent 2", "/resume onyx-plain"]);
-    const block = all.slice(all.lastIndexOf("Restored "));
-    expect(block, all).toContain("Restored ");
-    expectPlain(block.split("\n").filter((line) => /last turn|workflow|turns/i.test(line)).join("\n"));
+    const block = all.slice(all.lastIndexOf("Your chat is loaded again: "));
+    expect(block, all).toContain("Your chat is loaded again: 2 messages answered, 2 summarized.");
+    expectPlain(block.split("\n").filter((line) => /last turn|workflow|loaded/i.test(line)).join("\n"));
   }, 60_000);
 });
 

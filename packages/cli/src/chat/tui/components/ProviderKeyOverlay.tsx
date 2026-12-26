@@ -1,31 +1,31 @@
 import { Box, Text } from "ink";
-import type { WithTheme } from "../types.js";
-import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
 import { useLiveState } from "../live-state.js";
 import { usePickerInput } from "../picker-input.js";
-import { truncateText } from "../../utils.js";
+import type { WithTheme } from "../types.js";
+import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
 import { ChoiceHint, FIELD_HINT } from "./choice-hint.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface ProviderKeyOverlayProps extends WithTheme {
-  /** The built-in vendor or custom provider receiving the key. */
+  /** The company or the service that the key is for. */
   readonly provider: string;
-  /** The wizard's question, included so the entry point stays discoverable in a narrow terminal. */
+  /** What is asked, in a sentence. */
   readonly prompt?: string;
+  /** The service may need no key: Enter alone says so. */
+  readonly optional?: boolean;
   readonly onSubmit: (value: string) => void;
   readonly onCancel?: () => void;
   readonly columns?: number;
 }
 
 /**
- * Secure in-TUI entry for a provider account key. The field is deliberately fixed to the provider chosen by the
- * wizard: there is no vendor picker that could make a pasted key land on the wrong account, and the value never
- * enters the composer or transcript.
+ * The hidden field for a key that a typed command asks for. The key is for the company or service of that command and can land at no
+ * other one, and it never enters the message box or the chat.
  */
 export function ProviderKeyOverlay({
   theme,
   provider,
   prompt,
+  optional = false,
   onSubmit,
   onCancel,
   columns,
@@ -37,7 +37,7 @@ export function ProviderKeyOverlay({
       const action = apiKeyOverlayAction(ch, k);
       if (action.kind === "submit") {
         const typed = readValue().trim();
-        if (typed.length === 0) return undefined;
+        if (typed.length === 0 && !optional) return undefined;
         onSubmit(typed);
         return "closed";
       } else if (action.kind === "backspace") {
@@ -48,52 +48,25 @@ export function ProviderKeyOverlay({
         onCancel?.();
         return "closed";
       }
-      // moveVendor → ignored (the wizard has already selected one provider).
       return undefined;
     },
     { enterComesAlone: true },
   );
 
-  const masked = value.length > 0 ? "•".repeat(Math.min(value.length, 40)) : "";
-  const width = boundedOverlayWidth(columns, 114);
-  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
-  const clip = (text: string): string =>
-    contentWidth === undefined ? text : truncateText(text, contentWidth);
+  const width = Math.max(8, Math.min((columns ?? 80) - 2, 100));
   return (
-    <Box
-      borderStyle="round"
-      borderColor={theme.glow}
-      backgroundColor={theme.panel}
-      flexDirection="column"
-      paddingX={1}
-      {...(width !== undefined ? { width } : {})}
-    >
-      <Text bold color={theme.accent} wrap="truncate-end">
-        {clip(`${provider} needs an API key`)}
+    <Box flexDirection="column" marginTop={1} paddingX={1} width={width + 2}>
+      <Text bold color={theme.text}>
+        {prompt ?? `The key for ${provider}`}
       </Text>
-      {prompt !== undefined ? (
-        <Box marginTop={1}>
-          <Text color={theme.muted} wrap="truncate-end">
-            {clip(prompt)}
-          </Text>
-        </Box>
-      ) : null}
       <Box marginTop={1}>
-        <Text color={theme.muted}>{"key: "}</Text>
-        <Text color={masked.length > 0 ? theme.text : theme.dim}>
-          {masked.length > 0 ? masked : "(paste your key)"}
-        </Text>
-        <Text color={theme.accent}>{"▍"}</Text>
+        <Text color={theme.accentBright}>{"❯ "}</Text>
+        <Text color={theme.text}>{"•".repeat(Math.min(value.length, 40))}</Text>
+        <Text color={theme.accentBright}>▏</Text>
+        {value.length === 0 ? <Text color={theme.dim}>paste it here, it stays hidden</Text> : null}
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">
-          {clip(
-            "stored in your local Omega credential store · masked here, never shown in the transcript",
-          )}
-        </Text>
-      </Box>
-      <Box marginTop={1}>
-        <ChoiceHint theme={theme} text={FIELD_HINT} />
+        <ChoiceHint theme={theme} text={optional ? "Enter goes on · Esc back" : FIELD_HINT} />
       </Box>
     </Box>
   );

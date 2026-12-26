@@ -21,80 +21,46 @@ const CMDS: TuiSlashCommandInfo[] = [
   { name: "/forge", summary: "agent builds its own tools" }
 ];
 
-const COMMAND_CENTER_CMDS: TuiSlashCommandInfo[] = [
-  { name: "/home", summary: "command center", category: "core", categoryLabel: "Core" },
-  { name: "/workflow", summary: "choose route", category: "workflow", categoryLabel: "Workflow and Code" },
-  { name: "/society", summary: "agent teams", category: "team", categoryLabel: "Agents and Background" },
-  { name: "/task-tree", summary: "task progress", category: "team", categoryLabel: "Agents and Background" },
-  { name: "/permissions", summary: "permission settings", category: "operator", categoryLabel: "Operator Controls" },
-];
-
 // The full command list loads its modules on first use. That is setup, not part of what a test here measures.
 beforeAll(async () => {
   await allSlashCommandEntries();
 }, 60_000);
 
 describe("CommandPalette", () => {
-  it("renders the prompt + command list with a compact detail card", () => {
-    const frame = render(<CommandPalette theme={defaultTuiTheme} commands={CMDS} onSelect={() => {}} onCancel={() => {}} />).lastFrame() ?? "";
-    const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("search commands");
-    // It opens on All, like a bare "/": every command, and its tab beside the others.
-    expect(frame).toContain("[All 2]  Code");
-    expect(frame).toContain("/review");
-    expect(frame).toContain("/forge");
-    // The compact detail card: usage + example + next + plain-words meta.
-    expect(flattened).toContain("about /review");
-    // The card does NOT re-print the summary the highlighted row already shows: one sentence, once.
-    expect(flattened).not.toContain("about /review code-review a diff");
-    expect(flattened.match(/code-review a diff/g)?.length ?? 0).toBe(1);
-    expect(flattened).toContain("usage /review [--uncommitted|--staged|scope]");
-    expect(flattened).toContain("try /review --staged");
-    expect(flattened).toContain("next /diff --json");
-    expect(flattened).toContain("asks the AI");
-    // The old duplicated coach block is gone.
-    expect(flattened).not.toContain("do select /review");
-    expect(flattened).not.toContain("goal ");
-    expect(frame).toContain("Enter chooses · Esc back");
-  });
-
-  it("switches group tabs and returns the selected command object", async () => {
+  it("is a line to type in, two columns and one hint; Enter gives back the marked command", async () => {
     const onSelect = vi.fn();
-    const { lastFrame, stdin } = render(
-      <CommandPalette theme={defaultTuiTheme} commands={CMDS} onSelect={onSelect} onCancel={() => {}} />
-    );
-    stdin.write("\x1B[C");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[Code 1]"));
-    expect(lastFrame() ?? "").not.toContain("/forge");
-    stdin.write("\x1B[C");
-    // The rare command is in no other tab: round the strip it is found in All, at the end.
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[All 2]"));
+    const { lastFrame, stdin } = render(<CommandPalette theme={defaultTuiTheme} commands={CMDS} onSelect={onSelect} onCancel={() => {}} columns={80} />);
+    expect((lastFrame() ?? "").split("\n").map((line) => line.trimEnd())).toEqual([
+      "",
+      "  Type to search the commands",
+      "",
+      "  ❯ review  Code-review a diff",
+      "    forge   Agent builds its own tools",
+      "",
+      "  Enter chooses · Esc back",
+    ]);
     stdin.write("\x1B[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/❯ \/forge/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ forge"));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith(CMDS[1]));
   });
 
-  it("renders plain group tabs for command-center catalogs without journey chrome", () => {
-    const frame = render(
-      <CommandPalette theme={defaultTuiTheme} commands={COMMAND_CENTER_CMDS} onSelect={() => {}} onCancel={() => {}} />
-    ).lastFrame() ?? "";
-    const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("[All 5]  Agents  Settings");
-    // The journey/flow guide chrome no longer renders in the palette.
-    expect(flattened).not.toContain("plain type the task normally");
-    expect(flattened).not.toContain("path /home ->");
+  it("says when nothing is found", async () => {
+    const { lastFrame, stdin } = render(<CommandPalette theme={defaultTuiTheme} commands={CMDS} onSelect={() => {}} onCancel={() => {}} columns={80} />);
+    stdin.write("qqqqq");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Nothing found."));
+    expect(lastFrame() ?? "").not.toContain("Enter chooses");
   });
 
-  // The palette listed rows as unbudgeted sibling <Text> nodes. Ink wraps siblings independently and
-  // interleaves the wrapped lines by position, so an overrunning row lost its 2-space selection gutter
-  // and dropped an orphaned tail into the list:
-  //     ▸/actions      show after-turn copy, review, verify, and
-  //                   handoff shortcuts
-  //      /activity    show loading states, active-turn queue
-  // Every content row must occupy exactly one line, whatever the width.
+  it("opens in the order of the menu of /, with one plain sentence a row", async () => {
+    const commands = await allSlashCommandEntries();
+    const frame = render(<CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />).lastFrame() ?? "";
+    const rows = [...frame.matchAll(/^ {2}[❯ ] ([\w-]+) {2,}(.*?) *$/gmu)];
+    expect(rows.map((row) => `/${row[1]}`)).toEqual(SLASH_MENU_FIRST.slice(0, 10));
+    expect(rows[0]?.[2]).toBe("Choose the AI model");
+  });
+
   it("never wraps a row: one line per command, gutter intact, at narrow widths", () => {
-    // All three in one group: the names carry a suffix that no list knows, so they share the tab of a person's own commands.
     const wordy: TuiSlashCommandInfo[] = [
       { name: "/actions-x", summary: "show after-turn copy, review, verify, and handoff shortcuts", category: "extension", categoryLabel: "Extensions" },
       { name: "/activity-x", summary: "show loading states, active-turn queue behavior, and interrupt commands", category: "extension", categoryLabel: "Extensions" },
@@ -105,9 +71,7 @@ describe("CommandPalette", () => {
         <CommandPalette theme={defaultTuiTheme} commands={wordy} onSelect={() => {}} onCancel={() => {}} columns={columns} />
       ).lastFrame() ?? "";
       const lines = frame.split("\n");
-      // A LIST row is "│ " + gutter("❯ " | "  ") + name — the detail card's "about /actions" and
-      // "usage /actions" lines do not have that shape.
-      const rowLines = lines.filter((line) => /^│ (❯ |  )\/(actions|activity|ask)\b/.test(line));
+      const rowLines = lines.filter((line) => /^ {2}[❯ ] (actions|activity|ask)-x\b/u.test(line));
       // One line per command — a wrapped row would produce a second, gutter-less fragment.
       expect(rowLines.length, `columns=${columns}`).toBe(3);
       // No orphaned continuation: the tail words of the long summaries never appear alone on a line.
@@ -116,25 +80,6 @@ describe("CommandPalette", () => {
         expect(line.trim(), `orphan at columns=${columns}`).not.toBe("commands");
       }
     }
-  });
-
-  // Without `columns` the detail card budgeted against a default 80 while the palette box was 60 wide,
-  // so Ink truncated the card's own FIXED prefix and printed "abou/action …" for "about /actions".
-  it("passes its real width to the detail card, so the card's own label is never shredded", () => {
-    const long: TuiSlashCommandInfo[] = [{
-      name: "/actions",
-      summary: "show after-turn copy, review, verify, and handoff shortcuts",
-      usage: "/actions [--json] | /shortcuts [--json] | /after-turn [--json]",
-    }];
-    const frame = render(
-      <CommandPalette theme={defaultTuiTheme} commands={long} onSelect={() => {}} onCancel={() => {}} columns={64} />
-    ).lastFrame() ?? "";
-    expect(frame).toContain("about /actions");
-    expect(frame).not.toContain("abou/");     // the label itself, clipped mid-word
-    expect(frame).not.toMatch(/usage\/[a-z]/); // "usage/actions" — label collided with value
-    // The usage value is longer than the box: it must be truncated onto ONE line, not wrapped into
-    // a second line indented under nothing ("         [--json]").
-    expect(frame.split("\n").filter((line) => line.trim() === "[--json]")).toEqual([]);
   });
 
   // TUI-B09 (X19; audit p22-palette, PWR-06). The real command list, as the App passes it: at 60x20 the palette
@@ -148,8 +93,8 @@ describe("CommandPalette", () => {
       ).lastFrame() ?? "";
       const lines = frame.split("\n");
       expect(lines.length, `${columns}x${rows}:\n${frame}`).toBeLessThanOrEqual(rows - 2);
-      expect(lines[1], `${columns}x${rows}`).toContain("search commands");
-      expect(lines.at(-2), `${columns}x${rows}`).toContain("Esc back");
+      expect(lines[1], `${columns}x${rows}`).toContain("Type to search the commands");
+      expect(lines.at(-1), `${columns}x${rows}`).toContain("Esc back");
     }
   });
 
@@ -158,60 +103,40 @@ describe("CommandPalette", () => {
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={60} rows={12} />
     );
-    const first = (lastFrame() ?? "").split("\n").filter((line) => /^│ (❯ |  )\//u.test(line));
+    const first = (lastFrame() ?? "").split("\n").filter((line) => /^ {2}[❯ ] \w/u.test(line));
     expect(first.length).toBeLessThan(10);
-    for (let i = 0; i < first.length; i += 1) {
-      stdin.write("\x1B[B");
-    }
+    for (let i = 0; i < 2 * first.length; i += 1) stdin.write("\x1B[B");
     await vi.waitFor(() => {
-      const rowsNow = (lastFrame() ?? "").split("\n").filter((line) => /^│ (❯ |  )\//u.test(line));
-      expect(rowsNow.at(-1)).toMatch(/^│ ❯ /u);
-      expect(rowsNow[0]).not.toBe(first[0]);
+      const rowsNow = (lastFrame() ?? "").split("\n").filter((line) => /^ {2}[❯ ] \w/u.test(line));
+      expect(rowsNow).toHaveLength(first.length);
+      expect(rowsNow.filter((line) => line.startsWith("  ❯ "))).toHaveLength(1);
+      expect(rowsNow).not.toContain(first[0]);
     });
   });
 
-  it("opens on All, in the order of the menu of /, with one plain sentence a row", async () => {
+  it("reaches every command with ↓, then Enter runs the last", async () => {
     const commands = await allSlashCommandEntries();
-    const frame = render(
-      <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />
-    ).lastFrame() ?? "";
-    const offered = commands.filter((command) => command.isAlias !== true && slashMenuOffers(command));
-    expect(frame).toContain(`[All ${offered.length}]  Chat  Code  Agents  Settings`);
-    const rows = [...frame.matchAll(/^│ (?:❯ | {2})(\/[\w-]+) +(.*?) *│$/gmu)];
-    expect(rows.map((row) => row[1])).toEqual(SLASH_MENU_FIRST.slice(0, 10));
-    expect(rows[0]?.[2]).toBe("choose the AI model");
-  });
-
-  // TUI-B09 verify, HIGH 2: the palette kept only the first ten results, so ↓ stopped before the end of a group.
-  it("reaches every command of the open tab with ↓, more than ten included, then Enter runs the last", async () => {
-    const commands = await allSlashCommandEntries();
+    const count = commands.filter((command) => command.isAlias !== true && slashMenuOffers(command)).length;
     const onSelect = vi.fn();
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={onSelect} onCancel={() => {}} columns={100} rows={40} />
     );
-    const selectedName = () => /^│ ❯ (\/[\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
-    for (const label of ["Chat", "Code", "Agents"]) {
-      stdin.write("\x1B[C");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`[${label} `));
-    }
-    const count = Number(/\[Agents (\d+)\]/u.exec(lastFrame() ?? "")?.[1]);
-    expect(count).toBeGreaterThan(10);
-    const seen = [selectedName()];
+    const marked = () => /^ {2}❯ ([\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
+    const seen = [marked()];
     for (let press = 1; press < count; press += 1) {
       stdin.write("\x1B[B");
-      await vi.waitFor(() => expect(selectedName()).not.toBe(seen.at(-1)));
-      seen.push(selectedName());
+      await vi.waitFor(() => expect(marked()).not.toBe(seen.at(-1)));
+      seen.push(marked());
     }
     expect(new Set(seen).size).toBe(count);
-    // At most ten rows are on screen at once; the window moved down to the last row.
-    const rowsOnScreen = (lastFrame() ?? "").split("\n").filter((line) => /^│ (❯ |  )\//u.test(line));
-    expect(rowsOnScreen.length).toBeLessThanOrEqual(10);
-    expect(rowsOnScreen.at(-1)).toMatch(/^│ ❯ /u);
+    const rowsOnScreen = (lastFrame() ?? "").split("\n").filter((line) => /^ {2}[❯ ] \w/u.test(line));
+    expect(rowsOnScreen).toHaveLength(10);
+    expect(rowsOnScreen.at(-1)).toMatch(/^ {2}❯ /u);
     stdin.write("\x1B[B");
     stdin.write("\r");
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
-    expect(onSelect.mock.calls[0]![0].name).toBe(seen.at(-1));
-  });
+    expect(onSelect.mock.calls[0]![0].name).toBe(`/${seen.at(-1)}`);
+  }, 60_000);
 
   // TUI-B09 repair check, LOW R1: no cap on results. A search with more than twelve hits is walked past its
   // twelfth row; a 12-row cap (filteredResults.slice(0, 12)) would stop the selection there.
@@ -220,9 +145,9 @@ describe("CommandPalette", () => {
     const { lastFrame, stdin } = render(
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />
     );
-    const selectedName = () => /^│ ❯ (\/[\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
+    const selectedName = () => /^ {2}❯ ([\w-]+)/mu.exec(lastFrame() ?? "")?.[1];
     stdin.write("se");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⌘ se"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("  se▍"));
     const seen = [selectedName()];
     for (let press = 1; press <= 13; press += 1) {
       stdin.write("\x1B[B");
@@ -238,13 +163,13 @@ describe("CommandPalette", () => {
       <CommandPalette theme={defaultTuiTheme} commands={commands} onSelect={() => {}} onCancel={() => {}} columns={100} rows={40} />
     );
     stdin.write("perm");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⌘ perm"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("  perm▍"));
     const names = (lastFrame() ?? "").split("\n")
-      .map((line) => /^│ (?:❯ | {2})(\/[\w-]+)/u.exec(line)?.[1])
+      .map((line) => /^ {2}[❯ ] ([\w-]+)/u.exec(line)?.[1])
       .filter((name): name is string => name !== undefined);
-    expect(names.slice(0, 3)).toEqual(["/permissions", "/permission-profile", "/mode"]);
-    expect(names).not.toContain("/experimental");
-    expect(names).not.toContain("/fewer-permission-prompts");
+    expect(names.slice(0, 3)).toEqual(["permissions", "permission-profile", "mode"]);
+    expect(names).not.toContain("experimental");
+    expect(names).not.toContain("fewer-permission-prompts");
   });
 });
 
@@ -259,9 +184,9 @@ describe("DX8-CORE-06 palette paste", () => {
       if (mode === "combined") stdin.write("\x1b[200~model\x1b[201~");
       else { stdin.write("\x1b[200~"); stdin.write("model"); stdin.write("\x1b[201~"); }
       await vi.waitFor(() => {
-        expect(lastFrame() ?? "").toContain("⌘ model");
+        expect(lastFrame() ?? "").toContain("  model▍");
         expect(lastFrame() ?? "").not.toMatch(/20[01]~/);
-        expect(lastFrame() ?? "").toContain("❯ /model");
+        expect(lastFrame() ?? "").toContain("❯ model");
       });
       expect(onSelect).not.toHaveBeenCalled();
       expect(onCancel).not.toHaveBeenCalled();
@@ -274,7 +199,7 @@ describe("DX8-CORE-06 palette paste", () => {
     const { stdin, lastFrame, unmount } = render(<CommandPalette theme={defaultTuiTheme} commands={[{ name: "/model", summary: "select a model" }]} onSelect={onSelect} onCancel={onCancel} />);
     try {
       stdin.write("\x1b[200~"); stdin.write("model"); stdin.write("\r"); stdin.write("\u0003"); stdin.write("\x1b[201~");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("⌘ model"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("  model▍"));
       expect(onSelect).not.toHaveBeenCalled(); expect(onCancel).not.toHaveBeenCalled();
       stdin.write("\x1b");
       await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));

@@ -19,7 +19,7 @@ import path from "node:path";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 import { behindCount, decideUpdateAction, gitFetch, gitPullFfOnly, hasUpstream, isGitRepo, rebuildCli, repoToplevel, shortSha } from "./git-update.js";
-import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState, updateCheckDue, type UpdateCheckState } from "./start-notice.js";
+import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState, START_LOOK_MS, updateCheckDue, type UpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate, performBundleUpdate, type BundleUpdateOutcome, type BundleUpdatePlan, type BundleUpdateSeams } from "./bundle-update.js";
 import { isNewerVersion, resolveReleaseSource } from "./release-source.js";
 import { readInstallerReleaseSource, withInstallerReleaseSource, type InstallerReleaseSource } from "./installer-release-source.js";
@@ -790,7 +790,7 @@ async function runRollbackCommand(input: {
 
 /**
  * Startup hook: print the instant cached update notice (no network, per-user cache), and if a refresh is
- * due (24h cadence), kick off a DETACHED `omega update --check --background` so the cache is fresh next
+ * due (at each start for a Homebrew or npm install, once in 24 hours for the others), kick off a DETACHED `omega update --check --background` so the cache is fresh next
  * launch — never blocking this one. A source checkout's refresh runs `git fetch` against that checkout's
  * own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
  * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a
@@ -807,6 +807,8 @@ export function maybeShowUpdateNotice(
     readonly detectMethod?: () => InstallMethod;
     /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
     readonly interactive?: boolean;
+    /** Start the check this much later: the full screen is still being built then, and a second program would slow it. */
+    readonly laterMs?: number;
   } = {}
 ): string | undefined {
   if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
@@ -822,8 +824,28 @@ export function maybeShowUpdateNotice(
       persistUpdateCheckState({ ...rest, ...(state.sessionsUnclear === undefined ? {} : { sessionsUnclear: "told" }) }, env);
     }
   }
-  startUpdateCheck(cwd, env, seams);
+  if (seams.laterMs === undefined) startUpdateCheck(cwd, env, seams);
+  else setTimeout(() => startUpdateCheck(cwd, env, seams), seams.laterMs).unref();
   return notice !== undefined && state?.updateAvailable === true ? state.latestVersion : undefined;
+}
+
+/**
+ * Usage data is off, so Omega does not look for a new version (auto-update.ts, looksAreOff). An npm or Homebrew install
+ * says so once, with the way to change it: it could stay on an old version without a word.
+ */
+export function sayLooksAreOff(
+  io: ChatCommandIo,
+  env: NodeJS.ProcessEnv,
+  seams: { readonly detectMethod?: () => InstallMethod; readonly interactive?: boolean } = {}
+): void {
+  const state = readUpdateCheckState(env);
+  const interactive = seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true);
+  if (state?.looksOffTold === true || !interactive || isCiEnvironment(env)) return;
+  if (isAutoUpdateDisabled(env, readAutoUpdateConfig(env)) || !ownedByPackageManager(seams.detectMethod ?? (() => detectInstallMethod()))) return;
+  // One that cannot be written down would be said at every start.
+  if (!persistUpdateCheckState({ ...state, looksOffTold: true }, env)) return;
+  const file = (env["OMEGA_HOME"] ?? "").trim() === "" ? "~/.omega/config.json" : releaseConfigPath(env);
+  writeOut(io, `Omega does not look for new versions, because usage data is off ("telemetry": false). To let it: set "autoUpdate": true in ${file}.\n`);
 }
 
 /** Is this install.sh copy at the version the last check found? The installer, run again by hand, writes no check. */
@@ -835,7 +857,7 @@ function alreadyInstalled(state: UpdateCheckState | undefined): boolean {
 }
 
 /**
- * Whether a chat that stays open has the daily check run again. Not for a copy that updates itself: that updater looks
+ * Whether a chat that stays open has the check run again. Not for a copy that updates itself: that updater looks
  * only after its window is closed, and a second one would stop it.
  */
 export function openChatChecks(method: InstallMethod, env: NodeJS.ProcessEnv): boolean {
@@ -844,12 +866,16 @@ export function openChatChecks(method: InstallMethod, env: NodeJS.ProcessEnv): b
   return dir !== undefined && dailyCheckRuns(env, dir, true);
 }
 
-/** Starts the daily check in the background when it is due: at a launch, and from a chat that stays open. */
+/** Starts the check in the background when it is due: at a launch, and from a chat that stays open. */
 export function startUpdateCheck(cwd: string, env: NodeJS.ProcessEnv, seams: NonNullable<Parameters<typeof maybeShowUpdateNotice>[3]> = {}): void {
-  if (updateCheckDue(readUpdateCheckState(env), Date.now())) {
+  const state = readUpdateCheckState(env);
+  const now = Date.now();
+  if (updateCheckDue(state, now, START_LOOK_MS)) {
     const entry = process.argv[1];
     let detected: InstallMethod | undefined;
     const detectMethod = (): InstallMethod => (detected ??= (seams.detectMethod ?? (() => detectInstallMethod(entry)))());
+    // A checkout's own remote, or the server that a person or an installer named, is asked once a day.
+    if (!updateCheckDue(state, now) && !ownedByPackageManager(detectMethod)) return;
     if (entry !== undefined && entry.length > 0) {
       const interactive = seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true);
       const childCommand = selectBackgroundUpdateArgs(env, detectMethod, interactive);
@@ -858,10 +884,13 @@ export function startUpdateCheck(cwd: string, env: NodeJS.ProcessEnv, seams: Non
           const spawnChild =
             seams.spawn ??
             ((command: string, childArgs: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) =>
-              spawn(command, [...childArgs], { cwd: options.cwd, detached: true, stdio: "ignore", env: options.env }));
+              spawn(command, [...childArgs], { cwd: options.cwd, detached: true, stdio: "ignore", env: options.env, windowsHide: true }));
           // This same program again (module-scope.ts), never a script found anywhere else.
           const again = currentProcessCommand(childCommand);
-          const child = spawnChild(again.command, again.args, { cwd, env });
+          const isOwned = ownedByPackageManager(detectMethod);
+          // Windows that open together ask once: the first one takes this look before npm has answered.
+          if (isOwned) persistUpdateCheckState({ ...state, lastCheck: now }, env);
+          const child = spawnChild(again.command, again.args, isOwned ? ownFolder(env) : { cwd, env });
           // In a chat that is open for days, its folder or this Node can be gone. That is told later, as an event.
           child.on?.("error", () => undefined);
           child.unref();
@@ -871,6 +900,19 @@ export function startUpdateCheck(cwd: string, env: NodeJS.ProcessEnv, seams: Non
       }
     }
   }
+}
+
+/**
+ * Omega's own folder for a process that can wait for hours. In the folder of the chat it would keep that folder from
+ * being renamed or deleted on Windows, and a disk from being taken out, long after the chat is closed.
+ */
+function ownFolder(env: NodeJS.ProcessEnv): { readonly cwd: string; readonly env: NodeJS.ProcessEnv } {
+  const home = path.resolve(connectHomeDir(env));
+  const named = env["OMEGA_HOME"]?.trim(); // a relative one still means the same folder there
+  return {
+    cwd: existsSync(home) ? home : homedir(),
+    env: named === undefined || named === "" ? env : { ...env, OMEGA_HOME: path.resolve(named) }
+  };
 }
 
 /**
@@ -1025,9 +1067,12 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { homedir } from "node:os";
+import { connectHomeDir } from "../connect/store.js";
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
 import { AUTO_DOWNLOAD_LIMIT_MS, downloadLines } from "./slow-download.js";
+import { releaseConfigPath } from "./release-source.js";
 import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
 import { DAILY_CHECK_FLAG, dailyCheckOf, dailyCheckOffer, dailyCheckRuns, runDailyCheck, switchDailyCheck } from "./daily-check.js";
 

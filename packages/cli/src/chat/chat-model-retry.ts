@@ -22,6 +22,7 @@ import {
 import { askedWaitMs } from "./asked-wait.js";
 import { tellAgentOfResume, tellAgentOfWait } from "./lane-waits.js";
 import { hearInnerWaits, sayProviderPause } from "./inner-waits.js";
+import { noteHeldRequests } from "./held-request.js";
 import { readWithin } from "./model-call-account.js";
 import {
   DEFAULT_CHAT_MAX_RETRIES,
@@ -462,7 +463,7 @@ export function withLineModelRetry(
       "fixed",
     ),
   );
-  return resendsCut
+  const asking = resendsCut
     ? resendCutAnswers(
         retrying,
         {
@@ -475,6 +476,7 @@ export function withLineModelRetry(
         options,
       )
     : retrying;
+  return script ? asking : noteHeldRequests(asking, () => true);
 }
 
 /** `onRetry`, and the background agent whose call it is hears of the wait too. */

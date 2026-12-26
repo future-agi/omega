@@ -25,21 +25,30 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  COMMAND_OUTPUT_SAVE_MAX_BYTES,
   createDelegateSocietyTool,
+  modelContextWindow,
+  OMEGA_FAN_OUT_MAX_CONCURRENCY,
+  OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV,
   resolveSocietyFanOutConcurrency,
-  spendBudgetLedgerForProvider, withBuiltInToolIdentity,
+  spendBudgetLedgerForProvider, spillCommandOutput, withBuiltInToolIdentity,
   type AgentSpec,
   type DelegateSocietyOptions,
+  type JsonObject,
   type JsonValue,
   type ModelProvider,
+  type Sandbox,
   type SocietyTreeStreamEvent,
   type ToolDefinition,
+  type ToolExecutionContext,
 } from "@omega/core";
 import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "../society/contract.js";
 import { isConversationalTurn } from "../society/engagement-gate.js";
 import { foldSocietyEvent } from "../society/fold-tree.js";
 import {
   createToolCapableSocietyMemberRunner,
+  helpersOnlyRead,
+  type CreateToolCapableSocietyMemberRunnerOptions,
   type SocietyMemberToolEvent,
   type ToolCapableMemberRuntime,
 } from "../society/tool-member-runner.js";
@@ -48,6 +57,9 @@ import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { delegatedToolCallBudget } from "./delegated-tool-call-budget.js";
 import { DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE } from "./approval-orchestration.js";
 import { insideBackgroundLane } from "./reduced-run-stop.js";
+import { longestWait, partGoals } from "./delegate-parts.js";
+import { fitTeamResult, type SavedAnswer } from "./team-answer-room.js";
+import { ownField } from "../own-fields.js";
 
 /**
  * Bounded parallel wave execution for the direct delegate tool. The default and the ceiling are
@@ -63,6 +75,79 @@ export function resolveDelegateSocietyMaxConcurrentSubtasks(
 ): number {
   return resolveSocietyFanOutConcurrency(env);
 }
+
+/**
+ * How many of `parts` parts or roles that the model named work at the same time: all of them, up to the ceiling every fan-out has.
+ * "Use five agents" is five at once, not four and then one. A width set in the environment holds. So does the usual one
+ * under a limit of money: what the calls under way will cost is not counted before the next one goes out.
+ */
+export function widthForParts(
+  parts: number,
+  hasMoneyLimit = false,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): number {
+  const width = resolveDelegateSocietyMaxConcurrentSubtasks(env);
+  return !hasMoneyLimit && env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] === undefined
+    ? Math.max(width, Math.min(parts, OMEGA_FAN_OUT_MAX_CONCURRENCY))
+    : width;
+}
+/** The team's time is meant for a team whose parts all work at once. When they work in rounds, every round has a helper's time. */
+export function timeForParts(
+  limits: DelegateSocietyOptions["termination"],
+  rounds: number,
+): DelegateSocietyOptions["termination"] {
+  const { maxWallClockMs, perSubtaskMs } = limits ?? {};
+  if (maxWallClockMs === undefined || perSubtaskMs === undefined) return limits;
+  return { ...limits, maxWallClockMs: Math.max(maxWallClockMs, rounds * perSubtaskMs) };
+}
+
+/** A page for each of forty helpers. More is paid again with every step the chat takes after it, also where the window is large. */
+const TEAM_ANSWER_BYTES = 200_000;
+/** At most a quarter of the model's window, in bytes: a token is about four of them. */
+const roomForTeamAnswer = (provider: ModelProvider): number =>
+  Math.min(TEAM_ANSWER_BYTES, modelContextWindow(provider).tokens);
+
+/** Keeps a team's answer in the workspace, beside the long outputs of commands, where the model can read it. */
+async function savedAnswer(context: ToolExecutionContext, whole: string): Promise<SavedAnswer | undefined> {
+  const { sandbox } = context as { readonly sandbox?: Sandbox };
+  if (sandbox === undefined) return undefined;
+  const { savedTo } = await spillCommandOutput(sandbox, whole, {
+    tool: "delegate_to_society",
+    stream: "stdout",
+    budget: 1,
+    readToolName: "file_read",
+    readLimitBytes: COMMAND_OUTPUT_SAVE_MAX_BYTES,
+    redactSecrets: true,
+  });
+  return savedTo === undefined
+    ? undefined
+    : { path: savedTo, isWhole: Buffer.byteLength(whole, "utf8") <= COMMAND_OUTPUT_SAVE_MAX_BYTES };
+}
+
+/** Core reads it under this symbol: no name of its public API (delegate-society-tool.ts). */
+const MEMBERS_ONLY_READ = Symbol.for("omega.delegate-society.members-only-read");
+/**
+ * A model that names the parts often leaves the task out, for the parts say it all. The call was refused for that each time,
+ * and the model wrote the whole of it once more: half a minute and longer. Core still refuses a call that has neither.
+ */
+const withoutTask = (schema: ToolDefinition["inputSchema"]): ToolDefinition["inputSchema"] => {
+  const required = schema["required"];
+  return Array.isArray(required) ? { ...schema, required: required.filter((name) => name !== "task") } : schema;
+};
+
+const TASK_FROM_PARTS_CHARS = 4_000;
+function withTask(input: JsonObject): JsonObject {
+  const task = ownField(input, "task");
+  const goals = typeof task === "string" && task.trim() !== "" ? [] : partGoals(input);
+  return goals.length === 0 ? input : { ...input, task: goals.join("; ").slice(0, TASK_FROM_PARTS_CHARS) };
+}
+
+/** With a task alone the team is thought up by the model first: its roles, then a plan. That takes a minute. */
+const NAME_THE_PARTS =
+  "When the person asks for a number of agents, or names the things to look at, name one part for each in `children`: " +
+  "each gets a helper of its own, and they work at the same time. ";
+/** No limit a person meets: a call with more parts than this is a mistake. Those beyond the width wait for a free place. */
+const PARTS_AT_MOST = 10_000;
 
 /** Everything the member runner needs; available only once the omega runtime exists. */
 export interface DelegateSocietyMemberBinding {
@@ -107,6 +192,9 @@ export interface ChatDelegateSocietyWiring {
    * and byte-identical engine behavior.
    */
   attachTaskTreeHooks(hooks: () => SocietyLaneTreeHooks | undefined): void;
+  /** Whether this chat has a limit of money (`--max-budget-usd`), read for each call: `/cd` can bring one along. */
+  attachMoneyLimit(hasOne: () => boolean): void;
+  hasMoneyLimit(): boolean;
   memberBinding(): DelegateSocietyMemberBinding | undefined;
   societyTreeSink(): ((tree: SocietyTree) => void) | undefined;
   societyStreamSink(): ((event: SocietyTreeStreamEvent) => void) | undefined;
@@ -124,6 +212,7 @@ export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
   let teamWatchSink: TeamWatch | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
   let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
+  let moneyLimit: (() => boolean) | undefined;
   return {
     attachMemberBinding(next) { binding = next; },
     attachSocietyTreeSink(next) { treeSink = next; },
@@ -132,6 +221,8 @@ export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
     attachTeamWatchSink(next) { teamWatchSink = next; },
     attachSignal(next) { signal = next; },
     attachTaskTreeHooks(next) { taskTreeHooks = next; },
+    attachMoneyLimit(next) { moneyLimit = next; },
+    hasMoneyLimit: () => moneyLimit?.() === true,
     memberBinding: () => (typeof binding === "function" ? binding() : binding),
     societyTreeSink: () => treeSink,
     societyStreamSink: () => streamSink,
@@ -275,7 +366,9 @@ function buildEngineTool(
 ): ToolDefinition {
   return createDelegateSocietyTool({
     workerProvider: options.provider,
-    emergenceProvider: options.emergenceProvider ?? options.provider,
+    // Without one core seats each role by the words it shares with a member, and asks the model only where that says
+    // nothing. The model was asked for every member and role before: 25 calls and 45 seconds for a team of five.
+    ...(options.emergenceProvider !== undefined ? { emergenceProvider: options.emergenceProvider } : {}),
     decompositionProvider: options.decompositionProvider ?? options.provider,
     defaultDepth: 2,
     assignmentPolicy: "contract-net",
@@ -287,6 +380,8 @@ function buildEngineTool(
     maxPeerRounds: 0,
     mesh: { enabled: true },
     maxConcurrentSubtasks: resolveDelegateSocietyMaxConcurrentSubtasks(),
+    admissionMaxChildren: PARTS_AT_MOST,
+    maxRoles: PARTS_AT_MOST,
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run (the answer's diagnostics say why).
     ...(options.requireChainReason !== undefined ? { requireChainReason: options.requireChainReason } : {}),
     ...(options.termination !== undefined ? { termination: options.termination } : {}),
@@ -311,7 +406,7 @@ export function createCooperativeDelegateSocietyTool(
   // when the operator asked for a team) instead of the generic tool card: the tool asks at the default
   // threshold (risk "high"), and its members' own tool calls still reach the same gate.
   const identity: ToolDefinition = {
-    ...engineIdentity, description: STARTS_AGENTS + engineIdentity.description,
+    ...engineIdentity, description: STARTS_AGENTS + NAME_THE_PARTS + engineIdentity.description, inputSchema: withoutTask(engineIdentity.inputSchema),
     annotations: withBuiltInToolIdentity("delegate_to_society", {
       ...engineIdentity.annotations,
       provenance: { kind: "local", source: DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE },
@@ -319,7 +414,8 @@ export function createCooperativeDelegateSocietyTool(
   };
   const tool: ToolDefinition = {
     ...identity,
-    async execute(input, context) {
+    async execute(given, context) {
+      const input = withTask(given);
       if (insideBackgroundLane()) {
         return {
           ok: false,
@@ -333,7 +429,8 @@ export function createCooperativeDelegateSocietyTool(
       // DEFECT A, model-invoked leak. The tool stays MOUNTED (every surface-parity/composition
       // attestation keys on its presence); only its EXECUTION is gated, by the SAME conversational
       // floor the routed fan-out uses — one rule, not a second heuristic.
-      if (typeof rawTask === "string" && isConversationalTurn(rawTask)) {
+      // Who names two parts or more does not chat, however short the task beside them is.
+      if (partGoals(input).length < 2 && typeof rawTask === "string" && isConversationalTurn(rawTask)) {
         return {
           ok: false,
           error: "This is a conversational turn — answer it directly. delegate_to_society is for decomposable multi-lane work.",
@@ -346,12 +443,28 @@ export function createCooperativeDelegateSocietyTool(
       const streamSink = wiring?.societyStreamSink();
       const toolResultSink = wiring?.memberToolResultSink();
       const watch = wiring?.teamWatchSink();
-      const helperLimitMs = options.termination?.perSubtaskMs, teamLimitMs = options.termination?.maxWallClockMs;
+      const listOf = (name: string): readonly unknown[] => {
+        const list = (input as Record<string, JsonValue> | null | undefined)?.[name];
+        return Array.isArray(list) ? list : [];
+      };
+      const parts = Math.max(listOf("children").length, listOf("roles").length);
+      if (parts > PARTS_AT_MOST) {
+        return {
+          ok: false,
+          error: `One team takes up to ${PARTS_AT_MOST.toLocaleString("en-US")} parts, and this call names ${parts.toLocaleString("en-US")}. Give each team a share of them, one team after the other.`,
+        };
+      }
+      const width = widthForParts(
+        parts,
+        wiring?.hasMoneyLimit() === true || spendBudgetLedgerForProvider(options.provider) !== undefined,
+      );
+      const termination = timeForParts(options.termination, Math.max(Math.ceil(parts / width), longestWait(input)));
+      const helperLimitMs = termination?.perSubtaskMs, teamLimitMs = termination?.maxWallClockMs;
       const tellParts = partsTeller(watch, input); const teamOver = announceTeam(watch, { kind: "forming", at: Date.now(), talk: true, ...(helperLimitMs !== undefined ? { helperLimitMs } : {}), ...(teamLimitMs !== undefined ? { teamLimitMs } : {}) });
       const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
-      const runner = binding === undefined
+      const helpers: CreateToolCapableSocietyMemberRunnerOptions | undefined = binding === undefined
         ? undefined
-        : createToolCapableSocietyMemberRunner({
+        : {
             runtime: binding.runtime,
             baseAgent: binding.baseAgent,
             tools: binding.tools, ...(binding.nestingDepth !== undefined ? { nesting: { tools: [tool], depth: binding.nestingDepth - level } } : {}),
@@ -366,7 +479,8 @@ export function createCooperativeDelegateSocietyTool(
               bridge?.onMemberToolResult(event);
               toolResultSink?.(event);
             },
-          });
+          };
+      const runner = helpers === undefined ? undefined : createToolCapableSocietyMemberRunner(helpers);
       // The runner routes member model calls through the SAME provider the chat runtime uses, so
       // when that provider is bound to a hard spend ledger the executor provably participates in it.
       const ledgerId = runner !== undefined ? spendBudgetLedgerForProvider(options.provider)?.id : undefined;
@@ -378,6 +492,9 @@ export function createCooperativeDelegateSocietyTool(
       // cannot change whether a delegation succeeds — only whether the TUI can describe its lanes.
       const laneHooks = wiring?.taskTreeHooks();
       const engineTool = buildEngineTool(options, {
+        maxConcurrentSubtasks: width, ...(termination !== undefined ? { termination } : {}),
+        // Parts take turns where one helper could be in the way of another. Nobody is while every helper only reads.
+        ...(helpers === undefined || helpersOnlyRead(helpers) ? { [MEMBERS_ONLY_READ]: true } : {}),
         ...(runner !== undefined ? { workerExecutor: runner } : {}),
         ...(ledgerId !== undefined ? { workerExecutorSpendLedgerId: ledgerId } : {}),
         ...(bridge !== undefined || streamSink !== undefined || watch !== undefined
@@ -394,9 +511,9 @@ export function createCooperativeDelegateSocietyTool(
           : {}),
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
-      const result = await delegationLevel.run(level + 1, async () => nestedDelegationRun(binding, level, () => withSocietyModelRetry(() => engineTool.execute(input, context)))).finally(teamOver);
+      const result = await delegationLevel.run(level + 1, async () => nestedDelegationRun(binding, level, width, () => withSocietyModelRetry(() => engineTool.execute(input, context)))).finally(teamOver);
       bridge?.finish(result);
-      return result;
+      return fitTeamResult(result, roomForTeamAnswer(options.provider), async (whole) => savedAnswer(context, whole));
     },
   };
   return tool;
@@ -427,17 +544,18 @@ const delegationLevel = new AsyncLocalStorage<number>();
 
 /**
  * A delegation whose members may delegate in turn (`nestingDepth`) runs on one run-wide member limit, the chat's
- * delegate width: started at the chat's own turn, it takes a turn of a new limiter, which its society inherits (giving
+ * delegate width (`width`): started at the chat's own turn, it takes a turn of a new limiter, which its society inherits (giving
  * the turn back while its members work), so every society nested under it shares that width. A delegation started by a
  * member already runs inside that limit. Without nesting, each society keeps its own width, as before.
  */
 function nestedDelegationRun<T>(
   binding: DelegateSocietyMemberBinding | undefined,
   level: number,
+  width: number,
   run: () => T | Promise<T>,
 ): T | Promise<T> {
   if (binding?.nestingDepth === undefined || level > 0) return run();
-  return createSocietyRunLimiter(resolveDelegateSocietyMaxConcurrentSubtasks()).run(async () => run());
+  return createSocietyRunLimiter(width).run(async () => run());
 }
 
 /** Tells the watcher once how many parts the model has cut the task into: a helper may get them one after the other. */

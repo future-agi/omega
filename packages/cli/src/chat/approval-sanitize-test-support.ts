@@ -7,6 +7,16 @@ import type { ChatCommandIo } from "./types.js";
 
 // Proposed copy, deliberately asserted byte-for-byte. No production change in this pick.
 export const WARNING = "Hidden characters found. View hides unsafe types; you approve the original.";
+/**
+ * The same on a card that is one question, and above its opened text. The line card, a notice, and the small, the script and the
+ * sign-in card say WARNING. "; they are shown here as codes" follows where the text of the request holds a code.
+ */
+export const CARD_WARNING = "It holds characters that cannot be seen";
+/** The rows of a screen say that characters are hidden. A wrap can take a space, and a frame is no letter. */
+export const warnsOfHidden = (drawn: string): boolean => {
+  const letters = (text: string): string => text.replace(/[^A-Za-z]/gu, "");
+  return [WARNING, CARD_WARNING].some((said) => letters(drawn).includes(letters(said)));
+};
 export const cp = (...points: number[]): string => String.fromCodePoint(...points);
 export interface Probe { readonly id: string; readonly value: string; readonly points: readonly number[] }
 const c0 = Array.from({ length: 32 }, (_, n) => n).filter((n) => n !== 9 && n !== 10);
@@ -55,7 +65,7 @@ export function measure(id: string, surface: string, field: string, probe: Probe
   const row: Measurement = { id, surface, field, probe: probe.id, spans: spans.length,
     unsafeCount: points.filter(unsafe).length,
     rawCount: points.filter((point) => probe.points.includes(point)).length,
-    warning: rendered.includes(WARNING), printablePreserved: spans.some((span) => span === probe.value) };
+    warning: rendered.includes(WARNING) || rendered.includes(CARD_WARNING), printablePreserved: spans.some((span) => span === probe.value) };
   measurements.push(row);
   return row;
 }

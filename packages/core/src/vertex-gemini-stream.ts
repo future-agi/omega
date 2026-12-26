@@ -35,9 +35,9 @@ import { ownField } from "./own-fields.js";
 import { ModelStreamInterruptedError, streamErrorChunk } from "./model-stream-integrity.js";
 import {
   normalizeModelUsage,
-  projectModelRequestForProviderToolResultMedia,
-  readServerSentEventData
+  projectModelRequestForProviderToolResultMedia, readServerSentEventData
 } from "./models.js";
+import { GeminiAnswerEnd, readAnswerEvents } from "./model-answer-line.js";
 import { createServiceAccountTokenSource, vertexGeminiProviderId, type ServiceAccount } from "./vertex-auth.js";
 import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js"; import { withoutBodyImages } from "./request-image-tokens.js";
 import { VertexGeminiServerToolReport, withoutCodeExecutionText } from "./vertex-gemini-server-tools.js";
@@ -306,7 +306,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     }
 
     const state = new NativeGeminiStreamState(names.reverse);
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" })) {
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" }, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         break;
       }
@@ -501,8 +501,8 @@ class NativeGeminiStreamState {
   private readonly searchQueries = new Set<string>();
   private readonly urlContext = new Map<string, { url: string; status: string | null }>();
   private codeExecutionCalls = 0;
-
-  constructor(private readonly toolNames: ReadonlyMap<string, string>) {}
+  readonly answerEnd: GeminiAnswerEnd;
+  constructor(private readonly toolNames: ReadonlyMap<string, string>) { this.answerEnd = new GeminiAnswerEnd(toolNames.keys()); }
 
   /** True once a candidate sent its `finishReason`, or the prompt was blocked (`promptFeedback.blockReason`). */
   get finished(): boolean {
@@ -527,7 +527,7 @@ class NativeGeminiStreamState {
     if (isObject(chunk.promptFeedback) && typeof chunk.promptFeedback.blockReason === "string") {
       this.blockReason = chunk.promptFeedback.blockReason;
     }
-    const candidates = Array.isArray(chunk.candidates) ? chunk.candidates : [];
+    const candidates = this.answerEnd.accept(chunk);
     for (const candidate of candidates) {
       if (!isObject(candidate)) {
         continue;

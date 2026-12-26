@@ -102,7 +102,7 @@ export function nodeHasStablePermissionModel(version: string = process.versions.
   return major >= 24 || (major === 23 && minor >= 5) || (major === 22 && minor >= 13);
 }
 
-const defaultWarn = (message: string): void => { process.emitWarning(message); };
+const defaultWarn = (message: string): void => { process.emitWarning(message, { code: "OMEGA_FORGED_TOOLS_NOT_HELD" }); };
 /** Each warning sink hears about a missing confinement once (the default sink: once per process). */
 const warnedSinks = new WeakSet<(message: string) => void>();
 function warnOnce(warn: (message: string) => void, message: string): void {

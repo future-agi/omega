@@ -5,6 +5,7 @@
 import {
   cells,
   fit,
+  fitPath,
   fitRow,
   padEnd,
   padStart,
@@ -22,13 +23,17 @@ import {
   byNeed,
   countWords,
   differentModels,
+  fileWords,
   FOLD_LEVELS,
   itemRows,
+  othersIn,
   placeOf,
+  spentOf,
   stateWords,
   teamColumns,
   teamHeadRow,
   teamItems,
+  tokensOfAll,
   type TeamAct,
   type TeamItem,
   type TeamListChoice,
@@ -37,6 +42,7 @@ import {
   countedTokens,
   doingOf,
   endsIn,
+  filesOf,
   hasBegun,
   lastOf,
   QUIET_AFTER_MS,
@@ -60,12 +66,15 @@ import {
   teamClock,
   timeOfDay,
   tokenCount,
+  withoutSigns,
 } from "./team-words.js";
 
 /** What fills the right half instead of all messages. */
 export type TeamReader =
   /** The whole team: what can be done with it. */
   | { readonly kind: "team"; readonly act?: TeamAct }
+  /** Every file that is changed, and who changes it. */
+  | { readonly kind: "files" }
   | { readonly kind: "message"; readonly no: number; readonly scroll: number }
   /** `step` once the chosen step is open; `scroll` in its output. */
   | {
@@ -202,7 +211,8 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
   const rule = (text: string): Row => [{ text, tone: "line" }];
 
   if (view.keysShown) {
-    const keys = keyRows(columns).slice(0, height - 3);
+    const all = keyRows(columns);
+    const keys = all.length < height - 4 ? [[], ...all] : all;
     return {
       ...frame,
       rows: [
@@ -227,9 +237,23 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
       ),
     };
   }
+  if (small) {
+    const left = leftPart(screen, columns, height - 3, frame.left, head.length, {
+      inline: true,
+      about: false,
+    });
+    return {
+      ...frame,
+      items: left.items,
+      rows: [...head, ...left.rows, ...foot].map((row) => fitRow(row, columns)),
+    };
+  }
   if (beside) {
     const width = leftCells(columns);
-    const left = leftPart(screen, width, body - 1, frame.left, head.length + 1, false);
+    const left = leftPart(screen, width, body - 1, frame.left, head.length + 1, {
+      inline: false,
+      about: true,
+    });
     const right = rightPart(
       screen,
       columns - width - 2,
@@ -253,14 +277,6 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
       rows: rows.map((row) => fitRow(row, columns)),
     };
   }
-  if (small) {
-    const left = leftPart(screen, columns, height - 3, frame.left, head.length, true);
-    return {
-      ...frame,
-      items: left.items,
-      rows: [...head, ...left.rows, ...foot].map((row) => fitRow(row, columns)),
-    };
-  }
   // One below the other: the team takes what it needs, at most half; the messages keep their rows.
   const room = height - 5;
   const forTeam = Math.max(
@@ -270,14 +286,10 @@ export function drawTeam(screen: TeamScreen): TeamFrame {
       Math.max(Math.floor(height / 2), room - MESSAGES_AT_LEAST - 4),
     ),
   );
-  const left = leftPart(
-    screen,
-    columns,
-    forTeam,
-    frame.left,
-    head.length,
-    columns >= TWO_ROWS_BELOW,
-  );
+  const left = leftPart(screen, columns, forTeam, frame.left, head.length, {
+    inline: columns >= TWO_ROWS_BELOW,
+    about: columns < TWO_ROWS_BELOW,
+  });
   const teamRows = [...left.rows];
   while (teamRows.length > 0 && teamRows.at(-1)?.length === 0) teamRows.pop();
   const right = rightPart(
@@ -394,7 +406,9 @@ export function teamName(board: TeamBoardModel): string {
   const [name, message] = [plain(about), plain(board.job)];
   const isTheirs = message !== "" && (message.includes(name) || name.includes(message));
   if (name !== "" && !isTheirs) return teamRow(about, 400);
-  const { all } = board.counts();
+  const counts = board.counts();
+  // As many as the numbers behind it speak of: "10 helpers · 1 of 13 done" reads like two teams.
+  const all = tasksOf(board, counts) ?? counts.all;
   return all === 0 ? "Helpers" : countOf(all, "helper");
 }
 
@@ -423,9 +437,9 @@ export function teamNumbers(board: TeamBoardModel, narrow = false): string {
       before = before.before
     ) {
       const earlier = board.counts(board.current([before]));
-      const none = earlier.all - earlier.done;
+      const none = earlier.all - earlier.done - earlier.couldNot;
       tries.push(
-        `${capital(tryName(before.attempt))}: ${plainNumber(earlier.done)} done${none > 0 ? ` · ${plainNumber(none)} gave no result` : ""}`,
+        `${capital(tryName(before.attempt))}: ${plainNumber(earlier.done)} done${earlier.couldNot > 0 ? ` · ${plainNumber(earlier.couldNot)} could not do all of it` : ""}${none > 0 ? ` · ${plainNumber(none)} gave no result` : ""}`,
       );
     }
     return [...asks, tries.join("      ")].join(" · ");
@@ -542,6 +556,13 @@ function goesOn(board: TeamBoardModel): boolean {
   return board.over !== undefined && board.endedAt === undefined;
 }
 
+interface LeftForm {
+  /** One row for each helper, what it does beside its state. */
+  readonly inline: boolean;
+  /** What there is to say of the chosen one stands under the list, once there is room for it. */
+  readonly about: boolean;
+}
+
 interface LeftPart {
   readonly rows: readonly Row[];
   readonly items: readonly TeamItem[];
@@ -553,7 +574,7 @@ function leftPart(
   height: number,
   hits: Map<number, string>,
   from: number,
-  inline: boolean,
+  { inline, about: tellsMore }: LeftForm,
 ): LeftPart {
   const size = (items: readonly TeamItem[]): number =>
     items.reduce((sum, item) => sum + (item.two && !(inline && item.kind !== "omega") ? 2 : 1), 0);
@@ -571,9 +592,22 @@ function leftPart(
       item.kind === "omega" ? most : Math.max(most, cells(item.rails) + cells(item.name)),
     0,
   );
-  const columns = teamColumns(width, inline, longest, board.tokens !== undefined);
   const { first, last } = windowOf(items, chosen, room, (item) =>
     item.two && !(inline && item.kind !== "omega") ? 2 : 1,
+  );
+  // Over the whole width the file has a place of its own.
+  const files =
+    inline && tellsMore && width >= BESIDE_FROM
+      ? items
+          .slice(first, last + 1)
+          .map(({ helper }) => (helper === undefined ? 0 : cells(fileWords(board, helper))))
+      : [];
+  const columns = teamColumns(
+    width,
+    inline,
+    longest,
+    board.tokens !== undefined,
+    Math.max(0, ...files),
   );
   const rows: Row[] = [
     teamHeadRow(
@@ -595,7 +629,7 @@ function leftPart(
   }
   const free = height - rows.length;
   const about = aboutChosen(board, items[chosen], now, width);
-  if (free >= DETAIL_ROWS && !inline && about.length > 0)
+  if (free >= DETAIL_ROWS && tellsMore && about.length > 0)
     rows.push(
       [],
       [{ text: `  ${"─".repeat(width - 3)}`, tone: "line" }],
@@ -603,7 +637,7 @@ function leftPart(
     );
   else if (free > 0) {
     const task = items[chosen]?.helper?.task ?? "";
-    while (rows.length < height - 1 && !inline) rows.push([]);
+    while (rows.length < height - 1 && tellsMore) rows.push([]);
     if (task !== "")
       rows.push([{ text: "  Task  ", tone: "soft" }, { text: fit(task, width - 9) }]);
   }
@@ -684,12 +718,14 @@ function aboutChosen(
     rows.push([{ text: `  ${helper.name}`, bold: true }]);
     if (helper.task !== "") say("Task", helper.task, 4);
     if (helper.may !== undefined) say("May", helper.may);
-    if (helper.stepCount > 0)
-      say(
-        "Did",
-        `${countOf(helper.stepCount, "step")}${helper.changed.size > 0 ? `, changed ${[...helper.changed].map((file) => file.split("/").at(-1)).join(", ")}` : ""}`,
-        2,
-      );
+    if (helper.stepCount > 0) say("Did", countOf(helper.stepCount, "step"));
+    const { changes, reads } = filesOf(helper);
+    if (changes.length > 0) say("Changed", listOf(changes), 3);
+    if (reads.length > 0) say("Read", listOf(reads), 2);
+    const shared = changes.flatMap((file) =>
+      othersIn(board, helper, file).map((other) => `${other.name} changes ${file} too`),
+    );
+    if (shared.length > 0) say("Also", shared.join("; "), 2);
     if (helper.tokens !== undefined) say("Used", usedWords(helper.tokens), 2);
     say("Talked", talkOf(board, helper), 2);
     const quiet = now - helper.heardAt;
@@ -701,6 +737,7 @@ function aboutChosen(
       say("Why", helper.reason, 2);
     return rows;
   }
+  if (item?.kind === "omega" && board.endedAt === undefined) return changedRows(board, width);
   if (item?.kind === "omega" && board.endedAt !== undefined) {
     const all = [...board.current()];
     const files = [...new Set(all.flatMap((one) => [...one.changed]))];
@@ -711,26 +748,85 @@ function aboutChosen(
     rows.push([{ text: "  What came out", bold: true }]);
     if (files.length > 0) say("Files", files.map((file) => file.split("/").at(-1)).join(", "), 2);
     say("Failed", missing.length === 0 ? "nobody" : missing.join("; "), 3);
+    const held = all.filter(({ end }) => end === "could not");
+    if (held.length > 0)
+      say("Not all", held.map((one) => `${one.name}: “${one.reason ?? ""}”`).join("; "), 4);
     if (rest > 0) say("Rest", neverBegun(board, all, rest), 2);
     if (board.answeredBefore) rows.push(...resultRows(all, width));
     else if (!board.byHand) say("Answer", board.answer === undefined ? "none" : "in the chat");
     return rows;
   }
   if (item?.team !== undefined || item?.of !== undefined) {
-    rows.push([{ text: `  ${capital(item.name)}`, bold: true }]);
+    rows.push([{ text: `  ${item.sums === true ? item.name : capital(item.name)}`, bold: true }]);
     if (item.team !== undefined && item.team.about !== "") say("Task", item.team.about, 4);
     say(
       "Now",
       `${countOf(item.of?.length ?? 0, "helper")}: ${countWords(board.counts(item.of ?? []), false).join(", ")}`,
       2,
     );
+    const used = tokensOfAll(item.of ?? []);
+    if (used !== "" && used !== "?") say("Used", `${used} tokens${spentOf(board, item.of ?? [])}`);
+    const changed = [...new Set((item.of ?? []).flatMap((one) => [...one.changed].reverse()))];
+    if (changed.length > 0) say("Changed", listOf(changed), 3);
+    const longest = (item.of ?? [])
+      .filter((one) => one.end === undefined && hasBegun(one))
+      .sort((a, b) => timeOfHelper(b, now) - timeOfHelper(a, now))
+      .slice(0, 3);
+    if (longest.length > 0)
+      say(
+        "Longest",
+        longest.map((one) => `${one.name} ${teamClock(timeOfHelper(one, now))}`).join(", "),
+        2,
+      );
     return rows;
   }
   return rows;
 }
 
+/** Files that are named one by one. */
+const FILES_NAMED = 6;
+
+function listOf(files: readonly string[]): string {
+  const named = files.length > FILES_NAMED ? files.slice(0, FILES_NAMED - 1) : files;
+  const more = files.length - named.length;
+  return `${named.join(", ")}${more > 0 ? ` and ${plainNumber(more)} more` : ""}`;
+}
+
+/** A row that is set in by two cells for the old view, without that. */
+function setOut([first, ...rest]: Row): Row {
+  return first === undefined ? [] : [{ ...first, text: first.text.replace(/^ {2}/u, "") }, ...rest];
+}
+
+/** Who changes which file, one row for each file; the ones that several change stand first. */
+function changedRows(board: TeamBoardModel, width: number): readonly Row[] {
+  const files = [...board.writers].filter(([, who]) => who.size > 0).reverse();
+  if (files.length === 0) return [];
+  files.sort(([, a], [, b]) => Math.min(b.size, 2) - Math.min(a.size, 2));
+  const named = files.length > FILES_LISTED ? files.slice(0, FILES_LISTED - 1) : files;
+  const room = Math.min(
+    Math.max(...named.map(([file]) => cells(file))),
+    Math.floor((width - 6) * 0.6),
+  );
+  return [
+    [{ text: "  Files that are changed", bold: true }],
+    ...named.map(
+      ([file, who]): Row => [
+        { text: `  ${padEnd(fitPath(file, room), room)}  ` },
+        {
+          text: fit([...who].map(({ name }) => name).join(" and "), width - room - 5),
+          tone: who.size > 1 ? "need" : "soft",
+        },
+      ],
+    ),
+    ...(named.length < files.length
+      ? [softRow(`  and ${plainNumber(files.length - named.length)} more`)]
+      : []),
+  ];
+}
+
 /** Results that are named under the team; the messages have all of them, whole. */
 const RESULTS_NAMED = 8;
+const FILES_LISTED = 12;
 
 /** What each background task found, one row each: Omega had answered before they were done. */
 function resultRows(all: readonly TeamHelper[], width: number): readonly Row[] {
@@ -750,7 +846,7 @@ function resultRows(all: readonly TeamHelper[], width: number): readonly Row[] {
 
 /** It worked, or was to, and there is no result of it. */
 function gaveNothing({ end }: TeamHelper): boolean {
-  return end !== "done" && end !== "unconfirmed" && end !== "not begun";
+  return end !== "done" && end !== "unconfirmed" && end !== "could not" && end !== "not begun";
 }
 
 /** `81 tasks were never begun: Omega's time limit for this team`. */
@@ -912,9 +1008,9 @@ export function actsOf({
   string,
 ])[] {
   const back = ["back", "Back"] as const;
+  if (reader?.kind === "files") return [back];
   const open = openHelpers(board);
-  const who =
-    open === 1 ? "the helper" : open === 2 ? "both helpers" : `all ${plainNumber(open)} helpers`;
+  const who = stillOpen(board);
   const stopAll =
     open === 0
       ? []
@@ -929,6 +1025,9 @@ export function actsOf({
               onlyReports(board) ? "Read what they found" : "Read what they say to each other",
             ] as const,
           ]),
+      ...([...board.writers.values()].some((writers) => writers.size > 0)
+        ? [["files", "See which files they change"] as const]
+        : []),
       ...stopAll,
       ...(others > 0 ? [["other team", "Show another team of this chat"] as const] : []),
       back,
@@ -968,6 +1067,21 @@ function rightPart(
   if (view.question !== undefined && stillWorks(board, view.question.helper))
     return {
       rows: filled(questionPage(screen, view.question, width - 1, height).map(pad), height, width),
+      frame: { top: undefined },
+    };
+  if (view.reader?.kind === "files")
+    return {
+      rows: filled(
+        withLines(
+          [...changedRows(board, width + 1).map(setOut), []],
+          actsOf(screen),
+          "back",
+          frame.acts,
+          from,
+        ).map(pad),
+        height,
+        width,
+      ),
       frame: { top: undefined },
     };
   if (view.reader?.kind === "team") {
@@ -1069,6 +1183,18 @@ function whoIn({ board, view }: TeamScreen, message: TeamMessage): string {
   return view.shows === "both" ? words : words.replace(" → ", " to ");
 }
 
+const read = new WeakMap<TeamMessage, { readonly text: string; readonly plain: string }>();
+/** The words of a message as they are read. What a helper asks you to allow stands there letter by letter. */
+function readable(message: TeamMessage): string {
+  const { kind, text } = message;
+  if (kind === "needs" || kind === "allowed") return text;
+  const known = read.get(message);
+  if (known?.text === text) return known.plain;
+  const plain = withoutSigns(text);
+  read.set(message, { text, plain });
+  return plain;
+}
+
 const MOST_ROWS: Partial<Record<TeamMessage["kind"], number>> = { result: 6, final: 6, wish: 4 };
 
 /** One message in the list: who to whom, then its words behind a thin line. */
@@ -1102,7 +1228,7 @@ function messageRows(
     said.push(under(`${message.to.length} tasks`, false));
   if (message.text !== "") {
     const most = MOST_ROWS[message.kind] ?? 4;
-    const lines = wrap(message.text, room).filter((line) => line !== "");
+    const lines = wrap(readable(message), room).filter((line) => line !== "");
     said.push(
       ...(lines.length <= most ? lines : lines.slice(0, most - 1)).map((line) => under(line, true)),
     );
@@ -1352,7 +1478,8 @@ function messageReader(
         said.push([{ text: `for ${board.nameOf(one.to[index] ?? "", true)}`, tone: "soft" }]);
       for (const line of wrap(task, width - 2)) said.push([saidIn(view), { text: line }]);
     });
-    const text = one.context === undefined ? one.text : `${one.text}\n\nContext: ${one.context}`;
+    const text =
+      one.context === undefined ? readable(one) : `${readable(one)}\n\nContext: ${one.context}`;
     if (text !== "")
       for (const line of wrap(text, Math.min(width - 2, 90)))
         said.push([saidIn(view), { text: line }]);
@@ -1493,7 +1620,18 @@ function helperReader(
         ].filter((words) => words !== "")),
     ...(doing.startsWith("task “") ? [] : [doing]),
   ].join(" · ");
-  const head = wrap(stands, width, 2).map((text): Row => [{ text }]);
+  const { changes } = filesOf(helper);
+  const shared = changes.flatMap((file) =>
+    othersIn(board, helper, file).map((other) => `${other.name} changes ${file} too`),
+  );
+  const files =
+    screen.view.shows === "both" || changes.length === 0
+      ? []
+      : [`changed ${listOf(changes)}`, ...(shared.length === 0 ? [] : [shared.join(", ")])];
+  const head = [
+    ...wrap(stands, width, 2).map((text): Row => [{ text }]),
+    ...files.flatMap((words) => wrap(words, width, 2).map((text): Row => softRow(text))),
+  ];
   const life = lifeOf(board, helper);
   const said = life.map(({ message }) => message?.kind);
   const talked = said.filter((kind) => kind === "question" || kind === "answer" || kind === "said");
@@ -1570,7 +1708,7 @@ function helperReader(
                   ? "your answer"
                   : `its ${message.kind === "result" ? "result" : "end"}, to ${other}`;
     rows.push({ index, row: [...lead, { text: title }] });
-    const text = message.tasks?.[message.to.indexOf(helper.id)] ?? message.text;
+    const text = message.tasks?.[message.to.indexOf(helper.id)] ?? readable(message);
     const lines = wrap(
       [text, message.note ?? ""].filter((part) => part !== "").join("\n"),
       width - 13,
@@ -1665,13 +1803,14 @@ function drawPlain(screen: TeamScreen): TeamFrame {
   const head: Row[] = [plainTitle(inside, isList), chosen === "" ? [] : softRow(` ${chosen}`)];
   const foot: Row[] = [[], footRow(inside)];
   const room = Math.max(1, height - head.length - foot.length);
-  const page = (rows: readonly Row[], more: Partial<TeamFrame> = {}): TeamFrame => ({
-    ...frame,
-    ...more,
-    rows: [...head, ...filled(rows, room, columns), ...foot]
-      .slice(-height)
-      .map((row) => fitRow(row, screen.columns)),
-  });
+  const page = (rows: readonly Row[], more: Partial<TeamFrame> = {}): TeamFrame => {
+    const body = rows.slice(0, room);
+    while (body.at(-1)?.length === 0) body.pop();
+    // The hint stands right below what it is about, and the rest of the window is empty.
+    const all = [...head, ...body, ...foot].slice(-height);
+    while (all.length < height) all.push([]);
+    return { ...frame, ...more, rows: all.map((row) => fitRow(row, screen.columns)) };
+  };
   if (view.keysShown) return page(keyRows(columns).slice(1));
   if (!isList) {
     const part = rightPart(inside, columns, room, frame, head.length);
@@ -1698,6 +1837,7 @@ function plainTitle({ board, now, columns }: TeamScreen, isList: boolean): Row {
         ? "being put together"
         : "no helper began"
       : `${plainNumber(counts.done)} of ${plainNumber(all)} done`,
+    ...some(counts.couldNot, "could not do all of it"),
     ...some(counts.failed, "failed"),
     ...(board.endedHow === "stopped by you" ? [] : some(counts.stopped, "stopped")),
     ...some(notBegunOf(board, counts), "not begun"),
@@ -1753,7 +1893,12 @@ function plainItems(screen: TeamScreen, room: number): readonly TeamItem[] {
   if (items.length > fits && items.some(({ kind }) => kind === "team"))
     items = folded(TEAMS_CLOSED);
   const isLong = items.length > fits && view.sort === "who works for whom";
-  return [...(isLong ? byNeed(items) : items), ...acts];
+  if (!isLong) return [...items, ...acts];
+  // A row for each thing they work on, once their work tells them apart; whoever needs you has a row of its own above.
+  const groups = folded(FOLD_LEVELS);
+  if (!groups.some(({ sums }) => sums === true)) return [...byNeed(items), ...acts];
+  const asking = items.filter(({ state }) => state === "needs you" && view.open.size === 0);
+  return [...asking, ...groups, ...acts];
 }
 
 function plainList(
@@ -1796,10 +1941,13 @@ function plainList(
     if (names >= PLAIN_NAME) break;
     names = Math.max(names, cells(name));
   }
-  names = Math.min(
-    PLAIN_NAME,
-    names + Math.max(0, ...items.map(({ kind, rails }) => (kind === "helper" ? rails.length : 0))),
+  for (const { sums, name } of items) if (sums === true) names = Math.max(names, cells(name));
+  // Whoever stands under a leader stands further in, and has as much room for its name all the same.
+  const inset = Math.max(
+    0,
+    ...items.map(({ kind, rails }) => (kind === "helper" ? rails.length : 0)),
   );
+  names = Math.min(PLAIN_NAME + (columns < 80 ? 0 : Math.min(8, inset)), names + inset);
   if (isLong) rows.push(softRow(first === 0 ? "" : `     ${plainNumber(first)} more above`));
   for (const item of shown) add(item, plainRow(screen, item, names, item === items[chosen]));
   if (isLong) {
@@ -1827,6 +1975,40 @@ function plainRow(
       { text: "Omega asks something", tone: "need", bold: isChosen },
     ];
   const inset = " ".repeat(item.rails.length);
+  const tokens = board.tokens === undefined ? 0 : PLAIN_TOKENS;
+  const doing = Math.max(0, columns - 1 - 2 - 2 - names - 2 - PLAIN_TIME - tokens);
+  if (item.sums === true) {
+    const of = item.of ?? [];
+    const counts = board.counts(of);
+    const { needsYou, working, waiting, done, all } = counts;
+    const sum = { input: 0, output: 0, cached: 0, unknown: 0, usd: undefined };
+    for (const { tokens: used } of of) {
+      sum.input += (used?.input ?? 0) + (used?.output ?? 0);
+      sum.unknown += used?.unknown ?? 0;
+    }
+    const words = [
+      `${plainNumber(done)} of ${plainNumber(all)} done`,
+      ...countWords({ ...counts, done: 0 }, false),
+    ].join(" · ");
+    const spent = `${words}${spentOf(board, of)}`;
+    const [sign, tone]: readonly [string, Tone] =
+      needsYou > 0
+        ? ["●", "need"]
+        : working + waiting > 0
+          ? ["●", "title"]
+          : [done === all ? "✓" : "·", "soft"];
+    return [
+      ...mark,
+      { text: `${sign} `, tone },
+      { text: padEnd(item.name, names), bold: isChosen },
+      { text: "  " },
+      {
+        text: padEnd(cells(spent) <= doing + PLAIN_TIME ? spent : words, doing + PLAIN_TIME),
+        tone: needsYou > 0 ? "need" : "text",
+      },
+      { text: padStart(wholeTokens(sum), tokens), tone: "soft" },
+    ];
+  }
   if (item.helper === undefined) {
     const of = item.of ?? [];
     const counts = board.counts(of);
@@ -1849,23 +2031,23 @@ function plainRow(
   const { helper } = item;
   const state = stateOf(helper);
   const [sign, tone] = PLAIN_SIGNS[state] ?? ["·", "soft"];
-  const tokens = board.tokens === undefined ? 0 : PLAIN_TOKENS;
-  const doing = columns - 1 - 2 - 2 - names - 2 - PLAIN_TIME - tokens;
   return [
     ...mark,
     { text: `${inset}${sign} `, tone },
     { text: padEnd(item.name, names - inset.length), bold: isChosen },
     { text: "  " },
     {
-      text: padEnd(plainDoing(board, helper, now), Math.max(0, doing)),
+      text: padEnd(withFile(board, helper, plainDoing(board, helper, now), doing), doing),
       tone:
         state === "needs you"
           ? "need"
           : state === "failed"
             ? "bad"
-            : state === "working"
-              ? "text"
-              : "soft",
+            : state === "could not"
+              ? "held"
+              : state === "working"
+                ? "text"
+                : "soft",
     },
     {
       text: padStart(hasBegun(helper) ? teamClock(timeOfHelper(helper, now)) : "", PLAIN_TIME),
@@ -1883,6 +2065,7 @@ const PLAIN_SIGNS: Readonly<Partial<Record<HelperState, readonly [sign: string, 
   working: ["●", "title"],
   done: ["✓", "soft"],
   unconfirmed: ["✓", "soft"],
+  "could not": ["✗", "held"],
   failed: ["✗", "bad"],
 };
 
@@ -1891,6 +2074,20 @@ function plainState(helper: TeamHelper): string {
   const state = stateOf(helper);
   const sign = PLAIN_SIGNS[state]?.[0];
   return `${sign === undefined ? "" : `${sign} `}${state === "unconfirmed" ? "done" : state}`;
+}
+
+/** What it does, and the file it changes or has read last. A step that runs names its file itself. */
+function withFile(board: TeamBoardModel, helper: TeamHelper, words: string, room: number): string {
+  const isAtWork = stateOf(helper) === "working";
+  const free = room - cells(words) - 3;
+  if (
+    free < 12 ||
+    helper.steps.some((step) => step.endedAt === undefined) ||
+    (!isAtWork && (words !== "done" || filesOf(helper).changes.length === 0))
+  )
+    return words;
+  const file = fileWords(board, helper, free);
+  return file === "" ? words : `${words} · ${file}`;
 }
 
 function groupMark(key: string): string {
@@ -1909,6 +2106,7 @@ function plainDoing(board: TeamBoardModel, helper: TeamHelper, now: number): str
   if (state === "done" || state === "unconfirmed") return "done";
   const words = doingOf(board, helper, now);
   if (state === "failed") return `failed: ${words}`;
+  if (state === "could not") return `could not: ${words}`;
   if (state === "needs you") return "needs your yes";
   return state === "waiting" ? `waits ${words}` : words;
 }
@@ -1934,7 +2132,6 @@ const KEYS: readonly (readonly [string, string])[] = [
 
 function keyRows(columns: number): readonly Row[] {
   return [
-    [],
     ...KEYS.map(
       ([key, does]): Row => [
         { text: padStart(key, 12), bold: true },
@@ -1967,7 +2164,7 @@ function stopAllWords({
   elsewhere = 0,
 }: TeamScreen): readonly [question: string, after: string] {
   const open = openHelpers(board);
-  const question = stopQuestion(open);
+  const question = `Stop ${stillOpen(board)}?`;
   const them = `${open === 1 ? "It" : "They"} cannot go on afterwards.${omegaStopsToo(board) ? " Omega stops too, so this message gets no answer. What was done stays, and /continue goes on." : ""}`;
   if (elsewhere === 0) return [question, them];
   const others = `${plainNumber(elsewhere)} ${elsewhere === 1 ? "other" : "others"}`;
@@ -2046,6 +2243,18 @@ export function stopRow(board: TeamBoardModel, columns: number): Row {
   );
 }
 
+/** `all 5 helpers`, `the 2 that still work`: whom a stop of all reaches. */
+function stillOpen(board: TeamBoardModel): string {
+  const open = openHelpers(board);
+  if (open < board.counts().all)
+    return open === 1 ? "the one that still works" : `the ${plainNumber(open)} that still work`;
+  return open === 1
+    ? "the helper"
+    : open === 2
+      ? "both helpers"
+      : `all ${plainNumber(open)} helpers`;
+}
+
 function stopQuestion(open: number): string {
   return open === 1 ? "Stop the helper?" : `Stop all ${plainNumber(open)} helpers?`;
 }
@@ -2074,21 +2283,17 @@ export function teamAbove(
   };
   const rows = [
     numbersRow(screen),
-    ...leftPart(screen, columns, most - 1, new Map(), 0, true).rows,
+    ...leftPart(screen, columns, most - 1, new Map(), 0, { inline: true, about: false }).rows,
   ];
   while (rows.at(-1)?.length === 0) rows.pop();
   return rows;
 }
 
-/** Of the helpers that ask the person, the one whose question ends first. */
-function firstToEnd(board: TeamBoardModel, now: number): TeamHelper | undefined {
+/** Of the helpers that ask the person, the one that has waited longest. */
+function firstToAsk(board: TeamBoardModel): TeamHelper | undefined {
   return [...board.current()]
     .filter((helper) => stateOf(helper) === "needs you")
-    .sort(
-      (a, b) =>
-        (endsIn(a, now) ?? Number.POSITIVE_INFINITY) -
-          (endsIn(b, now) ?? Number.POSITIVE_INFINITY) || (a.needs?.at ?? 0) - (b.needs?.at ?? 0),
-    )[0];
+    .sort((a, b) => (a.needs?.at ?? 0) - (b.needs?.at ?? 0))[0];
 }
 
 /** What the chat says of a team, beside other things it knows. */
@@ -2154,10 +2359,11 @@ export function teamInRun(
 }
 
 /** `6 helpers done, 1 failed`. */
-function endedWords({ done, failed, stopped, notBegun }: TeamCounts): string | undefined {
+function endedWords({ done, couldNot, failed, stopped, notBegun }: TeamCounts): string | undefined {
   const parts = (
     [
       [done, "done"],
+      [couldNot, "could not do all of it"],
       [failed, "failed"],
       [stopped, "stopped"],
       [notBegun, "not begun"],
@@ -2187,6 +2393,7 @@ function chatWords(
   const more = others === 0 ? "" : ` · ${plainNumber(others)} more in the background`;
   if (board.endedAt !== undefined) {
     const none = counts.failed + counts.stopped;
+    const tone = none > 0 ? "bad" : counts.couldNot > 0 ? "held" : "text";
     const stopped = board.endedHow === "stopped by you" ? "you stopped it · " : "";
     const why = ({ reason = "no result", tries }: TeamHelper): string =>
       `${tries === undefined ? "" : `${tries} tries, `}${reason}`;
@@ -2195,11 +2402,13 @@ function chatWords(
     if (only !== undefined) {
       const text = gaveNothing(only)
         ? `${only.name} gave no result: ${why(only)}`
-        : `${only.name} is done · ${teamClock(timeOfHelper(only, now))}`;
-      return ["helper", [{ text, ...(none > 0 ? { tone: "bad" as const } : {}) }]];
+        : only.end === "could not"
+          ? `${only.name} could not do all of it: ${why(only)}`
+          : `${only.name} is done · ${teamClock(timeOfHelper(only, now))}`;
+      return ["helper", [{ text, tone }]];
     }
     const missing = [...board.current()]
-      .filter(gaveNothing)
+      .filter((helper) => gaveNothing(helper) || helper.end === "could not")
       // Said once for all of them.
       .filter(({ reason }) => stopped === "" || reason?.startsWith("you stopped it") !== true)
       .map((helper) => `${helper.name}: ${why(helper)}`);
@@ -2209,7 +2418,7 @@ function chatWords(
     const people = new Set(
       [...board.current()].map(({ team, memberId }) => `${team.id} ${memberId}`),
     ).size;
-    const whole = `${stopped}${countOf(all, people === all ? "helper" : "task")}: ${plainNumber(counts.done)} done${none > 0 ? `, ${plainNumber(none)} gave no result` : ""}${rest > 0 ? `, ${never}` : ""}`;
+    const whole = `${stopped}${countOf(all, people === all ? "helper" : "task")}: ${plainNumber(counts.done)} done${counts.couldNot > 0 ? `, ${plainNumber(counts.couldNot)} could not do all of it` : ""}${none > 0 ? `, ${plainNumber(none)} gave no result` : ""}${rest > 0 ? `, ${never}` : ""}`;
     const some = `${plainNumber(counts.done)} of ${plainNumber(all)} done`;
     const numbers =
       rest === 0
@@ -2218,7 +2427,7 @@ function chatWords(
             (words) => cells(words) <= room,
           ) ?? `${never}, ${some}`);
     const words = `${numbers}${numbers === whole && missing.length > 0 ? ` · ${missing.join(" · ")}` : ""}`;
-    return ["team", [{ text: words, ...(none > 0 ? { tone: "bad" as const } : {}) }]];
+    return ["team", [{ text: words, tone }]];
   }
   const held =
     wait === undefined
@@ -2229,25 +2438,20 @@ function chatWords(
   const silent = silence === undefined ? "" : ` · ${nothingNew(silence)}`;
   if (counts.all === 0)
     return ["team", [{ text: `is being put together · ${time}${held}${silent}` }]];
-  const asking = counts.needsYou === 0 ? undefined : firstToEnd(board, now);
-  const left = asking === undefined ? undefined : endsIn(asking, now);
-  const ends = left === undefined ? "" : ` (${teamClock(left)} left)`;
+  const asking = counts.needsYou === 0 ? undefined : firstToAsk(board);
   const [only] = counts.all === 1 ? [...board.current()] : [];
   if (only !== undefined) {
     const step = only.steps.find((one) => one.endedAt === undefined);
     const clock = hasBegun(only) ? ` · ${teamClock(timeOfHelper(only, now))}` : "";
     const says = (where: string): string =>
-      `${only.name} ${stateOf(only) === "needs you" ? `needs you${ends}` : !hasBegun(only) ? `waits for its turn${where}` : only.end === undefined ? `works${where}` : stateOf(only)}${clock}`;
+      `${only.name} ${stateOf(only) === "needs you" ? "needs you" : !hasBegun(only) ? `waits for its turn${where}` : only.end === undefined ? `works${where}` : stateOf(only)}${clock}`;
     // In a small window the place gives way to the time.
     const first = cells(says(behind)) <= room ? says(behind) : says("");
     const text = `${first}${step === undefined ? "" : ` · ${doingNow(step.words)}`}${held}${silent}${more}`;
     return ["helper", [{ text, ...(asks ? { tone: "need" as const } : {}) }]];
   }
-  // Who needs you stands first, and how long the question still waits right behind it.
-  const say = (narrow: boolean): string => {
-    const [first = "", ...rest] = standing(board, counts, false, narrow);
-    return [`${first}${ends}`, ...rest].join(", ");
-  };
+  // Who needs you stands first.
+  const say = (narrow: boolean): string => standing(board, counts, false, narrow).join(", ");
   const counted = say(cells(say(false)) > room);
   const clock = timed ? ` · ${time}` : "";
   const where = cells(`${counted}${behind}${more}${clock}`) <= room ? behind : "";

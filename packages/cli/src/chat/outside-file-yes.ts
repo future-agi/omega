@@ -136,7 +136,7 @@ export function outsideChange(
             ? { title }
             : {
                 title,
-                again: `further changes to ${name}, in this chat`,
+                again: `further changes to ${name}, ${UNTIL_CLOSED}`,
                 brief: "this file",
                 note: "It covers only this one file. /permissions lists it, /approve clear ends it.",
               },
@@ -250,3 +250,4 @@ function otherProject(file: string, openFolder: string): string | undefined {
     if (path.dirname(at) === at) return undefined;
   }
 }
+import { UNTIL_CLOSED } from "./kept-families.js";

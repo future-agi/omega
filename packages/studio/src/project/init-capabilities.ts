@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import {
-  EchoModelProvider, OmegaRuntime, PROJECT_CAPABILITIES_FILENAME, ProviderRegistry, ToolRegistry,
+  OmegaRuntime, PROJECT_CAPABILITIES_FILENAME, ToolRegistry,
   createOmega, parseProjectCapabilities, registerProjectCapabilities
 } from "@omega/core";
 import type { StudioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
@@ -39,8 +39,7 @@ export function jsonEntryModule(entryFile: string, root: string, spec: unknown):
   const skills = registered.skills === undefined ? {} : { skills: registered.skills };
   // Declared stubs replace companion tools, not native models. Keep echo for default/mixed workflows and
   // share the entry's provider registry with its chat app; provider construction happens after project env loading.
-  const providers = new ProviderRegistry().register(new EchoModelProvider());
-  for (const provider of modelProviders([spec])) providers.register(provider);
+  const providers = modelProviders([spec]);
   const entryModule: Readonly<Record<string, unknown>> = { runtime: new OmegaRuntime({ providers, tools: registered.tools, ...skills }) };
   chatApps.set(entryModule, (studio: StudioRuntimeHooks) => createOmega({ providers, tools: registered.tools, ...skills, ...studio }));
   return entryModule;

@@ -34,22 +34,27 @@ describe("retained auth handlers preserve a refused onboarding completion", () =
       const completeOnboarding = vi.fn(() => ({ ok: false as const, reason: `setup refused after ${method}` }));
       const loginReuse = vi.fn(async () => ({ ok: true, vendor: "openai" }));
       const loginOAuth = vi.fn(async () => ({ ok: true, vendor: "openai" }));
-      const loginApiKey = vi.fn(async () => ({ ok: true, vendor: "openai" }));
+      let connected = (): void => {};
+      const loginApiKey = vi.fn(async () => { connected(); return { ok: true, vendor: "openai" }; });
       const controller: ChatTuiController = {
-        start(h) { h.onStatus({ busy: false, statusLabel: "ready" }); }, stop() {}, submit() {}, interrupt() {}, resolveApproval() {},
+        start(h) { h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: method !== "apikey", via: "none" }]); connected = () => { h.onModelOptions([{ vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: true, via: "connect" }]); }; h.onStatus({ busy: false, statusLabel: "ready" }); }, stop() {}, submit() {}, interrupt() {}, resolveApproval() {},
         completeOnboarding, loginReuse, loginOAuth, loginApiKey
       };
-      const { stdin, lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={150} onboarding
+      const { stdin, lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={150} onboarding autoOpenLoginMenu
         workspaceRoot={workspaceRoot} env={{ HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega"), OMEGA_BRAIN_DIR: path.join(root, "brain") }}
         keymapStore={{ load: () => ({}), save: () => {} }} detectReusableLogins={() => []} />);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("connect a model")); await tick(); stdin.write("\r");
       if (method === "apikey") {
-        await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter an API key")); await tick();
-        stdin.write("synthetic-example-value"); await tick(); stdin.write("\r");
+        await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter saves · Esc back")); await tick();
+        stdin.write("synthetic-example-value"); await new Promise((r) => setTimeout(r, 400)); stdin.write("\r"); // the menu opened by itself: Enter counts when it comes alone
+        await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Which company is this key from?")); await new Promise((r) => setTimeout(r, 60));
+        stdin.write("openai"); await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ OpenAI")); stdin.write("\r");
       }
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI is connected. Choose a model:")); await new Promise((r) => setTimeout(r, 900));
+      stdin.write("gpt-5.5"); await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ gpt-5.5")); await new Promise((r) => setTimeout(r, 400)); stdin.write("\r");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`setup refused after ${method}.`));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI is connected. Choose a model:")); // for another try
       expect(lastFrame() ?? "").not.toMatch(/TUI-PROVIDER-002|setup complete/);
-      expect(completeOnboarding).toHaveBeenCalledWith("openai");
+      expect(completeOnboarding).toHaveBeenCalledWith("openai", "gpt-5.5");
       expect(loginReuse).toHaveBeenCalledTimes(method === "reuse" ? 1 : 0);
       if (method === "reuse") expect(loginReuse).toHaveBeenCalledWith(["codex", "claude-code", "github-copilot"]);
       expect(loginOAuth).toHaveBeenCalledTimes(method === "browser-openai" ? 1 : 0);

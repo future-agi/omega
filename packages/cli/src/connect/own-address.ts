@@ -38,6 +38,14 @@ export function usesOwnAddress(vendor: ConnectVendor, env: NodeJS.ProcessEnv): b
   return address !== undefined && address !== "" && !isVendorAddress(address);
 }
 
+/** The computer that a key for `vendor` is sent to, for a person who is asked for one. Undefined when it is not known. */
+export function keyGoesTo(vendor: ConnectVendor, env: NodeJS.ProcessEnv): string | undefined {
+  const address = addressFor(vendor, env);
+  const known = vendor === "openai" ? "https://api.openai.com" : vendor === "anthropic" ? "https://api.anthropic.com" : VENDOR_PROFILES[vendor].baseUrl;
+  const host = hostOf(address === undefined || address === "" ? (known ?? "") : address);
+  return host === "" || /[{}<>$]/u.test(host) ? undefined : host;
+}
+
 /** Whether the vendor gets the requests, and so bills them: not a server of the person's own, and not the Future AGI gateway. */
 export function vendorBillsRequests(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean {
   const address = addressFor(vendor, env);

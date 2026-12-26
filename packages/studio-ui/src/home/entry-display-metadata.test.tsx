@@ -145,7 +145,7 @@ describe("entry display metadata", () => {
     for (const kind of ["agent", "workflow"] as const) {
       const html = attention(makeEntry(fields, { kind, runnable: false }));
       expect(text(html)).toContain("Framework: Example framework State: save Required env: REQUIRED_ONE, REQUIRED_TWO Optional env: OPTIONAL_ONE");
-      expect(text(html)).toContain(kind === "agent" ? AGENT_FIX : NO_APP_FIX);
+      expect(text(html).replaceAll("&gt;", ">")).toContain(kind === "agent" ? AGENT_FIX : NO_APP_FIX);
       expect(html).not.toMatch(/<(button|input|a)\b/);
     }
   });

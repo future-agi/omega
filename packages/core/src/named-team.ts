@@ -57,7 +57,7 @@ export interface NamedTeamRunOptions {
   readonly executeMember: (memberId: string, input: NamedTeamMemberInput) => Promise<string | { readonly output: string; readonly status: "completed" | "failed" | "cancelled" }>;
   /** Optional roster-member assertion: integration fails if the runtime chooses a different member. */
   readonly integrator?: string;
-  /** Maximum number of independent subtasks the society may execute at once. */
+  /** How many members work at the same time (a whole number of at least 1; 1 unless set). A part that depends on others still waits for them. */
   readonly maxConcurrentSubtasks?: number;
   /** The host executor's shared spend-ledger proof, forwarded unchanged to runSociety. */
   readonly workerExecutorSpendLedgerId?: string;
@@ -68,7 +68,7 @@ export interface NamedTeamRunOptions {
   };
   /** Cancels the run; a mid-run abort returns the partial result with status from the runtime. */
   readonly signal?: AbortSignal;
-  /** Passed to runSociety's termination guards, without changing their defaults. */
+  /** Passed to runSociety's termination guards. Their defaults stay, except `maxSubtaskRuns`, `maxRounds` and `maxMessages`: unset, every planned part of a named team runs. */
   readonly limits?: NonNullable<SocietyRuntimeOptions["termination"]>;
   /** Host correlation id, not the society's execution identity. */
   readonly runId?: string;
@@ -280,7 +280,14 @@ export async function runNamedTeam(teamId: string, task: string, options: NamedT
     // roles locally instead of paying for a serial role-proposal call.
     roles: options.planner.roles ?? deriveRosterRolesFromCandidates(candidates),
     ...(options.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: options.maxConcurrentSubtasks } : {}),
-    ...(options.limits !== undefined ? { termination: options.limits } : {}),
+    // The lead's plan runs as planned: all of its parts, and a chain as a chain.
+    termination: {
+      ...options.limits,
+      maxSubtaskRuns: options.limits?.maxSubtaskRuns ?? Number.MAX_SAFE_INTEGER,
+      maxRounds: options.limits?.maxRounds ?? Number.MAX_SAFE_INTEGER,
+      maxMessages: options.limits?.maxMessages ?? Number.MAX_SAFE_INTEGER,
+    },
+    requireChainReason: false,
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
     ...(recordTo !== undefined ? { recordTo } : {}),
     workerExecutor: (input) => execute(input.assignee, { ...input, kind: "subtask" }),

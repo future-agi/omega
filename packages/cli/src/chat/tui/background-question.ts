@@ -46,6 +46,8 @@ const REPLY_BEGUN = new RegExp(
 export interface BackgroundQuestion {
   /** What the terminal said, or `undefined` so far. */
   readonly answer: () => MeasuredBackground | undefined;
+  /** Whether nothing has come yet and something still can: whoever reads the terminal next would get it as typed text. */
+  readonly isOut: () => boolean;
   /** Calls `listener` when an answer comes after now. Returns the way to stop. */
   readonly onAnswer: (listener: () => void) => () => void;
   /** Ends the reading here. What was typed, and an answer that is not whole, is left for the next reader. */
@@ -130,8 +132,10 @@ export function askBackground(
 ): BackgroundQuestion {
   let measured: MeasuredBackground | undefined;
   let expectedUntil = now() + ANSWER_EXPECTED_MS;
+  let isHeard = false;
   const listeners = new Set<() => void>();
   const replied = (reply: string): void => {
+    isHeard = true;
     if (reply.startsWith(`${ESC}[`)) {
       expectedUntil = Math.min(
         expectedUntil,
@@ -167,6 +171,7 @@ export function askBackground(
   let reading = true;
   const question: BackgroundQuestion = {
     answer: () => measured,
+    isOut: () => !isHeard && now() < expectedUntil,
     onAnswer: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);

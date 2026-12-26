@@ -3,6 +3,7 @@ import path from "node:path";
 import { classifyGitRunFailure, type ReviewDiffFailureCause } from "./git-diff-failure.js";
 import { eachWithGit, execGit } from "./git-exec.js";
 import { CHANGED_NAMES_OPTIONS, type chatDiffPathspecs } from "./diff-exclusions.js";
+import { partsOfDiff } from "./diff-lines.js";
 import { lineColours } from "./line-colours.js";
 
 /**
@@ -286,12 +287,14 @@ export function computeStat(diff: string): { files: number; insertions: number; 
   let files = 0;
   let insertions = 0;
   let deletions = 0;
-  for (const line of diff.split("\n")) {
+  const lines = diff.split("\n");
+  for (const [at, part] of partsOfDiff(lines).entries()) {
+    const line = lines[at]!;
     if (line.startsWith("diff --git ")) {
       files += 1;
-    } else if (line.startsWith("+") && !line.startsWith("+++")) {
+    } else if (part === "add" || (part === "outside" && line.startsWith("+") && !line.startsWith("+++"))) {
       insertions += 1;
-    } else if (line.startsWith("-") && !line.startsWith("---")) {
+    } else if (part === "del" || (part === "outside" && line.startsWith("-") && !line.startsWith("---"))) {
       deletions += 1;
     }
   }
@@ -305,10 +308,11 @@ export function colorizeUnifiedDiff(diff: string, color: boolean): string {
   }
   const { added: green, removed: red, header: dim, hunk: cyan } = lineColours().diff;
   const reset = "\x1b[0m";
-  return diff
-    .split("\n")
-    .map((line) => {
-      if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff --git ") || line.startsWith("index ")) {
+  const lines = diff.split("\n");
+  const parts = partsOfDiff(lines);
+  return lines
+    .map((line, at) => {
+      if (parts[at] === "outside" && /^(?:\+\+\+|---|diff --git |index )/u.test(line)) {
         return `${dim}${line}${reset}`;
       }
       if (line.startsWith("@@")) {

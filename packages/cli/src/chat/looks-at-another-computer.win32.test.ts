@@ -241,6 +241,42 @@ onWindows("a computer that nobody has said yes to", { timeout: 60_000 }, () => {
     expect(looks).toEqual([]);
   });
 
+  describe("in a project that has no such link", () => {
+    let before = "";
+    beforeAll(() => {
+      before = root;
+      root = fs.realpathSync.native(fs.mkdtempSync(path.join(tmpdir(), "omega-looks-git-")));
+      fs.writeFileSync(path.join(root, "a.js"), "x\n");
+      git("init", "-q");
+      git("add", "a.js");
+    });
+    afterAll(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+      root = before;
+    });
+
+    // Omega asks git of its own about such a line, before the card, and git looks at each place that it is given.
+    it.each([
+      'git add "@"',
+      "git add '@'",
+      "git add -f '@'",
+      "git restore -m '@'",
+      "git commit -m one -- '@'",
+      "git stash push -- '@'",
+      "git rm -f '@'",
+    ])("does not hand it to a git of its own: %s", async (line) => {
+      for (const place of [
+        "\\\\srv.invalid\\share/x",
+        "\\\\srv.invalid\\share\\x",
+        "//srv.invalid/share/x",
+      ])
+        for (const tool of ["shell", "terminal_exec"])
+          await ask(tool, { command: line.replaceAll("@", place) });
+      // With one stroke in front, as a shell reads it between double quotes, it is a folder of this drive.
+      expect(looks.filter((look) => /[\\/]{2}srv\.invalid/.test(look))).toEqual([]);
+    });
+  });
+
   it("gets no look from a script of the project that names it, or from a folder to work in", async () => {
     for (const command of ["npm run far", "npm run link", "npm test", "ls -R", "cat .env"])
       await ask("shell", { command });

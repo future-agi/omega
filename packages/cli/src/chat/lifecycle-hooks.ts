@@ -684,19 +684,14 @@ function mergeParsedHookMaps(
   second: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]> | undefined
 ): { readonly hooksByEvent: Map<LifecycleHookEvent, ParsedLifecycleHook[]>; readonly totalHooks: number } {
   const merged = new Map<LifecycleHookEvent, ParsedLifecycleHook[]>();
-  let totalHooks = 0;
+  // All of the first counts before anything of the second, over every event: that one has only the places which are left.
+  let totalHooks = [...(first?.values() ?? [])].reduce((sum, list) => sum + list.length, 0);
   for (const event of LIFECYCLE_HOOK_EVENTS) {
-    const combined: ParsedLifecycleHook[] = [];
-    for (const src of [first, second]) {
-      const list = src?.get(event);
-      if (!list) continue;
-      for (const hook of list) {
-        if (combined.length >= MAX_HOOKS_PER_EVENT || totalHooks >= MAX_HOOKS_TOTAL) break;
-        combined.push(hook);
-        totalHooks += 1;
-      }
-    }
-    if (combined.length > 0) merged.set(event, combined);
+    const before = first?.get(event) ?? [];
+    const places = Math.max(0, Math.min(MAX_HOOKS_PER_EVENT - before.length, MAX_HOOKS_TOTAL - totalHooks));
+    const added = (second?.get(event) ?? []).slice(0, places);
+    totalHooks += added.length;
+    if (before.length + added.length > 0) merged.set(event, [...before, ...added]);
   }
   return { hooksByEvent: merged, totalHooks };
 }
@@ -779,6 +774,20 @@ export function loadWorkspaceLifecycleHooks(input: {
     };
   }
 
+  const own = readFolderHooks(canonicalRoot, omegaDir, configPath);
+  if (managedMap === undefined || managedTotal === 0) return own;
+  // Whatever the project's file says, and also when it cannot be read: it takes nothing away from the company's hooks.
+  const { skipped, ...read } = own;
+  return {
+    ...read,
+    ...(own.ok ? {} : { partial: true }), // the company's hooks run
+    configPath: skipped === "not_configured" ? managed.sourcePath ?? configPath : configPath,
+    ...mergeParsedHookMaps(managedMap, own.hooksByEvent)
+  };
+}
+
+/** The hooks of the project's own `.omega/hooks.json`, for a folder that is trusted. */
+function readFolderHooks(canonicalRoot: string, omegaDir: string, configPath: string): LoadWorkspaceHooksResult {
   // Guard `.omega` directory against symlink escape.
   try {
     const dirStat = lstatSync(omegaDir);
@@ -794,15 +803,6 @@ export function loadWorkspaceLifecycleHooks(input: {
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
-      if (managedMap !== undefined && managedTotal > 0) {
-        return {
-          ok: true,
-          trusted: true,
-          configPath: managed.sourcePath ?? configPath,
-          hooksByEvent: managedMap,
-          totalHooks: managedTotal
-        };
-      }
       return {
         ok: true,
         trusted: true,
@@ -827,15 +827,6 @@ export function loadWorkspaceLifecycleHooks(input: {
     fileStat = lstatSync(configPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
-      if (managedMap !== undefined && managedTotal > 0) {
-        return {
-          ok: true,
-          trusted: true,
-          configPath: managed.sourcePath ?? configPath,
-          hooksByEvent: managedMap,
-          totalHooks: managedTotal
-        };
-      }
       return {
         ok: true,
         trusted: true,
@@ -966,16 +957,6 @@ export function loadWorkspaceLifecycleHooks(input: {
     };
   }
 
-  if (managedMap !== undefined && managedTotal > 0) {
-    const merged = mergeParsedHookMaps(managedMap, parsed.hooksByEvent);
-    return {
-      ok: true,
-      trusted: true,
-      configPath,
-      hooksByEvent: merged.hooksByEvent,
-      totalHooks: merged.totalHooks
-    };
-  }
   return {
     ok: true,
     trusted: true,

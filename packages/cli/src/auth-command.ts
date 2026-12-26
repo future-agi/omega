@@ -190,7 +190,7 @@ let sharedMuted = false;
 
 function sharedInterface(): ReturnType<typeof createInterface> {
   if (sharedRl === undefined) {
-    const rl = goOnAfterStop(createInterface({ input: process.stdin, output: process.stdout, terminal: true }));
+    const rl = goOnAfterStop(createInterface({ input: process.stdin, output: process.stdout, terminal: true, historySize: 0 })); // Up must not show what was typed hidden
     // Mask typed characters when sharedMuted is set; the callback writes the final newline on Enter.
     (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
       if (sharedMuted) {
@@ -216,18 +216,64 @@ export class PromptInterruptedError extends Error {
 /** How long the terminal must be quiet after Enter at a hidden prompt: the rest of a paste arrives right behind its first line. */
 const PASTE_REST_MS = 150;
 
-/** Real interactive line reader (masked input hides a pasted key). Reuses one shared interface. */
+/** A key was given at an open question that stands behind the hidden one it was meant for. It was not shown, and the hidden one is asked again. */
+export class KeyTypedError extends Error {
+  constructor() {
+    super("A key was typed at a question that shows its answer.");
+    this.name = "KeyTypedError";
+  }
+}
+
+/**
+ * Asks for a key at `question`, and once more after an Enter with nothing: it often comes a moment before the paste, which would then land
+ * in the next question, or in the shell.
+ */
+export async function askForKey(prompt: NonNullable<AuthCommandIo["prompt"]>, question: string): Promise<string> {
+  const key = await prompt(question, { masked: true });
+  if (key !== "" || prompt !== readLine || process.stdin.isTTY !== true) return key;
+  process.stdout.write("There is no key yet. Paste it here, it stays hidden. Enter alone stops.\n");
+  return await prompt(question, { masked: true });
+}
+
+/** What is said before the hidden question comes back. */
+export const KEY_TYPED_NOTE = "That looked like a key. Paste it here, it stays hidden.\n";
+
+let hiddenFieldBefore = 0;
+/** While `questions` asks, a key at an open question ends it with {@link KeyTypedError}, for a caller that asked for the key just before. */
+export async function behindHiddenField<T>(questions: () => Promise<T>): Promise<T> {
+  hiddenFieldBefore += 1;
+  try {
+    return await questions();
+  } finally {
+    hiddenFieldBefore -= 1;
+  }
+}
+
+/**
+ * Real interactive line reader (masked input hides a pasted key). Reuses one shared interface. An open question at a terminal shows no key:
+ * what looks like one is not written, is no answer, and the question, or the hidden one before it, is asked again.
+ */
 export async function readLine(question: string, opts?: { readonly masked?: boolean }): Promise<string> {
+  let afterKey = false;
   for (;;) {
-    const { answer, more } = await readOneLine(question, opts?.masked === true);
+    const { answer, more, isKey } = await readOneLine(question, opts?.masked === true, afterKey);
+    if (isKey) {
+      afterKey = true;
+      if (hiddenFieldBefore > 0) throw new KeyTypedError();
+      process.stdout.write("That looked like a key, so it was not shown and not used.\n");
+      continue;
+    }
     if (!more) return answer;
     // The first line of a longer paste is not the value: nothing of it is kept.
     process.stdout.write("That was more than one line, so none of it was used. Paste or type a single line.\n");
   }
 }
 
-/** `more`: other text came with a hidden answer, as from a paste of several lines. It stays hidden and is dropped. */
-async function readOneLine(question: string, masked: boolean): Promise<{ readonly answer: string; readonly more: boolean }> {
+/**
+ * `more`: other text came with the answer, as from a paste of several lines. It stays hidden and is dropped. `afterKey`: a key was given
+ * at this open question a moment ago, so what may be its last piece is none of the answers either.
+ */
+async function readOneLine(question: string, masked: boolean, afterKey: boolean): Promise<{ readonly answer: string; readonly more: boolean; readonly isKey?: boolean }> {
   const rl = sharedInterface();
   // Pass `question` directly to `rl.question` so readline's initial `\x1b[1G\x1b[0J` refresh redraws
   // the prompt rather than wiping a manually written prompt off the line. `rl.question` renders the
@@ -239,9 +285,20 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
     let answered: string | undefined;
     let more = false;
     const extraLines: string[] = [];
+    let unseen = false; // the answer came in one piece with its Enter, and nothing of it was written
     let quiet: NodeJS.Timeout | undefined;
+    const open = masked || process.stdin.isTTY !== true ? undefined : watchOpenQuestion(rl, () => {
+      if (settled) return;
+      settle();
+      forgetLine(rl);
+      rl.write(null, { name: "return" }); // unseen: readline asks nothing new while a question has no answer
+      sharedMuted = false;
+      process.stdout.write("\n");
+      resolve({ answer: "", more: false, isKey: true });
+    });
     const settle = (): void => {
       settled = true;
+      open?.end();
       clearTimeout(quiet);
       rl.off("SIGINT", onSigint);
       rl.off("close", onClose);
@@ -263,11 +320,13 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
       }
       // An unfinished last line waits in the editor, where the next question would show it.
       if (rl.line.trim() !== "") more = true;
-      if (rl.line !== "") rl.write(null, { ctrl: true, name: "u" });
+      const rest = rl.line;
+      forgetLine(rl);
       settle();
       sharedMuted = false;
-      if (masked) process.stdout.write("\n");
-      resolve({ answer: answered.trim(), more });
+      const isKey = !masked && process.stdin.isTTY === true && [answered, ...extraLines, rest].some((line) => looksLikeTypedKey(line) || ((afterKey || more) && mayBePieceOfKey(line)));
+      if (masked || unseen) process.stdout.write(`${unseen && !isKey ? answered : ""}\n`);
+      resolve({ answer: isKey ? "" : answered.trim(), more: isKey ? false : more, ...(isKey ? { isKey } : {}) });
     };
     const waitForQuiet = (): void => {
       clearTimeout(quiet);
@@ -304,7 +363,12 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
       if (settled) return;
       answered = answer;
       // Piped input has no paste to wait for: its next line answers the next question.
-      if (!masked || process.stdin.isTTY !== true) return finish();
+      if (process.stdin.isTTY !== true) return finish();
+      unseen = open?.held() === true;
+      open?.end();
+      // A person who types an open answer sends nothing behind it. Behind a paste, and behind a key, the rest of it can come.
+      if (!masked && !unseen && !looksLikeTypedKey(answer) && !afterKey) return finish();
+      sharedMuted = true;
       rl.on("line", onExtraLine);
       process.stdin.on("data", onData);
       waitForQuiet();
@@ -314,6 +378,66 @@ async function readOneLine(question: string, masked: boolean): Promise<{ readonl
       sharedMuted = true;
     }
   });
+}
+
+/** Empties the line, and what readline keeps of it for Ctrl+Y: a key must not come back at a question that shows its answer. */
+function forgetLine(rl: ReturnType<typeof createInterface>): void {
+  Object.assign(rl, { line: "", cursor: 0 });
+  for (const name of Object.getOwnPropertySymbols(rl)) {
+    const kept: unknown = Reflect.get(rl, name);
+    if (/^_(?:killRing|undoStack|redoStack)$/u.test(name.description ?? "") && Array.isArray(kept)) kept.length = 0;
+  }
+}
+
+/** Faster than fingers: these signs came from a paste, also where the line hands them over one by one. */
+const BURST_MS = 15;
+
+/**
+ * Keeps an open question from writing a key. What comes faster than a person types waits unseen until the terminal is quiet, so the first
+ * piece of a key does not show before the rest of it says what it is. `onKey`: it is one; the line is empty again.
+ */
+function watchOpenQuestion(rl: ReturnType<typeof createInterface>, onKey: () => void): { readonly end: () => void; readonly held: () => boolean } {
+  let last = 0;
+  let isHeld = false;
+  let quiet: NodeJS.Timeout | undefined;
+  const wipe = (): void => {
+    const { rows } = rl.getCursorPos();
+    process.stdout.write(`${rows > 0 ? `\u001b[${rows}A` : ""}\r\u001b[J`);
+    Object.assign(rl, { prevRows: 0 }); // else readline goes up over what is written next, for a question that is gone
+  };
+  const look = (): void => {
+    quiet = undefined;
+    if (!isHeld) return;
+    if (looksLikeTypedKey(rl.line)) {
+      wipe();
+      onKey();
+      return;
+    }
+    if (mayBePieceOfKey(rl.line)) return; // the rest may be slow: it stays unseen until Enter, and then it is judged
+    isHeld = false;
+    sharedMuted = false;
+    rl.prompt(true); // writes the line that waited
+  };
+  const onRead = (chunk: Buffer | string): void => {
+    const text = chunk.toString().replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, "");
+    const signs = text.replace(/[\u0000-\u001f\u007f]/gu, "").length;
+    const now = Date.now();
+    const isBurst = signs > 1 || (signs === 1 && now - last < BURST_MS);
+    last = now;
+    if (!isHeld && !isBurst && !looksLikeTypedKey(`${rl.line}${text}`)) return;
+    isHeld = true;
+    sharedMuted = true;
+    clearTimeout(quiet);
+    quiet = setTimeout(look, PASTE_REST_MS);
+  };
+  process.stdin.prependListener("data", onRead); // before readline, which writes what it reads
+  return {
+    held: () => isHeld,
+    end: () => {
+      clearTimeout(quiet);
+      process.stdin.off("data", onRead);
+    },
+  };
 }
 
 /** Close the shared interactive interface (call in a finally so the process can exit). */
@@ -824,7 +948,7 @@ async function anthropicConsoleLogin(
   if (pasted === undefined) {
     return 1;
   }
-  const again = key === undefined ? async () => await (io.prompt ?? readLine)("Paste the API key (input hidden): ", { masked: true }) : undefined;
+  const again = key === undefined ? async () => await askForKey(io.prompt ?? readLine, "Paste the API key (input hidden): ") : undefined;
   return await storeApiKey(io, store, env, "anthropic", pasted, yes, false, undefined, again);
 }
 
@@ -1917,9 +2041,9 @@ async function authLogin(
       return 1;
     }
     const local = LOCAL_SERVER_VENDORS.includes(vendor);
-    again = async () => await prompt(local
-      ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
-      : `Paste your ${vendor} API key (input hidden): `, { masked: true });
+    again = async () => local
+      ? await prompt(`${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `, { masked: true })
+      : await askForKey(prompt, `Paste your ${vendor} API key (input hidden): `);
     key = await again();
     if (local && pastedApiKey(key).length === 0) {
       writeOut(io, `Nothing to store. Start with: omega chat --backend ${vendor}\n`);
@@ -2026,6 +2150,10 @@ async function storeApiKey(
   }));
   const replaceQuarantinedAnthropic =
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
+  // For a person who pasted the key at the terminal. A script gets the one request that checks the key, as before. The newest model is
+  // remembered in place of Omega's default and not saved as a choice of the person, so that a later default can take its place.
+  if (resolved.ok && atTerminal && again !== undefined && process.stdin.isTTY === true)
+    await (await import("./chat/newest-model-of-key.js")).beginWithNewest({ vendor, key, env, fetch: io.fetch });
   const defaultUpdated = persistDefaultUserChatBackend(
     chatConfigHome(store.dir, env),
     vendor,
@@ -2315,7 +2443,7 @@ async function oauthLogin(
         io,
         "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n"
       );
-      const key = await prompt("Paste your google API key (input hidden): ", { masked: true });
+      const key = await askForKey(prompt, "Paste your google API key (input hidden): ");
       return await storeApiKey(io, store, env, vendor, key, options.yesPassed === true, false);
     }
   }
@@ -2856,6 +2984,7 @@ async function runInteractiveLoginPicker(
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
 import { isOAuthLoginCancelled } from "./connect/oauth-flow.js";
+import { looksLikeTypedKey, mayBePieceOfKey } from "./chat/credential-value.js";
 
 /** Classify a failed OAuth login from its status (408 timeout, 403 denied) and the flow's own expiry code. */
 function oauthLoginFailureOf(error: unknown, status: number | undefined, words: SignInFailureWords | undefined): OAuthLoginFailure {

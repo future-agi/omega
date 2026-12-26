@@ -74,10 +74,14 @@ describe("trust card: the folder's inventory", () => {
     const { buildDirectoryTrustInventory } = await inventoryApi();
     const { workspace, env } = made();
     const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
-    const { lastFrame } = render(
+    const { lastFrame, stdin } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={buildTrustCeremony({ workspaceRoot: workspace, homeDir: "/home/dev" })}
         columns={80} onDecide={() => {}} {...{ inventory }} />
     );
+    expect(flat(lastFrame())).toContain("It has its own instructions for agents (AGENTS.md and 2 more), 4 skills, 2 tool servers");
+    await promptTakesEnter();
+    stdin.write("p"); // the same as the line "Show what the folder brings"
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Hide what the folder brings"));
     const frame = lastFrame() ?? "";
     const text = flat(frame);
     expect(text).toContain("Loads from this folder (11 items):");
@@ -90,18 +94,20 @@ describe("trust card: the folder's inventory", () => {
     expect(frame.split("\n").every((line) => line.length <= 80)).toBe(true);
     expectNoSecrets(frame);
     // The choices are still on the card.
-    expect(text).toContain("trust this directory");
-    expect(text).toContain("run reduced");
+    expect(text).toContain("❯ Yes Not now, ask me before every step");
   });
 
   it("wraps at a 40-column card and drops the empty groups there", async () => {
     const { buildDirectoryTrustInventory } = await inventoryApi();
     const { workspace, env } = made();
     const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
-    const { lastFrame } = render(
+    const { lastFrame, stdin } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={buildTrustCeremony({ workspaceRoot: workspace, homeDir: "/home/dev" })}
         columns={40} onDecide={() => {}} {...{ inventory }} />
     );
+    await promptTakesEnter();
+    stdin.write("p"); // the same as the line "Show what the folder brings"
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Hide what the folder brings"));
     const frame = lastFrame() ?? "";
     expect(frame.split("\n").every((line) => line.length <= 40)).toBe(true);
     const text = flat(frame);
@@ -114,16 +120,19 @@ describe("trust card: the folder's inventory", () => {
     const { buildDirectoryTrustInventory } = await inventoryApi();
     const { workspace, env } = made();
     const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
-    const { lastFrame } = render(
+    const { lastFrame, stdin } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={buildTrustCeremony({ workspaceRoot: workspace, homeDir: "/home/dev" })}
         columns={80} onDecide={() => {}} {...{ inventory, maxInventoryRows: 3 }} />
     );
+    await promptTakesEnter();
+    stdin.write("p"); // the same as the line "Show what the folder brings"
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Hide what the folder brings"));
     const frame = lastFrame() ?? "";
     const text = flat(frame);
     expect(text).toContain("Loads from this folder (11 items):");
     expect(text).toMatch(/\+\d+ more rows · omega permissions trust-directory status/);
     expect(text).not.toContain("hooks (0)");
-    expect(text).toContain("run reduced");
+    expect(text).toContain("Not now, ask me before every step");
   });
 
   it("the App's launch card and its /trust card read the inventory of the workspace", async () => {
@@ -133,18 +142,20 @@ describe("trust card: the folder's inventory", () => {
       <ChatApp controller={controller} initialStatus={STATUS} columns={80}
         trustCeremony={buildTrustCeremony({ workspaceRoot: workspace, homeDir: "/home/dev" })} workspaceRoot={workspace} env={env} />
     );
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Loads from this folder (11 items):"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("It has its own instructions for agents (AGENTS.md and 2 more)"));
+    await promptTakesEnter();
+    stdin.write("p"); // the same as the line "Show what the folder brings"
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Hide what the folder brings"));
     expect(flat(lastFrame())).toContain("MCP servers (2): repo-db, docs-search");
     expectNoSecrets(lastFrame() ?? "");
-    await promptTakesEnter();
     stdin.write("\u001b"); // decide later
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write("/trust");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/trust"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Loads from this folder (11 items):"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Do you trust the folder"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("It has its own instructions for agents (AGENTS.md and 2 more)"));
   });
 });
 

@@ -35,9 +35,9 @@ describe("the command palette, with keys that arrive in one read", () => {
       },
     });
     const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("What should we do?"));
     view.stdin.write("\x10"); // Ctrl-P
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("search commands"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("search the commands"));
     return view;
   }
 
@@ -51,16 +51,16 @@ describe("the command palette, with keys that arrive in one read", () => {
     stdin.write(keys);
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
-      expect(frame).toContain("› /review ");
-      expect(frame).not.toContain("search commands");
+      expect(frame).toContain("❯ /review ");
+      expect(frame).not.toContain("search the commands");
     });
   });
 
   // A terminal without bracketed paste hands pasted lines over like this. Enter with more text after it is no Enter.
   it.each([
-    ["clear\rmore text\r", "⌘ clear more text"],
-    ["\rhello\rworld\r", "⌘ hello world"],
-    ["review\rmore words\r", "⌘ review more words"],
+    ["clear\rmore text\r", " clear more text"],
+    ["\rhello\rworld\r", " hello world"],
+    ["review\rmore words\r", " review more words"],
   ])("pasted lines (%j) are a search and run no command", async (keys, search) => {
     const { stdin, lastFrame } = await openPalette();
     stdin.write(keys);
@@ -75,9 +75,9 @@ describe("the command palette, with keys that arrive in one read", () => {
     async (keys) => {
       const { stdin, lastFrame } = await openPalette();
       stdin.write("clear");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ /clear"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ clear"));
       stdin.write(keys);
-      await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("⌘"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Enter chooses"));
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(lastFrame() ?? "").not.toMatch(/clear/iu);
     },
@@ -86,7 +86,7 @@ describe("the command palette, with keys that arrive in one read", () => {
   it("Enter does nothing when the typed text matches no command", async () => {
     const { stdin, lastFrame } = await openPalette();
     stdin.write("zzqqzz\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("no matching commands"));
-    expect(lastFrame() ?? "").toContain("⌘ zzqqzz");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Nothing found."));
+    expect(lastFrame() ?? "").toContain("  zzqqzz▍");
   });
 });

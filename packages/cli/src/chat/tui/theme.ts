@@ -16,13 +16,13 @@ export { TUI_THEME_NAMES, TUI_THEME_COUNT } from "./theme-catalog.js";
  * House language — "forge": warm charcoal + copper. Dense, calm, not a toy. Distinct from the
  * default-ANSI cyan most terminal agents use, and from teal/violet "aurora" leftovers.
  * THREE deliberate accents form the hierarchy:
- *   • brand     = copper   — the product mark + the assistant's voice (`Ω OMEGA`, `▌ omega`).
+ *   • brand     = copper   — the product mark + the assistant's voice (the name at the start).
  *   • accent    = brass    — interactive / structural (tools, selection, society, headings).
  *   • highlight = ember    — special / signature (the Ω mark, forge, emphasis).
  * Hex degrades to the nearest ANSI on 16-color terminals; truecolor terminals get the exact tone.
  */
 export interface TuiTheme {
-  /** The assistant's voice (`▌ omega`). {@link TERMINAL_DEFAULT_FOREGROUND} in every shipped palette. */
+  /** The name of the product. {@link TERMINAL_DEFAULT_FOREGROUND} in every shipped palette. */
   readonly brand: string;
   readonly accent: string;
   readonly accentBright: string;
@@ -45,7 +45,7 @@ export interface TuiTheme {
    * a light fill on a dark one) would hide the text it holds. An unknown background keeps it.
    */
   readonly panel?: string;
-  /** The user's prefix (`▌ you`, the composer's `›`). {@link TERMINAL_DEFAULT_FOREGROUND} in every shipped palette. */
+  /** What the person said. {@link TERMINAL_DEFAULT_FOREGROUND} in every shipped palette. */
   readonly userPrefix: string;
   /** Context-bar fill colors by pressure. */
   readonly ctxGood: string;
@@ -178,7 +178,7 @@ export const lightTuiTheme: TuiTheme = {
  * Monochrome palette for NO_COLOR, accessibility and clean copy-paste: no colour code at all
  * (no-color.org). Every word keeps the terminal's default foreground, secondary text and hints too: they carry
  * information, and faint is half as readable. Only frames are `dim` (SGR 2); accents, warnings and errors are `bold` (SGR 1),
- * next to the glyphs (`✗`, `⚠`, `▌`) the components already draw. No `panel`: no fill either.
+ * next to the glyphs (`✗`, `⚠`, `❯`) the components already draw. No `panel`: no fill either.
  */
 export const plainTuiTheme: TuiTheme = {
   brand: TERMINAL_DEFAULT_FOREGROUND,

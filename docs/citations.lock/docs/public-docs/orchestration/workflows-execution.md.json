@@ -12,7 +12,7 @@
       "packages/cli/src/cli-main.ts:7913-7932": [{ "text": "export function createProvider(", "sha": "381d18028a9f" }],
       "packages/cli/src/cli-main.ts:9654-9660": [{ "text": "function parseWorkflowInput(args: string[]): JsonValue | ContentPart[] {", "sha": "b891de7354b8" }],
       "packages/cli/src/delegated-work-artifact-store.ts:29-31": [{ "text": "export function isSqliteStorePath(storePath: string): boolean {", "sha": "9232e56366e5" }],
-      "packages/cli/src/dev/dev-print.ts:96": [{ "text": "print(`Runs are kept in ${storePath} (this machine only)`);", "sha": "b5c94f9b4982" }],
+      "packages/cli/src/dev/dev-print.ts:99": [{ "text": "print(`Runs are kept in ${storePath} (this machine only)`);", "sha": "b5c94f9b4982" }],
       "packages/cli/src/omega-server-unreachable.ts:24-26": [{ "text": "const REMEDY =", "sha": "b739a8f702d3" }],
       "packages/cli/src/run-stores.ts:22-25": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "5c0f41d6e396" }],
       "packages/cli/src/workflow-resume-claim.ts:165-214": [{ "text": "/**", "sha": "bf61618d24ea" }],
@@ -66,10 +66,10 @@
       "packages/studio/src/interrupts/decision.ts:108-115": [{ "text": "", "sha": "dcc8ada5dd68" }],
       "packages/studio/src/interrupts/decision.ts:61-72": [{ "text": "if (row.kind !== \"wait\" && request.answer !== undefined) {", "sha": "792e845845b4" }],
       "packages/studio/src/interrupts/decisions.ts:178": [{ "text": "const effect = decisionEffect(row, request.resolutions[i]!, row.checkpointId, record?.workflow);", "sha": "db8c4d647b12" }],
-      "packages/studio/src/interrupts/decisions.ts:335": [{ "text": "const now = record === undefined ? undefined : interruptsOfRecord(record).find((item) => samePendingDecision(row, item));", "sha": "d931c9cf77d0" }],
+      "packages/studio/src/interrupts/decisions.ts:336": [{ "text": "const now = record === undefined ? undefined : interruptsOfRecord(record).find((item) => samePendingDecision(row, item));", "sha": "d931c9cf77d0" }],
       "packages/studio/src/resume-input.ts:145-152": [{ "text": "const matches = approvals.filter((item) => item.nodeId === nodeId);", "sha": "61709c535de0" }],
       "packages/studio/src/routes/run-actions.ts:51": [{ "text": "/** The execution context whose workflow is the one the run was started with (its entry's, when linked). */", "sha": "65002709714a" }],
-      "packages/studio/src/run-execution.ts:642-648": [{ "text": "if (entry !== undefined) await omegaAgentExpectedRevision(ctx, entry.input, { continuingRunId: runId });", "sha": "63cc12fefc4e" }],
+      "packages/studio/src/run-execution.ts:618-624": [{ "text": "if (entry !== undefined) await omegaAgentExpectedRevision(ctx, entry.input, { continuingRunId: runId });", "sha": "63cc12fefc4e" }],
       "packages/studio/src/runs/run-command.ts:166": [{ "text": "const outcomes = answers.length === 1", "sha": "f1c3615eae85" }],
       "packages/studio/src/store/dev-store.ts:1-4": [{ "text": "// The local Studio dev store: one SQLite file (default .omega/studio/studio.sqlite) holding core's run", "sha": "a3cf5a43de0c" }]
     }

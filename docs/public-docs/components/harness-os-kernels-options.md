@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:437-439`, `packages/core/src/harness-os/process/kernel.ts:498-505`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:182-208`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:437-439`, `packages/core/src/harness-os/process/kernel.ts:498-505`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:54-84`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:120-177`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:185-214`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -407,8 +407,10 @@ The process table is in memory. A snapshot store keeps it: `createDurableProcess
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `snapshotStore` | `AgentProcessKernelSnapshotStore` | none | Where snapshots are loaded from and saved to. |
-| `snapshotPath` | `string` | none | A JSON file to use as the store, written atomically. Ignored when `snapshotStore` is set. |
+| `snapshotPath` | `string` | none | A JSON file to use as the store, written atomically, with the version before it kept as `<snapshotPath>.bak`. Ignored when `snapshotStore` is set. |
 | `now` | `() => number` | `Date.now` | The kernel's clock. |
+
+With a damaged file at `snapshotPath`, `loadProcessKernel` starts from the `.bak` copy, keeps the damaged file as `<snapshotPath>.corrupt-<time>-<id>` and writes one line to the console with the time of the copy. Changes made after that time, recorded spending among them, may be missing. With no good copy it throws an error that names the file and says what to do. A file from a newer version is not damaged: it is refused with `unsupported_snapshot_version` as before, and the error names the file. A `snapshotStore` you pass is read as it is.
 
 With neither store, `loadProcessKernel` returns an in-memory kernel. The two built-in stores:
 
@@ -429,7 +431,7 @@ A Postgres snapshot row holds the snapshot's header and its process ids; each pr
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-215`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-265`, `packages/core/src/harness-os/process/kernel.ts:85-111`.
+`packages/core/src/harness-os/runtime/durable-process-kernel.ts:47-52`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:86-108`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:115-337`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:368-387`, `packages/core/src/harness-os/process/kernel.ts:85-111`.
 
 </details>
 

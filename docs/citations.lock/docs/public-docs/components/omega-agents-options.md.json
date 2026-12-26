@@ -57,7 +57,7 @@
       "packages/core/src/models.ts:5267-5272": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
       "packages/core/src/runtime-context-manager.ts:1463": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
       "packages/core/src/runtime-context-manager.ts:1479-1483": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:9389-9397": [{ "text": ");", "sha": "25fdd30b0747" }]
+      "packages/core/src/runtime.ts:9393-9401": [{ "text": ");", "sha": "25fdd30b0747" }]
     }
   }
 }

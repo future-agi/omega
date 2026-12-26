@@ -10,7 +10,7 @@
       "packages/studio-protocol/src/history.ts:186-202": [{ "text": "/** `Last-Event-ID` of a thread stream: the run and seq of the last event a client received. */", "sha": "802f9bc37d57" }],
       "packages/studio/src/routes/runs.ts:474-475": [{ "text": "{ method: \"POST\", path: \"/studio/v1/runs/stream\", group: \"api\", operationId: \"createRunStream\", handle: startRun(\"stateless\", true) },", "sha": "e667cc5a5fbd" }],
       "packages/studio/src/routes/stream.ts:14-18": [{ "text": "method: \"GET\", path: \"/studio/v1/runs/{runId}/stream\", group: \"api\", operationId: \"streamRun\",", "sha": "d6c7aafa2d1e" }],
-      "packages/studio/src/stream/run-stream.ts:15-55": [{ "text": "/** Validates stream options before a create-and-stream request can start a run. */", "sha": "02d7b3815813" }],
+      "packages/studio/src/stream/run-stream.ts:15-55": [{ "text": "/** Validates stream options before a create-and-stream request can start a run. */", "sha": "09a76ecff8f2" }],
       "packages/studio/src/stream/thread-stream.ts:1-6": [{ "text": "// `GET /studio/v1/threads/{threadId}/stream`: every run on a thread as one SSE stream that stays open.", "sha": "9bef388edb9e" }]
     }
   }

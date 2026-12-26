@@ -20,9 +20,6 @@ import { wrapReceiptLine } from "../receipt-layout.js";
  *    the continuation hangs under the value column and no atom is split.
  */
 
-/** Body lines sit under the speaker column; `MessageLine` shares this indent for every role. */
-export const TRANSCRIPT_BODY_INDENT = 2;
-
 /** Floor for a degenerate terminal width — below this the primitive returns rows untouched anyway. */
 const MIN_COLUMNS = 20;
 
@@ -38,7 +35,7 @@ export interface ReceiptBlockProps extends WithTheme {
 export function ReceiptBlock({ theme, text, columns, fullscreen = false }: ReceiptBlockProps) {
   const { stdout } = useStdout();
   const cols = Math.max(MIN_COLUMNS, columns ?? stdout?.columns ?? 80);
-  const width = cols - TRANSCRIPT_BODY_INDENT;
+  const width = pageColumns(cols);
   const wholeDocument = isJsonReceipt(text);
   const rows: { readonly text: string; readonly logical: boolean }[] = [];
   let wrappedJsonInFullscreen = false;
@@ -61,7 +58,7 @@ export function ReceiptBlock({ theme, text, columns, fullscreen = false }: Recei
   }
 
   return (
-    <Box marginTop={1} paddingLeft={TRANSCRIPT_BODY_INDENT} flexDirection="column">
+    <Box marginTop={1} flexDirection="column">
       {rows.map((row, index) =>
         row.text.length === 0 ? (
           // A blank row still needs a child or Ink collapses it, but it must carry no color: a
@@ -88,4 +85,4 @@ export function ReceiptBlock({ theme, text, columns, fullscreen = false }: Recei
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readInEveryWindow } from "../theme.js";
+import { readInEveryWindow } from "../theme.js"; import { pageColumns } from "../page.js";

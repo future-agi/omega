@@ -23,6 +23,8 @@
  */
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { knownTurnFailureHeadline } from "../turn-failure-headlines.js";
+import { fileOfAddress } from "./answer-files.js";
+import { visibleInlineText } from "./markdown-format.js";
 
 /** Every notify-worthy event kind, in the order `/notifications` lists the toggles. */
 export const NOTIFY_EVENT_KINDS = [
@@ -148,7 +150,7 @@ export function decideTurnNotification(
     return undefined;
   }
   if (event.kind === "turn-complete") {
-    const preview = oneLinePreview(event.replyPreview);
+    const preview = oneLinePreview(wordsOf(event.replyPreview));
     return {
       message: preview.length > 0 ? `Omega — finished: ${preview}` : "Omega — finished",
       title: "✶ Omega — done",
@@ -172,6 +174,18 @@ export function decideTurnNotification(
 export function turnFailureHeadline(decoratedError: string): string {
   const headline = knownTurnFailureHeadline(decoratedError.split("\n")[0] ?? "");
   return headline?.replace(/^Message failed:\s*/, "").trim() ?? "";
+}
+
+/** Enough for the preview, and no long answer is read for it. */
+const PREVIEW_SOURCE_CHARS = 2_000;
+
+/** The words of an answer without the marks of Markdown: a link by its label, a file by its name. */
+function wordsOf(reply: string): string {
+  const plain = reply
+    .slice(0, PREVIEW_SOURCE_CHARS)
+    .replace(/^[ \t]*(?:```.*|#{1,6} +|[-*+] +|> ?)/gmu, "")
+    .replace(/\[([^\]\n]{1,300})\]\(([^)\n]{1,1000})\)/gu, (_link, label: string, address: string) => fileOfAddress(address) ?? label);
+  return visibleInlineText(plain);
 }
 
 /** Flatten to one clean line (shared sanitizer rule) and clip to the first 80 chars (+ "…"). */

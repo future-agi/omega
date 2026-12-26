@@ -78,7 +78,7 @@ async function openChat() {
     <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("type a task"));
+  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
   await vi.waitFor(() => expect(names.menuRead).toBeGreaterThan(0), { timeout: 20_000 });
   await new Promise((resolve) => setTimeout(resolve, 80)); // the menu list is here, and drawn if it is used
   return { sent, frame, stdin };
@@ -108,26 +108,26 @@ describe("a command typed in full while the names no menu offers still load", ()
     const { sent, frame, stdin } = await openChat();
     stdin.write("/next");
     await vi.waitFor(() => expect(frame()).toContain("/next"));
-    expect(frame()).not.toContain("❯ /now");
+    expect(frame()).not.toContain("❯ now");
     names.open();
-    await vi.waitFor(() => expect(frame()).toContain("  /now"));
-    expect(frame()).not.toContain("❯ /now");
+    await vi.waitFor(() => expect(frame()).toContain("  now "));
+    expect(frame()).not.toContain("❯ now");
     stdin.write("\r");
     await vi.waitFor(() => expect(sent).toEqual(["/next"]));
     stdin.write("/next");
-    await vi.waitFor(() => expect(frame()).toContain("  /now"));
-    expect(frame()).not.toContain("❯ /now");
+    await vi.waitFor(() => expect(frame()).toContain("  now "));
+    expect(frame()).not.toContain("❯ now");
     stdin.write("\t");
-    await vi.waitFor(() => expect(frame()).toMatch(/› \/now(?!\S)/u));
+    await vi.waitFor(() => expect(frame()).toMatch(/❯ \/now(?!\S)/u));
     expect(sent).toEqual(["/next"]);
   }, 30_000);
 
   it("the command palette does not wait for the names", async () => {
     const { frame, stdin } = await openChat();
     stdin.write("\x10"); // Ctrl-P
-    await vi.waitFor(() => expect(frame()).toContain("search commands"));
+    await vi.waitFor(() => expect(frame()).toContain("search the commands"));
     stdin.write("review");
-    await vi.waitFor(() => expect(frame()).toContain("❯ /review"));
+    await vi.waitFor(() => expect(frame()).toContain("❯ review"));
   }, 30_000);
 
   it("half a name still runs the highlighted command, also when the names cannot be read", async () => {
@@ -135,6 +135,6 @@ describe("a command typed in full while the names no menu offers still load", ()
     names.fail();
     await vi.waitFor(() => expect(frame()).toContain("Loading the command list"));
     stdin.write("/mod");
-    await vi.waitFor(() => expect(frame()).toContain("❯ /model"));
+    await vi.waitFor(() => expect(frame()).toContain("❯ model"));
   }, 30_000);
 });

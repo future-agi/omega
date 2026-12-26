@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { ToolResult } from "@omega/core";
-import { startCache } from "../compile-cache-folder.js"; import { ownField } from "../own-fields.js";
+import { startCache } from "../compile-cache-folder.js"; import { ownField, regExpTest } from "../own-fields.js"; import { commandText, shellSkeleton } from "./tui/red-green-shell.js";
 import {
   persistUserChatVerifyMode,
   type ChatConfig,
@@ -759,6 +759,13 @@ interface TurnVerificationSignal {
   readonly failedCommand?: string;
 }
 
+/** Whether a line runs more than one command, as `npm test && node server.js > log`. A `cd` in front and `2>&1` are none. */
+const hasOtherCommands = (line: string): boolean =>
+  regExpTest(
+    /&&|\|\||[;|\n]|(?<![<>&])&(?![>&])/u,
+    shellSkeleton(line).replace(/^\s*cd\s[^&;|\n]*(?:&&|;)/u, ""),
+  );
+
 function inspectTurnVerificationSignal(toolResults: readonly ToolResult[] | undefined): TurnVerificationSignal {
   if (toolResults === undefined || toolResults.length === 0) {
     return { ranAfterLastEdit: false, passed: false };
@@ -781,7 +788,6 @@ function inspectTurnVerificationSignal(toolResults: readonly ToolResult[] | unde
         ? JSON.stringify(tr.content)
         : "";
     if (!VERIFICATION_COMMAND_RE.test(raw)) continue;
-    sawVerification = true;
     const record = tr.content !== null && typeof tr.content === "object" && !Array.isArray(tr.content)
       ? (tr.content as Record<string, unknown>)
       : undefined;
@@ -789,6 +795,9 @@ function inspectTurnVerificationSignal(toolResults: readonly ToolResult[] | unde
       ? (ownField(record, "exitCode") as number)
       : undefined;
     const ok = tr.ok !== false && (exitCode === undefined || exitCode === 0);
+    // Its tests can have passed: the other command of the line failed, or nobody knows which.
+    if (!ok && hasOtherCommands(commandText(tr))) continue;
+    sawVerification = true;
     lastPassed = ok;
     if (!ok) {
       const cmd = record !== undefined && typeof ownField(record, "command") === "string"

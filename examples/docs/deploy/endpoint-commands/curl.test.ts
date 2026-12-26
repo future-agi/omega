@@ -50,7 +50,7 @@ test("the six documented endpoint commands", { timeout: 110_000 }, async (t) => 
       const { headers, body } = execute(cmd, "application/json; charset=utf-8"), rpc = JSON.parse(body);
       assert.equal(rpc.jsonrpc, "2.0"); assert.equal(rpc.id, id); assert.equal(rpc.error, undefined); assert.equal(headers.get("mcp-session-id"), null);
       if (method === "initialize") assert.deepEqual(rpc.result, { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "omega serve", version: "1.0" } });
-      if (method === "tools/list") assert.deepEqual(rpc.result.tools, [{ name: "greet", description: "greet", inputSchema: { type: "object", properties: { input: { $id: "urn:omega:entry:greet:input", type: "string" }, model: { type: "string", pattern: "\\S" } }, required: ["input"], additionalProperties: false } }]);
+      if (method === "tools/list") assert.deepEqual(rpc.result.tools, [{ name: "greet", description: "greet", inputSchema: { type: "object", properties: { input: { $id: "urn:omega:entry:greet:input", type: "string" }, model: { type: "string", pattern: "\\S", description: "Another model for this one run, by its id. Leave it out to run with the agent's own model." } }, required: ["input"], additionalProperties: false } }]);
       if (method === "tools/call") { assert.equal(rpc.result.isError, false); assert.equal(rpc.result.content.length, 1); assert.equal(rpc.result.content[0].type, "text"); assert.equal(typeof rpc.result.content[0].text, "string"); assert.ok(JSON.stringify(JSON.parse(rpc.result.content[0].text)).includes("Ada"), "JSON-encoded echo output, not a run handle"); }
     }));
     for (const kind of ["text", "json", "head"] as const) await t.test(`metrics: ${kind}`, async () => {

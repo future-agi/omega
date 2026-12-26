@@ -53,7 +53,7 @@ describe("MEMORY-001 TUI remember receipt", () => {
       rememberUserFact: controllerRemember(memory)
     };
     const { lastFrame, stdin } = render(createElement(ChatApp, { controller, initialStatus: STORY_STATUS, columns: 140 }));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, `/remember ${FACT}`);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("memory: masked pii.email"));
     expect(lastFrame() ?? "").toContain(STORED);

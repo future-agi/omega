@@ -118,6 +118,8 @@ export class ActiveStudioRun {
 
 const LATE_SUBAGENT_RUNS = 200;
 const LATE_SUBAGENT_EVENTS = 100;
+/** The most JSON, in UTF-16 units, of all late events that are kept: 16 Mi. */
+const LATE_SUBAGENT_MAX = 16 * 1024 * 1024;
 
 /** Active work is not a durable core record. Failures retain only a bounded diagnostic. */
 export class StudioRunRegistry {
@@ -130,9 +132,10 @@ export class StudioRunRegistry {
   /**
    * The terminal `studio.subagent` events that arrived after their run's attempt settled (the log is owner-fenced and
    * refuses them), by Studio run id. In memory only, so they last while this server runs: at most
-   * LATE_SUBAGENT_RUNS runs, LATE_SUBAGENT_EVENTS events each, the oldest dropped first.
+   * LATE_SUBAGENT_RUNS runs, LATE_SUBAGENT_EVENTS events each, LATE_SUBAGENT_MAX in all, the oldest dropped first.
    */
-  private readonly lateSubagents = new Map<string, JsonObject[]>();
+  private readonly lateSubagents = new Map<string, { readonly events: JsonObject[]; readonly sizes: number[] }>();
+  private lateSize = 0;
   // Only in-flight reads retain a token; completed runs and unrelated activity cannot grow/invalidate it.
   private readonly readers = new Map<string, Set<{ changed: boolean }>>();
   private readonly touched = new Set<(id: string) => void>();
@@ -166,17 +169,24 @@ export class StudioRunRegistry {
 
   /** Keeps one late terminal subagent event (its metadata) for `runId`. */
   addLateSubagent(runId: string, metadata: JsonObject): void {
-    const held = this.lateSubagents.get(runId) ?? [];
+    const held = this.lateSubagents.get(runId) ?? { events: [], sizes: [] };
     this.lateSubagents.delete(runId);
-    held.push(metadata);
-    while (held.length > LATE_SUBAGENT_EVENTS) held.shift();
+    const size = JSON.stringify(metadata).length;
+    held.events.push(metadata);
+    held.sizes.push(size);
+    this.lateSize += size;
+    while (held.events.length > LATE_SUBAGENT_EVENTS) { held.events.shift(); this.lateSize -= held.sizes.shift()!; }
     this.lateSubagents.set(runId, held);
-    while (this.lateSubagents.size > LATE_SUBAGENT_RUNS) this.lateSubagents.delete(this.lateSubagents.keys().next().value!);
+    for (const [id, { sizes }] of this.lateSubagents) {
+      if (id === runId || (this.lateSubagents.size <= LATE_SUBAGENT_RUNS && this.lateSize <= LATE_SUBAGENT_MAX)) break;
+      this.lateSubagents.delete(id);
+      for (const each of sizes) this.lateSize -= each;
+    }
   }
 
   /** The late terminal subagent events held for `runId`, in the order they arrived. */
   lateSubagentEvents(runId: string): readonly JsonObject[] {
-    return this.lateSubagents.get(runId) ?? [];
+    return this.lateSubagents.get(runId)?.events ?? [];
   }
 
   track(completed: Promise<unknown>): void {
@@ -185,7 +195,10 @@ export class StudioRunRegistry {
   }
 
   fail(id: string, error: unknown): void {
-    this.failures.set(id, error instanceof Error ? error : new Error(String(error)));
+    const failure = error instanceof Error ? error : new Error(String(error));
+    // Until its stack is read once, an error keeps the functions that were running, and with them the run.
+    void failure.stack;
+    this.failures.set(id, failure);
     while (this.failures.size > 100) this.failures.delete(this.failures.keys().next().value!);
   }
 

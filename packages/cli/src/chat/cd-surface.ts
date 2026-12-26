@@ -17,7 +17,7 @@
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { AgentSpec, JsonValue, Message } from "@omega/core";
+import type { AgentSpec, DurableRunStore, JsonValue, Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
 import { cdProfile, startsThere } from "./cd-profile.js";
@@ -59,6 +59,10 @@ export interface CdSlashCommandInput {
   readonly persistCurrent: () => Promise<unknown>;
   /** The messages that still wait: hands them to `save`, and lets go of them here only when that worked. */
   readonly handOverWaiting?: (save: (state: object) => Promise<void>) => Promise<number>;
+  /** Keeps with the chat that was carried where this one runs, when that is no provider: the start there does not take it to one by itself. */
+  readonly keepRouteIn?: (store: DurableRunStore, recordId: string, env: NodeJS.ProcessEnv) => Promise<void>;
+  /** Ends the running commands and waits for their end: this process stands still behind the new chat, and so would they. */
+  readonly endCommands?: () => Promise<void>;
   readonly env?: NodeJS.ProcessEnv;
   readonly getSignal?: () => AbortSignal | undefined;
 }
@@ -217,6 +221,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
     await updateSessionMetadata(store, carried.durableRunId, {
       movedFrom: { workspace: current, sessionId: fromSession } as unknown as JsonValue
     }).catch(() => undefined);
+    await input.keepRouteIn?.(store, carried.durableRunId, profile.there);
   }
   // They wait in the new folder too, held there until the person sends them. A failed write leaves them where they were.
   let waitingLine: string | undefined;
@@ -233,6 +238,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   const args = settings === undefined || next === undefined ? kept : argsWithSettings(kept, settings, next.fullAccess, env);
   const profileLine = profile.changed ? `This chat runs in the ${profile.name} profile now.` : undefined;
   const noteLines = [profileLine, waitingLine, ...(next?.notes ?? [])].filter((line) => line !== undefined);
+  await input.endCommands?.().catch(() => undefined);
   requestChatRelaunch({ args, cwd: target, ...keptBackendOf(input.launchArgs, args), ...(own !== env ? { env: own } : {}), ...(next !== undefined ? { carried: next.carried } : {}), ...(noteLines.length > 0 ? { note: noteLines.join("\n  ") } : {}) });
   say(
     { moved: true, from: current, target, sessionId: carried.sessionId, turns: carried.turns, relaunch: ["omega", "chat", ...args], ...(profile.changed ? { profile: profile.name } : {}) },

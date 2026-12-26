@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { createRequire, findPackageJSON, registerHooks, stripTypeScriptTypes } from 'node:module';
+import Module, { createRequire, findPackageJSON, registerHooks, stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -72,7 +72,8 @@ function transpile(typescript, file, source, format, settings) {
     ...settings, module: format === 'commonjs' ? ModuleKind.CommonJS : ModuleKind.ESNext, target: ScriptTarget.ES2022, esModuleInterop: true,
     inlineSourceMap: true, inlineSources: true
   } });
-  if (diagnostics?.some(item => item.category === DiagnosticCategory.Error)) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+  const wrong = diagnostics?.find(item => item.category === DiagnosticCategory.Error);
+  if (wrong !== undefined) throw notCompiled(file, wrong.start === undefined ? undefined : source.slice(0, wrong.start).split('\n').length);
   return outputText;
 }
 // A .mts is ESM. A .cts is loaded as ESM unless it uses CommonJS-only syntax: its SDK imports then reach the same ESM copy as
@@ -90,10 +91,12 @@ function moduleFormat(file, given) {
   const text = readFileSync(file, 'utf8');
   return !/^\s*(?:import|export)\b/m.test(text) && /\b(?:require\s*\(|module\.exports|exports\.)/.test(text) ? 'commonjs' : 'module';
 }
+/** The error's message is a fixed code; the file and the line are what a person is told. */
+const notCompiled = (file, line) => Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT', projectFile: file, ...(Number.isInteger(line) && line > 0 ? { line } : {}) });
 /** The module text of one TypeScript file of the project at `root`, or an ERR_OMEGA_TYPESCRIPT error whose message is a fixed code. */
 export function compileTypeScript(file, format, root) {
   const source = readFileSync(file, 'utf8');
-  if (source.length > 4194304) throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+  if (source.length > 4194304) throw notCompiled(file);
   const bundler = esbuild(), typescript = ownTypeScript(), settings = settingsOf(file, root);
   // esbuild writes no decorator metadata, so a project that asks for it is compiled with TypeScript.
   if (bundler !== null && !(settings.emitDecoratorMetadata === true && typescript !== null)) {
@@ -102,7 +105,7 @@ export function compileTypeScript(file, format, root) {
       return bundler.transformSync(source, { loader: 'ts', format: format === 'commonjs' ? 'cjs' : 'esm', target: 'node22', sourcefile: file, sourcemap: 'inline', logLevel: 'silent', tsconfigRaw: { compilerOptions: { experimentalDecorators, useDefineForClassFields } } }).code;
     } catch (error) {
       if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw error;
-      throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+      throw notCompiled(file, error?.errors?.[0]?.location?.line);
     }
   }
   if (typescript !== null) return transpile(typescript, file, source, format, settings);
@@ -114,13 +117,23 @@ export function compileTypeScript(file, format, root) {
         try {
           return stripTypeScriptTypes(source, { mode: 'strip', sourceUrl: file });
         } catch {
-          throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+          throw notCompiled(file);
         }
       }
-      throw Object.assign(new Error('typescript_invalid'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+      throw notCompiled(file);
     }
   }
   throw Object.assign(new Error('typescript_unavailable'), { code: 'ERR_OMEGA_TYPESCRIPT' });
+}
+/** The TypeScript file of the project that stands behind a relative specifier of its file `parent`, which Node found nothing for. */
+function typeScriptBehind(specifier, parent) {
+  const root = [...roots].find(item => inside(parent, item));
+  if (!/^\.\.?(?:\/|$)/.test(specifier) || root === undefined || parent.split(path.sep).includes('node_modules')) return undefined;
+  const base = path.resolve(path.dirname(parent), specifier.replace(/[?#].*$/, ''));
+  const swap = swaps.find(([from]) => base.endsWith(from));
+  const candidates = swap ? swap[1].map(to => base.slice(0, -swap[0].length) + to)
+    : path.extname(base) === '' ? [base + '.ts', base + '.mts', path.join(base, 'index.ts'), path.join(base, 'index.mts')] : [];
+  return candidates.find(candidate => inside(candidate, root) && regular(candidate, root));
 }
 export function installTypeScriptResolution(projectRoot) {
   const root = realpathSync(projectRoot);
@@ -137,20 +150,20 @@ export function installTypeScriptResolution(projectRoot) {
     },
     resolve(specifier, context, nextResolve) {
       try { return nextResolve(specifier, context); } catch (error) {
-        if (!['ERR_MODULE_NOT_FOUND', 'ERR_UNSUPPORTED_DIR_IMPORT'].includes(error?.code) || !/^\.\.?\//.test(specifier) || typeof context.parentURL !== 'string' || !context.parentURL.startsWith('file:')) throw error;
-        const parent = fileURLToPath(context.parentURL);
-        const root = [...roots].find(item => inside(parent, item));
-        if (root === undefined || parent.split(path.sep).includes('node_modules')) throw error;
-        const base = path.resolve(path.dirname(parent), specifier.replace(/[?#].*$/, ''));
-        const candidates = [];
-        const swap = swaps.find(([from]) => base.endsWith(from));
-        if (swap) for (const to of swap[1]) candidates.push(base.slice(0, -swap[0].length) + to);
-        else if (path.extname(base) === '') candidates.push(base + '.ts', base + '.mts', path.join(base, 'index.ts'), path.join(base, 'index.mts'));
-        for (const candidate of candidates) {
-          if (inside(candidate, root) && regular(candidate, root)) return nextResolve(pathToFileURL(candidate).href, context);
-        }
-        throw error;
+        const candidate = ['ERR_MODULE_NOT_FOUND', 'ERR_UNSUPPORTED_DIR_IMPORT'].includes(error?.code) && typeof context.parentURL === 'string' && context.parentURL.startsWith('file:')
+          ? typeScriptBehind(specifier, fileURLToPath(context.parentURL)) : undefined;
+        if (candidate === undefined) throw error;
+        return nextResolve(pathToFileURL(candidate).href, context);
       }
     },
   });
+  // The require() that a file of a CommonJS project is compiled to asks this function, and no hook.
+  const resolveFilename = Module._resolveFilename;
+  Module._resolveFilename = function (request, parent, ...rest) {
+    try { return resolveFilename.call(this, request, parent, ...rest); } catch (error) {
+      const candidate = error?.code === 'MODULE_NOT_FOUND' && typeof parent?.filename === 'string' ? typeScriptBehind(request, parent.filename) : undefined;
+      if (candidate === undefined) throw error;
+      return candidate;
+    }
+  };
 }

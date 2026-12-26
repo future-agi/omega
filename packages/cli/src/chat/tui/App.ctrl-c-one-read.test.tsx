@@ -114,7 +114,7 @@ describe("a key read together with a Ctrl-C", () => {
 
   it.each(READS_WITH_ENTER)("does not trust a folder (%j)", async (read) => {
     const app = await openApp({ askTrust: true });
-    await vi.waitFor(() => expect(app.frame()).toMatch(/trust check/i));
+    await vi.waitFor(() => expect(app.frame()).toMatch(/do you trust the folder/i));
     await wait(CONSENT_SHORTCUT_ARM_MS);
     await app.press(" ");
     await app.press(UP);

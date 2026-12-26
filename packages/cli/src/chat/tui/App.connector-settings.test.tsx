@@ -23,7 +23,7 @@ vi.mock("./components/OnboardingWizard.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./components/OnboardingWizard.js")>();
   return { ...actual, OnboardingWizard: (props: ComponentProps<typeof actual.OnboardingWizard>) =>
     <actual.OnboardingWizard {...props} initialState={props.initialState ?? {
-      mode: "guided", modeSel: 0, step: actual.WIZARD_STEPS.indexOf("connectors"), modelSel: 0, connectorSel: 0
+      step: actual.WIZARD_STEPS.indexOf("connectors"), modelSel: 0, connectorSel: 0
     }} /> };
 });
 const { render, cleanup } = createTrackedInkRenderer();

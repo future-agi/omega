@@ -176,6 +176,25 @@ function transcriptText(content: unknown): string {
   return parts.join("\n");
 }
 
+// The first lines and the heading are those of packages/cli/src/chat/turn-work-done.ts: the row of a turn without an answer
+// lists its steps for the model. A person reads how many there were.
+const TURN_ENDS: ReadonlyMap<string, string> = new Map([
+  ["[the user stopped this turn before it was finished]", "Stopped by the user"],
+  ["[the chat ended before this turn did]", "The chat ended before the answer"],
+  ["[this turn ended at a limit, before its work was done]", "Stopped at a limit"]
+]);
+const TURN_STEPS = /(?:^|\n)(?:(\[[^\n]+\])\n)?Tools that ran in this turn before it ended \([^\n]*\):((?:\n- [^\n]*)+)/u;
+
+function withoutTurnSteps(text: string): string {
+  const found = TURN_STEPS.exec(text);
+  if (found === null) return text;
+  const end = TURN_ENDS.get(found[1] ?? "");
+  const steps = found[2]!.split("\n- ").slice(1).reduce((sum, line) => sum + Number(/^(\d+) earlier calls? not listed here$/u.exec(line)?.[1] ?? 1), 0);
+  const line = `${end ?? "The turn ended without an answer"}, after ${steps} step${steps === 1 ? "" : "s"}.`;
+  const before = text.slice(0, found.index) + (end === undefined && found[1] !== undefined ? `\n${found[1]}` : "");
+  return [before.trim(), line, text.slice(found.index + found[0].length).trim()].filter((part) => part !== "").join("\n\n");
+}
+
 function transcriptToolCalls(entry: unknown): readonly string[] | undefined {
   const calls = field(entry, "toolCalls");
   if (!Array.isArray(calls)) return undefined;
@@ -205,7 +224,7 @@ export function chatSessionTranscriptMessages(transcript: unknown, redact?: (tex
   const messages: import("@omega/studio-protocol").StudioChatSessionTranscriptMessage[] = [];
   for (const { role, entry } of kept.slice(omitted)) {
     const content = field(entry, "content");
-    const plain = transcriptText(content);
+    const plain = role === "assistant" ? withoutTurnSteps(transcriptText(content)) : transcriptText(content);
     const raw = redact === undefined ? plain : redact(plain);
     // As the CLI's isCompactionSummaryMessage: only a string content is a compaction summary.
     const summary = role === "user" && typeof content === "string" && content.trimStart().startsWith(CHAT_COMPACT_SUMMARY_HEADER);

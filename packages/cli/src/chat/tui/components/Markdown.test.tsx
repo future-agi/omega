@@ -64,24 +64,21 @@ describe("Markdown (Ink renderer)", () => {
     unmount();
   });
 
-  it("renders a blockquote with a muted bar", () => {
+  it("sets a quote in, with no mark a copy would carry", () => {
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={"> quoted text"} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("quoted text");
-    expect(frame).toContain("│");
+    expect(frame).toMatch(/^ {2}quoted text$/mu);
     unmount();
   });
 
-  it("renders a whole-message JSON dump as a code card, not a pipe table", () => {
+  it("renders a whole-message JSON dump as code, not as a pipe table", () => {
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={'{"name":"omega","pipe":"a | b"}'} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("json");
-    expect(frame).toContain('"name"');
-    expect(frame).toContain("omega");
+    expect(frame).toContain('{"name":"omega","pipe":"a | b"}');
     expect(frame).not.toContain("| Name |");
     unmount();
   });
@@ -192,7 +189,6 @@ describe("Markdown (Ink renderer)", () => {
     // Every character of the source survives verbatim — highlighting only adds (stripped-in-test) color.
     expect(frame).toContain('const greeting = "hi"; // note');
     expect(frame).toContain("function run() { return 42 }");
-    expect(frame).toContain("ts"); // the language label still shows
     expect(frame).not.toContain("```");
     unmount();
   });
@@ -332,12 +328,12 @@ describe("Markdown (Ink renderer)", () => {
     unmount();
   });
 
-  it("renders unified diffs inside markdown fences with line-number gutter divider", () => {
+  it("renders unified diffs inside markdown fences with their line numbers", () => {
     const diff = ["```diff", "@@ -1,2 +1,3 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", "```"].join("\n");
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={diff} columns={80} />);
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("│ -const b = 2;");
-    expect(frame).toContain("│ +const b = 3;");
+    expect(frame).toMatch(/^ 2 {5}-const b = 2;$/mu);
+    expect(frame).toMatch(/^ {4}2 {2}\+const b = 3;$/mu);
     unmount();
   });
 });

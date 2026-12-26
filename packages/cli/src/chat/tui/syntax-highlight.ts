@@ -10,6 +10,7 @@
  * fallback for unknown tags. Losslessness is an invariant: the concatenation of a line's token texts
  * equals the original line, and the number of output lines equals the number of input lines.
  */
+import { partsOfDiff } from "../diff-lines.js";
 
 export type SyntaxKind =
   | "plain"
@@ -244,8 +245,10 @@ export function highlightLines(lines: readonly string[], langId: LanguageId): Sy
   let cur: SyntaxToken[] = [];
 
   if (langId === "diff") {
-    for (const line of lines) {
-      out.push(line.length > 0 ? [{ text: line, kind: classifyDiffLine(line) }] : []);
+    const parts = partsOfDiff(lines);
+    for (const [at, line] of lines.entries()) {
+      const kind = parts[at] === "add" ? "diffAdd" : parts[at] === "del" ? "diffDel" : classifyDiffLine(line);
+      out.push(line.length > 0 ? [{ text: line, kind }] : []);
     }
     return out;
   }

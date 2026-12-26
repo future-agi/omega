@@ -110,13 +110,7 @@ export function notesOnCommands(
   files: readonly string[] = commandsOfReply(step.reply).flatMap(extractShellWrittenPaths),
 ): readonly string[] {
   const seen = [...new Set(files)];
-  const did = [
-    ...new Set(
-      commandsOfReply(step.reply).flatMap((line) =>
-        splitShellPieces(unwrapSubshell(line)).map(({ text }) => nameOfCommand(text)),
-      ),
-    ),
-  ].filter((name) => name !== undefined);
+  const did = namesOfCommands(commandsOfReply(step.reply));
   return [
     ...(seen.length === 0
       ? []
@@ -125,6 +119,14 @@ export function notesOnCommands(
         ]),
     ...(did.length === 0 ? [] : [`what ${named(did)} did stays`]),
   ];
+}
+
+/** What these lines ran, each once, without what only looks or tests. */
+export function namesOfCommands(lines: readonly string[]): readonly string[] {
+  const names = lines.flatMap((line) =>
+    splitShellPieces(unwrapSubshell(line)).map(({ text }) => nameOfCommand(text)),
+  );
+  return [...new Set(names)].filter((name) => name !== undefined);
 }
 
 /** The program and its first word, never the whole line, which can hold a secret. Undefined when it only looks or tests. */

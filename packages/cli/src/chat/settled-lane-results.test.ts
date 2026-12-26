@@ -29,7 +29,7 @@ describe("results of background tasks that ended", () => {
     const results = new SettledLaneResults();
     expect(results.forModel("s")).toBeUndefined();
     expect(results.add(done(), "s")).toBe(
-      "Background task bg-1 is done: count the files. Your next message takes the result to the model; /task bg-1 shows it.",
+      '"count the files" is done. Your next message takes the result to the model. /tasks shows it.',
     );
     const first = results.forModel("s");
     expect(first).toContain("[bg-1, researcher, done] count the files\nseven files");
@@ -56,11 +56,11 @@ describe("results of background tasks that ended", () => {
       eventNames: [],
     } as const;
     expect(results.add(failed, "s")).toBe(
-      "Background task bg-1 failed (no key): count the files. Your next message takes the error to the model; /task bg-1 shows it.",
+      '"count the files" failed (no key). Your next message takes the error to the model. /tasks shows it.',
     );
     const worktree = {} as ChatBackgroundTask["worktree"];
     expect(results.add(done({ worktree }), "s")).toContain(
-      "/merge-task bg-1 brings its changes here.",
+      "Its changes are not in your folder yet: /tasks shows them.",
     );
   });
 
@@ -180,9 +180,9 @@ describe("an open chat whose background task ends", () => {
     return ask;
   }
 
-  async function backgroundTaskEnds(id: string) {
+  async function backgroundTaskEnds(_id: string) {
     controller?.dispatchSlash?.("/background researcher count the files");
-    const lines = () => said.filter((line) => line.includes(`Background task ${id} is done`));
+    const lines = () => said.filter((line) => line.includes('"count the files" is done'));
     await vi.waitFor(() => expect(lines()).toHaveLength(1), { timeout: 10_000 });
   }
 
@@ -273,7 +273,7 @@ describe("an open chat whose background task ends", () => {
 
   it("line mode: the same for a person", async () => {
     const out = await lineChat(true);
-    expect(out.match(/Background task bg-1 is done/gu)).toHaveLength(1);
+    expect(out.match(/"count the files" is done/gu)).toHaveLength(1);
     const first = asked.filter((text) => text.includes("QUESTION-1"));
     const second = asked.filter((text) => text.includes("QUESTION-2"));
     expect(first[0]).toContain("LANE-RESULT");
@@ -284,7 +284,7 @@ describe("an open chat whose background task ends", () => {
   it("a script's output and model input stay as they were", async () => {
     const out = await lineChat(false);
     expect(out).toContain("background task bg-1 started");
-    expect(out).not.toContain("Background task bg-1 is done");
+    expect(out).not.toContain('"count the files" is done');
     expect(asked.some((text) => text.includes("QUESTION-1"))).toBe(true);
     expect(asked.join("\n")).not.toContain("LANE-RESULT");
   }, 60_000);

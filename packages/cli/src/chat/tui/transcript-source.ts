@@ -15,7 +15,7 @@
  *  - `/copy [n]` + `/raw` parsing, copy-target resolution, the OSC-52 escape, the OS clipboard
  *    bridge command table, and TRUE receipt copy for each delivery outcome.
  */
-import { regExpTest } from "../../own-fields.js";
+import { regExpTest } from "../../own-fields.js"; import { opensNoTurn } from "../begins-with-file.js";
 import wrapAnsi from "wrap-ansi";
 import { cellRows, cellWidth, lettersOf, widthMayVary } from "../cell-width.js";
 import {
@@ -31,7 +31,9 @@ import {
 import type { TuiMessage, TuiRole } from "./types.js";
 import { summarizeToolProgressGroup } from "./tool-progress.js";
 import { formatToolOutput } from "./tool-card-body.js";
-import { readToolOutputFile } from "./tool-output-artifacts.js";
+import { readToolOutputFile, toolOutputBytes } from "./tool-output-artifacts.js";
+import { drawsNothing } from "./plain-screen.js";
+import { wrapWords } from "./components/approval-card-text.js";
 
 // ---------------------------------------------------------------------------
 // Entries — what `/copy <n>` addresses and the pager numbers.
@@ -52,6 +54,8 @@ export interface TranscriptEntry {
   readonly turn?: number;
   /** "record" when the durable session record supplied the raw source; "live" otherwise. */
   readonly source: "record" | "live";
+  /** A notice that the chat does not draw. The pager shows it with `r` only; its number stays. */
+  readonly isAside?: true;
 }
 
 export interface TranscriptSource {
@@ -65,14 +69,40 @@ function isTurnEcho(message: TuiMessage): boolean {
   return (
     message.role === "assistant" ||
     message.steered === true ||
-    (message.role === "user" && !message.text.startsWith("/") && !message.text.startsWith("!"))
+    (message.role === "user" && !opensNoTurn(message.text))
   );
 }
 
+/** Bytes of saved bodies that the reader of the whole chat holds at once. */
+const BODIES_BYTES = 16 * 1024 * 1024;
+
+/** The saved bodies that are read whole: as many of the newest as there is room for. */
+function bodiesToRead(live: readonly TuiMessage[]): ReadonlySet<string> {
+  const files = new Set<string>();
+  let left = BODIES_BYTES;
+  for (const message of [...live].reverse()) {
+    for (const tool of [...(message.toolGroup ?? []), message.tool]) {
+      const bytes = tool?.outputPath === undefined ? undefined : toolOutputBytes(tool.outputPath);
+      if (bytes === undefined || bytes > left) continue;
+      files.add(tool!.outputPath!);
+      left -= bytes;
+    }
+  }
+  return files;
+}
+
 /** Both standalone cards and group members copy the saved body, falling back to the retained preview. */
-function toolBodySource(tool: TuiMessage["tool"], fallback: string): string {
-  const saved = tool?.outputPath === undefined ? undefined : readToolOutputFile(tool.outputPath);
-  return saved ?? tool?.output ?? fallback;
+function toolBodySource(
+  tool: TuiMessage["tool"],
+  fallback: string,
+  whole: ReadonlySet<string>,
+): string {
+  const file = tool?.outputPath;
+  const saved = file === undefined || !whole.has(file) ? undefined : readToolOutputFile(file);
+  const text = saved ?? tool?.output ?? fallback;
+  return file === undefined || saved !== undefined || toolOutputBytes(file) === undefined
+    ? text
+    : `${text.replace(/\n…\(truncated\)$/u, "")}\n… This is the beginning. All of it: ${file}`;
 }
 
 /** The tool card's one-line header: `tool ✓ name — detail 2.1s`. */
@@ -131,6 +161,7 @@ export function buildTranscriptEntries(
   );
   const recordTurns = durableRows.filter((m) => m.compactionSummary === undefined);
   const liveTurnIdx: number[] = [];
+  const whole = bodiesToRead(live);
   live.forEach((message, index) => {
     if (isTurnEcho(message)) {
       liveTurnIdx.push(index);
@@ -162,7 +193,7 @@ export function buildTranscriptEntries(
   const entries: TranscriptEntry[] = [];
   let turn = 0;
   const turnFor = (role: TuiRole, text: string, steered = false): number | undefined => {
-    if (role !== "user" || (!steered && (text.startsWith("/") || text.startsWith("!")))) {
+    if (role !== "user" || (!steered && opensNoTurn(text))) {
       return undefined;
     }
     turn += 1;
@@ -211,11 +242,11 @@ export function buildTranscriptEntries(
             ? message.toolGroup
                 .map((tool) => {
                   const header = `${tool.name}${tool.detail !== undefined ? ` ${tool.detail}` : ""}${tool.summary !== undefined ? ` · ${tool.summary}` : ""}`;
-                  const body = toolBodySource(tool, "");
+                  const body = toolBodySource(tool, "", whole);
                   return body.length > 0 ? `${header}\n${body}` : header;
                 })
                 .join("\n")
-            : toolBodySource(message.tool, message.text),
+            : toolBodySource(message.tool, message.text, whole),
         source: "live",
       });
       continue;
@@ -230,6 +261,7 @@ export function buildTranscriptEntries(
       rawText,
       ...(selectedTurn !== undefined ? { turn: selectedTurn } : {}),
       source: raw !== undefined ? "record" : "live",
+      ...(drawsNothing(message) ? { isAside: true as const } : {}),
       ...reasoningFields(message),
     });
     for (const { role, text } of steeredBehind.get(i) ?? [])
@@ -409,6 +441,7 @@ export function pagerLines(
 ): readonly PagerLine[] {
   const lines: PagerLine[] = [];
   for (const entry of entries) {
+    if (!raw && entry.isAside === true) continue;
     if (lines.length > 0) {
       lines.push({ text: "", kind: "blank" });
     }
@@ -498,8 +531,15 @@ function pagerRowsOf(text: string, width: number): string[] {
   return [...rows, row];
 }
 
-/** Expand logical pager lines into the physical rows shown by the wrapping pager mode. */
-export function wrapPagerLines(lines: readonly PagerLine[], columns: number): readonly PagerLine[] {
+/**
+ * Expand logical pager lines into the physical rows shown by the wrapping pager mode. Code and the exact source (`raw`) go on at
+ * the edge, letter by letter; everything else between two words.
+ */
+export function wrapPagerLines(
+  lines: readonly PagerLine[],
+  columns: number,
+  raw = false,
+): readonly PagerLine[] {
   const width = Math.max(1, Math.floor(columns));
   const wrapped: PagerLine[] = [];
   lines.forEach((line, sourceIndex) => {
@@ -507,7 +547,8 @@ export function wrapPagerLines(lines: readonly PagerLine[], columns: number): re
       wrapped.push({ ...line, sourceIndex });
       return;
     }
-    for (const chunk of pagerRowsOf(line.text, width)) {
+    const rowsOf = raw || line.kind === "code" ? pagerRowsOf : wrapWords;
+    for (const chunk of rowsOf(line.text, width)) {
       wrapped.push({ ...line, text: chunk, sourceIndex });
     }
   });
@@ -515,11 +556,15 @@ export function wrapPagerLines(lines: readonly PagerLine[], columns: number): re
 }
 
 /** The side-by-side rows as terminal rows: a row of two cells stays one, a full-width row wraps. Empty without a diff. */
-export function splitPagerRows(lines: readonly PagerLine[], columns: number): readonly PagerRow[] {
+export function splitPagerRows(
+  lines: readonly PagerLine[],
+  columns: number,
+  raw = false,
+): readonly PagerRow[] {
   return sideBySideRows(lines).flatMap((row, sourceIndex): readonly PagerRow[] =>
     row.full === undefined
       ? [{ ...row, sourceIndex }]
-      : wrapPagerLines([row], columns).map((line) => ({ ...line, sourceIndex })),
+      : wrapPagerLines([row], columns, raw).map((line) => ({ ...line, sourceIndex })),
   );
 }
 
@@ -934,7 +979,8 @@ export function clipboardWriteCommands(
     return [{ cmd: "pbcopy", args: [] }];
   }
   if (platform === "win32") {
-    return [{ cmd: "clip", args: [] }];
+    // `clip` reads its input in the console's code page, which breaks every letter beyond ASCII.
+    return [{ cmd: "cmd", args: ["/d", "/c", "chcp 65001>nul&clip"] }];
   }
   return [
     { cmd: "wl-copy", args: [] },
@@ -1033,7 +1079,9 @@ export function copyReceiptJson(
 // ---------------------------------------------------------------------------
 
 export function pagerHeaderLine(source: TranscriptSource, raw: boolean): string {
-  const count = `${source.entries.length} ${source.entries.length === 1 ? "entry" : "entries"}`;
+  const asides = raw ? 0 : source.entries.filter((entry) => entry.isAside === true).length;
+  const shown = source.entries.length - asides;
+  const count = `${shown} ${shown === 1 ? "entry" : "entries"}${asides > 0 ? `, ${asides} more with r` : ""}`;
   const provenance = source.durableBacked
     ? "from the saved session record"
     : "live view — nothing in the saved record yet";
@@ -1047,10 +1095,20 @@ export function pagerPositionLine(top: number, viewport: number, totalLines: num
   return `lines ${top + 1}–${Math.min(totalLines, top + viewport)} of ${totalLines}`;
 }
 
-/** Footer keys. Short, so the row under a wrapped or unwrapped view stays readable next to the position text. */
-export function pagerFooterHint(wrapMode = true, diffView?: "split" | "inline"): string {
+/** Footer keys: as many as stand in one row of `room` cells next to the position text, the way out always. */
+export function pagerFooterHint(
+  wrapMode = true,
+  diffView?: "split" | "inline",
+  room = Infinity,
+): string {
   const wrap = diffView === "split" ? "" : wrapMode ? "w no-wrap · " : "w wrap ←/→ · ";
   const diff =
     diffView === undefined ? "" : `s ${diffView === "split" ? "inline" : "split"} [/] hunk · `;
-  return `j/k g/G · / search n/N · e edit · r raw · ${wrap}${diff}/copy <n> · q close`;
+  const forms = [
+    `j/k g/G · / search n/N · e edit · r raw · ${wrap}${diff}/copy <n> · q close`,
+    `j/k g/G · / search n/N · r raw · ${diff}/copy <n> · q close`,
+    `j/k g/G · / search n/N · r raw · q close`,
+    "j/k g/G · / search · q close",
+  ];
+  return forms.find((form) => cellWidth(form) <= room) ?? "q close";
 }

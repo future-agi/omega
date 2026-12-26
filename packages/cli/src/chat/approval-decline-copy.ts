@@ -1,3 +1,4 @@
+import type { ToolApprovalDecision } from "@omega/core";
 import type { ChatConfirmDeclineCause } from "./types.js";
 
 /**
@@ -88,6 +89,16 @@ export function withoutScriptLines(refusal: string): { readonly refusal: string;
 /** The metadata a decision carries so the runtime can label the tool result (`refusedBy`). */
 export function approvalDeclineMetadata(cause: ChatConfirmDeclineCause | undefined): { readonly metadata?: { readonly declineCause: ChatConfirmDeclineCause } } {
   return cause === undefined ? {} : { metadata: { declineCause: cause } };
+}
+
+/**
+ * A no that came with words. They go with the refusal to whoever made the call, also to a helper that never sees the chat, and
+ * the mark tells core to call them an order (`refusalNote`).
+ */
+export function withWordsOfPerson(decision: ToolApprovalDecision, words: string | undefined): ToolApprovalDecision {
+  if (words === undefined || decision.approved) return decision;
+  const reason = decision.reason ?? `Declined: ${APPROVAL_CHOSE_DENY_MARK}.`;
+  return { ...decision, reason: `${reason} In place of a yes they wrote: ${JSON.stringify(words)}`, metadata: { ...decision.metadata, answeredInWords: true } };
 }
 
 /** A sandbox refusal the gate reports BEFORE any prompt, said as exactly that. */

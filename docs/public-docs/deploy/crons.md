@@ -5,8 +5,8 @@ A cron starts a run on a schedule. `omega serve` runs its crons itself: they are
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/agent-server.ts:459-518`: The run store, cron mount and runtime authentication are wired into the served deployment.
-- `packages/agent-server/src/serve/agent-server.ts:560-576`: Startup starts the scheduler; draining stops new firings.
+- `packages/agent-server/src/serve/agent-server.ts:461-520`: The run store, cron mount and runtime authentication are wired into the served deployment.
+- `packages/agent-server/src/serve/agent-server.ts:562-578`: Startup starts the scheduler; draining stops new firings.
 
 </details>
 
@@ -219,7 +219,7 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 
 - `packages/agent-server/src/serve/crons.ts:167-264`: Each firing uses authenticated Studio thread/run requests, distinct idempotency keys and background execution; newThread is stripped from the dispatched run body.
 - `packages/agent-server/src/serve/crons.ts:411-425`, `packages/agent-server/src/serve/crons.ts:924-939`: A create stores the named preset's incarnation in the run request; Studio refuses a preset created again under the same id with `preset_replaced`.
-- `packages/studio/src/routes/threads.ts:67-81`: Thread creation replays a valid idempotency key rather than creating a second thread.
+- `packages/studio/src/routes/threads.ts:68-82`: Thread creation replays a valid idempotency key rather than creating a second thread.
 - `packages/studio/src/threads/run-start.ts:189-311`: Run-key replay, preset/multitask application, queued acceptance and run-start recording.
 - `packages/studio/src/runs/crons.ts:136-139`: The firing idempotency key includes cron ID and scheduled time.
 - `packages/studio/src/runs/crons.ts:223-307`: Transactional claims, missed firings and settlement before any scheduler retry could occur.

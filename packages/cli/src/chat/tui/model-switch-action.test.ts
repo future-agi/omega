@@ -1,5 +1,8 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { assessModelSwitchCost, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
+import { assessModelSwitchCost, persistSwitchOutcome, startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
 import type { UsageVolume } from "../model-cost.js";
 
 describe("startTuiModelSwitch", () => {
@@ -183,5 +186,25 @@ describe("assessModelSwitchCost — expensive-pick confirm (W3-10)", () => {
     const a = assessModelSwitchCost({ targetModelId: "claude-fable-5", volume, candidates });
     expect(a.expensive).toBe(true);
     expect(a.prompt).toBe("switch to claude-fable-5? ≈ $257.14/day at your last-7-day volume");
+  });
+});
+
+describe("the model that is chosen while none is in use", () => {
+  it("is the person's in every folder, in place of a provider without a way in, never of one that works", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-first-choice-"));
+    try {
+      const file = path.join(home, "config.json");
+      const chosen = { ok: true as const, vendor: "groq", model: "compound", providerId: "groq" };
+      const saved = (works: (backend: string) => boolean): unknown => {
+        const outcome = persistSwitchOutcome(chosen, { workspaceRoot: path.join(home, "folder"), persistModelChoice: () => undefined, savesFor: "person", env: { OMEGA_HOME: home } as NodeJS.ProcessEnv, works }, true);
+        return [outcome.ok && outcome.savedForPerson === true, JSON.parse(readFileSync(file, "utf8"))];
+      };
+      expect(saved(() => false)).toEqual([true, expect.objectContaining({ backend: "groq", model: "compound" })]);
+      writeFileSync(file, JSON.stringify({ backend: "ollama", model: "qwen3:8b" }));
+      expect(saved((backend) => backend === "ollama")).toEqual([false, { backend: "ollama", model: "qwen3:8b" }]);
+      expect(saved(() => false)).toEqual([true, expect.objectContaining({ backend: "groq", model: "compound" })]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

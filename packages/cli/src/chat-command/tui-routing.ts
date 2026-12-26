@@ -341,16 +341,18 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
  * `--resume` names one saved chat and is never a prompt for another one (`named`): alone, where the full screen `opens`
  * with the other arguments, it becomes `--continue=<word>`, which it starts without when no chat has that title. More words
  * are the prompt for that chat, as after `--continue`, and an unknown title then ends the run, as it does elsewhere.
+ * Without a word, a person at the full screen chooses from the list of chats (`list`); a script goes on with the last one.
  */
 export function chatArgsWithResume(
   args: readonly string[],
   opens: (others: readonly string[]) => boolean,
-): { readonly args: readonly string[]; readonly named: boolean } {
+): { readonly args: readonly string[]; readonly named: boolean; readonly list?: true } {
   const end = args.indexOf("--"), index = args.findIndex((token) => token === "--resume" || token.startsWith("--resume="));
   if (index < 0 || (end >= 0 && index > end) || args.includes("--continue") || args.includes("--session")) return { args, named: false };
   const next = args.findIndex((token, at) => at > index && token.startsWith("-"));
   const before = args.slice(0, index), after = next < 0 ? [] : args.slice(next);
   const words = [args[index]!.slice("--resume=".length), ...args.slice(index + 1, next < 0 ? undefined : next)].filter((word) => word.trim() !== "");
+  if (words.length === 0 && opens([...before, ...after])) return { args: [...before, ...after], named: false, list: true };
   const title = words.length === 1 && opens([...before, ...after]) ? [`--continue=${words[0]!}`] : ["--continue", ...words];
   return { args: [...before, ...title, ...after], named: words.length > 0 };
 }

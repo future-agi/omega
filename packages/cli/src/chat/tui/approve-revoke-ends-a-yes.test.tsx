@@ -136,17 +136,23 @@ it.each([
       }
       await pause(400);
     };
-    const shows = (text: string): Promise<void> =>
-      vi.waitFor(() => expect(ui.lastFrame()?.replace(/\s+/gu, " ")).toContain(text), {
+    const shows = (text: string | RegExp): Promise<void> =>
+      vi.waitFor(() => expect(ui.lastFrame()?.replace(/\s+/gu, " ")).toMatch(text), {
         timeout: 10_000,
       });
     await vi.waitFor(() => expect(ready).toBe(true), { timeout: 30_000 });
 
     await send("round one\r");
     await vi.waitFor(() => expect(cards).toBe(1), { timeout: 30_000 });
-    await shows("2 yes, and");
+    // How long the yes holds is another thing for a script and for one line, and for a script also where commands are not fenced.
+    await shows(/Yes, (?:always )?for .+ (?:in this chat|until I close Omega)/u);
     await pause(700);
+    // The digit of a yes that holds longer only marks it: Enter gives it once the mark has stood there for a second.
     await send("2");
+    await shows(/Enter: yes, (?:always )?for .+ (?:in this chat|until I close Omega)/u);
+    expect(provider.ran.size).toBe(0);
+    await pause(1_100);
+    await send("\r");
     // A turn reports once that it is over, and so does a command such as /approve.
     const isOver = (round: string, reports: number): Promise<void> =>
       vi.waitFor(

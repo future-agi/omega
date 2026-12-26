@@ -98,7 +98,7 @@ describe.each([80, 40])("the rows at the bottom, %i columns", (columns) => {
   it("stand under the empty input, and nothing between them and it", async () => {
     const { lines } = await open(columns);
     await standThere(lines);
-    expect(lines().at(-3)).toMatch(/^╰─+╯$/u);
+    expect(lines().at(-3)).toBe("❯ ▍What should we do?");
   });
 
   it("stay while Omega works", async () => {

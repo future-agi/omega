@@ -1,3 +1,4 @@
+import { messageBoxText } from "../message-box.test-helper.js";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
@@ -37,7 +38,7 @@ const CATALOG: readonly SlashMenuEntry[] = [
   { name: "/todos", summary: "show the plan checklist" },
   { name: "/todo", summary: "alias for /todos", isAlias: true },
   { name: "/model", summary: "choose which AI model to use" },
-  { name: "/effort", summary: "reasoning effort", acceptsArgs: true },
+  { name: "/effort", summary: "Reasoning effort", acceptsArgs: true },
   { name: "/background", summary: "start an agent in the background — inspect docs --json" }
 ];
 
@@ -75,18 +76,9 @@ function Harness(props: HarnessProps) {
   );
 }
 
-/** The composer's draft line(s): the last bordered box, minus the frame, prompt and caret. */
+/** The composer's draft line(s), without the mark and the caret. */
 function draft(frame: string | undefined): string {
-  const lines = (frame ?? "").split("\n");
-  let start = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i]?.startsWith("╭") === true) { start = i; }
-  }
-  const out: string[] = [];
-  for (let i = start + 1; i < lines.length && !(lines[i] ?? "").startsWith("╰"); i += 1) {
-    out.push((lines[i] ?? "").replace(/^│ ?/, "").replace(/ ?│$/, "").replace(/^› /, "").replace(/^ {2}/, "").replace(/▍/g, "").trimEnd());
-  }
-  const text = out.join("\n").trim();
+  const text = messageBoxText(frame ?? "");
   return text === "type here" ? "" : text;
 }
 
@@ -98,7 +90,7 @@ describe("F2 — Esc on a menu opened by a lone trigger takes the trigger back",
       <Harness commandEntries={CATALOG} onSubmit={(v) => submitted.push(v)} onEscapeConsumed={consumed} />
     );
     stdin.write("/");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ model"));
     stdin.write(ESC);
     await vi.waitFor(() => expect(draft(lastFrame())).toBe(""));
     expect(consumed).toHaveBeenCalledTimes(1);
@@ -112,9 +104,9 @@ describe("F2 — Esc on a menu opened by a lone trigger takes the trigger back",
   it("Esc on a menu for a typed command closes the menu and KEEPS the text", async () => {
     const { stdin, lastFrame } = render(<Harness commandEntries={CATALOG} />);
     stdin.write("/mo");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("choose which AI model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose which AI model"));
     stdin.write(ESC);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("choose which AI model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Choose which AI model"));
     expect(draft(lastFrame())).toBe("/mo");
   });
 
@@ -131,17 +123,17 @@ describe("F2 — Esc on a menu opened by a lone trigger takes the trigger back",
   });
 });
 
-describe("the \"No command\" panel takes the Esc it advertises (flow-slash-discovery)", () => {
+describe("the line about a command that does not exist takes the Esc it advertises (flow-slash-discovery)", () => {
   it("with NO suggestions, Esc closes the panel, keeps the text, and tells App the Esc was used", async () => {
     const consumed = vi.fn();
     const { stdin, lastFrame } = render(<Harness commandEntries={CATALOG} onEscapeConsumed={consumed} />);
     stdin.write("/qqqqqq");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("No command /qqqqqq"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("There is no /qqqqqq"));
     expect(lastFrame() ?? "").toContain("Esc back");
     stdin.write(ESC);
     // It used to fall through unclaimed: the panel stayed up, and App — which only skips its idle
     // clear for an Esc the Composer claimed — could wipe the line under a panel promising "dismiss".
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("No command /qqqqqq"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("There is no /qqqqqq"));
     expect(draft(lastFrame())).toBe("/qqqqqq");
     expect(consumed).toHaveBeenCalledTimes(1);
   });
@@ -193,7 +185,7 @@ describe("argument picker — Enter runs what was typed; only a CHOSEN value is 
     const submitted: string[] = [];
     const { stdin, lastFrame } = render(<Harness commandEntries={CATALOG} onSubmit={(v) => submitted.push(v)} />);
     stdin.write("/eff");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("reasoning effort"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Reasoning effort"));
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("xhigh"));
     expect(submitted).toEqual([]);
@@ -344,9 +336,8 @@ describe("newline keys", () => {
     await vi.waitFor(() => expect(submitted).toEqual(["run the tests"]));
   });
 
-  it("the idle footer no longer promises ⇧⏎ (a plain CR on most terminals, which SENDS)", () => {
+  it("nothing promises ⇧⏎ (a plain CR on most terminals, which SENDS)", () => {
     const frame = render(<Harness />).lastFrame() ?? "";
-    expect(frame).toContain("⌃J/⌥⏎ newline");
     expect(frame).not.toContain("⇧⏎");
   });
 

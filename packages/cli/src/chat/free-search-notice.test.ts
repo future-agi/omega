@@ -12,7 +12,11 @@ import {
   type ToolResult,
 } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { freeSearchNoticeOnce, showFreeSearchWaits } from "./free-search-notice.js";
+import {
+  freeSearchNoticeOnce,
+  freeSearchWaitsSince,
+  showFreeSearchWaits,
+} from "./free-search-notice.js";
 import { renderToolResultCard } from "./stream-records.js";
 import { oldestToolWait } from "./tool-wait.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
@@ -33,6 +37,10 @@ describe("the sentence about the free web search", () => {
     [
       "free_search_blocked",
       "The free web search answers no more questions from here for some minutes.",
+    ],
+    [
+      "free_search_too_many",
+      "The free web search allows few searches at once, so Omega left some out.",
     ],
     [
       "free_search_no_answer",
@@ -63,7 +71,12 @@ describe("the sentence about the free web search", () => {
     ) => () => void;
     const end = show("waiting for the free web search");
     expect(oldestToolWait()?.what).toBe("waiting for the free web search");
+    expect(freeSearchWaitsSince()).toBe(oldestToolWait()?.since);
     end();
+    expect(freeSearchWaitsSince()).toBeUndefined();
+    const other = show("another wait");
+    expect(freeSearchWaitsSince()).toBeUndefined();
+    other();
     expect(oldestToolWait()).toBeUndefined();
   });
 

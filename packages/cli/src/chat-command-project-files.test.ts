@@ -51,6 +51,7 @@ class TwoRoundProvider implements ModelProvider {
       if (verdict instanceof Error) throw verdict;
       return { content: verdict };
     }
+    if (request.agent.id === "chat-finding-kind") return { content: "KIND: WRONG" };
     if (HELPERS.has(request.agent.id)) return { content: "ok" };
     this.onRequest();
     // The chat may add its own system context after the tool result.
@@ -97,7 +98,7 @@ async function chatAtTerminal(surface: "line chat" | "-p", verdicts: readonly (s
   for (const name of ["TMPDIR", "TMP", "TEMP"]) vi.stubEnv(name, temporary);
   writeFileSync(path.join(workspace, "price.js"), "original\n");
   writeFileSync(path.join(workspace, "notes.md"), "# Notes\n");
-  const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+  const env = { OMEGA_HOME: home, OMEGA_CHAT_VERIFY_RETRIES: "1" } as NodeJS.ProcessEnv;
   recordDirectoryTrustDecision({
     workspaceRoot: workspace,
     decision: "trusted",

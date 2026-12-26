@@ -40,7 +40,6 @@ const menusOf = (value: string): SlashMenus =>
     commandEntries: entries,
     knownCommandTokens: known,
     menuDismissed: false,
-    slashCategory: undefined,
     slashArgDismissed: false,
   });
 

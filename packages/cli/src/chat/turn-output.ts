@@ -72,6 +72,8 @@ export interface ChatSuccessfulTurnCost {
 }
 
 export interface RenderFailedTurnOutputInput {
+  /** The way on when the chat is longer than the model can read, in place of the usual one (turn-checkpoint.ts `nextWithFewerSteps`). */
+  readonly next?: string | undefined;
   readonly io: ChatCommandIo;
   readonly json: boolean;
   /** `/verbose` is on: the rows for support are printed too. */
@@ -146,6 +148,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly content: string;
   /** The last answer that a second look refused in this turn. It stands above, printed whole. */
   readonly refusedAnswer?: string | undefined;
+  /** The answer stands on the screen already: it was printed while it was written. */
+  readonly isPrinted?: boolean;
   readonly completionFileCheck?: ChatCompletionFileCheck;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly initiator?: ChatInitiator;
@@ -255,7 +259,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   writeOut(input.io, [
     "",
     ...(named !== undefined ? wrapReceiptLine(`  Turn failed. ${named.what}`, columns) : account !== undefined ? wrapReceiptLine(`  Turn failed. ${account[0]}`, columns) : refused || isReplyFormatError(input.message) ? wrapReceiptLine(`  Turn failed. ${refused ? TURN_CREDENTIAL_REFUSED : TURN_REPLY_FORMAT}`, columns) : ["  Turn failed."]),
-    ...(input.answerCut === true && !script ? [`  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${CONTEXT_WINDOW_FULL_FIX}`] : named !== undefined ? [`  ${named.inChat}`] : refused ? [`  ${turnSignInAgain()}`] : [...(input.askedWaitMs && !script ? [`  The provider asks to wait ${waitInWords(input.askedWaitMs)}.`] : []), account !== undefined ? `  ${account[1]}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
+    ...(input.answerCut === true && !script ? [`  ${cutAnswerHeadline(input.message)} ${CUT_ANSWER_KEPT}`] : full ? ["  This chat is longer than the model can read at once.", `  ${input.next ?? CONTEXT_WINDOW_FULL_FIX}`] : named !== undefined ? [`  ${named.inChat}`] : refused ? [`  ${turnSignInAgain()}`] : [...(input.askedWaitMs && !script ? [`  The provider asks to wait ${waitInWords(input.askedWaitMs)}.`] : []), account !== undefined ? `  ${account[1]}` : `  Use ${recovery.commands.previewRetry} to preview the last request.`]).flatMap((line) => wrapReceiptLine(line, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""
@@ -416,9 +420,14 @@ function answerLayout(io: ChatCommandIo, color: boolean): { readonly color: bool
 }
 
 function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {
+  if (ownField(input, "isPrinted") === true) {
+    // While it was written, before its check. When the agent went on after it and came back with the same words, they were kept back.
+    if (!input.streamed.includes(input.content.trim())) writeOut(input.io, "\n");
+    return;
+  }
   // Not where it was printed while it came (refused-answer.ts `withoutSameAnswer` keeps it back).
   if (isSameAnswer(input.content, ownField(input, "refusedAnswer")) && !input.streamed.includes(input.content.trim())) {
-    writeOut(input.io, `  ${SAME_ANSWER_LINE}\n`);
+    writeOut(input.io, "\n"); // it stands there already, with what a second look said below it
     return;
   }
   if (input.streamed.length > 0 && (!input.turnRich || input.turnLiveStream)) {
@@ -448,7 +457,11 @@ function renderAssistantReply(input: RenderSuccessfulTurnOutputInput): void {
 }
 
 /** An answer that the check refused, as the line chat prints an answer, with what was found below it (refused-answer.ts). */
-export function renderRefusedAnswer(io: ChatCommandIo, refused: RefusedAnswer, turnRich: boolean): void {
+export function renderRefusedAnswer(io: ChatCommandIo, refused: RefusedAnswer, turnRich: boolean, isPrinted = false): void {
+  if (isPrinted) {
+    writeOut(io, `\n  ${refusedAnswerLine(refused.flaw)}\n`);
+    return;
+  }
   const text = sanitizeExternalTerminalText(refused.answer);
   const color = io.color ?? process.env.NO_COLOR === undefined;
   const shown = turnRich ? indentSubsequentLines(renderAssistant(text, { color, width: chatOutputColumns(io) ?? 80 }), "  ") : text;
@@ -634,5 +647,5 @@ import { accountFailureLines } from "./auth-error-hint.js";
 import { copilotRefusalIn190 } from "../connect/copilot-token-exchange.js";
 import { failedTestLine } from "./interactive-verification.js";
 import { GO_ON, STOPPED_IN_A_CIRCLE, stoppedInACircle } from "./last-answer.js";
-import { isSameAnswer, refusedAnswerLine, SAME_ANSWER_LINE, type RefusedAnswer } from "./refused-answer.js";
+import { isSameAnswer, refusedAnswerLine, type RefusedAnswer } from "./refused-answer.js";
 import { failedTestOfTurn } from "./tui/turn-progress-guard.js";

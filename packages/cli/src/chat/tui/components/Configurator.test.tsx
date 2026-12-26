@@ -38,17 +38,17 @@ describe("Configurator (render)", () => {
   it("keeps every rendered row within narrow terminals", () => {
     for (const columns of [40, 20, 16]) {
       const frame = render(
-        <Configurator theme={defaultTuiTheme} title="theme — live preview" options={options} currentName="default" columns={columns} onPreview={() => {}} onCommit={() => {}} onCancel={() => {}} />
+        <Configurator theme={defaultTuiTheme} title="Colours" options={options} currentName="default" columns={columns} onPreview={() => {}} onCommit={() => {}} onCancel={() => {}} />
       ).lastFrame() ?? "";
       for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(columns);
     }
   });
 
-  it("renders the title, every option, the live-preview line, and marks the current value", () => {
+  it("renders the title, every option and what the list does, and says which one is in use", () => {
     const { lastFrame } = render(
       <Configurator
         theme={defaultTuiTheme}
-        title="theme — live preview"
+        title="Colours"
         options={options}
         currentName="nebula"
         onPreview={() => {}}
@@ -57,15 +57,16 @@ describe("Configurator (render)", () => {
       />,
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("theme — live preview");
-    expect(frame).toContain("live preview — arrow to try each");
+    expect(frame).toContain("Colours");
+    expect(frame).toContain("The screen shows each one while you look. Esc brings the old one back.");
     expect(frame).toContain("color");
     expect(frame).toContain("nebula");
     expect(frame).toContain("matrix");
     expect(frame).toContain("dusk ember"); // detail
     expect(frame).toContain("⠋ ⠙ ⠹"); // static spinner-style sample
-    expect(frame).toContain("● current");
-    expect(frame).toContain("esc restore");
+    expect(frame.split("\n").filter((line) => line.includes("· now")).map((line) => line.trim())).toEqual(["❯ nebula  dusk ember  · now"]);
+    expect(frame).toContain("Enter chooses · Esc back");
+    expect(frame).not.toMatch(/[╭│╰]/u);
   });
 });
 

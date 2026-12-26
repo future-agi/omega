@@ -1129,6 +1129,12 @@ export function directoriesInTrustLog(env: NodeJS.ProcessEnv = process.env): rea
   return [...new Set(loadDirectoryTrustLog(env).entries.map((entry) => entry.dir))];
 }
 
+/** Those of them whose last recorded answer was a no, with one read of the log. It allows nothing either: a folder that is missing here may be undecided. */
+export function directoriesWithNo(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
+  const last = new Map(loadDirectoryTrustLog(env).entries.map((entry) => [entry.dir, entry.decision]));
+  return new Set([...last].filter(([, decision]) => decision === "reduced").map(([dir]) => dir));
+}
+
 import { askTrustOfFolder } from "../own-programs.js";
 /** A program that the person's settings name may come from inside a project the person trusts, and in a chat one that the model starts (own-programs.ts). */
 export function askTrustForPrograms(env: NodeJS.ProcessEnv = process.env, chat = false): void {

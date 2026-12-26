@@ -73,6 +73,8 @@ const FILE_WRITE_TOOL_NAMES: readonly string[] = ["file_write", "edit_file", "fi
 
 /** The longest timer Node takes. The run's own signal ends a card earlier; this only keeps the process up for the answer. */
 const CARD_OPEN_MS = 2_147_483_647;
+/** How long after a card that closed unanswered the next one comes: at the run's end every member is stopped, but not all in the same moment. */
+const AFTER_CLOSED_CARD_MS = 200;
 
 /** Asks each card at the terminal, one at a time. Only a typed deny is reported as the user's deny. */
 function terminalCards(terminal: CodeWorkerApprovalTerminal, env: NodeJS.ProcessEnv | undefined): {
@@ -88,7 +90,7 @@ function terminalCards(terminal: CodeWorkerApprovalTerminal, env: NodeJS.Process
     releaseMarks();
     releaseReader();
   };
-  const queue = createControlPromptSerializer();
+  const queue = createControlPromptSerializer(AFTER_CLOSED_CARD_MS);
   const ask = async (request: ChatConfirmRequest, workspace: string): Promise<boolean> => {
     // A card canceled while it waits its turn was never answered.
     const got: { line: string; ending: AnswerEnding } = { line: "", ending: "interrupt" };

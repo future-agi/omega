@@ -129,6 +129,16 @@ export function formatVerificationFailureSentence(receipt: {
   return `Couldn't verify this answer: ${failed} of ${receipt.checksTotal} checks failed (/verify status shows the checks).`;
 }
 
+/** Whether a failed test is all that is wrong: where "The last test run failed: npm test" stands, nothing more is said. */
+export const onlyATestFailed = (
+  receipt:
+    | { readonly checks: readonly { readonly id: string; readonly passed: boolean }[] }
+    | undefined,
+): boolean => {
+  const failed = receipt?.checks.filter(({ passed }) => !passed) ?? [];
+  return failed.length > 0 && failed.every(({ id }) => id === "fast:test-signal");
+};
+
 /** Line mode: the verify-tree one-liner under /verbose or OMEGA_DEBUG; otherwise only a failure, as one sentence. */
 export function verifyTreeReceiptLineForChat(
   receipt: {

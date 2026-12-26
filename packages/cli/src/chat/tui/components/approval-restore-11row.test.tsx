@@ -3,7 +3,7 @@ import { cleanup, render } from "ink-testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
 import { keyAlone, ownPromptTime } from "../prompt-ready.test-helper.js";
-import * as layout from "./approval-card-layout.js";
+import * as questions from "./approval-question.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
 
@@ -30,20 +30,23 @@ function commandOf(bytes: number): string {
   const line = words.join(" ");
   return line + "x".repeat(bytes - Buffer.byteLength(line, "utf8"));
 }
-function lastPlan(plans: { mock: { results: readonly { type: string; value?: unknown }[] } }): layout.ApprovalCardPlan {
+function lastPlan(plans: { mock: { results: readonly { type: string; value?: unknown }[] } }): questions.QuestionPlan {
   const result = plans.mock.results.at(-1);
   expect(result?.type).toBe("return");
-  return result!.value as layout.ApprovalCardPlan;
+  return result!.value as questions.QuestionPlan;
 }
 const plain = (frame: string) => frame.split(new RegExp(`${String.fromCodePoint(27)}\\[[0-9;]*m`, "g")).join("");
+/** The rows that the first line of the choices says are not here, or none when there is no such line. */
+const saidHidden = (frame: string): number => Number(/Show the rest first, (\d+) more lines?/u.exec(frame)?.[1] ?? 0);
+/** A yes stands on the card, marked or not. */
+const hasYes = (frame: string): boolean => /^\s*(?:❯ )?Yes\b/mu.test(frame);
 
-// The protected ruling-226 fixture is deliberately independent of planner-derived
-// expectations: at 100 columns, eleven command rows cover 993 of its 4,100 bytes (the protected
-// ruling-226 count ends at row eleven's text; the break space after it is consumed, not shown).
+// The protected ruling-226 fixture is deliberately independent of planner-derived expectations: in a window of 100 columns
+// a row holds 96 cells, so its 4,100 bytes are fourteen words, 41 rows of sixteen, and a last one: 43 rows, two of them on the question.
 describe("approval preview restores the protected notice slot", () => {
-  it("AS11-R226: eleven source rows plus the collapsed-tail notice, not twelve source rows", async () => {
+  it("AS11-R226: two source rows plus the line that counts the other 41 in the place of every yes, not three source rows", async () => {
     const command = commandOf(4_100);
-    const plans = vi.spyOn(layout, "planApprovalCard");
+    const plans = vi.spyOn(questions, "planQuestion");
     const onDecide = vi.fn();
     const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request(command)}
       columns={100} rows={40} onDecide={onDecide} />);
@@ -52,42 +55,43 @@ describe("approval preview restores the protected notice slot", () => {
       const plan = lastPlan(plans);
       const frame = plain(view.lastFrame() ?? "");
       expect(Buffer.byteLength(command, "utf8")).toBe(4_100);
-      expect(plan.shown).toHaveLength(11);
-      expect(plan.overflow).toBe(35);
-      expect(plan.body.filter((row) => row.tone === "main").map((row) => row.text)).toEqual(plan.shown);
-      const notices = plan.body.filter((row) => row.tone === "muted");
-      expect(notices).toHaveLength(1);
-      expect(notices[0]!.text).toContain("3,107 more bytes not shown (the command is 4,100 bytes)");
-      expect(plan.shown.length + notices.length).toBe(12);
-      expect(frame.split("\n").filter((row) => /w\d{4}/u.test(row))).toHaveLength(11);
-      expect(frame).toContain("w0163");
-      expect(frame).not.toContain("w0164");
-      expect(frame.replace(/[║\s]+/gu, " ")).toContain("3,107 more bytes not shown (the command is 4,100 bytes)");
-      expect(plan.paintFits).toBe(true);
+      expect(plan.hiddenRows).toBe(41);
+      const source = frame.split("\n").filter((row) => /w\d{4}/u.test(row)).map((row) => row.trim());
+      expect(source).toHaveLength(2);
+      expect(plan.body.map((row) => row.text.trim())).toEqual(source);
+      expect(command.startsWith(source.join(" "))).toBe(true);
+      expect(frame).toContain("w0029");
+      expect(frame).not.toContain("w0030");
+      expect(frame.split("\n").filter((row) => row.trim() === "Show the rest first, 41 more lines")).toHaveLength(1);
+      expect(hasYes(frame)).toBe(false);
+      expect(plan.fits).toBe(true);
       expect(frame.split("\n").length).toBeLessThanOrEqual(38);
       expect(onDecide).not.toHaveBeenCalled();
     } finally { view.unmount(); }
   });
 
-  // The cap reserves one logical notice slot only when a tail is hidden. The
-  // notice's full physical height remains charged to the whole-card budget.
-  for (const count of [11, 12, 13]) {
-    it(`AS11-BOUNDARY-${count}: only an overflowing preview reserves the notice slot`, async () => {
+  // The line that counts the rest stands there only when a tail is hidden, and then no yes does. The rows of all choices
+  // remain charged to the whole-card budget, so the same rows of the text stand there before and after it was read. In a
+  // window of 40 rows 31 lines have room beside the sentence and the three choices, and then they all stand there.
+  const HAS_ROOM = 31;
+  for (const count of [1, 4, 13, HAS_ROOM - 1, HAS_ROOM, HAS_ROOM + 1, 60]) {
+    it(`AS11-BOUNDARY-${count}: only an overflowing preview has the line that shows the rest, and only a whole one has a yes`, async () => {
       const lines = Array.from({ length: count }, (_, index) => `source${String(index).padStart(2, "0")}`);
-      const plans = vi.spyOn(layout, "planApprovalCard");
+      const plans = vi.spyOn(questions, "planQuestion");
       const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request(lines.join("\n"))}
         columns={100} rows={40} onDecide={() => undefined} />);
       try {
         await pause();
         const plan = lastPlan(plans);
-        const expected = count > 12 ? 11 : count;
-        expect(plan.shown).toEqual(lines.slice(0, expected));
-        expect(plan.overflow).toBe(count - expected);
-        expect(plan.body.filter((row) => row.tone === "muted")).toHaveLength(count > 12 ? 1 : 0);
-        expect(plan.paintFits).toBe(true);
         const frame = plain(view.lastFrame() ?? "");
-        expect(frame.split("\n").filter((row) => /source\d{2}/u.test(row))).toHaveLength(expected);
-        if (count <= 12) expect(frame).not.toContain("bytes not shown");
+        const source = frame.split("\n").flatMap((row) => /source\d{2}/u.exec(row) ?? []);
+        expect(source).toEqual(count <= HAS_ROOM ? lines : lines.slice(0, 2));
+        expect(plan.hiddenRows).toBe(count - source.length);
+        expect(saidHidden(frame)).toBe(count - source.length);
+        expect(frame.includes("Show the rest first")).toBe(count > HAS_ROOM);
+        expect(hasYes(frame)).toBe(count <= HAS_ROOM);
+        expect(plan.fits).toBe(true);
+        expect(frame.split("\n").length).toBeLessThanOrEqual(38);
       } finally { view.unmount(); }
     });
   }
@@ -95,10 +99,10 @@ describe("approval preview restores the protected notice slot", () => {
   // Reuse the unit's repeated-Jamo and wide-glyph schedules. Observe actual Ink
   // output in xterm; the plan cannot certify its own physical-row count.
   for (const point of [0x1100, 0x1112, 0x754c, 0x1f260]) {
-    it(`AS11-PAINT-U${point.toString(16).toUpperCase()}: the eleven-row preview retains renderer paint units`, async () => {
+    it(`AS11-PAINT-U${point.toString(16).toUpperCase()}: the preview of a question retains renderer paint units`, async () => {
       const glyph = String.fromCodePoint(point);
       const command = Array.from({ length: 20 }, () => glyph.repeat(100)).join("\n");
-      const plans = vi.spyOn(layout, "planApprovalCard");
+      const plans = vi.spyOn(questions, "planQuestion");
       const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request(command)}
         columns={120} rows={40} onDecide={() => undefined} />);
       const terminal = new Terminal({ cols: 120, rows: 38, scrollback: 0, convertEol: true, allowProposedApi: true });
@@ -112,13 +116,15 @@ describe("approval preview restores the protected notice slot", () => {
           const line = terminal.buffer.active.getLine(terminal.buffer.active.baseY + y)?.translateToString() ?? "";
           if (line.includes(glyph)) physical.push(line);
         }
-        expect(plan.shown).toHaveLength(11);
-        expect(physical).toHaveLength(11);
+        // A row holds 98 cells, so a line of a hundred takes three rows: sixty in all, two of them here.
+        expect(plan.body).toHaveLength(2);
+        expect(physical).toHaveLength(2);
         const occurrences = (text: string) => text.split(glyph).length - 1;
-        expect(occurrences(physical.join(""))).toBe(occurrences(plan.shown.join("")));
+        expect(occurrences(physical.join(""))).toBe(occurrences(plan.body.map((row) => row.text).join("")));
         expect(occurrences(physical.join(""))).toBeGreaterThan(0);
-        expect(plan.body.filter((row) => row.tone === "muted")).toHaveLength(1);
-        expect(plan.paintFits).toBe(true);
+        expect(plan.hiddenRows).toBe(58);
+        expect(saidHidden(plain(frame))).toBe(58);
+        expect(plan.fits).toBe(true);
         expect(frame.split("\n").length).toBeLessThanOrEqual(38);
       } finally { terminal.dispose(); view.unmount(); }
     });

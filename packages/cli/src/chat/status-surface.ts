@@ -24,11 +24,11 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { CHAT_LIVE_TERMINAL_TERMINAL_STATES } from "./live-terminal-ux.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
-import type { ChatCommandIo } from "./types.js";
+import type { ChatCommandIo } from "./types.js"; import { statusForPerson } from "./plain-status-words.js";
 import { writeOut } from "./utils.js";
 
 export interface StatusSlashCommandInput {
-  readonly io: ChatCommandIo;
+  readonly io: ChatCommandIo; /** Whether a person reads the answer; a script and `/verbose` get every row. */ readonly person?: () => boolean;
   readonly json: boolean;
   /** Compact high-signal human summary for interactive TUI terminals (keeps `/status --json` complete). */
   readonly compact?: boolean;
@@ -40,7 +40,7 @@ export interface StatusSlashCommandInput {
 export function createStatusSlashCommand<Ctx>(input: StatusSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/status",
-    summary: "session glance - id, model, provider, turns, cost",
+    summary: "model, level, folder, cost and running work of this chat",
     source: "builtin",
     match: (line) => slashToken(line) === "/status",
     run: (line) => {
@@ -49,7 +49,7 @@ export function createStatusSlashCommand<Ctx>(input: StatusSlashCommandInput): C
         writeOut(input.io, formatStatusArgumentError(line, parsed.args, parsed.json));
         return;
       }
-      writeOut(input.io, formatStatusSurface(
+      writeOut(input.io, !parsed.json && input.person?.() === true ? statusForPerson(input.buildStatus()) : formatStatusSurface(
         input.buildStatus(),
         parsed.json,
         line,

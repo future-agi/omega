@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
-import { BRANDING_TAGLINE_CHAT_ONLY } from "./components/Branding.js";
+import { CHAT_ONLY_LINE, FIRST_TRY } from "./components/Branding.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
@@ -58,7 +58,7 @@ describe("claude-code chat-only onboarding copy", () => {
     expect(isClaudeCodeRoute(undefined)).toBe(false);
   });
 
-  it("starts with an honest chat-only welcome and no tool examples", async () => {
+  it("says at the start that this model can only talk", async () => {
     const { controller } = controllerWithStatusPush();
     const { lastFrame } = render(
       <ChatApp
@@ -68,9 +68,8 @@ describe("claude-code chat-only onboarding copy", () => {
       />,
     );
 
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(BRANDING_TAGLINE_CHAT_ONLY));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(CHAT_ONLY_LINE));
     const frame = flat(lastFrame());
-    expect(frame).not.toContain("explain this repo");
     expect(frame).not.toContain(CLAUDE_CODE_CHAT_ONLY_NOTE);
   });
 
@@ -80,7 +79,7 @@ describe("claude-code chat-only onboarding copy", () => {
       <ChatApp controller={controller} initialStatus={STATUS} columns={140} />,
     );
 
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Ω OMEGA"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Omega in "));
     push({ providerId: "claude-code:opus-5-5" });
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(CLAUDE_CODE_CHAT_ONLY_NOTE));
 
@@ -89,7 +88,7 @@ describe("claude-code chat-only onboarding copy", () => {
     await vi.waitFor(() => expect(count(flat(lastFrame()), CLAUDE_CODE_CHAT_ONLY_NOTE)).toBe(1));
   });
 
-  it("keeps the normal welcome for other providers", async () => {
+  it("says nothing of it for other providers", async () => {
     const { controller } = controllerWithStatusPush();
     const { lastFrame } = render(
       <ChatApp
@@ -99,8 +98,8 @@ describe("claude-code chat-only onboarding copy", () => {
       />,
     );
 
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Ω OMEGA"));
-    expect(flat(lastFrame())).toContain("explain this repo");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(FIRST_TRY));
+    expect(flat(lastFrame())).not.toContain(CHAT_ONLY_LINE);
     expect(flat(lastFrame())).not.toContain(CLAUDE_CODE_CHAT_ONLY_NOTE);
   });
 });

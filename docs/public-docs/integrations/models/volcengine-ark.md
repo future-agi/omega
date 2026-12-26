@@ -180,7 +180,7 @@ OMEGA_LIVE_MATRIX=1 ARK_API_KEY=<value> node --import tsx --test examples/docs/i
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6984-7001`, `packages/core/src/models.ts:7200-7202`, `packages/core/src/models.ts:7241-7253`.
+`packages/core/src/models.ts:6987-7004`, `packages/core/src/models.ts:7203-7205`, `packages/core/src/models.ts:7244-7256`.
 
 </details>
 
@@ -198,7 +198,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6926-6947`, `packages/core/src/models.ts:7138-7186`, `packages/core/src/models.ts:10059-10063`, `packages/core/src/models.ts:10174-10196`. Responses-only option refusal: `packages/core/src/models.ts:7037-7057`, `packages/core/src/models.ts:7075-7077`, `packages/core/src/models.ts:7131-7133`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6929-6950`, `packages/core/src/models.ts:7141-7189`, `packages/core/src/models.ts:10071-10075`, `packages/core/src/models.ts:10186-10208`. Responses-only option refusal: `packages/core/src/models.ts:7040-7060`, `packages/core/src/models.ts:7078-7080`, `packages/core/src/models.ts:7134-7136`.
 
 </details>
 

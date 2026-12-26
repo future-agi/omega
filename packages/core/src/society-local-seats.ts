@@ -14,6 +14,13 @@ import type { EmergenceBidRecord, SocietyCandidate, SocietyRole } from "./societ
 /** The key `runSociety` asks `formSociety` for these seats under. Such a plan holds no bids: none is collected. */
 export const LOCAL_SEATS: unique symbol = Symbol("omega.localSeats");
 
+/**
+ * The key a host gives the seats under that it made itself, role name to member id: a team whose members were made from
+ * its roles, or from the parts of a plan, has nobody to ask and nothing to compare. Such a plan holds no bids.
+ */
+export const GIVEN_SEATS: unique symbol = Symbol("omega.givenSeats");
+export type GivenSeats = ReadonlyMap<string, string>;
+
 export interface LocalSeats {
   /**
    * The best bid for `role`, among the members not in `taken` when it is given; undefined when none is left. `taken`

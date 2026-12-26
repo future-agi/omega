@@ -50,7 +50,7 @@ describe("Backspace inside typed text", () => {
       () => <CommandPalette theme={theme} commands={[]} onSelect={none} onCancel={none} />,
     ],
     [
-      "the provider filter",
+      "the search in the list of models",
       "/",
       () => (
         <ModelPicker
@@ -59,6 +59,7 @@ describe("Backspace inside typed text", () => {
             { vendor: "openai", label: "ABCDE", defaultModel: "gpt-5.5", configured: true },
           ]}
           onSelect={none}
+          onSelectModel={none}
         />
       ),
     ],
@@ -142,7 +143,7 @@ describe("Backspace inside typed text", () => {
   });
 
   const hidden = (onSubmit: (value: string) => void): readonly (() => ReactElement)[] => [
-    () => <ApiKeyOverlay theme={theme} onSubmit={(_vendor, key) => onSubmit(key)} />,
+    () => <ApiKeyOverlay theme={theme} vendor="mistral" onSubmit={(_vendor, key) => onSubmit(key)} />,
     () => <ProviderKeyOverlay theme={theme} provider="acme" onSubmit={onSubmit} />,
     () => <McpSecretOverlay theme={theme} envVarName="TOKEN" onSubmit={onSubmit} />,
   ];

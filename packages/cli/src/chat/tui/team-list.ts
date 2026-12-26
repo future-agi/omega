@@ -2,10 +2,12 @@
  * The left half of the team board (pure): who works for whom, folded until it fits. The numbers count everybody, also
  * those that are not drawn.
  */
-import { cells, fit, padEnd, padStart, type Row, type Tone } from "./team-cells.js";
+import { cells, fit, fitPath, padEnd, padStart, type Row, type Tone } from "./team-cells.js";
+import { foldersIn, roleName } from "./team-names.js";
 import {
   countedTokens,
   doingOf,
+  filesOf,
   hasBegun,
   stateOf,
   timeOfHelper,
@@ -17,7 +19,7 @@ import {
   type TeamGroup,
   type TeamHelper,
 } from "./team-rows.js";
-import { countOf, plainNumber, teamClock } from "./team-words.js";
+import { countOf, money, plainNumber, teamClock } from "./team-words.js";
 import { MARKED, UNMARKED } from "./components/choice-hint.js";
 
 export const TEAM_SORTS = [
@@ -43,7 +45,7 @@ export interface TeamListChoice {
 }
 
 /** What a line that can be chosen does: below the list, below an open helper, or for the whole team. */
-export type TeamAct = "write" | "stop" | "stop all" | "messages" | "other team" | "back";
+export type TeamAct = "write" | "stop" | "stop all" | "messages" | "files" | "other team" | "back";
 
 export interface TeamItem {
   readonly key: string;
@@ -53,6 +55,8 @@ export interface TeamItem {
   readonly team?: TeamGroup;
   /** The helpers a closed row stands for. */
   readonly of?: readonly TeamHelper[];
+  /** They work on the same thing, in different states: the row says how many of them are done. */
+  readonly sums?: true;
   readonly name: string;
   readonly state?: HelperState;
   /** The rails of the levels above, and the branch of this one. */
@@ -64,8 +68,13 @@ export interface TeamItem {
   readonly lead?: string;
 }
 
-/** Folded so far: 0 nothing, 1 done ones in one row each, 2 done ones together, 3 the others in one row each, 4 teams closed, 5 grouped by state. */
-export const FOLD_LEVELS = 5;
+/** Folded so far: 0 nothing, 1 done ones in one row each, 2 done ones together, 3 the others in one row each, 4 teams closed, 5 to 7 grouped by what they work on with ever fewer of them by name, or by state. */
+export const FOLD_LEVELS = 7;
+/** How many of a group stand by name on the levels 5 to 7. */
+const NAMED_OF_GROUP: Readonly<Record<number, number>> = { 5: 3, 6: 1 };
+/** With more groups than this they are no overview; and in the middle each has at least so many helpers. */
+const MOST_GROUPS = 24;
+const GROUP_AT_LEAST = 3;
 /** In "working" these many stand by name: whom nothing was heard of for longest, then who works longest. */
 const NAMED_WORKING = 3;
 
@@ -75,6 +84,7 @@ const SIGNS: Readonly<Record<HelperState, readonly [sign: string, word: string, 
   waiting: ["○", "waiting", "text"],
   done: ["✓", "done", "text"],
   unconfirmed: ["?", "done", "text"],
+  "could not": ["✗", "could not", "held"],
   failed: ["✗", "failed", "bad"],
   stopped: ["■", "stopped", "text"],
   "no end": ["?", "no end", "text"],
@@ -89,6 +99,7 @@ export function stateWords(helper: TeamHelper): string {
 const ORDER: readonly HelperState[] = [
   "needs you",
   "failed",
+  "could not",
   "no end",
   "stopped",
   "not begun",
@@ -99,7 +110,13 @@ const ORDER: readonly HelperState[] = [
 ];
 
 /** What the filter "failed" shows. */
-const NO_RESULT: ReadonlySet<HelperState> = new Set(["failed", "stopped", "no end", "not begun"]);
+const NO_RESULT: ReadonlySet<HelperState> = new Set([
+  "failed",
+  "could not",
+  "stopped",
+  "no end",
+  "not begun",
+]);
 
 /** The list in the order in which it matters to a person: who needs you, what failed, who works; what is below a row stays there. */
 export function byNeed(items: readonly TeamItem[]): readonly TeamItem[] {
@@ -225,8 +242,17 @@ export function teamItems(
   const only = board.roots.length === 1 ? board.roots[0] : undefined;
   const teams = only === undefined ? board.roots : only.teams;
   const helpers = only?.helpers ?? [];
-  if (level >= FOLD_LEVELS) addGroups(items, [...board.current()], choice, now);
-  else addBranch(items, helpers, teams, only?.before, choice, level, "", "done");
+  if (level > 4) {
+    const all = [...board.current()];
+    const groups = workGroups(board, all, only);
+    if (groups === undefined) addGroups(items, all, choice, now);
+    else
+      addEntries(
+        items,
+        groups.map(([name, of]) => workEntry(name, of, choice, items, level)),
+        "",
+      );
+  } else addBranch(items, helpers, teams, only?.before, choice, level, "", "done");
   return items;
 }
 
@@ -398,7 +424,13 @@ function addGroups(
           ),
         ]
       : []),
-    ...groupsOf(choice, items, ["failed", of("failed")], ["stopped", of("stopped", "no end")]),
+    ...groupsOf(
+      choice,
+      items,
+      ["failed", of("failed")],
+      ["could not", of("could not")],
+      ["stopped", of("stopped", "no end")],
+    ),
     ...(working.length > 0
       ? [groupEntry("working", "working", working, choice, items, now >= 0 ? quietest : [])]
       : []),
@@ -411,6 +443,99 @@ function addGroups(
     ),
   ];
   addEntries(items, entries, "");
+}
+
+/** The team right below Omega, or right below the only one there is, in which `helper` works. */
+function topTeam(helper: TeamHelper, only: TeamGroup | undefined): string | undefined {
+  let team: TeamGroup | undefined = helper.team;
+  for (;;) {
+    const above: TeamGroup | undefined = team.of?.team ?? team.parent;
+    if (above === undefined || above === only) break;
+    team = above;
+  }
+  return team === only ? undefined : team.name;
+}
+
+const folders = new WeakMap<TeamHelper, ReturnType<typeof foldersIn>>();
+/** Its folder, at most `depth` deep. A task never changes, and it is looked through once. */
+function folderOf(helper: TeamHelper, depth: number): string | undefined {
+  let found = folders.get(helper);
+  if (found === undefined) folders.set(helper, (found = foldersIn(helper.task)));
+  return found[Math.min(depth, found.length) - 1];
+}
+
+type WorkGroups = readonly (readonly [name: string, of: readonly TeamHelper[]])[];
+
+/**
+ * A large team by what it works on: its teams, else the roles, else the folders the tasks name, as deep as that still
+ * makes groups. Undefined when none of them tells the helpers apart: one group says nothing, and neither do many of two.
+ */
+function groupsOfWork(
+  all: readonly TeamHelper[],
+  only: TeamGroup | undefined,
+): WorkGroups | undefined {
+  const kinds: readonly ((helper: TeamHelper) => string | undefined)[] = [
+    (helper) => topTeam(helper, only),
+    (helper) => roleName(helper.role),
+    ...[4, 3, 2, 1].map((depth) => (helper: TeamHelper) => folderOf(helper, depth)),
+  ];
+  for (const kindOf of kinds) {
+    const groups = new Map<string, TeamHelper[]>();
+    const others: TeamHelper[] = [];
+    for (const helper of all) {
+      const name = kindOf(helper);
+      const group = name === undefined ? others : groups.get(name);
+      if (group === undefined) groups.set(name!, [helper]);
+      else group.push(helper);
+    }
+    const many = groups.size;
+    if (many < 2 || many > MOST_GROUPS || others.length * 5 > all.length) continue;
+    if (all.length < many * GROUP_AT_LEAST) continue;
+    if (others.length > 0) groups.set("others", [...(groups.get("others") ?? []), ...others]);
+    const asks = (of: readonly TeamHelper[]): boolean =>
+      of.some((helper) => stateOf(helper) === "needs you");
+    return [...groups].sort(([, a], [, b]) => Number(asks(b)) - Number(asks(a)));
+  }
+  return undefined;
+}
+
+const known = new WeakMap<
+  TeamBoardModel,
+  { readonly version: number; readonly groups: WorkGroups | undefined }
+>();
+/** The same for every level and every key as long as nothing changed. */
+function workGroups(
+  board: TeamBoardModel,
+  all: readonly TeamHelper[],
+  only: TeamGroup | undefined,
+): WorkGroups | undefined {
+  const last = known.get(board);
+  if (last?.version === board.version) return last.groups;
+  const groups = groupsOfWork(all, only);
+  known.set(board, { version: board.version, groups });
+  return groups;
+}
+
+/** One group, and below it who needs you and who works, as many of them as `level` lets stand there. */
+function workEntry(
+  name: string,
+  of: readonly TeamHelper[],
+  choice: TeamListChoice,
+  items: TeamItem[],
+  level: number,
+): GroupEntry {
+  const inTurn = [...of].sort((a, b) => ORDER.indexOf(stateOf(a)) - ORDER.indexOf(stateOf(b)));
+  const named = [
+    ...inOrder(of).filter((helper) => stateOf(helper) === "needs you"),
+    ...of
+      .filter((helper) => stateOf(helper) === "working")
+      .sort((a, b) => a.heardAt - b.heardAt || a.handedAt - b.handedAt),
+  ].slice(0, NAMED_OF_GROUP[level] ?? 0);
+  return {
+    ...groupEntry(`work ${name}`, name, inTurn, choice, items, named),
+    two: level < FOLD_LEVELS,
+    sums: true,
+  };
 }
 
 function groupsOf(
@@ -447,33 +572,90 @@ export interface TeamColumns {
   readonly inline: boolean;
   /** Cells of the tokens at the right edge; 0 while nobody reported any. */
   readonly tokens: number;
+  /** Cells of the file beside the state; 0 where it has no place of its own. */
+  readonly files: number;
+}
+
+/** The widest a file beside the state gets. */
+const FILE_CELLS = 46;
+
+/** Less of a path says nothing. */
+const LEAST_PATH = 12;
+
+/** The file a helper changes, else the one it has read last, and who else changes it, in at most `room` cells. */
+export function fileWords(
+  board: TeamBoardModel,
+  helper: TeamHelper,
+  room = Number.POSITIVE_INFINITY,
+): string {
+  const { changes, reads } = filesOf(helper);
+  const [file = reads[0]] = changes;
+  if (file === undefined) return "";
+  if (changes.length === 0) {
+    const whole = `read ${file}`;
+    if (cells(whole) <= room) return whole;
+    return room < LEAST_PATH + 5 ? fitPath(file, room) : `read ${fitPath(file, room - 5)}`;
+  }
+  const more = changes.length > 1 ? ` +${changes.length - 1}` : "";
+  const also = othersIn(board, helper, file);
+  const named =
+    also.length === 0
+      ? ""
+      : `, also ${also.length === 1 ? also[0]?.name : countOf(also.length, "other")}`;
+  // Half a name says nothing: without room for it the list of the files has it.
+  const least = Math.min(cells(file), LEAST_PATH);
+  const too = least + cells(more) + cells(named) <= room ? named : "";
+  const path = fitPath(file, Math.max(LEAST_PATH, room - cells(more) - cells(too)));
+  return `${path}${more}${too}`;
+}
+
+/** The other helpers that change a file which `helper` changes. */
+export function othersIn(
+  board: TeamBoardModel,
+  helper: TeamHelper,
+  file: string,
+): readonly TeamHelper[] {
+  return [...(board.writers.get(file) ?? [])].filter((one) => one !== helper);
 }
 
 const STATE_CELLS = 11;
 const TIME_CELLS = 8;
 
 const TOKEN_CELLS = 7;
+/** `● 400 of 1,000 done` and a space. */
+const DONE_CELLS = 21;
 
 export function teamColumns(
   width: number,
   inline: boolean,
   longestName: number,
   counted: boolean,
+  longestFile = 0,
 ): TeamColumns {
   const tokens = counted ? TOKEN_CELLS : 0;
   return {
     width,
     inline,
     tokens,
+    files: longestFile === 0 ? 0 : Math.min(longestFile + 2, FILE_CELLS, Math.floor(width * 0.35)),
     stateAt: inline
       ? 6 + Math.min(Math.max(longestName, 8), 16)
       : width - STATE_CELLS - TIME_CELLS - tokens,
   };
 }
 
-export function teamHeadRow({ width, tokens }: TeamColumns, title: string): Row {
+export function teamHeadRow({ width, tokens, files, stateAt }: TeamColumns, title: string): Row {
+  const fileAt = stateAt + STATE_CELLS + 1;
   return [
-    { text: padEnd(`  ${title}`, width - TIME_CELLS - tokens), bold: true },
+    ...(files === 0
+      ? [{ text: padEnd(`  ${title}`, width - TIME_CELLS - tokens), bold: true }]
+      : [
+          { text: padEnd(`  ${title}`, fileAt), bold: true },
+          {
+            text: padEnd("file it changes", width - fileAt - TIME_CELLS - tokens),
+            tone: "soft" as const,
+          },
+        ]),
     { text: padStart("time", TIME_CELLS), tone: "soft" },
     ...(tokens > 0 ? [{ text: padStart("tokens", tokens), tone: "soft" as const }] : []),
   ];
@@ -491,7 +673,7 @@ export function itemRows(
   mark: boolean,
   keys = true,
 ): readonly Row[] {
-  const { width, inline, tokens } = columns;
+  const { width, inline, tokens, files } = columns;
   const stateAt =
     item.kind === "omega" ? Math.max(columns.stateAt, item.name.length + 3) : columns.stateAt;
   const head: Row = [
@@ -540,6 +722,34 @@ export function itemRows(
         ]
       : []),
   ];
+  if (item.of !== undefined && item.sums === true) {
+    const counts = board.counts(item.of);
+    const { needsYou, done, all, failed } = counts;
+    const how: Tone = needsYou > 0 ? "need" : "text";
+    const sign = needsYou > 0 ? "!" : done === all ? "✓" : failed === all ? "✗" : "●";
+    const sums = `${sign} ${plainNumber(done)} of ${plainNumber(all)} done`;
+    const others = countWords({ ...counts, done: 0 }, false).join(" · ");
+    const words = Math.min(DONE_CELLS, width - stateAt - tokens);
+    const room = width - stateAt - words - TIME_CELLS - tokens;
+    const spent = `${others}${spentOf(board, item.of)}`;
+    return inline
+      ? [
+          [
+            ...head,
+            { text: padEnd(sums, words), tone: how },
+            { text: padEnd(fit(cells(spent) <= room ? spent : others, room), Math.max(0, room)) },
+            ...right,
+          ],
+        ]
+      : [
+          [...head, { text: padEnd(sums, width - stateAt - tokens), tone: how }, ...right.slice(1)],
+          ...(item.two && others !== ""
+            ? [under(others)]
+            : item.two
+              ? [under("all of them are done")]
+              : []),
+        ];
+  }
   if (item.of !== undefined && item.kind === "group") {
     const counts = board.counts(item.of);
     const words = item.key.startsWith("before ")
@@ -550,7 +760,14 @@ export function itemRows(
         ...head,
         {
           text: padEnd(words, width - stateAt - TIME_CELLS - tokens),
-          tone: item.key === "failed" ? "bad" : item.key === "need you" ? "need" : "text",
+          tone:
+            item.key === "failed"
+              ? "bad"
+              : item.key === "could not"
+                ? "held"
+                : item.key === "need you"
+                  ? "need"
+                  : "text",
         },
         ...right,
       ],
@@ -563,15 +780,40 @@ export function itemRows(
     item.helper?.model !== undefined && differentModels(board)
       ? ` · ${fit(item.helper.model, 20)}`
       : "";
-  const said = `${item.lead === undefined ? "" : `${item.lead} · `}${doing}`;
+  const words = `${item.lead === undefined ? "" : `${item.lead} · `}${doing}`;
+  // While it runs a step the step names the file, and over the whole width that has a place of its own.
+  const free =
+    (inline ? width - stateAt - STATE_CELLS - 1 - TIME_CELLS - tokens : width - 8) -
+    cells(own) -
+    cells(words) -
+    3;
+  const file =
+    files > 0 ||
+    free < LEAST_PATH ||
+    item.helper === undefined ||
+    item.state !== "working" ||
+    item.helper.steps.some((step) => step.endedAt === undefined)
+      ? ""
+      : fileWords(board, item.helper, free);
+  const said = file === "" ? words : `${words} · ${file}`;
   const state = { text: padEnd(`${sign} ${word}`, STATE_CELLS), tone, bold: tone === "need" };
   if (inline) {
-    const room = width - stateAt - STATE_CELLS - 1 - TIME_CELLS - tokens;
+    const room = width - stateAt - STATE_CELLS - 1 - files - TIME_CELLS - tokens;
     return [
       [
         ...head,
         state,
         { text: " " },
+        ...(files === 0
+          ? []
+          : [
+              {
+                text: padEnd(
+                  item.helper === undefined ? "" : fileWords(board, item.helper, files - 2),
+                  files,
+                ),
+              },
+            ]),
         { text: padEnd(`${fit(said, room - cells(own))}${own}`, Math.max(0, room)) },
         ...right,
       ],
@@ -595,7 +837,19 @@ function omegaTokens(board: TeamBoardModel): string {
     : countedTokens({ input: Math.max(0, own), output: 0, unknown });
 }
 
-function tokensOfAll(of: readonly TeamHelper[]): string {
+/** ` · $3.10`: what the requests of these helpers cost, once each of them has a price. */
+export function spentOf(board: TeamBoardModel, of: readonly TeamHelper[]): string {
+  if (board.planPays) return "";
+  let usd = 0;
+  for (const { tokens } of of) {
+    if (tokens === undefined) continue;
+    if (tokens.usd === undefined) return "";
+    usd += tokens.usd;
+  }
+  return usd === 0 ? "" : ` · ${money(usd)}`;
+}
+
+export function tokensOfAll(of: readonly TeamHelper[]): string {
   const sum = sumOf(of);
   return sum.input === 0 && sum.unknown === 0 ? "" : countedTokens(sum);
 }
@@ -624,7 +878,7 @@ export function differentModels(board: TeamBoardModel): boolean {
 function groupSign(key: string): string {
   return key === "need you"
     ? "!"
-    : key === "failed"
+    : key === "failed" || key === "could not"
       ? "✗"
       : key === "stopped"
         ? "■"
@@ -638,7 +892,13 @@ function groupSign(key: string): string {
 }
 
 function groupTime(item: TeamItem, now: number): string {
-  if (item.key !== "need you" && item.kind !== "team" && !item.key.startsWith("before ")) return "";
+  if (
+    item.key !== "need you" &&
+    item.kind !== "team" &&
+    item.sums !== true &&
+    !item.key.startsWith("before ")
+  )
+    return "";
   const of = item.of ?? [];
   if (of.length === 0) return item.team === undefined ? "" : teamClock(now - item.team.at);
   const from = Math.min(
@@ -670,6 +930,7 @@ export function countWords(counts: TeamCounts, soFar: boolean, tasks?: number): 
         : []),
     ...say(counts.working, "works", "work"),
     ...say(counts.waiting, "waits", "wait"),
+    ...say(counts.couldNot, "could not do all of it", "could not do all of it"),
     ...say(counts.failed, "failed", "failed"),
     ...say(counts.stopped, "stopped", "stopped"),
     ...say(counts.notBegun, "not begun", "not begun"),

@@ -1,18 +1,25 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
+  constants,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   renameSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type { DurableRunStore, JsonValue } from "@omega/core";
 import { restAfterWrite } from "../save-pace.js";
 import type { TuiMessage, TuiToolCard, TuiToolState } from "./types.js";
+import type { OutputFile } from "./whole-output.js";
 
 /** The directory below the session store root that holds every session's long tool outputs. */
 export const TOOL_OUTPUT_DIRECTORY = "tool-output";
@@ -144,6 +151,230 @@ export function readToolOutputFile(outputPath: string): string | undefined {
   }
 }
 
+/**
+ * A tool body that comes in pieces: `first` is written as {@link writeToolOutputFile} writes a whole one, the rest behind
+ * it. The file stays open meanwhile, so a chat that is deleted in between does not get its file back.
+ */
+export function openToolOutputFile(
+  outputRoot: string,
+  sessionId: string,
+  toolId: string,
+  first: string,
+  onWritten: (chars: number) => void = () => undefined,
+): (WrittenToolOutput & OutputFile) | undefined {
+  const written = writeToolOutputFile(outputRoot, sessionId, toolId, first);
+  if (written === undefined) return undefined;
+  onWritten(first.length);
+  let fd: number | undefined;
+  return {
+    ...written,
+    append: (text) => {
+      try {
+        fd ??= openSync(written.outputPath, constants.O_WRONLY | constants.O_APPEND);
+        writeSync(fd, text);
+        onWritten(text.length);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    end: () => {
+      if (fd !== undefined) closeSync(fd);
+      fd = undefined;
+    },
+  };
+}
+
+/** A saved body of this many bytes or more is read a window at a time, never whole for the screen. */
+export const PAGED_OUTPUT_BYTES = 512 * 1024;
+const BLOCK_BYTES = 1024 * 1024;
+/** A line is drawn in stretches of at most so many bytes, so that no line has to be read whole. */
+const STRETCH_BYTES = 64 * 1024;
+/** Rows between two places of the file that are remembered. */
+const ROWS_APART = 512;
+
+/** The rows of a text as they stand in a window of some width. */
+export interface OutputRows {
+  readonly count: number;
+  /** Lines that a file has until now: a very long output is written while the chat goes on. */
+  readonly lines?: number;
+  readonly page: (from: number, count: number) => readonly string[];
+  /** The first row from `from` on that holds these words, in any case of the letters. */
+  readonly find: (words: string, from?: number) => number | undefined;
+}
+
+/** The size of a saved body; undefined when it is gone or is no file of ours. */
+export function toolOutputBytes(outputPath: string): number | undefined {
+  try {
+    const stat = isToolOutputFilePath(outputPath) ? lstatSync(outputPath) : undefined;
+    const directory = path.dirname(path.resolve(outputPath));
+    return stat?.isFile() !== true || anyLinked(path.dirname(directory), directory)
+      ? undefined
+      : stat.size;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The rows of a saved body without holding it: one pass counts them, and a page reads only its part of the file. */
+export function openOutputRows(
+  outputPath: string,
+  width: number,
+  rowsOf: (line: string, width: number) => readonly string[],
+): OutputRows | undefined {
+  if (toolOutputBytes(outputPath) === undefined) return undefined;
+  const places: { readonly row: number; readonly at: number }[] = [{ row: 0, at: 0 }];
+  let count = 0;
+  let lines = 1;
+  const heightOf = ({ bytes, isPlain }: Stretch): number =>
+    isPlain
+      ? Math.max(1, Math.ceil(bytes.length / width))
+      : rowsOf(bytes.toString("utf8"), width).length;
+  try {
+    for (const stretch of stretchesOf(outputPath, 0)) {
+      if (count - places.at(-1)!.row >= ROWS_APART) places.push({ row: count, at: stretch.at });
+      count += heightOf(stretch);
+      if (stretch.endsLine) lines += 1;
+    }
+  } catch {
+    return undefined;
+  }
+  return {
+    count,
+    lines,
+    page: (from, wanted) => {
+      let place = places[0]!;
+      for (const one of places) {
+        if (one.row > from) break;
+        place = one;
+      }
+      const rows: string[] = [];
+      let row = place.row;
+      try {
+        for (const stretch of stretchesOf(outputPath, place.at)) {
+          const height = heightOf(stretch);
+          if (row + height > from)
+            rows.push(
+              ...rowsOf(stretch.bytes.toString("utf8"), width).slice(Math.max(0, from - row)),
+            );
+          row += height;
+          if (row >= from + wanted) break;
+        }
+      } catch {
+        // Gone meanwhile: what was read stands.
+      }
+      return rows.slice(0, wanted);
+    },
+    find: (words, from = 0) => {
+      const low = words.toLowerCase();
+      let row = 0;
+      try {
+        for (const stretch of stretchesOf(outputPath, 0)) {
+          const text = stretch.bytes.toString("utf8");
+          const height = heightOf(stretch);
+          if (row + height > from && text.toLowerCase().includes(low)) {
+            const inside = rowsOf(text, width).findIndex(
+              (one, at) => row + at >= from && one.toLowerCase().includes(low),
+            );
+            if (inside >= 0) return row + inside;
+            // The words are broken at the edge of the window.
+            if (row >= from) return row;
+          }
+          row += height;
+        }
+      } catch {
+        // As above.
+      }
+      return undefined;
+    },
+  };
+}
+
+/** Whether a saved body holds the words, in any case of the letters. The screen breathes between two blocks. */
+export async function toolOutputHolds(
+  outputPath: string,
+  words: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (toolOutputBytes(outputPath) === undefined) return false;
+  const wanted = words.toLowerCase();
+  const decoder = new StringDecoder("utf8");
+  let before = "";
+  try {
+    for (const block of blocksOf(outputPath, 0)) {
+      const text = before + decoder.write(block).toLowerCase();
+      if (text.includes(wanted)) return true;
+      before = text.slice(Math.max(0, text.length - wanted.length + 1));
+      await new Promise((resolve) => setImmediate(resolve));
+      if (signal?.aborted === true) return false;
+    }
+  } catch {
+    // Gone meanwhile.
+  }
+  return false;
+}
+
+/** A line of a file, or a part of a very long one, without its line break. */
+interface Stretch {
+  readonly at: number;
+  readonly bytes: Buffer;
+  /** One cell for every byte. */
+  readonly isPlain: boolean;
+  /** A line break follows. */
+  readonly endsLine: boolean;
+}
+
+function* stretchesOf(file: string, from: number): Generator<Stretch, void> {
+  let rest: Buffer = Buffer.alloc(0);
+  let at = from;
+  for (const block of blocksOf(file, from)) {
+    const bytes = rest.length === 0 ? block : Buffer.concat([rest, block]);
+    let start = 0;
+    let isPlain = true;
+    for (let i = 0; i < bytes.length; i += 1) {
+      const byte = bytes[i]!;
+      if (byte === 10) {
+        yield { at: at + start, bytes: bytes.subarray(start, i), isPlain, endsLine: true };
+        start = i + 1;
+        isPlain = true;
+      } else {
+        // A character of several bytes is not divided.
+        if (i - start >= STRETCH_BYTES && (byte & 0xc0) !== 0x80) {
+          yield { at: at + start, bytes: bytes.subarray(start, i), isPlain, endsLine: false };
+          start = i;
+          isPlain = true;
+        }
+        if (byte < 32 || byte > 126) isPlain = false;
+      }
+    }
+    rest = bytes.subarray(start);
+    at += start;
+  }
+  if (rest.length > 0)
+    yield {
+      at,
+      bytes: rest,
+      isPlain: rest.every((byte) => byte >= 32 && byte <= 126),
+      endsLine: false,
+    };
+}
+
+/** Each block is a new buffer: what was handed out before stays as it is. */
+function* blocksOf(file: string, from: number): Generator<Buffer, void> {
+  const fd = openSync(file, constants.O_RDONLY);
+  try {
+    for (let at = from; ; ) {
+      const block = Buffer.allocUnsafe(BLOCK_BYTES);
+      const read = readSync(fd, block, 0, BLOCK_BYTES, at);
+      if (read === 0) return;
+      yield block.subarray(0, read);
+      at += read;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function artifactFromJson(value: unknown): StoredToolOutputArtifact | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const row = value as Record<string, unknown>;
@@ -236,7 +467,8 @@ function waitingFor(store: DurableRunStore, recordId: string): WaitingCards {
   let byRecord = waitingCards.get(store);
   if (byRecord === undefined) waitingCards.set(store, (byRecord = new Map()));
   let waiting = byRecord.get(recordId);
-  if (waiting === undefined) byRecord.set(recordId, (waiting = { cards: [], lastWriteMs: 0, endRest: undefined }));
+  if (waiting === undefined)
+    byRecord.set(recordId, (waiting = { cards: [], lastWriteMs: 0, endRest: undefined }));
   return waiting;
 }
 
@@ -304,16 +536,25 @@ export function persistToolOutputArtifact(
     if (added.length === 0) return;
     await store.update(recordId, {
       metadata: {
-        [CHAT_TOOL_OUTPUTS_METADATA_KEY]: withoutOldText([...existing, ...added]) as unknown as JsonValue,
+        [CHAT_TOOL_OUTPUTS_METADATA_KEY]: withoutOldText([
+          ...existing,
+          ...added,
+        ]) as unknown as JsonValue,
       },
     });
     waiting.lastWriteMs = Date.now() - started;
   }).catch(() => undefined);
 }
 
-function withoutOldText(cards: readonly StoredToolOutputArtifact[]): readonly StoredToolOutputArtifact[] {
+function withoutOldText(
+  cards: readonly StoredToolOutputArtifact[],
+): readonly StoredToolOutputArtifact[] {
   return cards.map((card, index) => {
-    if (index >= cards.length - CARDS_WITH_TEXT || (card.output === undefined && card.raw === undefined)) return card;
+    if (
+      index >= cards.length - CARDS_WITH_TEXT ||
+      (card.output === undefined && card.raw === undefined)
+    )
+      return card;
     const { output: _output, raw: _raw, ...rest } = card;
     return rest;
   });

@@ -63,7 +63,7 @@ async function composedStore(surface: "line" | "tui", readNamedMemory: boolean, 
     options: { io, args, workspaceRoot: directory },
     resolveMemoryStorePath: () => path.join(directory, "chat-memory.json"),
     resolvedChatMemoryPath: path.join(directory, "chat-memory.json"),
-    resolveChatUserId: () => undefined
+    resolveChatUserId: () => undefined, wordsOfChats: undefined
   };
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||

@@ -20,7 +20,7 @@ export interface TerminalBenchReleasePolicy {
 }
 
 /**
- * Normal CLI/TUI operation keeps the five-minute provider deadline. Only the exact gate sentinel
+ * Normal CLI/TUI operation keeps the five-minute provider deadline (of silence, for a streamed answer). Only the exact gate sentinel
  * activates the release capability. The OMEGA_TB_* variables also predate this gate and remain
  * ordinary benchmark tuning input when the sentinel is absent; none of them can independently
  * remove a runtime limit.

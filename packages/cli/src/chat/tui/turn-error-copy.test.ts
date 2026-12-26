@@ -108,7 +108,7 @@ describe("formatTuiTurnError", () => {
     const text = formatTuiTurnError(error);
     expect(text).toContain("7 of 100 requests remaining");
     expect(text).toContain("250 of 10000 tokens remaining");
-    expect(text).toContain("reset at 2026-10-08T10:02:00.000Z");
+    expect(text).not.toContain("free again"); // the time is the one of a limit that has room left
   });
 
   it("shows a structured status diagnosis for an unknown custom-provider failure", () => {

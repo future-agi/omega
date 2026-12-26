@@ -3,6 +3,7 @@ import { setImmediate } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import {
   createChatInputCoordinator,
+  createControlPromptSerializer,
   indentSubsequentLines,
   installInterruptTrigger,
   isRichChatMode,
@@ -178,6 +179,33 @@ describe("control prompt ownership", () => {
     input.deliver("fresh no");
     await expect(fresh).resolves.toBe("fresh no");
     coordinator.close();
+  });
+
+  it("after a card that its signal closed the next one rests, and is never drawn when it ends meanwhile", async () => {
+    const queue = createControlPromptSerializer(60);
+    const drawn: string[] = [];
+    const ends = [new AbortController(), new AbortController()];
+    const card = (name: string, end?: AbortController) =>
+      queue.run(end?.signal, async (signal) => {
+        drawn.push(name);
+        if (end !== undefined)
+          await new Promise((resolve) => signal.addEventListener("abort", resolve));
+        return name;
+      });
+    const first = card("first", ends[0]);
+    const second = card("second", ends[1]);
+    const third = card("third");
+    ends[0]!.abort();
+    expect(await first).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    ends[1]!.abort();
+    expect(await second).toBeUndefined();
+    expect(drawn).toEqual(["first"]);
+    // An answered card is followed at once.
+    const fourth = card("fourth");
+    expect(await third).toBe("third");
+    expect(await fourth).toBe("fourth");
+    expect(drawn).toEqual(["first", "third", "fourth"]);
   });
 
   it("settles both live and queued prompts closed on EOF without showing the queued card", async () => {

@@ -55,7 +55,7 @@ import {
 } from "./workflow-runtime-provider.js";
 import { resolveChatToolSurface, type ChatToolSurface } from "./tool-surface.js";
 import {
-  CHAT_VERIFY_ELIGIBILITY_POLICY_ID,
+  LOOKED_AT_RUNS, looksWhenAsked, CHAT_VERIFY_ELIGIBILITY_POLICY_ID,
   CHAT_VERIFY_RETRIES_DEFAULT,
   CHAT_VERIFY_TURN_REVIEW_POLICY_ID,
   chatRunClaimsEffects,
@@ -66,7 +66,7 @@ import {
   type ChatTurnReview,
   type ChatTurnReviewSource, hasWorkToCheck, needsNoCheck,
 } from "./interactive-verification.js";
-import { startLookClock, type LookClock } from "./look-clock.js"; import { endInPlainWords } from "./team-notice.js"; import { SEND_BACK, sendBackWords, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
+import { startLookClock, type LookClock } from "./look-clock.js"; import { detectGoalOutcome } from "./goal-loop.js"; import { contentToText } from "./utils.js"; import { maskKnownSecretValues } from "../environment-variable-name.js"; import { CHAT_LOOKS_POLICY_ID, FINDING_AGENT, FINDING_INSTRUCTIONS, findingPrompt, hasMadeSomething, type LookFor, lookNoteOf, sendsBack, staysWithThePerson, type LookNote } from "./look-verdict.js"; import { endInPlainWords } from "./team-notice.js"; import { lastPartOf, onlySaysWhatChanged, SEND_BACK, sendBackWords, withWhatChanged, type RefusedAnswer } from "./refused-answer.js"; import { onlyAsked } from "./only-asked.js"; import { namedWaitMs } from "./asked-wait.js"; import { isQuotaError } from "./auth-error-hint.js"; import { regExpTester } from "../own-fields.js";
 import { chatBenchmarkAssembly } from "./completion-audit-posture.js";
 import {
   chatSkepticInstructions, chatSkepticPrompt,
@@ -79,8 +79,8 @@ import path from "node:path"; import { chatForgeGovernedWithoutForgeWarning, cre
 import { bindChatForgeReceipts } from "./chat-forge-receipts.js";
 import { createOrchestrationRefusalStopMiddleware } from "./orchestration-script-refusal-stop.js";
 import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
-import { builtInToolIdentity } from "@omega/core";
-import { cardFactsMiddleware, type CardFacts } from "./card-facts.js"; import { createMadePages, type OnPageLook, withPagesSeen } from "./made-pages.js"; import { homePathMiddleware } from "./home-path.js"; import { outsideFileMiddleware } from "./outside-file-write.js"; import type { OutsideFiles } from "./outside-files.js";
+import { builtInToolIdentity, SOCIETY_ASK_MEMBER_TOOL, SOCIETY_DELEGATE_TO_MEMBER_TOOL } from "@omega/core";
+import { cardFactsMiddleware, type CardFacts } from "./card-facts.js"; import { CHAT_AGENT_ID } from "./agent-runtime.js"; import { omegaWrote } from "./request-lines.js"; import { createMadePages, type OnPageLook, withPagesSeen } from "./made-pages.js"; import { homePathMiddleware } from "./home-path.js"; import { outsideFileMiddleware } from "./outside-file-write.js"; import type { OutsideFiles } from "./outside-files.js";
 export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly args: readonly string[];
   readonly cfgArgs: readonly string[];
@@ -110,7 +110,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
     readonly timeoutMs: number;
     readonly participants?: readonly ConversationParticipant[];
   };
-  readonly approveTool: ToolApprovalHandler; /** Told of each page that is opened before the chat says "done" (made-pages.ts). */ readonly onPageLook?: OnPageLook;
+  readonly approveTool: ToolApprovalHandler; /** Told of each page that is opened before the chat says "done" (made-pages.ts). */ readonly onPageLook?: OnPageLook; /** The line for the person about a page that nobody saw (made-pages.ts). */ readonly onPageUnseen?: (line: string) => void;
   /** What the approval cards have to know of the chat, fed while it runs (card-facts.ts). */
   readonly cardFacts?: () => CardFacts;
   /** The files outside the open folder that the person allowed; the runtime writes them in place of the file tools. */
@@ -147,7 +147,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
    */
   readonly onAnswerRefused?: (run: ChatTurnCompletionEvidenceRun | undefined, refused: RefusedAnswer) => boolean;
   /** A check of the run's finished answer asks its model now; what this returns is called when it has judged. */
-  readonly onAnswerCheck?: (run: ChatTurnCompletionEvidenceRun | undefined) => (() => void) | undefined;
+  readonly onAnswerCheck?: (run: ChatTurnCompletionEvidenceRun | undefined) => (() => void) | undefined; /** Whether a round of `/goal run` is on: its answers get a second look. */ readonly isGoalRound?: () => boolean;
   readonly isTty: boolean;
   readonly json: boolean;
   readonly io: ChatCommandIo;
@@ -459,7 +459,7 @@ export function buildLocalSurfaceOrgans(options: {
   /** See {@link createChatModelSkepticVerifier}. */
   readonly onRefused?: (refused: RefusedAnswer) => boolean; /** See {@link createChatModelSkepticVerifier}. */ readonly getPagesSeen?: () => string | undefined;
   /** See {@link createChatModelSkepticVerifier}. */
-  readonly onCheck?: () => (() => void) | undefined; /** See {@link createChatModelSkepticVerifier}. */ readonly endsInTime?: boolean;
+  readonly onCheck?: () => (() => void) | undefined; /** See {@link createChatModelSkepticVerifier}. */ readonly endsInTime?: boolean; readonly namesKind?: boolean; readonly lookFor?: (task: string) => LookFor | undefined;
 }): OrganWiring {
   const getProvider = options.getProvider ?? ((): ModelProvider => options.provider);
   return {
@@ -478,7 +478,7 @@ export function buildLocalSurfaceOrgans(options: {
       ...(options.onRefused !== undefined ? { onRefused: options.onRefused } : {}), ...(options.getPagesSeen !== undefined ? { getPagesSeen: options.getPagesSeen } : {}),
       ...(options.onCheck !== undefined ? { onCheck: options.onCheck } : {}),
       ...(options.skepticEffort !== undefined ? { reasoningEffort: options.skepticEffort } : {}),
-      ...(options.compactSkepticVerdict === true ? { compactVerdict: true } : {}), ...(options.endsInTime === true ? { endsInTime: true } : {})
+      ...(options.compactSkepticVerdict === true ? { compactVerdict: true } : {}), ...(options.endsInTime === true ? { endsInTime: true } : {}), ...(options.namesKind === true ? { namesKind: true } : {}), ...(options.lookFor !== undefined ? { lookFor: options.lookFor } : {})
     })
   };
 }
@@ -575,6 +575,9 @@ function chatSkepticVerifierUnavailable(providerId: string): boolean {
 
 /** The check's call failed, or its reply held no judgement: nobody has looked at the answer. */
 const gaveNoJudgement = (verdict: AdversarialVerifyResult): boolean => verdict.verificationUnavailable === "verifier_judgement";
+/** One look: its verdict, and what its flaw is about. */
+interface Looked { readonly verdict: AdversarialVerifyResult; readonly note: LookNote }
+/** Nobody asked for a look: the answer stands, and nothing is said about a check. */ const NOBODY_ASKED: AdversarialVerifyResult = { protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL, verdict: "uncertain", accept: true, verificationUnavailable: "verifiable_contract" };
 /** The look was dropped: the answer stands, unverified, as where no look can run (the echo stub below). */
 const NOBODY_LOOKED: AdversarialVerifyResult = { protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL, verdict: "uncertain", accept: true, verificationUnavailable: "verifier_judgement" };
 
@@ -608,7 +611,7 @@ export function createChatModelSkepticVerifier(options: {
    */
   readonly onRefused?: (refused: RefusedAnswer) => boolean;
   /** Called when the check asks its model; what it returns is called when the check has ended, however it ended. */
-  readonly onCheck?: () => (() => void) | undefined; /** A look that says nothing for 20 seconds is dropped, and the answer stands (look-clock.ts). */ readonly endsInTime?: boolean;
+  readonly onCheck?: () => (() => void) | undefined; /** A look that says nothing for 20 seconds is dropped, and the answer stands (look-clock.ts). */ readonly endsInTime?: boolean; /** A small question after a flaw says what it is about, and that decides what becomes of the answer (look-verdict.ts). */ readonly namesKind?: boolean; /** What a look at the answer to these words is for (look-verdict.ts). Absent: each answer that claims work gets one. */ readonly lookFor?: (task: string) => LookFor | undefined;
 }): AdversarialVerifyRuntimeOptions {
   const alphaConfig = alphaAdversarialVerifyConfig();
   const skeptic = createDynamicChatProviderAgentSpec({
@@ -618,12 +621,13 @@ export function createChatModelSkepticVerifier(options: {
     model: options.model,
     sandbox: { mode: "none" }
   }, options.getProvider);
-  const requestFor = (prompt: string, clock: LookClock | undefined): ModelRequest => {
+  const sorter = createDynamicChatProviderAgentSpec({ ...FINDING_AGENT, instructions: FINDING_INSTRUCTIONS, model: options.model, sandbox: { mode: "none" } }, options.getProvider);
+  const requestFor = (agent: typeof skeptic, prompt: string, clock: LookClock | undefined): ModelRequest => {
     const signal = clock?.signal ?? options.getRunSignal();
     return {
-      agent: skeptic,
+      agent,
       messages: [
-        { role: "system", content: skeptic.instructions },
+        { role: "system", content: agent.instructions },
         { role: "user", content: prompt }
       ],
       tools: [],
@@ -631,20 +635,20 @@ export function createChatModelSkepticVerifier(options: {
       ...(signal !== undefined ? { signal } : {})
     };
   };
-  const ask = async (prompt: string, clock: LookClock | undefined): Promise<string> => {
+  const ask = async (agent: typeof skeptic, prompt: string, clock: LookClock | undefined): Promise<string> => {
     // Read per call: `/model` and `/login` rebind the provider this skeptic asks.
     const reasoningEffort = chatSkepticRequestEffort(options.reasoningEffort, options.provider.id);
-    const response = await options.provider.generate({ ...requestFor(prompt, clock), ...(reasoningEffort !== undefined ? { reasoningEffort } : {}) });
+    const response = await options.provider.generate({ ...requestFor(agent, prompt, clock), ...(reasoningEffort !== undefined ? { reasoningEffort } : {}) });
     // Missing content is no reply: "" takes core's failed-call path, where the string "null" would
     // be parsed as a reply without a verdict (core reads a bare "null" as no reply too).
     if (typeof response.content === "string") return response.content;
     return response.content == null ? "" : JSON.stringify(response.content);
   };
   /** The same question the way the chat's own requests go: streamed, and with no effort of its own. */
-  const askLikeTheChat = async (prompt: string, clock: LookClock | undefined): Promise<string> => {
-    if (options.provider.stream === undefined) return ask(prompt, clock);
+  const askLikeTheChat = async (agent: typeof skeptic, prompt: string, clock: LookClock | undefined): Promise<string> => {
+    if (options.provider.stream === undefined) return ask(agent, prompt, clock);
     let text = "";
-    for await (const event of options.provider.stream(requestFor(prompt, clock))) {
+    for await (const event of options.provider.stream(requestFor(agent, prompt, clock))) {
       const whole = event.kind === "model.stream.completed" ? event.response?.content : undefined;
       if (typeof whole === "string" && whole !== "") text = whole;
       else if (event.kind === "model.stream.delta" && typeof event.content === "string") text += event.content;
@@ -653,23 +657,36 @@ export function createChatModelSkepticVerifier(options: {
     return text;
   };
   const onError = alphaConfig.onError ?? "block";
+  /** What a flaw is about. When this question goes wrong, nothing is known of it. */
+  const about = async (input: AdversarialVerifyInput, { accept, refutation }: AdversarialVerifyResult, clock: LookClock | undefined, way: typeof ask): Promise<LookNote> => {
+    if (options.namesKind !== true || accept || refutation === undefined) return {};
+    clock?.heard();
+    try {
+      const reply = way(sorter, maskKnownSecretValues(findingPrompt(input.task, input.claimedSolution, refutation)), clock);
+      return lookNoteOf(await (clock === undefined ? reply : clock.within(reply)));
+    } catch {
+      return {};
+    }
+  };
   /** The runs in which only that way brought a judgement: the check's own form is not tried there again. */
   const onlyLikeTheChat = new WeakSet<AbortSignal>();
   /** The runs in which a look has found something: there a later look that is late does not end in silence. */
   const hasFound = new WeakSet<AbortSignal>();
+  /** The refused answer that the person has on the screen, for each run. */
+  const onScreen = new WeakMap<AbortSignal, string>();
   /**
    * One check. When it gave no judgement after its tries, the same question goes once more the way the chat's own requests
    * go. That way has just answered in this turn, so a provider that refuses only the check's own form answers it. When that
    * gives none either, nobody has looked: the answer goes out with the line that says so. The agent is not sent back, as
    * nothing was found.
    */
-  const check = async (input: AdversarialVerifyInput, clock: LookClock | undefined): Promise<AdversarialVerifyResult> => {
+  const check = async (input: AdversarialVerifyInput, clock: LookClock | undefined): Promise<Looked> => {
     const worded = (prompt: string): string => options.compactVerdict === true ? chatSkepticPrompt(input.task, prompt, input.evidence) : prompt;
     const heard = (reply: Promise<string>): Promise<string> => clock === undefined ? reply : clock.within(reply);
     let failure: unknown;
     const generate = async (prompt: string): Promise<string> => {
       try {
-        return await heard(ask(worded(prompt), clock));
+        return await heard(ask(skeptic, worded(prompt), clock));
       } catch (error) {
         failure = error;
         throw error;
@@ -679,22 +696,32 @@ export function createChatModelSkepticVerifier(options: {
     const first = run !== undefined && onlyLikeTheChat.has(run) ? undefined
       : await createModelAdversarialVerifier({ generate, onError }).verify(input);
     /** What was found before stands until a look has gone over it: core then shows it again, or says that nobody has looked. */
-    const dropped = (noJudgement: AdversarialVerifyResult): AdversarialVerifyResult =>
-      run !== undefined && hasFound.has(run) ? { ...noJudgement, repair: "none" } : NOBODY_LOOKED;
-    const judged = (verdict: AdversarialVerifyResult): AdversarialVerifyResult => {
+    const dropped = (noJudgement: AdversarialVerifyResult): Looked =>
+      ({ verdict: run !== undefined && hasFound.has(run) ? { ...noJudgement, repair: "none" } : NOBODY_LOOKED, note: {} });
+    const judged = async (verdict: AdversarialVerifyResult, way: typeof ask): Promise<Looked> => {
       if (run !== undefined && !verdict.accept) hasFound.add(run);
-      return verdict;
+      return { verdict, note: await about(input, verdict, clock, way) };
     };
-    if (first !== undefined && !gaveNoJudgement(first)) return judged(first);
+    if (first !== undefined && !gaveNoJudgement(first)) return await judged(first, ask);
     if (first !== undefined && clock?.isLate() === true) return dropped(first);
     const isOver = run?.aborted === true || isAtItsLimit(failure);
     const verdict = first !== undefined && isOver ? first
-      : await createModelAdversarialVerifier({ generate: (prompt) => heard(askLikeTheChat(worded(prompt), clock)), onError }).verify(input);
-    if (gaveNoJudgement(verdict)) return clock?.isLate() === true ? dropped(verdict) : { ...verdict, repair: "none" };
+      : await createModelAdversarialVerifier({ generate: (prompt) => heard(askLikeTheChat(skeptic, worded(prompt), clock)), onError }).verify(input);
+    if (gaveNoJudgement(verdict)) return clock?.isLate() === true ? dropped(verdict) : { verdict: { ...verdict, repair: "none" }, note: {} };
     if (run !== undefined) onlyLikeTheChat.add(run);
-    return judged(verdict);
+    return await judged(verdict, askLikeTheChat);
   };
-  const saidCheck = async (input: AdversarialVerifyInput): Promise<AdversarialVerifyResult> => {
+  /** The goal ends on this look, so one that could not be done is done once more. */
+  const saidCheck = async (given: AdversarialVerifyInput): Promise<Looked> => {
+    const looked = await oneCheck(given);
+    const isForAGoal = options.lookFor?.(given.task) !== undefined && detectGoalOutcome(given.claimedSolution) === "met";
+    return isForAGoal && gaveNoJudgement(looked.verdict) && options.getRunSignal()?.aborted !== true ? await oneCheck(given) : looked;
+  };
+  const oneCheck = async (given: AdversarialVerifyInput): Promise<Looked> => {
+    const run = options.getRunSignal(), before = run === undefined ? undefined : onScreen.get(run);
+    // A last answer that only says what changed is read with the one above it, as the person reads it.
+    const input = options.namesKind === true && before !== undefined && onlySaysWhatChanged(given.claimedSolution, before)
+      ? { ...given, claimedSolution: withWhatChanged(before, given.claimedSolution) } : given;
     const hasEnded = options.onCheck?.();
     const clock = options.endsInTime === true ? startLookClock(options.getRunSignal()) : undefined;
     try {
@@ -704,11 +731,22 @@ export function createChatModelSkepticVerifier(options: {
       hasEnded?.();
     }
   };
-  /** A refusal that can send the agent back: the surface gets the answer, and the agent hears that the person has it. */
-  const handOver = (answer: string, verdict: AdversarialVerifyResult): AdversarialVerifyResult => {
+  /**
+   * What becomes of the answer. A flaw that stays with the person ends the turn here (look-verdict.ts). Another one can send
+   * the agent back: the surface gets the answer, and the agent hears that the person has it. Somebody who only wants to
+   * be told something gets the whole answer on the screen again, so that happens once: what is found in the new one is no news for them.
+   */
+  const handOver = (input: AdversarialVerifyInput, looked: Looked, review: ChatTurnReview | undefined): AdversarialVerifyResult => {
+    const { verdict, note } = looked, answer = input.claimedSolution;
     if (verdict.accept || verdict.verificationUnavailable !== undefined || verdict.refutation === undefined) return verdict;
-    return options.onRefused?.({ answer, flaw: verdict.refutation }) === true
-      ? Object.assign({}, verdict, { [SEND_BACK]: sendBackWords(verdict.refutation) })
+    const madeSomething = hasMadeSomething(input.toolCalls, review), run = options.getRunSignal();
+    const onlyTells = options.namesKind === true && note.kind !== "test" && (note.onlyTells ?? !madeSomething);
+    const isToldAgain = onlyTells && run !== undefined && onScreen.has(run);
+    if (options.namesKind === true && (isToldAgain || !sendsBack(note, answer, madeSomething, review))) return staysWithThePerson(verdict, note, madeSomething && !isToldAgain);
+    const isShown = options.onRefused?.({ answer: lastPartOf(input), flaw: verdict.refutation }) === true; // the parts before it stand on the screen already
+    if (isShown && run !== undefined && !onlySaysWhatChanged(answer, onScreen.get(run))) onScreen.set(run, answer);
+    return isShown
+      ? Object.assign({}, verdict, { [SEND_BACK]: sendBackWords(verdict.refutation, !onlyTells) })
       : verdict;
   };
   return {
@@ -769,7 +807,7 @@ export function createChatModelSkepticVerifier(options: {
         // evidence did state a contract — a failing test it claims to have fixed — so it is judged, and so is
         // one that changed code ("that is wrong, it should return 5"). Any other one is abstained from as before.
         // The review is read only for an effectful run, so a read-only question never computes a diff.
-        const claimsEffects = chatRunClaimsEffects(input.toolCalls, input.approvalRejections);
+        const claimsEffects = chatRunClaimsEffects(input.toolCalls, input.approvalRejections); const lookFor = options.lookFor?.(input.task), isAsked = lookFor === "asked" || (lookFor === "goal" && detectGoalOutcome(input.claimedSolution) === "met"); if (claimsEffects && options.lookFor !== undefined && lookFor === undefined) return NOBODY_ASKED;
         let review: ChatTurnReview | undefined;
         let reviewRead = false;
         const readReview = async (): Promise<ChatTurnReview | undefined> => {
@@ -785,7 +823,7 @@ export function createChatModelSkepticVerifier(options: {
           return review;
         };
         if (
-          onlyAsked(input) &&
+          !isAsked && onlyAsked(input) &&
           !(claimsEffects && hasWorkToCheck(await readReview()))
         ) {
           return {
@@ -825,7 +863,7 @@ export function createChatModelSkepticVerifier(options: {
         // prose itself — which is how a looked-up answer got argued with for 30 s. Decided on the
         // runtime's own dispatch record (`input.toolCalls`), never on the answer's wording; a run
         // with no record at all is still checked. Typed, so the receipt says `abstained`.
-        if (!claimsEffects || chatRunOnlyLooked(input.toolCalls, await readReview())) {
+        if (!isAsked && (!claimsEffects || chatRunOnlyLooked(input.toolCalls, await readReview()))) {
           return {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
@@ -843,11 +881,11 @@ export function createChatModelSkepticVerifier(options: {
         // workspace diff since the turn began, with a test-tampering checklist (core prompt),
         // because the transcript evidence keeps each tool observation to a short excerpt.
         const turnReview = await readReview();
-        if (turnReview === undefined) return handOver(input.claimedSolution, await saidCheck(input));
+        if (turnReview === undefined) return handOver(input, await saidCheck(input), undefined);
         const turnEvidence = chatTurnReviewEvidence(turnReview);
-        if (turnReview.evidence?.kind !== "red-green") return handOver(input.claimedSolution, await saidCheck({ ...input, turnEvidence }));
-        const verdict = await saidCheck({ ...input, turnEvidence });
-        return verdict.accept ? verdict : { ...verdict, repair: "none" };
+        if (turnReview.evidence?.kind !== "red-green") return handOver(input, await saidCheck({ ...input, turnEvidence }), turnReview);
+        const { verdict, note } = await saidCheck({ ...input, turnEvidence });
+        return verdict.accept ? verdict : options.namesKind === true && verdict.verificationUnavailable === undefined ? staysWithThePerson(verdict, note, hasMadeSomething(input.toolCalls, turnReview)) : { ...verdict, repair: "none" };
       }
     },
     // Interactive, not release: a small repair budget and, when it runs out, the answer is delivered
@@ -903,7 +941,7 @@ export function createModelSkepticOrganConfigOverrides(options: {
    * skeptic that runs is part of the fingerprinted controller; absent ⇒ the config is as before.
    */
   readonly skepticEffort?: ChatNativeReasoningEffort;
-  readonly compactSkepticVerdict?: boolean;
+  readonly compactSkepticVerdict?: boolean; /** Only a goal's answer, and one whose check was asked for, is looked at. */ readonly looksWhenAsked?: boolean;
 }): Readonly<Record<string, CanonicalResolvedRuntimeValue>> {
   const alphaConfig = alphaAdversarialVerifyConfig();
   return Object.freeze({
@@ -916,7 +954,7 @@ export function createModelSkepticOrganConfigOverrides(options: {
         ? CHAT_VERIFY_TURN_REVIEW_POLICY_ID
         : CHAT_VERIFY_ELIGIBILITY_POLICY_ID,
       ...(options.skepticEffort !== undefined ? { reasoningEffort: options.skepticEffort } : {}),
-      ...(options.compactSkepticVerdict === true ? { verdictFormat: "compact" } : {})
+      ...(options.compactSkepticVerdict === true ? { verdictFormat: "compact" } : {}), ...(options.looksWhenAsked === true ? { looks: CHAT_LOOKS_POLICY_ID } : {})
     },
     ...(options.forgeEnabled
       ? { toolForgeEngine: { enabled: true, source: "chat-flag" } }
@@ -1032,14 +1070,14 @@ function createModelSkepticResolvedRuntimeManifest(options: {
   readonly memoryMode: string;
   readonly policyMode: string;
   readonly verifyRetries: number;
-  readonly turnReview: boolean;
+  readonly turnReview: boolean; readonly looksWhenAsked: boolean;
   readonly skepticEffort?: ChatNativeReasoningEffort;
   readonly compactSkepticVerdict?: boolean;
 }) {
   const overrides = createModelSkepticOrganConfigOverrides({
     forgeEnabled: options.forgeEnabled,
     maxRetries: options.verifyRetries,
-    turnReview: options.turnReview,
+    turnReview: options.turnReview, looksWhenAsked: options.looksWhenAsked,
     ...(options.skepticEffort !== undefined ? { skepticEffort: options.skepticEffort } : {}),
     ...(options.compactSkepticVerdict === true ? { compactSkepticVerdict: true } : {})
   });
@@ -1135,6 +1173,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         };
       })()
     : {};
+  const lookedAt = interactiveSkepticPosture.compactSkepticVerdict === true ? looksWhenAsked(options.io.env ?? process.env, () => options.isGoalRound?.() === true || LOOKED_AT_RUNS.has(activeRunIdentity.getStore()?.input as RunInput)) : {};
   const baseRuntimeWiring: OrganWiring = !flagshipOrgans
     ? {}
     : executedVerifierSandboxAvailable
@@ -1147,14 +1186,14 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             model: options.model,
             env: options.io.env ?? process.env,
             verifyRetries: chatVerifyRetries, getPagesSeen: () => madePages?.seen(),
-            ...interactiveSkepticPosture, endsInTime: interactiveSkepticPosture.compactSkepticVerdict === true,
+            ...interactiveSkepticPosture, endsInTime: interactiveSkepticPosture.compactSkepticVerdict === true, namesKind: interactiveSkepticPosture.compactSkepticVerdict === true,
             ...(turnReview !== undefined
               ? { getTurnReview: () => turnReview(activeRunIdentity.getStore()) }
               : {}),
             ...(onAnswerRefused !== undefined
               ? { onRefused: (refused: RefusedAnswer) => onAnswerRefused(activeRunIdentity.getStore(), refused) }
               : {}),
-            ...(onAnswerCheck !== undefined ? { onCheck: () => onAnswerCheck(activeRunIdentity.getStore()) } : {}),
+            ...(onAnswerCheck !== undefined ? { onCheck: () => onAnswerCheck(activeRunIdentity.getStore()) } : {}), ...lookedAt,
             ...(options.io.fetch !== undefined ? { fetchImpl: options.io.fetch } : {})
           })
         // Cognition intact, gate declared off. `adversarialVerify` is dropped rather than left in
@@ -1240,7 +1279,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
         memoryMode: chatMemoryManifestMode(options.memory),
         policyMode: preactionDeny ? "pre-action" : "none",
         verifyRetries: chatVerifyRetries,
-        turnReview: turnReview !== undefined,
+        turnReview: turnReview !== undefined, looksWhenAsked: lookedAt.lookFor !== undefined,
         ...interactiveSkepticPosture
       })
     : undefined;
@@ -1347,20 +1386,21 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   const rewindCheckpoints = forgeWorkspace !== undefined && benchmarkAssembly === undefined
     ? (options.rewindCheckpoints ?? createRewindCheckpointStore({ workspaceRoot: forgeWorkspace }))
     : options.rewindCheckpoints;
+  const env = options.io.env ?? process.env, isOwnTool = (name: string): boolean => options.tools.some((tool) => tool.name === name && builtInToolIdentity(ownField(tool, "annotations")) === name);
+  const isFetchedPage = (call: ToolCall, result?: unknown): boolean => forgeWorkspace !== undefined && isOwnTool(call.name) && readsFetchedPage(call, forgeWorkspace, { env, allowCidrs: loadChatConfig(forgeWorkspace, env).webFetch?.allowCidrs }, result);
   const untrustedTurnRead = options.tools.some((tool) => tool.name === "remember")
     ? createUntrustedTurnReadTracker(options.tools, {
-        excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
+        excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS, isFetchedPage
       })
     : undefined;
   const editHistory = forgeWorkspace !== undefined && benchmarkAssembly === undefined && options.editHistory !== undefined
     ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory })
     : undefined;
-  const madePages = forgeWorkspace !== undefined && benchmarkAssembly === undefined ? createMadePages({ workspaceRoot: forgeWorkspace, isTrusted: options.trustAllowsAutoApprovals ?? (() => true), onLook: options.onPageLook }) : undefined; const cardFacts = ownField(options, "cardFacts"), outsideFiles = ownField(options, "outsideFiles");
+  const madePages = forgeWorkspace !== undefined && benchmarkAssembly === undefined ? createMadePages({ workspaceRoot: forgeWorkspace, isTrusted: options.trustAllowsAutoApprovals ?? (() => true), onLook: options.onPageLook, onUnseen: options.onPageUnseen, wish: () => contentToText(activeRunIdentity.getStore()?.input.input ?? "") }) : undefined; const cardFacts = ownField(options, "cardFacts"), outsideFiles = ownField(options, "outsideFiles");
   const runtimeMiddleware: RuntimeMiddleware[] = [
     ...(editHistory !== undefined ? [editHistory.first] : []), // stays the first: see createEditHistoryMiddleware
     // Before everything that reads the arguments of a call.
     ...(forgeWorkspace !== undefined ? [homePathMiddleware(options.tools, forgeWorkspace)] : []),
-    ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => options.tools.some((tool) => tool.name === name && builtInToolIdentity(ownField(tool, "annotations")) === name))]),
     ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
@@ -1389,6 +1429,8 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
           })()
         ]
       : []),
+    // Behind everything that adds to a request, so that it sees all of it.
+    ...(cardFacts === undefined ? [] : [cardFactsMiddleware(cardFacts, (name) => isOwnTool(name) || (ASKS_A_MEMBER.has(name) && !options.tools.some((tool) => tool.name === name)), (id) => CHAT_INTERNAL_HELPER_AGENT_IDS.has(id), isFetchedPage, (id) => id !== CHAT_AGENT_ID)]),
     ...(rewindCheckpoints !== undefined && benchmarkAssembly === undefined
       ? [
           createRewindCheckpointMiddleware({
@@ -1458,7 +1500,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
-  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity); endWithAnAnswer(app.runtime); if (options.json !== true && benchmarkAssembly === undefined) endInPlainWords(app.runtime);
+  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity); endWithAnAnswer(app.runtime); if (benchmarkAssembly === undefined) keepWhatIsTold(app.runtime, options.io.env); if (options.json !== true && benchmarkAssembly === undefined) endInPlainWords(app.runtime);
   if (rewindCheckpoints !== undefined) {
     bindRewindCheckpointStoreToApp(app, rewindCheckpoints);
   }
@@ -1498,6 +1540,9 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   };
 }
 
+/** The tools a team gives its members beside the chat's own: another helper of this chat answers them. */
+const ASKS_A_MEMBER: ReadonlySet<string> = new Set([SOCIETY_ASK_MEMBER_TOOL, SOCIETY_DELEGATE_TO_MEMBER_TOOL]);
+
 /**
  * The composition every agent-spec rebuild passes through: the alpha completion contract on a flagship
  * assembly, then — on an assembly that is not a benchmark and whose chat skeptic is armed — the
@@ -1510,9 +1555,11 @@ function composeChatAgentInstructions(options: {
   const completion = options.flagshipOrgans
     ? CHAT_ALPHA_PARITY_COMPOSITION.composeInstructions
     : (instructions: string): string => instructions;
-  return options.interactive
+  const compose = options.interactive
     ? (instructions: string): string => appendInteractiveWorkStyle(completion(instructions))
     : completion;
+  omegaWrote(compose(""));
+  return compose;
 }
 
 function createRuntimeCapabilityManifest(
@@ -1576,7 +1623,7 @@ const CHAT_INTERNAL_HELPER_AGENT_IDS: ReadonlySet<string> = new Set([
   "chat-metacognition-monitor",
   "chat-forage-relevance",
   "chat-forge-codegen",
-  "chat-model-skeptic-verifier",
+  "chat-model-skeptic-verifier", FINDING_AGENT.id,
   "harness-forge-codegen",
   "harness-adversarial-verifier"
 ]);
@@ -1606,4 +1653,5 @@ function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntim
 }
 
 // Imported last so the lines above keep their numbers.
-import { endWithAnAnswer } from "./last-answer.js";
+import { keepWhatIsTold } from "./kept-files.js"; import { endWithAnAnswer } from "./last-answer.js";
+import type { ToolCall } from "@omega/core"; import { loadChatConfig } from "./config.js"; import { readsFetchedPage } from "./fetched-page-read.js";

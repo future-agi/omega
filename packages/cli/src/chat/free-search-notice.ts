@@ -5,7 +5,22 @@
  */
 import { omegaDocsUrl } from "../docs-urls.js";
 import { ownField } from "../own-fields.js";
-import { startToolWait } from "./tool-wait.js";
+import { oldestToolWait, startToolWait } from "./tool-wait.js";
+
+/** What core says when a search waits for its turn (free-search-turns.ts). */
+const WAITS = "waiting for the free web search";
+/** The running row in that time; the shorter ones for a narrow window. */
+export const WHY_SEARCH_WAITS: readonly string[] = [
+  "Waiting: the free web search allows few at once, it goes on by itself",
+  "Waiting for its turn, it goes on by itself",
+  "Waiting, it goes on by itself",
+];
+
+/** Since when a search waits for its turn; undefined when none does. */
+export function freeSearchWaitsSince(): number | undefined {
+  const wait = oldestToolWait();
+  return wait?.what === WAITS ? wait.since : undefined;
+}
 
 /** The outcome on the row of such a search. */
 export const NO_SEARCH_ANSWER = "no answer";
@@ -20,6 +35,10 @@ const SENTENCES: ReadonlyMap<unknown, string> = new Map([
   [
     "free_search_blocked",
     `The free web search answers no more questions from here for some minutes. ${WITH_A_KEY}`,
+  ],
+  [
+    "free_search_too_many",
+    `The free web search allows few searches at once, so Omega left some out. ${WITH_A_KEY}`,
   ],
   [
     "free_search_no_answer",

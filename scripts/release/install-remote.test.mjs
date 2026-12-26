@@ -388,6 +388,30 @@ test("--github downloads SHA256SUMS.txt + omega-cli-<ver>.tar.gz, verifies sha25
   });
 });
 
+test("a blank OMEGA_RELEASE_PUBLIC_KEY is named before any request, and an uninstall does not ask about it", async () => {
+  await withTemp(async (dir) => {
+    const server = await releaseServer(dir, "1.0.0");
+    try {
+      const install = (extra, ...args) => run("sh", [INSTALLER, ...args], { cwd: dir, env: isolated(dir, { OMEGA_RELEASE_BASE_URL: server.url, OMEGA_GITHUB_BASE_URL: server.url, ...extra }) });
+      for (const OMEGA_RELEASE_PUBLIC_KEY of ["", "   ", "\n", " \t\r\n"]) {
+        for (const args of [[], ["--github"]]) {
+          const result = await install({ OMEGA_RELEASE_PUBLIC_KEY }, ...args);
+          assert.equal(result.code, 1);
+          assert.match(result.stderr, /OMEGA_RELEASE_PUBLIC_KEY is set but blank\. Set it to the path of your Ed25519 public key file \(PEM\), or unset it/);
+        }
+      }
+      assert.deepEqual(server.requests, []);
+      assert.equal(existsSync(path.join(dir, "share", "omega")), false);
+      assert.equal((await install({})).code, 0);
+      const removed = await install({ OMEGA_RELEASE_PUBLIC_KEY: "" }, "--uninstall");
+      assert.equal(removed.code, 0, removed.stderr);
+      assert.equal(existsSync(path.join(dir, "share", "omega")), false);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 test("--source github --version and OMEGA_INSTALL_SOURCE=github resolve pinned releases and accept @future-agi/omega bundles", async () => {
   await withTemp(async (dir) => {
     const server = await githubReleaseServer(dir, "1.0.0", { pkgName: "@future-agi/omega" });

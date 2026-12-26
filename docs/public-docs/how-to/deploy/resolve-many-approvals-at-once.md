@@ -229,7 +229,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-Connecting: `packages/sdk/src/remote/client.ts:204-206`. Starting a run and waiting: `packages/sdk/src/remote/client.ts:1092-1102`, `packages/sdk/src/remote/client.ts:1103-1105`, `packages/sdk/src/remote/client.ts:1396-1399`. JavaScript list and batch calls: `packages/sdk/src/remote/client.ts:1575-1577`, `packages/sdk/src/remote/client.ts:1581-1592`. The request, receipt and options types: `packages/sdk/src/remote/types.ts:1481-1512`. List filtering and pending count: `packages/studio/src/interrupts/routes.ts:50-87`. Batch validation before the run resumes: `packages/studio/src/interrupts/decisions.ts:134-180`. Rejection reasons: `packages/studio/src/interrupts/decision.ts:30-35`, `packages/studio/src/interrupts/decision.ts:145-150`. Receipt fields: `packages/studio/src/interrupts/decisions.ts:246-271`. Receipt ordering: `packages/studio-protocol/src/interrupt.ts:181-182`.
+Connecting: `packages/sdk/src/remote/client.ts:204-206`. Starting a run and waiting: `packages/sdk/src/remote/client.ts:1092-1102`, `packages/sdk/src/remote/client.ts:1103-1105`, `packages/sdk/src/remote/client.ts:1396-1399`. JavaScript list and batch calls: `packages/sdk/src/remote/client.ts:1575-1577`, `packages/sdk/src/remote/client.ts:1581-1592`. The request, receipt and options types: `packages/sdk/src/remote/types.ts:1481-1512`. List filtering and pending count: `packages/studio/src/interrupts/routes.ts:50-87`. Batch validation before the run resumes: `packages/studio/src/interrupts/decisions.ts:134-180`. Rejection reasons: `packages/studio/src/interrupts/decision.ts:30-35`, `packages/studio/src/interrupts/decision.ts:145-150`. Receipt fields: `packages/studio/src/interrupts/decisions.ts:247-272`. Receipt ordering: `packages/studio-protocol/src/interrupt.ts:181-182`.
 
 </details>
 
@@ -256,7 +256,7 @@ It checks that a refusal preserves the waiting approvals. For a successful appro
 
 <details><summary>Source</summary>
 
-Batch validation, starting one execution, and releasing the claims if the batch is not taken: `packages/studio/src/interrupts/decisions.ts:134-219`. Response timing and receipts: `packages/studio/src/interrupts/routes.ts:155-175`. JavaScript background option: `packages/sdk/src/remote/types.ts:1533-1538`; it sends the header at `packages/sdk/src/remote/client.ts:1581-1592`. The server answers 202 when the request prefers async: `packages/studio/src/interrupts/routes.ts:157-166`. `connect()`'s `fetch` option: `packages/sdk/src/remote/types.ts:2491-2492`.
+Batch validation, starting one execution, and releasing the claims if the batch is not taken: `packages/studio/src/interrupts/decisions.ts:134-220`. Response timing and receipts: `packages/studio/src/interrupts/routes.ts:155-175`. JavaScript background option: `packages/sdk/src/remote/types.ts:1533-1538`; it sends the header at `packages/sdk/src/remote/client.ts:1581-1592`. The server answers 202 when the request prefers async: `packages/studio/src/interrupts/routes.ts:157-166`. `connect()`'s `fetch` option: `packages/sdk/src/remote/types.ts:2491-2492`.
 
 </details>
 

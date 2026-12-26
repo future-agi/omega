@@ -334,6 +334,11 @@ describe("C26 web forward-port behavior", () => {
     expect(page.element("log").textContent).toContain("…");
     await page.run("take(" + JSON.stringify({ at: 0, turn: { ...turn, isChecking: true } }) + ")");
     expect(page.element("log").textContent).toContain("Checking the answer…");
+    // The answer that is being checked stands above that line, and the line goes with the check.
+    await page.run("take(" + JSON.stringify({ at: 0, turn: { ...turn, answer: "Made 3 files.", isChecking: true } }) + ")");
+    expect(page.element("log").textContent).toMatch(/Made 3 files\..*Checking the answer…/su);
+    await page.run("take(" + JSON.stringify({ at: 0, turn: { ...turn, answer: "Made 3 files.", state: "done" } }) + ")");
+    expect(page.element("log").textContent).not.toContain("Checking the answer…");
     await page.run("take(" + JSON.stringify({ at: 0, turn: { ...turn, answer: "Done.", state: "done" } }) + ")");
     expect(page.element("log").textContent).toContain("Done.");
     expect(page.element("log").textContent).not.toContain("Checking");
@@ -347,7 +352,7 @@ describe("C26 web forward-port behavior", () => {
       const isShown = (node: DomNode): boolean => (node as { hidden?: boolean }).hidden !== true;
       return descendants(page.element("log")).filter((node) => isShown(node) && /\b(?:bubble|note)\b/.test(node.className)).map((node) => node.textContent).join("|");
     };
-    expect(await drawn("Made 3 files.", "Made 3 files.\n")).toBe("q|Made 3 files.|found|Omega stays with this answer.|checked");
+    expect(await drawn("Made 3 files.", "Made 3 files.\n")).toBe("q|Made 3 files.|found|checked");
     expect(await drawn("Made 3 files.", "Made 4 files.")).toBe("q|Made 3 files.|found|Made 4 files.|checked");
   });
 

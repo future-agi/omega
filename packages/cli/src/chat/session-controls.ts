@@ -1,8 +1,8 @@
 import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER } from "./auto-compaction.js"; import { fencedJsonString } from "@omega/memory";
+import { withShortKeys } from "./typed-keys.js";
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import type {
   AgentSpec,
-  DurableRunPatch,
   DurableRunRecord,
   DurableRunStore,
   JsonObject,
@@ -142,6 +142,8 @@ interface PersistedTranscriptMessage {
   /** What wrote a user row the user did not write (for example `/new --carry`). */
   readonly synthetic?: string;
   readonly failedTurn?: ChatFailedTurnRecord;
+  /** The steps of a turn that ended without an answer (turn-work.ts). */
+  readonly turnWork?: JsonObject;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -207,6 +209,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly task: string;
   readonly status: "running" | "done" | "failed" | "stale" | "cancelled";
   readonly startedAt: string;
+  /** Where its model was (words-of-chats.ts). */
+  readonly ranAt?: string;
   readonly carriedTurns: number;
   readonly completedAt?: string;
   readonly result?: string;
@@ -467,15 +471,17 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
       const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
       messages.push(withTurnOrigin(restoreTranscriptMessage(
         message,
-        compactedTurns, ownField(entryObj, "author"), failedTurn), ownField(entryObj, "synthetic")));
+        compactedTurns, ownField(entryObj, "author"), failedTurn, ownField(entryObj, "turnWork")), ownField(entryObj, "synthetic")));
     }
   }
-  return messages;
+  return withoutAnsweredTurnWork(messages);
 }
 
 /** Whether a transcript write reached the session store, and the line the turn prints when it did not. */
 export interface TranscriptPersistResult {
   readonly saved: boolean;
+  /** Another window has deleted the chat, so nothing of this one was written. */
+  readonly isDeleted?: true;
   readonly warning?: string;
 }
 
@@ -538,8 +544,8 @@ async function writeTranscript(
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await storeTranscript(store, recordId, save, saves);
-      return { saved: true };
+      const isDeleted = await storeTranscript(store, recordId, save, saves);
+      return { saved: true, ...(isDeleted ? { isDeleted } : {}) };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
         const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
@@ -1024,6 +1030,13 @@ export interface ChatSessionSummary {
   readonly firstMessage?: string;
 }
 
+/** A saved chat of another folder. */
+export interface OtherFolderChat extends ChatSessionSummary {
+  readonly folder: string;
+  /** The folder's name, with a part of its path when another one is called the same. */
+  readonly folderName: string;
+}
+
 export { CHAT_SESSION_FIRST_MESSAGE_MAX_LENGTH } from "./session-first-message.js";
 
 /**
@@ -1081,7 +1094,7 @@ export async function listChatSessionSummaries(
   return chatSessionSummaries(await store.list(), currentProjectId, currentSessionId, userId);
 }
 
-function chatSessionSummariesFromIndex(
+export function chatSessionSummariesFromIndex(
   entries: readonly ChatSessionIndexEntry[],
   currentProjectId: string,
   currentSessionId: string,
@@ -1292,7 +1305,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
   return safe.length > 0 ? boundIdentifier(safe, 80) : undefined;
 }
 
-function transcriptMessages(history: readonly Message[]): PersistedTranscriptMessage[] {
+function transcriptMessages(history: readonly Message[], recordId?: string): PersistedTranscriptMessage[] {
   return history
     .filter((message): message is Message & { content: string } => typeof message.content === "string")
     .filter((message) => message.role === "user" || message.role === "assistant")
@@ -1300,7 +1313,7 @@ function transcriptMessages(history: readonly Message[]): PersistedTranscriptMes
       const compactedTurns = compactedTurnsOf(message);
       return persistedTranscriptMessage(
         message,
-        compactedTurns);
+        compactedTurns, recordId);
     });
 }
 
@@ -1552,6 +1565,7 @@ function normalizeBackgroundTaskRecords(
       status: record.status,
       startedAt: record.startedAt,
       carriedTurns: normalizeNonNegativeInt(record.carriedTurns),
+      ...(ownField(record, "ranAt") !== undefined ? { ranAt: record.ranAt } : {}),
       ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
       ...(record.result !== undefined ? { result: record.result } : {}),
       ...(record.error !== undefined ? { error: record.error } : {}),
@@ -1602,6 +1616,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
   const bestOf = parseBackgroundBestOfMetadata(ownField(entry, "bestOf"));
   const briefQuestion = ownField(entry, "briefQuestion");
+  const ranAt = stringField(entry, "ranAt");
   if (
     id === undefined ||
     target === undefined ||
@@ -1618,6 +1633,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     status: invalidOrigin && status === "running" ? "stale" : status,
     startedAt,
     carriedTurns: carriedTurns === undefined ? 0 : normalizeNonNegativeInt(carriedTurns),
+    ...(ranAt !== undefined ? { ranAt } : {}),
     ...(completedAt !== undefined ? { completedAt } : {}),
     ...(result !== undefined ? { result } : {}),
     ...(error !== undefined ? { error } : invalidOrigin
@@ -1986,6 +2002,8 @@ export type ChatSessionLoadResult =
       readonly title?: string;
       /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
       readonly usage?: ChatUsageAccounting;
+      /** The provider and model that last answered in it. */
+      readonly route?: SavedSessionRoute;
       /** Held TUI follow-ups, restored as a visible queue. */
       readonly tuiTurnQueue?: unknown; /** What a chat says when some of the session's messages cannot be read. */ readonly unreadNote?: string;
     }
@@ -2007,14 +2025,14 @@ export async function loadSessionTranscript(
     return { ok: false };
   }
   const title = restoreSessionTitle(record);
-  const usage = restoreChatUsageAccounting(record), unreadNote = unreadMessagesNote(record);
+  const usage = restoreChatUsageAccounting(record), unreadNote = unreadMessagesNote(record), route = savedSessionRoute(record);
   const loaded: ChatSessionLoadResult = {
     ok: true,
     history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
     tuiTurnQueue: restoreTuiTurnQueue(record), ...(unreadNote !== undefined ? { unreadNote } : {}),
-    ...(title !== undefined ? { title } : {}),
+    ...(title !== undefined ? { title } : {}), ...(route !== undefined ? { route } : {}),
     ...(usage !== undefined ? { usage } : {})
   };
   loadedRecords.set(loaded, record);
@@ -2029,10 +2047,16 @@ export function loadedTurnsRemovedNote(loaded: ChatSessionLoadResult): string | 
   return record === undefined ? undefined : turnsRemovedNote(record);
 }
 
-/** `adoptSavedTranscript` for a loaded session: the record exactly as it was read, not as another window left it since. */
-export function adoptLoadedTranscript(store: DurableRunStore, loaded: ChatSessionLoadResult): void {
+/**
+ * `adoptSavedTranscript` for a loaded session: the record exactly as it was read, not as another window left it since. Returns
+ * the messages that the chat goes on with.
+ */
+export function adoptLoadedTranscript(store: DurableRunStore, loaded: ChatSessionLoadResult): readonly Message[] {
   const record = loadedRecords.get(loaded);
-  if (record !== undefined && loaded.ok) adoptSavedTranscript(store, record, loaded.history);
+  if (!loaded.ok) return [];
+  if (record === undefined) return loaded.history;
+  adoptSavedTranscript(store, record, loaded.history);
+  return withKeptSteps(store, record, loaded.history);
 }
 
 async function boundSessionProjectId(store: DurableRunStore): Promise<string | null | undefined> {
@@ -2133,36 +2157,40 @@ function restoreTranscriptMessage(
   message: Message,
   compactedTurns: number | undefined,
   rawAuthor: unknown,
-  failedTurn: ChatFailedTurnRecord | undefined
+  failedTurn: ChatFailedTurnRecord | undefined,
+  rawWork: unknown
 ): Message {
   const isSummary = isCompactionSummaryMessage(message);
   const hasCompacted = compactedTurns !== undefined && isSummary;
   const author = validTurnAuthor(rawAuthor);
-  if (!hasCompacted && author === undefined && failedTurn === undefined) return message;
-  return {
+  const work = message.role === "assistant" ? restoredTurnWork(rawWork) : undefined;
+  if (!hasCompacted && author === undefined && failedTurn === undefined) return withTurnWork(message, work);
+  return withTurnWork({
     ...message,
     metadata: {
       ...(hasCompacted ? { [COMPACTED_TURNS_METADATA_KEY]: compactedTurns } : {}),
       ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {}),
       ...(failedTurn !== undefined ? { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue } : {})
     }
-  };
+  }, work);
 }
 
 function persistedTranscriptMessage(
   message: Message & { content: string },
-  compactedTurns: number | undefined
+  compactedTurns: number | undefined, recordId: string | undefined
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
   const failedTurn = chatFailedTurnOf(message);
+  const turnWork = savedTurnWork(message, recordId);
   const synthetic = message.role === "user" ? syntheticTurnTag(message) : undefined;
   return {
     role: message.role,
-    content: message.content,
+    content: message.role === "user" ? withShortKeys(message.content) : message.content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
     ...(author !== undefined ? { author } : {}),
     ...(synthetic !== undefined ? { synthetic } : {}),
-    ...(failedTurn !== undefined ? { failedTurn } : {})
+    ...(failedTurn !== undefined ? { failedTurn } : {}),
+    ...(turnWork !== undefined ? { turnWork } : {})
   };
 }
 
@@ -2391,8 +2419,8 @@ interface OwnRow {
   readonly text: string;
 }
 
-const ownRows = (messages: readonly Message[]): OwnRow[] =>
-  messages.flatMap((message) => transcriptMessages([message]).map((saved) => {
+const ownRows = (messages: readonly Message[], recordId: string): OwnRow[] =>
+  messages.flatMap((message) => transcriptMessages([message], recordId).map((saved) => {
     const row = saved as unknown as JsonValue;
     return { message, row, text: JSON.stringify(row) };
   }));
@@ -2423,19 +2451,21 @@ const restoreTranscriptRow = (row: JsonValue): Message | undefined =>
  */
 export function adoptSavedTranscript(store: DurableRunStore, record: DurableRunRecord, messages: readonly Message[] = restoreTranscript(record)): void {
   const places = savedRows(record).flatMap((row, index) => (restoreTranscriptRow(row) === undefined ? [] : [index]));
-  const own = messages.flatMap((message, index) => ownRows([message]).map((row) => ({ row, at: places[index] })));
+  const own = messages.flatMap((message, index) => ownRows([message], record.id).map((row) => ({ row, at: places[index] })));
   const saves = transcriptSaves(store, record.id);
   remember(saves, record, own.map(({ row }) => row), own.map(({ at }) => at));
   saves.isEmptied = false; // what was just read is no late answer
+  routeWasRead(store, record);
 }
 
-/** A store that can change a record from its current content in one step (session-store-v2.ts). */
-type ReadModifyWriteStore = DurableRunStore & {
-  updateFrom(id: string, patch: (current: DurableRunRecord) => DurableRunPatch): Promise<DurableRunRecord>;
-};
+/** The messages of `record` as a chat goes on with them: the steps of a turn whose process ended stand in files beside it. */
+export function withKeptSteps(store: DurableRunStore, record: DurableRunRecord, messages: readonly Message[]): Message[] {
+  return withStepsFromFiles(messages, stepsFolder(store, metadataString(record.metadata, CHAT_SESSION_METADATA_KEY)), record.id);
+}
 
-const canReadModifyWrite = (store: DurableRunStore): store is ReadModifyWriteStore =>
-  typeof (store as Partial<ReadModifyWriteStore>).updateFrom === "function";
+/** The folder for the steps of a running turn; undefined for a store that keeps no files beside a chat. */
+export const stepsFolder = (store: DurableRunStore | undefined, sessionId: string | undefined): string | undefined =>
+  store === undefined || sessionId === undefined || sessionId === "" ? undefined : (store as Partial<ChatSessionStoreV2>).toolOutputFolder?.(sessionId);
 
 /** Applies what this window changed since its last save to the rows that are saved now. */
 async function storeTranscript(
@@ -2443,8 +2473,8 @@ async function storeTranscript(
   recordId: string,
   save: TranscriptSave,
   saves: TranscriptSaves
-): Promise<void> {
-  const own = withoutLateAnswer(store, saves, ownRows(save.messages.filter((message) => !deletedMessages.has(message))));
+): Promise<boolean> {
+  const own = withoutLateAnswer(store, saves, ownRows(save.messages.filter((message) => !deletedMessages.has(message)), recordId));
   const usage: JsonObject = {
     ...(save.usage === undefined ? {} : { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: save.usage as unknown as JsonValue }),
     ...(save.deletedAt === undefined ? {} : { deletedAt: save.deletedAt }) // in the same write, so no window sees an emptied chat without it
@@ -2454,7 +2484,7 @@ async function storeTranscript(
       metadata: { ...(await keptUnreadMessages(store, recordId, save.isReplaced)), ...usage, [CHAT_TRANSCRIPT_METADATA_KEY]: own.map(({ row }) => row) }
     });
     noteListIsReadable(store, recordId);
-    return;
+    return false;
   }
   const sync = save.isReplaced ? undefined : saves.sync;
   let at: readonly (number | undefined)[] = own.map((_, index) => index);
@@ -2500,9 +2530,10 @@ async function storeTranscript(
   if (isDeleted) remember(saves, written, [], []);
   else remember(saves, written, own, at, asked);
   saves.wrote = true;
-  if (isDeleted) return;
+  if (isDeleted) return true;
   if (wasWrittenOver) noteOlderWindow(store, recordId);
   else if (isFromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
+  return false;
 }
 
 /** The saved rows with the ones an older version wrote over; undefined when it changed nothing this window knows. */
@@ -2550,7 +2581,7 @@ export function turnsRemovedNote(record: DurableRunRecord): string | undefined {
 }
 
 /** Whether several windows can save into this store, each its own changes. A store in memory has one window. */
-export const isSavedByWindow = canReadModifyWrite;
+export { canReadModifyWrite as isSavedByWindow } from "./session-route.js";
 
 /** What one window knows of a list that other windows write too: each entry as it read or wrote it last, by its id. */
 export type KnownEntries = Map<string, string>;
@@ -2598,6 +2629,23 @@ async function storeEntries<T extends { readonly id: string }>(
   for (const [id, text] of texts) known.set(id, text);
 }
 
+/** Whether a list is still what `known` says of it. */
+export function isUnchangedSince(known: KnownEntries, now: KnownEntries): boolean {
+  return known.size === now.size && [...now].every(([id, text]) => known.get(id) === text);
+}
+
+/**
+ * A window that closes leaves the chat it has open as the newest one: `--continue` opens that, as the last line on the screen says,
+ * and not the chat that the window was started with, or one that was used later in another window.
+ */
+export async function leaveOpenChatNewest(store: DurableRunStore, startRecordId: string): Promise<void> {
+  try {
+    await store.update(resolveLiveChatSessionRecordId(store, startRecordId), { metadata: {} });
+  } catch {
+    // It was never saved, or it is deleted.
+  }
+}
+
 /** The number a new background task gets in the next window, while several have the chat open. */
 const CHAT_NEXT_BACKGROUND_TASK_METADATA_KEY = "nextBackgroundTask";
 
@@ -2629,3 +2677,4 @@ export async function freeBackgroundTaskNumber(
     return atLeast; // the chat is not saved at the moment
   }
 }
+import { canReadModifyWrite, routeWasRead, savedSessionRoute, type SavedSessionRoute } from "./session-route.js"; import { restoredTurnWork, savedTurnWork, withoutAnsweredTurnWork, withTurnWork } from "./turn-work.js"; import { withStepsFromFiles } from "./running-steps.js";

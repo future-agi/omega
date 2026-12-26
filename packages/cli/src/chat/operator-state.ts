@@ -95,7 +95,7 @@ export const PLAN_MODE_REFUSAL_PREFIX = "plan mode (read-only):";
  * `default|auto-edit|plan|full-access`; a hidden `yolo`, `bypass` or `all` alias would be a quiet
  * weaken path. Full access takes the loud, named `/mode full-access` (or the launch flag).
  */
-const HIDDEN_FULL_ACCESS_ALIASES: ReadonlySet<string> = new Set(["yolo", "bypass", "all"]);
+const HIDDEN_FULL_ACCESS_ALIASES: ReadonlySet<string> = new Set(["yolo", "bypass", "all", "rarely asks"]);
 
 /** Is this user-typed token one of the hidden full-access aliases every surface refuses? */
 export function isHiddenFullAccessAlias(token: string): boolean {
@@ -118,9 +118,9 @@ export function hiddenFullAccessRefusal(token: string, surface?: string): string
 export function normalizePermissionMode(token: string): ChatPermissionMode | undefined {
   const t = token.trim().toLowerCase();
   switch (t) {
-    case "default": case "ask": case "normal": return "default";
-    case "auto-edit": case "autoedit": case "edit": case "edits": case "accept-edits": return "auto-edit";
-    case "plan": case "read-only": case "readonly": case "ro": return "plan";
+    case "default": case "ask": case "normal": case "asks first": return "default";
+    case "auto-edit": case "autoedit": case "edit": case "edits": case "accept-edits": case "edits without asking": return "auto-edit";
+    case "plan": case "read-only": case "readonly": case "ro": case "only plans": return "plan";
     case "full-access": case "full": return "full-access";
     default: return undefined;
   }

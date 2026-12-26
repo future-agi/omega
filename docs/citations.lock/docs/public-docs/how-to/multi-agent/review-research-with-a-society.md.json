@@ -13,9 +13,9 @@
       "packages/core/src/society-runtime.ts:3356-3384": [{ "text": "const decompositionModel = configuredDecompositionProvider !== undefined", "sha": "9b36b6e867e8" }],
       "packages/core/src/society-runtime.ts:3434-3496": [{ "text": "// The fallback emits exactly `minimumSubtasks` lanes (at most 3), each a materially different stage", "sha": "7d8a095afd2c" }],
       "packages/core/src/society-runtime.ts:3617-3666": [{ "text": "// Build owner map: subtaskId → actual society member agent id.", "sha": "70aabec481c6" }],
-      "packages/core/src/society-runtime.ts:4247-4408": [{ "text": "const memberHandle = memberHandles.get(toId);", "sha": "1e9f4b7d654c" }],
+      "packages/core/src/society-runtime.ts:4247-4408": [{ "text": "const memberHandle = memberHandles.get(toId);", "sha": "9bc8f173020b" }],
       "packages/core/src/society-runtime.ts:4495-4521": [{ "text": "// Peer review inside the lane (maxPeerRounds, society-peer-review.ts): the draft goes to a peer with the", "sha": "0b037c98d4cd" }],
-      "packages/core/src/society-runtime.ts:4829-4893": [{ "text": "/** One lane's peer review rounds over the owner's draft; returns the artifact to keep. */", "sha": "2822d463a06f" }],
+      "packages/core/src/society-runtime.ts:4829-4893": [{ "text": "/** One lane's peer review rounds over the owner's draft; returns the artifact to keep. */", "sha": "5ad79bd58646" }],
       "packages/core/src/society-runtime.ts:490-539": [{ "text": "/** Guards that stop a society run. Each field is optional and has its own default. */", "sha": "2cfe7833bc5a" }],
       "packages/core/src/society-runtime.ts:7280-7294": [{ "text": "const status =", "sha": "065e615565c0" }],
       "packages/core/src/tb-task-decomposition.ts:59-91": [{ "text": "export const SUBTASK_ROLES: readonly SubtaskRole[] = [", "sha": "8748c48aef90" }]

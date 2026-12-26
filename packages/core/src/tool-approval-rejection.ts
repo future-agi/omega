@@ -51,12 +51,24 @@ export function refusalNote(
   if (refused.length === 0) return undefined;
   const isRule = (result: ToolResult): boolean =>
     decisionField(result, "posture") === "sandbox-policy" && typeof decisionField(result, "reasonForModel") === "string";
+  if (refused.every((result) => decisionField(result, "answeredInWords") === true)) return ANSWERED_IN_WORDS;
   if (!refused.every(isRule)) return APPROVAL_REJECTION_CONTINUATION_INSTRUCTION;
   const offers = (result: ToolResult): boolean => decisionField(result, "offersAnotherWay") === true;
   const isSame = (result: ToolResult): boolean => offers(result) && decisionField(result, "isSameEffect") === true;
   if (!personDecided && when === "now" && refused.every(isSame)) return [NOT_RUN, ...TAKE_THAT_WAY].join(" ");
   return [NOT_RUN, ...NOT_AGAIN, ...(!personDecided && refused.some(offers) ? [ANOTHER_WAY] : []), ...THEN].join(" ");
 }
+
+/**
+ * The person wrote on the card what they want in place of a yes. Under the text for a plain no the model took their words for
+ * the same thing in another way and did nothing.
+ */
+const ANSWERED_IN_WORDS =
+  "[Omega host instruction — answered in words] A call did not run. The person was asked about it and wrote what they want " +
+  "in place of it: their words stand in its result, and they are their newest order. Do now what they wrote, with the calls " +
+  "it needs; where one needs a yes, they are asked. Do not repeat the refused call, and do not try for the same effect in " +
+  "another way, unless their words ask for it. What was refused before stays refused. Do not claim that the refused call took " +
+  "effect.";
 
 const NOT_RUN =
   "[Omega host instruction — not run] A call did not run, for the reason in its result. The person was not asked about it.";

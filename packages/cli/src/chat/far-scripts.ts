@@ -1,19 +1,22 @@
 /**
  * What the scripts that a line starts do elsewhere: `npm run deploy` is `vercel --prod` when package.json says so. Read are
- * the scripts of package.json, the targets of a Makefile or justfile, and shell, batch and PowerShell files, with the ones that
- * they start. What a program does by itself, such as `node deploy.js`, is not seen.
+ * the scripts of package.json, composer.json and deno.json, the targets of a Makefile or justfile, the tasks of a Taskfile, and
+ * shell, batch and PowerShell files, with the ones that they start. A file that is there and cannot be read asks as well. What a
+ * program does by itself, such as `node deploy.js`, is not seen.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { commandsWrittenIn, lookupSpelling, namesShare } from "@omega/core";
 import { foldersOfLine, placeElsewhere, programElsewhere } from "./other-computer.js";
 import { regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
-import { farActOfScript, programOf } from "./far-acts.js";
+import { farActOfScript, programOf, UNREAD, withoutQuotes } from "./far-acts.js";
 
 interface Script {
   readonly text: string;
   /** The folder it runs in. */
   readonly dir: string;
+  /** It is there, and Omega cannot read it: too large, or it takes parts from a place that is not named. */
+  readonly unread?: true;
 }
 
 const listOf = (words: string): ReadonlySet<string> => new Set(words.split(" "));
@@ -21,6 +24,14 @@ const PACKAGES = listOf(
   "npm pnpm yarn bun bunx npx run-s run-p npm-run-all npm-run-all2 concurrently turbo nx lerna wireit",
 );
 const TARGETS = listOf("make gmake just");
+const TASKS = listOf("task go-task composer deno");
+/** What a package manager runs by itself around these. */
+const AROUND_INSTALL = ["preinstall", "install", "postinstall", "prepare"];
+const OTHER_NAMES: Readonly<Record<string, string>> = {
+  ...{ t: "test", tst: "test", it: "test", cit: "test", "install-test": "test" },
+  ...{ ver: "version", verison: "version", urn: "run", rum: "run" },
+};
+const RUNS_AROUND = listOf("version pack publish test start stop restart uninstall");
 /** Words behind which a package manager starts no script of that name: `npm ls deploy`. */
 const NAMES_PACKAGES = listOf(
   "ls list ll la why explain view info show help uninstall remove rm un install i add outdated search docs repo bugs home owner pkg config",
@@ -36,11 +47,34 @@ const ALL_PACKAGES =
   /^(?:-r|--recursive|-ws?|--workspaces?(?:=.*)?|workspaces?|--filter(?:=.*)?|-F|turbo|nx|lerna)$/u;
 const LARGEST_FILE = 200_000;
 const LONGEST_ROW = 2_000;
-const MOST_SCRIPTS = 100;
+const MOST_SCRIPTS = 400;
+/** All scripts of one question together. */
+const LARGEST_IN_ALL = 2_000_000;
+/** A Makefile with all its parts. */
+const LARGEST_IN_PARTS = 1_000_000;
 const MOST_FOLDERS = 400;
 
 /** Why a script that `line` starts in the folder `cwd` is asked about each time, or undefined. */
 export function farActOfScripts(line: string, cwd: string): string | undefined {
+  kept = new Map();
+  try {
+    return farActIn(line, cwd);
+  } finally {
+    kept = undefined;
+  }
+}
+
+/** What was read of a file for this one question: a chain of scripts can go through the same file many times. */
+let kept: Map<string, unknown> | undefined;
+function once<T>(what: string, read: () => T): T {
+  if (kept?.has(what) === true) return kept.get(what) as T;
+  const found = read();
+  kept?.set(what, found);
+  return found;
+}
+
+function farActIn(line: string, cwd: string): string | undefined {
+  let size = 0;
   const scripts: Script[] = [{ text: line, dir: cwd }];
   const seen = new Set<string>();
   const brought = regExpTest(STARTS_PACKAGE, line) ? packageElsewhere(scripts[0]!) : undefined;
@@ -48,9 +82,12 @@ export function farActOfScripts(line: string, cwd: string): string | undefined {
   for (const script of scripts) {
     for (const next of startedBy(script)) {
       const key = `${next.dir}\0${next.text}`;
-      if (seen.has(key) || scripts.length > MOST_SCRIPTS) continue;
+      if (seen.has(key)) continue;
+      size += next.text.length;
+      if (scripts.length > MOST_SCRIPTS || size > LARGEST_IN_ALL) return UNREAD;
       seen.add(key);
-      const found = farActOfScript(next.text) ?? elsewhereIn(next);
+      const found =
+        next.unread === true ? UNREAD : (farActOfScript(next.text) ?? elsewhereIn(next));
       if (found !== undefined) return found;
       scripts.push(next);
     }
@@ -148,14 +185,12 @@ function packageElsewhere(script: Script): string | undefined {
   return undefined;
 }
 
+const MAY_START =
+  /npm|npx|yarn|bun|run-|concurrently|turbo|nx|lerna|wireit|make|just|task|composer|deno|sh|source|cmd|--run|[./\\]/iu;
+
 function startedBy({ text, dir }: Script): readonly Script[] {
-  if (
-    !regExpTest(
-      /npm|npx|yarn|bun|run-|concurrently|turbo|nx|lerna|wireit|make|just|sh|source|cmd|--run|[./\\]/iu,
-      text,
-    )
-  )
-    return [];
+  // `n''pm run deploy` is npm for the shell.
+  if (![text, withoutQuotes(text)].some((one) => regExpTest(MAY_START, one))) return [];
   const commands = commandsIn(text).map((command) =>
     command.split(/[\s'"`;|&()<>{}]+/u).filter((word) => word !== ""),
   );
@@ -171,7 +206,9 @@ function startedBy({ text, dir }: Script): readonly Script[] {
     const words = all.slice(start).map((word) => regExpReplace(word, /^\$\{?PWD\}?[\\/]/u, "./"));
     const at = words.findIndex((word) => {
       const program = programOf(word);
-      return PACKAGES.has(program) || TARGETS.has(program) || SHELLS.has(program);
+      return (
+        PACKAGES.has(program) || TARGETS.has(program) || TASKS.has(program) || SHELLS.has(program)
+      );
     });
     // `"C:/Program Files/nodejs/npm.cmd" run deploy`: a blank in the path of the program.
     const hasBlank = (): boolean =>
@@ -188,7 +225,12 @@ function startedBy({ text, dir }: Script): readonly Script[] {
       }
       const end = rest.indexOf("--");
       const own = end < 0 || program === "concurrently" ? rest : rest.slice(0, end);
-      return TARGETS.has(program) ? targets(dirs, own) : packageScripts(dirs, program, own);
+      if (program === "composer") return composerScripts(dirs, own);
+      if (program === "deno") return own[0] === "task" ? denoTasks(dirs, own.slice(1)) : [];
+      if (TASKS.has(program)) return tasks(dirs, own);
+      return TARGETS.has(program)
+        ? targets(dirs, own, program === "just")
+        : packageScripts(dirs, program, own);
     }
     const run = words.findIndex((word) => regExpTest(/^--run(?:=|$)/u, word));
     if (run > 0 && programOf(words[0]!) === "node")
@@ -215,15 +257,23 @@ function packageScripts(
   program: string,
   own: readonly string[],
 ): readonly Script[] {
-  if (
-    !own.some((word) => word.startsWith("run")) &&
-    NAMES_PACKAGES.has(own.find((word) => !word.startsWith("-")) ?? "")
-  )
-    return [];
+  const written = own.find((word) => !word.startsWith("-")) ?? "";
+  const isManager = regExpTest(/^(?:npm|pnpm|yarn|bun)$/u, program);
+  const verb = isManager ? (OTHER_NAMES[written] ?? written) : written;
+  if (isManager && regExpTest(/^(?:|install|i|ci|clean-install)$/u, verb))
+    return [...dirs, ...foldersNamed(dirs, own)].flatMap((place) => {
+      const at = nearestPackage(place);
+      if (at === undefined) return [];
+      const scripts = scriptsOf(path.join(at, "package.json"));
+      const text = AROUND_INSTALL.flatMap((name) => scripts?.get(name) ?? []).join("\n");
+      return text === "" ? [] : [{ text, dir: at }];
+    });
+  if (!own.some((word) => word.startsWith("run")) && NAMES_PACKAGES.has(verb)) return [];
   // `concurrently npm:deploy`, `nx run web:deploy`, `turbo run web#deploy`
   const inTasks = [program, ...own].some((word) => word === "nx" || word === "turbo");
   const words = [
     program,
+    verb,
     ...own.flatMap((word) =>
       inTasks
         ? [word, word.split(/[:#]/u).at(-1)!]
@@ -233,10 +283,17 @@ function packageScripts(
   const named = [...dirs, ...foldersNamed(dirs, words)];
   const all = words.some((word) => regExpTest(ALL_PACKAGES, word));
   const places = new Set(named.flatMap((place) => nearestPackage(place) ?? []));
+  const isNamed = new Set(places);
   if (all) for (const place of [...places]) for (const one of foldersBelow(place)) places.add(one);
   return [...places].flatMap((place) => {
     const scripts = scriptsOf(path.join(place, "package.json"));
-    return [...scripts.keys()]
+    if (scripts === undefined)
+      return isNamed.has(place) ? [{ text: "", dir: place, unread: true as const }] : [];
+    const onlyShows = verb === "version" && own.filter((word) => !word.startsWith("-")).length < 2;
+    // `npm version patch` runs `postversion`, also where no script has the name `version`.
+    const names =
+      isManager && RUNS_AROUND.has(verb) && !onlyShows ? [...scripts.keys(), verb] : scripts.keys();
+    return [...new Set(names)]
       .filter((name) =>
         words.some(
           (word) => word === name || (word.includes("*") && name.startsWith(word.split("*")[0]!)),
@@ -254,7 +311,11 @@ function packageScripts(
 /** Folders among the words: `--prefix web`, `-C web`, `--cwd=web`. */
 function foldersNamed(dirs: readonly string[], words: readonly string[]): readonly string[] {
   return words
-    .map((word) => (word.startsWith("-") ? (word.split("=")[1] ?? "") : word))
+    .map((word) =>
+      word.startsWith("-")
+        ? (word.split("=")[1] ?? regExpReplace(word, /^-(?:C(?=.)|.*)/u, ""))
+        : word,
+    )
     .filter((word) => word !== "")
     .flatMap((word) => dirs.map((dir) => path.resolve(dir, word)))
     .filter((place) => sizeOf(path.join(place, "package.json")) !== undefined || isFolder(place));
@@ -285,7 +346,11 @@ function foldersBelow(dir: string): readonly string[] {
     .filter((place) => sizeOf(path.join(place, "package.json")) !== undefined);
 }
 
-function scriptsOf(file: string): ReadonlyMap<string, string> {
+/** The scripts of a package.json; undefined when the file is too large to be read. */
+const scriptsOf = (file: string): ReadonlyMap<string, string> | undefined =>
+  once(`scripts ${file}`, () => readScripts(file));
+function readScripts(file: string): ReadonlyMap<string, string> | undefined {
+  if (isTooLarge(file)) return undefined;
   try {
     const all: unknown = JSON.parse(textOf(file) ?? "{}");
     const scripts: unknown =
@@ -301,8 +366,204 @@ function scriptsOf(file: string): ReadonlyMap<string, string> {
   }
 }
 
+/** The JSON object of a file, or nothing. */
+function objectOf(file: string): Readonly<Record<string, unknown>> {
+  try {
+    const all: unknown = JSON.parse(textOf(file) ?? "{}");
+    return typeof all === "object" && all !== null ? (all as Record<string, unknown>) : {};
+  } catch {
+    return {}; // not JSON
+  }
+}
+const own = (all: unknown, name: string): unknown =>
+  typeof all === "object" && all !== null && Object.hasOwn(all, name)
+    ? (all as Readonly<Record<string, unknown>>)[name]
+    : undefined;
+
+/** `composer deploy` and `composer run deploy`; `@test` in a script is another one of them. */
+function composerScripts(dirs: readonly string[], words: readonly string[]): readonly Script[] {
+  const verb = words.find((word) => !word.startsWith("-")) ?? "";
+  const events =
+    verb === "install" || verb === "update"
+      ? [`pre-${verb}-cmd`, `post-${verb}-cmd`, "post-autoload-dump"]
+      : [];
+  return [...dirs, ...foldersNamed(dirs, words)].flatMap((dir) => {
+    const file = path.join(dir, "composer.json");
+    if (isTooLarge(file)) return [{ text: "", dir, unread: true as const }];
+    const scripts = own(objectOf(file), "scripts");
+    const rows = [...words, ...events]
+      .flatMap((name) => own(scripts, name) ?? [])
+      .filter((row): row is string => typeof row === "string")
+      .map((row) =>
+        regExpReplace(regExpReplace(row, /^@(?=(?:php|composer)\b)/u, ""), /^@/u, "composer run "),
+      );
+    return rows.length === 0 ? [] : [{ text: rows.join("\n"), dir }];
+  });
+}
+
+/** Without the comments and the last commas of `deno.jsonc`. */
+const withoutComments = (text: string): string =>
+  regExpReplace(
+    regExpReplace(text, /("(?:[^"\\\n]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//gu, "$1"),
+    /,(?=\s{0,200}[}\]])/gu,
+    "",
+  );
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `deno task deploy`: a line, or an object with `command` and `dependencies`. */
+function denoTasks(dirs: readonly string[], words: readonly string[]): readonly Script[] {
+  return dirs.flatMap((dir) => {
+    const file = ["deno.json", "deno.jsonc"]
+      .map((name) => path.join(dir, name))
+      .find((one) => sizeOf(one) !== undefined);
+    if (file === undefined) return packageScripts([dir], "npm", ["run", ...words]);
+    const json = once(`json ${file}`, () => withoutComments(textOf(file) ?? ""));
+    if (isTooLarge(file) || !isJson(json)) return [{ text: "", dir, unread: true as const }];
+    const all = own(JSON.parse(json), "tasks");
+    const rows = words.flatMap((name) => {
+      const task = own(all, name);
+      const first = own(task, "dependencies");
+      return [
+        ...(Array.isArray(first) ? first.map((one) => `deno task ${String(one)}`) : []),
+        ...[task, own(task, "command")].filter((row): row is string => typeof row === "string"),
+      ];
+    });
+    return rows.length === 0 ? [] : [{ text: rows.join("\n"), dir }];
+  });
+}
+
+/** `task deploy` of a Taskfile: the rows of its block. `task: build` and the names behind `deps` are other tasks. */
+function tasks(dirs: readonly string[], words: readonly string[]): readonly Script[] {
+  if (words.some((word) => regExpTest(/^(?:-n|--dry|-l|-a|--list(?:-all)?|--summary)$/u, word)))
+    return [];
+  const at = words.findIndex((word) => regExpTest(/^(?:-t|--taskfile)$/u, word));
+  const names =
+    at >= 0
+      ? [words[at + 1] ?? ""]
+      : ["Taskfile", "taskfile"].flatMap((name) =>
+          [".yml", ".yaml", ".dist.yml", ".dist.yaml"].map((ending) => `${name}${ending}`),
+        );
+  const plain = words.filter(
+    (word, index) =>
+      !word.startsWith("-") && !word.includes("=") && !(words[index - 1] ?? "").startsWith("-"),
+  );
+  const found = [...new Set([...dirs, ...foldersNamed(dirs, words)])].flatMap((dir) => {
+    const file = names
+      .map((name) => path.resolve(dir, name))
+      .find((one) => sizeOf(one) !== undefined);
+    return file === undefined
+      ? []
+      : [{ dir, blocks: once(`tasks ${file}`, () => blocksOf(textOf(file) ?? "")) }];
+  });
+  if (found.length === 0) return [];
+  // A task of another file (`docs:deploy`), another name of one, a file too large, or a form that is not read here.
+  if (plain.some((word) => !found.some(({ blocks }) => blocks.has(word))))
+    return [{ text: "", dir: found[0]!.dir, unread: true as const }];
+  return found.flatMap(({ dir, blocks }) => {
+    const wanted = words.filter((word) => blocks.has(word));
+    if (plain.length === 0 && blocks.has("default")) wanted.push("default");
+    const rows = wanted.flatMap((name) => blocks.get(name) ?? []);
+    return rows.length === 0 ? [] : [{ text: rows.join("\n"), dir }];
+  });
+}
+
+/**
+ * The tasks of a Taskfile, each with what it runs, one command in a row. Only the plain form of YAML is read: a name, below it
+ * `cmds`, `cmd` and `deps`, a list, a text over several rows. A task in brackets is read piece by piece.
+ */
+function blocksOf(text: string): ReadonlyMap<string, readonly string[]> {
+  const blocks = new Map<string, string[]>();
+  let open: string[] | undefined;
+  let isIn = false;
+  /** How far in the names of the tasks stand, and what belongs to one of them. */
+  let depth: number | undefined;
+  let inner: number | undefined;
+  let part = "";
+  /** The row that a text began on, and what joins its rows. */
+  let began: { readonly indent: number; readonly by: "\n" | " " | "" } | undefined;
+  const add = (written: string): void => {
+    const words = plainRow(written);
+    if (open === undefined || words === "") return;
+    const other = regExpExec(/^task\s*:\s*(\S+)/u, words);
+    open.push(
+      other !== null ? `task ${plainRow(other[1]!)}` : part === "deps" ? `task ${words}` : words,
+    );
+  };
+  const read = (value: string, indent: number): void => {
+    const form = regExpExec(/^([|>])[+-]?\d?$/u, value);
+    if (form !== null) {
+      open?.push("");
+      began = { indent, by: form[1] === "|" ? "\n" : " " };
+    } else if (regExpTest(/^[[{]/u, value)) {
+      for (const piece of value.split(/[[\]{},]+/u))
+        add(regExpReplace(piece.trim(), /^(?:cmds?|deps|defer)\s*:\s*/u, ""));
+    } else if (value !== "") {
+      add(value);
+      began = { indent, by: "" }; // it may go on in deeper rows
+    }
+  };
+  for (const row of text.split(/\r?\n/u)) {
+    const words = row.trim();
+    const indent = row.length - row.trimStart().length;
+    const isItem = regExpTest(/^-(?:\s|$)/u, words);
+    const item = isItem ? words.slice(1).trimStart() : words;
+    const key = regExpExec(/^["']?([\w:.*-]+)["']?\s*:(?:\s+|$)/u, item.slice(0, 200));
+    if (began !== undefined && (words === "" || indent > began.indent)) {
+      if (words === "") continue;
+      if (began.by !== "" || (!isItem && key === null)) {
+        open?.push(`${open.pop() ?? ""}${began.by === "" ? " " : began.by}${words}`);
+        continue;
+      }
+    }
+    began = undefined;
+    if (words === "" || words.startsWith("#")) continue;
+    if (indent === 0) {
+      isIn = regExpTest(/^tasks\s*:/u, row);
+      depth = undefined;
+      open = undefined;
+      continue;
+    }
+    if (!isIn) continue;
+    depth ??= indent;
+    if (indent <= depth) {
+      open = key === null || isItem ? undefined : [];
+      if (open !== undefined) blocks.set(key![1]!, open);
+      inner = undefined;
+      part = "cmds";
+      if (open !== undefined) read(item.slice(key![0].length), indent);
+      continue;
+    }
+    inner ??= indent;
+    if (key !== null && !isItem && indent === inner) part = key[1]!;
+    // What it says about itself, its variables and files start nothing of their own here.
+    if (!regExpTest(/^(?:cmds?|deps|task|defer)$/u, part)) continue;
+    if (key === null) read(item, indent);
+    else if (key[1] === "task") add(item);
+    else if (regExpTest(/^(?:cmds?|deps|defer)$/u, key[1]!))
+      read(item.slice(key[0].length), indent);
+  }
+  return blocks;
+}
+/** A YAML value without the quotes around it. */
+const plainRow = (text: string): string =>
+  regExpReplace(regExpReplace(text, /^(["'])(.*)\1$/u, "$2"), /^[|>][+-]?$/u, "");
+
 /** What the targets among `words` run, or the first target when none is named, with the targets in front of each. */
-function targets(dirs: readonly string[], words: readonly string[]): readonly Script[] {
+/** A recipe calls its own file again by this name. */
+const MAKE = /\$[({]MAKE[)}]/gu;
+
+function targets(
+  dirs: readonly string[],
+  words: readonly string[],
+  isJust: boolean,
+): readonly Script[] {
   if (words.some((word) => ["-n", "--dry-run", "--just-print", "--recon"].includes(word)))
     return [];
   const folders = [...dirs, ...foldersNamed(dirs, words)];
@@ -310,14 +571,33 @@ function targets(dirs: readonly string[], words: readonly string[]): readonly Sc
     regExpTest(/^(?:-f|--file|--makefile|--justfile)$/u, words[at - 1] ?? ""),
   );
   const names =
-    named.length > 0 ? named : ["GNUmakefile", "makefile", "Makefile", "justfile", "Justfile"];
+    named.length > 0
+      ? named
+      : isJust
+        ? ["justfile", "Justfile", ".justfile"]
+        : ["GNUmakefile", "makefile", "Makefile"];
   return folders.flatMap((dir) => {
-    const file = names
-      .map((name) => textOf(path.resolve(dir, name)))
-      .find((text) => text !== undefined);
-    if (file === undefined) return [];
-    const recipes = recipesOf(file);
+    const found = names
+      .map((name) => path.resolve(dir, name))
+      .find((one) => sizeOf(one) !== undefined);
+    if (found === undefined) return [];
+    const unread: Script = { text: "", dir, unread: true };
+    const file = once(`recipes ${String(isJust)} ${dir}\0${found}`, () => {
+      const whole = withParts(found, dir);
+      return whole === undefined
+        ? undefined
+        : { isPartly: whole.isPartly, recipes: recipesOf(whole.text, isJust) };
+    });
+    if (file === undefined) return [unread];
+    const { recipes } = file;
     const wanted = words.filter((word) => recipes.has(word));
+    // The target can stand in a part that Omega did not find.
+    const isMissing = (word: string): boolean =>
+      regExpTest(/^[a-z][\w./-]*$/iu, word) &&
+      !recipes.has(word) &&
+      !named.includes(word) &&
+      !isFolder(path.resolve(dir, word));
+    if (file.isPartly && wanted.length === 0 && words.some(isMissing)) return [unread];
     if (wanted.length === 0) wanted.push(...[...recipes.keys()].slice(0, 1));
     const texts: string[] = [];
     for (const name of wanted) {
@@ -330,25 +610,61 @@ function targets(dirs: readonly string[], words: readonly string[]): readonly Sc
   });
 }
 
+/** A Makefile or justfile with the files it takes in (`include deploy.mk`); undefined when it is too large. */
+function withParts(
+  file: string,
+  dir: string,
+): { readonly text: string; readonly isPartly: boolean } | undefined {
+  const texts: string[] = [];
+  let isPartly = false;
+  let size = 0;
+  const files = [file];
+  for (const one of files) {
+    const text = textOf(one);
+    if (text === undefined) {
+      if (one === file) return undefined;
+      isPartly = true;
+      continue;
+    }
+    size += text.length;
+    if (size > LARGEST_IN_PARTS) return undefined;
+    texts.push(text);
+    for (const [, names] of text.matchAll(/^(?:-|s)?(?:include|import\??|mod)[ \t]+(.{1,500})$/gmu))
+      for (const name of names!.split(/\s+/u).map(plainRow)) {
+        if (name === "" || name.startsWith("#")) break;
+        const next = path.resolve(dir, name);
+        if (files.includes(next)) continue;
+        if (files.length >= MOST_SCRIPTS) return undefined;
+        files.push(next);
+      }
+  }
+  return { text: texts.join("\n"), isPartly };
+}
+
 interface Recipe {
   readonly first: readonly string[];
   readonly rows: string[];
 }
-function recipesOf(text: string): ReadonlyMap<string, Recipe> {
+function recipesOf(text: string, isJust: boolean): ReadonlyMap<string, Recipe> {
   const recipes = new Map<string, Recipe>();
   let open: readonly Recipe[] = [];
   for (const row of text.split("\n")) {
-    if (row.length > LONGEST_ROW) continue;
     // Many blanks beside each other would take the pattern minutes.
     const words = regExpReplace(row, /\s+/gu, " ");
+    if (words.length > LONGEST_ROW) {
+      for (const recipe of open) recipe.rows.push(words.trimStart());
+      continue;
+    }
     const head = regExpExec(
       /^@?([\w./-][\w./ -]*?)(?:\s+[^:=]*)?\s*::?(?!=)([^#;=]*)(?:;(.*))?/u,
       words,
     );
     if (head !== null) {
-      open = head[1]!
+      // Behind the name of a recipe in a justfile stand its parameters; in a Makefile each word is a target.
+      const names = isJust ? head[1]! : words.slice(0, words.indexOf(":"));
+      open = names
         .split(/\s+/u)
-        .filter((name) => !name.startsWith("."))
+        .filter((name) => name !== "" && !name.startsWith("."))
         .map((name) => {
           const recipe = recipes.get(name) ?? { first: head[2]!.split(/\s+/u), rows: [] };
           recipes.set(name, recipe);
@@ -357,7 +673,8 @@ function recipesOf(text: string): ReadonlyMap<string, Recipe> {
       if (head[3] !== undefined) for (const recipe of open) recipe.rows.push(head[3]);
     } else if (regExpTest(/^\s+\S/u, row))
       // `@` hides the row, `-` goes on when it fails.
-      for (const recipe of open) recipe.rows.push(regExpReplace(row, /^\s+[@+-]*\s*/u, ""));
+      for (const recipe of open)
+        recipe.rows.push(regExpReplace(regExpReplace(row, /^\s+[@+-]*\s*/u, ""), MAKE, "make"));
   }
   return recipes;
 }
@@ -367,6 +684,8 @@ function shellFiles(dirs: readonly string[], words: readonly string[]): readonly
   const names = words.slice(0, 6).map((_, at) => words.slice(0, at + 1).join(" "));
   return dirs.flatMap((dir) => {
     const name = names.find((one) => fileOf(dir, one));
+    if (name !== undefined && regExpTest(SHELL_FILE, name) && isTooLarge(path.resolve(dir, name)))
+      return [{ text: "", dir, unread: true as const }];
     const text = name === undefined ? undefined : textOf(path.resolve(dir, name));
     if (
       text === undefined ||
@@ -395,6 +714,7 @@ function sizeOf(file: string): number | undefined {
     return undefined;
   }
 }
+const isTooLarge = (file: string): boolean => (sizeOf(file) ?? 0) > LARGEST_FILE;
 const fileOf = (dir: string, name: string): boolean =>
   sizeOf(path.resolve(dir, name)) !== undefined;
 function isFolder(place: string): boolean {
@@ -409,7 +729,7 @@ function textOf(file: string): string | undefined {
   const size = sizeOf(file);
   if (size === undefined || size > LARGEST_FILE) return undefined;
   try {
-    return readFileSync(file, "utf8");
+    return regExpReplace(readFileSync(file, "utf8"), /^\uFEFF/u, "");
   } catch {
     return undefined;
   }

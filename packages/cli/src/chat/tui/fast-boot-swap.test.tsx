@@ -20,6 +20,14 @@ const seen = vi.hoisted(() => ({
   atSessionReady: () => {},
   aboveScreen: [] as string[],
   writeAboveScreen: (text: string) => void seen.aboveScreen.push(text),
+  steps: [] as string[],
+}));
+
+vi.mock("../../terminal-paste-marks.js", () => ({
+  holdPasteMarks: () => {
+    seen.steps.push("marks");
+    return () => seen.steps.push("marks off");
+  },
 }));
 
 vi.mock("ink", async (original) => {
@@ -30,6 +38,7 @@ vi.mock("ink", async (original) => {
     useStdout: () => ({ ...ink.useStdout(), write: seen.writeAboveScreen }),
     render: (screen: unknown) => {
       seen.screen = screen;
+      seen.steps.push("picture");
       return { waitUntilExit: async () => {}, unmount: () => {} };
     },
   };
@@ -79,6 +88,7 @@ afterEach(() => {
   seen.app = undefined;
   seen.atSessionReady = () => {};
   seen.aboveScreen.length = 0;
+  seen.steps.length = 0;
 });
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
@@ -137,6 +147,60 @@ describe("what was typed at the first chat screen when the app replaces it", () 
     seen.load();
     await settle();
     expect(seen.app as AppProps).toMatchObject({ initialDraft: "acb", initialCursor: 2 });
+    unmount();
+  });
+});
+
+describe("a paste at the first chat screen", () => {
+  it("is marked by the terminal from the first picture on, and still when the app stands", async () => {
+    const { unmount } = await firstScreen();
+    expect(seen.steps).toEqual(["marks", "picture"]);
+    seen.load();
+    await settle();
+    expect(seen.app).toBeDefined();
+    expect(seen.steps).toEqual(["marks", "picture"]);
+    unmount();
+  });
+
+  it("stands in the box with the line break at its end, and is not sent", async () => {
+    const { stdin, unmount } = await firstScreen();
+    stdin.write("\u001b[200~npm test\r\u001b[201~");
+    await settle(300);
+    seen.load();
+    await settle();
+    const app = seen.app as AppProps;
+    expect(app.initialSubmits).toBeUndefined();
+    expect(app.initialDraft?.trim()).toBe("npm test");
+    unmount();
+  });
+});
+
+describe("lines that come in one piece while the chat loads", () => {
+  const NOT_SENT = "Not sent yet. Enter sends all of it.";
+
+  it("are not sent, the first screen says so, and the app says it again", async () => {
+    const { stdin, lastFrame, unmount } = await firstScreen();
+    stdin.write("say hello\rand then");
+    await settle(300);
+    expect(lastFrame()).toContain(NOT_SENT);
+    seen.load();
+    await settle();
+    expect(seen.app).toMatchObject({ initialDraft: "say hello\nand then", linesKept: true });
+    expect((seen.app as AppProps).initialSubmits).toBeUndefined();
+    unmount();
+  });
+
+  it("are not sent either when the terminal has marked a paste before", async () => {
+    const { stdin, lastFrame, unmount } = await firstScreen();
+    for (const keys of ["\u001b[200~x\u001b[201~", "\u007f", "one\rtwo\rthree"]) {
+      stdin.write(keys);
+      await settle(300);
+    }
+    expect(lastFrame()).toContain(NOT_SENT);
+    seen.load();
+    await settle();
+    expect(seen.app).toMatchObject({ initialDraft: "one\ntwo\nthree", linesKept: true });
+    expect((seen.app as AppProps).initialSubmits).toBeUndefined();
     unmount();
   });
 });

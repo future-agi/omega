@@ -84,11 +84,9 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
       />,
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("tail-visible"));
-    expect(lastFrame() ?? "").toContain("no-wrap");
 
     stdin.write("w");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("no-wrap"));
-    expect(lastFrame() ?? "").not.toContain("tail-visible");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("tail-visible"));
 
     for (let i = 0; i < 4; i += 1) stdin.write("\u001b[C");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("tail-visible"));
@@ -353,6 +351,53 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("lines 4–8 of 31"));
     // the draft stays a bare "/…" prompt — the raw sequence was NOT typed into it
     expect(lastFrame() ?? "").toContain("/▌");
+  });
+
+  it("opens at the last line in the chat, goes up from there, and searches back", async () => {
+    const body = Array.from({ length: 30 }, (_, i) => `line-${i + 1}${i % 10 === 0 ? " shop" : ""}`);
+    const { lastFrame, stdin } = render(
+      <TranscriptPager
+        theme={defaultTuiTheme}
+        source={sourceOf([msg("assistant", body.join("\n"))])}
+        raw={true}
+        rows={5}
+        startsAtEnd
+        onClose={noop}
+        onToggleRaw={noop}
+      />,
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("lines 27–31 of 31"));
+    stdin.write("k");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("lines 26–30 of 31"));
+    stdin.write("G");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("lines 27–31 of 31"));
+    stdin.write("/shop\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3 matches · 3/3"));
+    expect(lastFrame() ?? "").toContain("line-21 shop");
+  });
+
+  it("names as many keys as stand in one row, and always the way out", () => {
+    expect(pagerFooterHint(true, undefined, 56)).toContain("r raw · /copy <n> · q close");
+    expect(pagerFooterHint(true, undefined, 56)).not.toContain("no-wrap");
+    expect(pagerFooterHint(true, "split", 30)).toBe("j/k g/G · / search · q close");
+    expect(pagerFooterHint(true, undefined, 5)).toBe("q close");
+    const lines = Array.from({ length: 1_500 }, (_, i) => `line ${i}`).join("\n");
+    for (const columns of [40, 80, 120]) {
+      const { lastFrame } = render(
+        <TranscriptPager
+          theme={defaultTuiTheme}
+          source={sourceOf([msg("assistant", lines)])}
+          raw={false}
+          rows={16}
+          columns={columns}
+          startsAtEnd
+          onClose={noop}
+          onToggleRaw={noop}
+        />,
+      );
+      // Two rows of the border, the first row, 16 lines, the keys, and an empty row above and below the lines.
+      expect((lastFrame() ?? "").split("\n")).toHaveLength(22);
+    }
   });
 
   it("advertises the edit shortcut", () => {

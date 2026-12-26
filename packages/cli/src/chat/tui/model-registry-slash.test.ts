@@ -135,9 +135,7 @@ describe("inline prompts", () => {
     slash.start(["providers", "add"], "/provider add");
     slash.answer("https://vllm.example.com/v1");
     slash.answer("");
-    expect(lines.at(-1)).toContain("Does it need a key?");
-    slash.answer("key");
-    expect(secretPrompts).toEqual([expect.stringContaining("API key")]);
+    expect(secretPrompts).toEqual([expect.stringContaining("Press Enter if it needs none")]); // no open question before it
     const key = "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789";
     expect(lines.join("\n")).not.toContain(key);
     slash.submitSecret(key);
@@ -158,6 +156,45 @@ describe("inline prompts", () => {
     ]);
   });
 
+  it("/provider add --project asks for the name of a variable, and keeps a key typed there out of the chat and the file", async () => {
+    const { slash, lines, runs, secretPrompts } = harness();
+    slash.start(["providers", "add", "--project"]);
+    slash.answer("https://vllm.example.com/v1");
+    slash.answer("");
+    expect(lines.at(-1)).toContain("never the key itself");
+    slash.answer("sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0123456789");
+    expect(lines.join("\n")).not.toContain("sk-proj");
+    slash.answer("SHOP_KEY");
+    slash.answer("");
+    await flush();
+    expect(secretPrompts).toEqual([]);
+    expect(runs).toEqual([["providers", "add", "--openai-compatible", "https://vllm.example.com/v1", "--project", "--id", "vllm-example", "--auth-env", "SHOP_KEY", "--discover"]]);
+  });
+
+  it("a key at a question for a name, a model or an address is not taken and not shown, and the question comes again", async () => {
+    const key = ["sk", "proj", "MADEUP0123456789madeup0123456789"].join("-");
+    for (const [argv, answers, asked] of [
+      [["providers", "add", "--project"], ["https://llm.example.com/v1"], "A short name for it?"],
+      [["providers", "rotate"], [], "Which provider account?"],
+      [["models", "add"], [], "Model id?"],
+      [["models", "import"], [], "Import from?"],
+    ] as const) {
+      const { slash, lines, runs } = harness();
+      slash.start(argv);
+      for (const answer of answers) slash.answer(answer);
+      const before = lines.length;
+      expect(slash.answer(key)).toBe(true);
+      expect(lines.slice(before), asked).toEqual([
+        "  That looks like a key, so it was not used and not shown.",
+        expect.stringContaining(asked),
+      ]);
+      expect(lines.join("\n")).not.toContain("MADEUP");
+      await flush();
+      expect(runs).toEqual([]);
+      expect(slash.pending()).toBe(true);
+    }
+  });
+
   it("/provider add opens a masked key entry for built-in providers", async () => {
     const { slash, runs, secretPrompts } = harness();
     slash.start(["providers", "add", "anthropic"], "/provider add anthropic");
@@ -172,7 +209,7 @@ describe("inline prompts", () => {
     slash.start(["providers", "add"]);
     slash.answer("http://localhost:11434/v1");
     slash.answer("ollama-box");
-    slash.answer("");
+    slash.submitSecret("");
     slash.answer("n");
     await flush();
     expect(runs).toEqual([
@@ -210,7 +247,7 @@ describe("inline prompts", () => {
     const { slash, lines, runs, secretPrompts, privateInputs } = harness();
     slash.start(["providers", "rotate", "acct_openai_demo"]);
     expect(secretPrompts).toHaveLength(1);
-    expect(secretPrompts[0]).toContain("New API key");
+    expect(secretPrompts[0]).toContain("The new key");
     // While the overlay holds the key, a composer line is not taken as the answer.
     expect(slash.answer("typed-in-composer")).toBe(true);
     expect(slash.submitSecret("new-secret-key")).toBe(true);
@@ -313,14 +350,13 @@ describe("a service with its own address", () => {
     }));
     slash.start(["providers", "add"]);
     expect(lines[0]).toBe("Add another service. First its address:");
-    for (const answer of ["https://api.example.com/v1", "", "key"]) slash.answer(answer);
+    for (const answer of ["https://api.example.com/v1", ""]) slash.answer(answer);
     expect(boxes.at(-1)).toBeUndefined(); // the key has its own field
     slash.submitSecret("test-key-0001");
     slash.answer("");
     expect(boxes).toEqual([
       "the address, then Enter",
       "a short name, or Enter",
-      "key, a variable's name, or Enter for none",
       undefined,
       "Enter lists its models, n leaves it",
       undefined,

@@ -92,6 +92,41 @@ describe.each(e2eEngines())("parts that do not load in %s (built omega dev)", (e
     }
   }, 90_000);
 
+  it.each([
+    ["nested", '[data-testid="run-input"]', '{"topic":"refunds","depth":3}'],
+    ["checkout", '[data-field="/customer/name"]', "Nora"],
+  ])(
+    "has what was typed for %s after Reload: JSON, and a form's field",
+    async (entry, where, typed) => {
+      const { context } = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
+      try {
+        const page = await context.newPage();
+        await page.goto(dev.link);
+        await page.waitForSelector('[data-testid="entries-home"]');
+        await page.goto(`${dev.link.split("#")[0]!}#/e/${entry}`);
+        await page.locator(where).fill(typed);
+        await page.route("**/assets/chunk-*.js*", (route) => route.abort("connectionfailed"));
+        await page.locator('[data-testid="header-help"]').click();
+        await page.waitForSelector('[data-testid="part-lost"]');
+        await page.unroute("**/assets/chunk-*.js*");
+        await page.locator('[data-testid="part-reload"]').first().click();
+        await expect
+          .poll(
+            () =>
+              page
+                .locator(where)
+                .inputValue({ timeout: 1_000 })
+                .catch(() => ""),
+            { timeout: 20_000 },
+          )
+          .toBe(typed);
+      } finally {
+        await context.close();
+      }
+    },
+    90_000,
+  );
+
   it("says that Studio was updated when it was", async () => {
     const { context, page } = await cutOff('a[href="#/projects"]', true);
     try {

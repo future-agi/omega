@@ -366,7 +366,7 @@ export function withModelProviderOperationDeadline(
     throw new RangeError(`Model provider operation timeoutMs must be finite and between 1 and ${MAX_TIMER_DELAY_MS}.`);
   }
 
-  const wrapped: ModelProvider = {
+  const forSilence = endsOnlySilence(provider); const wrapped: ModelProvider = {
     id: provider.id,
     get supports() { return provider.supports; },
     get toolResultMedia() { return provider.toolResultMedia; },
@@ -406,7 +406,7 @@ export function withModelProviderOperationDeadline(
   };
 
   if (provider.stream !== undefined) {
-    wrapped.stream = (request) => modelProviderStreamWithDeadline(provider, request, timeoutMs);
+    wrapped.stream = (request) => modelProviderStreamWithDeadline(provider, request, timeoutMs, forSilence);
   }
 
   copyModelProviderOwnCapabilities(provider, wrapped);
@@ -416,7 +416,7 @@ export function withModelProviderOperationDeadline(
     configurable: true,
     enumerable: true,
     value: (map: (physical: ModelProvider) => ModelProvider): ModelProvider =>
-      withModelProviderOperationDeadline(map(provider), timeoutMs)
+      withModelProviderOperationDeadline(forSilence ? endOnlySilence(map(provider)) : map(provider), timeoutMs)
   });
   return wrapped;
 }
@@ -424,10 +424,10 @@ export function withModelProviderOperationDeadline(
 async function* modelProviderStreamWithDeadline(
   provider: ModelProvider,
   request: ModelRequest,
-  timeoutMs: number
+  timeoutMs: number, forSilence: boolean
 ): AsyncIterable<ModelStreamEvent> {
   throwIfCallerAborted(request.signal); request = maskModelRequestSecrets(request);
-  const deadline = createModelProviderOperationDeadlineScope(provider.id, "stream", timeoutMs, request.signal);
+  const since = performance.now(), answer = openAnswerLine(); const deadline = createModelProviderOperationDeadlineScope(provider.id, "stream", timeoutMs, request.signal, forSilence ? () => leftOfSilence(answer.line, since, timeoutMs) : undefined);
   let iterator: AsyncIterator<ModelStreamEvent> | undefined;
   let completed = false;
   try {
@@ -435,14 +435,14 @@ async function* modelProviderStreamWithDeadline(
       provider,
       carryProviderRequestMask(request, { ...request, signal: deadline.signal })
     );
-    iterator = deadline.gatewayReplay.run(() => provider.stream!(physicalRequest)[Symbol.asyncIterator]());
+    iterator = answer.run(() => deadline.gatewayReplay.run(() => provider.stream!(physicalRequest)[Symbol.asyncIterator]()));
     while (true) {
-      const next = await deadline.race(Promise.resolve(deadline.gatewayReplay.run(() => iterator!.next())));
+      const next = await deadline.race(Promise.resolve(answer.run(() => deadline.gatewayReplay.run(() => iterator!.next()))));
       if (next.done === true) {
         completed = true;
         return;
-      }
-      yield next.value;
+      } noteEvent(answer.line, next.value);
+      yield next.value; noteEvent(answer.line, next.value); // the reader's own time is not the provider's
     }
   } catch (error) {
     throw deadline.preferredError(error);
@@ -468,7 +468,7 @@ function createModelProviderOperationDeadlineScope(
   providerId: string,
   operation: ModelProviderOperation,
   timeoutMs: number,
-  callerSignal: AbortSignal | undefined
+  callerSignal: AbortSignal | undefined, stillLeft?: () => number
 ): ModelProviderOperationDeadlineScope {
   const gatewayReplay = createOneKeyGatewayReplayScope();
   const innerAbort = new AbortController();
@@ -504,15 +504,15 @@ function createModelProviderOperationDeadlineScope(
   };
 
   callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
-  timer = setTimeout(() => {
+  const look = (): void => { const left = stillLeft?.() ?? 0;
     // When both become observable in the same turn, explicit caller cancellation is authoritative.
     if (callerSignal?.aborted === true) {
       onCallerAbort();
       return;
-    }
+    } if (left > 0) { unrefTimer(timer = setTimeout(look, left)); return; }
     deadlineError = new ModelProviderOperationDeadlineError(providerId, operation, timeoutMs);
     interrupt(deadlineError);
-  }, timeoutMs);
+  }; timer = setTimeout(look, timeoutMs);
   unrefTimer(timer);
 
   return {
@@ -1440,9 +1440,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new Error(`Model provider ${this.id} did not return a stream body.`);
     }
 
-    const state = new ChatCompletionStreamState(request);
+    const state = new ChatCompletionStreamState(request, toolNameReverse.keys());
     let sawDone = false;
-    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence)) {
+    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         sawDone = true;
         break;
@@ -2980,10 +2980,10 @@ export class StructuredResponsesProvider implements ModelProvider {
       throw new Error(`Model provider ${this.id} did not return a stream body.`);
     }
 
-    const state = new ResponsesStreamState(providerRequest);
     const responsesNameReverse = chatCompletionsToolNameMaps(providerRequest.tools, `responses:${this.id}`).reverse;
-    let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" })) {
+    const state = new ResponsesStreamState(providerRequest, responsesNameReverse.keys());
+    // The answer is whole at `response.completed`, or at the output cap's `response.incomplete`: not when the server closes.
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" }, () => state.ended)) {
       if (data === "[DONE]") {
         if (!state.completed) {
           throw new ModelStreamInterruptedError(
@@ -2993,11 +2993,11 @@ export class StructuredResponsesProvider implements ModelProvider {
             `Model provider ${this.id} Responses stream terminated at [DONE] before response.completed.`
           );
         }
-        sawDone = true;
-        continue;
-      }
-      if (sawDone) {
-        throw new Error(`Model provider ${this.id} Responses stream emitted data after [DONE].`);
+        // Nothing of the answer follows `[DONE]`: leave the loop, which closes the connection.
+        // A gateway that adds an end of its own (a second `response.completed` and `[DONE]`) only repeats the end of an
+        // answer that is already whole. It cannot hide a failure: a `response.failed` or `error` event has already
+        // thrown.
+        break;
       }
 
       const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response)),
@@ -4862,15 +4862,15 @@ export class AnthropicMessagesProvider implements ModelProvider {
     if (!response.body) {
       throw new Error(`Model provider ${this.id} did not return a stream body.`);
     }
-    const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
-    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" })) {
+    const state = new AnthropicMessagesStreamState(providerRequest, toolNameReverse.keys());
+    for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.ended)) {
+      // Some gateways end the stream with a `[DONE]` of their own.
+      if (data === "[DONE]" && state.stopped) break;
       const event = parseSseJson(data);
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
-      if (event.type === "error") {
-        throw anthropicStreamError(this.id, event, anthropicFailureMask(response));
-      }
+      if (event.type === "error") throw anthropicStreamError(this.id, event, anthropicFailureMask(response));
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, event);
       yield {
@@ -6442,8 +6442,8 @@ class AnthropicMessagesStreamState {
   /** The request's answer byte limit, when set: text past it is not kept in `content` (memory only; events stay whole). */
   private readonly byteCounter: OutputByteCounter | undefined;
 
-  constructor(request?: ModelRequest) {
-    this.byteCounter = streamStateByteCounter(request);
+  constructor(request?: ModelRequest, ownTools: Iterable<string> = []) {
+    this.byteCounter = streamStateByteCounter(request); this.otherCall = new OtherToolCall(ownTools);
   }
 
   private appendContent(text: string): void {
@@ -6467,7 +6467,9 @@ class AnthropicMessagesStreamState {
   private stopReason: string | undefined;
   private stopSequence: string | undefined;
   private stopDetails: unknown;
-  private stopped = false;
+  stopped = false; // `message_stop` came
+  ended: AnswerEnded = false; // and no further message has begun since
+  private readonly otherCall: OtherToolCall;
 
   /** True once the stream sent `message_stop`, or a `message_delta` with its `stop_reason`. */
   get finished(): boolean {
@@ -6478,14 +6480,13 @@ class AnthropicMessagesStreamState {
     const type = typeof event.type === "string" ? event.type : "";
     const events: ModelStreamEvent[] = [];
     if (type === "message_stop") {
-      this.stopped = true;
+      this.stopped = true; this.ended = this.otherCall.end;
       return events;
     }
     if (type === "message_start") {
+      this.ended = false;
       const message = isObject(event.message) ? event.message : undefined;
-      if (typeof message?.id === "string") {
-        this.messageId = message.id;
-      }
+      if (typeof message?.id === "string") this.messageId = message.id;
       if (typeof message?.model === "string") {
         this.model = message.model;
       }
@@ -6499,7 +6500,9 @@ class AnthropicMessagesStreamState {
       const block = isObject(event.content_block) ? event.content_block : undefined;
       const index = typeof event.index === "number" ? event.index : this.toolCallParts.size;
       if (block !== undefined) this.blocks.set(index, { ...block });
+      if (block?.type === "text") this.otherCall.piece();
       if (block?.type === "tool_use") {
+        if (typeof block.name === "string") this.otherCall.piece(block.name);
         this.toolCallParts.set(index, {
           index,
           ...(typeof block.id === "string" ? { id: block.id } : {}),
@@ -9120,8 +9123,8 @@ class ChatCompletionStreamState {
   /** The request's answer byte limit, when set: text past it is not kept in `content` (memory only; events stay whole). */
   private readonly byteCounter: OutputByteCounter | undefined;
 
-  constructor(request?: ModelRequest) {
-    this.byteCounter = streamStateByteCounter(request);
+  constructor(request?: ModelRequest, ownTools: Iterable<string> = []) {
+    this.byteCounter = streamStateByteCounter(request); this.answerEnd = new ChatAnswerEnd(ownTools);
   }
 
   private appendContent(text: string): void {
@@ -9147,7 +9150,7 @@ class ChatCompletionStreamState {
   private model: string | undefined;
   /** OpenRouter's `provider` field: the upstream provider that served the request. */
   servedProvider: string | undefined;
-
+  readonly answerEnd: ChatAnswerEnd;
   /** The model the response names. */
   get servedModel(): string | undefined {
     return this.model;
@@ -9168,7 +9171,7 @@ class ChatCompletionStreamState {
     }
 
     const events: ModelStreamEvent[] = [];
-    const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
+    const choices = this.answerEnd.accept(chunk);
     // Logprobs belong to choice 0 wherever it sits in the chunk; an unindexed first choice is choice 0.
     const first = choices.find((choice) => isObject(choice) && choice.index === 0)
       ?? (isObject(choices[0]) && choices[0].index === undefined ? choices[0] : undefined);
@@ -9357,8 +9360,8 @@ class ResponsesStreamState {
   /** The request's answer byte limit, when set: text past it is not kept in `content` (memory only; events stay whole). */
   private readonly byteCounter: OutputByteCounter | undefined;
 
-  constructor(request?: ModelRequest) {
-    this.byteCounter = streamStateByteCounter(request);
+  constructor(request?: ModelRequest, ownTools: Iterable<string> = []) {
+    this.byteCounter = streamStateByteCounter(request); this.otherCall = new OtherToolCall(ownTools);
   }
 
   private appendContent(text: string): void {
@@ -9366,6 +9369,8 @@ class ResponsesStreamState {
   }
   usage: JsonObject | undefined;
   completed = false;
+  ended: AnswerEnded = false; // `completed`, and no further response or output item has come since
+  private readonly otherCall: OtherToolCall;
   private readonly functionCalls = new Map<string, PartialToolCall>();
   private readonly eventTypes = new Set<string>();
   private responseId: string | undefined;
@@ -9375,6 +9380,12 @@ class ResponsesStreamState {
   }
   private model: string | undefined;
   private status: string | undefined;
+  /** What an output item says of who answers it: a function call by its name, a message by nobody. */
+  private noteItem(item: JsonObject): void {
+    if (item.type === "message") this.otherCall.piece();
+    else if (item.type === "function_call" && typeof item.name === "string") this.otherCall.piece(item.name);
+  }
+
   /** The last `status` the API sent on the response, once seen. */
   get responseStatus(): string | undefined {
     return this.status;
@@ -9396,9 +9407,9 @@ class ResponsesStreamState {
 
   accept(event: JsonObject): ModelStreamEvent[] {
     const type = typeof event.type === "string" ? event.type : "";
-    if (type) {
-      this.eventTypes.add(type);
-    }
+    if (type) this.eventTypes.add(type);
+    if (type === "response.created" || isObject(event.item) || typeof event.item_id === "string") this.ended = false;
+    if (isObject(event.item)) this.noteItem(event.item); else if (type === "response.output_text.delta") this.otherCall.piece();
 
     const response = isObject(event.response) ? event.response : undefined;
     if (typeof response?.id === "string") {
@@ -9433,9 +9444,10 @@ class ResponsesStreamState {
           }
         ];
       }
-      this.completed = true;
       const events: ModelStreamEvent[] = [];
       const output = Array.isArray(response?.output) ? response.output : [];
+      for (const item of output) if (isObject(item)) this.noteItem(item);
+      this.completed = true; this.ended = this.otherCall.end;
       if (output.length > 0) this.completedOutput = output;
       for (const [outputIndex, item] of output.entries()) {
         if (isObject(item) && item.type === "message") {
@@ -9553,7 +9565,7 @@ class ResponsesStreamState {
       // The output cap cut the answer short. generate() returns the truncated text, so the stream does
       // too: the caller keeps what was written and the usage that was billed, and sees status
       // "incomplete" in the raw summary. Other incomplete reasons (content_filter) stay errors.
-      this.completed = true;
+      this.completed = this.ended = true;
       this.finishReason = "max_output_tokens";
       return [];
     }
@@ -10524,7 +10536,6 @@ function withAnthropicStableBreakpoint(messages: readonly JsonValue[], cachingOn
 // over what is kept. Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { withOmegaEvidenceIntegrity } from "./evidence-integrity.js";
 import { pathSegment } from "./path-segment.js";
-
 /** A function tool's wire definition; with `strict`, the schema is shaped and the tool carries `strict: true` when the API can enforce it. */
 function anthropicFunctionTool(tool: ModelRequest["tools"][number], name: string, strict: boolean): JsonObject {
   const shaped = strict && tool.inputSchema !== undefined ? anthropicToolInputSchema(tool.inputSchema) : undefined;
@@ -10638,14 +10649,14 @@ async function* readChatCompletionsSseData(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal | undefined,
   providerId: string,
-  gatewayEvidence: OneKeyGatewayEvidence | undefined
+  gatewayEvidence: OneKeyGatewayEvidence | undefined,
+  ended: () => AnswerEnded
 ): AsyncIterable<string> {
   try {
-    yield* readServerSentEventData(body, signal, {
-      providerId,
-      api: "chat.completions",
+    yield* readAnswerEvents(readServerSentEventData, body, signal, {
+      providerId, api: "chat.completions",
       expected: "a finish_reason or [DONE]"
-    });
+    }, ended);
   } catch (caught) {
     if (isModelStreamInterruptedError(caught) && gatewayEvidence !== undefined) {
       throw withOneKeyGatewayEvidence(caught as ModelStreamInterruptedError, gatewayEvidence);
@@ -10687,7 +10698,7 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
 }
 import { capDefaultModelOutputAllowance } from "./default-output-allowance.js";
 import { ThinkingBinding, anthropicBindsThinking } from "./anthropic-thinking-binding.js";
-import { takeModelResend } from "./model-resend-allowance.js";
+import { takeModelResend } from "./model-resend-allowance.js"; import { ChatAnswerEnd, OtherToolCall, endOnlySilence, endsOnlySilence, leftOfSilence, noteEvent, openAnswerLine, readAnswerEvents, type AnswerEnded } from "./model-answer-line.js";
 import { maskErrorBody } from "./provider-error-body.js";
 import { anthropicNotSent, anthropicRefusesForcedTool, anthropicRefusesSampling, anthropicThinksByDefault, withUnmetToolChoice } from "./anthropic-model-refusals.js";
 import { thinkingRoomDeclaration } from "./model-thinking-room.js";

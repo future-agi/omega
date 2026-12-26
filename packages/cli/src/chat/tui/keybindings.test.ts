@@ -63,6 +63,10 @@ describe("keybindings reference (K1a)", () => {
     expect(card.toLowerCase()).toContain("redo");
   });
 
+  it("names marking with the mouse, and the terminal's own way", () => {
+    expect(renderKeybindings()).toMatch(/\/message-box[\s\S]*drag\s+mark and copy[\s\S]*⌥ drag · ⇧ drag\s+mark the terminal's own way/u);
+  });
+
   // flow-keymap-conflict (f0022.1): App's global handler opens the transcript pager on ⌃T, and /keymap
   // reserves ⌃T for it, but the reference card never named it.
   it("names ⌃T, the transcript pager, among the global keys", () => {

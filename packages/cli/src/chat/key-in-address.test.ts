@@ -42,8 +42,78 @@ describe("a part of an address", () => {
     "Rechtsschutzversicherungsgesellschaften",
     "lentokonesuihkuturbiinimoottoriapumekaanikko",
     "WHO-COVID-19-REPORT-2025",
+    "best-tech-gear-2025-made-easy",
+    "GHSA-ppcf-545x-q33p",
+    "desk-organizer-for-home-office-internationalization2025",
+    "disk-encryption2025-recommendations",
+    "@52.52,13.405,12z",
+    "f(x)=3x^2+2x-5",
   ])("%s is words", (part) => {
     expect(carriesKey(part)).toBe(false);
+  });
+
+  it.each([
+    "apiUtils-D2eCCKpT.js",
+    "ProductModelsPanel-DtChEAon.js",
+    "product-bk-1e9u3.js",
+    "index-C_x-4aBc.mjs",
+    "main.3f2b8c1e7d44a9b19e61.chunk.css",
+    "e4af272ccee01ff0-s.p.woff2",
+    "logo-4a9b9e61c2d3-800x600.webp",
+    "page-9d0c1b2a3f4e5d6c.js.map",
+  ])("%s is the name of a file that a build made", (name) => {
+    expect(asksForKey(`https://a.example/assets/${name}`)).toBe(false);
+  });
+
+  it("a key with the ending of a file is one", () => {
+    const next = dice(43);
+    const of = (letters: string, length: number): string =>
+      Array.from({ length }, () => letters[next(letters.length)]!).join("");
+    const missed = [16, 20, 24, 32].flatMap((length) =>
+      [".js", ".min.js", ".png", "-800x600.webp"].flatMap((end) =>
+        ["p/", "p/logo-", "p?note=", "p#"].flatMap((at) => {
+          const free = Array.from({ length: 200 }, () => `${at}${of(ALL, length)}${end}`).filter(
+            (rest) => !asksForKey(`https://a.example/${rest}`),
+          );
+          return free.length > 24 ? [`${length} at ${at}…${end}: ${free.length} of 200`] : [];
+        }),
+      ),
+    );
+    expect(missed).toEqual([]);
+    const halves = Array.from({ length: 200 }, () => `${of(ALL, 8)}-${of(ALL, 8)}.js`);
+    const free = halves.filter((name) => !asksForKey(`https://a.example/p/${name}`));
+    expect(free.length).toBeLessThan(60);
+    // What stands in the place of the hash can be a word or a number: it does not cover the piece in front of it.
+    for (const behind of ["@TWQMMOVJ.svg", "-pictures.svg", "-20261226.webp", ".svg"]) {
+      const names = Array.from({ length: 200 }, () => `${of(ALL, 12)}${behind}`);
+      const open = names.filter((name) => !asksForKey(`https://a.example/p/${name}`));
+      expect(open.length, behind).toBeLessThan(50);
+    }
+    // Behind the `?` no build has put a file: there the short hex of a hash counts too.
+    expect(asksForKey("https://a.example/p?note=3f2b8c1e7d44a9b19e61.png")).toBe(true);
+    expect(asksForKey("https://a.example/3f2b8c1e7d44a9b19e61.png/a")).toBe(true);
+  });
+
+  it("an address with many long parts is asked about at once", () => {
+    const parts = Array.from({ length: 40 }, () => "sk-a-".repeat(799));
+    for (const url of [
+      `https://a.example/${parts.join("/")}`,
+      `https://a.example/a?${parts.map((part, at) => `q${at}=${part}`).join("&")}`,
+      `https://a.example/a#${parts.map((part, at) => `q${at}=${part}`).join("&")}`,
+    ]) {
+      const began = performance.now();
+      expect(asksForKey(url)).toBe(true);
+      expect(performance.now() - began).toBeLessThan(500);
+    }
+    expect(asksForKey(`https://a.example/${"berlin-rents/".repeat(200)}`)).toBe(false);
+  });
+
+  it("a part of thousands of signs is asked about at once", () => {
+    for (const part of ["eyJ", "sk-a-", "A1b2-"]) {
+      const began = performance.now();
+      expect(asksForKey(`https://a.example/p?q=${part.repeat(25_000)}`)).toBe(true);
+      expect(performance.now() - began).toBeLessThan(1_000);
+    }
   });
 
   it("a key is one, in every form Omega knows", () => {
@@ -72,9 +142,16 @@ describe("a part of an address", () => {
       "with signs in it": () => of(`${ALL}_-`, 24),
       "small letters": () => of(LOWER, 32),
       capitals: () => of(LOWER.toUpperCase(), 32),
+      password: () => encodeURIComponent(of(`${ALL}!$*_-.`, 16)),
+      "password, more signs": () => encodeURIComponent(of(`${ALL}!@#$%^&*()_+-=`, 20)),
     };
     // Letters of one kind alone are the closest to a word: there a few more are missed.
-    const mayMiss: Readonly<Record<string, number>> = { "small letters": 40, capitals: 40 };
+    const mayMiss: Readonly<Record<string, number>> = {
+      "small letters": 40,
+      capitals: 40,
+      password: 50,
+      "password, more signs": 30,
+    };
     const missed = Object.entries(forms).flatMap(([name, make]) => {
       const keys = Array.from({ length: 500 }, make).filter((key) => !carriesKey(key));
       return keys.length > (mayMiss[name] ?? 10)
@@ -112,16 +189,45 @@ describe("a part of an address", () => {
       ["nt", "n_", () => of(ALL, 46)],
       ["pp", "lx-", () => of(ALL, 48)],
     ];
+    const places = ["x/", "x?q=", "x#", "x/my_", "x/backup", "x?q=old_"];
     const missed = kinds.flatMap(([a, b, rest]) => {
       const keys = Array.from({ length: 200 }, () => encodeURIComponent(`${a}${b}${rest()}`));
-      return ["https://a.example/x/", "https://a.example/x?q=", "https://a.example/x#"].flatMap(
-        (at) => {
-          const free = keys.filter((key) => !asksForKey(`${at}${key}`)).length;
-          return free === 0 ? [] : [`${a}${b} at ${at}: ${free} of 200`];
-        },
+      return places.flatMap((at) =>
+        ["", ".js", ".min.css", ".png"].flatMap((end) => {
+          const free = keys.filter((key) => !asksForKey(`https://a.example/${at}${key}${end}`));
+          return free.length === 0 ? [] : [`${a}${b} at ${at}…${end}: ${free.length} of 200`];
+        }),
       );
     });
     expect(missed).toEqual([]);
+  });
+
+  it("a key that is cut into pieces of one length is one, and a UUID between words", () => {
+    const next = dice(31);
+    const of = (letters: string, length: number): string =>
+      Array.from({ length }, () => letters[next(letters.length)]!).join("");
+    const forms: Readonly<Record<string, () => string>> = {
+      "all signs": () => of(`${ALL}_-`, 40),
+      "small letters and digits": () => of(`${LOWER}${DIGITS}`, 32),
+      "capitals and digits": () => of(`${LOWER.toUpperCase()}${DIGITS}`, 32),
+      hash: () => of(HEX, 32),
+      known: () => ["gh", "p_", of(ALL, 36)].join(""),
+    };
+    const missed = Object.entries(forms).flatMap(([name, make]) =>
+      [4, 5, 6, 8].flatMap((length) =>
+        ["-", ".", "_"].flatMap((sign) => {
+          const cut = (key: string): string =>
+            key.match(new RegExp(`.{1,${length}}`, "gu"))!.join(sign);
+          const free = Array.from({ length: 200 }, () => cut(make())).filter(
+            (key) => !carriesKey(key),
+          );
+          return free.length > 4 ? [`${name}, ${length} ${sign}: ${free.length} of 200`] : [];
+        }),
+      ),
+    );
+    expect(missed).toEqual([]);
+    const uuid = [8, 4, 4, 4, 12].map((length) => of(HEX, length)).join("-");
+    expect(carriesKey(`my-report-${uuid}-summary-2025.html`)).toBe(true);
   });
 
   it("none of 500 real addresses, and no readable question, is called a key", () => {

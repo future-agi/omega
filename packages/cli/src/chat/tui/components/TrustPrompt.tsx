@@ -5,7 +5,7 @@ import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText } from "../../termi
 import { wrapWords } from "./approval-card-text.js";
 import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
-import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
+import { trustResolutionAllowsRelaxations } from "../../directory-trust.js";
 import { directoryTrustPreview } from "../../directory-trust-preview.js";
 import { answerInWords, saysNo, saysStop } from "../../answer-words.js";
 import {
@@ -28,7 +28,7 @@ import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
  * A directory with no verified decision is reduced (`directoryTrustAllowsRelaxations`, the one trust predicate), and
  * the launch card is shown before any of its content loads: App does not start the controller, which reads the
  * instruction files, `.omega/agents` specs, stored skills and the project config, before the card is answered. The
- * card offers two decision rows: "trust this directory" and "run reduced". `p` opens a one-time preview that lists
+ * card offers two answers: "Yes" and "Not now, ask me before every step". `p` opens a one-time preview that lists
  * the files and settings by name ({@link directoryTrustPreview}) and decides nothing. A card that is dismissed (Esc,
  * Ctrl-C, a closed window) leaves the directory undecided, which is reduced.
  *
@@ -36,14 +36,14 @@ import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
  *
  * When a key counts is the same for every question of Omega (`consent-gesture.ts`). Here:
  *
- *   - `1` trusts the directory and `2` runs reduced. Enter takes the marked row, "yes" or "no" and Enter the same.
- *   - On the launch card the answer is kept for this directory unless "remember" is switched off; on `/trust` it is for
- *     this session unless "remember" is switched on. Space switches it, and it saves nothing by itself.
- *   - Where the card opens is {@link trustCardOpensOn} (lead rulings 270 and 307): on "run reduced" wherever this
- *     session runs reduced, so one reflexive Enter on it cannot widen anything.
+ *   - `1` trusts the directory and `2` does not. Enter takes the marked line, "yes" or "no" and Enter the same.
+ *   - The answer is kept, at the start and behind `/trust`, except in the home folder. Space makes it count for this chat only, or
+ *     keeps it after all; it answers nothing by itself.
+ *   - Which answer is marked first is {@link trustCardOpensOn}.
  *   - Esc is "decide later": at launch nothing is decided, held or saved, so the directory stays undecided and the
  *     session runs reduced; on `/trust`, no change.
- *   - Any other text goes to the message line and waits there for the next message; nothing on this card sends it.
+ *   - Any other text goes to the message line and waits there. With Enter behind it, it was sent: it goes out as soon as the card is
+ *     answered, and the card says so.
  */
 export interface TrustPromptProps extends WithTheme {
   readonly ceremony: TrustCeremonyModel;
@@ -58,8 +58,10 @@ export interface TrustPromptProps extends WithTheme {
   readonly onStrayErase?: () => void;
   /** What stands in the message line under the card. */
   readonly draft?: () => string;
-  /** What the card's keys do now, so the footer row under the card ({@link trustCardFooterKeysForWidth}) says the same. */
-  readonly onKeyState?: (state: TrustCardKeyState) => void;
+  /** Enter came behind that text: it is a message that is to go out once the card is answered. */
+  readonly onSent?: () => void;
+  /** Such a message waits. */
+  readonly messageWaits?: boolean;
   /**
    * `/trust` mid-session: one line saying what applies now. Present ⇒ the card was opened on purpose, its title says
    * so, and Esc keeps what applies. Absent ⇒ the launch card, where Esc is "decide later".
@@ -79,7 +81,7 @@ export interface TrustPromptProps extends WithTheme {
   readonly keepsAnswer?: boolean;
   /** Why the launch card does not keep the answer by itself, in the place of the "remember" row while that is off. */
   readonly notKept?: string | undefined;
-  /** The option the card opens on, from {@link trustCardOpensOn} (lead rulings 270, 307), read once. Absent ⇒ `trusted`. */
+  /** The answer that is marked until the person chooses, from {@link trustCardOpensOn}. Absent ⇒ `trusted`. */
   readonly opensOn?: DirectoryTrustDecision;
   /** `/trust`: the SAVED decision (`savedDirectoryTrustDecision`), which the remember row names. Absent ⇒ none saved. */
   readonly saved?: DirectoryTrustDecision | undefined;
@@ -89,58 +91,61 @@ export interface TrustPromptProps extends WithTheme {
    * `maxInventoryRows` caps its rows, so a long list cannot push the choices off a short screen.
    */
   readonly inventory?: DirectoryTrustInventory | undefined; readonly maxInventoryRows?: number | undefined;
+  /** What a program that this folder starts can reach on this computer. `unread`: not known yet, and until then a yes does not count. */
+  readonly reach?: TrustReach | "unread";
+  /** Whether the list of what the folder brings is there. While it is read nothing is marked, and no yes counts. `late`: the card says that it could not be read. */
+  readonly folder?: "reading" | "read" | "late";
+  /** One line more when the folder brings a setting that loosens Omega's questions. */
+  readonly loosens?: string | undefined;
+  /** The answers, in their order; at least one that trusts and one that does not. */
+  readonly answers?: readonly TrustAnswer[];
 }
+
+/** `held`: commands are held in the folder. `asks`: they cannot be held here, so each one asks. `free`: they are neither held nor asked about. */
+export type TrustReach = "held" | "asks" | "free";
+/** What a yes means, in the words that are true on this computer. */
+export const TRUST_MEANS: Readonly<Record<TrustReach, readonly [string, string]>> = {
+  held: ["It can then run this project's own tests and scripts without asking.", "They can change files here, read your other files and use the internet."],
+  asks: ["Omega then follows this project's own instructions.", "It still asks before it runs a command."],
+  free: ["It can then run this project's own tests and scripts without asking.", "They can read and change all your files and use the internet."],
+};
+
+/** One line that answers the question. `id` comes back with the choice, for a caller with more than the two answers. */
+export interface TrustAnswer {
+  readonly words: string;
+  readonly decision: DirectoryTrustDecision;
+  readonly id?: string;
+}
+export const TRUST_ANSWERS: readonly TrustAnswer[] = [
+  { words: "Yes", decision: "trusted" },
+  { words: "Not now, ask me before every step", decision: "reduced" },
+];
 
 /** What the card hands back: a decision (saved only when `remember`), or nothing decided (Esc, Ctrl-C). */
 export type TrustPromptChoice =
   | { readonly kind: "later" }
-  | { readonly kind: "decide"; readonly decision: DirectoryTrustDecision; readonly remember: boolean; /** The models.json providers a `trusted` answer covers. */ readonly providers?: readonly ProjectProviderEntry[] };
-
-/**
- * The two decision rows in menu order. Preview is deliberately not a row: `p` opens it without competing with the
- * safe choice, so the card can stay a standard two-choice confirmation while keeping the preview reachable.
- */
-export const TRUST_OPTIONS: readonly DirectoryTrustDecision[] = ["trusted", "reduced"] as const;
-
-/** A decision row on the card. The read-only preview is opened with `p` and is not a decision. */
-export type TrustCardOption = DirectoryTrustDecision;
+  | { readonly kind: "decide"; readonly decision: DirectoryTrustDecision; readonly remember: boolean; readonly id?: string; /** The models.json providers a `trusted` answer covers. */ readonly providers?: readonly ProjectProviderEntry[] };
 
 /** The outcome typing falls back to: the recoverable one. */
 const SAFE_TRUST_DECISION: DirectoryTrustDecision = "reduced";
 
-export const TRUST_LABELS: Record<TrustCardOption, string> = {
-  trusted: "trust this directory",
-  reduced: "run reduced"
-};
-
-/** Plain-language gloss for the highlighted option. */
-export const TRUST_OPTION_GLOSS: Record<TrustCardOption, string> = {
-  trusted: "its AGENTS.md and saved approvals apply",
-  reduced: "its AGENTS.md stays out, commands and pages ask first"
-};
-
-/** Index the card opens on: `opensOn` (from {@link trustCardOpensOn}), `trusted` when absent. */
-export function trustDefaultIndex(opensOn: DirectoryTrustDecision = "trusted"): number {
-  return TRUST_OPTIONS.indexOf(opensOn);
-}
+const indexOfAnswer = (answers: readonly TrustAnswer[], decision: DirectoryTrustDecision): number => Math.max(0, answers.findIndex((answer) => answer.decision === decision));
 
 /** The card being opened, and the facts about the directory that decide where it opens (lead rulings 270 and 307). */
 export type TrustCard =
-  /** The launch card: it opens only on a directory with no verified decision, which is reduced. */
-  | { readonly card: "launch" }
+  /** The launch card: it opens only on a directory with no verified decision, which is reduced. `mayMarkYes`: `yesMayBeMarked` (trust-answer-kept.ts). */
+  | { readonly card: "launch"; readonly isKept: boolean; readonly mayMarkYes: boolean }
   /** The `/trust` card. `saved`: the SAVED decision (`savedDirectoryTrustDecision`); `now`: this session's (`resolveDirectoryTrust`). */
   | { readonly card: "command"; readonly saved: DirectoryTrustDecision | undefined; readonly now: Pick<DirectoryTrustResolution, "chainOk" | "decision"> };
 
 /**
- * Lead rulings 270 and 307 — the option a trust card opens on. `reduced` wherever this session runs reduced (the
- * trust predicate, {@link trustResolutionAllowsRelaxations}, is false: undecided, decided `reduced`, or a log that
- * fails verification), so one reflexive Enter (a double Enter after `/trust`) keeps it reduced. That is every launch
- * card, since the launch card only opens on a directory with no verified decision. The `/trust` card also opens on
- * `reduced` over a SAVED `reduced`. `trusted` only for `/trust` in a trusted session with nothing saved `reduced`.
+ * The answer that is marked when the question opens. At the start it is Yes only for a folder that brings nothing but files to read, and
+ * where the answer is kept: a key that was held or pressed before the card could be read does not count. Everywhere else it is "Not now".
+ * `/trust` marks what is in force, so one reflexive Enter behind it widens nothing.
  */
 export function trustCardOpensOn(card: TrustCard): DirectoryTrustDecision {
-  const enterOnTrustWouldWiden = card.card === "command" ? card.saved === "reduced" || !trustResolutionAllowsRelaxations(card.now) : true;
-  return enterOnTrustWouldWiden ? SAFE_TRUST_DECISION : "trusted";
+  if (card.card === "launch") return card.isKept && card.mayMarkYes ? "trusted" : SAFE_TRUST_DECISION;
+  return card.saved === "reduced" || !trustResolutionAllowsRelaxations(card.now) ? SAFE_TRUST_DECISION : "trusted";
 }
 
 /** What the `/trust` card shows on its `now` line, the option it opens on, and the saved decision its remember row names. */
@@ -150,36 +155,24 @@ export interface TrustCommandCard {
   readonly saved: DirectoryTrustDecision | undefined;
 }
 
-/**
- * The `/trust` card, read once when `/trust` opens it: its `now` line (`describeDirectoryTrustNow`), its opening
- * ({@link trustCardOpensOn}, from `saved` and this session's `resolution`) and `saved`, which the remember row names.
- */
+/** The `/trust` card, read once when `/trust` opens it: what holds now, and the answer it opens on. */
 export function trustCommandCard(resolution: DirectoryTrustResolution, saved: DirectoryTrustDecision | undefined): TrustCommandCard {
-  return { current: describeDirectoryTrustNow(resolution, saved), opensOn: trustCardOpensOn({ card: "command", saved, now: resolution }), saved };
-}
-
-/** Index of `reduced`. */
-export function trustSafeIndex(): number {
-  return TRUST_OPTIONS.indexOf(SAFE_TRUST_DECISION);
-}
-
-/** The "remember" row in the card's current state. `saved` (`/trust`): what the next launch uses, with remember off. */
-export function trustRememberLine(state: { readonly remember: boolean; readonly saved?: DirectoryTrustDecision | undefined }, compact = false): string {
-  if (state.remember) {
-    return compact
-      ? "[x] remember (space) · saved, /trust changes it"
-      : "[x] remember (space) — saved with a receipt; /trust changes it later";
-  }
-  const nextLaunch = state.saved === undefined ? "asked again next launch" : `next launch: saved ${state.saved}`;
-  return compact
-    ? "[ ] remember (space) · off: this session only"
-    : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
+  const now = !resolution.chainOk ? "Omega cannot read its earlier answers, so it trusts no folder."
+    : resolution.decision === undefined ? "Not answered yet, so Omega asks before every step."
+    : `Now: ${resolution.decision === "trusted" ? "yes" : "no, Omega asks before every step"}${resolution.inHand === true ? ", for this chat only" : ""}.`;
+  return { current: now, opensOn: trustCardOpensOn({ card: "command", saved, now: resolution }), saved };
 }
 
 /** Said when text at this card went to the message line. */
 export const TRUST_TEXT_KEPT = "your text is kept for your next message; this still waits";
 /** The same line at 60 columns or fewer; it fits the 40-column short card on one row. */
 export const TRUST_TEXT_KEPT_COMPACT = "text kept for your next message";
+/** Said while a message that was sent waits for the answer. */
+export const TRUST_MESSAGE_GOES = "Your message goes out after this.";
+/** Behind the Enter that sent a message, the next one answers the question only after this long (ms). */
+const SENT_ENTER_MS = 1_000;
+/** Nobody types an answer and Enter in less than this (ms). */
+const TYPED_ANSWER_MS = 60;
 /** A key that came before the card could be read. Fits the 40-column short card on one row. */
 export const TRUST_TOO_EARLY = "too early: press it again";
 /** The same for a key that was typed while the chat was stopped from another window. */
@@ -192,14 +185,15 @@ const TRUST_NOT_USED: Readonly<Record<KeyNotUsed, string>> = {
   new: TRUST_TOO_EARLY,
   stop: TRUST_AFTER_STOP,
   arrow: TRUST_ARROW_EARLY,
+  side: "your text waits: use up and down",
   held: TRUST_KEY_HELD,
   typing: TRUST_TEXT_KEPT,
   text: "Enter answers with what you typed",
   alt: "press the key without Option or Alt"
 };
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, draft, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false, keepsAnswer = false, notKept }: TrustPromptProps) {
-  const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, draft, onSent, messageWaits = false, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false, keepsAnswer = false, notKept, reach = "free", folder: reading = "read", loosens, answers = TRUST_ANSWERS }: TrustPromptProps) {
+  const [sel, setSel] = useState(() => indexOfAnswer(answers, opensOn ?? "trusted"));
   /**
    * Which option Enter would confirm. A ref: `useInput` closes
    * over React state, so a move and the Enter that follows it inside one commit window would be judged against the
@@ -207,6 +201,21 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
    * same opening index (the ref keeps the first render's `sel`).
    */
   const selRef = useRef(sel);
+  /** Whether a key for the question came. Until then the mark is the card's own, and it follows {@link opensOn}. */
+  const touchedRef = useRef(false);
+  const [touched, setTouched] = useState(false);
+  const touch = (): void => {
+    touchedRef.current = true;
+    setTouched(true);
+  };
+  const opening = indexOfAnswer(answers, opensOn ?? "trusted");
+  /** At a start nothing is marked before the folder is read. `/trust` marks what is in force, which is known. */
+  const nothingMarked = reading === "reading" && current === undefined && !touched;
+  useLayoutEffect(() => {
+    if (touchedRef.current || selRef.current === opening) return;
+    selRef.current = opening;
+    setSel(opening);
+  }, [opening]);
   const decisionPending = useRef(false);
   /** The card does not show the folder with the question ({@link TRUST_REFUSED_SMALL}). True until the first layout is measured. */
   const refusedRef = useRef(rows !== undefined);
@@ -220,9 +229,15 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /** "remember" — a REF for the decision, mirrored in state for the render. */
   const rememberRef = useRef(keepsAnswer);
   const [remember, setRemember] = useState(keepsAnswer);
-  /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
+  /** What the folder brings, while it is shown (names only, read when asked); undefined when it is not. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
-  useEffect(() => () => onKeyState?.("ready"), [onKeyState]); // off screen (answered, or a tool approval took its place): the next card starts fresh, so the footer must too
+  /** Whether the line under the answers is marked instead of one of them. A ref too: Enter must never answer from there. */
+  const [onShow, setOnShow] = useState(false);
+  const onShowRef = useRef(onShow);
+  const markShow = (next: boolean): void => {
+    onShowRef.current = next;
+    setOnShow(next);
+  };
   const decide = (choice: TrustPromptChoice): void => {
     if (decisionPending.current) return;
     decisionPending.current = true;
@@ -236,8 +251,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     return false;
   };
   /** `remembered` is what the card showed for "remember"; a choice by its own key does not need to be the marked one. */
-  const choose = (decision: DirectoryTrustDecision, remembered: boolean): boolean => {
-    if (decision === "trusted" && !shownInThisSize()) return say(TRUST_TOO_EARLY);
+  const choose = (at: number, remembered: boolean): boolean => {
+    const { decision, id } = answers[at] ?? answers[indexOfAnswer(answers, SAFE_TRUST_DECISION)]!;
+    if (decision === "trusted" && (reach === "unread" || reading === "reading" || !shownInThisSize())) return say(TRUST_TOO_EARLY);
     if (decision === "trusted" && refusedRef.current) {
       setTakenBack(size); // the card says why
       return false;
@@ -245,12 +261,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     // Trust, and an answer the person chose to save, is only what was on the screen.
     if ((decision === "trusted" || (rememberRef.current && !keepsAnswer)) && !remembered) return say(TRUST_TOO_EARLY);
     clock.answered();
-    decide({ kind: "decide", decision, remember: rememberRef.current });
+    decide({ kind: "decide", decision, remember: rememberRef.current, ...(id !== undefined ? { id } : {}) });
     return true;
   };
   const rememberOnScreen = (): boolean => answerOnScreen()?.endsWith(` ${rememberRef.current}`) === true;
   const mark = (next: number): void => {
-    if (TRUST_OPTIONS[next] === "trusted" && refusedRef.current) {
+    if (answers[next]?.decision === "trusted" && refusedRef.current) {
       // The person wanted trust: the choice that is left is not saved for the next time.
       rememberRef.current = false;
       setRemember(false);
@@ -260,25 +276,59 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     selRef.current = next;
     setSel(next);
   };
+  const keepOrNot = (): false => {
+    rememberRef.current = !rememberRef.current;
+    setRemember(rememberRef.current);
+    return say(undefined);
+  };
+  const showOrHide = (): false => {
+    setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
+    return say(undefined);
+  };
+  /**
+   * Text went to the message line from here, and no key was meant for the question since. The Enter that comes then ends that text: it sends
+   * it and answers nothing, whatever is marked.
+   */
+  const strayed = useRef(false);
+  const sentAt = useRef(Number.NEGATIVE_INFINITY);
+  /** How long the card had stood unchanged when the Enter was pressed that still waits: a yes pressed too early is none, however late it is taken. */
+  const stoodAtEnter = useRef<number | undefined>(undefined);
+  /** When the first sign of what stands on the card came. */
+  const lineSince = useRef<number | undefined>(undefined);
+  /** An answer and its Enter in the same moment were pasted, in a terminal that does not mark a paste. That is no yes. */
+  const cameAtOnce = (): boolean => {
+    const began = lineSince.current;
+    lineSince.current = undefined;
+    const ms = began === undefined ? Number.POSITIVE_INFINITY : performance.now() - began;
+    return ms >= 0 && ms < TYPED_ANSWER_MS;
+  };
+  const sent = (): false => {
+    strayed.current = false;
+    sentAt.current = Date.now();
+    if (onSent === undefined) return say(TRUST_TEXT_KEPT);
+    onSent();
+    return say(undefined);
+  };
   const onInput = (input: QuestionInput): boolean => {
     if (input.kind !== "message" && input.kind !== "erase") clock.tookKey();
     switch (input.kind) {
       case "line":
+        if (keys.line === "" && keys.pressed() === undefined) lineSince.current = undefined;
+        else lineSince.current ??= performance.now();
         setLine(keys.line);
         setPressed(keys.pressed());
-        if (keys.pressed() === "1" || keys.pressed() === "2") {
-          onKeyState?.("ready");
-          return say(keyArrivedNotice(keys.pressed()!, compact ? (keys.pressed() === "1" ? "trust" : "reduced") : trustRowLabel(TRUST_OPTIONS[Number(keys.pressed()) - 1]!, rememberRef.current), columns));
-        }
-        onKeyState?.(keys.line.trim().length > 0 ? "typed" : "ready");
+        if (keys.pressed() === ENTER_KEY) stoodAtEnter.current = clock.unchangedMs();
+        if (answers[Number(keys.pressed()) - 1] !== undefined) return say(keyArrivedNotice(keys.pressed()!, answers[Number(keys.pressed()) - 1]!.words, columns));
         return keys.line.length > 0 ? say(undefined) : false;
       case "message":
+        strayed.current = true;
         onStrayInput?.(input.text);
         return say(TRUST_TEXT_KEPT);
       case "erase":
         onStrayErase?.();
         return false;
       case "unused":
+        if (input.key === ENTER_KEY && strayed.current && (input.why === "typing" || input.why === "new")) return sent();
         return say(input.key === ENTER_KEY && (draftRef.current?.() ?? "").trim().length > 0 ? TRUST_TEXT_KEPT : TRUST_NOT_USED[input.why]);
       case "esc": {
         const rest = keys.clear();
@@ -287,49 +337,59 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         decide({ kind: "later" });
         return true;
       }
-      case "move":
+      case "move": {
+        strayed.current = false;
+        touch();
         say(undefined);
-        mark(Math.min(Math.max(0, selRef.current + input.delta), TRUST_OPTIONS.length - 1));
+        if (canShow && (onShowRef.current || (input.delta > 0 && selRef.current === answers.length - 1))) {
+          markShow(input.delta > 0);
+          return false;
+        }
+        mark(Math.min(Math.max(0, selRef.current + input.delta), answers.length - 1));
         return false;
+      }
       case "enter":
-        return choose(TRUST_OPTIONS[selRef.current] ?? SAFE_TRUST_DECISION, answerOnScreen() === answer());
+        const stood = stoodAtEnter.current ?? Number.POSITIVE_INFINITY;
+        stoodAtEnter.current = undefined;
+        if (onShowRef.current) return showOrHide();
+        if ((strayed.current || !touchedRef.current) && !messageWaits && onSent !== undefined && (draftRef.current?.() ?? "").trim() !== "") return sent();
+        if (msSince(sentAt.current) < SENT_ENTER_MS) return say(undefined); // the second Enter of somebody who presses it twice to send
+        if (nothingMarked) return say(TRUST_TOO_EARLY);
+        if (answers[selRef.current]?.decision === "trusted" && stood < CONSENT_SHORTCUT_ARM_MS) return say(TRUST_TOO_EARLY);
+        return choose(selRef.current, answerOnScreen() === answer());
       case "words": {
-        const begun = draftRef.current?.() ?? "";
-        const isAnswer = begun.trim().length === 0;
+        // A message that was sent is finished: what stands behind it is an answer again.
+        const isAnswer = messageWaits || (draftRef.current?.() ?? "").trim().length === 0;
         const said = !isAnswer ? undefined : saysNo(input.text) ? "no" : answerInWords(input.text);
         keys.line = "";
         setLine("");
-        onKeyState?.("ready");
         // "wait" and "cancel" are Esc in a word: no trust, and nothing is saved.
         if (isAnswer && saysStop(input.text)) {
           clock.answered();
           decide({ kind: "later" });
           return true;
         }
-        if (said !== undefined) return choose(said === "yes" ? "trusted" : "reduced", rememberOnScreen());
+        if (said === "yes" && cameAtOnce()) return say(TRUST_TOO_EARLY);
+        if (said !== undefined) return choose(indexOfAnswer(answers, said === "yes" ? "trusted" : "reduced"), rememberOnScreen());
         onStrayInput?.(input.text);
-        return say(TRUST_TEXT_KEPT);
+        return sent();
       }
       case "again":
         return false; // only a card that asks for a second Enter gets this, and this one does not
       default:
+        strayed.current = false;
+        touch();
         setPressed(undefined);
-        if (input.key === " ") {
-          rememberRef.current = !rememberRef.current;
-          setRemember(rememberRef.current);
-          return say(undefined);
-        }
-        if (input.key.toLowerCase() === "p") {
-          setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
-          return say(undefined);
-        }
-        return input.key === "1" || input.key === "2"
-          ? choose(TRUST_OPTIONS[Number(input.key) - 1]!, rememberOnScreen())
-          : say(`there is no ${input.key} here`);
+        if (input.key === " ") return keepOrNot();
+        if (input.key.toLowerCase() === "p") return showOrHide();
+        if (answers[Number(input.key) - 1]?.decision === "trusted" && cameAtOnce()) return say(TRUST_TOO_EARLY);
+        return answers[Number(input.key) - 1] !== undefined ? choose(Number(input.key) - 1, rememberOnScreen()) : say(`there is no ${input.key} here`);
     }
   };
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const waitsRef = useRef(messageWaits);
+  waitsRef.current = messageWaits;
   const latest = useRef(onInput);
   latest.current = onInput;
   const stops = useStops();
@@ -341,7 +401,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     newForMs: () => (keysWereTaken ? CONSENT_SHORTCUT_ARM_MS : QUESTION_NEW_MS),
     typing: () => clock.typing(),
     typedOn: () => clock.typedOn(),
-    begun: () => (draftRef.current?.() ?? "").trim().length > 0,
+    begun: () => !waitsRef.current && (draftRef.current?.() ?? "").trim().length > 0,
     sinceSameKey: () => clock.sinceSameKey(),
     answeredLast: () => lastAnsweringKey(Number.POSITIVE_INFINITY),
     isKey: (key) => /^[\dpP ]$/u.test(key),
@@ -366,8 +426,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       keys.dropWaiting();
       clock.tookKey();
       setRefusal(current !== undefined
-        ? "press Ctrl-C again to exit · esc leaves trust unchanged"
-        : "press Ctrl-C again to exit · esc decides later");
+        ? "Ctrl+C again leaves · Esc changes nothing"
+        : "Ctrl+C again leaves · Esc decides later");
       return;
     }
     keys.press(input, key);
@@ -379,42 +439,50 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const { escalation } = ceremony;
   const inner = width !== undefined ? (short ? width : width - 4) : undefined;
   const shown = (text: string): string => cardText(text, inner);
-  const shownSel = pressed === "1" || pressed === "2" ? Number(pressed) - 1 : sel;
-  const selected = TRUST_OPTIONS[Math.min(shownSel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
+  const pressedAt = pressed === undefined || answers[Number(pressed) - 1] === undefined ? undefined : Number(pressed) - 1;
+  const shownSel = pressedAt ?? sel;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
-  const texts = [ceremony.directory, current, escalation.scopeNote, escalation.reason, ...(inventory?.groups.flatMap((entry) => entry.items) ?? []), ...(preview ?? [])];
+  const texts = [ceremony.directory, escalation.scopeNote, escalation.reason, ...(inventory?.groups.flatMap((entry) => entry.items) ?? []), ...(preview ?? [])];
   const hidden = texts.some((text) => text !== undefined && (hasHiddenApprovalText(text) || hasUnseenText(text)));
   const typedHint = line.trim().length > 0;
+  const typedIsAnswer = onSent === undefined || answerInWords(line) !== undefined || saysNo(line) || saysStop(line);
   const notice = typedHint ? approvalTypedRow(line, Math.max(8, inner ?? 80))
-    : compact && refusal === TRUST_TEXT_KEPT ? TRUST_TEXT_KEPT_COMPACT : refusal;
+    : compact && refusal === TRUST_TEXT_KEPT ? TRUST_TEXT_KEPT_COMPACT : refusal ?? (messageWaits ? TRUST_MESSAGE_GOES : undefined);
 
-  const actionHint = compact
-    ? "Enter · ↑↓ · p preview · space"
-    : "Enter confirm · ↑↓ move · p preview · space remember";
-  const choiceHint = `${trustKeysLine(selected, compact)} · p preview · space remember`;
-  const risk = compact
-    ? "Files here can steer the model."
-    : "Omega can read, edit and run files here. Only trust folders you know.";
+  const risk = reach === "unread" ? "\n" : TRUST_MEANS[reach].join(short || compact ? " " : "\n");
+  const brings = inventory === undefined ? "" : bringsLine(inventory);
+  /** What runs by itself or loosens a question once the answer is yes. It has a row on every card that can be answered with yes. */
+  const starts = [
+    ...(inventory === undefined ? [] : startsLines(inventory)),
+    ...(loosens === undefined ? [] : [loosens]),
+    ...(reading === "late" ? ["Omega could not read what this folder brings."] : []),
+  ].join(" ");
+  /** Whether the line that shows what the folder brings is there: it brings something, and there is room for it. */
+  const canShow = !short && (inventory?.total ?? 0) > 0;
+  const isOpen = canShow && preview !== undefined;
+  const listed = inventory === undefined || short ? undefined : isOpen ? inventory : providersOf(inventory);
 
   // The parts that can be shortened share the rows that the rest of the card, and what is drawn around it, leave free.
   // The list comes first: a provider that is not on the screen is not approved. A path of any length has a fixed limit.
   const across = inner ?? Infinity;
-  const listLines = (most?: number): string[] => short || inventory === undefined ? [] : trustCardInventoryLines(inventory, width, compact, most);
-  const previewLines = short || preview === undefined ? [] : preview.flatMap((line) => wrapOutside(cardText(`  ${line}`, undefined), across).split("\n"));
+  const listLines = (most?: number): string[] => listed === undefined ? [] : trustCardInventoryLines(listed, width, compact, most);
+  const previewLines = short || preview === undefined || isOpen ? [] : preview.flatMap((line) => wrapOutside(cardText(`  ${line}`, undefined), across).split("\n"));
   const rowsOf = (text: string | undefined): number => text === undefined || text === "" ? 0 : shown(text).split("\n").length;
-  const nowText = current !== undefined && !short ? `now ${current}` : "";
-  const reasonText = short ? escalation.reason ?? escalation.scopeNote : escalation.escalated && escalation.reason !== undefined ? cardName(`▲ ${escalation.reason}`) : "";
+  const nowText = current !== undefined && !short ? current : "";
+  const reasonText = !escalation.escalated || escalation.reason === undefined ? "" : short ? escalation.reason : cardName(`▲ ${escalation.reason}`);
   const warning = hidden ? APPROVAL_HIDDEN_TEXT_WARNING : "";
   const [above, setAbove] = useState(0);
   const room = useRowsLeft(rows === undefined ? undefined : rows - above);
   // Kept between draws: the path is cut again only for another width or another number of rows.
   const path = useMemo(() => pathRowsOf(ceremony.directory, across), [ceremony.directory, across]);
   const allPathRows = Math.min(path.all, TRUST_PATH_ROWS);
-  const rememberText = remember || saved !== undefined ? trustRememberLine({ remember, saved }, compact) : notKept ?? "";
+  // An answer is kept without a word. Said is only what is not so: that it counts for this chat, or that it is kept after all.
+  const rememberText = remember ? (keepsAnswer ? "" : across < 40 ? "Kept for the next time." : "This answer is kept for the next time.")
+    : notKept !== undefined && (!short || notKept.length <= across) ? notKept : across < 40 ? "For this chat only." : "This answer counts for this chat only.";
   const rememberRows = short ? 0 : rowsOf(rememberText);
   const shareIn = (noticeRows: number, withRemember: boolean) => shareRows(room.left === undefined ? undefined : room.left - (withRemember ? rememberRows : 0), [
     [noticeRows, noticeRows],
-    [0, rowsOf(notice)],
+    [0, typedHint ? 1 : rowsOf(notice)], // the typed text is one row, and made safe already: the sign in front of it is ours
     [2, listLines(maxInventoryRows).length],
     [1, allPathRows],
     [1, 1],
@@ -422,11 +490,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     [1, short || reasonText === "" ? 0 : outsideRows(reasonText, across)],
     [1, rowsOf(nowText)],
     [1, rowsOf(warning)],
-    [2, previewLines.length]
+    [2, previewLines.length],
+    [0, Math.min(2, rowsOf(brings))],
+    [1, rowsOf(starts)]
   ]);
-  const shortWith = (small: boolean, forTrust = true) => shortCardRows(room.left, { small, forTrust, notice: notice !== undefined, wider: escalation.reason !== undefined, path: allPathRows, risk: rowsOf(risk), warning: rowsOf(warning) });
+  const shortWith = (small: boolean, forTrust = true) => shortCardRows(room.left, { small, forTrust, notice: notice !== undefined, wider: reasonText !== "", starts: starts !== "", brings: brings !== "", remember: rememberText !== "", path: allPathRows, risk: rowsOf(risk), warning: rowsOf(warning) });
   const approvable = (share: ReturnType<typeof shareRows>): readonly ProjectProviderEntry[] =>
-    short || share.short || inventory === undefined ? [] : trustCardShownProviders(inventory, width, compact, share.rows[2]);
+    share.short || listed === undefined ? [] : trustCardShownProviders(listed, width, compact, share.rows[2]);
   const wanted = inventory?.providers?.length ?? 0;
   const smallIn = (withRemember: boolean): boolean => approvable(shareIn(0, withRemember)).length < wanted || !holdsIn(withRemember, false);
   /** The rows of the path, and whether a part that must be on the screen for a yes has no row. */
@@ -447,7 +517,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const small = tooSmall || takenBack === size || !holds(false);
   const share = small ? shareWith(1) : roomy;
   const drawnProviders = approvable(share);
-  const [, noticeRows = 1, listRows = 2, , , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2] = share.rows;
+  const [, noticeRows = 1, listRows = 2, , , riskRows = 1, reasonRows = 1, nowRows = 1, warningRows = 1, previewRows = 2, bringsRows = 1, startsRows = 1] = share.rows;
   const reason = short || reasonText === "" ? reasonText : textInRows(reasonText, across, reasonRows);
   /** The title, the folder's name (both of its ends at least), the risk or the choices have no row: trust cannot be chosen. */
   const refused = !holds(small) || reason === undefined;
@@ -456,12 +526,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const folder = path.within(pathRows);
   const hint = typedHint
     ? (compact
-      ? `Enter answers with it · ${escWord}`
-      : `Enter answers with what you typed · Backspace deletes · ${escWord}`)
-    : trustHintLine(!refused && choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
+      ? `Enter ${typedIsAnswer ? "answers with" : "sends"} it · ${escWord}`
+      : `${typedIsAnswer ? "Enter answers with what you typed" : "Enter sends it once this is answered"} · Backspace deletes · ${escWord}`)
+    : CHOICE_HINT;
   // Trust waits when the folder is drawn in other rows; the other keys do not.
-  const clock = usePromptClock("trust", now, `${pathRows} ${reasonRows}`);
-  usePaintAtOnce(JSON.stringify([shownSel, line, remember, refusal, small, refused]));
+  const clock = usePromptClock("trust", now, `${pathRows} ${reasonRows} ${reach} ${starts} ${reading} ${opening}`);
+  usePaintAtOnce(JSON.stringify([shownSel, onShow, line, remember, refusal, messageWaits, small, refused]));
   const answerOnScreen = usePaintAtOnce(trustAnswer(sel, remember));
   const { stdout } = useStdout();
   /** What the last layout drew, and in which size: the only providers an answer may cover. */
@@ -476,9 +546,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     if (nextAbove !== above) setAbove(nextAbove);
     drawnRef.current = { providers: again ? [] : drawnProviders, columns: stdout?.columns, rows: stdout?.rows };
     refusedRef.current = again || refused;
-    if (again || !refused || TRUST_OPTIONS[selRef.current] !== "trusted") return;
-    selRef.current = trustSafeIndex();
-    setSel(trustSafeIndex());
+    if (again || !refused || answers[selRef.current]?.decision !== "trusted") return;
+    selRef.current = indexOfAnswer(answers, SAFE_TRUST_DECISION);
+    setSel(selRef.current);
     setTakenBack(size);
     rememberRef.current = false;
     setRemember(false);
@@ -497,73 +567,120 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     : compact ? TRUST_TOO_SMALL_COMPACT : TRUST_TOO_SMALL;
   const smallNotice = <Box ref={room.part(0)}>{small ? <Text color={theme.warn} bold>{cardLine(tooSmallText, inner)}</Text> : null}</Box>;
 
+  const title = [`Do you trust the folder ${cardName(nameOf(ceremony.directory))}?`, "Do you trust the folder?"].find((words) => cardLine(words, inner) === words) ?? "Trust the folder?";
+  const marked = (onShow || nothingMarked) && pressedAt === undefined ? -1 : shownSel;
+  // Where no row says that the answer is kept, or is not, although nobody expects it, the answer says it itself.
+  const kept = rememberText === "" || (short ? shortRows.remember > 0 : rememberShown) ? "" : remember ? ", also next time" : ", this chat only";
+  const choices = answers.map(({ words }, i) => (
+    <Text key={words} color={theme.text} bold={marked === i} wrap="truncate-end">
+      <Text color={theme.accentBright}>{markOf(marked === i)}</Text>
+      {`${words}${kept}`}
+    </Text>
+  ));
+
   if (short) {
-    // The list is not drawn here, so the card says which key shows it, on a row it already has.
-    const choices = "1 Trust · 2 Reduced";
-    const choicesWithPreview = `${choices} · p: what it loads`;
     return (
       <Box ref={room.card} flexDirection="column" {...(width !== undefined ? { width } : {})}>
-        <Box ref={room.part(1)}>{shortRows.title > 0 ? <Text bold color={theme.warn}>{cardLine("Directory trust check", inner)}</Text> : null}</Box>
+        <Box ref={room.part(1)}>{shortRows.title > 0 ? <Text bold color={theme.text}>{cardLine(title, inner)}</Text> : null}</Box>
         <Box ref={room.part(2)}><Text color={theme.text}>{directory}</Text></Box>
-        <Box ref={room.part(3)}>{shortRows.reason > 0 ? <Text color={theme.warn}>{cardLine(reasonText, inner)}</Text> : null}</Box>
+        <Box ref={room.part(3)}>{shortRows.reason > 0 && reasonText !== "" ? <Text color={theme.warn}>{cardLine(reasonText, inner)}</Text> : null}</Box>
         <Box ref={room.part(4)}>{hidden ? <Text color={theme.warn}>{startInRows(warning, inner, shortRows.warning)}</Text> : null}</Box>
-        <Box ref={room.part(5)}>{shortRows.risk > 0 ? <Text color={theme.warn}>{startInRows(risk, inner, shortRows.risk)}</Text> : null}</Box>
-        <Text color={theme.muted}>{typedHint || (inner !== undefined && choicesWithPreview.length > inner) ? choices : choicesWithPreview}</Text>
-        <Text color={theme.text} bold wrap="truncate-end">{shortRows.remember > 0 ? `Selected: ${trustRowLabel(selected, remember)}` : chosenRowWithoutRemember(selected, remember, across)}</Text>
-        <Box ref={room.part(6)}>{shortRows.remember > 0 ? <Text color={theme.muted} wrap="truncate-end">{`Remember: ${remember ? "on" : "off"} (space)`}</Text> : null}</Box>
+        <Box ref={room.part(5)}>{shortRows.risk > 0 ? <Text color={theme.text}>{startInRows(risk, inner, shortRows.risk)}</Text> : null}</Box>
+        <Box ref={room.part(9)}>{shortRows.starts > 0 && starts !== "" ? <Text color={theme.warn}>{cardLine(starts, inner)}</Text> : null}</Box>
+        <Box ref={room.part(10)}>{shortRows.brings > 0 && brings !== "" ? <Text color={theme.muted}>{cardLine(brings, inner)}</Text> : null}</Box>
+        {choices}
+        <Box ref={room.part(6)}>{shortRows.remember > 0 && rememberText !== "" ? <Text color={theme.muted} wrap="truncate-end">{rememberText}</Text> : null}</Box>
         <Box ref={room.part(8)}>{notice !== undefined && shortRows.notice > 0 ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}</Box>
-        {preview && <Text wrap="truncate-end">{cardLine(preview.join(", ") || "No files to load", inner)}</Text>}
+        {preview && <Text wrap="truncate-end">{cardLine(preview.join(", ") || "It brings nothing.", inner)}</Text>}
         {smallNotice}
-        <Box ref={room.part(7)}>{shortRows.keys > 0 ? <Text color={theme.muted} wrap="truncate-end">{typedHint ? `Enter answers with it · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text> : null}</Box>
+        <Box ref={room.part(7)}>{shortRows.keys > 0 ? <Text color={theme.muted} wrap="truncate-end">{hint}</Text> : null}</Box>
       </Box>
     );
   }
   return (
-    <Box
-      ref={room.card}
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.warn}
-      paddingX={1}
-      {...(theme.panel !== undefined ? { backgroundColor: theme.panel } : {})}
-      {...(width !== undefined ? { width } : {})}
-    >
-      <Box>
-        <Text color={theme.warn} bold>{"⚠ "}</Text>
-        <Text color={textOnCard(theme)} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
-      </Box>
+    <Box ref={room.card} flexDirection="column" paddingX={2} marginTop={1} {...(width !== undefined ? { width } : {})}>
+      <Text color={theme.text} bold>{cardLine(title, inner)}</Text>
       <Box ref={room.part(1)} flexDirection="column">
-        <Text color={textOnCard(theme)}>{directory}</Text>
+        <Text color={theme.text}>{directory}</Text>
         {hidden ? <Text color={theme.warn}>{startInRows(warning, inner, warningRows)}</Text> : null}
         {nowText !== "" ? <Text color={theme.muted}>{startInRows(nowText, inner, nowRows)}</Text> : null}
-        <Text color={theme.muted}>{startInRows(risk, inner, riskRows)}</Text>
+        <Text color={theme.text}>{reach === "unread" ? risk : startInRows(risk, inner, riskRows)}</Text>
+        {starts !== "" ? <Text color={theme.warn}>{startInRows(starts, inner, startsRows)}</Text> : null}
         {reasonText !== "" ? <Text color={theme.warn}>{wrapOutside(reason ?? DOES_NOT_FIT, across)}</Text> : null}
+        {brings !== "" && bringsRows > 0 && !isOpen ? <Text color={theme.muted}>{startInRows(brings, inner, bringsRows)}</Text> : null}
         {listLines(listRows).map((line, index) => (
           <Text key={`inventory-${index}`} color={theme.muted}>{line}</Text>
         ))}
       </Box>
       <Box flexDirection="column" marginTop={1}>
-        {TRUST_OPTIONS.map((option, i) => (
-          <Text key={option} {...(shownSel === i ? { color: theme.warn, bold: true } : { color: theme.muted })}>
-            {`${shownSel === i ? "❯" : " "} ${i + 1} ${rememberShown || option === "trusted" || !remember ? trustRowLabel(option, remember, across - 4) : `${TRUST_LABELS.reduced}, also next time`}`}
-            {shownSel === i && !compact && trustRowLabel(option, remember).length + TRUST_OPTION_GLOSS[option].length + 6 <= across ? <Text color={theme.muted} bold={false}>{`: ${TRUST_OPTION_GLOSS[option]}`}</Text> : null}
+        {choices}
+        {canShow ? (
+          <Text color={theme.text} bold={onShow && marked < 0} wrap="truncate-end">
+            <Text color={theme.accentBright}>{markOf(onShow && marked < 0)}</Text>
+            {isOpen ? "Hide what the folder brings" : "Show what the folder brings"}
           </Text>
-        ))}
+        ) : null}
       </Box>
-      {preview !== undefined ? (
-        <Box flexDirection="column">
-          <Text color={textOnCard(theme)}>{"would load if trusted (names only; nothing runs):"}</Text>
-          <Box ref={room.part(2)} flexDirection="column">
-            {firstRows(previewLines, inner, previewRows).map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{line}</Text>)}
-          </Box>
+      {previewLines.length > 0 ? (
+        <Box ref={room.part(2)} flexDirection="column">
+          {firstRows(previewLines, inner, previewRows).map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{line}</Text>)}
         </Box>
       ) : null}
-      <Box ref={room.part(3)}>{notice !== undefined && noticeRows > 0 ? <Text color={theme.warn}>{startInRows(notice, inner, noticeRows)}</Text> : null}</Box>
+      <Box ref={room.part(3)}>{notice !== undefined && noticeRows > 0 ? <Text color={theme.warn}>{typedHint ? notice : startInRows(notice, inner, noticeRows)}</Text> : null}</Box>
       {smallNotice}
-      <Text color={theme.muted}>{hint}</Text>
-      <Box ref={room.part(4)}>{rememberText !== "" && rememberShown ? <Text color={theme.warn}>{startInRows(rememberText, inner, rememberRows)}</Text> : null}</Box>
+      <Box ref={room.part(4)}>{rememberText !== "" && rememberShown ? <Text color={theme.muted}>{startInRows(rememberText, inner, rememberRows)}</Text> : null}</Box>
+      <Box marginTop={1}>
+        <Text color={theme.muted}>{hint}</Text>
+      </Box>
     </Box>
   );
+}
+
+/** The folder's own name, the last part of its path. */
+function nameOf(directory: string): string {
+  return directory.split(/[\\/]/u).filter((part) => part !== "").at(-1) ?? directory;
+}
+
+/** The model services that the folder names itself: a yes covers only what stands on the screen, so they are always listed. */
+function providersOf(inventory: DirectoryTrustInventory): DirectoryTrustInventory | undefined {
+  const groups = inventory.groups.filter(({ kind }) => kind === "models" && (inventory.providers ?? []).length > 0);
+  return groups.length === 0 ? undefined : { ...inventory, groups, total: groups.reduce((sum, { items }) => sum + items.length, 0) };
+}
+
+/** How the list names the work that is planned in the folder. */
+const PLANNED = "scheduled tasks";
+/** The groups with the folder's own agent files, and with the settings of its `.omega/chat.config.json`. */
+export const AGENTS_LABEL = "agents";
+export const SETUP_LABEL = "project settings";
+
+/** What the folder brings besides those, in one sentence; empty when it brings nothing. */
+function bringsLine({ groups, providers = [] }: DirectoryTrustInventory): string {
+  const parts = [...new Set(groups.flatMap(({ kind, label, items: all }) => {
+    const items = all.filter((item) => kind !== "tools" || !item.startsWith(PLANNED)); // startsLines names it
+    const [one = ""] = items;
+    const many = items.length;
+    if (many === 0) return [];
+    switch (kind) {
+      case "instructions": return [`its own instructions for agents (${one}${many > 1 ? ` and ${many - 1} more` : ""})`];
+      case "skills": return [many === 1 ? "a skill" : `${many} skills`];
+      case "mcpServers": return [many === 1 ? "a tool server" : `${many} tool servers`];
+      case "approvalSettings": return ["saved answers"];
+      case "tools": return [label === SETUP_LABEL ? "settings of its own" : label === AGENTS_LABEL ? "agents of its own" : "tools of its own"];
+      default: return kind === "models" && providers.length === 0 ? ["a models file of its own"] : [];
+    }
+  }))];
+  return parts.length === 0 ? "" : `It has ${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`}.`;
+}
+
+/** What of it runs by itself once the folder is trusted: hooks, and work that is planned. A hooks file that cannot be read counts too. */
+function startsLines({ groups }: DirectoryTrustInventory): string[] {
+  const hooks = groups.flatMap(({ kind, items }) => (kind === "hooks" ? items : []));
+  const count = hooks.reduce((sum, item) => sum + Number(/\((\d+)\)$/u.exec(item)?.[1] ?? 0), 0);
+  const isPlanned = groups.some(({ kind, items }) => kind === "tools" && items.some((item) => item.startsWith(PLANNED)));
+  return [
+    ...(count > 0 ? [`This project starts ${count} ${count === 1 ? "program" : "programs"} of its own (.omega/hooks.json).`] : hooks.length > 0 ? ["Omega cannot read this project's .omega/hooks.json."] : []),
+    ...(isPlanned ? ["It has planned work that starts by itself."] : []),
+  ];
 }
 
 /** The last row of a list cut to the card's row budget: how many rows it left out, and where the whole list is. */
@@ -632,12 +749,12 @@ function rowsAbove(card: DOMElement | null): number {
 
 /**
  * The rows of the short card's parts. `forTrust`: the title, the folder and the risk have one each, or trust is refused
- * (`short`). Once it is refused, the title and the risk give way too. The two rows of the choices are always drawn. The card's own keys are the first to be left out: the footer under the
- * card names them too. Without a row for Remember, the chosen row says whether the answer is kept. A scope `wider` than the folder comes before more of the path.
+ * (`short`), and so has what would start by itself. Once it is refused, the title and the risk give way too. The two rows of the choices are always drawn. The card's own keys are the first to be left out.
+ * Without a row for Remember, the answers say themselves what differs. A scope `wider` than the folder comes before more of the path.
  */
 function shortCardRows(
   left: number | undefined,
-  all: { readonly small: boolean; readonly forTrust: boolean; readonly notice: boolean; readonly wider: boolean; readonly path: number; readonly risk: number; readonly warning: number }
+  all: { readonly small: boolean; readonly forTrust: boolean; readonly notice: boolean; readonly wider: boolean; readonly starts: boolean; readonly brings: boolean; readonly remember: boolean; readonly path: number; readonly risk: number; readonly warning: number }
 ) {
   const share = shareRows(left, [
     [1, all.small ? 1 : 0],
@@ -646,21 +763,22 @@ function shortCardRows(
     [all.forTrust ? 1 : 0, 1],
     [0, all.notice ? 1 : 0],
     [0, all.wider ? 1 : 0],
-    [0, Math.min(all.path, 2) - 1],
-    [0, 1],
+    [all.forTrust && all.starts ? 1 : 0, all.starts ? 1 : 0],
+    [0, all.brings ? 1 : 0],
+    [0, all.remember ? 1 : 0],
+    [0, Math.min(all.path, 3) - 1], // three rows hold both ends of any name at 24 columns
     [0, all.risk - 1],
-    [0, all.wider ? 0 : 1],
     [1, all.warning],
     [0, 1],
-    [0, Math.max(0, all.path - 2)]
+    [0, Math.max(0, all.path - 3)]
   ]);
-  const [, path = 1, title = 1, risk = 1, notice = 1, wider = 1, morePath = 0, remember = 1, moreRisk = 0, scope = 1, warning = 1, keys = 1, restOfPath = 0] = share.rows;
-  return { short: share.short, path: path + morePath + restOfPath, title, risk: risk + moreRisk, notice, reason: wider + scope, remember, warning, keys };
+  const [, path = 1, title = 1, risk = 1, notice = 1, wider = 1, starts = 1, brings = 1, remember = 1, morePath = 0, moreRisk = 0, warning = 1, keys = 1, restOfPath = 0] = share.rows;
+  return { short: share.short, path: path + morePath + restOfPath, title, risk: risk + moreRisk, notice, reason: wider, starts, brings, remember, warning, keys };
 }
 
-/** What an Enter would answer: the highlighted choice, and whether it is remembered. */
+/** What an Enter would answer: the marked line, and whether it is remembered. */
 function trustAnswer(sel: number, remember: boolean): string {
-  return `${TRUST_OPTIONS[sel]} ${remember}`;
+  return `${sel} ${remember}`;
 }
 
 /** An outside name or path on this card: printable (`printableName`), and a space or a blank no terminal shows as one is a code too. */
@@ -712,79 +830,9 @@ function hangingRows(text: string, width: number | undefined, indent: string): s
   return [first, ...(rest.length > 0 ? wrapWords(rest, Math.max(1, width - indent.length)).map((row) => `${indent}${row}`) : [])];
 }
 
-/**
- * What each key does on the card, for the highlighted row: Enter does what the row says, and one arrow key then Enter
- * reaches the other choice. The card opens on "run reduced", so a plain Enter runs reduced; trusting is a deliberate
- * choice that takes the arrow first.
- */
-export function trustKeysLine(selected: TrustCardOption, compact = false): string {
-  if (selected === "reduced") return compact ? "Enter: run reduced · ↑ Enter: trust" : "Enter: run reduced · ↑ then Enter: trust this directory";
-  if (selected === "trusted") return compact ? "Enter: trust · ↓ Enter: run reduced" : "Enter: trust this directory · ↓ then Enter: run reduced";
-  return compact ? "Enter confirm" : "Enter confirm the highlighted choice";
-}
-
-/** The words of a row. One key trusts for good while "remember" is on, so the row says that before. */
-export function trustRowLabel(option: TrustCardOption, remember: boolean, room = Infinity): string {
-  if (option !== "trusted" || !remember) return TRUST_LABELS[option];
-  const whole = `${TRUST_LABELS.trusted}, also next time`;
-  return whole.length <= room ? whole : "trust, also next time";
-}
-
-/** The chosen row on a card that has no row for "Remember": it says itself whether the answer is kept. */
-function chosenRowWithoutRemember(option: TrustCardOption, remember: boolean, columns: number): string {
-  const kept = remember ? ["also next time", "kept"] : ["not kept"];
-  const words = option === "trusted" ? [TRUST_LABELS.trusted, "trust"] : [TRUST_LABELS.reduced];
-  const rows = ["Selected: ", "❯ "].flatMap((before) =>
-    words.flatMap((word) => kept.map((how) => `${before}${word}, ${how}`)));
-  return rows.find((row) => row.length <= columns) ?? `Selected: ${words.at(-1)!}`;
-}
-
-/** What the card's keys do: `ready` (Enter confirms the marked row), `typed` (Enter answers with the text on the card). */
-export type TrustCardKeyState = "ready" | "typed";
-
-export interface TrustCardFooterOptions {
-  readonly current?: string | undefined;
-  readonly compact?: boolean;
-  /** Absent ⇒ `ready`. */
-  readonly state?: TrustCardKeyState;
-}
-
-/** The footer row under the card (the status bar's place): the card's real keys, in place of the model name. */
-export function trustCardFooterKeys(options: TrustCardFooterOptions): string {
-  const esc = options.current !== undefined ? "esc no change" : "esc decide later";
-  if (options.state === "typed") {
-    return options.compact === true ? `Enter answers · ⌫ deletes · ${esc}` : `trust card · Enter answers with what you typed · Backspace deletes it · ${esc}`;
-  }
-  const remember = "space remember · ";
-  return options.compact === true ? `Enter confirm · ↑↓ · ${esc}` : `trust card · Enter confirm the highlighted row · ↑/↓ or tab move · ${remember}${esc}`;
-}
-
-/** The card's key row: the keys, then the Esc word where the row has room for it (the footer row always names Esc). */
-export function trustHintLine(keys: string, escWord: string, innerWidth: number | undefined): string {
-  const full = `${keys} · ${escWord}`;
-  return innerWidth === undefined || full.length <= innerWidth ? full : keys;
-}
-
-/** Width-fitted footer keys under the trust card: above 60 columns it drops only non-key words so every key stays on one row; at 60 columns or fewer App passes `compact`, which returns the compact footer. */
-export function trustCardFooterKeysForWidth(
-  columns: number | undefined,
-  options: TrustCardFooterOptions = {}
-): string {
-  const base = trustCardFooterKeys(options);
-  if (options.compact === true && options.state === "typed" && columns !== undefined && base.length > columns) {
-    return "Enter answers · ⌫ deletes"; // no room for Esc: the card's own key row names it
-  }
-  if (options.compact === true || columns === undefined || base.length <= columns) return base;
-  const esc = options.current !== undefined ? "esc no change" : "esc decide later";
-  if (options.state === "typed") return `Enter answers · ⌫ deletes · ${esc}`;
-  const remember = "space remember · ";
-  const fitted = `trust card · Enter confirm · ↑/↓/tab move · ${remember}${esc}`;
-  if (fitted.length <= columns) return fitted;
-  const short = `Enter confirm · ↑/↓/tab move · ${remember}${esc}`;
-  if (short.length <= columns) return short;
-  return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
-}
+import { CHOICE_HINT, markOf } from "./choice-hint.js";
 import { asAnswerKey, lastAnsweringKey } from "../terminal-input-guard.js";
+import { msSince } from "../typing-pause.js";
 import { keyArrivedNotice } from "./approval-keys.js";
 import { approvalTypedRow } from "./approval-card-text.js";
 import { folderInRows, outsideRows, printableName, textInRows, wrapOutside } from "../../../consent-text.js";
@@ -793,4 +841,3 @@ import { printableLine } from "../../terminal-text-sanitizer.js";
 import { inFlowBottom } from "../live-region-cap.js";
 import { liveRegionRowLimit } from "../live-viewport.js";
 import { shareRows, useRowsLeft } from "../trust-card-rows.js"; import { useStops } from "./use-stops.js";
-import { textOnCard } from "../theme.js";

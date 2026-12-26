@@ -1,4 +1,5 @@
-import { createTuiExitText } from "./exit-epilogue.js";
+import { createTuiExitText } from "./exit-epilogue.js"; import { terminalGuard } from "./terminal-guard.js"; import { messageBoxAtBottom } from "./message-box.js";
+import { startNews } from "./start-news.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { render } from "ink";
@@ -7,7 +8,7 @@ import { createElement } from "react";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { getTelemetryClient, reportUnhandledRejection } from "../../telemetry/index.js";
-import { makeRoomForExitListeners } from "../../exit-listeners.js";
+import { keepProgramWarnings, makeRoomForExitListeners } from "../../exit-listeners.js";
 import { formatTuiBackgroundError, formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -35,9 +36,8 @@ import {
   directoryTrustAllowsRelaxations,
   resolveGitRootAsync,
 } from "../directory-trust.js";
-import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
+import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js"; import { chatBegins } from "../far-start.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
-import { detectProviders } from "../onboarding-wizard.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
@@ -448,10 +448,11 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
+    const restore = `${options.restoreInputModes === true && options.alternateScreen ? "\x1b[?1002l" : ""}${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[H\x1b[J\x1b[?1049l" : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
+    terminalGuard().end();
     try { options.controller.stop(); } catch { /* terminal restoration still takes priority */ }
     try { options.afterRestore?.(); } catch { /* a detached terminal must not prevent shutdown */ }
     void shutdown();
@@ -552,47 +553,17 @@ export function resolveTuiWorkspaceRoot(args: readonly string[], workspace?: str
 }
 
 /**
- * Whether to open onboarding on launch. Explicit `--onboarding`/`--getstarted` always do. An explicit
- * `--backend` is also authoritative: the operator asked for a concrete route, so startup goes directly to
- * that route and lets its normal credential/error surface handle an unavailable provider. `--model` alone
- * only refines a route; it must not bypass onboarding when no backend/provider route was resolved. Otherwise
- * FIRST-RUN (no project `setup.completedAt`) auto-onboards even when an API key already exists, so a
- * brand-new `omega chat` greets the user with setup instead of silently bypassing the project-level flow.
- * A missing provider credential also opens onboarding to avoid an unusable echo prompt.
- * `--demo`/`--no-onboarding` suppress it. W1-11 — a DECLINE sticks: leaving the wizard without finishing persists
- * `setup.dismissedAt`, and a dismissed setup never auto-opens again (the welcome hint still points
- * at /getstarted). Pure + exported for tests.
+ * Whether the first questions open at a start: when they are asked for (`--onboarding`, `--getstarted`), and else only while Omega is not
+ * set up (`isSetUp`, set-up.ts). Who left them with Esc in this folder is not asked again there (W1-11: `setup.dismissedAt`), and
+ * neither is who passes `--no-onboarding` or `--demo`, or chats in a workspace that is somewhere else. Pure + exported for tests.
  */
 export function shouldOnboard(
   args: readonly string[],
-  env: NodeJS.ProcessEnv,
-  demo: boolean,
-  setupCompleted: boolean,
-  setupDismissed = false,
-  remoteWorkspace = false,
-  globalCredentialStored = false,
-  savedRoute?: { readonly backend?: string; readonly model?: string },
+  at: { readonly isSetUp: boolean; readonly wasLeft?: boolean; readonly isElsewhere?: boolean; readonly demo?: boolean },
 ): boolean {
-  if (args.includes("--onboarding") || args.includes("--getstarted")) { return true; }
-  if (remoteWorkspace) { return false; }
-  if (demo || args.includes("--no-onboarding")) { return false; }
-  if (setupDismissed) { return false; }
-  if (valueAfter(args, "--backend") !== undefined) { return false; }
-  // GLOBAL FAST-PATH (owner request): a deliberate prior login lives machine-wide in
-  // ~/.omega/connect.json, but `setup.completedAt` is PER-PROJECT — so a user who already connected a
-  // model was being re-onboarded in every new repo. If a global credential is already stored, the user
-  // is set up; don't force the wizard again. (Ambient env keys still fall through to the first-run
-  // behavior below, preserving the "greet a brand-new project with setup" intent; `/getstarted` and
-  // `--onboarding` always reopen it on demand.)
-  if (globalCredentialStored) { return false; }
-  // A saved local Claude Code route uses the user's own `claude` CLI auth (no connect.json secret).
-  if (savedRoute?.backend === "claude-code") { return false; }
-  if (!setupCompleted) { return true; }
-  // A completed keyless local route does not need an environment credential.
-  // Startup still resolves the saved route and reports its own connection failures.
-  if ((savedRoute?.backend === "ollama" || savedRoute?.backend === "lmstudio")
-    && savedRoute.model !== undefined && savedRoute.model.trim().length > 0) { return false; }
-  return !detectProviders(env).some((p) => p.configured);
+  if (args.includes("--onboarding") || args.includes("--getstarted")) return true;
+  if (at.isElsewhere === true || at.demo === true || args.includes("--no-onboarding")) return false;
+  return !at.isSetUp && at.wasLeft !== true;
 }
 
 /**
@@ -651,8 +622,8 @@ export async function prepareChatTuiLaunch(
   io: ChatCommandIo = {},
   hooks?: PrepareChatTuiHooks,
 ): Promise<PreparedChatTuiLaunch> {
-  makeRoomForExitListeners(); // here too: a plain start does not come through chat-command.ts
-  // A floating promise that rejects after its caller moved on must not take the session down with
+  makeRoomForExitListeners(); keepProgramWarnings(true); // here too: a plain start does not come through chat-command.ts
+  chatBegins(io.env); // A floating promise that rejects after its caller moved on must not take the session down with
   // Node's default crash dump — log the legible redacted line and keep running (audit finding).
   const disposeRejectionHandler = installTuiUnhandledRejectionHandler();
   // Honor `--workspace` from the CLI args, matching line-mode startup (startup-runtime.ts). Without this the
@@ -717,16 +688,14 @@ export async function prepareChatTuiLaunch(
   }
   // No provider was chosen for this chat, so the launch sends no key of the environment anywhere, not even for a list.
   const runsOnNoProvider = model === "echo" && (backend === undefined || backend === "echo") && !globalCredentialStored && !chatRouteNamed([], managedEnv);
-  const onboarding = shouldOnboard(
-    args,
-    io.env ?? process.env,
+  const isElsewhere = remoteWorkspace !== undefined || managedDaemonConfigured;
+  const bringOver = demo || isElsewhere ? undefined : bringOverLine(managedEnv);
+  const onboarding = shouldOnboard(args, {
+    isSetUp: demo || isElsewhere || storedChoice !== undefined || await isSetUp({ args, env: managedEnv, saved: config, stored: savedVendors }),
+    wasLeft: readOnboardingDismissal(workspaceRoot) !== undefined,
+    isElsewhere,
     demo,
-    config?.setup?.completedAt !== undefined,
-    readOnboardingDismissal(workspaceRoot) !== undefined,
-    remoteWorkspace !== undefined,
-    globalCredentialStored || storedChoice !== undefined,
-    config,
-  ) && !managedDaemonConfigured;
+  }) && !managedDaemonConfigured;
 
   // W3-05 — the directory trust ceremony: FIRST RUN PER DIRECTORY, gate before the first turn. It
   // composes with onboarding without double-prompting — each gate keys on its OWN persisted marker
@@ -830,7 +799,7 @@ export async function prepareChatTuiLaunch(
           )
     : createLiveTuiController({
         io: controllerIo,
-        args: cfgArgs, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}), ...(payerLine !== undefined ? { payerLine } : {}), ...(config !== undefined ? { leftProvider: savedProviderLeft(args, config.backend) } : {}),
+        args: cfgArgs, typedArgs: args, labelsDemo: true, showsUnsavedSignIn: true, ...(storedChoice !== undefined ? { storedChoice } : {}), ...(payerLine !== undefined ? { payerLine } : {}), ...(bringOver !== undefined ? { bringOver } : {}), ...(config !== undefined ? { leftProvider: savedProviderLeft(args, config.backend) } : {}),
         workspaceRoot: path.resolve(workspaceRoot),
         ...(lifecycleObservers.length > 0
           ? { onLifecycleEvent: (event: LiveControllerLifecycleEvent) => {
@@ -877,16 +846,18 @@ export async function prepareChatTuiLaunch(
   // R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the
   // chat is a contained, immersive app (restored cleanly on exit). The App renders a fixed-height layout (header /
   // bounded transcript / pinned composer + status). Default stays the proven native-scrollback surface.
-  const fullscreen = args.includes("--fullscreen");
+  // The first screen has decided already when it runs; it and this one must open the same way.
+  const fullscreen = hooks?.alreadyInAltScreen ?? messageBoxAtBottom(args, demo ? undefined : fileTuiPreferencesStore(tuiPreferencesFilePath(io.env ?? process.env), io.env ?? process.env).load(), process.stdout, io.env ?? process.env);
   const plain = args.includes("--plain");
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
+  forgetChatScreen();
   if (altScreen && !hooks?.alreadyInAltScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
   setTuiStdoutNonBlocking(out);
   // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
   // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.
   const terminalTitle = terminalTitleEnabled({ isTTY: out.isTTY === true, env: io.env ?? process.env })
-    ? createTerminalTitle({ write: (sequence) => { out.write(sequence); }, project: path.basename(path.resolve(workspaceRoot)) })
+    ? createTerminalTitle({ write: (sequence) => { out.write(sequence); }, project: nameOnScreen(path.basename(path.resolve(workspaceRoot))) })
     : undefined;
   if (terminalTitle !== undefined) attachTerminalTitle(controller, terminalTitle);
   else silenceTerminalTitle();
@@ -905,7 +876,7 @@ export async function prepareChatTuiLaunch(
     beforeExit: exitText.flush,
     output: out,
     input: process.stdin,
-    get alternateScreen() { return viewHasOwnScreen() || (altScreen && hooks?.leftAltScreen?.() !== true); },
+    get alternateScreen() { return viewHasOwnScreen() || ((chatHasOwnScreen() ?? altScreen) && hooks?.leftAltScreen?.() !== true); },
     restoreInputModes: out.isTTY === true,
     restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
@@ -937,15 +908,14 @@ export async function prepareChatTuiLaunch(
     ChatAppComponent: ChatApp,
     CrashBoundaryComponent: TuiCrashBoundary,
     appProps: {
+      ...(demo ? {} : startNews(io.env ?? process.env, args)),
       controller,
       initialStatus,
       theme: launchTheme,
       onboarding, fromTerminal: true, ...(runsOnNoProvider ? { modelListEnv: withoutProviderKeys(managedEnv) } : {}),
       // First run with nothing to talk to: the login menu opens by itself once trust is answered.
-      ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
-        ? { autoOpenLoginMenu: true }
-        : {}),
-      ...(trustCeremony !== undefined ? { trustCeremony } : {}), ...(io.firstMessage !== undefined ? { initialSubmits: [{ text: io.firstMessage }] } : {}),
+      ...(shouldAutoOpenLoginMenu({ onboarding, args }) ? { autoOpenLoginMenu: true } : {}),
+      ...(trustCeremony !== undefined ? { trustCeremony } : {}), ...(io.firstMessage !== undefined ? { initialSubmits: [{ text: io.firstMessage }] } : {}), ...(io.chatList === true ? { opensChatList: true } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       speechArgs: cfgArgs,
       ...(io.fetch !== undefined ? { speechFetch: io.fetch } : {}),
@@ -963,7 +933,9 @@ export async function prepareChatTuiLaunch(
 }
 
 export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}): Promise<number> {
-  const prepared = await prepareChatTuiLaunch(args, io);
+  const first = firstScreen();
+  const prepared = await prepareChatTuiLaunch(args, io, first?.hooks);
+  if (first !== undefined) return await first.show(prepared); // it is up already, and takes the chat in
   // GATE-CT-004 — the startup indicator has done its job the moment the UI is about to paint. Erase
   // it deterministically here rather than relying on the stdout guard, so no frame can contain a
   // stale elapsed figure above the banner.
@@ -1077,17 +1049,17 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
     const startChat = controller.start;
     controller.start = (handlers) => {
       const started = startChat(handlers);
-      const say = (): void => handlers.onMessage({ id: "another-chat", role: "system", text: otherChat });
+      const say = (): void => handlers.onMessage({ id: "another-chat", role: "system", text: otherChat.replace(/\. Both can change the same files\.[^]*$/u, ". Both can change the same files.") });
       void Promise.resolve(started).then(say, say); // below a resumed conversation, not above it
       return started;
     };
   }
   if (typeof controller.resolveApproval === "function") {
     const resolveApproval = controller.resolveApproval.bind(controller);
-    controller.resolveApproval = (id, decision, cause) => {
+    controller.resolveApproval = (id, decision, cause, words) => {
       pending.delete(id);
       live.update({ pendingApprovals: pending.size });
-      return resolveApproval(id, decision, cause);
+      return resolveApproval(id, decision, cause, words);
     };
   }
   const stop = controller.stop.bind(controller);
@@ -1102,34 +1074,6 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
   });
 }
 
-/**
- * Whether this launch opens the login menu by itself (`first-run-login.ts`): it already opens setup, and
- * nothing is usable — no provider in the environment, no saved route, no login on this machine to reuse.
- */
-function launchAutoOpensLoginMenu(input: {
-  readonly onboarding: boolean;
-  readonly args: readonly string[];
-  readonly env: NodeJS.ProcessEnv;
-  readonly savedRoute: { readonly backend?: string; readonly model?: string } | undefined;
-}): boolean {
-  if (!input.onboarding) return false;
-  let providerConfigured = true;
-  let reusableLoginDetected = true;
-  try {
-    providerConfigured = detectProviders(input.env).some((provider) => provider.configured);
-    reusableLoginDetected = foundLoginOnLaunch(input.env);
-  } catch {
-    // A failed read must never open a menu over a setup that could have used it: stay closed.
-  }
-  return shouldAutoOpenLoginMenu({
-    onboarding: input.onboarding,
-    args: input.args,
-    providerConfigured,
-    reusableLoginDetected,
-    ...(input.savedRoute !== undefined ? { savedRoute: input.savedRoute } : {}),
-  });
-}
-
 /** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
 function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
   const motionOverride = launchMotionOverride(env, stdoutIsTTY);
@@ -1137,8 +1081,9 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 }
 
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
-import { foundLoginOnLaunch } from "./found-login-rows.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
+import { isSetUp } from "../set-up.js";
+import { bringOverLine } from "../bring-over-line.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";
 
@@ -1162,4 +1107,6 @@ function whenTerminalIsGone(input: TuiLifecycleInput, hangUp: () => void): () =>
 import { addedEndpointChoice, agreedEnvKey, chatRouteNamed, personChatChoice, storedChatVendors, withoutProviderKeys, type StoredChatChoice } from "../unnamed-model.js";
 import { startModel } from "../start-default-model.js";
 import { startedWithArgs } from "../kept-backend.js"; import { argsWithNamedProvider, savedProviderLeft, savedSignInLine } from "../line-model-target.js";
-import { viewHasOwnScreen } from "./use-own-screen.js";
+import { chatHasOwnScreen, forgetChatScreen, viewHasOwnScreen } from "./use-own-screen.js";
+import { firstScreen } from "../first-screen.js";
+import { nameOnScreen } from "../terminal-text-sanitizer.js";

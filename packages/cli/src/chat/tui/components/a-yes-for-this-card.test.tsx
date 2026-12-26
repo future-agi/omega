@@ -22,6 +22,10 @@ afterEach(() => {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const READABLE_MS = QUESTION_NEW_MS + TYPING_PAUSE_MS + 100;
+/** Longer than the mark that a 2 has moved stands before an Enter takes it. */
+const MARK_STANDS_MS = 1_100;
+/** The yes on this card that covers more than this one time. */
+const WIDER = "Yes, for exactly this until I close Omega";
 const REQUEST: TuiApprovalRequest = {
   id: "req-1",
   command: "npm publish",
@@ -73,7 +77,7 @@ describe("a sentence is no yes", () => {
     "%j typed slowly after Enter on a no",
     async (text) => {
       const { onDecide, press, type } = await card();
-      press("\r"); // the card had marked no: it goes out a little later
+      press("\r"); // the card had marked no
       await sleep(TYPING_PAUSE_MS + 50);
       await type(text, 350);
       await sleep(KEY_ALONE_MS + 100);
@@ -81,15 +85,15 @@ describe("a sentence is no yes", () => {
     },
   );
 
-  it("1 takes back the no of an Enter, also in its last moment", async () => {
+  it("Enter on the marked no is a no at once, and a 1 behind it changes nothing", async () => {
     const { onDecide, press, frame } = await card();
+    expect(frame()).toContain("❯ No");
     press("\r");
     await sleep(TYPING_PAUSE_MS + 50);
-    expect(frame()).toContain("press 1 to allow it after all");
-    await sleep(3_400);
+    expect(onDecide.mock.calls).toEqual([["deny"]]);
     press("1");
     await sleep(KEY_ALONE_MS + 150);
-    expect(onDecide.mock.calls).toEqual([["once"]]);
+    expect(onDecide.mock.calls).toEqual([["deny"]]);
   });
 
   it.each([
@@ -124,14 +128,25 @@ describe("a digit or a short answer with Enter while a message waits in the box"
     await sleep(100);
     press("\r");
     await vi.waitFor(() => expect(frame()).toContain(`Enter again: ${does}`));
-    // The key line does not say something else about Enter.
-    expect(frame()).toContain("⌫ takes it back · esc deny");
-    expect(frame()).not.toContain("⏎ answers with what you typed");
+    // Nothing else on the question says something about Enter.
+    expect(frame().match(/Enter|⏎/gu)).toHaveLength(1);
     await sleep(QUESTION_NEW_MS + TYPING_PAUSE_MS);
     expect(onDecide).not.toHaveBeenCalled();
     press("\r");
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledTimes(1));
     expect(onDecide.mock.calls[0]![0]).toBe(decision);
+    expect(kept()).toBe("also look at the ");
+  });
+
+  it.each([
+    ["Up", "\u001b[A", "once"],
+    ["Down", "\u001b[B", "session"],
+  ])("a row chosen by an arrow is meant for the card: %s from No and one Enter answer, and the message stays", async (_name, arrow, decision) => {
+    const { onDecide, press, kept } = await card({ draft: "also look at the " });
+    press(arrow);
+    await sleep(120 + TYPING_PAUSE_MS);
+    press("\r");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([[decision]]));
     expect(kept()).toBe("also look at the ");
   });
 
@@ -328,7 +343,7 @@ describe("a key that still waited when the card ended", () => {
     view.stdin.write("\u0003");
     await sleep(KEY_ALONE_MS + 100);
     expect(onDecide).not.toHaveBeenCalled();
-    expect(view.lastFrame()).toContain("Ctrl-C again to exit");
+    expect(view.lastFrame()).toContain("Ctrl+C again leaves");
   });
 });
 
@@ -351,14 +366,18 @@ describe("several cards one after the other", () => {
   });
 
   it("another key counts as soon as the card can be read", async () => {
-    const { onDecide, press, next } = await card();
+    const { onDecide, press, next, frame } = await card();
     press("1");
     await sleep(KEY_ALONE_MS + 100);
     next();
     await sleep(QUESTION_NEW_MS + 100);
     press("2");
     await sleep(KEY_ALONE_MS + 100);
-    expect(onDecide.mock.calls).toEqual([["once"], ["session"]]);
+    expect(frame()).toContain(`❯ ${WIDER}`);
+    expect(onDecide.mock.calls).toEqual([["once"]]);
+    await sleep(MARK_STANDS_MS);
+    press("\r");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"], ["session"]]));
   });
 });
 
@@ -396,22 +415,45 @@ describe("the folder question", () => {
 });
 
 describe("the card shows at once that a key has arrived", () => {
+  it("1 marks its answer in the next frame and says how to take it back", async () => {
+    const { onDecide, press, frame } = await card();
+    press("1");
+    await sleep(40);
+    expect(frame()).toContain("❯ Yes No");
+    expect(frame()).toContain("1: once");
+    expect(frame()).toContain("any other key takes it back");
+    expect(onDecide).not.toHaveBeenCalled();
+    await sleep(KEY_ALONE_MS + 60);
+    expect(onDecide.mock.calls).toEqual([["once"]]);
+  });
+
+  it("2 marks the yes for longer in the next frame, and it is no answer that would have to be taken back", async () => {
+    const { onDecide, press, frame } = await card();
+    press("2");
+    await sleep(40);
+    expect(frame()).toContain(`❯ ${WIDER}`);
+    expect(frame()).not.toContain("counts in a moment");
+    await sleep(KEY_ALONE_MS + 60);
+    expect(frame()).toContain("Enter: yes, for exactly this until I close Omega");
+    await sleep(MARK_STANDS_MS);
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["1", "❯ 1", "1: once"],
-    ["2", "2", "2: session"],
-  ])(
-    "%s marks its answer in the next frame and says how to take it back",
-    async (key, _row, words) => {
-      const { onDecide, press, frame } = await card();
-      press(key);
-      await sleep(40);
-      expect(frame()).toContain(words);
-      expect(frame()).toContain("any other key takes it back");
-      expect(onDecide).not.toHaveBeenCalled();
-      await sleep(KEY_ALONE_MS + 60);
-      expect(onDecide).toHaveBeenCalledTimes(1);
-    },
-  );
+    ["Up", "\u001b[A", "❯ No Yes, for exactly this"],
+    ["Down", "\u001b[B", "❯ Yes, also after I close Omega"],
+  ])("%s behind a 2 that still waits goes on from the mark that is on the screen", async (_name, arrow, marked) => {
+    const { onDecide, press, frame } = await card();
+    press("2");
+    await sleep(200);
+    expect(frame()).toContain(`❯ ${WIDER}`);
+    press(arrow);
+    await sleep(40);
+    expect(frame()).toContain(marked);
+    await sleep(KEY_ALONE_MS + 100);
+    expect(frame()).toContain(marked); // the 2 is gone and marks nothing later
+    expect(onDecide).not.toHaveBeenCalled();
+  });
 
   it.each([
     ["an arrow", "\u001b[B"],
@@ -438,9 +480,12 @@ describe("the card shows at once that a key has arrived", () => {
     await sleep(200);
     press("2");
     await sleep(40);
-    expect(frame()).toContain("2: session");
-    await sleep(KEY_ALONE_MS + 60);
-    expect(onDecide.mock.calls).toEqual([["session"]]);
+    expect(frame()).toContain(`❯ ${WIDER}`);
+    expect(frame()).not.toContain("1: once");
+    await sleep(KEY_ALONE_MS + MARK_STANDS_MS);
+    expect(onDecide).not.toHaveBeenCalled(); // neither the 1 nor the 2
+    press("\r");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["session"]]));
   });
 
   it("the folder question too", async () => {
@@ -460,7 +505,7 @@ describe("the card shows at once that a key has arrived", () => {
     view.stdin.write("1");
     await sleep(40);
     const frame = (view.lastFrame() ?? "").replace(/\s+/gu, " ");
-    expect(frame).toContain("❯ 1 trust this directory, also next time");
+    expect(frame).toContain("❯ Yes Not now");
     expect(frame).toContain("any other key takes it back");
     await sleep(KEY_ALONE_MS + 60);
     expect(onDecide).toHaveBeenCalledExactlyOnceWith(

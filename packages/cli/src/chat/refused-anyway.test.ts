@@ -18,7 +18,12 @@ import { makeChatApproveTool } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { outsideFolderSentence } from "./own-folder-refusal.js";
 import { ReadRootSandbox } from "./read-root-sandbox.js";
-import { outsideWriteRefusal, protectedFileRefusal } from "./refused-anyway.js";
+import {
+  commandsAreApart,
+  endingOthersRefusal,
+  outsideWriteRefusal,
+  protectedFileRefusal,
+} from "./refused-anyway.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { renderToolResultCard } from "./stream-records.js";
 import { formatTuiToolNotRun, whyToolDidNotRun } from "./tui/turn-error-copy.js";
@@ -367,8 +372,7 @@ describe("a command that writes outside, where the system holds writes inside th
   });
 
   const NOT_SURE = [
-    // Something of these lines works after a yes: it is behind the write, before it, or the write is skipped.
-    "touch ../new.txt; ls",
+    // Something of these lines works after a yes: another program of the pipe, or the write is skipped.
     "npm test | tee ../log.txt",
     "npm test 2>&1 | tee ../log.txt",
     "bash script.sh | cat > ../out.txt",
@@ -389,16 +393,11 @@ describe("a command that writes outside, where the system holds writes inside th
     // The time of a file that is there can be set where only writing is held.
     "touch ../outside.txt",
     "touch ../new.txt || ls",
-    "cat a.txt && echo x > ../out.txt",
     "ls ../there || mkdir ../there",
     "true || touch ../new.txt",
     "false && touch ../new.txt; ls",
     "echo x > ../out.txt | cat && ls",
-    // The last command runs whatever became of the first one.
-    "echo x > ../out.txt && cat a.txt; ls",
     "echo x > ../out.txt && cat a.txt || ls",
-    "echo x > ../out.txt && cat a.txt\nls",
-    "echo x > ../out.txt && cat a.txt & ls",
     "npm test | tee ../out.txt && ls",
     "$(touch in.txt) && echo x > ../out.txt",
     "test -d ../there || mkdir ../there",
@@ -437,9 +436,7 @@ describe("a command that writes outside, where the system holds writes inside th
     "GIT_CONFIG_GLOBAL=in.txt git config --global user.name x",
     // The shell runs a part of the text, or something comes behind it.
     "cat > ../out.txt <<EOF\n$(touch in.txt)\nEOF",
-    "cat > ../out.txt <<'EOF'\nx\nEOF\nls",
     "cat > ../out.txt <<'EOF'\nx",
-    "echo \" <<'EOF'\" > ../out.txt; ls\nEOF\nls",
     "for f in 1 2; do touch ../$f; done",
     "cp -t .. a.txt",
     "tar czf ../x.tgz a.txt",
@@ -456,6 +453,109 @@ describe("a command that writes outside, where the system holds writes inside th
     expect(outsideWriteRefusal(line, undefined, sandbox)).toBeUndefined();
   });
 
+  it.each([
+    "touch ../new.txt; ls",
+    "ls; touch ../new.txt",
+    "cat a.txt && echo x > ../out.txt",
+    "echo x > ../out.txt && cat a.txt; ls",
+    "echo x > ../out.txt && cat a.txt\nls",
+    "echo x > ../out.txt && cat a.txt & ls",
+    "cat > ../out.txt <<'EOF'\nx\nEOF\nls",
+    "echo \" <<'EOF'\" > ../out.txt; ls\nEOF\nls",
+    "(echo x > ../out.txt); ls",
+    "ls # not (a comment\necho x > ../out.txt",
+  ])("a line of several commands, when one of them cannot write: %s", async (line) => {
+    held();
+    const { reason, metadata } = await refused("shell", { command: line });
+    expect(reason).toContain("a command cannot write there, so Omega did not ask.");
+    expect(String(metadata?.["reasonForModel"])).toMatch(
+      /^Not run: (?:write|add to) ".+" with file_write/u,
+    );
+  });
+
+  it.each([
+    ["npm start > ../shop.log", "waits"],
+    ["npm start > ../shop.log 2>&1", "waits"],
+    ["nohup npm start > ../shop.log 2>&1 &", "background"],
+    ["nohup npm start >> ~/shop.log 2>&1 & echo $!", "background"],
+    ["(PORT=3000 npm start >../shop.log 2>&1 &)", "background"],
+    ["npm start &> ../shop.log &", "background"],
+    ["npm start >& ../shop.log &", "background"],
+    ["npm run build 2> '../errors of today.txt'", "waits"],
+    ["npm run build && npm test >| ../out.txt; cat ../out.txt", "waits"],
+    ["set -o pipefail\nnpm test 2>&1 >../out.txt\ntail ../out.txt", "waits"],
+    ["cd keys && npm test > ~/out.txt", "waits"],
+  ])(
+    "what a program prints cannot go there, and the model reads what can: %s",
+    async (line, how) => {
+      held();
+      const { reason, metadata } = await refused("shell", { command: line });
+      expect(reason).toMatch(
+        /^".+" lies outside the folder that is open here .+ so Omega did not ask\. You can type the command in a terminal of your own\.$/u,
+      );
+      const said = String(metadata?.["reasonForModel"]);
+      expect(said).toContain('send its output to a file in the open folder or in "$TMPDIR"');
+      expect(said.includes("background: true")).toBe(how === "background");
+      expect(said).not.toContain("file_write");
+      expect(metadata?.["offersAnotherWay"]).toBe(true);
+      expect(metadata?.["isSameEffect"]).toBeUndefined();
+    },
+  );
+
+  it.each([
+    "npm start > shop.log 2>&1 &",
+    "npm test > /dev/null 2>&1; ls",
+    "npm test 2>&1 | tail -5; ls",
+    "npm test > ../out.txt | cat",
+    "npm test > ../out.txt || echo failed",
+    "if npm test; then echo ok > ../out.txt; fi",
+    "for f in a b; do npm test > ../$f; done",
+    "f() { npm test > ../out.txt; }; ls",
+    "cd .. && npm test > shop/out.txt",
+    "HOME=/tmp; npm test > ~/out.txt; ls",
+    "npm test > $LOG 2>&1 &",
+    "npm test > ../*.txt; ls",
+    "npm test > ../{a,b}.txt; ls",
+    "npm test > `pwd`/../out.txt; ls",
+    'npm test > "$DIR/../out.txt"; ls',
+    "awk '$1 > ../out.txt' a.txt; ls",
+    'echo "a > ../out.txt"; ls',
+    "echo a \\> ../out.txt; ls",
+    "ls # > ../out.txt",
+    "[[ a > ../b ]] && ls; ls",
+    "diff <(ls) a.txt > in.txt; ls",
+    "cat < ../outside.txt; ls",
+    "bash -c 'npm start > ../out.txt'; ls",
+    "exit 0; npm test > ../out.txt",
+    'echo "it is not closed > ../out.txt',
+    'git commit -m "$(cat <<\'EOF\'\ndocs: say "npm start > /var/tmp/x.log" here\nEOF\n)"',
+    'echo "$(echo "a > ../x.log")"; ls',
+    'echo "`echo "a > ../x.log"`"; ls',
+    'echo "${A:-"a > ../x.log"}"; ls',
+  ])("is asked about as before, or runs: %s", (line) => {
+    held();
+    expect(outsideWriteRefusal(line, undefined, sandbox)).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "a link that a command before it can replace is no sure place",
+    () => {
+      held();
+      symlinkSync("../old", path.join(shop, "link"));
+      expect(outsideWriteRefusal("echo a > link/x.log", undefined, sandbox)).toBeDefined();
+      const line = "rm -f link; mkdir link; echo a > link/x.log";
+      expect(outsideWriteRefusal(line, undefined, sandbox)).toBeUndefined();
+    },
+  );
+
+  it("a very long line is looked at in a moment", () => {
+    held();
+    const line = `${"echo 'a && b' > in.txt; ".repeat(4_000)}echo x > ../out.txt`;
+    const from = performance.now();
+    expect(outsideWriteRefusal(line, undefined, sandbox)).toBeUndefined();
+    expect(performance.now() - from).toBeLessThan(1_000);
+  });
+
   it("asks as before where nothing holds a command's writes", async () => {
     expect(await gate("shell", { command: "echo x > ../out.txt" })).toBe("asked");
   });
@@ -469,47 +569,110 @@ describe("a command that writes outside, where the system holds writes inside th
     expect(outsideWriteRefusal("echo x > up/out.txt", undefined, sandbox)).toBeDefined();
   });
 
-  it(
-    "is right about the real system: each of these lines fails there, and leaves everything as it was",
-    {
-      timeout: 60_000,
-    },
-    async (test) => {
-      const real = new ReadRootSandbox({ primaryRoot: shop });
-      try {
-        if (real.describeConfinement().shell.writeConfinement !== "enforced") return test.skip();
-        const print = { command: "bash", args: ["-c", 'printf %s "$HOME"'], cwd: "." };
-        expect((await real.run(print)).stdout, "a command has the same home folder").toBe(home);
-        for (const line of [...ONE_TEXT, ...DELETES, ...OTHERS]) {
-          expect(outsideWriteRefusal(line, undefined, real), line).toBeDefined();
-          const run = await real.run({ command: "bash", args: ["-c", line], cwd: "." }).then(
-            (result) => result.exitCode,
-            () => "refused",
-          );
-          if (line !== "cat a.txt | tee ../t.txt") expect(run, line).not.toBe(0);
-        }
-        for (const file of [
-          "out.txt",
-          "a.txt",
-          "old/a.txt",
-          "missing",
-          ".bashrc",
-          "t.txt",
-          "new.txt",
-          "copy.txt",
-          "with a space.txt",
-          "new",
-          "a",
-          "moved.txt",
-          "link",
-          ".gitconfig",
-        ])
-          expect(existsSync(path.join(home, file)), file).toBe(false);
-        expect(readFileSync(path.join(home, "outside.txt"), "utf8")).toBe("one\n");
-        expect(existsSync(path.join(home, "old"))).toBe(true);
-      } finally {
-        await real.dispose();
+  it("is right about the real system: each of these lines fails there, and leaves everything as it was", {
+    timeout: 60_000,
+  }, async (test) => {
+    const real = new ReadRootSandbox({ primaryRoot: shop });
+    try {
+      if (real.describeConfinement().shell.writeConfinement !== "enforced") return test.skip();
+      const print = { command: "bash", args: ["-c", 'printf %s "$HOME"'], cwd: "." };
+      expect((await real.run(print)).stdout, "a command has the same home folder").toBe(home);
+      for (const line of [...ONE_TEXT, ...DELETES, ...OTHERS]) {
+        expect(outsideWriteRefusal(line, undefined, real), line).toBeDefined();
+        const run = await real.run({ command: "bash", args: ["-c", line], cwd: "." }).then(
+          (result) => result.exitCode,
+          () => "refused",
+        );
+        if (line !== "cat a.txt | tee ../t.txt") expect(run, line).not.toBe(0);
       }
+      for (const file of [
+        "out.txt",
+        "a.txt",
+        "old/a.txt",
+        "missing",
+        ".bashrc",
+        "t.txt",
+        "new.txt",
+        "copy.txt",
+        "with a space.txt",
+        "new",
+        "a",
+        "moved.txt",
+        "link",
+        ".gitconfig",
+      ])
+        expect(existsSync(path.join(home, file)), file).toBe(false);
+      expect(readFileSync(path.join(home, "outside.txt"), "utf8")).toBe("one\n");
+      expect(existsSync(path.join(home, "old"))).toBe(true);
+    } finally {
+      await real.dispose();
+    }
+  });
+});
+
+describe("a command that ends programs of another command", () => {
+  const report = (writes: "enforced" | "unenforced", ownNamespace: boolean): void => {
+    const real = sandbox.describeConfinement();
+    vi.spyOn(sandbox, "describeConfinement").mockReturnValue({
+      ...real,
+      shell: {
+        ...real.shell,
+        writeConfinement: writes,
+        writableRoots: writes === "enforced" ? [shop] : [],
+        mountNamespace: { ...real.shell.mountNamespace, enforced: ownNamespace },
+      },
+    } as ReturnType<LocalSandbox["describeConfinement"]>);
+  };
+
+  it("cannot do so on Linux, behind a fence with processes or signals of its own", () => {
+    const on = (platform: string, version: string) =>
+      commandsAreApart(sandbox, { platform, version });
+    report("enforced", true);
+    expect(on("linux", "5.15.0-91-generic")).toBe(true);
+    expect(on("darwin", "24.6.0")).toBe(false);
+    report("enforced", false);
+    expect(on("linux", "6.8.0-49-generic")).toBe(false);
+    expect(on("linux", "6.12.1")).toBe(true);
+    expect(on("linux", "7.0.0-1021-gcp")).toBe(true);
+    report("unenforced", true);
+    expect(on("linux", "7.0.0")).toBe(false);
+  });
+
+  const ENDS = "pids=$(pgrep -f 'npm start|node .*server'); kill $pids";
+  it.skipIf(process.platform !== "linux")(
+    "nobody is asked there, and the model reads how its own job is stopped",
+    async () => {
+      report("enforced", true);
+      const { reason, metadata } = await refused("shell", { command: ENDS });
+      expect(reason).toMatch(/^This line ends programs that another command started, /u);
+      const card = formatTuiToolNotRun("shell", reason!)!;
+      expect(whyToolDidNotRun(card)).toBe("type it yourself");
+      expect(outsideFolderSentence(card)).toBe(reason);
+      expect(metadata?.["reasonForModel"]).toMatch(
+        /^Not run: stop your own background job with shell_kill and its jobId instead\. /u,
+      );
+      expect(await gate("shell", { command: "npm start > in.log; kill $(pgrep node)" })).toBe(
+        "asked",
+      );
     },
   );
+
+  it("a line that writes a file as well is not refused for it", () => {
+    expect(endingOthersRefusal("pkill node 2>/dev/null || true")).toBeDefined();
+    expect(endingOthersRefusal("bash -c 'pkill node > /dev/null 2>&1'")).toBeDefined();
+    for (const line of [
+      "echo a > in.log; pkill node",
+      "cat in.txt >> in2.txt; pkill node",
+      "pkill node && echo ok > in.log",
+      "bash -c 'echo a > in.log; pkill node'",
+      "pkill node > /dev/nullx",
+    ])
+      expect(endingOthersRefusal(line), line).toBeUndefined();
+  });
+
+  it("where it can, the person is asked each time", async () => {
+    report("unenforced", false);
+    for (let n = 0; n < 2; n += 1) expect(await gate("shell", { command: ENDS })).toBe("asked");
+    expect(await gate("shell", { command: "pkill node" })).toBe("asked");
+  });
 });

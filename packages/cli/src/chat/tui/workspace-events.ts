@@ -1,5 +1,5 @@
 import type { TuiEvent } from "./state.js";
-import type { TuiMessage, TuiTool, TuiToolState } from "./types.js";
+import type { TuiMessage, TuiStatus, TuiTool, TuiToolState } from "./types.js";
 
 export const WORKSPACE_TUI_LIVE_DELTA_SEQ_BASE = 1_000_000_000_000;
 
@@ -173,7 +173,7 @@ class DefaultWorkspaceTuiEventAdapter implements WorkspaceTuiEventAdapter {
       case "done":
         return [
           { type: "streamEnd" },
-          { type: "status", status: { ...statusPatch(this.#terminalStatus ?? "done"), settledTurn: true } }
+          { type: "status", status: { ...statusPatch(this.#terminalStatus ?? "done"), settledTurn: true, ...turnEndOf(this.#terminalStatus ?? "done") } }
         ];
     }
   }
@@ -311,6 +311,11 @@ function statusPatch(status: WorkspaceTuiConversationStatus): Extract<TuiEvent, 
     case "canceled":
       return { busy: false, statusLabel: "canceled" };
   }
+}
+
+/** How the message ended, for the sign in the window's title. */
+function turnEndOf(status: WorkspaceTuiConversationStatus): Pick<TuiStatus, "turnEnd"> {
+  return status === "done" ? { turnEnd: "done" } : status === "error" ? { turnEnd: "failed" } : {};
 }
 
 function isTerminalStatus(status: WorkspaceTuiConversationStatus): boolean {

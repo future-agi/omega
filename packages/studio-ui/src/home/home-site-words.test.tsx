@@ -52,7 +52,7 @@ function nodes(node: ReactNode): Node[] {
   if (!isValidElement<Record<string, unknown>>(node)) return [];
   return [node, ...Children.toArray(node.props.children as ReactNode).flatMap(nodes)];
 }
-const render = () => { h.cursor = 0; return nodes(HomeScreen({ navigate: h.navigate })); };
+const render = (beforeSend?: () => Promise<boolean>) => { h.cursor = 0; return nodes(HomeScreen({ navigate: h.navigate, beforeSend })); };
 const ask = (input: string) => {
   const card = render().find((node) => node.type === AgentCard)!;
   (card.props.onAsk as AgentCardProps["onAsk"])(input, input);
@@ -273,6 +273,20 @@ describe("STUDIO-HOME-unconfirmed", () => {
     expect(words(nodes(review))).toContain("Starting…");
     expect(words(nodes(review))).not.toContain("Send confirmed in its original project.");
     expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it("says nothing of it while the key is asked for: nothing has gone out", async () => {
+    h.runOnThread.mockImplementation(() => new Promise(() => undefined));
+    let answer: (goes: boolean) => void = () => undefined;
+    const beforeSend = () => new Promise<boolean>((done) => { answer = done; });
+    const card = render(beforeSend).find((node) => node.type === AgentCard)!;
+    (card.props.onAsk as AgentCardProps["onAsk"])("Original question", "Original question");
+    await settle();
+    expect(testId(render(beforeSend), "home-send-review")).toBeUndefined();
+    expect(h.createThread).not.toHaveBeenCalled();
+    answer(true); await settle();
+    expect(words(nodes(testId(render(beforeSend), "home-send-review")!))).toContain("Send not confirmed:");
+    expect(h.createThread).toHaveBeenCalledTimes(1);
   });
 });
 

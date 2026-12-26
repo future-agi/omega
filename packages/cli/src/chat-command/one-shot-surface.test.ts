@@ -184,7 +184,7 @@ describe("a one-shot `omega chat <prompt>` names no slash command (injected TTY 
     expect(code, text).toBe(0);
     expect(text).toContain("/getstarted");
     expect(text).toContain("What do you want");
-    expect(text).toContain("Omega asks before it changes anything here.");
+    expect(text).toContain("Omega asks before it edits files and before most commands that change or send something.");
     // A local Ollama answers with no key: automatic guidance must not say a credential is required.
     expect(text).not.toMatch(/credential required for ollama|set OLLAMA_API_KEY/u);
   }, 60_000);

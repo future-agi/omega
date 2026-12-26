@@ -74,6 +74,8 @@ for (const producer of ["MCPCLIP", "WRITECLIP", "EDIT", "MCPVISIBLE", "MCPPRINT"
       if (producer === "MCPCLIP") {
         expect(!request.command.includes(cp(0x200b)),
           `${id}: hidden character is beyond the emitted preview`).toBe(true);
+        // The card itself clips nothing: it gets the whole field, and draws the character as a code.
+        expect(request.yes?.shows?.includes(value), `${id}: the whole value reaches the card, the hidden character with it`).toBe(true);
       } else if (producer === "WRITECLIP") {
         expect(!request.command.includes(cp(0x200b)) && !(request.detail ?? "").includes(cp(0x200b)),
           `${id}: hidden character is beyond the emitted preview`).toBe(true);

@@ -55,7 +55,7 @@ export async function readRunViewWithRecord(state: StudioServerState, runId: str
   return await withStudioRunRecord(state, await readRunView(state, runId));
 }
 
-/** One list page's rows, each with its run's record (the same one the run's detail carries), read a few at a time. */
+/** One list page's rows, each with its run's record (the same one the run's detail carries), read a few at a time and not whole. */
 export async function withStudioRunRecords<R extends StudioRunListItem>(state: StudioServerState, rows: readonly R[]): Promise<R[]> {
   const out: R[] = new Array(rows.length);
   let next = 0;
@@ -63,7 +63,7 @@ export async function withStudioRunRecords<R extends StudioRunListItem>(state: S
     for (let index = next++; index < rows.length; index = next++) {
       const row = rows[index]!;
       try {
-        out[index] = { ...row, runRecord: await studioRunRecord(state, await readRunView(state, row.id, "public", "row")) };
+        out[index] = { ...row, runRecord: await studioRunRecord(state, await readRunView(state, row.id, "public", "listed")) };
       } catch {
         out[index] = row;
       }

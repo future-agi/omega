@@ -46,6 +46,7 @@ let model: Checked;
 beforeEach(async () => {
   root = mkdtempSync(path.join(tmpdir(), "omega-web-run-signal-"));
   vi.stubEnv("OMEGA_HOME", path.join(root, "home"));
+  vi.stubEnv("OMEGA_CHAT_VERIFY_RETRIES", "1"); // each answer is checked
   const trust = { workspaceRoot: root, decision: "trusted", sessionId: "test" } as const;
   recordDirectoryTrustDecision({ ...trust, env: process.env });
   model = new Checked();

@@ -1,5 +1,6 @@
 /** What bare `omega` prints: the two steps to a first chat, or only the second one once a model is saved and has its key. */
 
+import { canLeadAway } from "./chat/far-start.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 
 export interface SavedChatModel {
@@ -17,6 +18,7 @@ export async function savedChatModel(
   workspaceRoot: string,
   canAnswer: (backend: string) => Promise<boolean>,
 ): Promise<SavedChatModel | undefined> {
+  if (canLeadAway(workspaceRoot)) return undefined; // the chat asks about this folder, a page of help does not
   try {
     const saved = load(workspaceRoot);
     const backend = plainWord(saved.backend);

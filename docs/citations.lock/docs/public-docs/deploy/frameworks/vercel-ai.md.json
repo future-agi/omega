@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/frameworks/vercel-ai.md": {
       "packages/bridge-runtime-node/fixtures/vercel-ai/export-example.mjs:1-2": [{ "text": "import { weatherAgent } from './project/weather-agent.ts';", "sha": "d62ca464d196" }],
-      "packages/bridge-runtime-node/src/runtime.mjs:144-162": [{ "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }, { "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }]
+      "packages/bridge-runtime-node/src/runtime.mjs:137-155": [{ "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }, { "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }]
     }
   }
 }

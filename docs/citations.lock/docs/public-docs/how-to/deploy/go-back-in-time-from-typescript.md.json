@@ -21,7 +21,7 @@
       "packages/studio/src/fork/thread-state.ts:36-78": [{ "text": "export async function updateThreadState(context: StudioRouteContext): Promise<void> {", "sha": "f35cb57012d9" }],
       "packages/studio/src/fork/thread-state.ts:91-94": [{ "text": "const busy = await busyRunsOf(state, threadId);", "sha": "617e085b247d" }],
       "packages/studio/src/graph/projection.ts:25-57": [{ "text": "export function projectStudioGraph(entry: StudioProjectEntry, body: StudioEntryBody, xray: number): StudioGraphDocument {", "sha": "f8aed9bc189e" }],
-      "packages/studio/src/routes/history.ts:219-225": [{ "text": "}", "sha": "afd47342b4de" }],
+      "packages/studio/src/routes/history.ts:234-240": [{ "text": "}", "sha": "afd47342b4de" }],
       "packages/studio/src/threads/history-view.ts:14-72": [{ "text": "const DEFAULT_PAGE = 20;", "sha": "b729c870f9eb" }]
     }
   }

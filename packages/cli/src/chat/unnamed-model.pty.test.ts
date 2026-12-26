@@ -121,7 +121,7 @@ async function drive(
   };
 }
 
-const QUESTION = "Enter yes, Esc no";
+const QUESTION = "❯ Use it";
 const KEY = { OPENAI_API_KEY: "fake-env-key" };
 const EXIT = [
   ["send", "/exit\\r"],
@@ -147,7 +147,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
       KEY,
     );
     expect(first.failedWait, first.transcript).toBeNull();
-    expect(first.transcript).toContain("Found OPENAI_API_KEY. Use OpenAI at 127.0.0.1");
+    expect(first.transcript).toContain("Found a key for OpenAI at 127.0.0.1");
     expect(first.transcript).toMatch(/Using OpenAI \(\S+\) with the key in OPENAI_API_KEY\./u);
     expect(first.transcript).not.toContain("fake-env-key");
     expect(readFileSync(memoryFile(at), "utf8")).not.toContain("fake-env-key");
@@ -177,7 +177,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
         ["wait", QUESTION, 60],
         ["sleep", 1.5],
         ["send", "\\x1b"],
-        ["wait", "Configure which?", 60],
+        ["wait", "Connect a model", 60],
       ],
       KEY,
     );
@@ -213,7 +213,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
         ["wait", QUESTION, 60],
         ["sleep", 0.6],
         ["send", "\\x1b"],
-        ["wait", "how do you want to start?", 60],
+        ["wait", "Connect a model", 60],
       ],
       KEY,
       [],
@@ -232,7 +232,7 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
       [
         ["sleep", 1],
         ...letters,
-        ["wait", "Found OPENAI", 30],
+        ["wait", "Found a key", 30],
         ["send", "a"],
         ["send", "b"],
         ["send", "\\r"],
@@ -251,12 +251,18 @@ describe("line mode at a terminal with nothing saved (real PTY)", () => {
       ["wait", "Omega asks before it", 60],
       ["sleep", 1.5],
       ["send", "what is in this folder\\r"],
-      ["wait", "Configure which?", 60],
+      ["wait", "Paste an API key", 60],
       ["sleep", 0.5],
-      ["send", "openai\\r"],
-      ["wait", "key", 20],
+      ["send", "\\x1b[B"],
+      ["send", "\\r"],
+      ["wait", "Paste your API key", 20],
       ["sleep", 0.5],
-      ["send", "fake-typed-key\\r"],
+      ["send", "fake-typed-key"],
+      ["send", "\\r"],
+      ["wait", "Whose key is it?", 20],
+      ["sleep", 0.5],
+      ["send", "openai"],
+      ["send", "\\r"],
       ["wait", "a real answer", 90],
       ...EXIT,
     ]);
@@ -322,7 +328,7 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
       const run = await drive(
         at,
         [
-          ["wait", args.length > 0 ? "Omega asks before it" : "type a task", 60],
+          ["wait", args.length > 0 ? "Omega asks before it" : "What should we do?", 60],
           ["sleep", 3],
           // Without a saved key the full screen opens on setup: closed, as a person does who wants to chat.
           ...(args.length === 0 && where !== "saved" ? [["send", "\\x1b"], ["sleep", 3]] : []),
@@ -350,12 +356,18 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
         ["wait", "Omega asks before it", 60],
         ["sleep", 1.5],
         ...say("what is in this folder"),
-        ["wait", "Configure which?", 60],
+        ["wait", "Paste an API key", 60],
         ["sleep", 0.5],
-        ["send", "openai\\r"],
-        ["wait", "key", 20],
+        ["send", "\\x1b[B"],
+        ["send", "\\r"],
+        ["wait", "Paste your API key", 20],
         ["sleep", 0.5],
-        ["send", "fake-typed-key\\r"],
+        ["send", "fake-typed-key"],
+        ["send", "\\r"],
+        ["wait", "Whose key is it?", 20],
+        ["sleep", 0.5],
+        ["send", "openai"],
+        ["send", "\\r"],
         ["wait", "a real answer", 90],
       ],
       line.env,
@@ -367,7 +379,7 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
     const full = await drive(
       screen,
       [
-        ["wait", "how do you want to start?", 60],
+        ["wait", "Connect a model", 60],
         ["sleep", 1],
       ],
       screen.env,
@@ -382,7 +394,7 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
       const at = await refused("fake-own-503");
       const run = await drive(
         at,
-        [["wait", "type a task", 60], ["sleep", 3], ...say("hello"), ["sleep", 30]],
+        [["wait", "What should we do?", 60], ["sleep", 3], ...say("hello"), ["sleep", 30]],
         at.env,
         args,
       );

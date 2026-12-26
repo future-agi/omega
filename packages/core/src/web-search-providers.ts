@@ -269,7 +269,7 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
         const notAsked = tooMany ? ", not asked: too many searches wait" : html.notAsked === true ? ", not asked again" : "";
         const htmlStatus = `${status ?? "error"}${html.unrecognized === true ? " without a results page" : ""}${notAsked}`;
         const detail = `DuckDuckGo search failed (Instant Answer HTTP ${iaStatus ?? "error"}, HTML HTTP ${htmlStatus})`;
-        const reason = status === 403 ? "free_search_refused" : turnsAway(status) ? "free_search_blocked" : "free_search_no_answer";
+        const reason = tooMany ? "free_search_too_many" : status === 403 ? "free_search_refused" : turnsAway(status) ? "free_search_blocked" : "free_search_no_answer";
         const forModel = noFreeSearchForTheModel(tooMany ? TOO_MANY_WAIT : KEYLESS_SEARCH_DID_NOT_RUN_FIRST_SENTENCE);
         throw new FreeSearchError(`${detail}. ${KEYLESS_SEARCH_DID_NOT_RUN}`, reason, forModel, detail);
       }

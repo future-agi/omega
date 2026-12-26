@@ -1,7 +1,7 @@
 # Project instructions, context files and restarts
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-This page holds project instruction loading, context file conventions, several chats in one project, checked answers, what a deleted chat leaves, what the model sees of messages left out and restart context behavior for [Sessions and context](sessions-and-context.md).
+This page holds project instruction loading, context file conventions, several chats in one project, checked answers, what a deleted chat leaves, where words said on your own computer go, what the model sees of messages left out and restart context behavior for [Sessions and context](sessions-and-context.md).
 
 ## Project instructions
 
@@ -73,11 +73,11 @@ With `--json`, `/learned` and `/memory` each print one record on stdout instead 
 
 The word "project" is a display label, not a separate scope. `scopes.visible` is `["workspace", "session"]`, `scopes.labels` maps `workspace` to `project`, and `scopes.counts` is keyed by `workspace` and `session`. The text line's "scopes project 1 / session 0" counts records whose `scope` is `workspace` and `session`. Each `records` entry keeps the store's own scope name, `workspace`, which is also what the recalled-memory block prints (`[workspace]`) and what `omega memory` and the SDK use. The chat memory view shows two scopes, `workspace` (labelled `project`) and `session`; the `omega memory` CLI and the SDK accept the store's six scopes, with no `project` value.
 
-`/context` lists the project's memory blocks after `pinned context`, which counts `/add` files only: `memory blocks    : 1 for project dana · not sent to the model (omega chat pins no blocks)`, then one line per block, such as `workspace/goal v1 13/48 chars  ship the demo`. A project with none reads `memory blocks    : 0 for project dana · create one with omega memory block create`, and a store that cannot list blocks reads `memory blocks    : not readable from this store`. `/context --json` carries the same blocks in `memoryBlocks`, each with `id`, `scope`, `label`, `version`, `chars`, `limit`, `content` and `inPrompt: false`. Blocks of another project are not counted or shown.
+At a terminal `/context` names the project's memory blocks only when it has some. For a script, and with `/verbose` on, it lists them after `pinned context`, which counts `/add` files only: `memory blocks    : 1 for project dana · not sent to the model (omega chat pins no blocks)`, then one line per block, such as `workspace/goal v1 13/48 chars  ship the demo`. A project with none reads `memory blocks    : 0 for project dana · create one with omega memory block create`, and a store that cannot list blocks reads `memory blocks    : not readable from this store`. `/context --json` carries the same blocks in `memoryBlocks`, each with `id`, `scope`, `label`, `version`, `chars`, `limit`, `content` and `inPrompt: false`. Blocks of another project are not counted or shown.
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:76-82`. The memory store path is `packages/cli/src/chat-command.ts:1152-1180`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:106-112`, `:938-942` and `:1934-1937`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:76-91`. The memory store path is `packages/cli/src/chat-command.ts:1154-1182`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:108-114`, `:942-946` and `:1940-1943`; the `scope` object is at `:1087-1094`.
 
 </details>
 
@@ -129,6 +129,16 @@ At its end, at a cost limit and after a failed `omega chat -p`, a chat names the
 
 A sentence beside the command names what is not repeated: the address and key of a workspace server, and settings of the environment such as `OMEGA_PROFILE` and `OMEGA_SANDBOX_NETWORK`. Options that give more rights, such as `--dangerously-allow-all-tools`, are left out, so the next chat asks again. What you changed inside the chat, such as `/mode plan`, is not part of the command.
 
+## The model a reopened chat goes on with
+
+A chat you reopen at a terminal goes on with the provider and model that last answered in it, and says so. New chats can start on another one by then.
+
+- **Paid the same way:** a key, a sign-in or the gateway. If another way would pay now, or the key or model is gone, the chat says why and which model it goes on with.
+- **Only where you ran it:** Omega signs the provider and model with a key in your home folder. A chat that somebody else ran, as in a project you cloned, goes on with your default. A `/fork` keeps what its chat ran on.
+- **Your word wins:** `--backend` or `--model` beside `--continue` or `--session`, `OMEGA_MODEL` or `OMEGA_CHAT_LIVE`.
+- **A chat on a model of your own computer,** such as Ollama, goes on with that model, in a script too. When it cannot, it is not opened on a provider by itself: Omega says so and sends nothing. `--backend <provider>` beside `--session` sends all of it there.
+- **Scripts** (`-p`, `--json`, a pipe) use the default of new chats.
+
 ## What a deleted chat leaves
 
 `/delete confirm` empties the chat's stored transcript and takes out of memory what Omega had kept of the chat: what was said in it, the tasks noted in it, what was made of them and what teams learned in it. This also holds for an answer that is under way and for other windows with the same chat. For a long chat this goes on by itself for a while; that window and chats you open meanwhile are given nothing of it, but another chat that is already open in the folder still can be. These stay:
@@ -150,7 +160,32 @@ To remove the first two, close every chat and delete that folder and that file.
 - **What has it in your own words,** from memory only: a message in which you wrote it, and the note of a task with it.
 - **The copy for teams,** which all projects of this computer share.
 
-Your earlier request to remember the fact is given to no chat any more, but its text stays in `~/.omega/trajectories/trajectories.jsonl`. The chats keep what was written. `/forget undo` takes the last `/forget` back.
+Your earlier request to remember the fact is given to no chat any more, but its text stays in `~/.omega/trajectories/trajectories.jsonl`. The chats keep what was written, and with it the steps of a message that has no answer yet: only the chat in which you type `/forget` drops those. `/forget undo` takes the last `/forget` back.
+
+## Words said on a model of your own computer
+
+What was said in a chat on a model of your own computer, such as Ollama, is recalled only in chats on such models. For a server of your own at another address, only chats on that server or on your own computer recall it. A fact you had saved is recalled in every chat.
+
+- **The same chat on another model:** with `/model`, or when you open it again with `--backend` or `--model`, everything in it goes along, also what its background tasks and task trees found. `/model` says so.
+- **The helpers of a chat, and a task tree that it began,** stay with that chat. When a tree has to wait, it goes on when its chat is back on that model.
+- **Notes from earlier versions of Omega** do not say where they were written. When nothing in your Omega home speaks of a model or server of your own, every chat recalls them as before. When something does, they are recalled only in chats on your own computer; at most those of a chat on a model that only its maker offers, such as Claude, can still go to every chat. Notes that came with a project folder from another computer are recalled only on your own computer. If you once used your own server and have since removed its setting, `/history --all <words>` finds such a chat, and `/delete confirm` in it takes its messages out, also from memory. `/forget <words>` takes out what you asked Omega to remember.
+
+## Read the pressure percentage
+
+Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn.
+
+The percentage in the forecast and fold notices, and the `pct` field of the line-mode JSON record `{"autoCompaction":{"kind":"forecast","pct":89}}`, is tokens used divided by the model's context window, times 100, rounded. It can pass 100. Tokens used is the larger of two counts:
+
+- An estimate of the next request at about four characters per token: the conversation history, the agent instructions and the tool schemas. The full-screen interface also counts pinned files, and after a turn with a single model call it scales the estimate to match the provider's reported tokens.
+- The token count the provider reported for the latest model call: input plus output tokens in line mode, input tokens in the full-screen interface.
+
+The estimate leaves out recalled memory, skills and other text the runtime adds to the system prompt. The provider count includes them, but only when the provider reports usage; otherwise the percentage can read low. The window comes from the provider route, else from the model family, else 128,000 tokens. If the percentage looks low next to the provider's input tokens for one request (a turn with tool calls bills several), run `/compact --dry-run` to see what a fold keeps, then `/compact` to fold before 90%.
+
+<details><summary>Source</summary>
+
+The percentage: `packages/cli/src/chat/auto-compaction.ts:72-90`, `packages/cli/src/chat-command.ts:3609-3610`, `packages/cli/src/chat/tui/context-ledger.ts:201-203`, `packages/core/src/context-budget.ts:39-52`.
+
+</details>
 
 ## What the model sees of the messages left out
 
@@ -215,6 +250,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:601-611`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:602-612`).
 
 </details>

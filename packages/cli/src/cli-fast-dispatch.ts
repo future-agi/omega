@@ -354,7 +354,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
       !rest.includes("--json") &&
       !rest.includes("--events")
     ) {
-      hardenIntrinsicsFast();
+      hardenIntrinsicsFast(); if (process.platform === "win32" && (await leavesFolderToTheQuestion(rest))) return false;
       const { shouldStepAsideForChatFastBoot } = await import("./user-data-migration-probe.js");
       if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
         return false;
@@ -400,3 +400,14 @@ async function waitingInputRead(): Promise<void> {
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { asksInsteadOfRunning } from "./typed-command.js";
+
+/** On Windows, before the first screen: from here on Omega's own git waits for trust, and a folder that can lead to another computer is asked about. */
+async function leavesFolderToTheQuestion(args: readonly string[]): Promise<boolean> {
+  const [{ canLeadAway, chatBegins, isTrustedFolder }, { resolveChatWorkspaceFlag }] = await Promise.all([
+    import("./chat/far-start.js"),
+    import("./user-data-migration-probe.js"),
+  ]);
+  chatBegins();
+  const folder = resolveChatWorkspaceFlag(args);
+  return canLeadAway(folder) && !isTrustedFolder(folder);
+}

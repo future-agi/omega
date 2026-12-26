@@ -104,7 +104,7 @@ describe("the full-screen controller names the resolved model with the name type
       await expect(controller.switchModel?.("anthropic", "claude-opus-4-8")).resolves.toMatchObject({ ok: true, model: "claude-opus-4-8" });
       expect(c.merged().model).toBe("claude-opus-4-8");
       expect(c.merged().requestedModel).toBeUndefined();
-      const status = await slash(c, controller, "/status", "model: claude-opus-4-8 · provider");
+      const status = await slash(c, controller, "/status", "model: claude-opus-4-8 from anthropic");
       expect(status).not.toContain("(from ");
       // `/model anthropic fable` passes the shorthand as the id: the id given is also the name typed.
       await expect(controller.switchModel?.("anthropic", "fable")).resolves.toMatchObject({ ok: true, model: "claude-fable-5-1" });
@@ -120,7 +120,7 @@ describe("the full-screen controller names the resolved model with the name type
     try {
       expect(c.merged().model).toBe("claude-fable-5-1");
       expect(c.merged().requestedModel).toBeUndefined();
-      const status = await slash(c, controller, "/status", "model: claude-fable-5-1 · provider");
+      const status = await slash(c, controller, "/status", "model: claude-fable-5-1 from anthropic");
       expect(status).not.toContain("(from ");
     } finally {
       controller.stop();

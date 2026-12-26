@@ -74,7 +74,7 @@ function chat() {
 
 it("keeps a message in the box while the rules do not allow the model, and sends it once they do", async () => {
   const { state, sent, commands, frame, shows, enter, type } = chat();
-  await shows("type a task");
+  await shows("What should we do?");
   await type("fix the parser");
   await enter();
   await vi.waitFor(() => expect(frame()).toContain("Nothing was sent."));
@@ -84,7 +84,7 @@ it("keeps a message in the box while the rules do not allow the model, and sends
   await enter();
   await vi.waitFor(() => expect(sent).toEqual(["fix the parser"]));
   state.refusal = REFUSAL;
-  await vi.waitFor(() => expect(frame()).toContain("type a task"));
+  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
   await type("/status"); // a command that asks no model still runs
   await enter();
   await vi.waitFor(() => expect(commands.join()).toContain("/status"));
@@ -95,7 +95,7 @@ it("a command typed in its place chooses another model, and the message comes ba
   state.onCommand = () => {
     state.refusal = undefined;
   };
-  await shows("type a task");
+  await shows("What should we do?");
   await type("please fix the parser");
   await enter();
   await shows("not sent: this model is not permitted");
@@ -112,7 +112,7 @@ it("a command typed in its place chooses another model, and the message comes ba
 
 it("while the model stays refused the box is free for a command, and a second message joins the first", async () => {
   const { state, sent, commands, frame, shows, enter, type, key } = chat();
-  await shows("type a task");
+  await shows("What should we do?");
   await type("first words");
   await enter();
   await shows("not sent:");
@@ -142,7 +142,7 @@ it.each([
   "%s stays in the box however often Enter is pressed, and goes out whole once it may",
   async (_what, input, shown, whole) => {
     const { state, sent, frame, shows, enter, key } = chat();
-    await shows("type a task");
+    await shows("What should we do?");
     key(input);
     await shows(shown);
     for (let press = 1; press <= 4; press += 1) {

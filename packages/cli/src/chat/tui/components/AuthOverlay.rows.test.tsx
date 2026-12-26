@@ -1,150 +1,172 @@
-import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import {
-  AUTH_METHODS,
-  AuthOverlay,
-  OAUTH_PROVIDER_METHODS,
-  vendorToReuseMethod,
-} from "./AuthOverlay.js";
-import { reusableLoginLabel, type ReusableLoginEntry } from "../../reusable-login.js";
+import { describe, expect, it, vi } from "vitest";
+import type { ReusableLoginEntry } from "../../reusable-login.js";
+import { OAUTH_PROVIDER_MENU_ENTRIES } from "../auth-menu-offers.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
 import { defaultTuiTheme } from "../theme.js";
+import { AuthOverlay, connectMethods, PLAN_METHODS, type AuthOverlayProps } from "./AuthOverlay.js";
 
-/** What a person reads: the rows on screen, by their number. */
-function rowsOnScreen(frame: string | undefined): ReadonlyMap<string, string> {
-  const rows = new Map<string, string>();
-  for (const line of (frame ?? "").split("\n")) {
-    const row = /(?:❯|\s)\s+(\d)\. (.+?)\s*│?\s*$/u.exec(line);
-    if (row !== null) {
-      rows.set(row[1]!, row[2]!);
-    }
-  }
-  return rows;
-}
-
+const DOWN = "\u001b[B";
+const ESC = "\u001b";
 const FOUND: readonly ReusableLoginEntry[] = [
   { vendor: "codex", source: "file" },
   { vendor: "claude-code", source: "binary-unchecked" },
   { vendor: "github-copilot", source: "file" },
 ];
+const SERVERS = [
+  { vendor: "ollama", label: "Ollama (local)" },
+  { vendor: "lmstudio", label: "LM Studio (local)" },
+];
 /** Every set of sign-ins that can be found on a computer, the empty one included. */
-const SETS = Array.from({ length: 2 ** FOUND.length }, (_, bits) =>
-  FOUND.filter((_entry, i) => (bits & (1 << i)) !== 0),
-);
+const SETS = Array.from({ length: 2 ** FOUND.length }, (_, bits) => FOUND.filter((_entry, i) => (bits & (1 << i)) !== 0));
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The method a label stands for, without asking the menu how it orders its rows. */
-function methodOf(label: string): string {
-  const known = AUTH_METHODS.find((entry) => entry.label === label);
-  if (known !== undefined) {
-    return known.method;
-  }
-  const found = FOUND.find((entry) => label.endsWith(` ${reusableLoginLabel(entry.vendor)} login`));
-  if (found === undefined) {
-    throw new Error(`no method for the row "${label}"`);
-  }
-  return vendorToReuseMethod(found.vendor);
+function open(props: Partial<AuthOverlayProps> = {}) {
+  const onChoose = vi.fn();
+  const onCancel = vi.fn();
+  const element = (more: Partial<AuthOverlayProps> = {}) => <AuthOverlay theme={defaultTuiTheme} columns={80} terminalRows={24} onChoose={onChoose} onCancel={onCancel} {...props} {...more} />;
+  const view = render(element());
+  const frame = () => view.lastFrame() ?? "";
+  return { ...view, onChoose, onCancel, frame, again: (more: Partial<AuthOverlayProps>) => view.rerender(element(more)), sees: (text: string) => vi.waitFor(() => expect(frame()).toContain(text)) };
 }
+const marked = (frame: string): string => frame.split("\n").find((line) => line.includes("❯"))?.replace("❯", "").trim() ?? "";
+/** The lines between the title and the hint. */
+const choices = (frame: string): readonly string[] =>
+  frame.split("\n").slice(1).map((line) => line.replace("❯", "").trim()).filter((line) => line !== "" && line !== "Connect a model" && !line.startsWith("Enter chooses"));
 
-describe("the login menu chooses the row that is on screen", () => {
-  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const open = (found: readonly ReusableLoginEntry[], openedItself: boolean) => {
-    const onChoose = vi.fn();
-    const view = render(
-      <AuthOverlay
-        theme={defaultTuiTheme}
-        onChoose={onChoose}
-        openedItself={openedItself}
-        {...(found.length > 0 ? { detectedReusables: found } : {})}
-      />,
-    );
-    return { ...view, onChoose };
-  };
-  const expectChosen = async (menu: ReturnType<typeof open>, method: string): Promise<void> => {
-    if (method === "oauth") {
-      await vi.waitFor(() =>
-        expect(menu.lastFrame()).toContain("sign in with a subscription / OAuth"),
-      );
-      expect(menu.onChoose).not.toHaveBeenCalled();
-    } else {
-      await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([[method]]));
+describe("the ways to connect", () => {
+  it("are what can work on this computer, in plain words", () => {
+    const { frame } = open();
+    expect(choices(frame())).toEqual(["Sign in with ChatGPT, Claude or another account", "Paste an API key", "Another service with its own address", "Future AGI gateway"]);
+    expect(marked(frame())).toBe("Sign in with ChatGPT, Claude or another account");
+    expect(frame()).not.toMatch(/connect\.json|0600|OAuth|provider|omega /u);
+    expect(frame()).not.toMatch(/[│╭╰]/u);
+  });
+
+  it("name the logins and the servers that were found; never more than nine rows", () => {
+    const { frame } = open({ detectedReusables: FOUND, localServers: SERVERS });
+    expect(choices(frame())).toEqual([
+      "Sign in with ChatGPT, Claude or another account",
+      "Paste an API key",
+      "Use a login found on this computer: Codex, Claude Code, GitHub Copilot",
+      "Use a model on this computer: Ollama, LM Studio",
+      "Another service with its own address",
+      "Future AGI gateway",
+    ]);
+    expect(frame().split("\n").filter((line) => line.trim() !== "").length).toBeLessThanOrEqual(9);
+    expect(Math.max(...frame().split("\n").map((line) => line.length))).toBeLessThanOrEqual(80);
+  });
+
+  it.each(SETS.map((found) => [found.map(({ vendor }) => vendor).join(", ") || "nothing", found] as const))("each line is taken by arrows and Enter, with found logins: %s", async (_name, found) => {
+    for (const [index, { method, label }] of connectMethods(found, SERVERS.slice(0, 1)).entries()) {
+      const menu = open({ detectedReusables: found, localServers: SERVERS.slice(0, 1) });
+      for (let i = 0; i < index; i += 1) {
+        menu.stdin.write(DOWN);
+        await pause(5);
+      }
+      await vi.waitFor(() => expect(marked(menu.frame())).toBe(label));
+      menu.stdin.write("\r");
+      if (method === "oauth") await menu.sees("Which account do you have?");
+      else if (method === "reuse") await menu.sees("Which login?");
+      else await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([[method]]));
+      menu.unmount();
     }
-    menu.unmount();
-  };
-  const name = (found: readonly ReusableLoginEntry[]): string =>
-    found.map((entry) => entry.vendor).join(", ") || "nothing";
+  });
 
-  it.each(SETS.map((found) => [name(found), found] as const))(
-    "by its digit and by arrows and Enter, with found sign-ins: %s",
-    async (_name, found) => {
-      const first = open(found, false);
-      const rows = rowsOnScreen(first.lastFrame());
-      first.unmount();
-      expect(rows.size).toBe(
-        found.length > 0 ? AUTH_METHODS.length - 1 + found.length : AUTH_METHODS.length,
-      );
-      for (const entry of found) {
-        expect([...rows.values()].map(methodOf)).toContain(vendorToReuseMethod(entry.vendor));
-      }
-      for (const [digit, label] of rows) {
-        const byDigit = open(found, false);
-        byDigit.stdin.write(digit);
-        await expectChosen(byDigit, methodOf(label));
+  it("one of several found logins is chosen by name; Esc is one step back, to its line", async () => {
+    const menu = open({ detectedReusables: FOUND });
+    menu.stdin.write(DOWN);
+    menu.stdin.write(DOWN);
+    menu.stdin.write("\r");
+    await menu.sees("your ChatGPT plan");
+    menu.stdin.write(ESC);
+    await menu.sees("Connect a model");
+    expect(marked(menu.frame())).toMatch(/^Use a login found on this computer/u);
+    expect(menu.onCancel).not.toHaveBeenCalled();
+    menu.stdin.write("\r");
+    await menu.sees("Which login?");
+    menu.stdin.write(DOWN);
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([["reuse-claude-code"]]));
+  });
 
-        const byArrows = open(found, false);
-        for (let i = 1; i < Number(digit); i++) {
-          byArrows.stdin.write("\u001b[B");
-          await pause(10);
-        }
-        if (digit !== "1") {
-          await vi.waitFor(() =>
-            expect(byArrows.lastFrame()).toMatch(new RegExp(`❯\\s+${digit}\\. `, "u")),
-          );
-        }
-        byArrows.stdin.write("\r");
-        await expectChosen(byArrows, methodOf(label));
-      }
-    },
-  );
+  it("one of several servers is chosen by name", async () => {
+    const menu = open({ localServers: SERVERS });
+    menu.stdin.write(DOWN);
+    menu.stdin.write(DOWN);
+    menu.stdin.write("\r");
+    await menu.sees("Which one?");
+    menu.stdin.write(DOWN);
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([["local:lmstudio"]]));
+  });
 
-  it("by its digit when the menu opened by itself, with every sign-in found", async () => {
-    const first = open(FOUND, true);
-    const rows = rowsOnScreen(first.lastFrame());
-    first.unmount();
-    for (const [digit, label] of rows) {
-      const menu = open(FOUND, true);
+  it("a server that answers late adds its line and leaves the mark, and Enter, where they are", async () => {
+    const menu = open();
+    menu.stdin.write(DOWN);
+    menu.stdin.write(DOWN);
+    await vi.waitFor(() => expect(marked(menu.frame())).toBe("Another service with its own address"));
+    menu.again({ localServers: SERVERS });
+    await menu.sees("Ollama");
+    expect(marked(menu.frame())).toBe("Another service with its own address");
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([["own-address"]]));
+  });
+
+  it("a step back marks the way that was chosen, a plan in the list of plans", async () => {
+    expect(marked(open({ startAt: "apikey" }).frame())).toBe("Paste an API key");
+    const plans = open({ startAt: "oauth-github-copilot" });
+    expect(marked(plans.frame())).toBe("GitHub Copilot");
+    plans.stdin.write(ESC);
+    await plans.sees("Connect a model");
+    expect(marked(plans.frame())).toBe("Sign in with ChatGPT, Claude or another account");
+  });
+
+  it("a number still takes the line in its place, also when the menu opened by itself", async () => {
+    for (const [index, { method }] of connectMethods().entries()) {
+      if (method === "oauth") continue;
+      const menu = open({ openedItself: true });
       await pause(CONSENT_SHORTCUT_ARM_MS + 200);
-      menu.stdin.write(digit);
-      await expectChosen(menu, methodOf(label));
+      menu.stdin.write(`${index + 1}`);
+      await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([[method]]));
+      menu.unmount();
     }
   }, 30_000);
 
-  it("by its digit in the list of subscriptions, after found sign-ins", async () => {
-    const first = render(
-      <AuthOverlay
-        theme={defaultTuiTheme}
-        onChoose={vi.fn()}
-        detectedReusables={FOUND}
-        initialStep="oauth-providers"
-      />,
-    );
-    const rows = rowsOnScreen(first.lastFrame());
-    first.unmount();
-    expect(rows.size).toBe(Math.min(9, OAUTH_PROVIDER_METHODS.length)); // a digit reaches the first nine rows
-    for (const [digit, label] of rows) {
-      const onChoose = vi.fn();
-      const menu = render(
-        <AuthOverlay
-          theme={defaultTuiTheme}
-          onChoose={onChoose}
-          detectedReusables={FOUND}
-          initialStep="oauth-providers"
-        />,
-      );
-      menu.stdin.write(digit);
-      const expected = OAUTH_PROVIDER_METHODS.find((entry) => entry.label === label)?.method;
-      expect(expected).toBeDefined();
-      await vi.waitFor(() => expect(onChoose.mock.calls).toEqual([[expected]]));
+  it("Enter pressed again at once is no typing: the menu still takes it", async () => {
+    const menu = open({ openedItself: true, startAt: "own-address" });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 200);
+    menu.stdin.write("\r");
+    await pause(120);
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([["own-address"]]));
+  });
+});
+
+describe("the plans", () => {
+  it("have every sign-in that Omega knows, and the Anthropic Console", () => {
+    const methods = PLAN_METHODS.map(({ method }) => method);
+    for (const { method } of OAUTH_PROVIDER_MENU_ENTRIES) expect(methods).toContain(method);
+    expect(methods).toContain("browser-anthropic");
+    expect(new Set(methods).size).toBe(methods.length);
+    expect(PLAN_METHODS[0]?.label).toBe("ChatGPT (OpenAI)");
+  });
+
+  it("each one is found by its name and taken with Enter", async () => {
+    for (const { method, label } of PLAN_METHODS) {
+      const menu = open();
+      menu.stdin.write("\r");
+      await menu.sees("Which account do you have?");
+      menu.stdin.write(label);
+      await menu.sees("Search:");
+      menu.stdin.write("\r");
+      await vi.waitFor(() => expect(menu.onChoose.mock.calls).toEqual([[method]]));
       menu.unmount();
     }
+  }, 30_000);
+
+  it("say what has to be there first", async () => {
+    const menu = open({ startAt: "claude-code", columns: 120 });
+    expect(menu.frame()).toContain("needs the claude program on this computer");
   });
 });

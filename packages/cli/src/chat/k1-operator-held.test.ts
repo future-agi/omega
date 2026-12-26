@@ -200,9 +200,10 @@ describe("K1 G4 r2-26 live background bridge", () => {
         theme: defaultTuiTheme, request, onDecide: decide, columns: 120, rows: 40, motion: "off"
       }));
       await vi.waitFor(() => {
-        expect(view.lastFrame()).toContain("from · background lane bg-");
-        expect(view.lastFrame()).toContain("name");
-        expect(view.lastFrame()).toContain("Hidden characters found");
+        expect(view.lastFrame()).toMatch(/background lane bg-[\s\S]*name[\s\S]* asks\./u);
+        // The hidden signs are in the name of the lane: the card says so, and a code stands there for them.
+        expect(view.lastFrame()).toContain("It holds characters that cannot be seen; they are shown here as codes.");
+        expect(view.lastFrame()).toMatch(/\\u[0-9a-f{]/iu);
       });
       expect(view.lastFrame()).not.toContain(hidden);
       expect(decide).not.toHaveBeenCalled();
@@ -268,14 +269,16 @@ describe("C26 repair background approval provenance", () => {
       const view = render(createElement(ApprovalOverlay, {
         theme: defaultTuiTheme, request, onDecide: decide, columns: 120, rows: 40, motion: "off"
       }));
-      await vi.waitFor(() => expect(view.lastFrame()).toContain(`from · ${request.origin}`));
-      expect(view.lastFrame()).toContain("chmod");
+      await vi.waitFor(() => expect(view.lastFrame()).toContain(`${request.origin} asks.`));
+      expect(view.lastFrame()).toContain("Omega wants to run chmod 777 lane.txt");
+      expect(view.lastFrame()).toMatch(/^ *❯ No *$/mu);
       expect(ran).toEqual([]); expect(decide).not.toHaveBeenCalled();
       // Deliberate navigation then Enter, through the real card's key handler.
       await promptTakesEnter();
-      view.stdin.write(`${String.fromCharCode(27)}[B`);
-      await vi.waitFor(() => expect(view.lastFrame()).toContain("⏎ once"));
-      expect(view.lastFrame()).toContain(`from · ${request.origin}`); expect(ran).toEqual([]);
+      // Up, past a wider yes where the card has one: the plain yes stands first.
+      for (let ups = 0; ups < 3; ups += 1) view.stdin.write(`${String.fromCharCode(27)}[A`);
+      await vi.waitFor(() => expect(view.lastFrame()).toMatch(/^ *❯ Yes *$/mu));
+      expect(view.lastFrame()).toContain(`${request.origin} asks.`); expect(ran).toEqual([]); expect(decide).not.toHaveBeenCalled();
       view.stdin.write(String.fromCharCode(13));
       await vi.waitFor(() => expect(decide).toHaveBeenCalledWith("once"));
       await Promise.all(runtime.tasks.map((task) => task.promise));

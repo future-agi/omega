@@ -3,7 +3,7 @@ import {
   STUDIO_REASONING_EFFORT_METADATA_KEY, STUDIO_SUBAGENT_MODEL_METADATA_KEY, STUDIO_TEAM_METADATA_KEY, StudioProtocolError, parseStudioSubagentModelId, parseStudioSubagentModelPolicy, studioPresetRunOf,
   type StudioEntryRunRequest, type StudioRunSubagentModel, type StudioRunView, type StudioSubagentModelPolicy
 } from "@omega/studio-protocol";
-import { studioKeyProviderOfModel } from "../keys/one-key.js";
+import { studioKeyProviderOfModel, studioVendorCredentialRefusal } from "../keys/one-key.js";
 import { studioConfiguredModels } from "../models/configured.js";
 import { changeableAgents, studioPresetOptions } from "../presets/options.js";
 import type { StudioServerState } from "../routes/route.js";
@@ -121,6 +121,9 @@ export function assertStudioModel(state: StudioServerState, entryId: string | un
       if (provider !== undefined) {
         const namesOnly = state.identity?.mode === "serve";
         if (namesOnly ? keys.heldByName(provider) : keys.ready(provider, model)) return;
+        // Only its key is missing, so that is said, not that nobody knows the model.
+        const missing = studioVendorCredentialRefusal(model, keys.check?.env ?? process.env, keys.oneKeyRoute);
+        if (missing !== undefined) throw new StudioProtocolError("model_unknown", missing, 400, { field: "model", model });
       }
     }
   }

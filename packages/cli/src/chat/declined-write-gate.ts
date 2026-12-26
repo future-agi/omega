@@ -1,10 +1,14 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import path from "node:path";
 import {
   createDeclinedWriteLedger,
+  DECLINED_WRITE_REVIEWER,
   liftDeclinedWritesForNewUserTurn,
   withDeclinedWriteEnforcement,
   type ToolApprovalDecision,
   type ToolApprovalRequest
 } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import type { ChatPermissionMode } from "./operator-state.js";
 
 /**
@@ -56,7 +60,7 @@ export interface EnforceDeclinedWritesInput<TContext> {
 export function enforceDeclinedWrites<TContext>(
   input: EnforceDeclinedWritesInput<TContext>
 ): (request: ToolApprovalRequest, context: TContext) => Promise<ToolApprovalDecision> {
-  return withDeclinedWriteEnforcement<TContext>({
+  const enforced = withDeclinedWriteEnforcement<TContext>({
     inner: input.approveTool,
     ledger: createDeclinedWriteLedger(input.declinedWritePaths, input.workspaceRoot),
     root: input.workspaceRoot,
@@ -68,8 +72,59 @@ export function enforceDeclinedWrites<TContext>(
           fileEditsAutoApproved: () => input.permissionMode!() === "auto-edit" || input.editsAllowed?.() === true
         }
       : {}),
-    ...(input.onRefused !== undefined ? { onRefused: input.onRefused } : {})
   });
+  return async (request, context) => {
+    const decision = await enforced(request, context);
+    const metadata = ownField(decision, "metadata");
+    const refused = metadata?.["declinedWritePaths"];
+    if (decision.reviewerId !== DECLINED_WRITE_REVIEWER || !Array.isArray(refused)) return decision;
+    const paths = refused.filter((one): one is string => typeof one === "string");
+    if (metadata?.["mayChangeThem"] === true) {
+      const about: RefusedFiles = { files: paths.map((file) => shownFile(file, input.workspaceRoot)), asked: false };
+      const answer = await refusedFiles.run(about, () => input.approveTool(request, context));
+      // Without a card the earlier no stands: nobody has said yes to this command.
+      if (about.asked && ownField(answer, "metadata")?.["declineCause"] !== "no_interactive_channel") return answer;
+    }
+    input.onRefused?.({ toolName: String(request.toolName), paths });
+    return decision;
+  };
+}
+
+/** A command that may change a file as well, of which nobody can say it. The person said no to a change of these files before. */
+interface RefusedFiles {
+  readonly files: readonly string[];
+  asked: boolean;
+}
+const refusedFiles = new AsyncLocalStorage<RefusedFiles>();
+
+const shownFile = (file: string, root: string): string => {
+  const inside = path.relative(root, file);
+  return inside === "" || inside.startsWith("..") ? file : inside;
+};
+
+/** Whether the call that is asked about now is such a command. */
+export const isAboutRefusedFiles = (): boolean => refusedFiles.getStore() !== undefined;
+
+/** Whether the line has one of these files among its words: a script can make the refused change itself then. */
+export const namesRefusedFile = (line: string | undefined): boolean =>
+  (refusedFiles.getStore()?.files ?? []).some((file) => line?.includes(path.basename(file)) === true);
+
+/** For such a command no earlier answer counts: every one is asked about, as after a refused change of a team. */
+export function heldAfterARefusedWrite(trust: TrustOrRefusal | undefined): TrustOrRefusal {
+  return Object.assign(() => !isAboutRefusedFiles() && trust?.() === true, {
+    heldBack: () => isAboutRefusedFiles() || trust?.heldBack?.() === true,
+    refused: () => isAboutRefusedFiles() || trust?.refused?.() === true,
+  });
+}
+
+/** Its card names the files, and a yes is for this one time. */
+export function aboutRefusedFiles(request: ChatConfirmRequest): ChatConfirmRequest {
+  const about = refusedFiles.getStore();
+  if (about === undefined) return request;
+  about.asked = true;
+  const [first = "a file", ...more] = about.files;
+  const files = more.length === 0 ? first : `${first} and ${more.length} more`;
+  return { ...request, grants: [], yes: { ...request.yes, because: `it may change ${files} too, and you said no to that` } };
 }
 
 /**
@@ -110,7 +165,7 @@ export function createRefusedTeamChanges(personAnswers = true): RefusedTeamChang
   let refused = false, editsAllowed = false;
   const watch: RefusedTeamChanges["watch"] = (confirm) => async (request) => {
     let cause: ChatConfirmDeclineCause | undefined;
-    const approved = await confirm({ ...request, reportDecline: (reported) => { cause = reported; request.reportDecline?.(reported); } });
+    const approved = await confirm({ ...request, reportDecline: (reported, words) => { cause = reported; request.reportDecline?.(reported, words); } });
     if (personAnswers && !approved && (cause === undefined || cause === "denied")) { refused = true; editsAllowed = false; }
     return approved;
   };

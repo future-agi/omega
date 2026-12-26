@@ -1,15 +1,9 @@
-import { Box, Text, useInput } from "ink";
-import {
-  CANONICAL_COMPUTE_PRICING,
-  formatUsdBalance,
-  FUTURE_AGI_PLANS,
-  normalizeFutureAgiPlanId,
-  type SubscribeViewData
-} from "../../../auth/plans.js";
-import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
-import { asDesignerThemeTokens } from "../themes.js";
+import { Box, Text } from "ink";
+import { CANONICAL_COMPUTE_PRICING, formatUsdBalance, FUTURE_AGI_PLANS, normalizeFutureAgiPlanId, type SubscribeViewData } from "../../../auth/plans.js";
+import { cellWidth, padToCells } from "../../cell-width.js";
 import type { WithTheme } from "../types.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
+import { ChoiceScreen } from "./ChoiceScreen.js";
+import { AddressRow } from "./InsufficientCreditsCard.js";
 
 export interface SubscribeCardOverlayProps extends WithTheme {
   readonly data: SubscribeViewData;
@@ -18,124 +12,54 @@ export interface SubscribeCardOverlayProps extends WithTheme {
   readonly onClose?: () => void;
 }
 
-/**
- * Interactive `/subscribe` Future AGI Subscription Card (Pricing V2).
- * Displays canonical Pricing V2 plans (`Developer $0`, `Team $29/mo ($312/yr)`, `Business $150/mo ($1,620/yr)`,
- * `Enterprise from $30K/yr`), `0% model markup`, active vCPU-only billing (`$0.048/vCPU-h`,
- * `$0.00 paused/idle`), live Gateway balance, and clickable OSC-8 subscribe / top-up URLs.
- */
-export function SubscribeCardOverlay({
-  theme,
-  data,
-  columns,
-  onRefresh,
-  onClose
-}: SubscribeCardOverlayProps) {
-  const tokens = asDesignerThemeTokens(theme);
+const widthOf = (texts: readonly string[]): number => Math.max(...texts.map((text) => cellWidth(text)));
+const NAMES = widthOf(FUTURE_AGI_PLANS.map(({ name }) => name));
+const PRICES = widthOf(FUTURE_AGI_PLANS.map(({ priceLabel }) => priceLabel));
 
-  useInput(
-    (ch, key) => {
-      if (key.escape || key.return || (key.ctrl && ch === "c")) {
-        onClose?.();
-        return;
-      }
-      if (ch === "r" || ch === "R") {
-        onRefresh?.();
-      }
-    },
-    { isActive: onClose !== undefined || onRefresh !== undefined }
-  );
-
-  const safeSubUrl = sanitizeLinkUrl(data.subscribeUrl);
-  const safeTopUpUrl = sanitizeLinkUrl(data.topUpUrl);
-  const width = boundedOverlayWidth(columns, 114);
-  const activeLc = normalizeFutureAgiPlanId(data.activePlan);
-
+/** `/subscribe`: the plans with their prices, the one in use, and where it is changed. */
+export function SubscribeCardOverlay({ theme, data, columns, onRefresh, onClose }: SubscribeCardOverlayProps) {
+  const active = normalizeFutureAgiPlanId(data.activePlan);
+  const { modelMarkupPct, vcpuPerHourUsd, pausedIdleUsd } = CANONICAL_COMPUTE_PRICING;
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={tokens.modalBorder}
-      backgroundColor={tokens.modalBg}
-      paddingX={2}
-      paddingY={1}
-      {...(width !== undefined ? { width } : {})}
+    <ChoiceScreen
+      theme={theme}
+      columns={columns}
+      title="Future AGI plans"
+      notes={[
+        data.authenticated
+          ? `${data.orgName ?? "Workspace"} (${data.accountLabel ?? "signed in"}) · ${formatUsdBalance(data.balanceUsd)} credit left`
+          : "Not signed in. /login signs you in.",
+      ]}
+      lines={[
+        { value: "close" as const, words: "Close" },
+        ...(data.authenticated && onRefresh !== undefined ? [{ value: "again" as const, words: "Read the credit again" }] : []),
+      ]}
+      letters={{ r: "again" }}
+      onChoose={(value) => {
+        if (value === "close") return onClose?.();
+        onRefresh?.();
+        return "stays";
+      }}
+      onBack={() => onClose?.()}
     >
-      <Box>
-        <Text color={tokens.highlight} bold>{"Ω Future AGI Subscription & Transparent Compute (Pricing V2)"}</Text>
-        <Text color={tokens.activeBadge} bold>{`  [${activeLc.toUpperCase()}]`}</Text>
-      </Box>
-
-      <Box marginTop={1} flexDirection="column">
-        <Text wrap="truncate-end">
-          <Text color={tokens.muted}>{"Account       : "}</Text>
-          {data.authenticated ? (
-            <>
-              <Text color={tokens.text} bold>{data.orgName ?? "Workspace"}</Text>
-              <Text color={tokens.muted}>{` (${data.accountLabel ?? "signed in"})`}</Text>
-              <Text color={tokens.dim}>{"  ·  Balance: "}</Text>
-              <Text color={tokens.success} bold>{`${formatUsdBalance(data.balanceUsd)} USD`}</Text>
-            </>
-          ) : (
-            <Text color={tokens.warn}>{"Guest — run /login, `omega login --device`, or `omega login --api-key <key>`"}</Text>
-          )}
-        </Text>
-        <Text wrap="truncate-end">
-          <Text color={tokens.muted}>{"Billing       : "}</Text>
-          <Text color={tokens.success} bold>{CANONICAL_COMPUTE_PRICING.modelMarkupLabel}</Text>
-          <Text color={tokens.dim}>{"  ·  "}</Text>
-          <Text color={tokens.accentBright} bold>
-            {`${CANONICAL_COMPUTE_PRICING.computeBillingLabel} (${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel})`}
-          </Text>
-        </Text>
-      </Box>
-
-      <Box marginTop={1} flexDirection="column">
-        <Text color={tokens.accent} bold wrap="truncate-end">
-          {"  PLAN         │ PRICE    │ MARKUP     │ INCLUDED"}
-        </Text>
-        <Text color={tokens.border} wrap="truncate-end">
-          {"  ─────────────┼──────────┼────────────┼────────────────────────────────────────────────────"}
-        </Text>
+      <Box flexDirection="column" marginTop={1}>
         {FUTURE_AGI_PLANS.map((plan) => {
-          const current = plan.id === activeLc;
+          const isYours = data.authenticated && plan.id === active;
           return (
-            <Text key={plan.id} wrap="truncate-end">
-              <Text color={current ? tokens.activeBadge : tokens.dim} bold={current}>
-                {current ? "  ● " : "  ○ "}
-              </Text>
-              <Text color={current ? tokens.accentBright : tokens.text} bold={current || plan.highlight === true}>
-                {plan.name.padEnd(10)}
-              </Text>
-              <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.success}>{plan.priceLabel.padEnd(8)}</Text>
-              <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.success}>{"0% markup "}</Text>
-              <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={current ? tokens.text : tokens.muted}>{plan.includedSummary}</Text>
+            <Text key={plan.id} color={theme.text} bold={isYours} wrap="truncate-end">
+              {`${padToCells(plan.name, NAMES)}  ${padToCells(plan.priceLabel, PRICES)}  `}
+              <Text color={theme.muted}>{`${isYours ? "your plan · " : ""}${plan.includedSummary}`}</Text>
             </Text>
           );
         })}
       </Box>
-
-      <Box marginTop={1} flexDirection="column">
-        <Text wrap="truncate-end">
-          <Text color={tokens.muted}>{"Subscribe URL : "}</Text>
-          <Text color={tokens.accentBright} underline>
-            {safeSubUrl !== null ? osc8Link(data.subscribeUrl, safeSubUrl) : data.subscribeUrl}
-          </Text>
+      <Box flexDirection="column" marginTop={1}>
+        <Text color={theme.muted}>
+          {`${modelMarkupPct === 0 ? "Omega adds nothing to the price of a model." : `Omega adds ${modelMarkupPct}% to the price of a model.`} A cloud computer costs $${vcpuPerHourUsd} for each processor and hour while it works${pausedIdleUsd === 0 ? ", and nothing while it waits" : ""}.`}
         </Text>
-        <Text wrap="truncate-end">
-          <Text color={tokens.muted}>{"Top-Up URL    : "}</Text>
-          <Text color={tokens.accentBright} underline>
-            {safeTopUpUrl !== null ? osc8Link(data.topUpUrl, safeTopUpUrl) : data.topUpUrl}
-          </Text>
-        </Text>
+        <AddressRow theme={theme} name="Change the plan  " address={data.subscribeUrl} />
+        <AddressRow theme={theme} name="Add credit       " address={data.topUpUrl} />
       </Box>
-
-      <Box marginTop={1}>
-        <Text color={tokens.dim}>{"[r] refresh live credits · [Enter / Esc] close"}</Text>
-      </Box>
-    </Box>
+    </ChoiceScreen>
   );
 }

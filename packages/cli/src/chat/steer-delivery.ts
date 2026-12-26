@@ -352,11 +352,11 @@ export function formatSteerRegisteredReceipt(target: SteerTarget, outlook?: Stee
       : `↪ steering background lane ${target.taskId} — it has not reached a tool boundary yet; ${fallback}`;
   }
   if (outlook === undefined) {
-    return "↪ steering in — lands at the next tool boundary, or runs as the next turn";
+    return "Omega reads this after the step that runs now, or when it is done.";
   }
   return outlook.boundaryReachable
-    ? "↪ steering in — folds into this turn at the next tool boundary"
-    : "↪ steering in — but this turn has not reached a tool boundary yet; unless it reaches one, this runs as the next turn instead (Esc stops the turn and hands your text back)";
+    ? "Omega reads this after the step that runs now."
+    : "Omega reads this at its next step, or as your next message when it is done. Esc stops it and gives you the text back.";
 }
 
 /** The confirmation printed when a registered steer is DELIVERED at the tool boundary. */
@@ -366,7 +366,7 @@ export function formatSteerDeliveredReceipt(steer: PendingSteer): string {
   }
   return steer.target.kind === "society"
     ? `↪ steer delivered to ${steer.target.role} at the tool boundary — folded into the society's context`
-    : "↪ steer delivered at the tool boundary — folded into the turn; the model course-corrects from here";
+    : "Your words went to Omega.";
 }
 
 /** Shown when `/steer` is used with nothing running: there is no turn to steer, so it is a normal send. */

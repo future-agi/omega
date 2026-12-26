@@ -37,6 +37,28 @@ describe("shared clipboard probe (OMEGA-QA-043)", () => {
     expect(describeClipboardDelivery("osc52")).toContain("OSC-52");
   });
 
+  it("hands the text to tmux, which passes no escape of a program on by itself", () => {
+    const calls: Array<{ readonly cmd: string; readonly args: readonly string[]; readonly input?: string }> = [];
+    const escapes: string[] = [];
+    const copy = (tmuxKnows: boolean): string =>
+      deliverClipboardText("größer", {
+        spawn: ((cmd: string, args: readonly string[], options: { readonly input?: string }) => {
+          calls.push({ cmd, args, ...(options.input !== undefined ? { input: options.input } : {}) });
+          return cmd === "tmux" && tmuxKnows ? { status: 0 } : { status: 1 };
+        }) as never,
+        platform: "linux",
+        env: { TMUX: "/tmp/tmux-1000/default,1,0", SSH_CONNECTION: "a b" },
+        writeEscape: (sequence) => { escapes.push(sequence); },
+      });
+    expect(copy(true)).toBe("osc52");
+    expect(calls).toEqual([{ cmd: "tmux", args: ["load-buffer", "-w", "-"], input: "größer" }]);
+    expect(escapes).toEqual([]);
+    // A tmux before 3.2, or none that answers: the packed escape, as before.
+    expect(copy(false)).toBe("osc52");
+    expect(escapes).toHaveLength(1);
+    expect(escapes[0]!.startsWith("\u001bPtmux;")).toBe(true);
+  });
+
   it("bounds bridge processes and does not inherit xclip/xsel output pipes", () => {
     const calls: Array<{ readonly cmd: string; readonly options: { readonly input?: string; readonly stdio?: readonly string[]; readonly timeout?: number } }> = [];
     const spawn = ((cmd: string, _args: readonly string[], options: { readonly input?: string; readonly stdio?: readonly string[]; readonly timeout?: number }) => {

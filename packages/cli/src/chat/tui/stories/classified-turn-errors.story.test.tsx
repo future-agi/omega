@@ -44,7 +44,7 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitPlain(stdin, lastFrame, "need a real next step");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type /login"));
     const frame = lastFrame() ?? "";
@@ -68,7 +68,7 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitPlain(stdin, lastFrame, "use the missing model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that model isn't available"));
     const frame = lastFrame() ?? "";
@@ -93,7 +93,7 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitPlain(stdin, lastFrame, "remove the build dir");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the sandbox blocked this action"));
     const frame = lastFrame() ?? "";
@@ -117,7 +117,7 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitPlain(stdin, lastFrame, "retry the provider");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Message failed"));
     const frame = lastFrame() ?? "";

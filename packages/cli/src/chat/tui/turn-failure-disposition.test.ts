@@ -118,6 +118,21 @@ describe("a model that took longer than Omega waits", () => {
     expect(whole).not.toContain("/model");
   });
 
+  it("a provider that only held the request open is not taken for a slow answer, and the card says how to go on", () => {
+    const limit = "600000 ms (totalTimeoutMs, the wall-clock limit), and the provider only held the request open";
+    const end = "To let it run longer, pass a larger totalTimeoutMs, or 0 to turn this limit off.";
+    const card = (words: string): string =>
+      formatTuiTurnFailure(new Error(`The operation was aborted due to timeout: the model call ${words}. ${end}`), { elapsedMs: 600_500, retries: 0 });
+    const held = card(`ran for ${limit}, without a word of an answer`);
+    expect(turnFailureHeadline(held)).toBe("the provider did not answer.");
+    const stopped = card(`got no more of its answer for ${limit}`);
+    expect(turnFailureHeadline(stopped)).toBe("the provider stopped in the middle of its answer.");
+    for (const text of [held, stopped]) {
+      expect(text).toContain("type /retry to try again, or /model to pick another model.");
+      expect(text).toContain("set OMEGA_MODEL_TOTAL_TIMEOUT_MS");
+    }
+  });
+
   it("the chat's own limit of 5 minutes for a provider on the internet is named too", () => {
     const card = formatTuiTurnFailure(new ModelProviderOperationDeadlineError("cloud", "stream", 300_000), { elapsedMs: 300_100, retries: 0 });
     expect(turnFailureHeadline(card)).toBe("the model call took longer than its time limit.");

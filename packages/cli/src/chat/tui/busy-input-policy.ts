@@ -81,14 +81,6 @@ export function busyComposerSteerVerb(modelTurnSteerable: boolean): string {
 }
 
 /**
- * The busy footer hint. It advertises steering ONLY when a steer would actually be registered; in the
- * queue state it says what Ctrl-S really does there, so the control and the copy cannot disagree.
- */
-export function busyComposerHint(context: BusyInputContext): string {
-  return `agent working · ⌃C stop · ⏎ queue next turn · ${busyComposerSteerVerb(resolveSteerDisposition(context) === "steer")}`;
-}
-
-/**
  * Commands that REPLACE or rewrite the session under the composer — `/new`, `/clear`, a resume
  * (typed, picker or Ctrl-X), `/rewind`, `/delete confirm`, `/undo`, `/redo`. What they do while
  * something is running, decided once.

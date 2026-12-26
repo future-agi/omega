@@ -133,7 +133,8 @@ describe.each([
     expect(cards[0]).toMatchObject({
       grants: trusted ? ["session"] : ["session", "always"],
       yes: {
-        again: 'don\'t ask again for "npm test" in this chat',
+        // Without a fence it ends with the window here: there is no git that says whether the project is the same later.
+        again: `don't ask again for "npm test" ${trusted ? "until you close Omega" : "in this chat"}`,
         runs: { text: "vitest run", file: "package.json" },
       },
     });
@@ -189,7 +190,7 @@ it("offers the same command again the second time, and then does not ask", async
   expect(await asks("mkdocs build")).toBe(true);
   expect(cards[1]).toMatchObject({
     grants: ["session"],
-    yes: { again: "don't ask again for exactly this command in this chat" },
+    yes: { again: "don't ask again for exactly this command until you close Omega" },
   });
   expect(await asks("mkdocs build")).toBe(false);
   expect(await asks("mkdocs serve")).toBe(true);

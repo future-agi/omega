@@ -7,8 +7,9 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
+import { promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { TrustPrompt } from "./TrustPrompt.js";
 import { defaultTuiTheme } from "../theme.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
@@ -44,10 +45,13 @@ const flat = (frame: string | undefined): string => (frame ?? "").replace(/[â”‚â
 
 async function card(workspace: string, env: NodeJS.ProcessEnv): Promise<string> {
   const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
-  const { lastFrame } = render(
+  const { lastFrame, stdin } = render(
     <TrustPrompt theme={defaultTuiTheme} ceremony={buildTrustCeremony({ workspaceRoot: workspace, homeDir: "/home/dev" })}
       columns={100} onDecide={() => {}} inventory={inventory} />
   );
+  await promptTakesEnter();
+  stdin.write("p"); // the same as the line "Show what the folder brings"
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Hide what the folder brings"));
   return flat(lastFrame());
 }
 

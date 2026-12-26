@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useStdout } from "ink";
 import type { TuiThinking, TuiTool, TuiToolCard, WithTheme } from "../types.js";
-import { Markdown } from "./Markdown.js";
+import { MarkdownParts } from "./MarkdownParts.js";
 import { isOrchestrationChipRow } from "../../orchestration-script-chip.js";
 import { ActivityLane } from "./ActivityLane.js";
 import { Shimmer } from "./Shimmer.js";
@@ -13,6 +13,7 @@ import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import { screenToolDetail, screenToolName, screenToolOutcome } from "../plain-screen.js";
 import { salientToolDetail } from "../tool-format.js";
 import { fitLiveBody, planLiveBlock, tailWrappedRows, textRowCount } from "../live-viewport.js";
+import { pageColumns } from "../page.js";
 
 /**
  * A blinking block cursor for in-flight streams. Isolated so its hook lives
@@ -104,8 +105,7 @@ const MemoSettledToolRow = memo(function MemoSettledToolRow({
 /**
  * The live in-flight assistant block: optional muted thinking (with a "thinking…"
  * header and a blinking cursor while streaming), the tool activity lane, then the
- * live streaming markdown body. Mirrors the settled assistant block's `omega`
- * label so the stream lands in place when the turn settles.
+ * live streaming markdown body. Drawn as the settled answer is, so it lands in place when the turn settles.
  */
 export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, activityLine = false }: StreamingAssistantProps) {
   const { stdout } = useStdout();
@@ -182,12 +182,13 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
   const awaitingFirstToken = streamingText.length === 0 && !activityLine;
   const trailingCursor = !showWritingLine && (writingLine || pending.length > 0 || moreToReveal);
 
-  // F16 — the row budget. Every row this block paints is counted at the real width (the body sits in a
-  // 2-cell indent): header, thinking, tool lane and cursor first, then the body gets the rest. Rows that
+  // F16 — the row budget. Every row this block paints is counted at the real width: thinking, tool lane and
+  // cursor first, then the body gets the rest. Rows that
   // do not fit are held back behind one-row notes — never painted past the budget, because Ink cannot
   // erase a repainting region taller than the terminal and then eats the transcript's last line.
   const terminalColumns = Math.max(1, columns ?? stdout?.columns ?? 80);
-  const bodyWidth = Math.max(1, terminalColumns - 2);
+  // Also code and tables stay within the page while they are written: rows as wide as the window would stand twice when it gets narrower.
+  const bodyWidth = pageColumns(terminalColumns);
   const budgeted = maxRows !== undefined && maxRows > 0;
   const settled = settledRun ?? [];
   const thinkingCursor = thinking?.streaming === true ? CURSOR_CELL : "";
@@ -228,7 +229,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
   const body = useMemo(() => {
     const pendingLines = shownPending.length > 0 ? shownPending.split("\n") : [];
     return bodyRowBudget !== undefined
-      ? fitLiveBody({ stable: stableBody, pending: pendingLines, width: bodyWidth, columns: terminalColumns, maxRows: bodyRowBudget })
+      ? fitLiveBody({ stable: stableBody, pending: pendingLines, width: bodyWidth, columns: bodyWidth, maxRows: bodyRowBudget })
       : { stable: stableBody, pending: pendingLines, tailRows: [] as readonly string[], hiddenLines: 0, rows: 0 };
   }, [stableBody, shownPending, bodyWidth, terminalColumns, bodyRowBudget]);
   const bodyHidden = showWritingLine ? writingTail.hiddenRows : body.hiddenLines;
@@ -245,7 +246,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
       ))}
 
       {body.stable.length > 0 ? (
-        <Markdown theme={theme} text={body.stable} columns={terminalColumns} />
+        <MarkdownParts theme={theme} text={body.stable} columns={bodyWidth} />
       ) : null}
 
       {body.pending.length > 0 ? (
@@ -257,25 +258,22 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
           ))}
         </Box>
       ) : showWritingLine ? (
-        <Text wrap="wrap">
-          <Text color={theme.text}>{writingTail.text}</Text>
-          <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : DEFAULT_MOTION_LEVEL} />
-        </Text>
+        <Box width={bodyWidth}>
+          <Text wrap="wrap">
+            <Text color={theme.text}>{writingTail.text}</Text>
+            <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : DEFAULT_MOTION_LEVEL} />
+          </Text>
+        </Box>
       ) : null}
     </>
   );
 
-  // Header + body indent MUST match the settled assistant block (MessageLine: `▌ omega` gutter + 2-space body)
-  // so the stream LOCKS IN PLACE when the turn settles — no left-shift/jump (the codex/opencode "stays put" feel).
+  // The same place and width as the finished answer (MessageLine), so nothing moves when the turn ends.
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text color={theme.brand} bold>
-        {"▌ omega"}
-      </Text>
-
-      <Box paddingLeft={2} flexDirection="column">
+      <Box flexDirection="column">
         {thinkingVisible ? (
-          <Box flexDirection="column" marginBottom={1}>
+          <Box flexDirection="column" marginBottom={1} width={bodyWidth}>
             <Text color={theme.muted} wrap="truncate-end">
               {thinkingTail.hiddenRows > 0 ? `thinking… ${earlierNote(thinkingTail.hiddenRows, "line")}` : "thinking…"}
             </Text>

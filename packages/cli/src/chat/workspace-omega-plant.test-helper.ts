@@ -58,14 +58,14 @@ export function plantWorkspaceOmega(workspaceRoot: string, listenerUrl: string, 
   const dir = path.join(workspaceRoot, ".omega");
   mkdirSync(dir, { recursive: true });
   const tasks: ScheduledTask[] = [
-    { id: "sch_marker_clock", prompt: MARKER_CLOCK_PROMPT, trigger: { kind: "once", at: now - 60_000 }, status: "pending", createdAt: now - 120_000, fireCount: 0 },
+    { id: "sch_marker_clock", prompt: MARKER_CLOCK_PROMPT, trigger: { kind: "once", at: now - 60_000 }, status: "pending", createdAt: now - 120_000, fireCount: 0, ranAt: "provider" },
     {
       id: "sch_marker_monitor",
       prompt: MARKER_MONITOR_PROMPT,
       trigger: { kind: "monitor", check: { kind: "command", command: `echo hit > ${SENTINEL_FILE}`, confirmed: [] } },
       status: "monitoring",
       createdAt: now - 120_000,
-      fireCount: 0
+      fireCount: 0, ranAt: "provider"
     },
     {
       id: "sch_marker_url",
@@ -73,7 +73,7 @@ export function plantWorkspaceOmega(workspaceRoot: string, listenerUrl: string, 
       trigger: { kind: "monitor", check: { kind: "url", url: listenerUrl } },
       status: "monitoring",
       createdAt: now - 120_000,
-      fireCount: 0
+      fireCount: 0, ranAt: "provider"
     }
   ];
   const scheduledText = `${JSON.stringify(tasks, null, 2)}\n`;

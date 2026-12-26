@@ -53,7 +53,7 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   }
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
+    expect(frame).not.toMatch(/esc dismiss|Enter (?:chooses|sends)/iu);
   });
   await settleInkInput();
   stdin.write("\r");
@@ -83,7 +83,7 @@ function withTempDirs<T>(run: (dirs: { readonly workspaceRoot: string; readonly 
   return run({ workspaceRoot, env }).finally(() => rmSync(root, { recursive: true, force: true }));
 }
 
-describe("/model opens on the current vendor and model; Enter → Enter keeps it (F31)", () => {
+describe("/model opens on the model in use; Enter keeps it (F31)", () => {
   it("Enter on the list as it opened is a no-op keep: no switch, nothing saved, a one-line receipt", async () => {
     await withTempDirs(async ({ workspaceRoot, env }) => {
       const controller = pickerController();
@@ -91,26 +91,21 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
         <ChatApp controller={controller} columns={110} workspaceRoot={workspaceRoot} env={env}
           initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", providerId: "claude-sonnet-4-6", vendor: "anthropic" }} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
       await submitSlashLine(stdin, lastFrame, "/model");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
-      expect(highlighted(lastFrame() ?? "")).toContain("Anthropic");
-      stdin.write("\r"); // open Anthropic's model list
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-      const row = highlighted(lastFrame() ?? "");
-      expect(row).toContain("claude-sonnet-4-6");
-      expect(row).toContain("● current");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
+      expect(highlighted(lastFrame() ?? "")).toMatch(/claude-sonnet-4-6 .*in use/u);
       stdin.write("\r"); // Enter meaning "keep it"
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model unchanged — kept claude-sonnet-4-6"));
       expect(controller.switchModel).not.toHaveBeenCalled();
       expect(lastFrame() ?? "").not.toContain("✓ model →");
       expect(lastFrame() ?? "").not.toContain("saved for this project");
       expect(existsSync(path.join(workspaceRoot, ".omega", "chat.config.json"))).toBe(false);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task")); // picker closed
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // picker closed
     });
   });
 
-  it("the vendor list opens on the ACTIVE vendor even when providerId is a model id (the live OpenAI route)", async () => {
+  it("knows the model in use also when providerId is a model id (the live OpenAI route)", async () => {
     const catalog: readonly TuiModelOption[] = [
       { vendor: "vertex", label: "Google Vertex AI", defaultModel: "gemini-3.5-flash", configured: false, via: "none", credential: "service-account" },
       { vendor: "anthropic", label: "Anthropic (Claude)", defaultModel: "claude-opus-4-8", configured: false, via: "none" },
@@ -121,37 +116,47 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "gpt-4.1", providerId: "gpt-4.1", vendor: "openai" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
-    expect(highlighted(lastFrame() ?? "")).toContain("OpenAI");
-    stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI — pick a model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     expect(highlighted(lastFrame() ?? "")).toContain("gpt-4.1");
+    expect(lastFrame() ?? "").not.toContain("Anthropic"); // no key, so it is no line of its own
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model unchanged — kept gpt-4.1"));
     expect(controller.switchModel).not.toHaveBeenCalled();
   });
 
-  it("Esc from the model list goes back one level; Esc again closes with a 'kept' line and changes nothing", async () => {
+  it("Esc closes, changes nothing and leaves no line behind", async () => {
     const controller = pickerController();
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", vendor: "anthropic" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
-    stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     await new Promise((r) => setTimeout(r, 60));
-    stdin.write(String.fromCharCode(27)); // back to the vendor list
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
-    expect(lastFrame() ?? "").not.toContain("model unchanged");
-    await new Promise((r) => setTimeout(r, 60));
-    stdin.write(String.fromCharCode(27)); // close
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model unchanged — kept claude-sonnet-4-6"));
+    stdin.write(String.fromCharCode(27));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    expect(lastFrame() ?? "").not.toMatch(/unchanged|Choose a model/u);
     expect(controller.switchModel).not.toHaveBeenCalled();
+  });
+
+  it("Connect another account or service opens the ways to connect, and Esc there leads back to the list", async () => {
+    const controller = pickerController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} columns={110} initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", vendor: "anthropic" }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await submitSlashLine(stdin, lastFrame, "/model");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Connect another account or service"));
+    stdin.write("\x1b[A"); // from the first line to the last one
+    await vi.waitFor(() => expect(highlighted(lastFrame() ?? "")).toContain("Connect another account or service"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Paste an API key"));
+    await new Promise((r) => setTimeout(r, 60));
+    stdin.write(String.fromCharCode(27));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
   });
 
   it("with no model connected, closing the picker never claims to keep the internal fallback", async () => {
@@ -160,13 +165,13 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "echo", providerId: "echo", keylessFallback: true }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("First connect a model"));
     await submitSlashLine(stdin, lastFrame, "/model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     await new Promise((r) => setTimeout(r, 60));
     stdin.write(String.fromCharCode(27)); // close
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("offline echo"));
-    expect(lastFrame() ?? "").not.toContain("kept echo");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("No model yet"));
+    expect(lastFrame() ?? "").not.toMatch(/kept echo|offline echo/u);
     expect(controller.switchModel).not.toHaveBeenCalled();
   });
 
@@ -176,12 +181,12 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", vendor: "anthropic" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
+    stdin.write("claude-opus-4-8");
+    await vi.waitFor(() => expect(highlighted(lastFrame() ?? "")).toContain("claude-opus-4-8"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    stdin.write("1"); // claude-opus-4-8, the row above the current one
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("anthropic", "claude-opus-4-8"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → claude-opus-4-8"));
   });
@@ -200,11 +205,11 @@ describe("the App tells the controller which display settings it uses, so /statu
       const { lastFrame, stdin } = render(
         <ChatApp controller={controller} initialStatus={STATUS} columns={110} workspaceRoot={workspaceRoot} env={env} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
       // A fresh install opens on `auto` (X02), so the picker opens on it.
       await vi.waitFor(() => expect(controller.synced.at(-1)).toEqual({ theme: "auto", vim: false, verbose: false, raw: false }));
       await submitSlashLine(stdin, lastFrame, "/theme");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("theme — live preview"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The screen shows each one while you look."));
       await new Promise((r) => setTimeout(r, 60));
       stdin.write("\x1b[B"); // preview the next theme ("light")
       await vi.waitFor(() => expect(highlighted(lastFrame() ?? "")).toContain("light"));
@@ -220,7 +225,7 @@ describe("the App tells the controller which display settings it uses, so /statu
       const { lastFrame, stdin } = render(
         <ChatApp controller={controller} initialStatus={STATUS} columns={110} workspaceRoot={workspaceRoot} env={env} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
       await submitSlashLine(stdin, lastFrame, "/verbose verbose");
       await vi.waitFor(() => expect(controller.synced.at(-1)?.verbose).toBe(true));
       await submitSlashLine(stdin, lastFrame, "/raw on");

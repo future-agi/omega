@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentWorkLeftToModel,
   decideOrganismWorkflowChoice,
   OMEGA_CHAT_ORGANISM_AUTO_ENV,
   operatorRouteOptsIntoSignalRouting,
@@ -105,8 +104,6 @@ describe("organism workflow choice", () => {
       route: "direct", explicitOrganismRequest: true, reason: "the message names agent work; the model decides whether to start any",
     });
     expect(choice.suggestedTool).toBeUndefined();
-    expect(agentWorkLeftToModel(choice)).toBe(true);
-    expect(agentWorkLeftToModel(decideOrganismWorkflowChoice({ text }))).toBe(false);
   });
 
   it("honors explicit full-organism requests even when the text is short", () => {

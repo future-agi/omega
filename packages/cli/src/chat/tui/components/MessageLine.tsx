@@ -1,27 +1,24 @@
 import { memo, useMemo } from "react"; import { readInEveryWindow } from "../theme.js";
-import { Box, Text } from "ink";
+import { Box, Text, Transform } from "ink";
 import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
-import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
+import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffAnnotatedLine } from "../markdown-format.js";
+import { DiffLines } from "./DiffView.js"; import { CARD_SIDES, changedFiles, diffRows, stateColor } from "../diff-rows.js";
 import { drawsNothing, screenFailure, screenNotice, screenToolDetail, screenToolLine, screenToolName, screenToolOutcome, type ScreenToolLine } from "../plain-screen.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
 import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "../tool-card-body.js";
 import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js";
-import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
+import { ReceiptBlock } from "./ReceiptBlock.js"; import { MARKED } from "./choice-hint.js"; import { pageColumns, withoutLooseSpace } from "../page.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
 import { bidiVisualText } from "../bidi.js";
 import { fileFinder, withFiles, type FindFile } from "../answer-files.js";
 
-/** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
-const GUTTER = "▌ ";
-/** Body lines indent to sit under the speaker name (past the gutter bar + space). */
-const BODY_INDENT = TRANSCRIPT_BODY_INDENT;
-/** Inside the bordered tool CARD the border + paddingX already inset the body, so no extra indent. */
-const OUTPUT_INDENT = 0;
+/** What a step printed stands under its line. */
+const OUTPUT_INDENT = 2;
 
 /** Compact-only character fold; verbose and pager keep the bounded full source. */
 function compactToolBody(text: string): string {
@@ -149,6 +146,10 @@ export interface MessageLineProps extends WithTheme {
   readonly fullscreen?: boolean;
   /** Group consecutive read/search/edit/command tool calls cleanly (Ctrl+O / /verbose expands). */
   readonly progressGrouping?: boolean;
+  /** `/access on`: who speaks is said in words, for a screen reader, which reads out neither a mark nor a strength. */
+  readonly saysWho?: boolean;
+  /** The first row of the chat, right behind the header that names Omega and the folder. */
+  readonly underHeader?: boolean;
 }
 
 /**
@@ -233,7 +234,7 @@ function statusToolBoardTitle(name: string): string {
 function ToolLine({ theme, tool, line }: WithTheme & { readonly tool: NonNullable<TuiMessage["tool"]>; readonly line: ScreenToolLine }) {
   const failed = tool.state === "failed";
   return (
-    <Box marginLeft={BODY_INDENT}>
+    <Box>
       <Text wrap="wrap">
         <Text color={failed ? theme.danger : theme.success} bold>{failed ? "✗ " : "✓ "}</Text>
         <Text color={theme.accent} bold>{screenToolName(tool.name)}</Text>
@@ -247,10 +248,13 @@ function ToolLine({ theme, tool, line }: WithTheme & { readonly tool: NonNullabl
 }
 
 /** What stays of a run (run-status.ts): one or two rows with what was done, fitted to the window when they were printed. */
+/** In a chat that works on another computer no file is looked up; web addresses are links there, too. */
+const NO_FILES: FindFile = () => undefined;
+
 /** A finished answer: the files that it names are looked up once, and again when it is drawn anew. */
-function Answer({ theme, text, columns }: WithTheme & { readonly text: string; readonly columns: number | undefined }) {
-  const files = useMemo(() => fileFinder(), [text]);
-  return <Markdown theme={theme} text={text} files={files} {...(columns !== undefined ? { columns } : {})} />;
+function Answer({ theme, text, columns, wholeCode }: WithTheme & { readonly text: string; readonly columns: number | undefined; readonly wholeCode: boolean }) {
+  const files = useMemo(() => fileFinder() ?? NO_FILES, [text]);
+  return <Markdown theme={theme} text={text} files={files} wholeCode={wholeCode} {...(columns !== undefined ? { columns } : {})} />;
 }
 
 /** A row that closes a turn names a file shortly; `files` has the whole name of each. */
@@ -269,11 +273,11 @@ function rowWords(line: string, find: FindFile | undefined) {
 
 function RunRow({ theme, message }: WithTheme & { readonly message: TuiMessage }) {
   const find = useMemo(() => finderOfRow(message.files), [message]);
-  const mark = message.id.startsWith("run-closed-") ? message.text.slice(0, 1) : "";
+  const mark = message.id.startsWith("run-closed-") ? /^[✓✗!■–]/u.exec(message.text)?.[0] ?? "" : "";
   const color = mark === "✓" ? theme.success : mark === "✗" ? theme.danger : mark === "!" || mark === "■" ? theme.warn : theme.muted;
   const [first = "", ...more] = message.text.slice(mark.length).split("\n");
   return (
-    <Box flexDirection="column" marginLeft={BODY_INDENT} marginTop={message.id.startsWith("run-time-") ? 0 : 1}>
+    <Box flexDirection="column" marginTop={message.id.startsWith("run-time-") ? 0 : 1}>
       <Text wrap="truncate-end" color={readInEveryWindow(theme.muted)}>
         <Text color={color} bold>{mark}</Text>
         {rowWords(first, find)}
@@ -284,8 +288,8 @@ function RunRow({ theme, message }: WithTheme & { readonly message: TuiMessage }
 }
 
 /**
- * One transcript entry. User → magenta `you` label + plain text. Assistant →
- * an `omega` label + a <Markdown> body. System → muted single block.
+ * One transcript entry. What the person said carries the mark and stands a little stronger; Omega's words are plain text at the same left
+ * edge, with nothing in front of a line, so that they can be copied; everything beside them is dim.
  */
 /** Per-file diff summary (ST10/ST11): each file's STATE + path (+ rename arrow) + line counts, plus a
  * total line for multi-file diffs — the headline diff affordance mined from Codex/Hermes. */
@@ -293,8 +297,6 @@ function DiffSummaryHeader({ theme, summary }: WithTheme & { readonly summary: D
   if (summary.files.length === 0) {
     return null;
   }
-  const stateColor = (s: DiffFileState): string =>
-    s === "added" ? theme.success : s === "deleted" ? theme.danger : s === "renamed" ? theme.accent : theme.muted;
   return (
     <Box flexDirection="column" paddingLeft={OUTPUT_INDENT}>
       {summary.files.length > 1 ? (
@@ -308,23 +310,13 @@ function DiffSummaryHeader({ theme, summary }: WithTheme & { readonly summary: D
         const { glyph, verb } = diffFileStateLabel(f.state);
         return (
           <Box key={i}>
-            <Text color={stateColor(f.state)} bold>{`${glyph} ${verb} `}</Text>
+            <Text color={stateColor(theme, f.state)} bold>{`${glyph} ${verb} `}</Text>
             <Text color={theme.text}>{f.oldPath !== undefined ? `${f.oldPath} → ${f.path}` : f.path}</Text>
             <Text color={theme.success}>{`  +${f.added}`}</Text>
             <Text color={theme.danger}>{` −${f.removed}`}</Text>
           </Box>
         );
       })}
-    </Box>
-  );
-}
-
-/** The speaker header: a colored gutter bar + bold name, anchoring the turn. Body lines indent under it. */
-function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly color: string; readonly name: string; readonly meta?: string }) {
-  return (
-    <Box>
-      <Text color={color} bold>{`${GUTTER}${name}`}</Text>
-      {meta !== undefined && meta.length > 0 ? <Text color={theme.dim}>{`  ${meta}`}</Text> : null}
     </Box>
   );
 }
@@ -357,45 +349,35 @@ export function messageHasReference(text: string): boolean {
   return false;
 }
 
-export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true }: MessageLineProps) {
+export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true, saysWho = false, underHeader = false }: MessageLineProps) {
   if (message.role === "user") {
-    // You: magenta gutter + label, text indented under it so the turn reads as one block.
     return (
-      <Box flexDirection="column" marginTop={1}>
-        <SpeakerHeader theme={theme} color={theme.userPrefix} name="you" />
-        <Box paddingLeft={BODY_INDENT}>
-          {/* UXC-5: the user's echoed prompt is slightly recessive (muted, not full white) so the
-              conversation reads question → ANSWER — the assistant's reply is the focus (Codex convention).
-              Color-only; not visible in ink-testing frames (no ANSI), verified in a real terminal. */}
-          <Text color={readInEveryWindow(theme.muted)} wrap="wrap">{bidiVisualText(message.text)}</Text>
-        </Box>
+      <Box marginTop={1} {...(columns !== undefined ? { width: pageColumns(columns) } : {})}>
+        <Box flexShrink={0}><Text color={theme.accent} bold>{MARKED}</Text></Box>
+        <Transform transform={withoutLooseSpace}><Text color={theme.userPrefix} bold>{saysWho ? "You: " : ""}{bidiVisualText(message.text)}</Text></Transform>
       </Box>
     );
   }
 
   if (message.role === "assistant") {
-    // Omega: brand gutter + label, markdown body indented to align under the name.
-    const bodyColumns = columns !== undefined ? Math.max(1, columns - BODY_INDENT) : undefined;
     return (
       <Box flexDirection="column" marginTop={1}>
-        <SpeakerHeader theme={theme} color={theme.brand} name="omega" />
-        <Box paddingLeft={BODY_INDENT} flexDirection="column">
-          {message.reasoning !== undefined && message.reasoning.length > 0 ? (
-            <ThoughtRow
-              theme={theme}
-              text={message.reasoning}
-              {...(message.reasoningDurationMs !== undefined ? { durationMs: message.reasoningDurationMs } : {})}
-              expanded={fullscreen}
-            />
-          ) : null}
-          {outputMax > TOOL_OUTPUT_MAX && messageHasReference(message.text)
-            ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
-          {plain ? (
-            <Text wrap="wrap">{bidiVisualText(message.text)}</Text>
-          ) : (
-            <Answer theme={theme} text={message.text} columns={bodyColumns} />
-          )}
-        </Box>
+        {saysWho ? <Text color={theme.text}>Omega:</Text> : null}
+        {message.reasoning !== undefined && message.reasoning.length > 0 ? (
+          <ThoughtRow
+            theme={theme}
+            text={message.reasoning}
+            {...(message.reasoningDurationMs !== undefined ? { durationMs: message.reasoningDurationMs } : {})}
+            expanded={fullscreen}
+          />
+        ) : null}
+        {outputMax > TOOL_OUTPUT_MAX && messageHasReference(message.text)
+          ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
+        {plain ? (
+          <Box {...(columns !== undefined ? { width: pageColumns(columns) } : {})}><Text wrap="wrap">{bidiVisualText(message.text)}</Text></Box>
+        ) : (
+          <Answer theme={theme} text={message.text} columns={columns} wholeCode={!fullscreen} />
+        )}
       </Box>
     );
   }
@@ -432,7 +414,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     // Full output bodies still live on standalone cards / `/verbose`.
     const hasDetails = group.some((t) => (t.output !== undefined && t.output.length > 0) || (t.raw !== undefined && t.raw.length > 0));
     return (
-      <Box flexDirection="column" marginLeft={BODY_INDENT}>
+      <Box flexDirection="column">
         <Text wrap="truncate-end">
           <Text color={theme.success} bold>{"✓ "}</Text>
           <Text color={theme.accent}>{grp.title}</Text>
@@ -447,7 +429,6 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           return (
             <Box key={index} paddingLeft={2}>
               <Text wrap="truncate-end">
-                <Text color={theme.dim}>{"› "}</Text>
                 <Text color={theme.accent}>{screenToolName(tool.name)}</Text>
                 {detail !== undefined ? <Text color={readInEveryWindow(theme.muted)}>{` ${detail}`}</Text> : null}
                 {outcome !== undefined ? <Text color={theme.dim}>{` · ${outcome}`}</Text> : null}
@@ -461,9 +442,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   }
 
   if (message.role === "tool" && message.tool !== undefined) {
-    // A tool result rendered as a bordered CARD (depth + section): the run leaves a distinct, scannable object —
-    // a header row (status · name · detail · duration) + the output/diff body — indented under the turn with a
-    // top gap. A failed card borders + tints red. The card frame replaces the old flat `⎿`-connector + indents.
+    // A step that has something to read: its line (how it ended, what it was, for how long), and what it printed under it.
     const failed = message.tool.state === "failed";
     // A refused lookup (session_search / recall: query too broad or empty) is a settled call, not an error:
     // it takes a neutral glyph and colour, neither the red failure state nor the green success tick.
@@ -491,6 +470,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
       : "";
     const diffSummary = asDiff ? (message.tool.diffSummary ?? summarizeDiff(fullDiffOutput)) : undefined;
     const diff = asDiff ? prepareToolDiff(fullDiffOutput, outputMax) : undefined;
+    const allRows = asDiff && message.tool.shownWhole === true ? diffRows(changedFiles(fullDiffOutput), (columns ?? 80) - CARD_SIDES) : undefined;
     // WOW-1 — the card body is the RESULT, never Omega's own wire envelope. A JSON-shaped output is
     // reduced to the thing the reader asked for (file text · stdout · a listing · the short summary);
     // plain text, diffs, and status boards are untouched. `/verbose` (outputMax raised) keeps the raw
@@ -525,17 +505,15 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const tints = out !== undefined && !failed && looksLikeDiff(displayBody) ? commandDiffTints(displayBody.split("\n")) : [];
     const sandboxUnavailable = failed && message.tool.name === "run_orchestration_script"
       && (message.tool.detail === "sandbox_unavailable" || body.text.startsWith("refused · sandbox_unavailable"));
-    const hasBody = refusal !== undefined || statusBoard.length > 0 || (diff !== undefined ? diff.rows.length > 0 : out!.lines.length > 0);
     const bodyWrap = fullscreen || proseFailure ? "wrap" : "truncate-end";
     return (
-      <Box flexDirection="column" marginTop={1} marginLeft={BODY_INDENT}
-        {...(columns !== undefined ? { width: Math.max(1, columns - BODY_INDENT) } : {})}>
-        <Box borderStyle="round" borderColor={failed ? theme.danger : theme.glow} paddingX={1} flexDirection="column" backgroundColor={theme.panel}>
-          {/* Card header: status glyph · humanized name · salient target · duration. */}
+      <Box flexDirection="column" marginTop={1}
+        {...(columns !== undefined ? { width: columns } : {})}>
+        <Box flexDirection="column">
           {/* One text layout wraps the header as prose. Sibling flex items independently measured
               the long nested-member objective and expanded Static cards beyond the terminal. */}
           <Text wrap="wrap">
-            <Text color={statusColor} bold>{failed ? "✗ " : refused ? "○ " : "✓ "}</Text>
+            <Text color={statusColor} bold>{failed ? "✗ " : refused ? "· " : "✓ "}</Text>
             <Text color={theme.accent} bold>{screenToolName(message.tool.name)}</Text>
             {message.tool.detail !== undefined && message.tool.detail.length > 0 ? (
               <Text color={readInEveryWindow(theme.muted)}>{` · ${message.tool.detail}`}</Text>
@@ -550,8 +528,6 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
               <Text color={theme.dim}>{` · full output ${message.tool.outputPath}`}</Text>
             ) : null}
           </Text>
-          {/* A hairline gap between the header and the body so the card reads as header + content. */}
-          {hasBody ? <Text> </Text> : null}
           {refusal !== undefined ? (
             <Box paddingLeft={OUTPUT_INDENT} flexDirection="column">
               <Text color={theme.muted} wrap="wrap">{refusal.cause}</Text>
@@ -561,10 +537,10 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           ) : diff !== undefined && diffSummary !== undefined ? (
             <>
               <DiffSummaryHeader theme={theme} summary={diffSummary} />
-              {diff.rows.map((row, j) => (
+              {allRows !== undefined ? <DiffLines theme={theme} rows={allRows} indent={OUTPUT_INDENT} /> : diff.rows.map((row, j) => (
                 <ToolDiffRow key={j} theme={theme} row={row} gutterWidth={diff.gutterWidth} />
               ))}
-              {message.tool.diffTruncated === true ? (
+              {allRows !== undefined ? null : message.tool.diffTruncated === true ? (
                 <Box paddingLeft={OUTPUT_INDENT}>
                   <Text color={theme.dim}>
                     {`showing first ${diff.rows.length} of ${message.tool.diffTotalLines ?? (diff.rows.length + diff.omitted)} lines (preview truncated; totals reflect full diff)`}
@@ -579,7 +555,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           ) : statusBoard.length > 0 ? (
             <>
               <Box paddingLeft={OUTPUT_INDENT}>
-                <Text color={theme.highlight} bold>{`◇ ${statusToolBoardTitle(message.tool.name)}`}</Text>
+                <Text color={theme.highlight} bold>{statusToolBoardTitle(message.tool.name)}</Text>
               </Box>
               {statusBoard.map((line, j) => (
                 <Box key={j} paddingLeft={OUTPUT_INDENT}>
@@ -624,6 +600,14 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   }
 
   if (message.id.startsWith("run-")) return <RunRow theme={theme} message={message} />;
+
+  // What Omega does without asking: the second line of the header, right under the folder. Anywhere else it stands alone, and says who.
+  if (message.id.startsWith("start-safety-") && outputMax <= TOOL_OUTPUT_MAX)
+    return (
+      <Box marginTop={underHeader ? 0 : 1} {...(columns !== undefined ? { width: pageColumns(columns) } : {})}>
+        <Text color={readInEveryWindow(theme.muted)} wrap="wrap">{underHeader ? message.text : message.text.replace(/^It /u, "Omega ")}</Text>
+      </Box>
+    );
 
   // system: a quiet aside — a slash-command receipt, a notice, an error — indented to sit under the
   // conversation column. Muted but READABLE (no `dimColor`: the ANSI dim attribute on top of a muted

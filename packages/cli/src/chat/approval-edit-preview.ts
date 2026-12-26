@@ -2,6 +2,7 @@ import { applyFileEdits, applyFileEditsForReview, structuredUnifiedDiff, unified
   type CoreDiffReview, type CoreReviewSpan, type CoreReviewRow, type FileEditRequest, type JsonObject } from "@omega/core";
 import { isDeepStrictEqual, types as utilTypes } from "node:util";
 import { ownField } from "../own-fields.js";
+import { partsOfDiff } from "./diff-lines.js";
 import { redactedPreviewText } from "./decision-surface-projection.js";
 import { buildK1Display, k1OriginalRedactions, type K1DisplayEnvelope, type K1SemanticIdentity,
   type K1FieldInput, type K1SourceSpan, type K1Part, type K1ByteDomain, type K1Line,
@@ -43,12 +44,14 @@ function capLines(lines: readonly string[], maxLines: number): string {
   return [...shown, `… +${lines.length - shown.length} more diff lines`].join("\n");
 }
 
-/** Strip the git headers from a unified diff and cap it. `""` in, `""` out. */
+/** Strip the git headers from the unified diff of one file and cap it. `""` in, `""` out. */
 export function compactUnifiedDiff(diff: string, maxLines = APPROVAL_PREVIEW_MAX_LINES): string {
   if (diff.length === 0) {
     return "";
   }
-  const body = diff.split("\n").filter((line) => !DIFF_HEADER.test(line)).map(displayLine);
+  const lines = diff.split("\n");
+  const parts = partsOfDiff(lines);
+  const body = lines.filter((line, at) => parts[at] !== "outside" || !DIFF_HEADER.test(line)).map(displayLine);
   return capLines(body, maxLines);
 }
 

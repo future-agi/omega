@@ -259,6 +259,9 @@ export function shownError(error: string): string {
   return cause.kind === "open-call" ? failureDisplayText(error, cause) : error;
 }
 
+/** What was written of a reply that did not end is in no later message's history (the server's chat/transcript.ts historyAfter). */
+const LEFT_OUT: ReadonlySet<string> = new Set(["cancelled", "failed", "refused", "interrupted"]);
+
 function AgentMessage({
   message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, newest, live, names, onDraftQuestion, onCollect, collectDisabled,
   reviewOf, readReviews, waitingOn, captureOff = false
@@ -327,6 +330,7 @@ function AgentMessage({
           )}
         </div>
       )}
+      {message.text !== "" && LEFT_OUT.has(message.status) && <p className="muted" data-testid="chat-left-out">The agent does not get this text with your next message.</p>}
       {/* The turn's meta line, as Graph shows it under the same turn: it says which assistant the reply ran with. */}
       {!running && <ReplyRunLine runId={message.runId} status={message.status} entryId={entryId} threadId={threadId}
         setting={message.preset !== undefined || entryId !== undefined ? ranWithLabel(entryId ?? "", message.preset, title) : undefined} />}

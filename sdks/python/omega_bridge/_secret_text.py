@@ -8,6 +8,7 @@ import bisect
 import json
 import math
 import re
+from urllib.parse import unquote
 
 MARK = "[REDACTED]"
 
@@ -369,6 +370,10 @@ def is_generated_key(value):
 _WINDOW = 10  # An error of pydantic shows the beginning and the end of a long value.
 _PIECE = re.compile(r"[^\s/?&=#:;,@\"'`<>()\[\]{}|\\]{20,4096}")
 _ADDRESS = _i(r"[a-z][a-z0-9+.-]{0,40}://[^\s/?#\"'<>]*([/?#][^\s\"'<>]*)")
+# An address from its `://` on, and `password=...` as the settings of one connection say it.
+_AUTHORITY = _i(r"://([^\s/?#]{0,300})(?=(\S{0,300}))")
+_IN_ADDRESS = re.compile(r"[/?#@:\\]")
+_PAIR = _i(r"(?<![a-z0-9_.-])([a-z][a-z0-9_.-]{0,40}) {0,3}= {0,3}('[^'\n]{1,1000}'|\{[^}\n]{1,1000}\}|\"[^\"\n]{1,1000}\"|[^\s;&,'\"]{1,1000})")
 
 
 def _keys_in(value, shown=None, deployed=False):
@@ -410,6 +415,71 @@ def secrets_sent(*values, shown=None):
     return found
 
 
+# A setting of one connection that says its user, its database or its server.
+_BESIDE = frozenset(("user", "username", "uid", "db", "dbname", "database", "host", "server", "name"))
+# What people name a password on their own computer. Alone in a text it is a word like any other.
+_COMMON = frozenset(("admin", "database", "default", "demo", "docker", "file", "guest", "local", "mongo", "mysql", "password", "postgres",
+                     "production", "rabbitmq", "redis", "root", "secret", "test", "token", "user"))
+_ABOUT_SETTING = _ABOUT_WORDS | {"endpoint", "header", "field", "ttl", "limit", "size", "length", "expiry", "prefix", "bucket"}
+
+
+def _is_secret_setting(field, word):
+    """Whether ``field=word`` in a value names a secret: not `token_url=https://...`, `ssl.key.password=/run/secrets/x` or `max_tokens=4096`."""
+    parts = [part.lower() for part in _WORDS.findall(field)]
+    if not parts or parts[-1] in _ABOUT_SETTING or word.startswith("/") or "://" in word or word.endswith("_id") or _is_stand_in(word):
+        return False
+    if word.isdigit() and len(word) < 8 and parts[-1] in ("token", "tokens"):
+        return False
+    return is_secret_name(field) or _is_password_word_name(field, _PASSWORD_WORDS)
+
+
+def _passwords_in(value):
+    """The passwords in the addresses and the settings of ``value``: as they are written, as they read, and what a library names of one.
+
+    A common word, and one that is also the user, the database or the host beside it (``postgres:postgres``), gives nothing away
+    alone, and a text would lose words. It is hidden in its place only: ``postgres:postgres@``.
+    """
+    found, beside, placed = set(), set(), {}
+
+    def add(user, password):
+        for form in {password, unquote(password)}:
+            cuts = [cut.start() for cut in _IN_ADDRESS.finditer(form)][:8]
+            found.update((form, *(piece for at in cuts for piece in (form[:at], form[at + 1:]))))
+            placed.setdefault(form, set()).add(f"{user}:{form}@")
+
+    for match in _USERINFO.finditer(value):
+        if _userinfo(match) != match.group(0):
+            user, _, password = match.group(2).partition(":")
+            add(user, password)
+    for match in _AUTHORITY.finditer(value):
+        authority, rest = match.groups()
+        port = authority.partition(":")[2]
+        if "@" in authority:
+            said, after = authority, rest
+        elif port and not port.isdigit() and authority[0] != "[" and "," not in authority:  # A `/`, `?` or `#` in the password that is not escaped.
+            said, after = authority + rest, ""
+        else:
+            continue
+        userinfo, _, host = said.rpartition("@")
+        user, _, password = userinfo.partition(":")
+        beside.update((user, *re.split(r"[/:?#,]", host + after, maxsplit=8)))
+        if password and not _is_variable(password) and not _is_placeholder(password):
+            add(user, password)
+    for match in _PAIR.finditer(value[:32_768]):
+        field, word = match.group(1), match.group(2).strip("'\"{}")
+        if field.lower() in _BESIDE:
+            beside.add(word)
+        elif _is_secret_setting(field, word):
+            found.update((word, unquote(word)))
+    if value[0] in "{[":  # Credentials as JSON: by the names of its fields, as in what a caller sends.
+        try:
+            found |= secrets_sent(json.loads(value))
+        except (ValueError, RecursionError):
+            pass
+    alone = {word for word in found if len(word) >= 4 and word.lower() not in _COMMON and word not in beside}
+    return alone.union(*(places for word, places in placed.items() if word and word not in alone))
+
+
 def secrets_of_environment(environment, shown=None):
     """The secrets among the values of the environment: by a short word in the name, by their form, a key and a password in an address.
 
@@ -424,10 +494,7 @@ def secrets_of_environment(environment, shown=None):
         if (named and not _is_stand_in(value) and not value.startswith("/")) or is_generated_key(value):
             found.add(value)
         found |= _keys_in(value, shown, deployed=True)
-        for match in _USERINFO.finditer(value):
-            password = match.group(2).partition(":")[2]
-            if len(password) >= 4 and _userinfo(match) != match.group(0):
-                found.add(password)
+        found |= _passwords_in(value)
     return found
 
 
@@ -536,17 +603,18 @@ def _without(text, forms):
 def hide_sent(text, sent, environment, contents):
     """The text of an error without what must not come back through it; "" when that cannot be told.
 
-    With ``contents`` only secrets go: those among ``sent``, the values that a caller sent, and those of the environment. Without,
-    every text of 4 or more characters that was sent goes, and every value of 8 or more of the environment, because a deployed
-    variable cannot be told apart by its name here. A text that stands there cut short, at its beginning or its end, goes too.
+    With ``contents`` only secrets go: those among ``sent``, the values that a caller sent, and those of the environment, also one
+    that is a part of a value, as the password in an address. Without, every text of 4 or more characters that was sent goes too,
+    and every value of 8 or more of the environment, because a deployed variable cannot be told apart by its name here. A text
+    that stands there cut short, at its beginning or its end, goes too.
     """
     if any(value is None for value in _values_in(sent)):
         return ""
     if len(text) > _READ:  # The last word may be cut, so it goes.
         text = text[:_READ].rpartition(" ")[0] or text[:_READ - 400]
+    values = secrets_sent(*sent, shown=text) | secrets_of_environment(environment, text)
     if contents:
-        values = secrets_sent(*sent, shown=text) | secrets_of_environment(environment, text)
         text = hide_values(text, values)
-    else:
-        values = texts_sent(*sent) | {value for value in environment.values() if len(value) >= 8}
+    else:  # All at once: of an address without its password the server would stay.
+        values |= texts_sent(*sent) | {value for value in environment.values() if len(value) >= 8}
     return _without(text, [form for value in values for form in _forms(value)])

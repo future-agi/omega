@@ -192,6 +192,39 @@ const WORDS = {
 } as unknown as ToolApprovalDecision;
 const YES: ToolApprovalDecision = { approved: true };
 
+/** The person typed on the card what they want in place of a yes. */
+const NO_WITH_WORDS: ToolApprovalDecision = {
+  ...NO,
+  reason: 'Declined: the operator chose deny. In place of a yes they wrote: "only the cart test"',
+  metadata: { declineCause: "denied", answeredInWords: true },
+};
+
+describe("after a no with words", () => {
+  it("the words are the new order, and the refused call stays refused", async () => {
+    const { requests, seen } = await run([[line("a")], [line("b")]], (call) =>
+      call === "a" ? NO_WITH_WORDS : YES,
+    );
+    const told = textOf(requests[1]!);
+    expect(told).toContain("only the cart test");
+    expect(told).toContain("Do now what they wrote");
+    expect(told).toContain("Do not repeat the refused call");
+    expect(told).not.toContain(NOTE_AFTER_A_NO);
+    expect(told).not.toMatch(HINT);
+    expect(seen.join()).not.toContain("skill shell false");
+  });
+
+  it.each([
+    ["a plain no", NO],
+    ["a refusal by a rule", RULE],
+  ] as const)("beside %s in the same step the text for a no stands", async (_name, other) => {
+    const { requests } = await run([[line("a"), line("b")]], (call) =>
+      call === "a" ? NO_WITH_WORDS : other,
+    );
+    expect(textOf(requests[1]!)).toContain(NOTE_AFTER_A_NO);
+    expect(textOf(requests[1]!)).not.toContain("Do now what they wrote");
+  });
+});
+
 describe("after a person's answer", () => {
   it.each([
     ["a no", NO],

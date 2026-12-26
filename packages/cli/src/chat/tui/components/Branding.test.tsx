@@ -1,54 +1,71 @@
-import { describe, expect, it } from "vitest";
-import { render } from "ink-testing-library";
-import { Branding, prettyPath } from "./Branding.js";
+import path from "node:path";
+import { cleanup, render } from "ink-testing-library";
+import { afterEach, describe, expect, it } from "vitest";
 import { defaultTuiTheme } from "../theme.js";
+import { ALL_NEWS } from "../whats-new.js";
+import { Branding, CHAT_ONLY_LINE, FIRST_TRY, placeName, StartGap } from "./Branding.js";
 
-describe("Branding (UXC-4 + FUT-1 — futuristic session welcome)", () => {
-  it("renders the Ω OMEGA mark, cwd + branch, inside the framed panel, without a slogan or a row of keys", () => {
-    const { lastFrame } = render(
-      <Branding theme={defaultTuiTheme} model="claude-opus-4-8" branch="main" sandbox={true} cwd="/work/omega" columns={64} />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("Ω OMEGA");          // FUT-1 hero mark + wordmark
-    expect(frame).toContain("/work/omega");      // the working dir
-    expect(frame).toContain("main");             // branch
-    expect(frame).toContain("─");                // the panel's border frame
-    expect(frame).not.toMatch(/runs tools|remembers|\/help commands/u); // the keys stand under the input
+afterEach(cleanup);
+
+const lines = (element: React.ReactElement): readonly string[] =>
+  (render(element).lastFrame() ?? "").split("\n").map((line) => line.trimEnd());
+
+describe("the first line of a chat", () => {
+  it("names the folder and the branch, without a frame, a list or a sign", () => {
+    expect(lines(<Branding theme={defaultTuiTheme} branch="main" cwd="/work/shop" columns={64} />)).toEqual([
+      "Omega in shop, main",
+    ]);
+    expect(lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={64} />)).toEqual(["Omega in shop"]);
+    // A chat on another computer has no folder here.
+    expect(lines(<Branding theme={defaultTuiTheme} columns={64} />)).toEqual(["Omega"]);
+    expect(lines(<Branding theme={defaultTuiTheme} name="ACME" cwd="/work/shop" columns={64} />)).toEqual(["ACME in shop"]);
   });
 
-  it("keeps model + sandbox OUT of the welcome — they live in the persistent bottom HUD (no duplication)", () => {
-    const { lastFrame } = render(
-      <Branding theme={defaultTuiTheme} model="claude-opus-4-8" branch="main" sandbox={true} cwd="/work/omega" />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).not.toContain("claude-opus-4-8");
-    expect(frame).not.toContain("sandbox on");
+  it("is one row in a narrow window, and as wide as the page in a wide one", () => {
+    const long = `/work/${"long-folder-name-".repeat(9)}`;
+    for (const columns of [30, 240]) {
+      const [line, ...more] = lines(<Branding theme={defaultTuiTheme} branch="main" cwd={long} columns={columns} />);
+      expect(more).toEqual([]);
+      expect(line!.length).toBeLessThanOrEqual(Math.min(columns, 100));
+      expect(line).toMatch(/^Omega in long-folder-name-.*…$/u);
+    }
   });
 
-  it("shows the 'try' quick-start (2-3 typable example prompts) by default, hideable via quickStart=false (R9)", () => {
-    const withQs = render(<Branding theme={defaultTuiTheme} model="m" sandbox={false} columns={72} />).lastFrame() ?? "";
-    expect(withQs).toContain("try");
-    expect(withQs).toContain("explain this repo"); // a plain ask anyone can imitate
-    expect(withQs).toContain("@api.ts");           // a file-scoped edit example
-    expect(withQs).toContain("! npm test");        // a shell run
-    const noQs = render(<Branding theme={defaultTuiTheme} model="m" sandbox={false} quickStart={false} columns={72} />).lastFrame() ?? "";
-    expect(noQs).not.toContain("explain this repo"); // compact mode (e.g. fullscreen w/ a conversation) omits it
+  it("says below it what a model that only talks cannot do, and the safety line where it stands above the chat", () => {
+    expect(
+      lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" chatOnly safety="It asks before it changes anything." columns={80} />),
+    ).toEqual(["Omega in shop", CHAT_ONLY_LINE, "It asks before it changes anything."]);
   });
 
-  it("renders a skin's rebranded mark + wordmark instead of the canonical Ω OMEGA (T2)", () => {
-    const { lastFrame } = render(
-      <Branding theme={defaultTuiTheme} model="m" sandbox={false} mark="> " wordmark="OMEGA" columns={64} />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("> OMEGA");   // mono skin's ASCII-safe banner
-    expect(frame).not.toContain("Ω ");    // the canonical glyph is replaced
+  it("calls the home folder that, and writes no control character of a name", () => {
+    const { posix, win32 } = path;
+    expect(placeName("/home/me", "main", "/home/me/", posix)).toBe("your home folder, main");
+    expect(placeName("C:\\Users\\me\\shop", undefined, "C:\\Users\\me", win32)).toBe("shop");
+    expect(placeName("/", undefined, "/root", posix)).toBe("/");
+    expect(placeName("/work/a\u001b[31mb\u202e", "x\u0007", "/root", posix)).toBe("a[31mb, x");
+    expect(placeName(undefined, "main")).toBeUndefined();
+  });
+});
+
+describe("the start, until somebody writes", () => {
+  it("keeps the row of the safety line, so that nothing moves when it comes", () => {
+    const line = "It asks before it changes anything.";
+    const rows = (safety?: string) =>
+      lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={64} {...(safety === undefined ? {} : { safety })} />);
+    expect(lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={64} safetyComes />)).toHaveLength(rows(line).length);
   });
 
-  it("prettyPath collapses $HOME to ~ and shortens very long paths to …/last/two", () => {
-    expect(prettyPath("/home/me/proj", "/home/me")).toBe("~/proj");
-    expect(prettyPath("/home/me", "/home/me")).toBe("~");
-    expect(prettyPath("/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/z/end", "/none")).toBe("…/z/end");
-    expect(prettyPath("/short/path", "/none")).toBe("/short/path");
-    expect(prettyPath("C:\\Users\\me\\proj", "C:\\Users\\me", "win32")).toBe("~/proj");
+  it("says below the first lines what is new, and keeps their place too", () => {
+    const news = ["You always see what runs and what Omega may do", "Down lists what runs, with a line to stop it"];
+    const safety = "It asks before it changes anything.";
+    const before = lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={80} news={news} safetyComes />);
+    const after = lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={80} news={news} safetyComes safety={safety} />);
+    expect(after).toEqual(["Omega in shop", safety, "", "New", ...news.map((line) => `  ${line}`), ALL_NEWS]);
+    expect(before).toEqual(after.map((line) => (line === safety ? "" : line)));
+  });
+
+  it("says what to type on the very first start only, in one line", () => {
+    expect(lines(<StartGap theme={defaultTuiTheme} isFirst />).filter((line) => line !== "")).toEqual([FIRST_TRY]);
+    expect(lines(<StartGap theme={defaultTuiTheme} isFirst={false} />).join("")).toBe("");
   });
 });

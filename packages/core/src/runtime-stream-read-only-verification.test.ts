@@ -29,7 +29,10 @@ const refuted = {
 } as const;
 const readCall: ToolCall = { id: "read-call", name: "inspect_fixture", arguments: {} };
 
-type OptIn = "on" | "absent" | "off" | "inherited" | "inherited-getter";
+/** What Omega's own chat passes; it is no option. */
+const shownBeforeCheck = { [Symbol.for("omega.runtime.shown-before-check")]: true };
+
+type OptIn = "on" | "before-check" | "absent" | "off" | "inherited" | "inherited-getter";
 type Evidence = "none" | "read-only" | "in-turn" | "write" | "serial";
 type Verdict = "accept" | "refute";
 interface CapturedStream {
@@ -150,8 +153,9 @@ async function runScenario(
     },
   };
   const options: OmegaRuntimeRunOptions = optIn === "on" ? { ...common, streamReadOnlyVerificationTurns: true }
+    : optIn === "before-check" ? { ...common, ...shownBeforeCheck }
     : optIn === "off" ? { ...common, streamReadOnlyVerificationTurns: false } : common;
-  if (optIn === "inherited") Object.setPrototypeOf(options, { streamReadOnlyVerificationTurns: true });
+  if (optIn === "inherited") Object.setPrototypeOf(options, { streamReadOnlyVerificationTurns: true, ...shownBeforeCheck });
   if (optIn === "inherited-getter") Object.setPrototypeOf(options, {
     get streamReadOnlyVerificationTurns() { inheritedReads++; return true; },
   });
@@ -247,8 +251,23 @@ describe("read-only verification streaming opt-in", () => {
     expect(final.every(({ provisional }) => provisional === undefined), "A held answer must not be marked provisional.").toBe(true);
   });
 
-  it("keeps an output check authoritative over the opt-in", async () => {
-    const result = await runScenario("on", "accept", "read-only", true);
+  it.each(["write", "serial", "none"] as const)("streams before the check after %s evidence too, once the caller asks for that", async (evidence) => {
+    const good = await runScenario("before-check", "accept", evidence);
+    const written = good.beforeVerdict.filter(({ turn }) => turn === good.terminalTurn);
+    const final = good.events.filter(({ turn }) => turn === good.terminalTurn);
+    expect(good.error).toBeUndefined();
+    expect(good.verifications).toBe(1);
+    expect(streamedText(written)).toBe(answer);
+    expect(written.every(({ provisional }) => provisional === true)).toBe(true);
+    expect(streamedText(final), "an accepted answer is not sent twice").toBe(answer);
+    expect(retractions(good.events)).toHaveLength(0);
+    const bad = await runScenario("before-check", "refute", evidence, false, "deliver_refuted");
+    expect(streamedText(bad.beforeVerdict.filter(({ turn }) => turn === bad.terminalTurn))).toBe(answer);
+    expect(retractions(bad.events).map(({ event }) => ownField(ownField(event, "metadata") ?? {}, "reason"))).toEqual(["verification_not_passed"]);
+  });
+
+  it.each(["on", "before-check"] as const)("keeps an output check authoritative over the opt-in (%s)", async (optIn) => {
+    const result = await runScenario(optIn, "accept", optIn === "on" ? "read-only" : "write", true);
     const beforeVerdict = result.beforeVerdict.filter(({ turn }) => turn === result.terminalTurn);
     const beforeOutput = result.beforeOutput.filter(({ turn }) => turn === result.terminalTurn);
     const final = result.events.filter(({ turn }) => turn === result.terminalTurn);

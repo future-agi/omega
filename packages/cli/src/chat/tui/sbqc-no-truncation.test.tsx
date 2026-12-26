@@ -19,7 +19,6 @@ import { MessageLine } from "./components/MessageLine.js";
 import { ReceiptBlock } from "./components/ReceiptBlock.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { Transcript } from "./components/Transcript.js";
-import { trustCardFooterKeys, trustCardFooterKeysForWidth } from "./components/TrustPrompt.js";
 import { receiptHangingIndent } from "./receipt-layout.js";
 import { plainTuiTheme } from "./theme.js";
 import { previewToolResult } from "./tool-output-preview.js";
@@ -65,12 +64,12 @@ afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** Extract the inner text rows of a bordered tool card, one row per rendered terminal line. */
+/** The text rows under the head of a tool card, one per terminal line, without their two blanks. */
 function cardInnerRows(frame: string): string[] {
   return frame
     .split("\n")
-    .filter((line) => line.trimStart().startsWith("│"))
-    .map((line) => line.replace(/^\s*│ ?| ?│$/gu, ""));
+    .filter((line) => line.startsWith("  "))
+    .map((line) => line.slice(2).trimEnd());
 }
 
 /** Replay the rendered bytes through a headless terminal of the same size to prove zero terminal soft-wraps. */
@@ -87,16 +86,9 @@ async function hasTerminalSoftWrap(frame: string, columns: number, rows: number)
   }
 }
 
-describe("sandbox QC 1: trust card footer shows every key hint without ellipsis at 80x24 and 100x40", () => {
-  /** The row about the level, above the keys of the card. */
-const BEFORE_THE_ANSWER = "nothing runs before you answer";
-const EXPECTED_FOOTER: Record<80 | 100, string> = {
-    80: "trust card · Enter confirm · ↑/↓/tab move · space remember · esc decide later",
-    100: "trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember · esc decide later",
-  };
-
-  it.each(SIZES)(
-    "ChatApp launch trust card footer at $columns x $rows keeps every key hint intact",
+describe("sandbox QC 1: the folder question says its keys whole, once, at every size", () => {
+  it.each([...SIZES, { columns: 61, rows: 30 }, { columns: 60, rows: 24 }, { columns: 40, rows: 20 }])(
+    "ChatApp folder question at $columns x $rows",
     async ({ columns, rows }) => {
       const ws = mkdtempSync(path.join(tmpdir(), "omega-sbqc-footer-"));
       scratch.push(ws);
@@ -123,129 +115,16 @@ const EXPECTED_FOOTER: Record<80 | 100, string> = {
       });
       view.rerender(cloneElement(tree));
 
-      await vi.waitFor(() => expect(plain(view.lastFrame() ?? "")).toMatch(/trust check/i));
+      await vi.waitFor(() => expect(plain(view.lastFrame() ?? "")).toMatch(/❯ Yes/u));
       const frame = plain(view.lastFrame() ?? "");
-      const lines = frame.split("\n");
-      for (const line of lines) expect([...line].length).toBeLessThanOrEqual(columns);
-
-      const cardBottomIndex = lines.map((line) => line.includes("╰")).lastIndexOf(true);
-      expect(cardBottomIndex).toBeGreaterThanOrEqual(0);
-      const footerLines = lines.slice(cardBottomIndex + 1).filter((line) => line.trim().length > 0);
-      expect(footerLines.length).toBeGreaterThanOrEqual(1);
-      const footerText = squashSpaces(footerLines.join(" "));
-
-      expect(footerText).not.toContain("…");
-      expect(footerText).toBe(`${BEFORE_THE_ANSWER} ${EXPECTED_FOOTER[columns]}`);
-      expect(footerText).toContain("Enter confirm");
-      expect(footerText).toContain("↑/↓");
-      expect(footerText).toContain("tab move");
-      expect(footerText).toContain("space remember");
-      expect(footerText).toContain("esc decide later");
-      expect(footerText).not.toMatch(/\becho\b/u);
+      expect(frame).toMatch(/do you trust the folder/i);
+      for (const line of frame.split("\n")) expect([...line].length).toBeLessThanOrEqual(columns);
+      expect(frame.split("Enter chooses · Esc back")).toHaveLength(2);
+      expect(frame).toMatch(/❯ Yes/u);
+      expect(frame).toContain("Not now, ask me before every step");
+      expect(frame).not.toMatch(/\becho\b/u);
     },
   );
-
-  it("StatusBar wraps an over-wide key legend instead of clipping it with an ellipsis at 80 columns", () => {
-    const fullKeys = trustCardFooterKeys({});
-    const frame = plain(
-      renderToString(
-        <StatusBar theme={plainTuiTheme} status={STATUS} columns={80} keys={fullKeys} />,
-        { columns: 80 },
-      ),
-    );
-    const lines = frame.split("\n").filter((line) => line.trim().length > 0);
-    expect(frame).not.toContain("…");
-    for (const line of lines) expect([...line].length).toBeLessThanOrEqual(80);
-    expect(squashSpaces(lines.join(" "))).toBe(`${BEFORE_THE_ANSWER} ${fullKeys}`);
-  });
-
-  it("trustCardFooterKeysForWidth fits /trust footer keys inside 80 columns with every key preserved", () => {
-    const line = trustCardFooterKeysForWidth(80, { current: "reduced" });
-    expect([...line].length).toBeLessThanOrEqual(80);
-    expect(line).toBe("trust card · Enter confirm · ↑/↓/tab move · space remember · esc no change");
-    expect(line).not.toContain("…");
-  });
-
-  it("trustCardFooterKeysForWidth keeps a 60-char-or-fewer single-row footer at 61 columns with every key preserved", async () => {
-    for (const width of [61, 62, 63]) {
-      const line = trustCardFooterKeysForWidth(width);
-      expect([...line].length).toBeLessThanOrEqual(60);
-      expect(line).toBe("Enter confirm · ↑/↓/tab · space remember · esc decide later");
-      expect(line).toContain("Enter");
-      expect(line).toContain("↑/↓/tab");
-      expect(line).toContain("space");
-      expect(line).toContain("esc");
-      expect(line).not.toContain("…");
-    }
-
-    const narrowStatusFrame = plain(
-      renderToString(
-        <StatusBar
-          theme={plainTuiTheme}
-          status={STATUS}
-          columns={61}
-          keys={trustCardFooterKeysForWidth(61)}
-        />,
-        { columns: 61 },
-      ),
-    );
-    // The row about the level, and the keys on one row below it.
-    const [, ...statusLines] = narrowStatusFrame.split("\n").filter((line) => line.trim().length > 0);
-    expect(statusLines).toHaveLength(1);
-    expect([...statusLines[0]!].length).toBeLessThanOrEqual(61);
-    expect(narrowStatusFrame).not.toContain("…");
-
-    const trustCmdAt61 = trustCardFooterKeysForWidth(61, { current: "reduced" });
-    expect([...trustCmdAt61].length).toBeLessThanOrEqual(61);
-    expect(trustCmdAt61).toContain("Enter");
-    expect(trustCmdAt61).toContain("↑/↓/tab");
-    expect(trustCmdAt61).toContain("space");
-    expect(trustCmdAt61).toContain("esc no change");
-
-    const trustCmdAt60 = trustCardFooterKeysForWidth(60, { current: "reduced" });
-    expect([...trustCmdAt60].length).toBeLessThanOrEqual(60);
-    expect(trustCmdAt60).toBe("Enter confirm · ↑/↓/tab · space remember · esc no change");
-
-    const ws = mkdtempSync(path.join(tmpdir(), "omega-sbqc-footer-61-"));
-    scratch.push(ws);
-    const env = { OMEGA_HOME: path.join(ws, "omega-home") } as NodeJS.ProcessEnv;
-    const controller = {
-      ...createMockTuiController({ schedule: () => {} }),
-      applyDirectoryTrust: () => [] as readonly string[],
-    };
-    const tree = (
-      <ChatApp
-        controller={controller}
-        initialStatus={STATUS}
-        columns={61}
-        rows={30}
-        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })}
-        workspaceRoot={ws}
-        env={env}
-      />
-    );
-    const view = tracked.render(tree);
-    Object.defineProperties(view.stdout, {
-      columns: { value: 61, configurable: true },
-      rows: { value: 30, configurable: true },
-    });
-    view.rerender(cloneElement(tree));
-
-    await vi.waitFor(() => expect(plain(view.lastFrame() ?? "")).toMatch(/trust check/i));
-    const frame = plain(view.lastFrame() ?? "");
-    const lines = frame.split("\n");
-    const cardBottomIndex = lines.map((line) => line.includes("╰")).lastIndexOf(true);
-    expect(cardBottomIndex).toBeGreaterThanOrEqual(0);
-    const [level, ...footerLines] = lines.slice(cardBottomIndex + 1).filter((line) => line.trim().length > 0);
-    expect(level).toContain("nothing runs before you answer");
-    expect(footerLines).toHaveLength(1);
-    expect([...footerLines[0]!].length).toBeLessThanOrEqual(61);
-    expect(footerLines[0]!.trim()).toBe(
-      "Enter confirm · ↑/↓/tab · space remember · esc decide later",
-    );
-    expect(footerLines[0]).not.toContain("…");
-    expect(footerLines[0]).not.toMatch(/\becho\b/u);
-  });
 });
 
 describe("sandbox QC 2 & 3: refused tool rows keep the full refusal code and next-action sentence at 80x24 and 100x40", () => {
@@ -313,9 +192,7 @@ describe("sandbox QC 2 & 3: refused tool rows keep the full refusal code and nex
         for (const line of lines) expect([...line].length).toBeLessThanOrEqual(columns);
         expect(frame).not.toContain("…");
 
-        const borders = lines.filter((line) => /[╭╰]/u.test(line));
-        expect(borders).toHaveLength(2);
-        expect(borders.every((line) => /^  [╭╰]─+[╮╯]$/u.test(line))).toBe(true);
+        expect(frame).not.toMatch(/[╭╮╰╯│]/u);
 
         const inner = cardInnerRows(frame);
         // The full refusal code stays unbroken on one row (not clipped to `[network_disab…`).
@@ -486,40 +363,36 @@ describe("sandbox QC 4: no lone ─ wraps at 100 columns or 80 columns and rule 
   });
 });
 
-describe("sandbox QC 5: core journey README, walk.sh, and pty-walk match the trust card's run-reduced default", () => {
+describe("sandbox QC 5: core journey README, walk.sh, and pty-walk match the trust card, which opens on Yes", () => {
   const coreJourneyDir = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "../../../../../examples/journeys/core",
   );
 
-  it("examples/journeys/core/README.md documents Enter = run reduced, ↑ then Enter = trust, and a concrete step-4 recovery", () => {
+  it("examples/journeys/core/README.md documents Enter = trust, ↓ then Enter = reduced, and a concrete step-4 recovery", () => {
     const readme = readFileSync(path.join(coreJourneyDir, "README.md"), "utf8");
-    expect(readme).not.toContain("Enter trusts the folder");
-    expect(readme).not.toContain("Tab then Enter on **run reduced**");
-    expect(readme).toContain("opens on **run reduced**");
-    expect(readme).toMatch(/Enter[^.\n]*reduced/iu);
-    expect(readme).toMatch(/↑ then Enter[^.\n]*trust/iu);
+    expect(readme).not.toContain("run reduced");
+    expect(readme).toContain("opens on **Yes**");
+    expect(readme).toMatch(/Press Enter to trust/u);
+    expect(readme).toMatch(/↓ then Enter[^.\n]*reduced/iu);
     const step4 = readme.split("### 4. ")[1]?.split("### 5. ")[0] ?? "";
     const ifItFails = step4.split("\n").find((line) => line.startsWith("- **If it fails:**")) ?? "";
     expect(ifItFails).toContain("omega permissions trust-directory status");
     expect(ifItFails).toContain("/trust");
     expect(ifItFails).toContain("omega chat --backend gateway");
-    expect(ifItFails).toContain("move to the row you want with ↑/↓, then press Enter");
+    expect(ifItFails).toContain("move to the answer you want with ↑/↓, then press Enter");
     expect(ifItFails).toContain("`/trust reset` forgets a saved trust");
   });
 
-  it("examples/journeys/core/walk.sh says ↑ then Enter trusts it, also next time", () => {
+  it("examples/journeys/core/walk.sh says Enter trusts it, also next time", () => {
     const walk = readFileSync(path.join(coreJourneyDir, "walk.sh"), "utf8");
-    expect(walk).not.toContain('"Enter trusts it, also next time"');
-    expect(walk).toContain('"↑ then Enter trusts it, also next time"');
+    expect(walk).toContain('"Enter trusts it, also next time"');
   });
 
-  it("examples/journeys/core/pty-walk.mjs sends Enter for reduced and ↑ then Enter for accept", () => {
+  it("examples/journeys/core/pty-walk.mjs sends Enter for accept and ↓ then Enter for reduced", () => {
     const script = readFileSync(path.join(coreJourneyDir, "pty-walk.mjs"), "utf8");
-    expect(script).not.toContain("Enter to trust");
-    expect(script).not.toContain("Tab then Enter to run reduced");
     expect(script).toMatch(
-      /choice === "accept"\s*\?\s*\[\["send",\s*"\\u001b\[A"\],\s*(?:\[[^\]]*\],\s*)*\["send",\s*"\\r"\]\]\s*:\s*\[\["send",\s*"\\r"\]\]/u,
+      /choice === "accept"\s*\?\s*\[\["send",\s*"\\r"\]\]\s*:\s*\[\["send",\s*"\\u001b\[B"\],\s*(?:\[[^\]]*\],\s*)*\["send",\s*"\\r"\]\]/u,
     );
   });
 });

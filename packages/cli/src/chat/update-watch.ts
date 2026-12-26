@@ -1,6 +1,7 @@
 /**
- * What an open chat says when a newer Omega is out: one line for each version, once in each window. It reads what the
- * last check found (update/start-notice.ts) and has that check run once a day, as a launch does. It installs nothing,
+ * What an open chat says when a newer Omega is out: one line a day at most, and each version once in each window. It
+ * reads what the last check found (update/start-notice.ts) and has that check run again: hourly for an install that npm
+ * or Homebrew owns, once a day for the others. It installs nothing,
  * and the line does not say that the update is ready: this version replaces its files only while no window is open.
  *
  * When a newer version was installed under the open chat, by `omega update` in another window or by the package manager,
@@ -17,7 +18,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { cliVersion } from "../cli-version.js";
-import { isAutoUpdateDisabled, readAutoUpdateConfig } from "../update/auto-update.js";
+import { isAutoUpdateDisabled, looksAreOff, readAutoUpdateConfig } from "../update/auto-update.js";
 import {
   manualCommandFor,
   packageManagerSteps,
@@ -28,6 +29,8 @@ import { ownerRunWords } from "../update/other-owner.js";
 import { commandLine, visibleText } from "../update/registry-rollback.js";
 import { isNewerVersion, releaseConfigPath } from "../update/release-source.js";
 import {
+  DEFAULT_INTERVAL_MS,
+  OPEN_CHAT_LOOK_MS,
   persistUpdateCheckState,
   readUpdateCheckState,
   updateCheckCachePath,
@@ -40,8 +43,8 @@ import {
   type InstallMethod,
 } from "../update/update-command.js";
 
-/** The check of the launch gets this long to write what it found. Two checks for one window would stop each other. */
-const ASK_AGAIN_MS = 60 * 60 * 1000;
+/** The check of the launch gets this long to write what it found. */
+const ASK_AGAIN_MS = OPEN_CHAT_LOOK_MS;
 
 /** The line, for the saved chat that is open when it is said; undefined when nothing of the chat is saved. */
 export type UpdateLine = (savedChat: string | undefined) => string;
@@ -78,6 +81,8 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
     (() => startUpdateCheck(cwd, env, { detectMethod: () => method, interactive: true }));
   const named = new Set(input.announced === undefined ? [] : [input.announced]);
   let askedAt = now();
+  let namedAt = input.announced === undefined ? undefined : askedAt;
+  const every = method.kind === "npm-registry" || method.kind === "homebrew" ? OPEN_CHAT_LOOK_MS : DEFAULT_INTERVAL_MS;
   const installed = input.installed ?? installedVersion;
   const saidInstalled = new Set<string>();
   return {
@@ -91,22 +96,23 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
           `Omega ${visibleText(next)} is installed. /restart uses it, this chat goes on.`;
       }
       // Read each time: the person can turn updates off while the chat is open.
-      if (isAutoUpdateDisabled(env, readAutoUpdateConfig(env))) return undefined;
+      if (isAutoUpdateDisabled(env, readAutoUpdateConfig(env)) || looksAreOff(env)) return undefined;
       const state = readUpdateCheckState(env);
       const at = now();
       if (
         Math.abs(at - askedAt) >= ASK_AGAIN_MS &&
-        updateCheckDue(state, at) &&
+        updateCheckDue(state, at, every) &&
         openChatChecks(method, env)
       ) {
         askedAt = at;
         startCheck();
-        // Take the day, so that the other open windows do not ask as well. The check of an install.sh copy takes it itself.
+        // Take the hour, so that the other open windows do not ask as well. The check of an install.sh copy takes it itself.
         if (method.kind !== "npm-bundle") persistUpdateCheckState({ ...state, lastCheck: at }, env);
       }
       const latest = state?.latestVersion;
       if (latest === undefined || named.has(latest) || !isNewerVersion(running, latest))
         return undefined;
+      if (namedAt !== undefined && Math.abs(at - namedAt) < DEFAULT_INTERVAL_MS) return undefined;
       // Another install of this account can have written the file. Homebrew can offer a version later than npm.
       const owner =
         method.kind === "npm-registry"
@@ -123,7 +129,9 @@ export function createUpdateWatch(input: UpdateWatchInput): UpdateWatch {
         input.platform ?? process.platform,
         input.writable ?? ((dir) => canWrite(dir, input.platform ?? process.platform)),
       );
-      if (line !== undefined) named.add(latest);
+      if (line === undefined) return undefined;
+      named.add(latest);
+      namedAt = at;
       return line;
     },
   };
@@ -231,5 +239,5 @@ function npmLine(
   // Windows does not let npm replace the files of a window that is open.
   return platform === "win32"
     ? line("close all Omega windows", stepLine(step, platform))
-    : line("close this chat", "omega update");
+    : line("close your Omega windows", "omega update"); // it changes the files of every window of this install
 }

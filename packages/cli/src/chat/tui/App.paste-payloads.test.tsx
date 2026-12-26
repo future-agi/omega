@@ -1,3 +1,4 @@
+import { messageBoxText } from "./message-box.test-helper.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { memoryComposerDraftStore } from "./composer-draft-store.js";
@@ -64,17 +65,8 @@ async function open(props: Partial<Parameters<typeof ChatApp>[0]> = {}) {
   const view = render(
     <ChatApp controller={controller} initialStatus={STATUS} columns={110} {...props} />,
   );
-  await vi.waitFor(() => expect(view.lastFrame() ?? "").toMatch(/type a task|sent in full/u));
-  const box = (): string =>
-    /│ ›(.*)│/u
-      .exec(
-        (view.lastFrame() ?? "")
-          .split("\n")
-          .filter((line) => line.includes("│ ›"))
-          .at(-1) ?? "",
-      )?.[1]
-      ?.replace("▍", "")
-      .trim() ?? "";
+  await vi.waitFor(() => expect(view.lastFrame() ?? "").toMatch(/What should we do\?|sent in full/u));
+  const box = (): string => messageBoxText(view.lastFrame() ?? "");
   const press = async (...keys: readonly string[]): Promise<void> => {
     for (const key of keys) {
       view.stdin.write(key);
@@ -210,7 +202,7 @@ describe("a big paste that starts with a slash", { timeout: 30_000 }, () => {
   const openWithCommands = async () => {
     const chat = await open();
     await chat.press("/mod");
-    await vi.waitFor(() => expect(chat.lastFrame()).toContain("❯ /model"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(chat.lastFrame()).toContain("❯ model"), { timeout: 20_000 });
     await chat.press(CTRL_U);
     return chat;
   };

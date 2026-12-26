@@ -153,9 +153,21 @@ function isStartDetail({ id, text }: Pick<TuiMessage, "id" | "text">): boolean {
   );
 }
 
-/** Whether the default view leaves a message out. `/verbose` and the pager show it. */
+/** Whether the default view leaves a message out. `/verbose` shows it, and the pager with `r`. */
 export function drawsNothing(message: Pick<TuiMessage, "id" | "text" | "role">): boolean {
   return message.role === "system" && message.text !== "" && screenNotice(message, false) === "";
+}
+
+/**
+ * What the chat on a screen of its own draws. The header over it says what Omega does without asking (`start-safety-`). It goes when
+ * somebody says something, and from then on that line stands in the chat: who typed ahead has not read it yet.
+ */
+export function drawnOnOwnScreen(messages: readonly TuiMessage[], hasHeader: boolean): TuiMessage[] {
+  return messages.flatMap((message) => {
+    if (drawsNothing(message)) return [];
+    if (!message.id.startsWith("start-safety-")) return [message];
+    return hasHeader ? [] : [message];
+  });
 }
 
 /** A masked-secret notice that only names a field of Omega's own receipt: no secret of the person was in it. */
@@ -190,7 +202,7 @@ export function fileCheckProblems(notice: string): readonly string[] {
 
 /**
  * A receipt nobody asked for, about the answer above it, Omega's own memory, or how full the chat is, which the row under the
- * input says: `/verbose` and the pager show it.
+ * input says: `/verbose` shows it, and the pager with `r`.
  */
 function isUnaskedReceipt({ id, text }: Pick<TuiMessage, "id" | "text">): boolean {
   return (
@@ -202,9 +214,12 @@ function isUnaskedReceipt({ id, text }: Pick<TuiMessage, "id" | "text">): boolea
   );
 }
 
+/** Signs in front of a row that a person would have to learn first. The words behind them say it already. */
+const SIGN_IN_FRONT = /^( *)(?:⚠\uFE0F?|▲|↪|↻|↺|◇|⏰) +/gmu;
+
 /**
- * A notice as this view draws it, empty when it draws nothing. What a `/command` or the person's own `!command` printed
- * stays as it is.
+ * A notice as this view draws it, empty when it draws nothing, without a sign in front. What a `/command` or the person's own
+ * `!command` printed stays as it is.
  */
 export function screenNotice(message: Pick<TuiMessage, "id" | "text">, verbose: boolean): string {
   const { id, text } = message;
@@ -214,7 +229,7 @@ export function screenNotice(message: Pick<TuiMessage, "id" | "text">, verbose: 
       : text;
   if (isUnaskedReceipt(message) || isStartDetail(message)) return "";
   if (id.startsWith("stream-withdrawn-")) return text.replace(/ \([a-z0-9_]+\)\.$/u, ".");
-  return /\[TUI-[A-Z]+-\d{3}\]/u.test(text) && !/^(?:sh|cmd)-(?!err-)/u.test(id)
-    ? screenFailure(text)
-    : text;
+  if (/^(?:sh|cmd)-(?!err-)/u.test(id)) return text;
+  const said = /\[TUI-[A-Z]+-\d{3}\]/u.test(text) ? screenFailure(text) : text;
+  return said.replace(SIGN_IN_FRONT, "$1");
 }

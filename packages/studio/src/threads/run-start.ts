@@ -22,7 +22,7 @@ import {
 import { keepReplicaIncarnation, startStudioExecution, type StudioExecutionContext } from "../run-execution.js";
 import { assertAdapterBreakpoints, assertStudioBreakpoints } from "../runs/breakpoint-source.js";
 import { applyMultitaskStrategy, busyRunsOf } from "../runs/multitask.js";
-import { studioScheduler } from "../runs/schedule.js";
+import { studioScheduler, takePlace } from "../runs/schedule.js";
 import { endRunGoneOnFrom } from "../runs/superseded-run.js";
 import type { StudioStoredRunPolicy } from "../runs/durability.js";
 import { withStudioPreset } from "../presets/resolve.js";
@@ -260,7 +260,7 @@ export async function startStudioV1Run(
   };
   // Who started it (run-starter.ts), stamped into its policy with the run.
   const startedBy = studioRunStarter(context, request, rerunOf !== undefined);
-  let runId: string | undefined;
+  let runId: string | undefined, place: (() => void) | undefined;
   let release: ThreadRelease | undefined;
   // A start that waits for its run and asks for it (`Prefer: respond-early`) names the run as soon as it exists, in the
   // response head (LangGraph's clients read the run from the head while it goes on); the body is the run as it ended, or
@@ -383,7 +383,7 @@ export async function startStudioV1Run(
       if (key !== undefined) state.devStore.idempotency.attach(key, "run", id);
     };
     const scheduler = studioScheduler(state, startStudioExecution);
-    if (deferredSeed || scheduler.mustWait({ ...(afterSeconds === undefined ? {} : { afterSeconds }), afterThread })) {
+    if (deferredSeed || (place = takePlace(scheduler, { ...(afterSeconds === undefined ? {} : { afterSeconds }), afterThread })) === undefined) {
       // Accepted now, started later: the run has its id, row, link and policy from this moment.
       const queuedId = createId("workflow_run");
       const queuedStamp = threadId === null && bridge ? studioThreadStamp(context) : undefined;
@@ -411,7 +411,7 @@ export async function startStudioV1Run(
         ...(durability === undefined ? {} : { durability }),
         threadId,
         onRunId: (id) => {
-          runId = id;
+          runId = id; place?.();
           const after = () => { recorded?.(id); release?.(); waiting?.follow(id); announce(id, "running"); };
           const written = record(id, immediateStamp === undefined ? {} : { keptStamp: immediateStamp });
           if (written !== undefined) return written.then(after);
@@ -436,7 +436,7 @@ export async function startStudioV1Run(
     else if (key !== undefined) await state.devStore.records.idempotency.complete(key, background ? 202 : 200).catch(() => undefined);
     throw error;
   } finally {
-    release?.();
+    release?.(); place?.();
   }
   if (key !== undefined) await state.devStore.records.idempotency.complete(key, background ? 202 : 200);
   await answerStudioRun(context, runId!, background);

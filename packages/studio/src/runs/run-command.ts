@@ -115,7 +115,7 @@ async function dispatch(
       const admitted = await admitRunAction(state, runId, "resume", context);
       try {
         await assertNativeHeadForResume(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, admitted.context.fixture.workflow,
-          await state.devStore.runStore.index.get(runId), runId, threadId, checkpointId, [], () => refuseOlderRun(state.devStore, runId, threadId));
+          await state.devStore.runStore.index.get(runId), runId, threadId, checkpointId, [], () => refuseOlderRun(state.devStore, runId, threadId), admitted.edit);
       } catch (error) { admitted.release?.(); throw error; }
       took({ how: "resume", release });
       const execution = startAdmittedExecution(admitted.context, { kind: "resume", runId, request: { checkpointId, command, ...(unfingerprinted ? { allowUnfingerprintedCheckpoint: true } : {}) } }, admitted.release,

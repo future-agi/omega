@@ -21,6 +21,7 @@ Take a Studio project to a running deployment on a control plane that speaks `om
 <!-- include: examples/docs/deploy/omega-deploy/support-bot/agent.ts -->
 ```ts
 import { agent, createOmega, InMemoryTraceSink } from "@omega/core";
+import type { studioRuntimeHooks } from "@omega/studio";
 
 export const support = agent({
   id: "support",
@@ -28,8 +29,9 @@ export const support = agent({
   instructions: "Answer questions about orders in one or two sentences.",
   model: "echo"
 });
-// Studio needs the app export to run an agent entry, not only to show it.
-export const app = createOmega({ agents: [support], trace: new InMemoryTraceSink() });
+// Studio needs the app export to run an agent entry. As a function it gets Studio's hooks: a tool that needs a yes then asks you.
+export const app = (studio: ReturnType<typeof studioRuntimeHooks>) =>
+  createOmega({ ...studio, agents: [support], trace: new InMemoryTraceSink() });
 ```
 
 - A control plane that speaks `omega-deploy/1`, at an `https` URL. This page uses `https://deploy.example.com`. Omega's self-hosted Deployments is one: [host Omega yourself](self-hosting.md), and the control plane serves Deployments when Docker answers at boot (`OMEGA_WORKSPACE_DEPLOYMENTS`, see [Deployment operations](deployment-operations.md)). Without a control plane, run the project on your own Docker with `omega deploy --local-docker`. For the hosted Future AGI platform, `omega deploy --platform` creates, lists and shows deployments only; see [Use Omega with the Future AGI platform](managed-offering.md).
@@ -50,7 +52,7 @@ omega deploy --control-plane https://deploy.example.com --token-file ~/deploy-to
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/deploy/omega-deploy/session.ts deploy timeout=120 -->
 ```text
   Declared native entry "support" "agent" "./agent.ts"
-Deploying support-bot to https://deploy.example.com (3 files, sha256 ade5e0974691)
+Deploying support-bot to https://deploy.example.com (3 files, sha256 13ac5a31192a)
   revision 1: building
   revision 1: live
 Deployed support-bot revision 1: live
@@ -126,7 +128,7 @@ omega deploy --control-plane https://deploy.example.com --token-file ~/deploy-to
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/deploy/omega-deploy/session.ts redeploy timeout=120 -->
 ```text
   Declared native entry "support" "agent" "./agent.ts"
-Deploying support-bot to https://deploy.example.com (3 files, sha256 ade5e0974691)
+Deploying support-bot to https://deploy.example.com (3 files, sha256 13ac5a31192a)
   revision 2: building
   revision 2: live
 Deployed support-bot revision 2: live
@@ -146,8 +148,8 @@ omega deploy revisions --control-plane https://deploy.example.com \
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/deploy/omega-deploy/session.ts revisions timeout=120 -->
 ```text
 support-bot: 2 revisions, newest first; revision 2 is live (*).
-  * r2  live        2026-11-02T09:03:00.000Z  sha256 ade5e0974691
-    r1  superseded  2026-11-02T09:01:00.000Z  sha256 ade5e0974691
+  * r2  live        2026-11-02T09:03:00.000Z  sha256 13ac5a31192a
+    r1  superseded  2026-11-02T09:01:00.000Z  sha256 13ac5a31192a
 ```
 
 ### Roll back

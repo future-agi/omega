@@ -18,7 +18,7 @@ import {
 import { CONNECT_OAUTH_VENDORS, hasUsableOAuthClient } from "./connect/providers.js";
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText, looksLikePastedCredential } from "./connect/vendor-argument.js";
 import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, setupWordNotUsed, writeSetupProviderRefusal, type SetupProviderFlag } from "./connect/setup-provider-flag.js";
-import { authCommand, loginViaOAuth, signInWithoutChatNote, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
+import { askForKey, authCommand, behindHiddenField, KEY_TYPED_NOTE, KeyTypedError, loginViaOAuth, signInWithoutChatNote, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
 import { detectReusableLoginEntries, reusableLoginDetectedNotice, type ReusableLoginEntry } from "./chat/reusable-login.js";
@@ -212,14 +212,16 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
   const projectId = path.basename(workspaceRoot) || "workspace";
 
-  if (!json && interactive) {
-    writeOut(io, "omega setup · let's get a chat backend ready.\n");
-    writeOut(io, `Credentials live in ${store.file} (0600, never printed).\n\n`);
-  }
-
   const sandboxBlock = setupSandboxBlock(workspaceRoot, io.sandboxNetworkHost);
   // At a terminal `omega setup openai` sets up that vendor, as --provider does; the word was ignored, and still is without one.
   const askedVendor = namedVendor ?? (json || !interactive || args[0] === undefined || args[0].startsWith("-") ? undefined : setupAnswerVendor(args[0]));
+  // At a terminal the ways to connect are a list to pick from (setup-connect.ts). A script, a pipe and a name that is given go on as before.
+  const picks = !json && interactive && askedVendor === undefined && !namedClaudeCode && io.prompt === undefined && io.stdout === process.stdout &&
+    process.stdin.isTTY === true && process.stdout.isTTY === true && env.TERM !== "dumb";
+  if (!json && interactive && !picks) {
+    writeOut(io, "omega setup · let's get a chat backend ready.\n");
+    writeOut(io, `Credentials live in ${store.file} (0600, never printed).\n\n`);
+  }
   const detectedReady = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => askedVendor === undefined || backend.backend === askedVendor);
   const { allowed: ready, blocked: blockedReady } = filterSetupReadyByPolicy(detectedReady, config, workspaceRoot, env);
   const savedChatCfg = loadChatConfig(workspaceRoot, env);
@@ -313,7 +315,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       return 0;
     }
   } else if (blockedReady.length > 0 && (askedVendor !== undefined || !interactive)) { writeOut(io, "Nothing saved.\n"); return 1; }
-  else if (interactive && askedVendor === undefined && !claudeCodeConfiguredReady) {
+  else if (!picks && interactive && askedVendor === undefined && !claudeCodeConfiguredReady) {
     // No allowed backend is configured yet — guide the user through connecting one.
     // (When only policy-blocked backends were detected above, they were already reported.)
     // Keep line count aligned with doc citations.
@@ -355,10 +357,20 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     return mistakes < SETUP_ANSWER_LIMIT;
   };
   if (io.prompt === undefined && !process.stdout.isTTY && process.stderr.isTTY) process.stderr.write(SETUP_OUTPUT_REDIRECTED_NOTE);
-  if (vendorToKey === undefined) writeOut(io, SETUP_FIRST_QUESTION_NOTE);
+  if (vendorToKey === undefined && !picks) writeOut(io, SETUP_FIRST_QUESTION_NOTE);
+  const askWay = picks ? await setupWays({ env, store, workspaceRoot, args, detected: detectedReusables, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }) : undefined;
+  if (askWay !== undefined) io = { ...io, stdout: askWay.stdout };
   try {
     for (;;) {
-      const which = vendorToKey ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it, or the key before was refused
+      const way = await askWay?.ask(vendorToKey);
+      if (way?.kind === "stopped") throw new PromptInterruptedError("SIGINT");
+      if (way !== undefined && way.kind !== "leave" && way.kind !== "key") {
+        const code = await connectPickedWay(way, { io, store, env, workspaceRoot, makeDefault: args.includes("--default") || args.includes("--set-default"), args, prompt });
+        if (askAgain(code)) continue;
+        return connected(code);
+      }
+      const picked = way?.kind === "key" ? way : undefined;
+      const which = way?.kind === "leave" ? "" : picked?.vendor ?? vendorToKey ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it, or the key before was refused
       const chosenRaw = which.trim();
       if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
         writeOut(io, mistakeCode === undefined ? "Skipped. You can run `omega setup` again any time.\n" : "Nothing set up. You can run `omega setup` again any time.\n");
@@ -414,8 +426,8 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
         : allowEnterOAuth
           ? `Paste your ${vendor} API key (input hidden), or press Enter for OAuth sign-in: `
           : `Paste your ${vendor} API key (input hidden): `;
-      if (!keyless) writeOut(io, setupKeyNote(vendor));
-      const key = pastedApiKey(await prompt(keyPrompt, { masked: true })), incomplete = key.length === 0 ? undefined : incompleteApiKeyReason(vendor, key); if (incomplete !== undefined) { (io.stderr ?? io.stdout).write(`${incomplete} Nothing stored.\n`); if (askAgain(1, vendor)) continue; return 1; }
+      if (!keyless && picked === undefined) writeOut(io, setupKeyNote(vendor));
+      const key = picked?.key ?? pastedApiKey(keyless || allowEnterOAuth ? await prompt(keyPrompt, { masked: true }) : await askForKey(prompt, keyPrompt)), incomplete = key.length === 0 ? undefined : incompleteApiKeyReason(vendor, key); if (incomplete !== undefined) { (io.stderr ?? io.stdout).write(`${incomplete} Nothing stored.\n`); if (askAgain(1, vendor)) continue; return 1; }
       if (key.length === 0) {
         if (keyless && isLocalServerVendor(vendor)) {
           const code = await saveLocalServerChoice(io, vendor, env, workspaceRoot, makeDefault);
@@ -423,9 +435,16 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
           return connected(code);
         }
         if (allowEnterOAuth) {
-          const code = await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
-          if (askAgain(code)) continue;
-          return connected(code);
+          try {
+            const code = await behindHiddenField(async () => await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt));
+            if (askAgain(code)) continue;
+            return connected(code);
+          } catch (error) {
+            if (!(error instanceof KeyTypedError)) throw error;
+            writeOut(io, KEY_TYPED_NOTE); // Enter came a moment before the paste
+            if (askAgain(1, vendor)) continue;
+            return 1;
+          }
         }
         writeOut(io, noSetupKeyEntered());
         if (namedVendor === undefined && askAgain(1)) continue; // --provider asks for that one key only
@@ -469,7 +488,10 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       if (overToken === "none") {
         await store.setCredential(credential);
       }
-      const defaultModelToSave = userDefaultModelForSetup(vendor, env, "apiKey");
+      // For a person at a terminal. A script gets the one request that checks the key, as before.
+      const newest = !interactive || io.prompt !== undefined ? undefined : await (await import("./chat/newest-model-of-key.js")).beginWithNewest({ vendor, key, env, fetch: io.fetch });
+      // It is remembered in place of Omega's default and not saved as a choice of the person, so that a later default can take its place.
+      const defaultModelToSave = newest === undefined ? userDefaultModelForSetup(vendor, env, "apiKey") : defaultModelForVendor(vendor, "apiKey");
       const defaultUpdated = defaultModelToSave !== undefined && persistDefaultUserChatBackend(chatConfigHome(store.dir, env), vendor, defaultModelToSave, { onlyIfUnset: !makeDefault });
       const refreshed = await store.load();
       const refreshedReady = await detectReadySetupBackends(refreshed, env, store.dir);
@@ -1753,3 +1775,124 @@ import { chatConfigHome } from "./chat/config.js";
 import { plainNamesNotice, withPlainNames } from "./chat-command/plain-names.js";
 import { parseJsonText } from "./json-file.js";
 import { wordToCopy } from "./copy-line.js";
+import { isTosAcknowledgedForVendor } from "./connect/store.js";
+import type { SetupWay } from "./setup-connect.js";
+
+/** Opens the list of the ways to connect, for a person at a terminal. Its code is loaded here, so no other command loads it. */
+async function setupWays(host: {
+  readonly env: NodeJS.ProcessEnv;
+  readonly store: OmegaConnectStore;
+  readonly workspaceRoot: string;
+  readonly args: readonly string[];
+  readonly detected: readonly ReusableLoginEntry[];
+  readonly fetch?: typeof fetch;
+}): Promise<{ readonly stdout: NodeJS.WriteStream; readonly ask: (keyOf: ConnectVendor | undefined) => Promise<SetupWay> }> {
+  const { env, store, workspaceRoot, args, detected } = host;
+  const fetches = host.fetch !== undefined ? { fetch: host.fetch } : {};
+  const [{ SetupScreens }, { chooseSetupWay, withoutPlaces }, { foundLoginRefusal }, probes] = await Promise.all([
+    import("./setup-list.js"),
+    import("./setup-connect.js"),
+    import("./chat/tui/found-login-rows.js"),
+    Promise.all(LOCAL_SERVER_VENDORS.filter(isLocalServerVendor).map(async (vendor) => await probeLocalServer(vendor, { env, ...fetches }))),
+  ]);
+  let isAgain = false;
+  return {
+    stdout: withoutPlaces(process.stdout),
+    ask: async (keyOf) => {
+      if (isAgain) process.stdout.write("\n"); // below what went wrong
+      isAgain = true;
+      const config = await store.load();
+      closeInteractivePrompt(); // two readers would share the keys
+      const screens = new SetupScreens();
+      try {
+        return await chooseSetupWay({
+          screens,
+          env,
+          workspaceRoot,
+          // A `claude` program alone may have nobody signed in. On a Mac its sign-in stands in no file, so there the program counts.
+          found: detected
+            .filter(({ vendor, source }) => (source === "file" || process.platform === "darwin") && foundLoginRefusal(vendor, env) === undefined)
+            .map(({ vendor }) => vendor),
+          local: probes.filter(({ models }) => models.length > 0).map(({ vendor }) => vendor),
+          knowsTerms: (vendor) => args.includes("--accept-subscription-terms") || isTosAcknowledgedForVendor(config, vendor),
+          ...fetches,
+          ...(keyOf !== undefined ? { begin: { keyOf } } : args.includes("--oauth") ? { begin: "plans" as const } : {}),
+        });
+      } finally {
+        screens.end();
+      }
+    },
+  };
+}
+
+interface PickedWayContext {
+  readonly io: AuthCommandIo;
+  readonly store: OmegaConnectStore;
+  readonly env: NodeJS.ProcessEnv;
+  readonly workspaceRoot: string;
+  readonly makeDefault: boolean;
+  readonly args: readonly string[];
+  readonly prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>;
+}
+
+/** Does what was picked, with the code that a typed answer runs too. */
+async function connectPickedWay(way: Exclude<SetupWay, { readonly kind: "leave" | "stopped" | "key" }>, context: PickedWayContext): Promise<number> {
+  const { io, store, env, workspaceRoot, makeDefault, prompt } = context;
+  if (way.kind === "local") return await saveLocalServerChoice(io, way.vendor, env, workspaceRoot, makeDefault);
+  if (way.kind === "service") return await connectOwnService(way.service, context);
+  if (way.kind === "gateway") {
+    const { gatewayLoginCommand } = await import("./gateway-cli-commands.js");
+    const code = await gatewayLoginCommand(way.key !== undefined ? ["--api-key", way.key] : ["--device"], { stdout: io.stdout, stderr: io.stderr ?? process.stderr, env, isTty: true });
+    if (code === 0) writeOut(io, "Ready. Next: omega chat\n");
+    return code;
+  }
+  const args = way.acceptsTerms ? [...context.args, "--accept-subscription-terms"] : context.args;
+  const name = way.kind === "plan" ? way.vendor : way.login;
+  if (name === "claude-code") return await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args);
+  const vendor: ConnectVendor = name === "codex" ? "openai" : name;
+  // Azure signs in with its own program, and a login that was found is only read.
+  if (way.kind === "plan" && vendor !== "azure") return await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
+  const flags = [...(way.acceptsTerms ? ["--accept-subscription-terms"] : []), ...(makeDefault ? ["--default"] : [])];
+  const code = await authCommand(["login", `--${vendor}`, "--reuse", ...flags], { ...io, env, store, prompt });
+  const stored = code === 0 ? (await store.load()).credentials[vendor] : undefined;
+  if (stored !== undefined && canChatOn(vendor, stored, env)) writeOut(io, setupReadyLine(vendor, workspaceRoot, env, stored.authMode));
+  return code;
+}
+
+/** Saves a service with its own address, which has answered already, and the model that was picked from its list. */
+async function connectOwnService(
+  service: Extract<SetupWay, { readonly kind: "service" }>["service"],
+  { io, store, env, workspaceRoot }: PickedWayContext
+): Promise<number> {
+  const { id, address, key, model, isKnown, hasList } = service;
+  const blocked = setupBackendPolicyBlock(env, model, id);
+  if (blocked !== undefined) {
+    writeOut(io, blocked);
+    return 1;
+  }
+  const { providersRegistryCommand } = await import("./models-registry-command.js");
+  let wrong = "";
+  const code = await providersRegistryCommand(
+    ["add", "--openai-compatible", address, "--id", id, key === "" ? "--keyless" : "--key-stdin", "--default-model", model, "--json",
+      ...(hasList ? ["--discover"] : []), ...(isKnown ? ["--replace"] : [])],
+    {
+      stdout: { write: () => true },
+      stderr: { write: (text: string) => { wrong += text; return true; } },
+      env,
+      cwd: workspaceRoot,
+      readStdin: async () => key,
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+    }
+  );
+  if (code !== 0) {
+    (io.stderr ?? io.stdout).write(`${maskEchoedSpan(wrong.trim())}\n`);
+    return code;
+  }
+  // This very model was picked from a list a moment ago: every next chat begins with it, whatever was there before.
+  persistDefaultUserChatBackend(chatConfigHome(store.dir, env), id, model, { isChosen: true });
+  const saved = loadChatConfig(workspaceRoot, env);
+  const isNext = saved.backend === id && (saved.model === undefined || saved.model === model);
+  writeOut(io, `✓ Connected ${maskEchoedSpan(new URL(address).host)}.\n`);
+  writeOut(io, `Ready. Model: ${maskEchoedSpan(model)} (change with /model). Next: ${isNext ? "omega chat" : `omega chat --backend ${wordToCopy(id, "NAME")} --model ${wordToCopy(model, "MODEL")}`}\n`);
+  return 0;
+}

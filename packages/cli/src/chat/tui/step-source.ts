@@ -2,7 +2,16 @@
  * The steps of a chat behind the list on Ctrl+O. {@link StepSource} is all that the list knows, so another place to keep
  * steps can stand behind it. {@link createStepMemory} keeps the newest ones in memory, within a fixed bound.
  */
-import type { StepState } from "./step-words.js";
+import { wrapped, type StepState } from "./step-words.js";
+import {
+  PAGED_OUTPUT_BYTES,
+  openOutputRows,
+  readToolOutputFile,
+  toolOutputBytes,
+  toolOutputHolds,
+  type OutputRows,
+} from "./tool-output-artifacts.js";
+import type { OutputFacts } from "./whole-output.js";
 
 /** One row of the list: a step, or what somebody said between two steps. */
 export interface StepRow {
@@ -26,6 +35,8 @@ export interface StepRow {
   readonly elapsedMs?: number;
   readonly summary?: string;
   readonly outputPath?: string;
+  /** What the rows say about the whole output of a command. */
+  readonly facts?: OutputFacts;
   output?: string;
   /** The output was dropped to stay within the bound. */
   outputLost?: boolean;
@@ -44,13 +55,23 @@ export interface StepSource {
   readonly page: (from: number, count: number, onlyFailed: boolean) => readonly StepRow[];
   /** The rows whose text or output holds the words, newest last. Ends early when the signal says so. */
   readonly find: (words: string, signal?: AbortSignal) => Promise<readonly StepRow[]>;
-  /** The whole output; undefined when it is no longer kept. */
+  /** The whole output; undefined when it is no longer kept, and only its beginning when it is long. */
   readonly output: (row: StepRow) => string | undefined;
+  /** The rows of a long output, read as they are shown; undefined when {@link output} has all of it. */
+  readonly long: (row: StepRow, width: number) => OutputRows | undefined;
+  /** The newest lines of a step that runs. */
+  readonly live: (row: StepRow) => readonly string[];
+  /** The row as it stands now: a step that ran when it was opened can have ended. */
+  readonly now: (row: StepRow) => StepRow;
+  /** All of the output at once, however long it is: for the clipboard. */
+  readonly whole: (row: StepRow) => string | undefined;
 }
 
 export interface StepMemory extends StepSource {
   /** Add a row, or put the finished form of a step in the place of the running one. */
   readonly put: (row: StepRow) => void;
+  /** The newest lines of a running step. */
+  readonly printing: (row: StepRow, lines: readonly string[]) => void;
   readonly nextSeq: () => number;
   readonly nextNumber: () => number;
   readonly clear: () => void;
@@ -121,6 +142,8 @@ export function createStepMemory(
       withOutput = withOutput.slice(first).filter((row) => row.output !== undefined);
     }
   };
+  /** By the place of the running step in the chat. */
+  const live = new Map<number, readonly string[]>();
   const failedRows = (): readonly StepRow[] => [
     ...olderFailed,
     ...rows.filter((row) => row.state === "failed"),
@@ -132,6 +155,16 @@ export function createStepMemory(
     if (lastRead?.file !== row.outputPath)
       lastRead = { file: row.outputPath, text: readOutput(row.outputPath) };
     return lastRead.text ?? row.output;
+  };
+  /** The long output that is open: it is counted once for each width, and again when more of it was written. */
+  let lastRows: { readonly key: string; readonly rows: OutputRows | undefined } | undefined;
+  const long = (row: StepRow, width: number): OutputRows | undefined => {
+    const bytes = row.outputPath === undefined ? undefined : toolOutputBytes(row.outputPath);
+    if (bytes === undefined || bytes < PAGED_OUTPUT_BYTES) return undefined;
+    const key = `${bytes} ${width} ${row.outputPath}`;
+    if (lastRows?.key !== key)
+      lastRows = { key, rows: openOutputRows(row.outputPath!, width, wrapped) };
+    return lastRows.rows;
   };
 
   return {
@@ -156,17 +189,34 @@ export function createStepMemory(
         // What is in memory first; a saved output is read only when the words are not there.
         const holds = (text: string | undefined): boolean =>
           text?.toLowerCase().includes(wanted) === true;
+        const file = row.outputPath;
         if (
           holds(`${row.word} ${row.what}`) ||
           holds(row.output) ||
-          (row.outputPath !== undefined && holds(output(row)))
+          (file !== undefined &&
+            (toolOutputBytes(file) === undefined
+              ? holds(output(row))
+              : await toolOutputHolds(file, words, signal)))
         )
           found.push(row);
       }
       return found;
     },
     output,
+    long,
+    live: (row) => live.get(row.seq) ?? [],
+    now: (row) => {
+      if (row.state !== "running") return row;
+      let at = rows.length - 1;
+      while (at >= 0 && rows[at]!.seq !== row.seq) at -= 1;
+      return rows[at] ?? row;
+    },
+    printing: (row, lines) => void live.set(row.seq, lines),
+    whole: (row) =>
+      (row.outputPath === undefined ? undefined : readToolOutputFile(row.outputPath)) ??
+      output(row),
     put: (row) => {
+      if (row.state !== "running") live.delete(row.seq);
       let at = rows.length - 1; // a step that ends is nearly always one of the newest
       while (at >= 0 && rows[at]!.seq !== row.seq) at -= 1;
       if (at >= 0) {
@@ -200,6 +250,8 @@ export function createStepMemory(
       olderFailed = [];
       withOutput = [];
       lastRead = undefined;
+      lastRows = undefined;
+      live.clear();
     },
   };
 }

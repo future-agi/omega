@@ -15,6 +15,7 @@ import type { ChatConfirmRequest } from "./types.js";
 let base: string;
 let answers: SessionToolApprovals;
 const cards: ChatConfirmRequest[] = [];
+let isAllowed = false;
 const state = { trusted: false, mode: "default" as "default" | "plan", refused: false };
 
 beforeEach(() => {
@@ -73,7 +74,7 @@ function gate(root: string, answer: "session" | "once" = "session") {
       reason: "asks",
       annotations: { destructive: toolName === "file_move" },
     };
-    await approve(asBuiltInCall(request as unknown as ToolApprovalRequest));
+    isAllowed = (await approve(asBuiltInCall(request as unknown as ToolApprovalRequest))).approved;
     return cards.length > before;
   };
 }
@@ -94,6 +95,30 @@ it.each([false, true])(
     expect(await asks("file_move", { from: "src/a.js", to: "src/c.js" })).toBe(false);
     for (const command of ["touch src/d.js", "cp src/a.js src/e.js", "echo hi > notes.txt"])
       expect(await asks("shell", { command }), command).toBe(false);
+  },
+);
+
+/** What the card goes by: only a change without both is allowed before its text was read to the end (ApprovalOverlay.tsx). */
+it.each([
+  ["src/b.js", false, false],
+  ["package.json", false, true],
+  ["tools/package.json", false, true],
+  ["vite.config.ts", false, true],
+  [".vscode/tasks.json", true, false],
+  [".github/workflows/x.yml", true, false],
+])("says on the card of %s what its text has to be read for", async (file, always, loaded) => {
+  const asks = gate(path.join(base, "work", "shop"));
+  expect(await asks("file_write", { path: file, content: "y" })).toBe(true);
+  const { yes } = cards.at(-1)!;
+  expect([yes?.always !== undefined, yes?.loadedAlone === true]).toEqual([always, loaded]);
+});
+
+it.each([".git/hooks/pre-commit", ".omega/settings.json"])(
+  "refuses a change to %s without a card",
+  async (file) => {
+    const asks = gate(path.join(base, "work", "shop"));
+    expect(await asks("file_write", { path: file, content: "y" })).toBe(false);
+    expect(isAllowed).toBe(false);
   },
 );
 

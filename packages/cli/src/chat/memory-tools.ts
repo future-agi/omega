@@ -378,7 +378,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         approval: { mode: "never", reason: "Erases the user's OWN local memory at their explicit request (no shell/file/network)." },
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
-      async execute(input) {
+      execute: (input) => asThePerson(async () => {
         const query = requiredStringArg(input, "query");
         turnAsksToForget(deps.memory);
         // `"off"` — PINNED, and the one call in this file that is. This is a DESTRUCTIVE selection made
@@ -437,7 +437,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           };
         }
         return { ok: true, forgotten: forgotten.length, proof: forgotten, ...more, note: forgotten.length > 0 ? `${forgetErasedNote(unverified)}${rest}` : "nothing matched" };
-      }
+      })
     })
   ];
 }
@@ -583,3 +583,4 @@ function liveChatFact(record: MemoryRecord, checkedAtMs: number): boolean {
   const fact = ownField(metadata, "fact"), validity = fact !== null && typeof fact === "object" ? ownField(fact, "validity") : undefined;
   return !(validity !== null && typeof validity === "object" && ownField(validity, "supersededBy") !== undefined);
 }
+import { asThePerson } from "./places-of-words.js";

@@ -1,16 +1,22 @@
+import { nameOnScreen } from "../terminal-text-sanitizer.js";
 import { useState, type ReactNode } from "react";
+import { cellWidth, headOf } from "../cell-width.js";
 import { fmtTokens } from "./components/StatusBar.js";
 import { BottomList, useListPaste, type BottomChoice } from "./components/BottomList.js";
-import { contextNow, levelNow, workWords, type RunningNow } from "./bottom-rows.js";
+import { contextOnScreen, levelNow, workWords, type RunningNow } from "./bottom-rows.js";
+import type { FileOfChat, FilesOfChat } from "./answer-files.js";
 import type { TrayEntry, TrayState } from "./background-tray.js";
 import { openHelpers } from "./team-draw.js";
 import type { TuiStatus, WithTheme } from "./types.js";
 import type { TeamBoardHandle } from "./use-team-board.js";
 
 type Page =
-  | { readonly kind: "all" }
+  /** `at`: the line that the person comes back to. */
+  | { readonly kind: "all"; readonly at?: string }
   | { readonly kind: "work"; readonly id: string }
   | { readonly kind: "helpers" }
+  | { readonly kind: "files"; readonly list: FilesOfChat; readonly at?: string }
+  | { readonly kind: "file"; readonly file: FileOfChat; readonly list: FilesOfChat }
   | { readonly kind: "context" };
 
 export interface BottomListSeams extends WithTheme {
@@ -23,6 +29,8 @@ export interface BottomListSeams extends WithTheme {
   readonly onText: (text: string) => void;
   readonly onPaste: (text: string) => void;
   readonly openSteps: () => void;
+  /** The board of the helpers. */
+  readonly openHelpers: () => void;
   /** What Omega may do: the levels, and what was allowed in this chat. */
   readonly openPermissions: () => void;
   readonly stopWork: (process: string) => void;
@@ -30,6 +38,12 @@ export interface BottomListSeams extends WithTheme {
   /** Stops the message that is being answered, and its helpers with it. */
   readonly stopMessage: () => void;
   readonly shorten: () => void;
+  /** The files that this chat names and that are there. They are looked up when the person asks. */
+  readonly files: () => FilesOfChat;
+  /** What can be done with one of them here; the first is marked. */
+  readonly fileChoices: (
+    file: FileOfChat,
+  ) => readonly { readonly text: string; readonly run: () => void }[];
 }
 
 export interface BottomListHandle {
@@ -39,6 +53,27 @@ export interface BottomListHandle {
 }
 
 const processOf = ({ id }: TrayEntry): string => id.replace(/^(?:task|shell|mcp|activity):/u, "");
+
+/** A path that is too long loses its beginning: the name of the file is what a person looks for. */
+function endOf(path: string, cells: number): string {
+  if (cellWidth(path) <= cells) return path;
+  const signs = [...path];
+  let room = cells - 1;
+  let from = signs.length;
+  while (from > 0 && room >= cellWidth(signs[from - 1]!)) room -= cellWidth(signs[(from -= 1)]!);
+  return `…${signs.slice(from).join("")}`;
+}
+
+/** A whole path, however long: it is there to be read. */
+function inRows(text: string, width: number): readonly string[] {
+  const rows: string[] = [];
+  for (let rest = text; rest !== ""; ) {
+    const row = headOf(rest, width) || rest;
+    rows.push(row);
+    rest = rest.slice(row.length);
+  }
+  return rows;
+}
 
 /** The list that Down opens from the message: what runs, the steps, what Omega may do, and how much context is left. */
 export function useBottomList(): readonly [Page | undefined, (page: Page | undefined) => void] {
@@ -80,6 +115,7 @@ export function BottomLists({
     rows,
     paste,
   };
+  const back = (at: string) => (): void => turnTo({ kind: "all", at });
   const work = page.kind === "work" ? works.find((entry) => entry.id === page.id) : undefined;
   if (page.kind === "work" && work !== undefined)
     return (
@@ -99,7 +135,7 @@ export function BottomLists({
                 },
               ]
             : []),
-          { id: "back", text: "Let it run", onChoose: () => turnTo({ kind: "all" }) },
+          { id: "back", text: "Let it run", onChoose: back(work.id) },
           ...(work.kind === "task" || work.kind === "shell"
             ? [
                 {
@@ -110,7 +146,7 @@ export function BottomLists({
               ]
             : []),
         ]}
-        onBack={() => turnTo({ kind: "all" })}
+        onBack={back(work.id)}
       />
     );
   if (page.kind === "helpers" && (helpers > 0 || isTeam))
@@ -123,12 +159,12 @@ export function BottomLists({
           {
             id: "show",
             text: helpers > 1 || isTeam ? "Show what each one does" : "Show what it does",
-            onChoose: close(team.openBoard),
+            onChoose: close(seams.openHelpers),
           },
           {
             id: "back",
             text: helpers > 1 ? "Let them work" : "Let it work",
-            onChoose: () => turnTo({ kind: "all" }),
+            onChoose: back("helpers"),
           },
           {
             id: "stop",
@@ -139,10 +175,59 @@ export function BottomLists({
             onChoose: close(seams.stopMessage),
           },
         ]}
-        onBack={() => turnTo({ kind: "all" })}
+        onBack={back("helpers")}
       />
     );
-  const context = contextNow(status);
+  if (page.kind === "files") {
+    const { files, isCut } = page.list;
+    return (
+      <BottomList
+        key="files"
+        {...common}
+        title="Files of this chat"
+        facts={[
+          ...(files.length === 0
+            ? ["Omega has not changed or named a file in this chat that is there now."]
+            : []),
+          ...(isCut ? ["These are the newest. There can be more."] : []),
+        ]}
+        choices={
+          files.length > 0
+            ? files.map((file) => ({
+                id: file.path,
+                text: endOf(nameOnScreen(file.name), columns - 4),
+                onChoose: () => turnTo({ kind: "file", file, list: page.list }),
+              }))
+            : [{ id: "back", text: "Back", onChoose: back("files") }]
+        }
+        {...(page.at === undefined ? {} : { startAt: page.at })}
+        onBack={back("files")}
+      />
+    );
+  }
+  if (page.kind === "file") {
+    const { file, list } = page;
+    return (
+      <BottomList
+        key={`file ${file.path}`}
+        {...common}
+        title={endOf(nameOnScreen(file.name), columns - 4)}
+        facts={[
+          ...inRows(file.path, Math.max(8, columns - 4)),
+          ...(file.showsItself
+            ? []
+            : ["A file of this kind can run something, so Omega shows it only in its folder."]),
+        ]}
+        choices={seams.fileChoices(file).map(({ text, run }) => ({
+          id: text,
+          text,
+          onChoose: close(run),
+        }))}
+        onBack={() => turnTo({ kind: "files", list, at: file.path })}
+      />
+    );
+  }
+  const context = contextOnScreen(status);
   if (page.kind === "context") {
     const parts = status.contextSegments;
     const fills: readonly (readonly [string, number])[] =
@@ -178,9 +263,9 @@ export function BottomLists({
             text: "Shorten the chat: Omega goes on with a summary of the older part",
             onChoose: close(seams.shorten),
           },
-          { id: "back", text: "Leave it as it is", onChoose: () => turnTo({ kind: "all" }) },
+          { id: "back", text: "Leave it as it is", onChoose: back("context") },
         ]}
-        onBack={() => turnTo({ kind: "all" })}
+        onBack={back("context")}
       />
     );
   }
@@ -194,6 +279,11 @@ export function BottomLists({
       ? [{ id: "helpers", text: they, onChoose: () => turnTo({ kind: "helpers" }) }]
       : []),
     { id: "steps", text: "All steps of this chat", onChoose: close(seams.openSteps) },
+    {
+      id: "files",
+      text: "Files of this chat",
+      onChoose: () => turnTo({ kind: "files", list: seams.files() }),
+    },
     {
       id: "level",
       text: `What Omega may do: ${levelNow(status)}`,
@@ -211,6 +301,7 @@ export function BottomLists({
       {...common}
       title={works.length + helpers > 0 || isTeam ? "Running now" : "Nothing runs beside this chat"}
       choices={choices}
+      {...(page.kind === "all" && page.at !== undefined ? { startAt: page.at } : {})}
       onBack={close()}
     />
   );

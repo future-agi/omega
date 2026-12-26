@@ -7,7 +7,8 @@
 // this wrapper until it is reopened. File-store publication uses temp+rename;
 // these semantics are not a physical power-loss durability guarantee.
 
-import { mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
@@ -21,7 +22,8 @@ import type {
   AgentProcessRecord
 } from "../../harness-os-process-kernel.js";
 import { AgentProcessError, createAgentProcessKernel, restoreAgentProcessKernel } from "../../harness-os-process-kernel.js";
-import { readJsonSync, writeJsonAtomicSync } from "./persistence.js";
+import { parseJsonOfFile } from "@omega/memory/json-fault";
+import { readJsonSync, writeBytesAtomicSync } from "./persistence.js";
 import { runPsqlStatement } from "./psql-bridge.js";
 
 /** Kernel methods that change state; each is followed by a snapshot write-through. */
@@ -177,7 +179,8 @@ export function createDurableProcessKernel(
 /**
  * Boot a process kernel: rehydrate from `snapshotPath` when it exists (via the
  * module's `restoreAgentProcessKernel`), else start fresh; then wrap it so future
- * mutations persist. With no `snapshotPath`, returns a plain in-memory kernel.
+ * mutations persist. With no `snapshotPath`, returns a plain in-memory kernel. A
+ * damaged file at `snapshotPath` is replaced by the copy the last save kept.
  */
 export function loadProcessKernel(options: {
   readonly snapshotPath?: string;
@@ -191,6 +194,9 @@ export function loadProcessKernel(options: {
     // No durable store: an in-memory kernel still gets the `preempt` verb (composing its own `pause`).
     const memoryKernel = createAgentProcessKernel(kernelOptions);
     return asPreemptible(memoryKernel);
+  }
+  if (options.snapshotStore === undefined && options.snapshotPath !== undefined) {
+    return createDurableProcessKernel(openProcessRecord(options.snapshotPath, kernelOptions), store);
   }
   const snapshot = store.loadSnapshot();
   const base = snapshot !== undefined ? restoreAgentProcessKernel(snapshot, kernelOptions) : createAgentProcessKernel(kernelOptions);
@@ -206,11 +212,127 @@ function asPreemptible(kernel: AgentProcessKernel): PreemptibleProcessKernel {
   return extended as PreemptibleProcessKernel;
 }
 
+/** The copy every save keeps next to the process record: the record as it was one change earlier. */
+function processRecordCopy(file: string): string {
+  return `${file}.bak`;
+}
+
+function readProcessRecord(file: string, options: AgentProcessKernelOptions): { readonly text: string; readonly capturedAt: string; readonly kernel: AgentProcessKernel } {
+  const text = readFileSync(file, "utf8");
+  const snapshot = parseJsonOfFile(text, file) as AgentProcessKernelSnapshot; // its error names the place and quotes nothing
+  return { text, kernel: restoreAgentProcessKernel(snapshot, options), capturedAt: snapshot.capturedAt };
+}
+
+/** A copy of the record, or undefined when there is none or it is not whole either. */
+function readWholeProcessRecord(file: string, options: AgentProcessKernelOptions): ReturnType<typeof readProcessRecord> | undefined {
+  try {
+    return readProcessRecord(file, options);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Start from the process record at `file`. It holds what every agent has spent, so that is never set to zero in
+ * silence: a damaged record is kept under another name and its copy takes over, with one line that says so. Only the
+ * start does this. A save that fails later compares with what is on disk (`loadSnapshot`) and must not go back to a copy.
+ */
+function openProcessRecord(file: string, options: AgentProcessKernelOptions): AgentProcessKernel {
+  // Several programs can start in the same millisecond: the random part keeps one from replacing what another one kept.
+  const stamp = `${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
+  if (!existsSync(file)) {
+    // Somebody removed the file: that starts an empty record, as it always did. The next saves would replace the copy, so
+    // it is moved first and read afterwards: the line below is then about the very file that was kept.
+    const copy = processRecordCopy(file);
+    let kept = `${copy}-${stamp}`;
+    let warning = "";
+    try {
+      renameSync(copy, kept);
+    } catch (error) {
+      // No copy, or another program that starts now has just moved it.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return createAgentProcessKernel(options);
+      kept = copy;
+      warning = " Do that soon: Omega could not move this copy out of the way, and the next changes replace it.";
+    }
+    const earlier = readWholeProcessRecord(kept, options);
+    if (earlier !== undefined) {
+      console.warn(
+        `The process record ${file} is missing, so Omega starts with an empty one and does not count earlier spending. ` +
+        `To get it back, stop Omega and move ${kept} (from ${earlier.capturedAt}) to ${file}.${warning}`
+      );
+    }
+    return createAgentProcessKernel(options);
+  }
+  try {
+    return readProcessRecord(file, options).kernel;
+  } catch (error) {
+    const copy = readWholeProcessRecord(processRecordCopy(file), options);
+    if (error instanceof AgentProcessError && error.code === "unsupported_snapshot_version") {
+      throw otherVersionError(file, error, copy !== undefined);
+    }
+    if (!isDamagedRecord(error)) throw error;
+    if (copy === undefined) {
+      throw damagedRecordError(
+        file,
+        error,
+        `there is no good copy at ${processRecordCopy(file)}.`,
+        "Put the file back from a backup, or move it away to start with an empty record: earlier spending is then no longer counted."
+      );
+    }
+    const damaged = `${file}.corrupt-${stamp}`;
+    try {
+      copyFileSync(file, damaged);
+      writeBytesAtomicSync(file, Buffer.from(copy.text, "utf8"));
+    } catch (problem) {
+      rmSync(damaged, { force: true }); // The damaged file is still in its place. A server that starts again and again would fill the disk.
+      throw damagedRecordError(
+        file,
+        error,
+        `its copy ${processRecordCopy(file)} could not be put in its place: ${(problem as Error).message}.`,
+        "Make sure that Omega can write in this folder and that the disk is not full, then start again."
+      );
+    }
+    console.warn(
+      `The process record ${file} was damaged, so Omega uses its copy from ${copy.capturedAt}. ` +
+      `Spending and other changes recorded after that may be missing. The damaged file is kept as ${damaged}.`
+    );
+    return copy.kernel;
+  }
+}
+
+/** Not damaged: a file that cannot be read. A record another version of Omega wrote has its own error. */
+function isDamagedRecord(error: unknown): error is Error {
+  return error instanceof SyntaxError || error instanceof TypeError || error instanceof AgentProcessError;
+}
+
+/** A newer Omega may have written this record, so the copy never takes over on its own: a person decides. */
+function otherVersionError(file: string, error: AgentProcessError, hasCopy: boolean): Error {
+  const from = hasCopy ? `its copy ${processRecordCopy(file)}` : "a backup";
+  return new AgentProcessError(
+    error.code,
+    `This version of Omega cannot read the process record ${file}. ${error.message} ` +
+      `Start the version of Omega that wrote it. If no other version did, the file is damaged: put it back from ${from}.`,
+    error.details
+  );
+}
+
+/** The error a damaged record always gave (its class, code and details), with the file and what to do in the message. */
+function damagedRecordError(file: string, error: Error, copyProblem: string, whatToDo: string): Error {
+  const reason = error.message.replace(/[^.]$/, "$&.");
+  const message = `The process record ${file} is damaged, and ${copyProblem} ${reason} ` +
+    `It holds what every agent has spent, so Omega does not start without it. ${whatToDo}`;
+  return error instanceof AgentProcessError
+    ? new AgentProcessError(error.code, message, error.details)
+    : new (error instanceof TypeError ? TypeError : SyntaxError)(message, { cause: error });
+}
+
 /** File-backed snapshot store preserving the original `<rootDir>/process/kernel.snapshot.json` behavior. */
 export function createFileProcessKernelSnapshotStore(snapshotPath: string): AgentProcessKernelSnapshotStore {
   return {
     loadSnapshot: () => readJsonSync<AgentProcessKernelSnapshot>(snapshotPath),
-    saveSnapshot: (snapshot) => writeJsonAtomicSync(snapshotPath, snapshot)
+    saveSnapshot: (snapshot) => writeBytesAtomicSync(snapshotPath, Buffer.from(`${JSON.stringify(snapshot)}\n`, "utf8"), {
+      keepPreviousAs: processRecordCopy(snapshotPath)
+    })
   };
 }
 

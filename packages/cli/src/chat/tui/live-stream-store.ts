@@ -19,10 +19,13 @@ export interface LiveStreamStore {
   readonly setThinking: (thinking: TuiThinking | undefined) => void;
   readonly setStatusLabel: (statusLabel: string | undefined) => void;
   readonly clearStream: () => void;
+  /** Keep all of the answer for drawing: the full screen scrolls through it while it is written. */
+  readonly drawWhole: (whole: boolean) => void;
   readonly clearAll: () => void;
 }
 
 export function createLiveStreamStore(): LiveStreamStore {
+  let isWhole = false;
   let chunks: string[] = [];
   let tail = "";
   let snapshot: LiveStreamSnapshot = {
@@ -41,7 +44,7 @@ export function createLiveStreamStore(): LiveStreamStore {
   };
   const appendTail = (text: string): void => {
     const mergedLength = tail.length + text.length;
-    if (mergedLength <= LIVE_STREAM_TAIL_MAX_CHARS) {
+    if (isWhole || mergedLength <= LIVE_STREAM_TAIL_MAX_CHARS) {
       tail += text;
       return;
     }
@@ -85,6 +88,14 @@ export function createLiveStreamStore(): LiveStreamStore {
       if (snapshot.statusLabel === statusLabel) return;
       snapshot = { ...snapshot, statusLabel };
       notify();
+    },
+    drawWhole: (whole) => {
+      if (whole === isWhole) return;
+      isWhole = whole;
+      const text = chunks.join("");
+      tail = "";
+      appendTail(text);
+      updateStreamingSnapshot();
     },
     clearStream: () => {
       if (chunks.length === 0 && snapshot.thinking === undefined) return;

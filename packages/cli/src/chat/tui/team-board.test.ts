@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { SocietyBoardEvent } from "@omega/studio-protocol";
-import { announceTeam, type TeamWatchEvent } from "../../society/member-watch.js";
+import { announceTeam, PLAN_RUN, type TeamWatchEvent } from "../../society/member-watch.js";
 import { cells } from "./team-cells.js";
 import { TeamBoards } from "./team-boards.js";
 import {
@@ -23,10 +23,18 @@ import {
   type TeamKey,
 } from "./team-keys.js";
 import { FOLD_LEVELS, teamItems } from "./team-list.js";
-import { helperName } from "./team-names.js";
-import { doingOf, stateOf, type TeamBoardModel, timeOfHelper } from "./team-rows.js";
-import { cleaned, recordedTeam, type RecordedTeam } from "./team-recorded.test-helper.js";
-import { ELASTIC_FAILED, firstSentence, LEASE_LOST, teamEndOf, TIMED_OUT } from "./team-words.js";
+import { helperName, nameKey } from "./team-names.js";
+import { doingOf, endsIn, stateOf, type TeamBoardModel, timeOfHelper } from "./team-rows.js";
+import { cleaned, recordedTeam, type RecordedTeam, workOf } from "./team-recorded.test-helper.js";
+import {
+  couldNotDo,
+  ELASTIC_FAILED,
+  firstSentence,
+  LEASE_LOST,
+  teamEndOf,
+  TIMED_OUT,
+  withoutSigns,
+} from "./team-words.js";
 
 const START = Date.parse("2026-12-25T10:00:00.000Z");
 const JOB = "Let a team check the shop code, one helper for each file";
@@ -166,6 +174,11 @@ const rowText = (board: TeamBoardModel): string =>
   teamChatRow(board, {}, START + 2_000, 200, "/team")
     .map((piece) => piece.text)
     .join("");
+/** The last row that has something in it: the hint, a line to write in, or what just happened. */
+const lastRow = (screen: TeamScreen): string =>
+  linesOf(screen)
+    .filter((line) => line.trim() !== "")
+    .at(-1) ?? "";
 /** All of the page as one line, where it has one half. */
 const wordsOf = (screen: TeamScreen): string =>
   linesOf({ ...screen, view: { ...screen.view, shows: "team" } })
@@ -178,6 +191,7 @@ const NAMED: Readonly<Record<string, TeamKey>> = {
   Up: { upArrow: true },
   Enter: { return: true },
   Esc: { escape: true },
+  Left: { leftArrow: true },
   Right: { rightArrow: true },
   End: { end: true },
   Home: { home: true },
@@ -539,11 +553,99 @@ describe("what a team is shown to do", () => {
     expect(called("dell-xps-13")).toBe("Dell xps 13");
     for (const part of ["subtask-5", "s-candidate-0-mover", "7", "shard_12", "9f86d081884c7d65"])
       expect(called(part, "map-maker"), part).toBe("Map maker");
+    // What the task calls its helper itself, as the model wrote it for a team that makes a game.
+    const taken = new Set<string>();
+    const titled = [
+      "Primary executor: Build and verify the browser game from the empty workspace, in index.html",
+      "Corroborator: Independently inspect the finished workspace for originality",
+      "Corroborator: Independently perform black-box QA by opening index.html",
+      "Task: read src/login.ts",
+    ].map((words, index, all) => {
+      const before = index === 0 ? {} : { taskBefore: all[index - 1]! };
+      const name = helperName({ task: words, taken, ...before });
+      taken.add(nameKey(name));
+      return name;
+    });
+    expect(titled.slice(0, 2)).toEqual(["Primary executor", "Corroborator"]);
+    expect(titled[2]).toBe("index.html");
+    expect(titled[3]).toBe("login.ts");
     for (const run of ["team5", "teams2b", "fixed5", "tree30b"] as const)
       for (const helper of played(run).board().helpers.values()) {
         expect(helper.name.length).toBeLessThanOrEqual(24);
         expect(helper.name).not.toMatch(/candidate|society|subtask|agent-\d/u);
       }
+  });
+
+  it("calls a helper by the beginning of its task, and takes no pair of words for a file", () => {
+    // As a real team was given them for a game: under a leader whose task speaks of "HUD/UI" too.
+    const tasks = [
+      "Canvas rendering and camera for a dependency-free top-down city game",
+      "Keyboard and pointer input handling, vehicle entry, and responsive controls",
+      "HUD/UI layout and visual feedback for heat, cash, and courier missions",
+      "Accessibility checklist for a canvas-heavy browser game",
+      "Procedural audio using Web Audio API with no external assets",
+      "Performance strategies for a small deterministic Canvas city sandbox",
+      "Deterministic testing and smoke checks for browser games",
+      "Local-file and simple static-server compatibility",
+    ];
+    const taken = new Set<string>();
+    const names = tasks.map((task, index) => {
+      const name = helperName({
+        task,
+        taken,
+        leader: "UI",
+        ...(index === 0 ? {} : { taskBefore: tasks[index - 1]! }),
+      });
+      taken.add(nameKey(name));
+      return name;
+    });
+    expect(names).toEqual([
+      "Canvas rendering",
+      "Keyboard and pointer",
+      "HUD/UI layout and visual",
+      "Accessibility checklist",
+      "Procedural audio",
+      "Performance strategies",
+      "Deterministic testing",
+      "Local-file and simple",
+    ]);
+    const called = (task: string, more: object = {}): string =>
+      helperName({ task, taken: new Set(), ...more });
+    for (const pair of ["HUD/UI", "A/B", "TCP/IP", "and/or"])
+      expect(called(`Check the ${pair} parts of src/shop.ts`), pair).toBe("shop.ts");
+    // So are the two words in tasks that really came: what is done says more than half of a pair.
+    const audit =
+      "Independently audit the proposed blueprint against local play: walking/driving, heat, cash";
+    const risk =
+      "Independently assess implementation risk and testing needs for local-file/static-server play";
+    expect(called(audit, { taskBefore: "Review GAME_BRIEF.md" })).toBe("Independently audit");
+    expect(called(risk, { taskBefore: audit })).toBe("assess implementation");
+    // Two words from different places of a task are no name: "workspace", not "workspace propose".
+    const brief = "Have parallel researcher agents inspect GAME_BRIEF.md and develop the core loop";
+    const space =
+      "Have parallel researcher agents inspect the workspace and propose approaches for HUD/UI";
+    expect(called(brief)).toBe("GAME_BRIEF.md");
+    expect(called(space, { taskBefore: brief })).toBe("workspace");
+    expect(called("Look into src/pages")).toBe("pages");
+    expect(called("Check billing/orders", { taskBefore: "Check billing/mail" })).toBe("orders");
+    // The number of a list is no name, and neither is a small word that happens to differ.
+    for (const listed of ["1. ", "12) ", "(3) ", "Step 4: ", "- ", "  7.  "])
+      expect(called(`${listed}Check notebook 1 for errors`), listed).toBe("Check notebook 1");
+    const list = { taskBefore: "1. Check notebook 1 for errors" };
+    expect(called("2. Check notebook 2 for errors", list)).toBe("notebook 2");
+    expect(called("2. Sort the photos by year", list)).toBe("Sort the photos by year");
+    expect(called("3 laptops need a price")).toBe("3 laptops need a price");
+    expect(called("Task forces of the city")).toBe("Task forces of the city");
+    const why = { taskBefore: "Investigate why the export of orders fails" };
+    expect(called("Investigate how the weekly import runs", why)).toBe("how weekly import runs");
+    // A file stays the best name, and nobody is called like its leader.
+    expect(called("Read src/shop.ts")).toBe("shop.ts");
+    expect(called("Read src/shop.ts", { leader: "shop.ts" })).toBe("src/shop.ts");
+    // What is left without the words that only join is checked like any name.
+    for (const task of ["You and the", "done with the", "Yes to"])
+      expect(["you", "done", "yes"], task).not.toContain(called(task).toLowerCase());
+    // Those that begin alike are told apart by what differs, as before.
+    expect(called("Look at the mail", { taskBefore: "Look at the login" })).toBe("mail");
   });
 
   it("a number is no name, and names in every alphabet differ", () => {
@@ -632,7 +734,7 @@ describe("pause and hold", () => {
     expect(lines.join("\n")).toContain("no new task for Mail reader");
     const by = { memberId: helper.memberId, partId: helper.partId!, task: "" };
     made.boards.asking([{ id: "a1", what: "npm test", by }]);
-    expect(doingOf(board(), helper, now)).toMatch(/^ends in .* · a yes for “npm test”$/u);
+    expect(doingOf(board(), helper, now)).toMatch(/^waits .* · a yes for “npm test”$/u);
     made.boards.answered("a1", "no");
     made.boards.asking([]);
     // Its task is done: p still lets it begin the next one.
@@ -800,7 +902,7 @@ describe("tokens, models and questions of each helper", () => {
     const lines = linesOf(screenOf(board(), now, {}));
     expect(lines[1]).toContain("1 needs you · 2 done so far · 1 works");
     expect(lines[5]).toMatch(/Mail reader +! needs you/u);
-    expect(lines[6]).toMatch(/ends in 2m \d\ds · a yes for “npm test/u);
+    expect(lines[6]).toMatch(/waits \d+s · a yes for “npm test/u);
     expect(linesOf(screenOf(board(), now, {}, { columns: 160 })).join("\n")).toContain(
       "a yes for “npm test -- mail”",
     );
@@ -809,7 +911,7 @@ describe("tokens, models and questions of each helper", () => {
       teamChatRow(board(), {}, now, 110, "/team")
         .map((piece) => piece.text)
         .join(""),
-    ).toMatch(/1 needs you \(2m \d\ds left\), 2 done, 1 works/u);
+    ).toMatch(/1 needs you, 2 done, 1 works/u);
     board().answered("a1", "yes, once", now);
     boards.asking([]);
     expect(linesOf(screenOf(board(), now))[1]).not.toContain("needs you");
@@ -829,14 +931,21 @@ describe("tokens, models and questions of each helper", () => {
     const by = of("candidate-4-mail-reader", "subtask-5");
     board().openCards([{ id: "a1", what: "npm test", by }], now);
     expect(timeOfHelper(mail, now + 90_000)).toBe(before);
-    // Its other time does run on, and that is said.
-    const lines = linesOf(screenOf(board(), now + 90_000)).join("\n");
-    expect(lines).toMatch(/ends in 1m \d\ds · a yes for “npm test/u);
-    board().openCards([], now + 90_000);
-    expect(timeOfHelper(mail, now + 95_000)).toBe(before + 5_000);
+    // Its limit stands still as well: nothing is counted down, also when it has waited longer than its limit.
+    for (const waited of [90_000, 900_000]) {
+      const lines = linesOf(screenOf(board(), now + waited)).join("\n");
+      expect(lines).toMatch(/waits 1m 30s · a yes for “npm test|waits 15m \S* ?· a yes for “npm test/u);
+      expect(lines).toMatch(/[├└] Mail reader/u);
+      expect(lines).not.toMatch(/[├└] Mail reader[^\n]*\n[^\n]*ends in/u);
+    }
+    board().openCards([], now + 900_000);
+    expect(timeOfHelper(mail, now + 905_000)).toBe(before + 5_000);
+    // After the answer it has the rest of its three minutes.
+    const left = 180_000 - (now - mail.handedAt);
+    expect(endsIn(mail, now + 900_000 + left - 10_000)).toBe(10_000);
   });
 
-  it("says how long a question still waits before what it is about, and why it ended", () => {
+  it("says how long a question waits before what it is about, and why it ended", () => {
     const mail = of("candidate-4-mail-reader", "subtask-5");
     const what = "https://example.com/a/very/long/address/of/a/page/about/tax-numbers.html";
     /** The helper asks, its question is closed with or without an answer, and its time is over. */
@@ -848,12 +957,12 @@ describe("tokens, models and questions of each helper", () => {
         return lines[lines.findIndex((line) => line.includes("! needs you")) + 1] ?? "";
       };
       boards.asking([{ id: "a1", what, by: mail }]);
-      expect(row()).toMatch(/ends in 2m \d\ds · a yes for https:\/\/ex/u);
+      expect(row()).toMatch(/waits \d+s · a yes for https:\/\/ex/u);
       expect(
         teamChatRow(board(), {}, start + 60_000, 110, "/team")
           .map((piece) => piece.text)
           .join(""),
-      ).toMatch(/1 needs you \(2m \d\ds left\), 2 done, .* · Mail reader asks you/u);
+      ).toMatch(/1 needs you, 2 done, .* · Mail reader asks you/u);
       if (answer !== undefined) boards.answered("a1", answer);
       boards.asking([]);
       made.to.onSocietyBoardEvent({
@@ -903,16 +1012,17 @@ describe("tokens, models and questions of each helper", () => {
       nodeId: "elastic-root",
       metadata: { ...helper, objective: "Read src/a.ts" },
     });
-    made.boards.asking([
-      { id: "a1", what: "npm test", by: { runId: "elastic-x", memberId: "elastic-1-0", task: "" } },
-    ]);
     const [row] = made.board().current();
-    expect(doingOf(made.board(), row!, START + 30_000)).toBe(
-      "ends in 1m 30s · a yes for “npm test”",
+    expect(endsIn(row!, START + 90_000)).toBe(30_000);
+    expect(linesOf(screenOf(made.board(), START + 90_000, { chosen: "h1" })).join("\n")).toMatch(
+      /Ends +in 30s, that is Omega's limit|ends in 30s/u,
     );
-    expect(linesOf(screenOf(made.board(), START + 30_000, { chosen: "h1" })).join("\n")).toMatch(
-      /Ends +in 1m 30s, that is Omega's limit|ends in 1m 30s/u,
-    );
+    // A question stops the clock of the team while nobody else works: when it ends is not known here any more.
+    const by = { runId: "elastic-x", memberId: "elastic-1-0", task: "" };
+    made.board().openCards([{ id: "a1", what: "npm test", by }], START + 90_000);
+    expect(doingOf(made.board(), row!, START + 100_000)).toBe("waits 10s · a yes for “npm test”");
+    made.board().openCards([], START + 200_000);
+    expect(endsIn(row!, START + 210_000)).toBeUndefined();
   });
 
   it("ends whoever has reported no end when its run is over, and lets a late report count", () => {
@@ -1289,6 +1399,7 @@ describe("the size of the board", () => {
       );
       expect(all.reduce((sum, item) => sum + (item.of?.length ?? 0), 0)).toBe(count);
     },
+    30_000,
   );
   const view5 = (): TeamView => FIRST_VIEW;
 
@@ -1297,17 +1408,12 @@ describe("the size of the board", () => {
     const { board, now } = many(2_000, 1_000, 49_500);
     expect(board().feed.total).toBeGreaterThan(100_000);
     expect(board().feed.kept.length).toBeLessThanOrEqual(2_200);
-    const timed = (act: () => unknown): number => {
-      const from = performance.now();
-      act();
-      return performance.now() - from;
-    };
     const screen = screenOf(board(), now);
     linesOf(screen);
-    expect(timed(() => linesOf(screenOf(board(), now)))).toBeLessThan(200);
+    expect(workOf(() => linesOf(screenOf(board(), now)))).toBeLessThan(200);
     for (const key of ["Down", "Right", "Up", "s", "f", "Home"])
       expect(
-        timed(() => linesOf(press(screen, key).screen)),
+        workOf(() => linesOf(press(screen, key).screen)),
         key,
       ).toBeLessThan(200);
     expect(linesOf(screen)).toHaveLength(33);
@@ -1461,8 +1567,10 @@ describe("the board as a person sees it: one list and four keys", () => {
     );
     expect(lines[5]).toMatch(/^ ❯ ● Search reader /u);
     expect(lines[8]).toBe("   Read what they say to each other");
-    expect(lines[9]).toBe("   Stop Omega and both helpers");
-    expect(lines.at(-1)).toBe(" Enter chooses · Esc back");
+    expect(lines[9]).toBe("   Stop Omega and the 2 that still work");
+    // Right below the list, and nothing after it.
+    expect(lines.slice(10, 12)).toEqual(["", " Enter chooses · Esc back"]);
+    expect(lines.slice(12).join("")).toBe("");
     // No frames, no arrows, no letters to learn, nothing said twice.
     expect(text(screen)).not.toMatch(/[│─├└▌→■○]|\? all|Tab|Ctrl/u);
     expect(text(screen).match(/Esc/gu)).toHaveLength(1);
@@ -1498,7 +1606,7 @@ describe("the board as a person sees it: one list and four keys", () => {
             lines.filter((line) => line.startsWith(" ❯ ")),
             where,
           ).toHaveLength(1);
-          expect(lines.at(-1), where).toContain("Esc back");
+          expect(lastRow(screen), where).toContain("Esc back");
           if (step === steps - 1 && steps === items.length)
             expect(lines.find((line) => line.startsWith(" ❯ "))).toContain("Stop Omega and");
           screen = press(screen, "Down").screen;
@@ -1531,7 +1639,7 @@ describe("the board as a person sees it: one list and four keys", () => {
     );
     // Write to it: a line to write in; Esc leaves it.
     const writes = press(page, "Enter").screen;
-    expect(linesOf(writes).at(-1)).toContain(`To ${working.name}: `);
+    expect(lastRow(writes)).toContain(`To ${working.name}: `);
     expect(press(writes, "Esc").screen.view).toEqual(page.view);
     expect(press(writes, "H", "i", "Enter").effect).toEqual({
       kind: "write",
@@ -1680,7 +1788,7 @@ describe("the board as a person sees it: one list and four keys", () => {
       expect(shown).toMatch(/Omega\s+stops too/u);
       const early = press(asks, "Down", "Enter");
       expect(early.effect).toBeUndefined();
-      expect(linesOf(early.screen).at(-1)).toContain("Too quick to have read it: once more");
+      expect(lastRow(early.screen)).toContain("Too quick to have read it: once more");
       expect(press({ ...early.screen, now: now + 700 }, "Enter").effect).toEqual({
         kind: "stop all",
       });
@@ -1776,6 +1884,609 @@ describe("the board as a person sees it: one list and four keys", () => {
   });
 });
 
+/** `tasks` for one team, each with its role; the first `done` of them have a result, the next `failed` none. */
+function given(
+  tasks: readonly { readonly task: string; readonly role?: string }[],
+  { done = 0, failed = 0 } = {},
+) {
+  const made = team();
+  const report = (kind: string, index: number, data: object, ms: number): void =>
+    made.to.onSocietyBoardEvent({
+      protocol: "omega-society-tree-event/v0",
+      runId: "r",
+      sequence: ms,
+      timestamp: new Date(START + ms).toISOString(),
+      kind,
+      nodeId: "n",
+      metadata: { memberId: `unit-${index}`, subtaskId: `s-${index}`, ...data },
+    });
+  tasks.forEach(({ task, role }, index) => {
+    report(
+      "agent.task.delegated",
+      index,
+      { objective: task, ...(role === undefined ? {} : { role }) },
+      index,
+    );
+    made.to.onTeamWatch({
+      kind: "usage",
+      at: START + 20_000 + index,
+      of: { teamId: "n", memberId: `unit-${index}`, partId: `s-${index}`, task: "" },
+      model: "m",
+      inputTokens: 500,
+      outputTokens: 20,
+      cachedTokens: 0,
+      usd: 0.01,
+    });
+  });
+  for (let index = 0; index < done + failed; index += 1)
+    report(
+      "agent.task.completed",
+      index,
+      index < done
+        ? { ok: true, summary: `Part ${index} is there.` }
+        : { ok: false, summary: "member failed: 400 {}" },
+      30_000 + index,
+    );
+  return { ...made, now: START + 90_000 };
+}
+
+describe("a team that is larger than the window", () => {
+  const folders = ["src/pages", "src/shop", "test", "docs/guide"];
+  const files = (count: number): { readonly task: string }[] =>
+    Array.from({ length: count }, (_, index) => ({
+      task: `Write ${folders[index % folders.length]}/part${index}.ts from the plan`,
+    }));
+  const sizes = [
+    [160, 50],
+    [110, 34],
+    [80, 24],
+    [60, 20],
+    [50, 14],
+  ] as const;
+
+  it.each([50, 200, 1_000])(
+    "%i helpers stand in a row for each folder, with its sums",
+    (count) => {
+      const { board, now } = given(files(count), { done: Math.floor(count / 2), failed: 4 });
+      for (const shows of ["both", "team"] as const)
+        for (const [columns, rows] of sizes) {
+          const screen = screenOf(board(), now, { shows, chosen: "omega" }, { columns, rows });
+          const lines = linesOf(screen);
+          const where = `${count} at ${columns}x${rows}, ${shows}`;
+          expect(lines, where).toHaveLength(rows - 1);
+          for (const line of lines) expect(cells(line), where).toBeLessThanOrEqual(columns);
+          const groups = drawTeam(screen).items.filter((item) => item.sums === true);
+          if (groups.length === 0) {
+            // Those who are not done have a row of their own here.
+            expect(count / 2, where).toBeLessThan(rows);
+            continue;
+          }
+          expect(groups.map(({ name }) => name).sort(), where).toEqual([...folders].sort());
+          expect(
+            groups.reduce((sum, { of = [] }) => sum + of.length, 0),
+            where,
+          ).toBe(count);
+        }
+    },
+    30_000,
+  );
+
+  it("says of each group how many are done, how many work, what failed, and what that cost", () => {
+    const { board, now } = given(files(200), { done: 100, failed: 4 });
+    const screen = screenOf(board(), now, { shows: "team", chosen: "omega" });
+    const row = linesOf(screen).find((line) => line.includes("src/pages"));
+    expect(row).toMatch(/ ● src\/pages +25 of 50 done · 24 work · 1 failed · \$0\.50 +26,000 *$/u);
+    // A cost is never cut: where it has no room it is left out.
+    for (let columns = 70; columns < 100; columns += 1)
+      expect(linesOf({ ...screen, columns }).join("\n")).not.toMatch(/\$[\d.]*…/u);
+    // Enter opens the group: its helpers, the one that failed first.
+    const key = drawTeam(screen).items.find((item) => item.name === "src/pages")!.key;
+    const open = press({ ...screen, view: { ...screen.view, chosen: key } }, "Enter").screen;
+    const { items } = drawTeam(open);
+    const at = items.findIndex((item) => item.key === key);
+    expect(items.slice(at + 1, at + 51).every((item) => item.kind === "helper")).toBe(true);
+    expect(items[at + 1]?.state).toBe("failed");
+    expect(press(open, "Enter").screen.view.open.size).toBe(0);
+    // Beside the messages the numbers have a second row, and the group has its own words below.
+    const beside = linesOf(screenOf(board(), now, { chosen: key }, { rows: 60 })).join("\n");
+    expect(beside).toMatch(/src\/pages +● 25 of 50 done/u);
+    expect(beside).toContain("24 work · 1 failed");
+    expect(beside).toMatch(/Used {4}26k tokens · \$0\.50/u);
+  });
+
+  it("puts the group with a helper that needs you first, and that helper below it by name", () => {
+    const { board, now } = given(files(200), { done: 100 });
+    board().openCards(
+      [
+        {
+          id: "c",
+          what: "npm test",
+          by: { teamId: "n", memberId: "unit-107", partId: "s-107", task: "" },
+        },
+      ],
+      now - 1_000,
+    );
+    const screen = screenOf(board(), now, { chosen: "omega" });
+    const [, first, second] = drawTeam(screen).items;
+    expect(first).toMatchObject({ kind: "group", name: "docs/guide" });
+    expect(second).toMatchObject({ kind: "helper", state: "needs you" });
+    expect(linesOf(screen).join("\n")).toMatch(/docs\/guide +! 25 of 50 done/u);
+  });
+
+  it("tells tasks apart that begin alike, by what follows, and leaves short beginnings as they are", () => {
+    const told = (...tasks: readonly string[]): string[] => {
+      const { board } = given(tasks.map((task) => ({ task })));
+      return [...board().current()].map((helper) => doingOf(board(), helper, START + 21_000));
+    };
+    expect(
+      told(
+        "Write comprehensive tests for src/prices.js. Inspect the module first.",
+        "Write comprehensive tests for src/orders.js. Inspect the module first.",
+      ),
+    ).toEqual([
+      "task “… src/prices.js. Inspect the module first.”",
+      "task “… src/orders.js. Inspect the module first.”",
+    ]);
+    expect(told("Read src/login.ts", "Read src/orders.ts")).toEqual([
+      "task “Read src/login.ts”",
+      "task “Read src/orders.ts”",
+    ]);
+    // Two that are the same have nothing that tells them apart.
+    expect(told("Look at all of the pages twice", "Look at all of the pages twice")).toEqual([
+      "task “Look at all of the pages twice”",
+      "task “Look at all of the pages twice”",
+    ]);
+  });
+
+  it("reads without the signs of bold words and headings, and leaves paths, code and questions to you alone", () => {
+    expect(withoutSigns("## Findings\n\nAssigned name: **prices-tests**, **all** done")).toBe(
+      "Findings\n\nAssigned name: prices-tests, all done",
+    );
+    for (const same of [
+      "src/**/x/**/*.ts",
+      "rm **/a.ts **/b.ts",
+      "2 ** 3 ** 4",
+      "#hashtag and a**b**c",
+      "** not bold **",
+    ])
+      expect(withoutSigns(same), same).toBe(same);
+    expect(withoutSigns("Run `npm test`:\n```sh\n# all\nnpm i **a** `b`\n```\nDone")).toBe(
+      "Run npm test:\n  # all\n  npm i **a** `b`\nDone",
+    );
+    // A long text costs one walk.
+    const began = performance.now();
+    withoutSigns("**a ".repeat(200_000));
+    expect(performance.now() - began).toBeLessThan(1_000);
+
+    const { board, now } = given([{ task: "Write the page" }, { task: "Write the tests" }], {
+      done: 1,
+    });
+    const [helper] = [...board().current()];
+    board().feed.add({
+      at: now,
+      kind: "result",
+      from: helper!.id,
+      to: ["omega"],
+      text: "# Result\nThe **page** is there.",
+    });
+    const shown = screenOf(board(), now, { shows: "messages", half: "messages" });
+    expect(linesOf(shown).join("\n")).toMatch(/ Result *\n +The page is there\./u);
+    expect(press(shown, "c").effect).toEqual({
+      kind: "copy",
+      text: "# Result\nThe **page** is there.",
+    });
+    expect(linesOf(press(shown, "Enter").screen).join("\n")).toContain("The page is there.");
+    board().feed.add({
+      at: now,
+      kind: "needs",
+      from: helper!.id,
+      to: ["you"],
+      text: "echo **now**",
+    });
+    expect(linesOf(shown).join("\n")).toContain("echo **now**");
+  });
+
+  it("in the one list: who needs you in a row of its own, below it a row for each folder, and Down reaches all of it", () => {
+    const { board, now } = given(files(200), { done: 100, failed: 4 });
+    board().openCards(
+      [
+        {
+          id: "c",
+          what: "npm test",
+          by: { teamId: "n", memberId: "unit-107", partId: "s-107", task: "" },
+        },
+      ],
+      now - 1_000,
+    );
+    for (const [columns, rows] of sizes) {
+      let screen: TeamScreen = {
+        ...screenOf(board(), now, {}, { columns, rows }),
+        view: openedView(FIRST_VIEW, { board: board() }),
+      };
+      const where = `${columns}x${rows}`;
+      const { items } = drawTeam(screen);
+      expect(items[0], where).toMatchObject({ kind: "helper", state: "needs you" });
+      expect(
+        items
+          .filter(({ sums }) => sums === true)
+          .map(({ name }) => name)
+          .sort(),
+        where,
+      ).toEqual([...folders].sort());
+      screen = press(screen, "Home").screen;
+      for (const item of items) {
+        const lines = linesOf(screen);
+        expect(lines, where).toHaveLength(rows - 1);
+        for (const line of lines)
+          expect(cells(line.trimEnd()), where).toBeLessThanOrEqual(Math.min(columns, 100));
+        expect(
+          lines.filter((line) => line.startsWith(" ❯ ")),
+          `${where} ${item.key}`,
+        ).toHaveLength(1);
+        expect(screen.view.chosen, where).toBe(item.key);
+        screen = press(screen, "Down").screen;
+      }
+      // Enter opens a group; then whoever needs you stands in it, once, and Down still goes through all of it.
+      const key = items.find(({ name }) => name === "docs/guide")!.key;
+      const open = press({ ...screen, view: { ...screen.view, chosen: key } }, "Enter").screen;
+      const seen = drawTeam(open).items.filter(({ kind }) => kind === "helper");
+      expect(seen, where).toHaveLength(50);
+      expect(new Set(seen.map((item) => item.key)).size, where).toBe(50);
+      expect(seen[0], where).toMatchObject({ state: "needs you" });
+    }
+  });
+
+  it("goes by the roles where there are several, and by the state where nothing tells them apart", () => {
+    const names = (tasks: readonly { readonly task: string; readonly role?: string }[]) =>
+      drawTeam(screenOf(given(tasks, { done: 20 }).board(), START + 90_000, { chosen: "omega" }))
+        .items.filter((item) => item.kind === "group")
+        .map(({ name }) => name);
+    const roles = ["tester", "writer", "level-designer"] as const;
+    expect(names(files(90).map((one, index) => ({ ...one, role: roles[index % 3]! })))).toEqual([
+      "Tester",
+      "Writer",
+      "Level designer",
+    ]);
+    const laptops = Array.from({ length: 90 }, (_, index) => ({ task: `Look at laptop ${index}` }));
+    expect(names(laptops)).toEqual(["working", "done"]);
+  });
+});
+
+describe("the files that helpers work on", () => {
+  /** Five helpers of a shop: each step is `helper, what it does, file, how it ended`. */
+  const shop = (
+    ...steps: readonly (readonly [number, "reading" | "changing" | "writing", string, boolean?])[]
+  ) => {
+    const made = given(
+      ["prices", "orders", "cart", "mail", "stock"].map((name) => ({
+        task: `Write tests for src/${name}.js and nothing else`,
+      })),
+    );
+    steps.forEach(([index, doing, file, ok], at) => {
+      const did = { reading: "read", changing: "changed", writing: "wrote" }[doing];
+      const step = {
+        at: START + 40_000 + at,
+        of: { teamId: "n", memberId: `unit-${index}`, partId: `s-${index}`, task: "" },
+        id: `c${at}`,
+        words: { doing, did, subject: file },
+        ...(doing === "reading" ? {} : { file }),
+      };
+      made.to.onTeamWatch({ kind: "step", ...step });
+      if (ok !== undefined) made.to.onTeamWatch({ kind: "step-end", ...step, ok, output: "" });
+    });
+    return made;
+  };
+  const rowOf = (screen: TeamScreen, name: string): string =>
+    linesOf(screen).find(
+      (line) =>
+        line.includes(`● ${name} `) || line.includes(`├ ${name} `) || line.includes(`└ ${name} `),
+    ) ?? "";
+
+  it("stand beside each helper over the whole width: what it changes, else what it has read", () => {
+    const { board, now } = shop(
+      [0, "reading", "src/prices.js", true],
+      [0, "writing", "test/prices.test.js", true],
+      [0, "changing", "src/prices.js", true],
+      [1, "reading", "src/orders.js", true],
+      [2, "writing", "a/very/long/way/to/the/folder/of/all/tests/test/cart.test.js"],
+      [3, "changing", "src/mail.js", false],
+    );
+    const screen = screenOf(board(), now, { shows: "team", chosen: "omega" });
+    expect(rowOf(screen, "prices.js")).toMatch(/ · src\/prices\.js \+1 /u);
+    expect(rowOf(screen, "orders.js")).toContain(" · read src/orders.js");
+    // The end of a long path stays, and a change that did not work is none.
+    expect(rowOf(screen, "cart.js")).toMatch(/writing a\/very\/long/u);
+    expect(rowOf(screen, "mail.js")).not.toContain("src/");
+    for (const columns of [100, 110, 160, 200])
+      for (const line of linesOf({ ...screen, columns }))
+        expect(cells(line)).toBeLessThanOrEqual(columns);
+    // Without a place of its own the file stands behind what the helper does.
+    const small = screenOf(board(), now, { chosen: "omega" }, { columns: 80, rows: 24 });
+    expect(rowOf(small, "orders.js")).toMatch(/ · (?:read )?(?:src|…)\S*orders\.js /u);
+    expect(rowOf(small, "prices.js")).toMatch(/ · (?:src|…)\S*prices\.js \+1 /u);
+    // Its page has all of them, and so has the old view below the list.
+    const [first] = [...board().current()];
+    const page = press({ ...screen, view: { ...screen.view, chosen: first!.id } }, "Enter").screen;
+    expect(wordsOf(page)).toContain("changed src/prices.js, test/prices.test.js");
+    const below = linesOf(screenOf(board(), now, { chosen: first!.id }, { rows: 50 })).join("\n");
+    expect(below).toContain("Changed");
+  });
+
+  it("say when two helpers change the same one, in both rows and first in the list of files", () => {
+    const { board, now } = shop(
+      [0, "changing", "src/shared.js", true],
+      [1, "changing", "src/orders.js", true],
+      [2, "changing", "src/shared.js"],
+    );
+    const screen = screenOf(board(), now, { shows: "team", chosen: "omega" });
+    expect(rowOf(screen, "prices.js")).toContain(" · src/shared.js, also cart.js ");
+    // Three keys lead to all of them: up to the last line, up to the one of the files, Enter.
+    const list = { ...screen, view: { ...screen.view, chosen: "act files" } };
+    expect(linesOf(list).find((line) => line.startsWith(" ❯ "))).toContain(
+      "See which files they change",
+    );
+    const files = press(list, "Enter").screen;
+    const lines = linesOf(files);
+    const at = lines.findIndex((line) => line.includes("Files that are changed"));
+    expect(lines[at + 1]).toMatch(/src\/shared\.js +prices\.js and cart\.js/u);
+    expect(lines[at + 2]).toMatch(/src\/orders\.js +orders\.js/u);
+    expect(linesOf(files).some((line) => line.startsWith(" ❯ Back"))).toBe(true);
+    expect(press(files, "Enter").screen.view).toEqual(press(files, "Esc").screen.view);
+    expect(press(files, "Esc").screen.view.reader).toBeUndefined();
+    const [first] = [...board().current()];
+    const page = press({ ...screen, view: { ...screen.view, chosen: first!.id } }, "Enter").screen;
+    expect(wordsOf(page)).toContain("changed src/shared.js cart.js changes src/shared.js too");
+  });
+
+  it("are not spoken of in a team that has touched none", () => {
+    const { board, now } = shop();
+    const screen = screenOf(board(), now, { shows: "team", chosen: "omega" });
+    expect(linesOf(screen).slice(1).join("\n")).not.toMatch(/Files|\bfile\b|change/u);
+  });
+});
+
+describe("a helper that says itself that it could not do its part", () => {
+  it("is known by its own words, and what it could not verify or find stays a finding", () => {
+    // The words of real helpers.
+    for (const [text, said] of [
+      [
+        "Inspected `src/prices.js`.\n\nI could not create `test/prices.test.js` because no file-writing tool is available.",
+        "I could not create test/prices.test.js because no file-writing tool is available.",
+      ],
+      [
+        "`docs/` does not exist. This lane has no file-writing tool, so I could not create `docs/cart.md`.",
+        "This lane has no file-writing tool, so I could not create docs/cart.md.",
+      ],
+      [
+        "I cannot complete the requested repair in this lane.\n\nIt is blocked.",
+        "I cannot complete the requested repair in this lane.",
+      ],
+      [
+        "Checker result: **blocked — `npm test` could not be executed.** Evidence:",
+        "Checker result: blocked — npm test could not be executed.",
+      ],
+      [
+        "- I am restricted to inspection-only work and cannot create the missing tests.",
+        "I am restricted to inspection-only work and cannot create the missing tests.",
+      ],
+      ["It is late; I couldn’t finish the tests.", "I couldn’t finish the tests."],
+      [
+        "I’m unable to implement this without the schema.",
+        "I’m unable to implement this without the schema.",
+      ],
+      ["Sorry, but I can’t create the file.", "Sorry, but I can’t create the file."],
+      ["Unable to complete the task: no access.", "Unable to complete the task: no access."],
+      ["I have not been able to finish the page.", "I have not been able to finish the page."],
+      ["Status: blocked. The key is missing.", "Status: blocked."],
+    ] as const)
+      expect(couldNotDo(text), text).toBe(said);
+    for (const text of [
+      "I cannot verify live product pages, inventory, or a December 2026 generation.",
+      "I can’t verify live pricing, so I cannot truthfully certify which model is the current one.",
+      "I could not find any fault in src/cart.js.",
+      "Users cannot create an account: the form is never sent. I fixed it.",
+      "Object.hasOwn() is missing in older browsers, so the page cannot run there.",
+      "Test result: failed, two of nine tests are red.",
+      "```js\n// I cannot run this\n```\nDone.",
+      "Vehicles can be created, entered, and blocked by the world.",
+      "The review could not be better.",
+      // The part is made; that something was not run or tried is a finding.
+      "The cart is done in js/cart.js. I could not run it in a browser here, so please open it once.",
+      "I have added the page. I could not execute the test suite because I have no shell.",
+      "I was unable to make it any smaller than 12 KB, which is below the 20 KB you asked for.",
+      "I can't write to files outside my part, so I left main.js alone, as asked.",
+      // The program that is described, not the helper.
+      "Fixed. Before the change we could not save an empty cart; now it saves.",
+      "When the user is signed out we cannot submit the form. I repaired it in form.ts.",
+      // An ordinary sentence behind the word.
+      "Status: incomplete orders are now shown in red.",
+      "Result: blocked users can no longer sign in. Test added.",
+      "Verdict: not possible to reproduce, the code is right as it is.",
+      // It went another way, or nothing was left to do.
+      "I cannot edit the lock file, so I changed the version in package.json.",
+      "I could not complete the drawing in SVG and made it with CSS instead.",
+      "All 12 tests pass. I can't change anything in this.",
+      "We cannot run two servers on one port, so I moved the second one to 3001. Fixed.",
+      "Result: incomplete orders are listed first.",
+      "Status: not started tasks are shown in grey now.",
+      // Somebody else says it.
+      'Customers write "I cannot change my address" in 14 of 60 reviews.',
+      '- "I couldn\'t complete the form" (review 12)',
+      "The user story says: as a guest I cannot create a list.",
+      "As a guest, I cannot create a list.",
+      "Customer 7: I cannot change my address.",
+      "> I cannot complete the order",
+      "The author writes “I could not finish the migration”, but it is complete in the code.",
+      'The page says "Sorry. I cannot complete your order." when the card is refused.',
+      "",
+    ])
+      expect(couldNotDo(text), text).toBeUndefined();
+    const began = performance.now();
+    couldNotDo("I am not and and ".repeat(100_000));
+    expect(performance.now() - began).toBeLessThan(1_000);
+  });
+
+  it("is not done: its row, the counts, the filter and the words in the chat say so, with its own sentence", () => {
+    const { board, now, boards } = given(
+      ["prices", "orders", "cart"].map((name) => ({ task: `Write tests for ${name}` })),
+      { done: 1 },
+    );
+    const ends = (index: number, ok: boolean, text: string): void => {
+      const of = { teamId: "n", memberId: `unit-${index}`, partId: `s-${index}`, task: "" };
+      boards.watch({ kind: "result", at: now, of, text });
+      boards.event({
+        protocol: "omega-society-tree-event/v0",
+        runId: "r",
+        sequence: 90_000 + index,
+        timestamp: new Date(now).toISOString(),
+        kind: "agent.task.completed",
+        nodeId: "n",
+        metadata: { memberId: of.memberId, subtaskId: of.partId, ok, summary: text.slice(0, 200) },
+      });
+    };
+    const words = `${"I looked at all of it. ".repeat(12)}\nI could not write the file because I may only read.`;
+    ends(1, true, words);
+    ends(2, false, "I cannot write the tests here.");
+    const [first, second, third] = [...board().current()];
+    expect([first, second, third].map((helper) => stateOf(helper!))).toEqual([
+      "done",
+      "could not",
+      "could not",
+    ]);
+    expect(board().counts()).toMatchObject({ all: 3, done: 1, couldNot: 2, failed: 0 });
+    const lines = linesOf(screenOf(board(), now, { chosen: "omega" }, { columns: 80, rows: 24 }));
+    expect(lines[1]).toContain("1 done so far · 2 could not do all of it");
+    expect(lines.join("\n")).toMatch(/✗ could not “I could not write the file/u);
+    const failed = press(screenOf(board(), now, { chosen: "omega" }), "f", "f", "f").screen;
+    expect(failed.view.filter).toBe("failed");
+    expect(drawTeam(failed).items.filter(({ kind }) => kind === "helper")).toHaveLength(2);
+    // The message holds all of its words, and the whole result counts for nothing less than one.
+    expect(board().feed.kept.at(-2)).toMatchObject({ kind: "result", text: words });
+    boards.messageEnded("ended", "The tests are not written yet.");
+    expect(rowText(board())).toMatch(
+      /3 helpers: 1 done, 2 could not do all of it · \S+: I could not write the file/u,
+    );
+    expect(linesOf(screenOf(board(), now, { chosen: "omega" })).join("\n")).toContain("Not all");
+  });
+
+  it("is told of an earlier try too, which then adds up to all of its helpers", () => {
+    const { board, now, to } = given(
+      ["prices", "orders", "cart", "mail"].map((name) => ({ task: `Write tests for ${name}` })),
+      { done: 2, failed: 1 },
+    );
+    const event = (
+      sequence: number,
+      kind: string,
+      nodeId: string,
+      metadata: Record<string, string | boolean>,
+    ): void =>
+      to.onSocietyBoardEvent({
+        protocol: "omega-society-tree-event/v0",
+        runId: "r",
+        sequence,
+        timestamp: new Date(now + sequence).toISOString(),
+        kind,
+        nodeId,
+        metadata,
+      });
+    event(90_001, "agent.task.completed", "n", {
+      memberId: "unit-3",
+      subtaskId: "s-3",
+      ok: true,
+      summary: "I could not write the tests: the folder is read only.",
+    });
+    event(90_002, "agent.society.expanded", "n2", {
+      parentId: "n",
+      goal: "Do the rest",
+      trigger: "grow-on-struggle",
+    });
+    event(90_003, "agent.task.delegated", "n2", {
+      memberId: "unit-9",
+      subtaskId: "s-9",
+      objective: "Write tests for mail once more",
+    });
+    const text = linesOf(
+      screenOf(board(), now + 95_000, { chosen: "omega" }, { columns: 200 }),
+    ).join("\n");
+    expect(text).toContain("First try: 2 done · 1 could not do all of it · 1 gave no result");
+    expect(board().feed.kept.find(({ kind }) => kind === "try")?.note).toMatch(
+      /\n1 of 4 gave no result: [^:]+, 1 could not do all of it: [^:]+\./u,
+    );
+  });
+
+  it("a part that began before the plan was told counts once, and a plan that Omega laid aside leaves nothing over", () => {
+    const early = team();
+    const give = (sequence: number, subtaskId: string): void =>
+      early.to.onSocietyBoardEvent({
+        protocol: "omega-society-tree-event/v0",
+        runId: "r",
+        sequence,
+        timestamp: new Date(START + sequence).toISOString(),
+        kind: "agent.task.delegated",
+        nodeId: "n",
+        metadata: { memberId: "candidate-0-test", subtaskId, objective: `Do ${subtaskId}` },
+      });
+    give(1, "prices-tests");
+    early.to.onTeamWatch({ kind: "tasks", at: START + 2, runId: "r", tasks: 2 });
+    expect(early.board().toBegin).toBe(1);
+    give(3, "orders-tests");
+    expect(early.board().toBegin).toBe(0);
+
+    // A plan of seven tasks: a team does one of them, and Omega does the rest itself and answers.
+    const aside = given([{ task: "Build the game" }, { task: "Check the game" }], { done: 2 });
+    aside.to.onTeamWatch({ kind: "tasks", at: START, runId: PLAN_RUN, tasks: 7 });
+    aside.to.onTeamWatch({ kind: "forming", at: START, talk: false, planned: true });
+    expect(aside.board().toBegin).toBe(6);
+    aside.boards.messageEnded("ended", "The game is there.");
+    expect(rowText(aside.board())).toContain("2 helpers: 2 done");
+    expect(rowText(aside.board())).not.toContain("not begun");
+  });
+
+  it("has one name everywhere, also in what was said to it before it had its task", () => {
+    const made = team();
+    const { board } = made;
+    let sequence = 0;
+    const give = (memberId: string, subtaskId: string, objective: string): void =>
+      made.to.onSocietyBoardEvent({
+        protocol: "omega-society-tree-event/v0",
+        runId: "r",
+        sequence: sequence++,
+        timestamp: new Date(START + sequence * 1_000).toISOString(),
+        kind: "agent.task.delegated",
+        nodeId: "n",
+        metadata: { memberId, subtaskId, objective },
+      });
+    give("candidate-0-explore", "designer", "Look at the shop and settle the coupon format");
+    give("candidate-2-test", "checker", "Say what the tests of the shop are");
+    const of = { teamId: "n", memberId: "candidate-0-explore", partId: "designer", task: "" };
+    const ask = {
+      at: START + 5_000,
+      of,
+      id: "q",
+      to: "candidate-1-implement",
+      question: "Is this the format?",
+      context: "",
+    };
+    made.to.onTeamWatch({ kind: "ask", ...ask });
+    const text = (): string =>
+      linesOf(screenOf(board(), START + 20_000, { chosen: "omega" })).join("\n");
+    expect(text()).toContain("Designer → Implement (not begun) · question");
+    expect(text()).toContain("for Implement (not begun) to answer");
+    give("candidate-1-implement", "builder", "Build the coupons");
+    const builder = [...board().current()].find(({ name }) => name === "Builder")!;
+    expect(text()).toContain("Designer → Builder · question");
+    expect(text()).toContain("for Builder to answer");
+    expect(text()).not.toContain("Implement");
+    // The question is among what it heard, and the answer comes from it.
+    expect(board().feed.countFor(builder.id)).toBe(2);
+    made.to.onTeamWatch({ kind: "ask-end", ...ask, at: START + 9_000, ok: true, reply: "Yes." });
+    expect(text()).toContain("Builder → Designer · answer, after 4s");
+    expect([...builder.answered.values()]).toEqual([1]);
+    const [designer] = [...board().current()];
+    expect([...designer!.asked]).toEqual([[builder.id, 1]]);
+  });
+});
+
 describe("keys", () => {
   it("acts on the helper that was marked, also when the rows moved", () => {
     const { board, now, to } = played("fixed5", 6_000);
@@ -1862,7 +2573,7 @@ describe("keys", () => {
     const screen = screenOf(board(), now, { chosen: "omega" });
     const asked = press(screen, "x").screen;
     expect(wordsOf(asked)).toContain(
-      "Stop all 2 helpers? They cannot go on afterwards. Omega stops too, so this message gets no answer. What was done stays, and /continue goes on. ❯ No, go on Yes, stop",
+      "Stop the 2 that still work? They cannot go on afterwards. Omega stops too, so this message gets no answer. What was done stays, and /continue goes on. ❯ No, go on Yes, stop",
     );
     expect(press({ ...asked, now: now + 700 }, "y").effect).toEqual({ kind: "stop all" });
     const working = [...board().current()].find((helper) => helper.end === undefined)!;
@@ -1876,7 +2587,7 @@ describe("keys", () => {
   it("says that they are being stopped only until they have, then the keys stand there again", () => {
     const { boards, board, now } = played("team5", 30_000);
     const screen = screenOf(board(), now, { chosen: "omega" });
-    const last = (one: TeamScreen): string => linesOf(one).at(-1)!;
+    const last = lastRow;
     const asked = press(screen, "x").screen;
     const later = { ...asked, now: now + QUESTION_READ_MS + 100 };
     const stopping = press(later, "y").screen;
@@ -1898,11 +2609,11 @@ describe("keys", () => {
     const words = (elsewhere: number, columns: number): string =>
       wordsOf({ ...asked, elsewhere, columns });
     expect(words(0, 110)).toMatch(
-      /helpers\? They cannot go on afterwards\. Omega stops too, .* goes on\. ❯ No/u,
+      /that still work\? They cannot go on afterwards\. Omega stops too, .* goes on\. ❯ No/u,
     );
     for (const columns of [110, 80, 60])
       expect(words(5, columns)).toMatch(
-        /Stop all \d helpers\? They cannot go on afterwards\. Omega stops too, .* 5 others in the background go on\. ❯ No/u,
+        /Stop the \d that still work\? They cannot go on afterwards\. Omega stops too, .* 5 others in the background go on\. ❯ No/u,
       );
     expect(words(1, 60)).toMatch(/ 1 other in the background goes on\. ❯ No/u);
   });

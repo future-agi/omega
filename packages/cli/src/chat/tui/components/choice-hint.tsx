@@ -9,8 +9,14 @@ import type { WithTheme } from "../types.js";
 /** Below a list, a menu, a card or a board. */
 export const CHOICE_HINT = "Enter chooses · Esc back";
 
+/** Above the message box while it holds a command that takes words. */
+export const SEND_HINT = "Enter sends · Esc back";
+
 /** Below a field that is typed or pasted into. */
 export const FIELD_HINT = "Enter saves · Esc back";
+
+/** Below a page that is read. */
+export const PAGE_HINT = "Esc back";
 
 /** In front of the chosen line. Seen without colour too; as wide as {@link UNMARKED}. */
 export const MARKED = "❯ ";

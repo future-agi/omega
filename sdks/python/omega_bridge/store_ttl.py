@@ -1,6 +1,9 @@
 """Owned SQLite TTL correctness for the pinned SDK; no background sweeper."""
 from omega_bridge._orjson_compat import ensure_orjson
 ensure_orjson()
+import asyncio
+import sqlite3
+
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
 # 100 years of 365 days: refreshed expiries stay far inside SQLite's year-9999 range.
@@ -39,9 +42,28 @@ _SWEEP = ("DELETE FROM store WHERE rowid IN (SELECT rowid FROM store "
           f"WHERE {_EXPIRY} <= julianday(?) ORDER BY {_EXPIRY} LIMIT 1000)")
 
 
+# How often a set-up is tried while another connection sets up the same file, and the pause between two tries.
+SETUP_TRIES, _SETUP_PAUSE_SECONDS = 40, 0.05
+
+
+def _another_was_ahead(error):
+    """Whether a step of the SDK's set-up failed because another connection has just done it."""
+    return ((isinstance(error, sqlite3.IntegrityError) and "_migrations.v" in str(error))
+            or (isinstance(error, sqlite3.OperationalError) and str(error).startswith("duplicate column name")))
+
+
 class TTLStore(AsyncSqliteStore):
     async def setup(self):
-        await super().setup()
+        # Runs that start together open one new file, each with a connection of its own. The SDK does a step and then notes it, not in one
+        # transaction, so another connection can be ahead between the two. The next try goes on from the step that is noted by then.
+        for tried in range(1, SETUP_TRIES + 1):
+            try:
+                await super().setup()
+                break
+            except sqlite3.Error as error:
+                if tried == SETUP_TRIES or not _another_was_ahead(error):
+                    raise
+                await asyncio.sleep(_SETUP_PAUSE_SECONDS)
         async with self.lock:
             await self.conn.execute(_SWEEP_INDEX)
             # Retire the bridge's unguarded index if this database has already used it.

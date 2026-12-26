@@ -3,7 +3,9 @@
  *
  * Without this the tab reads "node", the program the terminal sees in the foreground. The chat names
  * it "omega · <project>" at start and "omega · <task>" once the first message says what the session
- * is for. A running turn puts {@link TERMINAL_TITLE_BUSY_MARKER} in front. `/title` (alias `/rename`)
+ * is for. Whoever looks for one of many tabs looks for that name, so it never leaves the title; what the chat
+ * does stands in front of it: `● <name>` while it works, `needs you: <name>` while a question waits for the
+ * person, `✓ <name>` when the last message is done and `✗ <name>` when it failed. `/title` (alias `/rename`)
  * names the session by hand, and that name wins over the derived heading. `/new`, `/reset`, `/resume`
  * and `/clear` (alias `/cls`) start the heading again, so the next message names the task. The App
  * clears the view itself, without the controller, and reports it through `noteViewCleared`.
@@ -16,11 +18,10 @@
  * is pushed onto its title stack at start (CSI 22;0 t). At exit an empty title is written and the
  * stack popped (CSI 23;0 t), so a terminal without a stack falls back to its own default.
  *
- * Writes follow state changes only, at most one a second ({@link TERMINAL_TITLE_MIN_INTERVAL_MS}),
- * and a notification's title ("● Omega — action required", notify.ts) is left alone until the
- * notifier hands the title back or the user sends the next line. The chat owns the title from start
- * to process exit: once it has restored the terminal's title, or when titles are off, the notifier
- * writes no title either ({@link notificationMayRetitle}).
+ * Writes follow state changes only, at most one a second ({@link TERMINAL_TITLE_MIN_INTERVAL_MS}).
+ * The chat owns the title from start to process exit, also once it has restored the terminal's title and
+ * when titles are off: a notification (notify.ts) writes no title then ({@link chatOwnsTerminalTitle}), and
+ * its message begins with the name of the title ({@link chatNameOfTitle}).
  *
  * Text from the session reaches a title only through {@link sanitizeTitleText}: escape sequences,
  * control, bidi and line-separator characters are removed, so a message cannot retitle or reprogram
@@ -47,14 +48,21 @@ export const TERMINAL_TITLE_POP = `${ESC}[23;0t`;
 export const TERMINAL_TITLE_DISABLE_ENV = "OMEGA_NO_TERMINAL_TITLE";
 /** The name every title starts with. */
 export const TERMINAL_TITLE_NAME = "omega";
-/** Put in front of the title while a turn or command runs. */
-export const TERMINAL_TITLE_BUSY_MARKER = "◐ ";
+/** Put in front of the name while a turn or command runs. */
+export const TERMINAL_TITLE_BUSY_MARKER = "● ";
+/** Put in front of the name while a question waits for the person, when the work is done, and when it failed. */
+const ASKS = "needs you: ";
+const DONE = "✓ ";
+const FAILED = "✗ ";
 /** The longest derived heading, in characters (code points). */
 export const TASK_HEADING_MAX_CHARS = 40;
 /** The longest label (a `/title` name, a project folder) a title carries, in characters. */
 export const TERMINAL_TITLE_LABEL_MAX_CHARS = 60;
 /** At most one title write per this many milliseconds. */
 export const TERMINAL_TITLE_MIN_INTERVAL_MS = 1_000;
+
+/** A message that was just sent starts to run in this time: its title is then written once, with the sign. */
+const MESSAGE_STARTS_MS = 150;
 
 const SEPARATOR = " · ";
 const TASK_HEADING_MAX_WORDS = 8;
@@ -234,18 +242,32 @@ export function deriveTaskHeading(message: string): string | undefined {
   return picked.join(" ");
 }
 
-/** "omega", "omega · <label>", with the busy marker in front while something runs. */
+/** What a chat does, as far as its title says it. Nothing before the first message and after a stop. */
+export type TerminalTitleState = "works" | "asks" | "done" | "failed";
+
+const SIGNS: Readonly<Record<TerminalTitleState, string>> = {
+  works: TERMINAL_TITLE_BUSY_MARKER,
+  asks: ASKS,
+  done: DONE,
+  failed: FAILED,
+};
+
+const shownLabel = (label: string | undefined): string =>
+  label === undefined ? "" : clipChars(sanitizeTitleText(label), TERMINAL_TITLE_LABEL_MAX_CHARS);
+
+/** "omega" or "omega · <label>"; with a state its sign and the name alone, for a tab is short and the name is what one looks for. */
 export function composeTerminalTitle(input: {
   readonly label?: string | undefined;
-  readonly busy?: boolean;
+  readonly state?: TerminalTitleState | undefined;
   readonly backgroundAttention?: LaneAttentionSummary;
 }): string {
-  const label =
-    input.label === undefined
-      ? ""
-      : clipChars(sanitizeTitleText(input.label), TERMINAL_TITLE_LABEL_MAX_CHARS);
+  const label = shownLabel(input.label);
   const attention = input.backgroundAttention === undefined ? undefined : formatLaneAttentionSummary(input.backgroundAttention);
-  return `${input.busy === true ? TERMINAL_TITLE_BUSY_MARKER : ""}${TERMINAL_TITLE_NAME}${label.length > 0 ? `${SEPARATOR}${label}` : ""}${attention !== undefined ? `${SEPARATOR}${attention}` : ""}`;
+  const name =
+    input.state !== undefined
+      ? `${SIGNS[input.state]}${label.length > 0 ? label : TERMINAL_TITLE_NAME}`
+      : `${TERMINAL_TITLE_NAME}${label.length > 0 ? `${SEPARATOR}${label}` : ""}`;
+  return `${name}${attention !== undefined ? `${SEPARATOR}${attention}` : ""}`;
 }
 
 function ownEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
@@ -287,14 +309,16 @@ export interface TerminalTitle {
   /** The session's own title (`/title`, a resumed session's), which wins over the heading; undefined for none. */
   noteSessionTitle(title: string | undefined): void;
   noteBusy(busy: boolean): void;
+  /** How the last message ended; undefined when it was stopped. It shows once nothing runs any more. */
+  noteTurnEnd(end: "done" | "failed" | undefined): void;
+  /** A question with this id waits for the person, or no longer does. */
+  noteQuestion(id: string, waits: boolean): void;
   /** Background lanes waiting for the operator or review, shared with the tray. */
   noteBackgroundAttention(attention: LaneAttentionSummary | undefined): void;
-  /** A notification set its own title: write nothing until {@link repaint}. */
-  hold(): void;
-  /** The notification is over: write the current title again. */
-  repaint(): void;
   /** The title as it should read now. */
   current(): string;
+  /** The name in it, also before the first message (then the project's), or undefined when it has none. */
+  name(): string | undefined;
   /** Between {@link open} and {@link close}. */
   isOpen(): boolean;
   /** Stop writing, and restore the terminal's title through `write` (the exit path's synchronous writer). */
@@ -313,25 +337,14 @@ export function silenceTerminalTitle(): void {
   owner = "silent";
 }
 
-/** notify.ts: whether a notification may write its own title now. */
-export function notificationMayRetitle(): boolean {
-  return owner === undefined || (owner !== "silent" && owner.isOpen());
+/** notify.ts: the full-screen chat writes the title itself, or keeps it off: a notification neither sets nor resets it. */
+export function chatOwnsTerminalTitle(): boolean {
+  return owner !== undefined;
 }
 
-/** notify.ts: a notification wrote a title; the chat's title waits for {@link repaintTerminalTitle}. */
-export function holdTerminalTitle(): void {
-  if (owner !== undefined && owner !== "silent") owner.hold();
-}
-
-/**
- * notify.ts: the notification is over. The chat's title is written again while the chat runs; after
- * its exit restore, or with titles off, nothing is written. False only when no chat owns the title,
- * so the caller hands the title back to the terminal as before.
- */
-export function repaintTerminalTitle(): boolean {
-  if (owner === undefined) return false;
-  if (owner !== "silent") owner.repaint();
-  return true;
+/** notify.ts: the name in the chat's title, for the message on the desktop. Only while the chat runs with titles on. */
+export function chatNameOfTitle(): string | undefined {
+  return owner === undefined || owner === "silent" || !owner.isOpen() ? undefined : owner.name();
 }
 
 export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitle {
@@ -351,18 +364,20 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
   let heading: string | undefined;
   let sessionTitle: string | undefined;
   let busy = false;
+  let ended: "done" | "failed" | undefined;
+  const questions = new Set<string>();
   let backgroundAttention: LaneAttentionSummary | undefined;
-  let held = false;
   let opened = false;
   let closed = false;
   let lastWritten: string | undefined;
   let lastWriteAt: number | undefined;
   let timer: unknown;
 
+  const label = (): string => sessionTitle ?? heading ?? project;
   const current = (): string =>
     composeTerminalTitle({
-      label: sessionTitle ?? heading ?? project,
-      busy,
+      label: label(),
+      state: questions.size > 0 ? "asks" : busy ? "works" : ended,
       ...(backgroundAttention !== undefined ? { backgroundAttention } : {}),
     });
   const write = (title: string, prefix = ""): void => {
@@ -379,7 +394,7 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
       clearTimer(timer);
       timer = undefined;
     }
-    if (!opened || closed || held) return;
+    if (!opened || closed) return;
     const title = current();
     if (title === lastWritten) return;
     const elapsed = lastWriteAt === undefined ? minIntervalMs : now() - lastWriteAt;
@@ -402,22 +417,25 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
       write(current(), TERMINAL_TITLE_PUSH);
     },
     noteSubmitted(text) {
-      if (held) {
-        // The user is back at the keyboard: a notification's title has done its job, so write the chat's again.
-        held = false;
-        lastWritten = undefined;
-      }
       const line = text.trimStart();
       if (line.startsWith("/")) {
         const command = /^\/\S*/u.exec(line)?.[0].toLowerCase();
-        if (command !== undefined && HEADING_RESET_COMMANDS.has(command)) heading = undefined;
-      } else if (!line.startsWith("!") && heading === undefined) {
-        heading = deriveTaskHeading(text);
+        if (command !== undefined && HEADING_RESET_COMMANDS.has(command)) {
+          heading = undefined;
+          ended = undefined;
+        }
+      } else {
+        // The sign of the message before says nothing about this one.
+        ended = undefined;
+        if (!line.startsWith("!") && heading === undefined) heading = deriveTaskHeading(text);
+        timer ??= setTimer(flush, MESSAGE_STARTS_MS);
+        return;
       }
       update();
     },
     noteSessionTitle(next) {
-      const cleaned = next === undefined ? "" : sanitizeTitleText(next);
+      // A name typed by hand can hold a key too, and the desktop shows it beside other people's messages.
+      const cleaned = next === undefined ? "" : sanitizeTitleText(redactSensitiveText(next));
       const value = cleaned.length > 0 ? cleaned : undefined;
       if (value === sessionTitle) return;
       sessionTitle = value;
@@ -426,6 +444,18 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
     noteBusy(next) {
       if (next === busy) return;
       busy = next;
+      if (next && timer !== undefined) flush(); // the message that was just sent runs
+      else update();
+    },
+    noteTurnEnd(end) {
+      if (end === ended) return;
+      ended = end;
+      update();
+    },
+    noteQuestion(id, waits) {
+      if (questions.has(id) === waits) return;
+      if (waits) questions.add(id);
+      else questions.delete(id);
       update();
     },
     noteBackgroundAttention(next) {
@@ -434,18 +464,11 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
       backgroundAttention = next;
       update();
     },
-    hold() {
-      if (opened && !closed) held = true;
-    },
-    repaint() {
-      if (!opened || closed) return;
-      held = false;
-      // The notifier changed the title behind this module's back: write even an unchanged title, now.
-      lastWritten = undefined;
-      lastWriteAt = undefined;
-      flush();
-    },
     current,
+    name: () => {
+      const shown = shownLabel(label());
+      return shown.length > 0 ? shown : undefined;
+    },
     isOpen: () => opened && !closed,
     close(restore = options.write) {
       if (closed) return;
@@ -467,11 +490,14 @@ export function createTerminalTitle(options: TerminalTitleOptions): TerminalTitl
   return title;
 }
 
+/** The question about a sign-in, key or plan that ended has no id of its own, and there is one at most. */
+const ACCESS_QUESTION = "access";
+
 /**
  * Keep `title` in step with the chat: the lines the user sends (`submit`, `dispatchSlash`), the App's
- * own view clear (`noteViewCleared`), and the busy flag and the session's title on every status
- * frame. Wraps the controller's own methods, as runChatTui already wraps `stop`; a title failure
- * never reaches the session.
+ * own view clear (`noteViewCleared`), a stop (`interrupt`), the questions that wait for the person, and the
+ * busy flag, the end of a turn and the session's title on every status frame. Wraps the controller's own
+ * methods, as runChatTui already wraps `stop`; a title failure never reaches the session.
  */
 export function attachTerminalTitle(controller: ChatTuiController, title: TerminalTitle): void {
   const guarded = (step: () => void): void => {
@@ -490,7 +516,7 @@ export function attachTerminalTitle(controller: ChatTuiController, title: Termin
   if (dispatchSlash !== undefined) {
     controller.dispatchSlash = (line) => {
       guarded(() => title.noteSubmitted(line));
-      dispatchSlash(line);
+      return dispatchSlash(line);
     };
   }
   const viewCleared = controller.noteViewCleared?.bind(controller);
@@ -498,13 +524,44 @@ export function attachTerminalTitle(controller: ChatTuiController, title: Termin
     guarded(() => title.noteSubmitted("/clear"));
     viewCleared?.();
   };
-  const start = controller.start.bind(controller);
+  const interrupt = controller.interrupt.bind(controller);
+  controller.interrupt = () => {
+    guarded(() => title.noteTurnEnd(undefined));
+    return interrupt();
+  };
+  const resolveApproval = controller.resolveApproval.bind(controller);
+  controller.resolveApproval = (id, ...answer) => {
+    guarded(() => title.noteQuestion(id, false));
+    return resolveApproval(id, ...answer);
+  };
+  const { start } = controller;
   controller.start = (handlers) =>
-    start({
+    start.call(controller, {
       ...handlers,
+      onApproval: (request) => {
+        handlers.onApproval(request);
+        guarded(() => title.noteQuestion(request.id, true));
+      },
+      ...(handlers.onApprovalResolved !== undefined
+        ? {
+            onApprovalResolved: (id: string) => {
+              guarded(() => title.noteQuestion(id, false));
+              handlers.onApprovalResolved?.(id);
+            },
+          }
+        : {}),
+      ...(handlers.onAccessQuestion !== undefined
+        ? {
+            onAccessQuestion: (question: Parameters<NonNullable<typeof handlers.onAccessQuestion>>[0]) => {
+              guarded(() => title.noteQuestion(ACCESS_QUESTION, question !== undefined));
+              handlers.onAccessQuestion?.(question);
+            },
+          }
+        : {}),
       onStatus: (status) => {
         handlers.onStatus(status);
         guarded(() => {
+          if (status.turnEnd !== undefined) title.noteTurnEnd(status.turnEnd);
           if (typeof status.busy === "boolean") title.noteBusy(status.busy);
           if (status.backgroundAttention !== undefined) title.noteBackgroundAttention(status.backgroundAttention);
           title.noteSessionTitle(controller.sessionTitle?.());

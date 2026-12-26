@@ -4,16 +4,15 @@ import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
-import { formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
 import { contextShare } from "../../context-left.js";
 import { modelName } from "../../model-name.js";
-import { ownField } from "../../../own-fields.js";
+import { ownField } from "../../../own-fields.js"; import { nameOnScreen } from "../../terminal-text-sanitizer.js";
 import {
   NOTHING_RUNS,
   STAYS,
   TWO_ROWS_FROM,
-  contextNow,
+  contextOnScreen,
   contextPart,
   firstBottomRow,
   fitBottomRow,
@@ -102,7 +101,7 @@ export function shortWorkspacePath(workspacePath: string, home = process.env.HOM
   const shortened = home !== undefined && home.length > 0 && (normalized === home || normalized.startsWith(`${home}/`))
     ? `~${normalized.slice(home.length)}`
     : normalized;
-  return shortened.length <= 28 ? shortened : `…${shortened.slice(-27)}`;
+  return nameOnScreen(shortened.length <= 28 ? shortened : `…${shortened.slice(-27)}`);
 }
 
 /** The folder and the branch, for the second row: the name, `shop`, and with `/verbose` the whole way to it. */
@@ -111,7 +110,7 @@ export function workspaceStatusLabel(status: Pick<TuiStatus, "workspacePath" | "
   const folder = workspacePath === undefined
     ? undefined
     : (whole ? undefined : workspacePath.replace(/[\\/]+$/u, "").split(/[\\/]/u).at(-1)) || shortWorkspacePath(workspacePath);
-  return { ...(folder === undefined ? {} : { folder }), ...(branch === undefined ? {} : { branch }) };
+  return { ...(folder === undefined ? {} : { folder: nameOnScreen(folder) }), ...(branch === undefined ? {} : { branch: nameOnScreen(branch) }) };
 }
 
 /** Plain words for a permission level, for a sentence: "default" says nothing to a new user. Exported for tests. */
@@ -124,7 +123,7 @@ const LOW_BALANCE_USD = 1;
 
 /** The colour of the context when little is left; before that it is as quiet as the rest. */
 function contextColor(status: TuiStatus, theme: WithTheme["theme"]): string | undefined {
-  const now = contextNow(status);
+  const now = contextOnScreen(status);
   const pct = now?.counted === true ? contextShare(now.spent, now.max) : 0;
   return pct >= 95 ? theme.ctxBad : pct >= 80 ? theme.ctxWarn : undefined;
 }
@@ -177,13 +176,13 @@ function secondBottomRow({ status, details, columns, settle, cacheWarning, runni
   const sentence = needsSentence(running, low ? `${fmtCost(gateway.balanceUsd!)} credit left` : undefined);
   if (sentence !== undefined) parts.push(sentence);
   // What the person has to know before the next message: signed out, no model. How the last one ended stands in the chat.
-  if (!status.busy && !SETTLE_SHOWN_OVER.has(status.statusLabel ?? ""))
+  if (!status.busy && !SETTLE_SHOWN_OVER.has(status.statusLabel ?? "") && !SAID_BY_THE_MODEL.has(status.statusLabel ?? ""))
     add("label", "quiet", [[status.statusLabel, 75]]);
   const { folder, branch } = workspaceStatusLabel(status, details);
   if (folder !== undefined) add("folder", "quiet", [[folder, 50]]);
   if (branch !== undefined) parts.push({ id: "branch", tone: "quiet", ...(folder === undefined ? {} : { before: ", " }), forms: [[branch, 20]] });
   if (status.keylessFallback === true) {
-    add("model", "warn", [["offline echo — /login to connect a model", 60], ["offline echo — /login", STAYS]]);
+    add("model", "warn", [["no model yet", STAYS]]);
   } else {
     // The name, then what was typed for it while that id is current: `Opus 5.6 (from best)`.
     const compact = modelName(modelLabel(status.model));
@@ -211,7 +210,7 @@ function secondBottomRow({ status, details, columns, settle, cacheWarning, runni
     const dreaming = ownField(status, "dreaming");
     if (dreaming !== undefined)
       add("dreaming", "quiet", [[ownField(dreaming, "status") === "running" ? "☾ dreaming" : dreaming.enabled ? "☾ dream" : "☾ dream off", 5]]);
-    const tools = formatToolCountChip(status.toolCount);
+    const tools = status.toolCount !== undefined && status.toolCount > 0 ? `${status.toolCount.toLocaleString("en-US")} tools` : undefined;
     if (tools !== undefined) add("tools", "quiet", [[`⚡ ${tools}`, 6]]);
     if ((status.cacheReadInputTokens ?? 0) > 0 || (status.cacheWriteInputTokens ?? 0) > 0)
       add("cache", "quiet", [[`cache ${fmtTokens(status.cacheReadInputTokens ?? 0)}r/${fmtTokens(status.cacheWriteInputTokens ?? 0)}w${status.cacheHitRate === undefined ? "" : ` · ${Math.round(status.cacheHitRate * 100)}% hit`}${status.cacheMissNotice === undefined ? "" : " · ⚠ drop"}`, 28]]);
@@ -227,7 +226,7 @@ export interface StatusBarProps extends WithTheme {
   /** The height of the window; a low one gets one row. */
   readonly rows?: number;
   /** The keys of a card that owns the keyboard: they stand in place of the second row. */
-  readonly keys?: string;
+  readonly keys?: string; /** What the next key does, for a moment: it stands in place of the second row, so that nothing moves. */ readonly said?: string | undefined;
   readonly details?: boolean;
   readonly settle?: StatusBarSettle;
   readonly motion?: MotionLevel;
@@ -254,7 +253,7 @@ export const StatusBar = memo(function StatusBar({
   columns,
   rows,
   motion = DEFAULT_MOTION_LEVEL,
-  keys,
+  keys, said,
   settle,
   details = false,
   running = NOTHING_RUNS,
@@ -302,10 +301,10 @@ export const StatusBar = memo(function StatusBar({
   // `/statusline off` hides the rows. The one exception is the level at which nearly nothing asks: it is no information but a danger, and with it
   // hidden nothing on the screen would say that every action is approved.
   if (status.statusline === false)
-    return status.mode === "full-access" || status.temporaryPermissionMode !== undefined ? row([levelPart(status)]) : null;
+    return status.mode === "full-access" || status.temporaryPermissionMode !== undefined ? row([levelPart(status)]) : said === undefined ? null : row(saidRow(said));
 
   const low = rows !== undefined && rows < TWO_ROWS_FROM;
-  const context = contextNow(status);
+  const context = contextOnScreen(status);
   const first = firstBottomRow({
     ...status,
     // The second row says it in a sentence when it is there.
@@ -322,7 +321,7 @@ export const StatusBar = memo(function StatusBar({
         <Text wrap="wrap" color={footerTextColor} {...bgProps}>{keys}</Text>
       </Box>
     );
-  const second = secondBottomRow({ status, details, columns: width - INDENT.length, settle, cacheWarning, running: low ? { ...running, needsYou: 0 } : running });
+  const second = said !== undefined ? saidRow(said) : secondBottomRow({ status, details, columns: width - INDENT.length, settle, cacheWarning, running: low ? { ...running, needsYou: 0 } : running });
   // In one row the model and the chat give way before anything of the first row but its long words.
   if (low)
     return row([...first, ...second.map((part) => ({ ...part, forms: part.forms.map(([text, givesWay]) => [text, givesWay === STAYS ? 47 : givesWay / 10] as const) }))]);
@@ -347,6 +346,8 @@ export interface StatusBarSettle {
   readonly outcome: "done" | "failed" | "interrupted";
 }
 
+/** The name of the model in the same row says it. */
+const SAID_BY_THE_MODEL: ReadonlySet<string> = new Set(["model switched", "setup complete", "offline echo — /login"]);
 const SETTLE_SHOWN_OVER: ReadonlySet<string> = new Set(["", "ready", "model switched", "interrupted", "failed", "error", "refused", "declined", "cancelled", "command failed"]);
 
 /**
@@ -375,4 +376,8 @@ export function resolveStatusBarSurface(theme: WithTheme["theme"]): {
     backgroundColor: isLightTheme ? designerTheme?.surface : undefined,
     footerTextColor: isLightTheme ? theme.text : theme.muted
   };
+}
+
+function saidRow(said: string): readonly BottomPart[] {
+  return [{ id: "said", tone: "quiet", forms: [[said, STAYS]] }];
 }

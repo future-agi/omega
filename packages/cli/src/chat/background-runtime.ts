@@ -120,7 +120,7 @@ import {
   buildK1Display, createK1Identity, extendK1Display, isK1DisplayFor, k1OriginalRedactions,
   type K1DisplayInput, type K1FieldInput, type K1Part
 } from "./decision-surface-envelope.js";
-import { contentToText, writeOut as writeStyledOut, writePlainOut as writeOut } from "./utils.js";
+import { contentToText, writePlainOut as writeOut } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { buildDeepResearchPrompt, writeDeepResearchBrief } from "./deep-research.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
@@ -141,7 +141,7 @@ import { ModelCallAccount } from "./model-call-account.js";
 import { modelCallChild } from "./turn-cost.js";
 import { asSaidMeanwhile, createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js"; import { homePathMiddleware } from "./home-path.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
-import type { ChatBackgroundTaskStatus } from "./background-tasks.js"; import { createLaneCheckouts, formatLaneElsewhere } from "./lane-checkout-marks.js"; import { freeBackgroundTaskNumber, knownBackgroundArtifacts, isSavedByWindow, knownBackgroundTasks, type KnownEntries } from "./session-controls.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
+import type { ChatBackgroundTaskStatus } from "./background-tasks.js"; import { createLaneCheckouts, formatLaneElsewhere } from "./lane-checkout-marks.js"; import { freeBackgroundTaskNumber, isUnchangedSince, knownBackgroundArtifacts, isSavedByWindow, knownBackgroundTasks, leaveOpenChatNewest, type KnownEntries } from "./session-controls.js"; import { resolveLiveChatSessionRecordId } from "./session-switch.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 /** How long an exit waits for a lane whose last answer is in: it fits in the time the full screen has to close. */
 const ANSWERED_LANE_EXIT_MS = 1_000;
@@ -151,6 +151,11 @@ export interface ChatBackgroundRuntimeInput {
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
   readonly memory: MemoryStore;
+  /** Where the model of a lane is that starts now, and whether the chat's model may be given the work of one that ran elsewhere. */
+  readonly placeOfLane?: () => string;
+  readonly mayReadLane?: (task: ChatBackgroundTask) => boolean;
+  /** Holds a lane to the words that may go where its model is, also when the chat goes on elsewhere (words-of-chats.ts). */
+  readonly atOnePlace?: <T>(work: () => T) => T;
   readonly tools: readonly ToolDefinition[];
   readonly io: ChatCommandIo;
   /**
@@ -161,6 +166,8 @@ export interface ChatBackgroundRuntimeInput {
   readonly approvalIo?: ChatCommandIo;
   readonly isTty: boolean;
   readonly json: boolean;
+  /** Takes a line that nobody asked for, so that it never stands in an answer (`createBesideAnswer`). Without it `io` gets the line. */
+  readonly sayBeside?: (text: string) => void;
   readonly sessionStore: DurableRunStore;
   readonly sessionRecord: DurableRunRecord;
   readonly sessionId: string;
@@ -309,6 +316,7 @@ export type ChatBackgroundContinueRefusal =
   | "not_found"
   | "missing_message"
   | "unknown_agent"
+  | "ran_on_own_model" // its words are not for the chat's model of now; the person can continue it
   | "worktree_released" | "open_elsewhere" // another open window runs the lane
   | "task_tree_lane"
   | "workflow_lane"
@@ -442,6 +450,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       restoredTaskIds.add(artifact.taskId);
     }
   }
+  /**
+   * The one place where a task of this chat is recorded, also a step that a team or the chat itself did: with the place of the
+   * model (words-of-chats.ts). A step that the chat's tools do not see looks open to them, and they do it again.
+   */
+  const keepTask = (task: ChatBackgroundTask): void => {
+    const ranAt = input.placeOfLane?.();
+    if (ranAt !== undefined) task.ranAt = ranAt;
+    backgroundTasks.push(task);
+  };
   let nextBackgroundTaskNumber = nextBackgroundTaskOrdinal(backgroundTasks); const checkouts = createLaneCheckouts(input.io.env ?? process.env); const isChatOpenElsewhere = () => checkouts.isChatOpen(input.sessionId, backgroundTasks.flatMap(({ worktree }) => worktree === undefined ? [] : [worktree.path])); const numberAtOnce = (): number | undefined => isSavedByWindow(input.sessionStore) ? undefined : nextBackgroundTaskNumber++; let lastNumber: Promise<unknown> = Promise.resolve(); const nextTaskNumber = (): Promise<number> => { const next = lastNumber.then(async () => { const number = await freeBackgroundTaskNumber(input.sessionStore, input.sessionRecord.id, nextBackgroundTaskNumber, await isChatOpenElsewhere()); nextBackgroundTaskNumber = number + 1; return number; }); lastNumber = next.catch(() => undefined); return next; }; // one after the other, so two tasks of one moment get two numbers
   // Warn the operator at most once per session that lanes here can only propose changes.
   let warnedArtifactOnlyWorkspace = false;
@@ -521,15 +538,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
-  const knownTasks = knownBackgroundTasks(restoreBackgroundTaskRecords(input.sessionRecord, { preserveRunning: true })), knownArtifacts = knownBackgroundArtifacts(restoredBackgroundArtifacts); const checkpointBackgroundArtifacts = async (): Promise<void> => {
-    await persistBackgroundArtifacts(
-      input.sessionStore,
-      input.sessionRecord.id,
-      backgroundTasks.flatMap((task) => {
-        const artifact = backgroundObjectField(task, "artifact");
-        return artifact === undefined ? [] : [artifact];
-      }), knownArtifacts
-    );
+  const knownTasks = knownBackgroundTasks(restoreBackgroundTaskRecords(input.sessionRecord, { preserveRunning: true })), knownArtifacts = knownBackgroundArtifacts(restoredBackgroundArtifacts);
+  const artifactsNow = () => backgroundTasks.flatMap((task) => {
+    const artifact = backgroundObjectField(task, "artifact");
+    return artifact === undefined ? [] : [artifact];
+  });
+  const checkpointBackgroundArtifacts = async (): Promise<void> => {
+    await persistBackgroundArtifacts(input.sessionStore, input.sessionRecord.id, artifactsNow(), knownArtifacts);
   };
 
   const checkpointBackgroundTasks = async (): Promise<void> => {
@@ -554,13 +569,17 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // housekeeping record goes to stderr there, so it is never read as the first turn's answer.
   // A person did not ask about it: `/tasks` tells them (`housekeepingNotes`).
   const housekeepingNotes: string[] = [];
+  const sayBeside = (text: string): void => {
+    if (input.sayBeside === undefined) writeOut(input.io, text);
+    else input.sayBeside(sanitizeExternalTerminalText(text));
+  };
   const writeSweepNote = (text: string): void => {
     if (input.json) {
       process.stderr.write(text);
     } else if (input.isTty && input.io.oneShot !== true) {
       housekeepingNotes.push(text);
     } else {
-      writeStyledOut(input.io, text);
+      (input.io.stderr ?? process.stderr).write(text); // stdout is the answer alone
     }
   };
   // Why a checkout stays, by path: it holds work that is saved nowhere else, or git cannot say (`reasonToKeepWorktree`).
@@ -579,7 +598,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return reason === undefined;
   };
   const namedCheckouts = new Set<string>();
-  let sweeping = false; const laneContainers = createLaneContainers({ sessionId: input.sessionId, env: input.io.env ?? process.env, lanes: backgroundTasks, sleep: input.sleep, mustStay: checkouts.mustStay, say: (text) => { if (input.json || !input.isTty || !acceptingBackgroundLaunches) process.stderr.write(text); else writeOut(input.io, text); } }); // a script reads stdout, and a closing chat has given the screen back
+  let sweeping = false; const laneContainers = createLaneContainers({ sessionId: input.sessionId, env: input.io.env ?? process.env, lanes: backgroundTasks, sleep: input.sleep, mustStay: checkouts.mustStay, say: (text) => { if (input.json || !input.isTty || !acceptingBackgroundLaunches) process.stderr.write(text); else sayBeside(text); } }); // a script reads stdout, and a closing chat has given the screen back
   const sweepOrphanedWorktrees = async (): Promise<void> => {
     if (sweeping) return;
     sweeping = true;
@@ -853,7 +872,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const checkpointShutdownState = async (): Promise<void> => {
     // Teardown is fail-safe: durable persistence is attempted for both views, but an unavailable
     // store must not keep terminal/UI cleanup from completing.
-    await Promise.allSettled([checkpointBackgroundArtifacts(), checkpointBackgroundTasks()]);
+    // The lists belong to the chat that this window was started with, also when it has another one open by now (`/new`, `/fork`,
+    // `/rewind`, `/resume`). That chat was not used then, so it is written only when one of its tasks has changed.
+    const isOpen = resolveLiveChatSessionRecordId(input.sessionStore, input.sessionRecord.id) === input.sessionRecord.id;
+    const areSaved = isUnchangedSince(knownTasks, knownBackgroundTasks(backgroundTasks.map((task) => backgroundTaskToRecord(task)))) && isUnchangedSince(knownArtifacts, knownBackgroundArtifacts(artifactsNow()));
+    if (isOpen || !areSaved) await Promise.allSettled([checkpointBackgroundArtifacts(), checkpointBackgroundTasks()]);
+    if (!isOpen) await leaveOpenChatNewest(input.sessionStore, input.sessionRecord.id);
   };
 
   const shutdown = (): Promise<void> => {
@@ -1012,7 +1036,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       worktreeUnavailableReason !== undefined && worktreeUnavailableReason !== "read_only_agent";
     if (environmentalWorktreeBlock && !warnedArtifactOnlyWorkspace) {
       warnedArtifactOnlyWorkspace = true;
-      writeOut(input.io, formatBackgroundArtifactOnlyWorkspaceNotice(worktreeUnavailableReason, input.json));
+      sayBeside(formatBackgroundArtifactOnlyWorkspaceNotice(worktreeUnavailableReason, input.json));
     }
     const backgroundDescriptor: ChatSubAgentDescriptor = {
       ...descriptor,
@@ -1044,7 +1068,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       : carryHistory === false ? [] : [...input.getHistory()];
     const transcriptAttempts = continuation !== undefined ? (ownTranscript?.attempts ?? 1) + 1 : 1;
     const priorReceipt = continuation !== undefined ? record.executionReceipt : undefined;
-    record.status = "running";
+    record.status = "running"; const ranAt = input.placeOfLane?.(); if (ranAt !== undefined) record.ranAt = ranAt;
     record.startedAt = new Date().toISOString();
     record.carriedTurns = carried.filter((message) => message.role === "user").length;
     record.promise = Promise.resolve();
@@ -1189,7 +1213,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       if (input.json) {
         process.stderr.write(sanitizeExternalTerminalText(line));
       } else {
-        writeOut(input.io, line);
+        sayBeside(line);
       }
     };
     const settleLaneSteers = (outcome: "done" | "failed" | "cancelled"): void => {
@@ -1219,7 +1243,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       ? laneScopeAtChatGate(input, record.id, sub.spec.name, laneSignal, onApproval)
       : laneOriginConfirm(record.id, sub.spec.name, laneSignal, onApproval);
     let dispatchAdmitted = false; const laneOf = laneHelper(record);
-    record.promise = besideTheTurns(input.memory, () => runTurnWithRetry({
+    record.promise = besideTheTurns(input.memory, () => (input.atOnePlace ?? ((work) => work()))(() => runTurnWithRetry({
       run: () => laneAutoEditAtLaunch.run(allowsAutoEdit, () => askingAsLane(laneConfirm, () => inLaneTurn(record, provider, laneSignal, async (leftProvider) => { // each attempt waits its turn before `run` assembles context
         attemptLeftNoTrace = true;
         delete record.answered;
@@ -1238,6 +1262,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         // The lane's calls are its own spend, not the turn's that started it. A runtime whose provider is not metered has
         // no calls to count, and its responses are then the only reading.
         const noProgress = createNoProgressWatch(); const laneCalls = new ModelCallAccount((call) => onLaneUsage?.(call.usage, modelCallChild(record.id, call))); tellTurn(input.onTeamWatch, record.id);
+        if (laneVerifies) LOOKED_AT_RUNS.add(runInput);
         return asHelper(laneOf, () => laneCalls.run(() => backgroundApp.runtime.run(sub.spec, runInput, { beforeFirstModelDispatch: admitLaneDispatch, ...memberStepHooks(input.onTeamWatch, laneOf),
           onModelResponse: (response, context) => {
             leftProvider(); // release the first-model-call gate before forwarding usage
@@ -1297,7 +1322,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       signal: laneSignal,
       attemptLeftNoTrace: () => attemptLeftNoTrace,
       sleep: (ms, signal) => sleepForBackgroundRetry(input.sleep, ms, signal),
-    })).then(async (run) => {
+    }))).then(async (run) => {
       laneAborts.release(record.id); // settled on its own — drop the controller
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
@@ -1546,7 +1571,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         carriedTurns: 0,
         promise: Promise.resolve()
       };
-      backgroundTasks.push(record);
+      keepTask(record);
       const backgroundDescriptor = await launchBackgroundTask(record, parsed.agent, false, undefined, undefined, laneExtras);
       if (backgroundDescriptor === undefined) {
         // A lane cancelled before its checkout landed keeps its record: its receipt already went out.
@@ -1570,7 +1595,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       promise: Promise.resolve(),
       bestOf: { groupId, role: "group", tries: parsed.tries, verifyCommand: verifyCommand! }
     };
-    backgroundTasks.push(group);
+    keepTask(group);
     const attempts: ChatBackgroundTask[] = [];
     let descriptor: ChatSubAgentDescriptor | undefined;
     for (let attempt = 1; attempt <= parsed.tries; attempt += 1) {
@@ -1586,7 +1611,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         bestOf: { groupId, role: "attempt", attempt, tries: parsed.tries, verifyCommand: verifyCommand!, hidden: true }
       };
       attempts.push(record);
-      backgroundTasks.push(record);
+      keepTask(record);
       const launched = await launchBackgroundTask(record, parsed.agent, false, undefined, undefined, laneExtras);
       if (launched !== undefined) descriptor = launched;
     }
@@ -1630,7 +1655,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       briefQuestion: trimmedQuestion,
       promise: Promise.resolve()
     };
-    backgroundTasks.push(record);
+    keepTask(record);
     const backgroundDescriptor = await launchBackgroundTask(record, researcher, false);
     if (backgroundDescriptor === undefined) {
       if (record.status !== "cancelled") {
@@ -1731,7 +1756,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       } } : {}),
       ...(scriptLane !== undefined ? { scriptLane: { ...scriptLane } } : {})
     };
-    backgroundTasks.push(record);
+    keepTask(record);
     const backgroundDescriptor = await launchBackgroundTask(record, descriptor, false, capturedBudget, laneBase, {
       laneOptions: spec, ...(admittedModel !== undefined ? { admittedModel } : {})
     });
@@ -1954,7 +1979,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       origin,
       artifact,
     };
-    backgroundTasks.push(record);
+    keepTask(record);
     await checkpointBackgroundArtifacts();
     await checkpointBackgroundTasks();
     return {
@@ -2066,6 +2091,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (ownField(task, "scriptLane") !== undefined) return refuse("script_lane");
     const message = request.message.trim();
     if (message.length === 0) return refuse("missing_message");
+    if (request.source === "chat-agent" && input.mayReadLane?.(task) === false) return refuse("ran_on_own_model");
     if (task.status === "running") {
       const ownerId = laneSteerOwners.get(task.id);
       if (ownerId === undefined) return refuse("background_runtime_shutdown");
@@ -2157,7 +2183,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   /** A line about work that stays, said when the receipt is out already. A closing chat has given the screen back, and a script reads stdout. */
   const sayOfCheckout = (text: string): void => {
     if (input.json || !acceptingBackgroundLaunches) process.stderr.write(text);
-    else writeOut(input.io, text);
+    else sayBeside(text);
   };
 
   // Lanes whose checkout is about to be deleted. Stopping their containers can take seconds, and what starts there meanwhile would lose its work.
@@ -2219,7 +2245,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         if (input.json) {
           process.stderr.write(sanitizeExternalTerminalText(text));
         } else {
-          writeOut(input.io, text);
+          sayBeside(text);
         }
       }
     };
@@ -2278,7 +2304,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       promise: Promise.resolve(),
       ...(spec.workflowRun !== undefined ? { workflowRun: spec.workflowRun } : {})
     };
-    backgroundTasks.push(record);
+    keepTask(record);
     runExternalLane(record, spec);
     await checkpointBackgroundTasks();
     return { ok: true, id: record.id };
@@ -2290,7 +2316,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (record === undefined) return { ok: false, reason: "not_found" };
     if (ownField(record, "scriptLane") !== undefined) return { ok: false, reason: "script_lane" };
     if (record.status === "running") return { ok: false, reason: "running" };
-    record.status = "running";
+    record.status = "running"; const ranAt = input.placeOfLane?.(); if (ranAt !== undefined) record.ranAt = ranAt;
     record.startedAt = new Date().toISOString();
     delete record.completedAt;
     delete record.result;
@@ -2641,7 +2667,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     rotDetector,
     ...(input.preActionAuthorizer !== undefined ? { preActionAuthorizer: input.preActionAuthorizer } : {})
   });
-  backgroundApp.registerAgent({ spec: input.sub.spec, tools: [...input.sub.tools] }); endWithAnAnswer(backgroundApp.runtime);
+  backgroundApp.registerAgent({ spec: input.sub.spec, tools: [...input.sub.tools] }); endWithAnAnswer(backgroundApp.runtime); keepWhatIsTold(backgroundApp.runtime, input.io.env);
   // AUDIT §4 invariant 1: a surface must not be assemblable without becoming measurable. This lane
   // was the one local assembly left that built an agent runtime without attesting; the record rides
   // the lane's durable task record, so what composed the run survives the run.
@@ -2660,9 +2686,10 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
 }
 
 // Imported last so the lines above keep their numbers.
-import { endWithAnAnswer } from "./last-answer.js";
+import { keepWhatIsTold } from "./kept-files.js"; import { endWithAnAnswer } from "./last-answer.js";
 import { createNoProgressWatch, noProgressQuestion, noProgressStop } from "./no-progress.js";
 import { personTypesLines } from "./own-slash-commands.js";
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { asHelper, memberStepHooks, tellTurn, type TeamWatch } from "../society/member-watch.js";
 import { laneHelper } from "./tui/team-lanes.js";
+import { LOOKED_AT_RUNS } from "./interactive-verification.js";

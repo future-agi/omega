@@ -36,7 +36,13 @@ export function laneLocalApprovalGrant(grant: ApprovalGrant): ApprovalGrant {
   return grant;
 }
 
+/** Every card a person answers is asked through this, so the time limits of the helper that asks stand still meanwhile. */
 export function laneAwareConfirm(confirm: ChatConfirm): ChatConfirm {
+  const ask = asLaneConfirm(confirm);
+  return (request) => whilePersonIsAsked(async () => ask(request));
+}
+
+function asLaneConfirm(confirm: ChatConfirm): ChatConfirm {
   const scope = laneAsking.getStore();
   if (scope === undefined) return confirm;
   if (typeof scope === "function") {
@@ -67,3 +73,5 @@ export function laneAwareConfirm(confirm: ChatConfirm): ChatConfirm {
 export function asksAsLane(): boolean {
   return laneAsking.getStore() !== undefined;
 }
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { whilePersonIsAsked } from "../society/person-wait.js";

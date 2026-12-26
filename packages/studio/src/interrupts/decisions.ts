@@ -198,7 +198,8 @@ export class StudioDecisions {
             admitted.threadId,
             first.checkpointId,
             expectedIds,
-            () => refuseOlderRun(state.devStore, first.runId, admitted.threadId!)
+            () => refuseOlderRun(state.devStore, first.runId, admitted.threadId!),
+            admitted.edit
           );
         }
         if (!await this.rows.claimMany(claims, this.now())) refuse("An interrupt changed before the batch could be taken; nothing was decided");
@@ -373,7 +374,8 @@ export class StudioDecisions {
               admitted.threadId,
               sent.request.checkpointId,
               expectedIds,
-              () => refuseOlderRun(state.devStore, row.runId, admitted.threadId!)
+              () => refuseOlderRun(state.devStore, row.runId, admitted.threadId!),
+              admitted.edit
             );
           }
         }

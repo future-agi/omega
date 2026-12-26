@@ -11,6 +11,7 @@ import {
   TAPS_HEARD_MS,
   type QuestionInput,
   QuestionKeys,
+  WRITING_OVER_MS,
 } from "./consent-gesture.js";
 import { keyRuns } from "./held-key.js";
 import { KEY_ALONE_MS, TYPING_PAUSE_MS } from "./typing-pause.js";
@@ -21,6 +22,8 @@ const KEYS: Readonly<Record<string, ConsentKey>> = {
   "\t": { tab: true },
   "\u001b[A": { upArrow: true },
   "\u001b[B": { downArrow: true },
+  "\u001b[C": { rightArrow: true },
+  "\u001b[D": { leftArrow: true },
   "\u007f": { backspace: true },
 };
 
@@ -30,12 +33,14 @@ afterEach(() => void vi.useRealTimers());
 /**
  * A question with the keys 1 and 2, on the screen since `stood` ms. `answers` ends it, like a card. `last` answered the
  * question before, `lastBefore` ms before this one came. `sooner`: the digits that are heard sooner when they are tapped.
+ * `wrote`: how long ago the last text of a message was typed (ms).
  */
-function question(stood = 5_000, options: { readonly last?: string; readonly sooner?: string;readonly lastBefore?: number; readonly typing?: boolean; readonly begun?: boolean; readonly overWindow?: boolean; readonly asksAgain?: (text: string) => boolean; readonly answers?: string } = {}) {
+function question(stood = 5_000, options: { readonly last?: string; readonly sooner?: string; readonly lastBefore?: number; readonly typing?: boolean; readonly wrote?: number; readonly begun?: boolean; readonly overWindow?: boolean; readonly asksAgain?: (text: string) => boolean; readonly answers?: string } = {}) {
   const emitter = new EventEmitter();
   const runs = keyRuns(emitter);
   const at = Date.now() - stood;
   let typingUntil = options.typing === true ? Date.now() + 800 : 0;
+  let wroteAt = Date.now() - (options.typing === true ? 0 : (options.wrote ?? Number.POSITIVE_INFINITY));
   const heard: QuestionInput[] = [];
   const keys = new QuestionKeys({
     shownMs: () => Date.now() - at,
@@ -44,6 +49,11 @@ function question(stood = 5_000, options: { readonly last?: string; readonly soo
     typing: () => Date.now() < typingUntil,
     typedOn: () => {
       typingUntil = Date.now() + 800;
+      wroteAt = Date.now();
+    },
+    writing: () => Date.now() - wroteAt < WRITING_OVER_MS,
+    wroteOn: () => {
+      wroteAt = Date.now();
     },
     begun: () => options.begun === true,
     ...(options.asksAgain === undefined ? {} : { asksAgain: options.asksAgain }),
@@ -425,6 +435,105 @@ describe("a digit in a message that is being typed", () => {
   });
 });
 
+describe("a digit while a message is being written", () => {
+  const writing = (wrote = 1_000) => question(5_000, { begun: true, wrote, answers: "12", asksAgain: (text) => text === "1" });
+  /** What the message has in the end, with what still stands on the question. */
+  const whole = (card: ReturnType<typeof question>): string => card.message() + card.keys.line;
+
+  it("does not answer alone, and Enter twice gives the yes for this one time", () => {
+    const card = writing();
+    card.press("1");
+    card.wait(5_000);
+    expect(card.heard).toEqual([]);
+    expect(card.keys.standing()).toBe("1");
+    card.press("\r");
+    expect(card.heard).toEqual([{ kind: "again", text: "1" }]);
+    card.wait(600);
+    card.press("\r");
+    card.wait(TYPING_PAUSE_MS + 50); // so soon behind the first it could be that Enter, still down
+    expect(card.heard.at(-1)).toEqual({ kind: "key", key: "1" });
+  });
+
+  it("answers alone again when the last text, or the first press of it, is three seconds ago", () => {
+    for (const early of [false, true]) {
+      const card = writing();
+      if (early) card.press("1");
+      card.wait(WRITING_OVER_MS - (early ? 100 : 1_100));
+      card.press("1");
+      expect(card.answer()).toBeUndefined();
+      const later = writing();
+      if (early) later.press("1");
+      later.wait(WRITING_OVER_MS - (early ? 0 : 900));
+      later.press("1");
+      expect(later.answer()).toEqual({ kind: "key", key: "1" });
+    }
+  });
+
+  it("is a part of the message as well when the person thinks on the way", () => {
+    // A blank 2.1 s behind "in the year", and then a digit every 0.55 to 2.8 seconds.
+    for (const gap of [550, 1_200, 2_800]) {
+      const card = writing(2_100);
+      card.press(" ");
+      card.wait(700);
+      card.type("2022", gap);
+      expect(card.answer(), `${gap} ms`).toBeUndefined();
+      expect(whole(card).trim(), `${gap} ms`).toBe("2022");
+    }
+  });
+
+  it.each(["2021", "11 files", "1 more thing", "1122 is it", "192.168.2.22", "22"])("%j is a part of the message, at any pace, and whole", (text) => {
+    for (const gap of [40, 120, 310, 480, 690]) {
+      const card = writing();
+      card.type(text, gap);
+      expect(card.answer(), `${gap} ms`).toBeUndefined();
+      expect(whole(card), `${gap} ms`).toBe(text);
+    }
+  });
+
+  it("goes into the message with digits that came in the same read", () => {
+    const card = writing();
+    card.press("1");
+    card.press("23");
+    expect(card.message()).toBe("123");
+    expect(card.keys.standing()).toBeUndefined();
+  });
+
+  it("is taken back by an arrow, and Enter gives the row that was chosen", () => {
+    const card = writing();
+    card.press("2");
+    card.press("\u001b[B");
+    card.wait(200);
+    card.press("\r");
+    card.wait(TYPING_PAUSE_MS);
+    expect(card.heard).toEqual([{ kind: "move", delta: 1 }, { kind: "enter" }]);
+  });
+
+  it("an arrow counts 0.8 seconds behind the last sign of the message, a word or a digit: before that it moves in the text", () => {
+    for (const last of ["2", "a"]) {
+      const card = question(5_000, { typing: true, begun: true, answers: "12", asksAgain: (text) => text === "1" });
+      card.press(last);
+      card.wait(700);
+      card.press("\u001b[B");
+      card.wait(150);
+      card.press("\u001b[B");
+      card.wait(150);
+      card.press("\r");
+      card.wait(TYPING_PAUSE_MS);
+      expect(card.heard.map(({ kind }) => kind), last).toEqual(["message", "unused", "move", "enter"]);
+    }
+  });
+
+  it("held down it answers nothing", () => {
+    const card = writing();
+    for (let repeat = 0; repeat < 40; repeat += 1) {
+      card.press("1");
+      card.wait(33);
+    }
+    expect(card.answer()).toBeUndefined();
+    expect(card.keys.standing()).toBe("1");
+  });
+});
+
 describe("a digit that waits to be alone goes nowhere when", () => {
   it("the sentence goes on that began before the question could be read", () => {
     for (const gap of [310, 340]) {
@@ -559,6 +668,38 @@ describe("the key that answered the question before this one", () => {
       behind.press(event);
       expect(behind.heard, last).toMatchObject([{ kind: "unused", why: "new" }]);
     }
+  });
+
+  it("left and right move nothing while a message is begun: they belong to its cursor", () => {
+    for (const side of ["\u001b[C", "\u001b[D"]) {
+      const card = question(5_000, { begun: true, wrote: 10_000 });
+      card.press(side);
+      card.wait(200);
+      card.press("\r");
+      expect(card.answer(), side).toBeUndefined();
+      expect(card.heard.some(({ kind }) => kind === "move"), side).toBe(false);
+      expect(card.heard[0], side).toEqual({ kind: "unused", key: "", why: "side" }); // or the card seems to hang
+      // Up and down still choose, once the message rests.
+      card.wait(WRITING_OVER_MS);
+      card.press("\u001b[B");
+      expect(card.heard.at(-1), side).toEqual({ kind: "move", delta: 1 });
+    }
+  });
+
+  it("a digit with left or right behind it was a part of the message", () => {
+    const card = question(5_000, { begun: true, wrote: 10_000 });
+    card.press("1");
+    card.wait(100);
+    card.press("\u001b[D");
+    expect(card.answer()).toBeUndefined();
+    expect(card.message()).toBe("1");
+  });
+
+  it("left and right choose as before when no message is begun", () => {
+    const card = question();
+    card.press("\u001b[C");
+    card.press("\u001b[D");
+    expect(card.heard).toEqual([{ kind: "move", delta: 1 }, { kind: "move", delta: -1 }]);
   });
 
   it("an arrow and the Enter behind it are one gesture, also when Enter answered the last card a minute ago", () => {

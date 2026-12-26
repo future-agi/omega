@@ -13,7 +13,7 @@
  * under `<omega home>/gateway/` (outside the working directory, 0700), and messages that start with `/` are answered with a refusal, not run. `--allow-all` stays refused: every
  * admitted turn runs the chat agent's tools in this working directory, so each user is named.
  */
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto"; import { serverMayOpen } from "../chat/far-folder.js"; import { chatBegins } from "../chat/far-start.js";
 import { buildSessionKey, createFsGatewayDedupeStore, createGatewayRunner, createTelegramPoller, type GatewayBrain } from "@omega/gateway";
 import { parseGatewayConfig, gatewayIsAllowed, type GatewayConfig } from "./gateway-config.js";
 import { createChatTurnRunner } from "./chat-turn.js";
@@ -106,7 +106,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
     writeOut(io, "\n  example:\n    TELEGRAM_BOT_TOKEN=<botfather-token> omega gateway --platform telegram --allow <your-telegram-user-id>\n");
     return 1;
   }
-
+  chatBegins(env); if (!await serverMayOpen("omega gateway", io.workspace ?? process.cwd(), io)) return 1;
   const workspaceRoot = io.workspace ?? process.cwd();
   writeOut(io, `omega gateway — starting Omega on ${config.platform} (governed; approvals auto-denied in DMs)…\n`);
 

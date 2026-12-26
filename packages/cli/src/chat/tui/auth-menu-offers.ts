@@ -33,6 +33,7 @@ export type AuthMethod =
   | "browser-openai"
   | "gateway"
   | "own-address"
+  | `local:${string}`
   | "reuse"
   | "reuse-codex"
   | "reuse-claude-code"

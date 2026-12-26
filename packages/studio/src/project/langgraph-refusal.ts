@@ -7,7 +7,7 @@ import type { StudioSkippedConfig } from "@omega/studio-protocol";
 const IMAGE_FIX = "remove it; Omega builds the image itself";
 const ENV_FIX = "move environment variables to the deployment's settings or a .env the platform loads";
 
-export type LangGraphRefusalKind = "setting" | "env_input" | "env_shape" | "node_version" | "dependencies" | "graphs" | "export" | "module" | "other";
+export type LangGraphRefusalKind = "setting" | "env_input" | "env_shape" | "node_version" | "dependencies" | "graphs" | "export" | "module" | "syntax" | "other";
 
 /** A JavaScript langgraph.json Omega cannot run: the refusal, in Core's wording, with what to change. */
 export class LangGraphRefusal extends Error {
@@ -57,9 +57,12 @@ export const explicitExportRequired = (module: string | undefined): LangGraphRef
 export const notRunnableModule = (module: string): LangGraphRefusal =>
   new LangGraphRefusal("module", `${plain(module, "The graph module")} is not a file type Omega can run for LangGraph execution.`,
     "point langgraph.json at a .js, .mjs, .ts, .mts or .cts file");
-export const typeScriptInvalid = (module: string): LangGraphRefusal =>
-  new LangGraphRefusal("module", `${plain(module, "The graph module")} does not compile as TypeScript.`,
-    "fix the syntax error it reports when you run tsc --noEmit");
+/** `line` is esbuild's: the compiler's own words can hold a piece of the source, so the place is all that is taken of them. */
+export const typeScriptInvalid = (module: string, line: number | undefined): LangGraphRefusal => {
+  const shown = plain(module, "The graph module"), place = line === undefined ? shown : shown === module ? `${shown}:${line}` : `${shown}, line ${line},`;
+  return new LangGraphRefusal("syntax", `${place} does not compile as TypeScript.`,
+    line === undefined ? "fix the syntax error it reports when you run tsc --noEmit" : `correct line ${line}${shown === module ? ` of ${shown}` : ""} and save the file`);
+};
 
 /** A refusal that has no fixed table entry (a graph that is not a regular file, an unreadable description): a generic fix, no echo. */
 export function unreadableConfig(): LangGraphRefusal {

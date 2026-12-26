@@ -37,7 +37,7 @@ import {
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatInputCostPreview } from "./input-cost-preview.js";
-import type { ChatCommandIo } from "./types.js";
+import type { ChatCommandIo } from "./types.js"; import { contextForPerson } from "./plain-status-words.js"; import type { ChatProjectInstructionStatus } from "./project-instructions.js";
 import { importAutoMemory, inspectAutoMemorySources, type AutoMemoryImportResult, type AutoMemoryPlatform, type AutoMemoryStatus } from "./memory-import-surface.js";
 import { writeOut } from "./utils.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
@@ -138,7 +138,7 @@ const OSS_RELEASE_CONTEXT_PATHS = [
 ] as const;
 
 export interface ContextSlashCommandsInput {
-  readonly io: ChatCommandIo;
+  readonly io: ChatCommandIo; /** Whether a person reads the answer; a script and `/verbose` get every row. */ readonly person?: () => boolean; /** How much context is left, as the row at the bottom says it. */ readonly contextWords?: () => string | undefined; readonly projectInstructions?: () => ChatProjectInstructionStatus;
   readonly json: boolean;
   readonly sandbox: LocalSandbox;
   /** The repo root and governed memory store used by `/import <provider> memory`; `/import <share.html>` checks trust for the same root. */
@@ -458,10 +458,10 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
           return;
         }
         if (parsed.mode === "all") {
-          writeOut(input.io, formatContextAllSnapshot(snapshot, parsed.json, parsed.input));
+          writeOut(input.io, !parsed.json && input.person?.() === true ? contextForPerson(snapshot, undefined, input.projectInstructions?.(), input.contextWords?.()) : formatContextAllSnapshot(snapshot, parsed.json, parsed.input));
           return;
         }
-        writeOut(input.io, formatContextSnapshot(snapshot, parsed.json, await readContextMemoryBlocks(input, snapshot.projectId)));
+        const blocks = await readContextMemoryBlocks(input, snapshot.projectId); writeOut(input.io, !parsed.json && input.person?.() === true ? contextForPerson(snapshot, blocks, input.projectInstructions?.(), input.contextWords?.()) : formatContextSnapshot(snapshot, parsed.json, blocks));
       }
     },
     {

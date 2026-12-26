@@ -86,7 +86,7 @@ function runBuiltCliInPty(
     };
     const onData = (chunk: Buffer): void => {
       output += Buffer.from(chunk).toString("utf8");
-      if (!exitSent && (options.until !== undefined ? output.includes(options.until) : output.includes("type a task") || output.includes("/help"))) {
+      if (!exitSent && (options.until !== undefined ? output.includes(options.until) : output.includes("What should we do?") || output.includes("/help"))) {
         sendExit();
       }
     };
@@ -125,8 +125,8 @@ describe("cli-fast-dispatch upgrade safety and parity", () => {
       const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, OMEGA_HOME: path.join(root, "home"), OMEGA_NO_UPDATE_CHECK: "1", OMEGA_ALLOW_INTRINSIC_MUTATION: "", NODE_OPTIONS: "" };
       delete env["OMEGA_PROFILE"];
       delete env["CI"]; // with it set, the chat does not ask
-      const { output } = await runBuiltCliInPty(["chat", "--no-onboarding"], { cwd: ws, env, until: "Trust check" });
-      expect(output).toContain("Trust check");
+      const { output } = await runBuiltCliInPty(["chat", "--no-onboarding"], { cwd: ws, env, until: "Do you trust the folder" });
+      expect(output).toContain("Do you trust the folder");
       expect(output).not.toContain("Upgraded local user data");
       expect(committed.map((file) => readFileSync(file, "utf8"))).toEqual(before);
       expect(readdirSync(path.join(ws, ".omega")).filter((name) => name.endsWith(".key"))).toEqual([]);

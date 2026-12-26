@@ -31,7 +31,7 @@ import {
 } from "./chat-model-memory.js";
 import { writeChatConfigFileAtomically } from "./config.js";
 import { keyGoesToOtherServer } from "../connect/own-address.js";
-import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js"; import type { ChatSessionRoute } from "./session-route.js";
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import type { CustomProviderDef } from "./custom-providers/types.js";
 import { overlayProviderConfigured } from "../connect/model-registry-providers.js";
@@ -196,12 +196,13 @@ export function takeBackEnvKeys(
   for (const home of both ? [env, defaultHome] : [env]) {
     const memory = readChatModelMemory(home);
     const gone = memory.envKeys.filter((name) => names?.includes(name) !== false);
-    if (gone.length === 0) continue;
+    const paid = (memory.paid ?? []).filter((name) => names !== undefined && !names.includes(name) && name !== vendor);
+    if (gone.length === 0 && paid.length === (memory.paid ?? []).length) continue;
     const envKeys = memory.envKeys.filter((name) => !gone.includes(name));
-    if (!writeChatModelMemory(home, { ...memory, envKeys })) {
+    if (!writeChatModelMemory(home, { ...memory, envKeys, paid })) {
       const file = path.join(profileHome(home), CHAT_MODEL_MEMORY_FILE);
       return {
-        error: `Could not take back your yes to the key in ${gone.join(" and ")}: ${file} can not be written.`,
+        error: `Could not take back your yes to the key in ${[...new Set([...gone, ...(memory.paid ?? []).filter((name) => !paid.includes(name))])].join(" and ")}: ${file} can not be written.`,
       };
     }
     for (const name of gone) taken.add(name);
@@ -427,6 +428,45 @@ export async function rememberChatVendor(env: NodeJS.ProcessEnv, vendor: string)
     if (added.length < 2 || !added.some(({ id }) => id === vendor)) return;
   }
   writeChatModelMemory(env, { ...memory, lastVendor: vendor });
+}
+
+/**
+ * What pays for a chat on `route`: a saved key pays for a key, a saved sign-in for a plan. For what is not saved, `name` is the
+ * variable with its key, else the provider.
+ */
+async function payerOf(
+  env: NodeJS.ProcessEnv,
+  { provider, payer }: ChatSessionRoute,
+): Promise<{ readonly name: string; readonly isSaved: boolean }> {
+  if (payer === "gateway") return { name: payer, isSaved: false };
+  const saved = await storedChatVendors(env);
+  const modes = [provider, ...(provider === "openai" ? ["openai-chatgpt"] : [])].map((name) => saved.get(name as ConnectVendor));
+  const isSaved = modes.includes(payer === "key" ? "apiKey" : "oauth");
+  const vendor = CONNECT_VENDORS.find((each) => each === provider);
+  const variable = isSaved || payer !== "key" || vendor === undefined ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
+  return { name: variable ?? provider, isSaved };
+}
+
+/** Remembers it once a chat got an answer that the person had started on `route` or moved there. Never a key. */
+export async function rememberPayer(env: NodeJS.ProcessEnv, route: ChatSessionRoute): Promise<void> {
+  const { name, isSaved } = await payerOf(env, route);
+  const memory = readChatModelMemory(env);
+  if (isSaved || memory.paid?.includes(name) === true) return;
+  writeChatModelMemory(env, { ...memory, paid: [...(memory.paid ?? []), name] });
+}
+
+/**
+ * Whether this person still uses what pays for `route`: it is saved, the provider takes no key, they added it themselves, they said yes
+ * to its key, or a chat of theirs got an answer that it paid. A key that is only in the environment is no choice, also not beside a
+ * sign-in with the same provider.
+ */
+export async function payerKnown(env: NodeJS.ProcessEnv, route: ChatSessionRoute): Promise<boolean> {
+  if (addedEndpoints(env).some(({ id }) => id === route.provider)) return true;
+  const vendor = CONNECT_VENDORS.find((each) => each === route.provider);
+  if (vendor !== undefined && VENDOR_PROFILES[vendor].keyless === true) return true;
+  const { name, isSaved } = await payerOf(env, route);
+  const { envKeys, paid = [] } = readChatModelMemory(env);
+  return isSaved || [...envKeys, ...paid].includes(name);
 }
 
 /** A person who can answer a question: the CLI's own terminal, not `--json`, a prompt argument, piped input or CI. */

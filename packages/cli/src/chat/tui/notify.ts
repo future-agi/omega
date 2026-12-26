@@ -8,7 +8,7 @@
  */
 
 import { replaceControlCharsWithSpaces } from "../terminal-text-sanitizer.js";
-import { holdTerminalTitle, notificationMayRetitle, repaintTerminalTitle } from "./terminal-title.js";
+import { chatNameOfTitle, chatOwnsTerminalTitle } from "./terminal-title.js";
 
 const ESC = String.fromCharCode(27); // \x1b
 const BEL = String.fromCharCode(7); //  \x07
@@ -34,9 +34,8 @@ export function bell(): string {
  * ("✶ Omega — done", "● Omega — action required") never outlives the state it announced.
  */
 export function resetTerminalTitle(write: (s: string) => void = (s) => { process.stdout.write(s); }): void {
-  // The full-screen chat owns the title (terminal-title.ts): it puts its task title back, or writes nothing after its
-  // exit restore or with titles off.
-  if (repaintTerminalTitle()) return;
+  // The full-screen chat writes the title itself (terminal-title.ts): what waits and what is done stands in it.
+  if (chatOwnsTerminalTitle()) return;
   write(setTitle(""));
 }
 
@@ -56,18 +55,16 @@ export interface NotifyOptions {
 
 /**
  * Emit a terminal notification through `write` (defaults to stdout). Composes OSC-9 + optional title +
- * optional bell into a single write. No-ops when the message is empty.
+ * optional bell into a single write. No-ops when the message is empty. In the full-screen chat the message
+ * begins with the name in the window's title, so that both name the same chat; the title stays the chat's own.
  */
 export function notifyTerminal(opts: NotifyOptions, write: (s: string) => void = (s) => { process.stdout.write(s); }): void {
   if (opts.message.length === 0) {
     return;
   }
-  let out = osc9(opts.message);
-  // The notification keeps the title until resetTerminalTitle hands it back; the chat's title waits.
-  if (opts.title !== undefined && notificationMayRetitle()) {
-    out += setTitle(opts.title);
-    holdTerminalTitle();
-  }
+  const name = chatNameOfTitle();
+  let out = osc9(name === undefined ? opts.message : `${name} · ${opts.message}`);
+  if (opts.title !== undefined && !chatOwnsTerminalTitle()) out += setTitle(opts.title);
   if (opts.bell !== false) {
     out += bell();
   }

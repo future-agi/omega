@@ -12,7 +12,7 @@ import { ASK_PRINCIPAL_HEADER, serveAskPrincipals } from "../ask-principal.js";
 import { MCP_ROUND_NOT_APPLIED, type McpContinuationBinding } from "./mcp-continuation.js";
 import { forwardTraceContext, receiptActor } from "./studio.js";
 import { ranWithPreset, resolvePresetTarget, resolveTarget, type AssistantTarget } from "./assistant-target.js";
-import { isPresetId, isToolName, listPresets } from "./mcp-assistants.js";
+import { isPresetId, isToolName, listPresets, takesModel } from "./mcp-assistants.js";
 
 const VERSION = "2025-11-25";
 const APPROVAL_VERSION = "2026-07-28";
@@ -27,6 +27,8 @@ class McpFault extends Error {
 class FormCapabilityFault extends McpFault {
   constructor() { super(400, -32021, "This tool asks for human input and needs form elicitation."); }
 }
+/** The `model` argument of a tool whose entry takes one. The words are for the agent that fills in the arguments. */
+const MODEL_ARGUMENT = { type: "string", pattern: "\\S", description: "Another model for this one run, by its id. Leave it out to run with the agent's own model." };
 // The mount's own authorization refusal (see the fetch hook in handleMcp): the caller may not read this operation.
 const presetRefused = (error: unknown) => error instanceof McpFault && error.code === -32001;
 const PRESET_SEARCH_PATH = "/studio/v1/presets/search";
@@ -230,6 +232,11 @@ async function handleMcp(c: ServeMountContext): Promise<void> {
           }
           return schemas.get(entry.id);
         };
+        const takers = new Map<string, Promise<boolean>>();
+        const modelOf = (entry: (typeof entries)[number]) => {
+          if (!takers.has(entry.id)) takers.set(entry.id, takesModel(client, entry));
+          return takers.get(entry.id)!;
+        };
         const tools = [];
         for (const { name, description, entry } of candidates.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
           const schema = await schemaOf(entry);
@@ -237,7 +244,7 @@ async function handleMcp(c: ServeMountContext): Promise<void> {
           // Keep local references rooted in the entry schema, not the MCP argument wrapper.
           const input = object(schema) ? { $id: `urn:omega:entry:${encodeURIComponent(entry.id)}:input`, ...schema } : schema;
           tools.push({ name, description,
-            inputSchema: { type: "object", properties: { input, model: { type: "string", pattern: "\\S" } }, required: ["input"], additionalProperties: false } });
+            inputSchema: { type: "object", properties: { input, ...(await modelOf(entry) ? { model: MODEL_ARGUMENT } : {}) }, required: ["input"], additionalProperties: false } });
         }
         result = modernList ? { resultType: "complete", tools,
           _meta: { "io.modelcontextprotocol/serverInfo": { name: "omega serve", version: "1.0" } } } : { tools }; break;
@@ -295,6 +302,12 @@ async function handleMcp(c: ServeMountContext): Promise<void> {
       if (!c.res.destroyed && !c.res.headersSent) reply(200, { jsonrpc: "2.0", id,
         result: toolResult({ code: error.code, model: error.details.model,
           ...(typeof error.details.reason === "string" ? { reason: error.details.reason } : {}) }, true) });
+      return;
+    }
+    // The entry takes no model (its tool does not offer one). The agent reads it and calls again without.
+    if (toolCall && error instanceof StudioClientError && error.status === 400 && error.code === "invalid_run" && error.details?.field === "model") {
+      if (!c.res.destroyed && !c.res.headersSent) reply(200, { jsonrpc: "2.0", id,
+        result: toolResult({ code: error.code, field: "model", message: "This tool takes no model. Call it again without the model argument." }, true) });
       return;
     }
     const fault = settleLimit?.aborted ? invalidState() : error instanceof McpFault ? error : error instanceof StudioClientError && error.status === 404

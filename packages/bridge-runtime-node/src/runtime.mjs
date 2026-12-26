@@ -4,9 +4,9 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadFailure, readable, runFailure, tellFailure } from './load-failure.mjs';
+import { graphFailure, loadFailure, readable, runFailure, tellFailure } from './load-failure.mjs';
 import { ownEnvironment } from './project-environment.mjs';
-import { discover, forgetThread, jsonValue, LangGraphSelectionError, loadAdapters, selectLangGraph, threadState, UnsafeThreadPath, validateFrame } from './registry.mjs';
+import { discover, forgetThread, jsonValue, loadAdapters, selectLangGraph, threadState, UnsafeThreadPath, validateFrame } from './registry.mjs';
 
 const protocol = 'omega-bridge/1', port = Number(process.env.OMEGA_BRIDGE_PORT), token = process.env.OMEGA_BRIDGE_TOKEN;
 if (process.env.OMEGA_BRIDGE_PROTOCOL !== protocol || !token || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid bridge controls');
@@ -20,17 +20,13 @@ if (errors !== undefined) process.argv.pop();
 const errorOutput = process.stderr.write.bind(process.stderr);
 const target = process.argv[2], langgraph = target === '--langgraph', explicit = target !== undefined && !langgraph;
 const fallback = { id: explicit ? 'agent' : 'discovery-error', label: explicit ? 'Agent' : 'Adapter discovery failed', framework: null, state: 'replay', streams: [], interrupts: false, requiredEnv: [] };
-const typescriptErrors = {
-  typescript_invalid: { code: 'module_failed', message: 'A TypeScript module of the graph does not compile.', hint: 'Fix the syntax error it reports when you run tsc --noEmit, then restart.' },
-  typescript_unavailable: { code: 'module_failed', message: 'This Omega installation cannot compile the TypeScript graph: the esbuild package is missing.', hint: 'Build to .js/.mjs and point langgraph.json at the built file, or reinstall Omega.' }
-};
 let catalog;
 try {
   if (langgraph) {
     const [id, module, exported] = process.argv.slice(3);
     if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(id)) throw new Error('Invalid graph id');
     fallback.id = id;
-    fallback.label = 'LangGraph selection';
+    fallback.label = id;
     if (process.argv.length !== 6) throw new Error('Invalid graph selection');
     catalog = await selectLangGraph(projectRoot, id, module, exported);
   } else if (explicit) {
@@ -42,12 +38,9 @@ try {
     catalog = new Map([['agent', { entry: fallback, adapter: null, agent }]]);
   } else catalog = await discover(projectRoot, await loadAdapters());
 } catch (error) {
-  const code = langgraph ? error instanceof LangGraphSelectionError && ['export_not_found', 'kind_mismatch'].includes(error.message) ? error.message : 'module_failed'
-    : explicit ? 'module_failed' : 'discovery_failed';
-  const typescript = langgraph && error instanceof LangGraphSelectionError ? typescriptErrors[error.message] : undefined;
-  const failed = langgraph || explicit ? undefined : loadFailure(error, projectRoot);
+  const failed = langgraph ? readable(() => graphFailure(error, projectRoot, process.argv[4], process.argv[5])) : explicit ? undefined : loadFailure(error, projectRoot);
   if (failed?.name !== undefined) Object.assign(fallback, { requiredEnv: [failed.name], ownEnv: ownEnvironment() });
-  fallback.loadError = failed?.loadError ?? typescript ?? { code, message: langgraph ? 'LangGraph selection failed' : explicit ? 'Callable import failed' : 'Adapter discovery failed', hint: null };
+  fallback.loadError = failed?.loadError ?? { code: 'module_failed', message: langgraph ? 'LangGraph selection failed' : 'Callable import failed', hint: null };
   catalog = new Map([[fallback.id, { entry: fallback, adapter: null, agent: null }]]);
 }
 const active = new Map(), forgetting = new Set();

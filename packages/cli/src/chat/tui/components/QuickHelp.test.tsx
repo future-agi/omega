@@ -123,10 +123,10 @@ describe("QuickHelp (Ink shell)", () => {
     const frame = render(
       <QuickHelp theme={defaultTuiTheme} mode="idle" history={[]} commands={CATALOG} onClose={() => {}} />
     ).lastFrame() ?? "";
-    expect(frame).toContain("quick help");
-    expect(frame).toContain("ready");
+    expect(frame).toMatch(/^\s*Keys$/mu);
+    expect(frame.trimEnd()).toMatch(/\n  Esc back$/u);
     expect(frame).toContain("command palette");
-    expect(frame).toContain("you haven't tried these yet");
+    expect(frame).toContain("You have not used these yet");
     expect(frame).toContain("/schedule");
   });
 
@@ -134,7 +134,6 @@ describe("QuickHelp (Ink shell)", () => {
     const frame = render(
       <QuickHelp theme={defaultTuiTheme} mode="busy" history={[]} commands={CATALOG} onClose={() => {}} />
     ).lastFrame() ?? "";
-    expect(frame).toContain("Omega is working");
     expect(frame).toContain("steers from here");
     expect(frame).toContain(QUICK_HELP_BUSY_NOTE);
   });
@@ -161,8 +160,8 @@ describe("QuickHelp (Ink shell)", () => {
     const frame = render(
       <QuickHelp theme={defaultTuiTheme} mode="idle" history={[]} commands={[]} onClose={() => {}} />
     ).lastFrame() ?? "";
-    expect(frame).toContain("quick help");
-    expect(frame).not.toContain("you haven't tried these yet");
+    expect(frame).toMatch(/^\s*Keys$/mu);
+    expect(frame).not.toContain("You have not used these yet");
   });
 });
 

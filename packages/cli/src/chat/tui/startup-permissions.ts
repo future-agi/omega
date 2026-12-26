@@ -19,6 +19,7 @@ import {
   type ChatOperatorState,
   type ChatPermissionMode,
 } from "../operator-state.js";
+import { modeForPerson } from "../plain-mode-words.js";
 import {
   comparePermissions,
   copyPermissions,

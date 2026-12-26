@@ -110,7 +110,7 @@ it("offers a reload, and no further attempt, once the server no longer has the f
   await settle();
   expect(load).toHaveBeenCalledTimes(2);
   expect(host.querySelector('[role="status"]')?.textContent).toBe("Runs did not load.");
-  expect(cause(host)).toBe("Omega was updated after you opened this page, so this part of it is no longer there. Reload the page to open it. A reload clears text you have typed and not sent: copy it first.");
+  expect(cause(host)).toBe("Omega was updated after you opened this page, so this part of it is no longer there. Reload the page to open it. What you have typed for an agent and not sent stays.");
   expect(retryOf(host)?.textContent).toBe("Reload the page");
   await wait(10_000);
   expect(load).toHaveBeenCalledTimes(2);

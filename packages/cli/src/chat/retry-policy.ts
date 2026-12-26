@@ -100,7 +100,7 @@ function classifyTransientChatError(error: unknown, allowExhaustedFinal: boolean
   // A model the account cannot use fails the same way on every attempt, even behind a 503 status.
   if (chain.some((entry) => isModelUnavailableError(typeof entry === "string" ? entry : entry instanceof Error ? entry.message : ""))) return false;
   // Nor does an account without credit or quota get any back by waiting. So `--retry-window` does not wait for one.
-  if (chain.some(isSpentAccount) || (!allowExhaustedFinal && isPlanUsedUp(error))) return false;
+  if (chain.some(isSpentAccount) || (!allowExhaustedFinal && (isPlanUsedUp(error) || chain.some((entry) => entry instanceof Error && isHeldOpen(entry.message))))) return false; // held open: it would stand at the end of the queue once more
   if (chain.some((entry) => {
     if (typeof entry !== "object" || entry === null) return false;
     const metadata = entry as TransportErrorMetadata;
@@ -183,7 +183,7 @@ export function exceptUsedUpPlan(options: ModelRetryOptions): ModelRetryOptions 
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { modelErrorHttpStatus, type ModelRetryOptions } from "@omega/core";
-import { isSpentAccount } from "../providers/quota-failover.js";
+import { isSpentAccount } from "../providers/quota-failover.js"; import { isHeldOpen } from "./held-open-words.js";
 import { isUsageLimitError } from "./usage-limit-error.js"; // not from auth-error-hint.ts, which would load the full screen into every command
 
 /**
@@ -196,7 +196,7 @@ export const RATE_LIMIT_WAIT_MS = 90_000;
  * The agents of the chat's own calls beside the work: a look at the answer or at the state of the turn, and a summary of
  * the chat. The work is done or goes on without them, and no line tells of their waits, so they keep to the usual tries.
  */
-const BESIDE_THE_WORK: ReadonlySet<string> = new Set(["chat-model-skeptic-verifier", "chat-metacognition-monitor", "chat-forage-relevance", "chat-compaction"]);
+const BESIDE_THE_WORK: ReadonlySet<string> = new Set(["chat-model-skeptic-verifier", "chat-finding-kind", "chat-metacognition-monitor", "chat-forage-relevance", "chat-compaction"]);
 export const RATE_LIMIT_BACKOFF = {
   totalMs: ({ error, request }: { readonly error: unknown; readonly request: ModelRequest }): number =>
     BESIDE_THE_WORK.has(request.agent.id) || isPlanUsedUp(error) || errorCauseChain(error).some(isSpentAccount) ? 0 : RATE_LIMIT_WAIT_MS

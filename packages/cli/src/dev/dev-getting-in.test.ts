@@ -220,7 +220,7 @@ describe("the four lines a terminal gets", () => {
     expect(projectLines(broken as never, new Set(["support", "research-team", "order-router"]))).toEqual([
       "Project support-desk · 3 of 5 agents ready · Omega",
       '  Support legacy did not load: Entry "legacy" needs the package "@acme/crm", which is not installed. Run pnpm add @acme/crm',
-      "  Helper can't run here: nothing to chat with it on; export app (createOmega) beside it."
+      "  Helper can't run here: nothing to chat with it on; export app beside it, as a function, so that its tools can ask you: export const app = (studio) => createOmega({ ...studio, agents: [agent] });"
     ]);
     expect(problemLine("x", "module ./x.ts was not found", null)).toBe("x did not load: module ./x.ts was not found.");
   });
@@ -240,7 +240,7 @@ describe("the four lines a terminal gets", () => {
     const at = lines.indexOf("Entries: workflow (1 of 3 ready)");
     expect(at).toBeGreaterThan(0);
     expect(lines.slice(at + 1, at + 3)).toEqual([
-      "  agent can't run here: nothing to chat with it on; export app (createOmega) beside it.",
+      "  agent can't run here: nothing to chat with it on; export app beside it, as a function, so that its tools can ask you: export const app = (studio) => createOmega({ ...studio, agents: [agent] });",
       "  broken did not load: Cannot find module './x'."
     ]);
   });

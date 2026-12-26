@@ -875,6 +875,15 @@ const askWithin = (ms: number, root: string, ...args: readonly string[]): string
   askGit(root, args, { ms });
 /** Questions for which git goes through the folder. It follows the `.git` of each repository in there. */
 const GOES_THROUGH = /^(?:ls-files\b.* -[om] |diff (?!.*--cached ))/;
+/**
+ * Whether `word` is a place on another computer, behind the signs of git such as `:(top,literal)`. Git looks at a place that it is
+ * given, so what lies there stays unknown here.
+ */
+function isFarPlace(root: string, word: string): boolean {
+  const place = regExpReplace(word, /^:(?:\([^)]*\)|[/!^]+)/u, "");
+  if (!regExpTest(/^(?:[\\/]{2}|[a-z]:)/iu, place)) return false;
+  return !isOnThisComputer(path.resolve(root, place));
+}
 /** `more`: what git gets beside its surroundings. `good`: the codes of an answer; 1 says that there are conflicts. */
 function askGit(
   root: string,
@@ -889,6 +898,7 @@ function askGit(
     readonly good?: readonly number[];
   },
 ): string | undefined {
+  if (args.some((word) => isFarPlace(root, word))) return undefined;
   if (regExpTest(GOES_THROUGH, args.join(" ")) && hasFarRepositoryBelow(root)) return undefined;
   // In a folder that nobody trusts the names in the index and the links of the project count too.
   if (gitInFolder(root) !== "open") return undefined;

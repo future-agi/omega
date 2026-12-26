@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { WRITING_OVER_MS } from "./consent-gesture.js";
 import { SECOND_TAP_MS } from "./held-key.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createScriptedController } from "./stories/story-helpers.js";
@@ -40,7 +41,7 @@ async function chatWithCard(draft: string) {
   );
   const frame = () => lastFrame() ?? "";
   const shows = (text: string) => vi.waitFor(() => expect(frame()).toContain(text));
-  await shows("type a task");
+  await shows("What should we do?");
   if (draft !== "") {
     stdin.write(draft);
     await shows(draft);
@@ -57,7 +58,7 @@ async function chatWithCard(draft: string) {
     }),
   );
   await shows("make deploy");
-  await wait(1_500);
+  await wait(WRITING_OVER_MS + 200); // before that a digit alone can belong to the message
   const answer = async (key: string) => {
     stdin.write(key);
     await vi.waitFor(() => expect(resolveApproval).toHaveBeenCalledTimes(1), KEY_ALONE_MS + 1_000);

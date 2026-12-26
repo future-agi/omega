@@ -14,6 +14,8 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { placeElsewhere } from "../other-computer.js";
+import { sanitizeLinkUrl } from "./markdown-format.js";
 
 /** What a look found. `href` is missing where no link can be made: then `full` stands on the screen, for the terminal's own click. */
 export interface FileLink {
@@ -21,6 +23,12 @@ export interface FileLink {
   readonly href?: string;
 }
 export type FindFile = (name: string) => FileLink | undefined;
+/** All that a look says. */
+interface Look extends FileLink {
+  readonly real: string;
+  readonly isFolder: boolean;
+  readonly showsItself: boolean;
+}
 
 /** Signs that nobody sees, that move the cursor or that turn the direction of a name. */
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]/u;
@@ -59,6 +67,41 @@ const looksLikeFile = (name: string): boolean =>
 
 /** Words that can name a file: they have a slash or an ending. Quotes, brackets and the signs of Markdown end one. */
 const WORD = /[^\s<>"'`()[\]{}|*,;]+/gu;
+/** The same, and before them a web address, to its first blank or quote. */
+const WORD_OR_ADDRESS = /https?:\/\/[^\s<>"'`]+|[^\s<>"'`()[\]{}|*,;]+/giu;
+
+const countOf = (text: string, sign: string): number => text.split(sign).length - 1;
+
+/** A web address that opens, without the end of the sentence. A bracket belongs to it only when it closes one of its own. */
+export function webAddress(
+  word: string,
+): { readonly text: string; readonly href: string } | undefined {
+  if (!/^https?:\/\//iu.test(word)) return undefined;
+  let end = word.length;
+  // Counted once: below zero, more of them are closed than opened.
+  const open = {
+    ")": countOf(word, "(") - countOf(word, ")"),
+    "]": countOf(word, "[") - countOf(word, "]"),
+  };
+  for (; end > 0; end -= 1) {
+    const last = word[end - 1]!;
+    if (last === ")" || last === "]") {
+      if (open[last] >= 0) break;
+      open[last] += 1;
+    } else if (!".,;:!?…*_~|}".includes(last)) break;
+  }
+  const text = word.slice(0, end);
+  // Signs that nobody sees turn a name round, and programs disagree about what a backslash ends.
+  if (HIDDEN.test(text) || text.includes("\\")) return undefined;
+  try {
+    const href = sanitizeLinkUrl(text);
+    if (!href) return undefined;
+    const { username, password } = new URL(href);
+    return username === "" && password === "" ? { text, href } : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Without the signs that end a sentence. Counted from the end: a pattern for it takes seconds for a line of 40,000 dots. */
 function withoutEndSigns(word: string): string {
@@ -67,7 +110,17 @@ function withoutEndSigns(word: string): string {
   return word.slice(0, end);
 }
 
-/** The parts of a line, each file among them with its address. The words stay as they are. */
+function fileAmongWords(
+  word: string,
+  find: FindFile,
+): { readonly text: string; readonly href: string } | undefined {
+  const text = withoutEndSigns(word);
+  if (!looksLikeFile(text) || text.includes("://") || HIDDEN.test(text)) return undefined;
+  const href = find(text)?.href;
+  return href === undefined ? undefined : { text, href };
+}
+
+/** The parts of a line, each file and each web address among them with its address. The words stay as they are. */
 export function withFiles(
   text: string,
   find: FindFile | undefined,
@@ -75,14 +128,12 @@ export function withFiles(
   if (find === undefined) return [{ text }];
   const parts: { readonly text: string; readonly href?: string }[] = [];
   let from = 0;
-  for (const match of text.matchAll(WORD)) {
-    const name = withoutEndSigns(match[0]);
-    if (!looksLikeFile(name) || name.includes("://") || HIDDEN.test(name)) continue;
-    const href = find(name)?.href;
-    if (href === undefined) continue;
+  for (const match of text.matchAll(WORD_OR_ADDRESS)) {
+    const link = webAddress(match[0]) ?? fileAmongWords(match[0], find);
+    if (link === undefined) continue;
     if (match.index > from) parts.push({ text: text.slice(from, match.index) });
-    parts.push({ text: name, href });
-    from = match.index + name.length;
+    parts.push(link);
+    from = match.index + link.text.length;
   }
   if (from < text.length) parts.push({ text: text.slice(from) });
   return parts;
@@ -94,6 +145,95 @@ export function addressOfFile(
   places: FilePlaces = chatPlaces ?? {},
 ): string | undefined {
   return lookAt(file, places)?.href;
+}
+
+/** A file of a chat that is there now. */
+export interface FileOfChat {
+  /** As the chat names it. */
+  readonly name: string;
+  readonly path: string;
+  /** It opens with the program of the computer. Everything else is only shown in its folder. */
+  readonly showsItself: boolean;
+}
+
+export interface FilesOfChat {
+  readonly files: readonly FileOfChat[];
+  /** Omega stopped looking: there can be more. */
+  readonly isCut: boolean;
+}
+
+/** A list is for a person: so many files, so many names and so much time for finding them. */
+const FILES_OF_A_CHAT = 100;
+const NAMES_OF_A_CHAT = 1_000;
+const LOOKING_MS = 400;
+/** Of a longer answer the beginning is read. */
+const READ_OF_AN_ANSWER = 50_000;
+
+/** The files that the rows and answers of a chat name and that are there, the newest first. */
+export function filesOfChat(
+  messages: readonly {
+    readonly role: string;
+    readonly text: string;
+    readonly files?: readonly { readonly name: string; readonly path: string }[];
+  }[],
+  places: FilePlaces | undefined = chatPlaces,
+): FilesOfChat {
+  if (places === undefined) return { files: [], isCut: false };
+  const found = new Map<string, FileOfChat>();
+  const asked = new Set<string>();
+  const until = performance.now() + LOOKING_MS;
+  const isEnough = (): boolean =>
+    found.size >= FILES_OF_A_CHAT || asked.size >= NAMES_OF_A_CHAT || performance.now() > until;
+  let isCut = false;
+  for (let at = messages.length - 1; at >= 0 && !isCut; at -= 1) {
+    const message = messages[at]!;
+    const isOwn = message.files !== undefined;
+    if (!isOwn && message.role !== "assistant") continue;
+    if (isEnough()) isCut = true;
+    const named = isCut
+      ? []
+      : isOwn
+        ? [...message.files].reverse()
+        : namesIn(message.text.slice(0, READ_OF_AN_ANSWER)).map((name) => ({ name, path: name }));
+    for (const { name, path: file } of named) {
+      if (isEnough()) isCut = true;
+      if (isCut) break;
+      if (asked.has(file)) continue;
+      asked.add(file);
+      const look = lookAt(file, places, isOwn);
+      if (look === undefined || look.isFolder || found.has(look.real)) continue;
+      found.set(look.real, {
+        name: name.replace(LINE, ""),
+        path: look.real,
+        showsItself: look.showsItself,
+      });
+    }
+  }
+  return { files: [...found.values()], isCut };
+}
+
+/** The file as it is now: it can be gone, or another one, since the list was made. */
+export function fileNow(
+  file: FileOfChat,
+  places: FilePlaces | undefined = chatPlaces,
+): FileOfChat | undefined {
+  const look = places && lookAt(file.path, places, true);
+  return look === undefined || look.isFolder
+    ? undefined
+    : { ...file, path: look.real, showsItself: look.showsItself };
+}
+
+/** The names of files in an answer: behind its links, as code, and among its words. */
+function namesIn(text: string): readonly string[] {
+  const links = [...text.matchAll(/\]\(([^)\n]{1,1000})\)/gu)].map(([, at]) => fileOfAddress(at!));
+  const code = [...text.matchAll(/`([^`\n]{1,1000})`/gu)].map(([, name]) => name!);
+  const words = [...text.matchAll(WORD)].map(([word]) => withoutEndSigns(word));
+  // A name with blanks in it stands as code or behind a link.
+  return [
+    ...links.filter((name) => name !== undefined),
+    ...code.filter((name) => /[\/.]/u.test(name)),
+    ...words.filter(looksLikeFile),
+  ].filter((name) => !name.includes("://"));
 }
 
 export interface FilePlaces {
@@ -131,17 +271,23 @@ export function fileFinder(places: FilePlaces | undefined = chatPlaces): FindFil
     if (looks?.second !== second) looks = { second, count: 0, restUntil: looks?.restUntil ?? 0 };
     if (looks.count >= LOOKS_IN_A_SECOND || now < looks.restUntil) return undefined;
     looks.count += 1;
-    const link = lookAt(name, places);
+    const look = lookAt(name, places);
+    const link = look && {
+      full: look.full,
+      ...(look.href === undefined ? {} : { href: look.href }),
+    };
     if (performance.now() - now > SLOW_LOOK_MS) looks.restUntil = now + REST_MS;
     known.set(name, link);
     return link;
   };
 }
 
-function lookAt(name: string, places: FilePlaces): FileLink | undefined {
+/** `isOwn`: the path is one that Omega itself wrote to, and not a word of the model. */
+function lookAt(name: string, places: FilePlaces, isOwn = false): Look | undefined {
   const platform = places.platform ?? process.platform;
+  if (HIDDEN.test(name)) return undefined;
   // Asking about a name can already sign in at another computer there (other-computer.ts), and a name has more forms.
-  if (platform === "win32" || HIDDEN.test(name)) return undefined;
+  if (platform === "win32" && !(isOwn && DRIVE.test(name))) return undefined;
   const home = places.home ?? homedir();
   const folders = places.folders?.() ?? [];
   const where: Where = {
@@ -159,6 +305,8 @@ function lookAt(name: string, places: FilePlaces): FileLink | undefined {
   for (const way of ways) {
     if (!mayLook(way, where)) continue;
     try {
+      // A link on the way that leads to another computer is read there and not followed.
+      if (placeElsewhere(way, folders) !== undefined) continue;
       const real = realpathSync(way);
       if (!mayLook(real, where) || HIDDEN.test(real)) continue;
       const found = statSync(real);
@@ -174,6 +322,9 @@ function lookAt(name: string, places: FilePlaces): FileLink | undefined {
       return {
         full: LINE.exec(name) === null ? way : `${way}${name.slice(plain.length)}`,
         ...(isLink ? { href } : {}),
+        real,
+        isFolder: found.isDirectory(),
+        showsItself: opens === real && !found.isDirectory(),
       };
     } catch {
       // It is not there, or nobody may look.
@@ -249,6 +400,25 @@ function whatOpens(
     folder = path.dirname(folder);
   }
   return mayLook(folder, where) ? folder : undefined;
+}
+
+/**
+ * How a link is opened in this terminal, by its own settings from the start; undefined where that is not known. It names the
+ * folder, too: that is what opens for a script such as `cart.js`.
+ */
+export function howToOpen(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  if (!opensAddresses(env)) return undefined;
+  const program = env["TERM_PROGRAM"] ?? "";
+  if (program === "WezTerm" || env["TERM"] === "xterm-kitty")
+    return "A click opens a file, or its folder.";
+  if (program === "iTerm.app" || (platform === "darwin" && ["ghostty", "vscode"].includes(program)))
+    return "Cmd and click opens a file, or its folder.";
+  const isKnown =
+    ["ghostty", "vscode"].includes(program) || "VTE_VERSION" in env || "KONSOLE_VERSION" in env;
+  return isKnown ? "Ctrl and click opens a file, or its folder." : undefined;
 }
 
 /** Whether the terminal is known to open `file:` addresses, and stands on this computer. */

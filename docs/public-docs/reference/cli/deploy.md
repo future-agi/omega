@@ -364,7 +364,7 @@ With `--control-plane`, local preflight leaves `env`, `node_version` and `image_
 
 <details><summary>Source</summary>
 
-- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:371-410`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
+- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:373-412`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
 - Local dotenv refusal and control plane preflight: `packages/agent-server/src/deploy/project-check.ts:71-87`; `packages/agent-server/src/deploy/project-check.ts:109-111`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 
 </details>
@@ -426,7 +426,7 @@ Wrote /home/me/support-bot/.omega/deploy/dockerfile/support-bot/Dockerfile for s
   FROM            omega-serve-runtime:local
   Build it with   docker build --tag <ref> /home/me/support-bot/.omega/deploy/dockerfile/support-bot
   Runtime         omega-serve-runtime:local must be on the Docker host that builds it; omega deploy build and omega deploy --local-docker build the default runtime image there when it is missing and do not read OMEGA_RUNTIME_IMAGE (only omega deploy dockerfile and --compose do)
-  Bundle          3 files, sha256 ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247
+  Bundle          3 files, sha256 13ac5a31192a2ebbe781e4ed2fcd17be8f6663eb43d5ea46bc8d8c5de84fad71
 ```
 
 The Dockerfile is built `FROM` `--runtime-image` when you pass it, else the image `OMEGA_RUNTIME_IMAGE` names (the value `local` names `omega-serve-runtime:local`), else `omega-serve-runtime:local`. No runtime image is published, so that default is the local tag: build the Dockerfile on a Docker host that has it, which `omega deploy build` and `omega deploy --local-docker` build when it is missing. `OMEGA_RUNTIME_IMAGE` applies to `omega deploy dockerfile` (and its `--compose` files) for a Node 22 Debian project only: a project with `build.node` 24 or `build.imageDistro` `wolfi` keeps its own local runtime tag unless `--runtime-image` names another, and `omega deploy build` and `--local-docker` do not read it. A project with dependencies also gets its dependency image's Dockerfile under `dependencies/`, to build first as `<name>-deps:<key>`. That key names the runtime by its tag, where `build` uses the runtime's image ID, so only that `FROM` tag can differ.
@@ -454,7 +454,7 @@ omega deploy dockerfile --stdout
 ```text
 # Omega deployment support-bot, revision 1: a project bundle served by `omega serve`.
 FROM omega-serve-runtime:local
-LABEL org.omega.deploy.built-from="support-bot" org.omega.deploy.bundle-sha256="ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247"
+LABEL org.omega.deploy.built-from="support-bot" org.omega.deploy.bundle-sha256="13ac5a31192a2ebbe781e4ed2fcd17be8f6663eb43d5ea46bc8d8c5de84fad71"
 ADD project.tar.gz /srv/omega/app/
 COPY omega-sbom.mjs /srv/omega/sbom/collect.mjs
 USER root
@@ -1394,7 +1394,7 @@ omega deploy logs --control-plane https://deploy.example.com \
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/deploy/omega-deploy/session.ts logs-build timeout=120 -->
 ```text
-Received the bundle: 3 files, sha256 ade5e0974691
+Received the bundle: 3 files, sha256 13ac5a31192a
 Built the image for revision 1
 Checked entry support: it loads
 Revision 1 went live

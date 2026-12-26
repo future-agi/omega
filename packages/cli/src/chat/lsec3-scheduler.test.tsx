@@ -54,7 +54,7 @@ it("line chat reports a skipped scheduled slash line but still runs a plain sche
         id: `fixture-${index}`,
         prompt,
         status: "pending",
-        fireCount: 0,
+        fireCount: 0, ranAt: "provider",
         createdAt: 0,
         trigger: { kind: "once", at: 1 },
       }),

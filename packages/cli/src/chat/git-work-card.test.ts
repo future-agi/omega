@@ -22,7 +22,7 @@ const covers: CommandAnswer = {
   card: { place: "shop", again: "x" },
   keep: () => undefined,
   forOnce: false,
-  no: { keys: ["family"], label: "family" },
+  no: { keys: ["family"], label: "family", line: { key: "line", label: "line" } },
 };
 
 describe("a line of git commands on the card", () => {
@@ -57,7 +57,7 @@ describe("a line of git commands on the card", () => {
       changes: [],
       card: { place: "shop", always: "this can lose what is in that stash" },
       forOnce: true,
-      no: { keys: ["key"], label: "git stash drop" },
+      no: { keys: ["key"], label: "git stash drop", line: { key: "key", label: "git stash drop" } },
     });
     expect(answerForGitWork(covers, git, "git commit", "key")).toMatchObject({
       card: { again: "x" },

@@ -71,7 +71,7 @@ async function fullScreen(
   const { env, work } = machine(files);
   const [cols, rows] = [110, 40];
   const steps = [
-    ["wait", "Trust check: do you trust this folder?", 150],
+    ["wait", "Do you trust the folder", 150],
     ["quiet", 0.8, 15],
     ["mark"],
     ["send", "\u001b"],
@@ -129,7 +129,7 @@ const count = (text: string, part: string): number => text.split(part).length - 
 
 const BROKEN = '{ "learning": true, "note": "words of the file" "backend": 1 }';
 const NOT_PARSED =
-  "⚠ config warning: project chat config ignored because it could not be parsed: invalid JSON";
+  "config warning: project chat config ignored because it could not be parsed: invalid JSON";
 /** One model that is too long and four settings the user's own replace. */
 const FIVE = {
   user: JSON.stringify({
@@ -144,9 +144,9 @@ const FIVE = {
   }),
 };
 const FIRST_THREE = [
-  "⚠ config warning: Project chat config model not used: it has 3000 characters, and a model id has at most 2048.",
-  "⚠ config warning: Project chat config requested preactionDeny=false, but user config keeps preactionDeny=true.",
-  "⚠ config warning: Project chat config requested learning=true, but user config keeps learning=false.",
+  "config warning: Project chat config model not used: it has 3000 characters, and a model id has at most 2048.",
+  "config warning: Project chat config requested preactionDeny=false, but user config keeps preactionDeny=true.",
+  "config warning: Project chat config requested learning=true, but user config keeps learning=false.",
 ];
 
 describe.skipIf(process.platform === "win32")("config warnings at startup", () => {
@@ -171,9 +171,9 @@ describe.skipIf(process.platform === "win32")("config warnings at startup", () =
   }, 300_000);
 
   it("--no-tui prints every one", () => {
-    expect(lineMode({ project: BROKEN })).toContain(NOT_PARSED);
+    expect(lineMode({ project: BROKEN })).toContain(`⚠ ${NOT_PARSED}`);
     const printed = lineMode(FIVE);
-    for (const warning of FIRST_THREE) expect(count(printed, warning)).toBe(1);
+    for (const warning of FIRST_THREE) expect(count(printed, `⚠ ${warning}`)).toBe(1);
     expect(count(printed, "config warning")).toBe(5);
   }, 300_000);
 });

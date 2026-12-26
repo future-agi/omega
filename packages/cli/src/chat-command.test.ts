@@ -11568,8 +11568,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("Deleted the stored transcript of session");
     expect(text).toContain("removed from the durable record");
     expect(text).toContain("/history is now empty for this session");
-    expect(text).toContain("↺ switched to session x-session-controls — new turns save there.");
-    expect(text).toContain("Restored 1 turn(s).");
+    expect(text).toContain("Your chat is open again: 1 message answered.");
     expect(text).toContain("archive:");
     // W1-12 exit hint: quitting prints a paste-ready resume command for the live session.
     expect(text).toContain("session saved — resume: omega chat --continue --model fixture-capture (or --session x-session-controls)");

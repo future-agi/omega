@@ -407,17 +407,25 @@ Read the verdict in the tool's content, not in the tool call's `ok`: `executionS
 
 By default the model may name 2 to 8 lanes as `children`, each with a specialist role, a scope and a success criterion quoting required output text; the tool admits or refuses them before members run, once per tool. `task`-only calls run as before. `fanOutAdmission: true` requires lanes; `false` turns it off.
 
-The tool's defaults differ: `assignmentPolicy` is `"contract-net"`, `minimumMemberResults` asks for at least two lanes, and `memberWorkspaceIsolation` is `"shared-workspace"`, so a lane that may change files runs the plan one lane at a time. Every field is in [DelegateSocietyOptions](society-options.md#delegatesocietyoptions).
+The tool's defaults differ: `assignmentPolicy` is `"contract-net"`, `minimumMemberResults` asks for at least two lanes, and `memberWorkspaceIsolation` is `"shared-workspace"`, so a lane that may change files runs the plan one lane at a time. Each lane that the model names has a member of its own, also when all of them are of one role. Every field is in [DelegateSocietyOptions](society-options.md#delegatesocietyoptions).
 
 <details><summary>Source</summary>
 
-`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:483-559`, `:1101-1125`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1385-1426`, `:1395-1419`). The verification notice (`packages/core/src/society-answer-qualification.ts:389`).
+`createDelegateSocietyTool` and its bounds (`packages/core/src/delegate-society-tool.ts:490-566`, `:1119-1143`); fan-out admission (`packages/core/src/delegate-society-tool.ts:1410-1451`, `:1420-1444`). The verification notice (`packages/core/src/society-answer-qualification.ts:389`).
 
 </details>
 
 ## Fan-out limits
 
-A width read from a setting goes through one parser, `resolveFanOutConcurrency`: unset gives 4, and a value outside 1 to 32 is refused with an error that names the setting. `omega chat` reads its width from `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`. Admission accepts at most 8 lanes, whatever the width.
+A width read from a setting goes through one parser, `resolveFanOutConcurrency`: unset gives 4, and a value outside 1 to 32 is refused with an error that names the setting. Admission accepts at most 8 lanes, whatever the width (`admissionMaxChildren`). In `omega chat` it is different:
+
+| In `omega chat` | What holds |
+| --- | --- |
+| Width | Read from `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`. |
+| Lanes that the model names | All of them work at the same time, up to 32, unless that setting is set or the chat has a limit of money (`--max-budget-usd`), which keeps it at 4. |
+| More lanes than the width | One call may name as many as the work has. Those beyond the width start as places get free. |
+| Scopes of the lanes | Such lanes work at the same time, whatever their scopes say, while every member holds only tools that read. |
+| Long answers | When the answers together take more than about 200 KB, or more than a quarter of the model's context window, the model gets the beginning of each, and all of them stand whole in a file in `.tool-output`. |
 
 <!-- include: examples/docs/orchestration/society/fan-out-limits.ts#L6-L17 -->
 ```ts
@@ -450,7 +458,7 @@ eight -> OMEGA_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 32, 
 
 <details><summary>Source</summary>
 
-`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:64`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:536-541`).
+`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:76`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:543-548`).
 
 </details>
 
@@ -892,10 +900,11 @@ The handle has `roster()`, `assign(work, { memberId?, dueBy?, withinCapacity? })
 | `accepted` | `in_progress`, `handed_off`, `dropped` |
 | `in_progress` | `completed`, `handed_off`, `dropped` |
 
-- `complete` is legal only from `in_progress`, so start the work first. An illegal move throws `SocietySchedulerError` `ILLEGAL_ASSIGNMENT_TRANSITION`.
-- `descale(n)` removes paused members first, then the least loaded, and hands their work on, to members below capacity first. It checks the whole batch first: if any removal would leave work without enough capacity to take it, it throws `DESCALE_REFUSED` and removes nobody.
-- A removed member's dispatch lease fails with `stale_lease` ([fencing](scheduling-and-queues-options.md)).
-- Deadlines are checked only when you call `detectBreaches`.
+| Call | What to know |
+| --- | --- |
+| `complete` | It is legal only from `in_progress`, so start the work first. An illegal move throws `SocietySchedulerError` `ILLEGAL_ASSIGNMENT_TRANSITION`. |
+| `descale(n)` | It removes paused members first, then the least loaded, and hands their work on, to members below capacity first. It checks the whole batch first: if any removal would leave work without enough capacity to take it, it throws `DESCALE_REFUSED` and removes nobody. A removed member's dispatch lease fails with `stale_lease` ([fencing](scheduling-and-queues-options.md)). |
+| `detectBreaches` | Deadlines are checked only when you call it. |
 
 Every move is an `omega-society-event/v0` ledger event with a sequence number. For a new society using the default file-backed store under `rootDir`, the ledger and snapshot use `society/by-id/<key>.jsonl` and `society/by-id/<key>.snapshot.json`, where `<key>` is the SHA-256 hex digest of the full society ID encoded as UTF-16LE. Existing keyed files take precedence; otherwise, legacy files are retained only when all recorded identities agree on the requested society’s trimmed ID. Contradictory legacy ownership involving that ID is refused. `harness.os.societyLedger(name)` reads a society's history across sessions, and `harness.os.societySummaries()` lists the societies kept on disk; without a `rootDir` it lists none.
 

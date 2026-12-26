@@ -203,17 +203,17 @@ describe("the TUI resume notice counts turns after /compact", () => {
     ]);
   }, 120_000);
 
-  it("/status in the resumed session counts the folded turns, not the summary row", async () => {
+  it("/context in the resumed session counts the folded turns, not the summary row", async () => {
     const store = new InMemoryDurableRunStore();
     await seedSession(store, "s1102-status", true);
     const c = collector();
     const controller = controllerFor(store, ["--session", "s1102-status"]);
     await controller.start(c.handlers);
     await vi.waitFor(() => expect(c.messages.some((m) => m.role === "system" && m.text.startsWith("↺ resumed"))).toBe(true), { timeout: 20_000 });
-    controller.dispatchSlash!("/status");
-    await vi.waitFor(() => expect(c.messages.some((m) => m.text.includes("turns this session:"))).toBe(true), { timeout: 20_000 });
-    const line = c.messages.map((m) => m.text).join("\n").split("\n").find((row) => row.includes("turns this session:"))!;
-    expect(line.trim()).toMatch(/^turns this session: 4 · /u);
+    controller.dispatchSlash!("/context");
+    await vi.waitFor(() => expect(c.messages.some((m) => m.text.includes(" as written"))).toBe(true), { timeout: 20_000 });
+    const line = c.messages.map((m) => m.text).join("\n").split("\n").find((row) => row.includes(" as written"))!;
+    expect(line.trim()).toBe("2 messages as written, and a summary of 2 earlier messages · /history shows it");
     controller.stop();
     await controller.shutdown?.();
   }, 120_000);

@@ -496,15 +496,14 @@ describe("T6 — Enter-while-busy says AT ONCE when a steer cannot land in this 
       // … and the receipt tells the truth about this turn RIGHT NOW: pre-fix it promised the tool
       // boundary flatly ("lands at the next tool boundary"), and the user only discovered at settle
       // that no boundary ever came.
-      expect(ack.receipt).toContain("has not reached a tool boundary yet");
-      expect(ack.receipt).toContain("runs as the next turn instead");
-      expect(ack.receipt).toContain("Esc stops the turn and hands your text back");
+      expect(ack.receipt).toContain("at its next step, or as your next message when it is done");
+      expect(ack.receipt).toContain("Esc stops it and gives you the text back");
 
       // The prediction must match the outcome: let the turn finish and confirm the steer really did
       // fall through to the follow-up queue (the settle-time reconciliation the receipt warned of).
       provider.finish();
       await vi.waitFor(() => {
-        const deferred = c.messages.find((m) => /queued for a follow-up turn/.test(m.text));
+        const deferred = c.messages.find((m) => /goes as a message of its own/.test(m.text));
         expect(deferred, c.messages.map((m) => m.text.slice(0, 60)).join(" | ")).toBeDefined();
       }, { timeout: 15000 });
 

@@ -162,6 +162,21 @@ class CutOffAnswer(unittest.TestCase):
                 self.assertEqual(sorted(said, key=str), sorted(["first", ["left", "yes"], ["right", "yes"], "last"], key=str))
                 self.assertEqual(self.notes.read_text().count("left got yes"), 1)
 
+    def test_beside_a_step_that_holds_its_answer_the_other_question_is_asked_again(self):
+        for inside in (False, True):
+            with self.subTest(inside=inside):
+                self.assertEqual(self.start(SIDE_BY_SIDE, slow=("left",), questions=2, inside=inside), ["left?", "right?"])
+                self.assertEqual(self.go({"said": ["first"]}, **self.answer("left?", "right?")), ["left1?", "right1?"])
+                self.at = 1
+                self.stopped("left1?")
+                self.assertEqual(self.shown(), ([], False))
+                now = asyncio.run(adapter.native_pending_interrupts(self.graph, self.state()))
+                self.assertTrue(now["under_way"])
+                self.assertEqual((self.go(), self.shown()), (["right1?"], (["right1?"], False)))
+                said = self.go({"said": ["first"]}, **self.answer("right1?"))
+                both = [["left", "yes", "yes"], ["right", "yes", "yes"]]
+                self.assertEqual(sorted(said, key=str), sorted(["first"] * (2 if inside else 1) + [*both, "last"], key=str))
+
     def test_a_question_that_a_subgraph_is_done_with_is_not_asked_for(self):
         behind = [("start", "ask"), ("ask", "works"), ("works", "last"), ("last", "end")]
         for cut_off in (self.killed, self.stopped):
@@ -174,7 +189,15 @@ class CutOffAnswer(unittest.TestCase):
                 self.assertEqual(self.notes.read_text(), "ask got yes\n")
                 self.assertEqual(self.start(SIDE_BY_SIDE, slow=("right",), inside=True), ["left?", "right?"])
                 cut_off("left?", "right?")
-                self.assertEqual(self.shown(), (["right?"] if cut_off == self.killed else [], False))
+                self.assertEqual(self.shown(), ([], False))  # The step around the subgraph still lists both.
+                now = asyncio.run(adapter.native_pending_interrupts(self.graph, self.state()))
+                self.assertTrue(now["under_way"])
+                said = self.go()
+                if cut_off == self.killed:
+                    self.assertEqual((said, self.shown()), (["right?"], (["right?"], False)))
+                    said = self.go({"said": ["first"]}, **self.answer("right?"))
+                self.assertEqual(sorted(said, key=str), sorted(["first", "first", ["left", "yes"], ["right", "yes"], "last"], key=str))
+                self.assertEqual(self.notes.read_text().count("left got yes"), 1)
 
     def test_a_subgraph_that_asks_its_next_question_has_used_the_answer(self):
         def around(statement, *values):
@@ -186,8 +209,9 @@ class CutOffAnswer(unittest.TestCase):
         [(first,)] = around("SELECT value FROM writes")
         self.assertEqual(self.go({"said": ["first"]}, **self.answer("ask?")), ["ask1?"])
         around("UPDATE writes SET value = ?", first)  # The process was gone before the step around the subgraph had stored it as well.
-        self.assertEqual(self.shown(), (["ask1?"], False))
+        self.assertEqual(self.shown(), ([], False))
         self.assertEqual(self.go(), ["ask1?"])
+        self.assertEqual(self.shown(), (["ask1?"], False))
         self.assertEqual(self.go({"said": ["first"]}, **self.answer("ask1?")), ["first", "first", ["ask", "yes", "yes"], "last"])
 
     def test_an_update_beside_the_answer_is_kept_and_counts_once(self):

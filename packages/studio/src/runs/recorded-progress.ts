@@ -18,6 +18,19 @@ export function trackRecordedProgress(recorder: object, recorded: StudioRecorded
   progress.set(recorder, recorded);
 }
 
+const forgets = new WeakMap<object, () => void>();
+
+/** A recorder says how it lets go of what it recorded. */
+export function onForgetRecorded(recorder: object, forget: () => void): void {
+  forgets.set(recorder, forget);
+}
+
+/** The attempt is over: its recorder may be asked once more, by an event that comes too late, but not for the run (runs/late-attempt.ts). */
+export function forgetRecorded(recorder: object): void {
+  forgets.get(recorder)?.();
+  progress.delete(recorder);
+}
+
 export function recordedProgress(recorder: object): StudioRecordedProgress {
   return progress.get(recorder) ?? { steps: [], checkpoints: [], indexed: 0 };
 }

@@ -319,7 +319,7 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
         trigger: { kind: "once", at: Date.now() - 10_000 },
         status: "pending",
         createdAt: Date.now() - 20_000,
-        fireCount: 0,
+        fireCount: 0, ranAt: "provider",
       },
     ]);
 

@@ -12,6 +12,8 @@ export interface ChatModelMemory {
   readonly envKeys: readonly string[];
   /** The key variables the person said no to: not asked about again, and not sent anywhere at a launch. */
   readonly refusedEnvKeys: readonly string[];
+  /** What has paid for an answer in a chat that the person started or moved there: a provider, or the variable of its key. */
+  readonly paid?: readonly string[];
 }
 
 /** Reads the memory. A missing or broken file reads as empty. */
@@ -20,7 +22,9 @@ export function readChatModelMemory(env: NodeJS.ProcessEnv): ChatModelMemory {
     const raw = JSON.parse(
       readFileSync(path.join(profileHome(env), CHAT_MODEL_MEMORY_FILE), "utf8"),
     ) as Record<string, unknown>;
+    const paid = names(raw["paid"]);
     return {
+      ...(paid.length > 0 ? { paid } : {}),
       ...(typeof raw["lastVendor"] === "string" ? { lastVendor: raw["lastVendor"] } : {}),
       envKeys: names(raw["envKeys"]),
       refusedEnvKeys: names(raw["refusedEnvKeys"]),

@@ -28,6 +28,7 @@ import {
   stepMatch,
   type TranscriptEntry,
   wrapPagerLines,
+  type PagerLine,
 } from "./transcript-source.js";
 import { cellWidth, widthMayVary } from "../cell-width.js";
 import type { TuiMessage } from "./types.js";
@@ -513,7 +514,7 @@ describe("copy delivery — OSC-52, bridges, TRUE receipts", () => {
 
   it("clipboardWriteCommands per platform", () => {
     expect(clipboardWriteCommands("darwin")).toEqual([{ cmd: "pbcopy", args: [] }]);
-    expect(clipboardWriteCommands("win32")).toEqual([{ cmd: "clip", args: [] }]);
+    expect(clipboardWriteCommands("win32")).toEqual([{ cmd: "cmd", args: ["/d", "/c", "chcp 65001>nul&clip"] }]);
     expect(clipboardWriteCommands("linux").map((c) => c.cmd)).toEqual(["wl-copy", "xclip", "xsel"]);
   });
 
@@ -649,7 +650,54 @@ describe("DX8-CORE-04 pager source", () => {
   );
 });
 
+describe("notices that the chat does not draw", () => {
+  const notice = (id: string, text: string): TuiMessage => ({ id, role: "system", text });
+  const { entries } = buildTranscriptEntries(
+    [
+      notice("full-access-1", "FULL-ACCESS mode: every tool call is auto-approved"),
+      msg("user", "hello"),
+      notice("note-1", "Trusted from now on."),
+    ],
+    undefined,
+  );
+  const source = { entries, durableBacked: false };
+
+  it("stand in the pager with r only, and every entry keeps its number for /copy", () => {
+    const text = (raw: boolean): string =>
+      pagerLines(entries, raw)
+        .map((line) => line.text)
+        .join("\n");
+    expect(text(false)).not.toContain("FULL-ACCESS");
+    expect(text(false)).toContain("── 2 · user");
+    expect(text(false)).toContain("Trusted from now on.");
+    expect(text(true)).toContain("FULL-ACCESS");
+    const copy = resolveCopyTarget(entries, 1);
+    expect(copy.ok && copy.entry.rawText).toContain("FULL-ACCESS");
+  });
+
+  it("are counted in the first row", () => {
+    expect(pagerHeaderLine(source, false)).toContain("2 entries, 1 more with r · live view");
+    expect(pagerHeaderLine(source, true)).toContain("3 entries · live view");
+  });
+});
+
 describe("the rows of the wrapping pager", () => {
+  it("break between words; code and the exact source break at the edge", () => {
+    const text = "The decision is now on record for this folder.";
+    const rows = (kind: PagerLine["kind"], raw = false): readonly string[] =>
+      wrapPagerLines([{ text, kind }], 18, raw).map((row) => row.text);
+    const words = ["The decision is", "now on record for", "this folder."];
+    expect(rows("body")).toEqual(words);
+    expect(rows("bullet")).toEqual(words);
+    expect(rows("code").join("")).toBe(text);
+    expect(rows("code")[0]).toHaveLength(18);
+    expect(rows("body", true)).toEqual(rows("code"));
+    // A script without spaces, and one whose letters have several parts.
+    expect(wrapPagerLines([{ text: "世界世界世界", kind: "body" }], 6)).toHaveLength(2);
+    const hindi = wrapPagerLines([{ text: "यह फ़ोल्डर अब भरोसेमंद है", kind: "body" }], 12);
+    expect(hindi.map((row) => row.text).join(" ")).toBe("यह फ़ोल्डर अब भरोसेमंद है");
+  });
+
   it("are the ones of wrap-ansi, and by our own measure where terminals differ about the width", () => {
     const pieces = ["a", "word ", " ", "    ", "{};", "x".repeat(17), "世界", "—", "👩‍👩‍👧", "e\u0301"];
     let state = 3;
@@ -657,7 +705,7 @@ describe("the rows of the wrapping pager", () => {
     for (let round = 0; round < 2_000; round += 1) {
       const text = Array.from({ length: next(25) }, () => pieces[next(next(3) > 0 ? 6 : pieces.length)]!).join("");
       const width = [1, 2, 9, 40, 110][next(5)]!;
-      const rows = wrapPagerLines([{ text, kind: "body" }], width).map((row) => row.text);
+      const rows = wrapPagerLines([{ text, kind: "body" }], width, true).map((row) => row.text);
       const shown = JSON.stringify([text, width]);
       if (!widthMayVary(text)) {
         expect(rows, shown).toEqual(wrapAnsi(text, width, { hard: true, trim: false, wordWrap: false }).split("\n"));

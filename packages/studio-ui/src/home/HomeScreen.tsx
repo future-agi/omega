@@ -11,7 +11,7 @@
 
 import { refusedOnAttempt, onSharedLink } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
-import { heldText, holdText, type HeldText } from "../input/carried-text.js";
+import { heldText, holdText, takeReloaded, type HeldText } from "../input/carried-text.js";
 import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioClient, StudioEntry, StudioEntryRunRequest, StudioRunOptions } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
@@ -32,6 +32,7 @@ import { EmptyProject } from "./EmptyProject.js";
 const LazyStartFromSample = lazyPart("Start from a sample", () => import("./StartFromSample.js").then((module) => module.StartFromSample));
 import { loadingView, NOTE_AFTER_MS, SKELETON_AFTER_MS } from "./loading-note.js";
 import { AttentionSection, RecentSection, WaitingSection } from "./HomeSections.js";
+import { switchedModelOf } from "../presets/useModelChoice.js";
 import { createConversationIntent, isSendRejection, sendNeedsReview, SEND_CHANGED, SEND_REVIEW, startConversation, type ConversationIntent } from "./start-conversation.js";
 import { captureSendIdentity, sendIdentityCurrent, type SendIdentity } from "./send-identity.js";
 import { HomeHistory } from "./HomeHistory.js";
@@ -56,6 +57,8 @@ interface PendingSend {
   readonly intent: ConversationIntent;
   readonly identity: SendIdentity;
   busy: boolean;
+  /** Nothing is sent yet: the model is being checked, or its key is being asked for in the sheet over this page. */
+  asking?: boolean;
   reviewOnly?: boolean;
   problem?: HomeProblem;
 }
@@ -85,7 +88,7 @@ function chatClient(api: StudioClient): StudioClient {
   let chat = chatClients.get(api);
   if (chat === undefined) {
     const runOnThread = (threadId: string, request: StudioEntryRunRequest, options?: StudioRunOptions) => api.sendChatMessage(threadId,
-      { message: typeof request.input === "string" ? request.input : JSON.stringify(request.input), after: null }, options);
+      { message: typeof request.input === "string" ? request.input : JSON.stringify(request.input), after: null, ...(request.model === undefined ? {} : { model: request.model }) }, options);
     chat = Object.create(api, { runOnThread: { value: runOnThread } }) as StudioClient;
     chatClients.set(api, chat);
   }
@@ -120,7 +123,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   const [historyEntry, setHistoryEntry] = useState<string | undefined>();
   const [historyAsked, setHistoryAsked] = useState(0);
   const [problem, setProblem] = useState<(HomeProblem & { identity: SendIdentity }) | undefined>();
-  const identity = captureSendIdentity(connection);
+  const identity = captureSendIdentity(connection); takeReloaded(connection, identity);
   const pending = book.sends.find((send) => !send.reviewOnly && sendIdentityCurrent(connection, send.identity));
   const sending = pending?.busy === true ? pending.entry.id : undefined;
   // The loading words count only while the page can reach omega dev: stopped, nothing is loading.
@@ -174,14 +177,19 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
     const submittedText = card !== undefined && card.text.trim() === asked ? card.text : undefined;
     if (held === undefined) book.sends.push(send);
     send.busy = true;
+    send.asking = beforeSend !== undefined;
     changed(book);
     try {
-      if (beforeSend !== undefined && !(await beforeSend(entry))) {
+      const goes = beforeSend === undefined || await beforeSend(entry);
+      if (send.asking) { send.asking = false; changed(book); }
+      if (!goes) {
         if (held === undefined) forgetConfirmed(book, send); // User cancelled before any write; card draft stays.
         return;
       }
       if (!current()) throw new Error(SEND_CHANGED);
       setProblem(undefined);
+      if (send.intent.model === undefined) send.intent.model = await connection.call((api) => switchedModelOf(api, entry.id)) ?? null;
+      if (!current()) throw new Error(SEND_CHANGED);
       const started = await connection.call((api) => startConversation(send.chat ? chatClient(api) : api, entry.id, input as JsonValue,
         asked, `${entry.label} chat`, send.intent, current));
       if (!current()) throw new Error(SEND_CHANGED);
@@ -204,12 +212,15 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
       const failure = { entryId: entry.id, text, rejected, ...(said === undefined ? {} : { refused: true }), ...(stop !== undefined && rejected ? { stopped: true } : {}) };
       if (rejected && current()) { forgetConfirmed(book, send); setProblem({ ...failure, identity }); }
       else send.problem = failure;
-    } finally { send.busy = false; changed(book); }
+    } finally { send.busy = false; send.asking = false; changed(book); }
   };
   // Outside agent cards: a removed entry or a replacement project must never hide a retained send or lock new Home.
-  const review = book.sends.length === 0 ? null : (
+  // Nothing is said of a send while the sheet over this page asks for its key: nothing went out, and its card holds the words.
+  const reviewed = book.sends.filter((send) => !(send.asking === true && live && sendIdentityCurrent(connection, send.identity)
+    && agents.some((entry) => entry.id === send.entry.id)));
+  const review = reviewed.length === 0 ? null : (
     <section className="home-section" data-testid="home-send-review" aria-label="Send review">
-      {book.sends.map((send) => {
+      {reviewed.map((send) => {
         const same = sendIdentityCurrent(connection, send.identity);
         const confirmed = send.intent.started !== undefined;
         const canRetry = !confirmed && same && !send.reviewOnly && !sendNeedsReview(send.intent)
@@ -262,7 +273,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
     </section>
   );
 
-  const recovery = book.sends.length > 0 || savedDrafts.length > 0 ? (
+  const recovery = review !== null || savedDrafts.length > 0 ? (
     <div data-testid="home-recovery">
       <p data-testid="home-retention-note">{SAVED_INPUT_RETENTION}</p>
       {review}

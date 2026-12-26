@@ -126,7 +126,7 @@ describe("a yes that is kept", () => {
     expect(await asks("npm test")).toBe(true);
     expect(cards.at(-1)!.grants).toEqual(["session"]);
     expect(cards.at(-1)!.yes!.beware).toEqual([
-      expect.stringContaining("This computer cannot hold commands inside shop."),
+      "It can read and change files outside this folder too.",
     ]);
   });
 
@@ -188,6 +188,50 @@ describe("a no", () => {
     expect(await asks("npm test")).toBe(true);
     expect(await asks("npm test")).toBe(false);
     expect(answers.noes).toEqual(["npm run build"]);
+  });
+
+  /** The person types this on the card in place of a yes. */
+  const writes = (words: string) =>
+    gate(async (request) => {
+      cards.push(request);
+      request.reportDecline?.("denied", words);
+      return false;
+    });
+
+  it("with words is about that line only: another call of its kind is asked about", async () => {
+    const decision = await writes("run only the cart test please")(call("npm test"));
+    expect(decision).toMatchObject({
+      approved: false,
+      reason: expect.stringContaining('they wrote: "run only the cart test please"'),
+      metadata: { declineCause: "denied", answeredInWords: true },
+    });
+    expect(await asks("npm test")).toBe(false);
+    expect(await asks("npm test -- test/cart.test.js")).toBe(true);
+    expect(answers.noes).toContain("npm test");
+    answers.nextMessage("go on");
+    expect(await asks("npm test")).toBe(true);
+  });
+
+  it("with words that name the line lets it be asked about again", async () => {
+    await writes("first the build, then npm test")(call("npm test"));
+    expect(await asks("npm run build")).toBe(true);
+    expect(await asks("npm test")).toBe(true);
+  });
+
+  it.each([
+    ["never run npm test again", false],
+    ["Don't run npm test, it takes an hour", false],
+    ["please do not ever run npm test", false],
+    ["npm test never again", false],
+    ["not `npm test`, only the cart", false],
+    ["bitte nicht npm test", false],
+    ["nie wieder npm test", false],
+    ["no, first run the build and then npm test", true],
+    ["do not build, just npm test", true],
+    ["never npm test alone: npm run build, then npm test", true],
+  ])("with the words %s: asked about again %s", async (words, again) => {
+    await writes(words)(call("npm test"));
+    expect(await asks("npm test")).toBe(again);
   });
 
   it("is not a card that nobody answered", async () => {

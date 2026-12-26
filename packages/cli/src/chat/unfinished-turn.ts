@@ -3,8 +3,12 @@
  * restarts) had saved nothing of it, not even the question, however many tools had run. The save at the end of the turn
  * takes the place of this one.
  */
-import type { Message, ToolResult } from "@omega/core";
-import { turnWork } from "./turn-checkpoint.js";
+import type { Message } from "@omega/core";
+import { ownField } from "../own-fields.js";
+import { createRunningSteps } from "./running-steps.js";
+import { endedTurnRow, type EndedTurnSteps } from "./turn-checkpoint.js";
+import { LAST_STEPS_CAN_BE_MISSING } from "./turn-work.js";
+import { TURN_LOST } from "./turn-work-done.js";
 
 /** Calls that come close together are saved once. */
 const FIRST_WAIT_MS = 500;
@@ -13,18 +17,28 @@ const REST_PER_WRITE = 20;
 
 export interface UnfinishedTurn {
   /** Something ran or began to run: saves it in a moment. The calls are read then, not now. */
-  note(
-    read: () => {
-      readonly calls: Parameters<typeof turnWork>[1];
-      readonly results: readonly ToolResult[];
-    },
-  ): void;
+  note(read: () => EndedTurnSteps): void;
   /** The turn has ended. Resolves when no write of it is on its way any more. */
   end(): Promise<void>;
+  /** The chat is being deleted: nothing of this turn stays beside it. */
+  wipe(): void;
 }
 
-/** `save` writes the chat as it stands with `row` behind the question; a failed write is left to the save at the end. */
-export function createUnfinishedTurn(save: (row: Message) => Promise<unknown>): UnfinishedTurn {
+/** Said once in a turn whose steps cannot be written. */
+export const STEPS_NOT_KEPT =
+  "The steps of this message cannot be written beside the chat: the disk is full, or its folder is not writable. Omega works on. If it is cut off now, the chat knows only the newest steps.";
+
+/**
+ * `save` writes the chat as it stands with `row` behind the question; a failed write is left to the save at the end. `folder` is
+ * where the steps stand meanwhile (running-steps.ts); `sayNotKept` tells the person when they cannot.
+ */
+export function createUnfinishedTurn(
+  save: (row: Message) => Promise<unknown>,
+  folder: () => string | undefined = () => undefined,
+  sayNotKept: () => void = () => undefined,
+): UnfinishedTurn {
+  let steps = createRunningSteps(folder);
+  let isSaid = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writing: Promise<void> = Promise.resolve();
   let again = false;
@@ -40,12 +54,18 @@ export function createUnfinishedTurn(save: (row: Message) => Promise<unknown>): 
     const now = read?.();
     if (now === undefined) return;
     const started = Date.now();
-    const work = turnWork("[the chat ended before this turn did]", now.calls, now.results);
-    if (work === undefined) return;
+    const row = endedTurnRow(TURN_LOST, now, { note: LAST_STEPS_CAN_BE_MISSING });
+    if (row === undefined) return;
     busy = true;
-    writing = save({ role: "assistant", content: work })
+    const own = steps;
+    writing = save(own.keep(row))
       .then(
-        () => undefined,
+        (saved) => {
+          if (isOfDeletedChat(saved)) own.wipe();
+          if (own !== steps || !own.hasFailed() || isSaid) return;
+          isSaid = true;
+          sayNotKept();
+        },
         () => undefined,
       )
       .then(() => {
@@ -65,7 +85,14 @@ export function createUnfinishedTurn(save: (row: Message) => Promise<unknown>): 
       read = undefined;
       if (timer !== undefined) clearTimeout(timer);
       timer = undefined;
+      steps = createRunningSteps(folder);
+      isSaid = false;
       return writing;
     },
+    wipe: () => steps.wipe(),
   };
 }
+
+/** What a save says when another window has deleted the chat (session-controls.ts). */
+const isOfDeletedChat = (saved: unknown): boolean =>
+  typeof saved === "object" && saved !== null && ownField(saved, "isDeleted") === true;

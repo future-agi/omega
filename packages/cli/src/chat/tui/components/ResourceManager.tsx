@@ -1,16 +1,15 @@
-import { Box, Text, useStdout } from "ink";
+import { useStdout } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
-import { truncateText } from "../../utils.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
 import { ownField } from "../../../own-fields.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
 import { notYet } from "./approval-keys.js";
+import { ChoiceView } from "./ChoiceScreen.js";
 import { asAnswerKey, wasPressedAgain } from "../terminal-input-guard.js";
 import { usePromptClock } from "./use-shown-ms.js";
 
-/** The shared manager's five durable resource surfaces. */
+/** The five kinds of things that `/manage` lists. */
 export type ResourceManagerTabId = "agents" | "skills" | "memory" | "schedules" | "sessions";
 
 export interface ResourceManagerItem {
@@ -28,11 +27,14 @@ export interface ResourceManagerTab {
   readonly items: readonly ResourceManagerItem[];
   readonly loading?: boolean;
   readonly emptyLabel?: string;
-  /** The common CRUD keys are available on every tab; these flags control destructive affordances. */
+  /** Which of the actions this kind has. */
   readonly canCreate?: boolean;
   readonly canEdit?: boolean;
   readonly canDelete?: boolean;
-  /** What confirming a delete does on this tab, shown in the confirm hint ("cancel this schedule"). */
+  /** The words of the lines that do them. An action without words has no line. */
+  readonly openLabel?: string;
+  readonly createLabel?: string;
+  readonly editLabel?: string;
   readonly deleteLabel?: string;
 }
 
@@ -85,8 +87,6 @@ export type ResourceManagerKey = {
 export type ResourceManagerKeyAction =
   | { readonly kind: "cancel" }
   | { readonly kind: "open" }
-  | { readonly kind: "create" }
-  | { readonly kind: "edit" }
   | { readonly kind: "delete" }
   | { readonly kind: "move"; readonly delta: number }
   | { readonly kind: "tab"; readonly delta: number }
@@ -98,8 +98,6 @@ export function resourceManagerKeyAction(
 ): ResourceManagerKeyAction {
   if (key.escape || (key.ctrl && input === "c") || input === "q") return { kind: "cancel" };
   if (key.return || input === "o") return { kind: "open" };
-  if (input === "c") return { kind: "create" };
-  if (input === "e") return { kind: "edit" };
   if (input === "d") return { kind: "delete" };
   if (key.upArrow || input === "k") return { kind: "move", delta: -1 };
   if (key.downArrow || input === "j") return { kind: "move", delta: 1 };
@@ -113,245 +111,159 @@ function canDeleteRow(tab: ResourceManagerTab, item: ResourceManagerItem): boole
 }
 
 const MAX_VISIBLE_ROWS = 12;
-const MANAGER_MAX_WIDTH = 112;
+
+/** What can be done with one thing: each a line. */
+function actionsOf(tab: ResourceManagerTab, item: ResourceManagerItem): readonly { readonly words: string; readonly action: ResourceManagerAction }[] {
+  return [
+    { words: tab.openLabel ?? "Show it", action: "open" as const },
+    ...(tab.canEdit === true && tab.editLabel !== undefined ? [{ words: tab.editLabel, action: "edit" as const }] : []),
+    ...(canDeleteRow(tab, item) ? [{ words: tab.deleteLabel ?? "Delete it", action: "delete" as const }] : []),
+  ];
+}
+
+/** Which list is on the screen: the kinds of things, the things of one kind, or what can be done with one of them. */
+type Stage = "kinds" | "items" | "one";
 
 /**
- * A common, keyboard-first browser for the resources that previously each had their own surface.
- * It deliberately delegates mutations to the host: the manager owns navigation, filtering and the
- * confirmation gesture, while the existing slash/controller commands remain the source of truth.
+ * `/manage`: the things a person has in Omega, kind by kind. Each list is chosen from in the same way, and Esc goes one list back. What a
+ * line does is up to the App; deleting asks first. The arrows between the kinds, `/` and `d`, which asks, still work; no other letter does anything, so a typed word starts nothing.
  */
-export function ResourceManager({
-  theme,
-  tabs,
-  columns,
-  rows,
-  onAction,
-  onClose,
-}: ResourceManagerProps) {
+export function ResourceManager({ theme, tabs, columns, rows, onAction, onClose }: ResourceManagerProps) {
   const { stdout } = useStdout();
-  const [tabIndex, setTabIndex] = useState(0);
-  const [query, setQuery] = useState("");
-  const [filtering, setFiltering] = useState(false);
-  const [selection, setSelection] = useState(0);
-  const [confirmId, setConfirmId] = useState<string | undefined>(undefined);
-  const live = useRef({
+  const [view, setView] = useState({
+    stage: (tabs.length > 1 ? "kinds" : "items") as Stage,
     tabIndex: 0,
     query: "",
     filtering: false,
     selection: 0,
+    /** The marked line among the actions of one thing, and among the two answers before something is deleted. */
+    act: 0,
     confirmId: undefined as string | undefined,
   });
-  const sync = (patch: Partial<typeof live.current>): void => {
+  const live = useRef(view);
+  const sync = (patch: Partial<typeof view>): void => {
     live.current = { ...live.current, ...patch };
-    if (patch.tabIndex !== undefined) setTabIndex(patch.tabIndex);
-    if (patch.query !== undefined) setQuery(patch.query);
-    if (patch.filtering !== undefined) setFiltering(patch.filtering);
-    if (patch.selection !== undefined) setSelection(patch.selection);
-    if (patch.confirmId !== undefined || Object.hasOwn(patch, "confirmId"))
-      setConfirmId(patch.confirmId);
+    setView(live.current);
+  };
+  const things = (from: typeof view) => {
+    const tab = tabs[Math.min(Math.max(0, from.tabIndex), Math.max(0, tabs.length - 1))];
+    const items = tab === undefined || tab.loading === true ? [] : filterResourceManagerItems(tab.items, from.query);
+    const canAdd = tab?.canCreate === true && tab.createLabel !== undefined && from.query === "";
+    const count = items.length + (canAdd ? 1 : 0);
+    const at = Math.min(Math.max(0, from.selection), Math.max(0, count - 1));
+    return { tab, items, canAdd, count, at, item: items[at] };
   };
 
-  const safeTabIndex = Math.min(Math.max(0, tabIndex), Math.max(0, tabs.length - 1));
-  const activeTab = tabs[safeTabIndex];
-  const filtered =
-    activeTab === undefined ? [] : filterResourceManagerItems(activeTab.items, query);
-  const safeSelection = Math.min(Math.max(0, selection), Math.max(0, filtered.length - 1));
-  const selected = filtered[safeSelection];
-  const width = boundedOverlayWidth(columns ?? stdout?.columns, MANAGER_MAX_WIDTH);
-  const innerWidth = width === undefined ? undefined : Math.max(20, width - 4);
-  const clip = (text: string, reserve = 0): string =>
-    innerWidth === undefined ? text : truncateText(text, Math.max(1, innerWidth - reserve));
-  const visibleRows =
-    rows !== undefined ? Math.max(3, Math.min(MAX_VISIBLE_ROWS, rows - 10)) : MAX_VISIBLE_ROWS;
-  const start = Math.min(
-    Math.max(0, filtered.length - visibleRows),
-    Math.max(0, safeSelection - visibleRows + 1),
-  );
-  const visible = filtered.slice(start, start + visibleRows);
-  const above = start;
-  const below = Math.max(0, filtered.length - start - visible.length);
-
-  const clock = usePromptClock(confirmId === undefined ? undefined : `delete ${confirmId}`);
+  const clock = usePromptClock(view.confirmId === undefined ? undefined : `delete ${view.confirmId}`);
   /** Why the last Enter did not answer that question. */
   const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   usePickerInput((input, key, pasted) => {
-    const currentTabIndex = live.current.tabIndex;
-    const currentTab = tabs[currentTabIndex];
-    if (currentTab === undefined) {
+    const { stage, act } = live.current;
+    const { tab, items, canAdd, count, at, item } = things(live.current);
+    if (tab === undefined) {
       onClose();
       return "closed";
     }
-    const rows = filterResourceManagerItems(currentTab.items, live.current.query);
-    const at = Math.min(Math.max(0, live.current.selection), Math.max(0, rows.length - 1));
-    const move = (delta: number): void =>
-      sync({
-        selection: Math.min(Math.max(0, at + delta), Math.max(0, rows.length - 1)),
-        confirmId: undefined,
-      });
-    if (live.current.filtering) {
-      if (key.escape) {
-        sync({ filtering: false, query: "", selection: 0, confirmId: undefined });
-        return;
-      }
-      if (key.backspace || key.delete) {
-        const next = Array.from(live.current.query).slice(0, -1).join("");
-        sync({ query: next, selection: 0, confirmId: undefined });
-        return;
-      }
-      // The list below follows the text, so ↑/↓ and Enter act on it without leaving the filter first.
-      if (!pasted && (key.upArrow || key.downArrow)) {
-        move(key.upArrow ? -1 : 1);
-        return;
-      }
-      if (!pasted && key.return) {
-        const item = rows[at];
-        if (item === undefined) return;
-        onAction(currentTab.id, item, "open");
-        return "closed";
-      }
-      const text = !key.ctrl && !key.meta && !key.tab ? filterChunkText(input) : undefined;
-      if (text !== undefined)
-        sync({ query: live.current.query + text, selection: 0, confirmId: undefined });
-      return;
-    }
-    if (pasted) return;
-    // A held key repeats, so the confirming step is Enter and never `d` again: `d` arms the row and
-    // any other key disarms it without acting.
-    const armed = live.current.confirmId;
-    if (armed !== undefined) {
-      const answer = asAnswerKey(key, input);
-      const enter = answer.return && !answer.meta;
-      // Too early or a held Enter: the question stays, and the next Enter answers it.
-      if (
-        enter &&
-        !consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld(), again: wasPressedAgain() })
-      ) {
-        setTooEarly(notYet("Enter", clock.shownMs()));
-        return;
-      }
-      setTooEarly(undefined);
-      sync({ confirmId: undefined });
-      const item = currentTab.items.find((candidate) => candidate.id === armed);
-      if (!enter || item === undefined) return;
-      onAction(currentTab.id, item, "delete");
+    const run = (on: ResourceManagerItem, action: ResourceManagerAction): "closed" => {
+      onAction(tab.id, on, action);
       return "closed";
+    };
+    /** Something is deleted only after a question, so an Enter in the same read, which came before it was on the screen, is dropped. */
+    const ask = (on: ResourceManagerItem): "drop" => {
+      setTooEarly(undefined);
+      sync({ confirmId: on.id, act: 0 });
+      return "drop";
+    };
+    if (live.current.filtering) {
+      if (key.escape) return sync({ filtering: false, query: "", selection: 0 });
+      if (key.backspace || key.delete) return sync({ query: Array.from(live.current.query).slice(0, -1).join(""), selection: 0 });
+      // The list follows the text, so Up, Down and Enter act on it without leaving the filter first.
+      if (!pasted && (key.upArrow || key.downArrow)) return sync({ selection: Math.min(Math.max(0, at + (key.upArrow ? -1 : 1)), Math.max(0, count - 1)) });
+      if (!pasted && key.return) return item === undefined ? undefined : run(item, "open");
+      const text = !key.ctrl && !key.meta && !key.tab ? filterChunkText(input) : undefined;
+      if (text !== undefined) sync({ query: live.current.query + text, selection: 0 });
+      return undefined;
+    }
+    if (pasted) return undefined;
+    const asked = live.current.confirmId;
+    if (asked !== undefined) {
+      const answer = asAnswerKey(key, input);
+      if (answer.upArrow || answer.downArrow) return sync({ act: answer.upArrow ? 0 : 1 });
+      if (!answer.return || answer.meta) return answer.escape || input.length > 0 ? sync({ confirmId: undefined, act: 0 }) : undefined;
+      const on = tab.items.find((candidate) => candidate.id === asked);
+      if (act === 1 || on === undefined) return sync({ confirmId: undefined, act: 0 });
+      // Too early or a held Enter: the question stays, and the next Enter answers it.
+      if (!consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld(), again: wasPressedAgain() })) {
+        setTooEarly(notYet("Enter", clock.shownMs()));
+        return undefined;
+      }
+      return run(on, "delete");
     }
 
     const action = resourceManagerKeyAction(input, key);
     if (action.kind === "cancel") {
+      if (stage === "one") return sync({ stage: "items" });
+      if (stage === "items" && tabs.length > 1 && key.escape) return sync({ stage: "kinds", query: "", selection: 0 });
       onClose();
       return "closed";
     }
-    if (action.kind === "tab") {
-      if (tabs.length === 0) return;
-      const next = (currentTabIndex + action.delta + tabs.length) % tabs.length;
-      sync({ tabIndex: next, selection: 0, query: "", confirmId: undefined });
-      return;
+    if (action.kind === "tab") return sync({ stage: "items", tabIndex: (live.current.tabIndex + action.delta + tabs.length) % tabs.length, selection: 0, query: "" });
+    if (stage === "kinds") {
+      if (action.kind === "move") return sync({ tabIndex: Math.min(Math.max(0, live.current.tabIndex + action.delta), tabs.length - 1) });
+      if (action.kind === "open") return sync({ stage: "items", selection: 0 });
+      return input.length > 0 ? "drop" : undefined;
     }
-    if (action.kind === "move") {
-      move(action.delta);
-      return;
+    if (stage === "one" && item !== undefined) {
+      const lines = actionsOf(tab, item);
+      if (action.kind === "move") return sync({ act: Math.min(Math.max(0, act + action.delta), lines.length - 1) });
+      if (action.kind === "open") {
+        const chosen = lines[act]?.action ?? "open";
+        return chosen === "delete" ? ask(item) : run(item, chosen);
+      }
     }
-    if (input === "/") {
-      sync({ filtering: true, query: "", selection: 0, confirmId: undefined });
-      return;
+    if (action.kind === "move") return sync({ selection: Math.min(Math.max(0, at + action.delta), Math.max(0, count - 1)) });
+    if (input === "/") return sync({ stage: "items", filtering: true, query: "", selection: 0 });
+    if (action.kind === "open") {
+      if (item === undefined) return canAdd && at === items.length ? run({ id: "new", label: "new" }, "create") : undefined;
+      return actionsOf(tab, item).length === 1 ? run(item, "open") : sync({ stage: "one", act: 0 });
     }
-    const currentSelected = rows[at];
-    if (action.kind === "create") {
-      onAction(currentTab.id, currentSelected ?? { id: "new", label: "new" }, "create");
-      return "closed";
-    }
-    if (action.kind === "edit" && currentSelected !== undefined) {
-      onAction(currentTab.id, currentSelected, "edit");
-      return "closed";
-    }
-    if (action.kind === "open" && currentSelected !== undefined) {
-      onAction(currentTab.id, currentSelected, "open");
-      return "closed";
-    }
-    if (
-      action.kind === "delete" &&
-      currentSelected !== undefined &&
-      canDeleteRow(currentTab, currentSelected)
-    ) {
-      sync({ confirmId: currentSelected.id });
-      return "drop"; // an Enter in the same read came before the question was on screen
-    }
-    if (action.kind === "noop" && input.length > 0) return "drop"; // typed text, and the Enter that ends it, is not for this list
+    if (action.kind === "delete" && item !== undefined && canDeleteRow(tab, item)) return ask(item);
+    return action.kind === "noop" && input.length > 0 ? "drop" : undefined; // typed text, and the Enter that ends it, is not for this list
   });
 
+  const { tab, items, canAdd, at, item } = things(view);
+  const room = rows !== undefined ? Math.max(3, Math.min(MAX_VISIBLE_ROWS, rows - 10)) : MAX_VISIBLE_ROWS;
+  const frame = { theme, columns: columns ?? stdout?.columns, room };
+  if (tab === undefined) return null;
+  const asked = view.confirmId === undefined ? undefined : tab.items.find((candidate) => candidate.id === view.confirmId);
+  if (asked !== undefined) {
+    const words = tab.deleteLabel ?? "Delete it";
+    return <ChoiceView {...frame} title={asked.label} notes={asked.detail !== undefined ? [asked.detail] : []} lines={[{ words }, { words: "No, leave it as it is" }]} marked={view.act} early={tooEarly} />;
+  }
+  if (view.stage === "kinds") {
+    return (
+      <ChoiceView
+        {...frame}
+        title="What do you want to look at?"
+        lines={tabs.map(({ label, items: all, loading }) => ({ words: label, more: loading === true ? "one moment" : all.length === 0 ? "none" : String(all.length) }))}
+        marked={view.tabIndex}
+      />
+    );
+  }
+  if (view.stage === "one" && item !== undefined) {
+    return <ChoiceView {...frame} title={item.label} notes={item.detail !== undefined ? [item.detail] : []} lines={actionsOf(tab, item)} marked={view.act} />;
+  }
+  const empty = tab.loading === true ? "One moment." : view.query !== "" ? "Nothing has these letters." : tab.items.length === 0 ? (tab.emptyLabel ?? "Nothing here yet.") : undefined;
   return (
-    <Box
-      borderStyle="round"
-      borderColor={theme.glow}
-      backgroundColor={theme.panel}
-      flexDirection="column"
-      paddingX={1}
-      {...(width !== undefined ? { width } : {})}
-    >
-      <Text bold color={theme.accent}>
-        {"manage your Omega"}
-      </Text>
-      <Text color={theme.muted} wrap="truncate-end">
-        {clip("one place to browse the things you use — the same keys work in every tab")}
-      </Text>
-      <Box marginTop={1}>
-        {tabs.map((tab, index) => (
-          <Text
-            key={tab.id}
-            color={index === safeTabIndex ? theme.accentBright : theme.muted}
-            bold={index === safeTabIndex}
-          >
-            {`${index > 0 ? "  " : ""}${index === safeTabIndex ? `[${tab.label}]` : tab.label}`}
-          </Text>
-        ))}
-      </Box>
-      {filtering ? (
-        <Text color={theme.muted} wrap="truncate-end">
-          {clip(`filter: ${query || "type to filter"}`)}
-        </Text>
-      ) : query.length > 0 ? (
-        <Text color={theme.muted} wrap="truncate-end">
-          {clip(`${filtered.length} match${filtered.length === 1 ? "" : "es"} for ${query}`)}
-        </Text>
-      ) : null}
-      <Box flexDirection="column" marginTop={1}>
-        {activeTab?.loading ? <Text color={theme.muted}>{"loading…"}</Text> : null}
-        {!activeTab?.loading && filtered.length === 0 ? (
-          <Text color={theme.muted}>{activeTab?.emptyLabel ?? "nothing here yet"}</Text>
-        ) : null}
-        {above > 0 ? <Text color={theme.dim}>{`  ↑ ${above} more above`}</Text> : null}
-        {visible.map((item, offset) => {
-          const index = start + offset;
-          const active = index === safeSelection;
-          const pendingDelete = item.id === confirmId;
-          const status = ownField(item, "status");
-          const suffix = status !== undefined ? ` · ${status}` : "";
-          const detail = item.detail !== undefined ? ` — ${item.detail}` : "";
-          const label = `${item.label}${detail}${suffix}`;
-          return (
-            <Text key={item.id} wrap="truncate-end">
-              <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
-              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
-                {clip(label, 2)}
-              </Text>
-              {pendingDelete ? (
-                <Text
-                  color={theme.warn}
-                >{`  ${tooEarly ?? `enter to ${activeTab?.deleteLabel ?? "delete"}`} · any other key keeps it`}</Text>
-              ) : null}
-            </Text>
-          );
-        })}
-        {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more below`}</Text> : null}
-      </Box>
-      <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">
-          {clip(
-            `c create · e edit · ${activeTab !== undefined && selected !== undefined && canDeleteRow(activeTab, selected) ? "d delete · " : ""}↑/↓ select · ←/→ tabs · / filter · enter view · esc close`,
-          )}
-        </Text>
-      </Box>
-    </Box>
+    <ChoiceView
+      {...frame}
+      title={tab.label}
+      notes={[...(view.filtering ? [`› ${view.query}`] : []), ...(empty !== undefined ? [empty] : [])]}
+      lines={[
+        ...items.map((one) => ({ words: one.label, more: [one.detail, ownField(one, "status")].filter((part) => part !== undefined).join(" · ") })),
+        ...(canAdd ? [{ words: tab.createLabel! }] : []),
+      ]}
+      marked={at}
+    />
   );
 }

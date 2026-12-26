@@ -2,7 +2,7 @@
 // from the checkpoint before the failed step; its one-line preview comes only from the server's dry run.
 import { describe, expect, it } from "vitest";
 import type { StudioCheckpoint, StudioForkPlan } from "@omega/studio-protocol/client";
-import { credentialsNext, failureCause, failureDisplayText, modelOf, providerName, waitSecondsOf } from "./failure-cause.js";
+import { credentialsNext, failureCause, failureDisplayText, modelOf, providerName, variableNext, waitSecondsOf } from "./failure-cause.js";
 import { errorLine } from "../graph/node-preview.js";
 import { onlyModel } from "../add-model/useEntryModel.js";
 import { pendingRetry, retriesNewCode, retryCheckpoint, retryPlanLine } from "./retry-plan.js";
@@ -86,6 +86,57 @@ describe("failureCause", () => {
     expect(credentialsNext(false, true))
       .toBe("Whoever runs this deployment sets the model's key in its environment and deploys again. Then press Retry this step: the steps before it are reused.");
     expect(failureCause("HTTP 403 Forbidden", "agent").next).toBe(credentialsNext(false));
+  });
+
+  it("a key of another service that a step needs: its name, never the model", () => {
+    for (const error of [
+      "Adapter execution failed: ValueError: No API key provided. Set the SEARCH_API_KEY environment variable.",
+      "Adapter execution failed: KeyError: 'SEARCH_API_KEY'",
+      "Agent execution failed: Error: SEARCH_API_KEY is not set (steps/search.mjs:12). The whole error is in the terminal of omega dev.",
+      "Did not find search_api_key, please add an environment variable `SEARCH_API_KEY` which contains it, or pass `search_api_key` as a named parameter.",
+      "The api_key client option must be set either by passing api_key to the client or by setting the SEARCH_API_KEY environment variable",
+      "Missing required environment variable: SEARCH_API_KEY", "SEARCH_API_KEY environment variable not set", "SEARCH_API_KEY must be set"
+    ]) {
+      for (const kind of ["agent", "tool"]) {
+        const cause = failureCause(error, kind);
+        expect(cause, `${kind}: ${error}`).toMatchObject({ kind: "variable", variable: "SEARCH_API_KEY", headline: "This step needs SEARCH_API_KEY and does not have it." });
+        expect(cause.credentials).toBeUndefined();
+        expect(failureDisplayText(error, cause)).toBe(error);
+      }
+    }
+    // A model provider's own key stays the model's, also beside another one.
+    for (const error of ["Agent execution failed: Error: OPENAI_API_KEY is not set (agent.mjs:3)", "No API key provided. Set the ANTHROPIC_API_KEY environment variable."]) {
+      expect(failureCause(`${error} no api key`, "agent").kind, error).toBe("credentials");
+    }
+    // Core's sentences for a provider that the project declares, whatever its variable is called.
+    expect(failureCause("No API key for house. Set HOUSE_LLM_KEY and run again. See https://docs.futureagi.com/x.", "agent")).toMatchObject({ kind: "credentials", credentials: "missing" });
+    expect(failureCause("house refused the key (401). Set HOUSE_LLM_KEY to a valid key and run again.", "agent")).toMatchObject({ kind: "credentials", credentials: "refused" });
+    expect(failureCause("house:small needs HOUSE_LLM_KEY: no api key", "agent")).toMatchObject({ kind: "credentials", model: "house:small" });
+  });
+
+  it("a key of another service that is there and was refused is not called missing, and not the model's", () => {
+    for (const error of ["search answered 401 Unauthorized: check SEARCH_API_KEY", "Invalid API key: set SEARCH_API_KEY to a valid key", "CRM refused the key (401: expired). Set CRM_API_KEY to a valid key."]) {
+      const cause = failureCause(error, "tool");
+      expect(cause, error).toMatchObject({ kind: "tool", headline: undefined, next: undefined });
+    }
+    expect(failureCause("search answered 401 Unauthorized: check SEARCH_API_KEY", "agent")).toMatchObject({ kind: "step", headline: undefined });
+    // A field of the step's own data is no variable.
+    expect(failureCause("KeyError: 'PRIMARY_KEY'", "agent").kind).toBe("step");
+    expect(failureCause("KeyError: 'order_token'", "agent").kind).toBe("step");
+  });
+
+  it("says where a variable goes by where the entry comes from, and never to press a Retry that is not there", () => {
+    const retry = "Then press Retry this step: the steps before it are reused.", again = "Then send it again.";
+    expect(variableNext("SEARCH_API_KEY")).toBe(`Set SEARCH_API_KEY in the shell where you start omega dev and start it again. ${retry}`);
+    expect(variableNext("SEARCH_API_KEY", { module: "./entries/support.ts", canRetry: false })).toBe(`Set SEARCH_API_KEY in the shell where you start omega dev and start it again. ${again}`);
+    expect(variableNext("SEARCH_API_KEY", { module: "./langgraph.json", canRetry: false }))
+      .toBe(`Set SEARCH_API_KEY in the shell where you start omega dev, add "SEARCH_API_KEY": "" to "env" in langgraph.json, or the line SEARCH_API_KEY= to the file that "env" names, and start it again. ${again}`);
+    expect(variableNext("SEARCH_API_KEY", { module: "omega:python-discovery" }))
+      .toBe(`Load SEARCH_API_KEY in the project, for example from a .env file, or add "SEARCH_API_KEY": "" to "env" in langgraph.json when the project has one. Of the keys in your shell only the model providers' ones reach this agent by themselves. ${retry}`);
+    expect(variableNext("SEARCH_API_KEY", { module: "./langgraph.json", deployment: true, canRetry: false }))
+      .toBe(`Whoever runs this deployment sets SEARCH_API_KEY in its environment and deploys again. ${again}`);
+    expect(credentialsNext(false, false, false)).toBe("Set the model's key for omega dev, then send it again.");
+    expect(credentialsNext(false, true, false)).toBe(`Whoever runs this deployment sets the model's key in its environment and deploys again. ${again}`);
   });
 
   it("never reads a status code as a model id", () => {

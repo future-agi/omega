@@ -125,3 +125,11 @@ export function recordedTeam(name: RecordedTeam): {
   });
   return { start, steps: steps.sort((a, b) => a.ms - b.ms) };
 }
+
+/** How long this process has worked on it, in ms: what else a busy machine does is not in it. */
+export function workOf(act: () => unknown): number {
+  const before = process.cpuUsage();
+  act();
+  const { user, system } = process.cpuUsage(before);
+  return (user + system) / 1_000;
+}

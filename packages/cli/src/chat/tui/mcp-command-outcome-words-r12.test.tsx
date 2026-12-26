@@ -111,20 +111,14 @@ async function submitCommand(view: { stdin: { write: (text: string) => void }; l
   await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
   view.stdin.write("\r");
 }
+/** The lines are as long as a page, not as the window. */
+const inOneLine = (text: string): string => text.replace(/\s+/gu, " ");
+
 function shownTextEquals(frame: string, expected: string): boolean {
   const exactReceipt = rendered.receipts.some((receipt) =>
     Buffer.from(receipt, "utf8").equals(Buffer.from(expected, "utf8"))
   );
-  const expectedRows = expected.split("\n");
-  const rows = frame.split("\n");
-  const first = expectedRows[0] ?? "";
-  const exactPaint = rows.some((row, index) => {
-    if (!row.endsWith(first)) return false;
-    const indent = row.slice(0, row.length - first.length);
-    return /^ *$/.test(indent)
-      && expectedRows.every((line, offset) => rows[index + offset] === indent + line);
-  });
-  return exactReceipt && exactPaint;
+  return exactReceipt && inOneLine(frame).includes(inOneLine(expected));
 }
 for (const kind of ["reconnect", "probe"] as const) {
   for (const marked of [true, false]) {
@@ -178,7 +172,7 @@ for (const kind of ["reconnect", "probe"] as const) {
       const { screenFailure } = await import("./plain-screen.js");
       const ordinaryText = screenFailure(kind === "reconnect" ? safeTuiError("TUI-MCP-004", "MCP reconnect") : safeTuiError("TUI-MCP-003", "MCP probe"));
       const screen = () => view.lastFrame() ?? "";
-      await vi.waitFor(() => expect(screen().includes(refusalText) || screen().includes(ordinaryText), `${id}: command response rendered`).toBe(true));
+      await vi.waitFor(() => expect([refusalText, ordinaryText].some((text) => inOneLine(screen()).includes(inOneLine(text))), `${id}: command response rendered`).toBe(true));
       expect(nominal === marked, `${id}: nominal cause preserved`).toBe(true);
       expect(registry.isHeldSecretAdmissionRefused() === marked, `${id}: real latch agrees with admission refusal`).toBe(true);
       const expected = marked

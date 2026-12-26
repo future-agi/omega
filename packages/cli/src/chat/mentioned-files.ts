@@ -65,11 +65,15 @@ export function mentionedFile(
 
 /**
  * The files that a message of the full screen names, read in its order. One that cannot be sent never stops the others.
- * `stays`: why nobody looks at a file.
+ * `stays`: why nobody looks at a file. `takes`: the kinds that the model takes; of the others it gets the name only, so nobody
+ * looks at them either.
  */
 export async function attachedFiles(
   refs: readonly AttachmentRef[],
-  options: ImageLoadOptions & { readonly stays?: (name: string) => string | undefined } = {},
+  options: ImageLoadOptions & {
+    readonly takes: (kind: FileKind) => boolean;
+    readonly stays?: (name: string) => string | undefined;
+  },
 ): Promise<MentionedFile[]> {
   const files: MentionedFile[] = [];
   for (const ref of refs) {
@@ -78,6 +82,10 @@ export async function attachedFiles(
       kind: ref.modality ?? "image",
     };
     let bytes = 0;
+    if (!options.takes(file.kind)) {
+      files.push({ ...file, bytes, notSent: "the model does not take such a file" });
+      continue;
+    }
     const closed = ref.kind === "file" ? options.stays?.(ref.value) : undefined;
     if (closed !== undefined) {
       files.push({ ...file, bytes, notSent: closed });

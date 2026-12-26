@@ -254,6 +254,19 @@ index be493545f0a22d2972a36ad858d2e4bbc4c9326a..ad2fb8771e440af9e6c02edc6dbc6e2d
 +    '\r';
  //# sourceMappingURL=cursor-helpers.js.map
 \ No newline at end of file
+diff --git a/build/dom.d.ts b/build/dom.d.ts
+index 56aaedebc508232665803a4515810302690a1f7e..bbb66ee3705caba928e2c0a817ae73ac61d28156 100644
+--- a/build/dom.d.ts
++++ b/build/dom.d.ts
+@@ -34,6 +34,8 @@ export type DOMElement = {
+     onComputeLayout?: () => void;
+     onRender?: () => void;
+     onImmediateRender?: () => void;
++    /** Omega patch: called with a frame that fills the terminal, before it is painted; returns what is painted. */
++    onRows?: (output: string) => string;
+ } & InkNode;
+ export type TextNode = {
+     nodeName: TextName;
 diff --git a/build/dom.js b/build/dom.js
 index 9aed5ff83891673dfd577a9b9b1cddd03167ad65..7da4fe5fdd5016c43f116361fe3e929d49d9489b 100644
 --- a/build/dom.js
@@ -271,6 +284,42 @@ index 9aed5ff83891673dfd577a9b9b1cddd03167ad65..7da4fe5fdd5016c43f116361fe3e929d
  };
  export const createTextNode = (text) => {
      const node = {
+diff --git a/build/draw-node.d.ts b/build/draw-node.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3421a9961680c09c35b8248844eb8fd548385f7a
+--- /dev/null
++++ b/build/draw-node.d.ts
+@@ -0,0 +1,6 @@
++import { type DOMElement } from './dom.js';
++/**
++The painted rows of an element as it was laid out last. It only reads: it can be called at any time.
++*/
++declare const drawNode: (node: DOMElement) => string;
++export default drawNode;
+diff --git a/build/draw-node.js b/build/draw-node.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..17ba48b3d425b83aec0fad1aba972abe26cde3dd
+--- /dev/null
++++ b/build/draw-node.js
+@@ -0,0 +1,18 @@
++import Output from './output.js';
++import renderNodeToOutput from './render-node-to-output.js';
++// Omega patch: the painted rows of an element as it was laid out last. It only reads, so it can be called while React is
++// in the middle of something, and when the program ends.
++const drawNode = (node) => {
++    const { yogaNode } = node;
++    if (!yogaNode) {
++        return '';
++    }
++    const output = new Output({ width: yogaNode.getComputedWidth(), height: yogaNode.getComputedHeight() });
++    renderNodeToOutput(node, output, {
++        offsetX: -yogaNode.getComputedLeft(),
++        offsetY: -yogaNode.getComputedTop(),
++        skipStaticElements: true,
++    });
++    return output.get().output;
++};
++export default drawNode;
 diff --git a/build/hooks/use-input.js b/build/hooks/use-input.js
 index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a560073f3b5 100644
 --- a/build/hooks/use-input.js
@@ -300,33 +349,35 @@ index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a56
          if (options.isActive === false) {
              return;
 diff --git a/build/index.d.ts b/build/index.d.ts
-index 91f3bc4f2c03bbf74878f7012e031d602014aee5..2ed942de66269d7d764072f7eb60c56b995fca5e 100644
+index 91f3bc4f2c03bbf74878f7012e031d602014aee5..b1443020c60ff029459e956ba7084c71c4cf24ce 100644
 --- a/build/index.d.ts
 +++ b/build/index.d.ts
-@@ -29,6 +29,8 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
+@@ -29,6 +29,9 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
  export { default as useCursor } from './hooks/use-cursor.js';
  export type { CursorPosition } from './log-update.js';
  export { default as measureElement } from './measure-element.js';
 +export { default as cellsAtMost } from './cells-at-most.js';
++export { default as drawNode } from './draw-node.js';
 +export { knownToWrap, wrapsRows } from './wraps-rows.js';
  export type { DOMElement } from './dom.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  export type { KittyKeyboardOptions, KittyFlagName } from './kitty-keyboard.js';
 diff --git a/build/index.js b/build/index.js
-index 2324f29aa6b00acb66fb7f3a1364aac394d94898..b8f951ae7a2b6b28b6094990b9d8f1b121dd5ccb 100644
+index 2324f29aa6b00acb66fb7f3a1364aac394d94898..6badbf4acbb33455cdee5d5d14921d2fb2abd9af 100644
 --- a/build/index.js
 +++ b/build/index.js
-@@ -16,5 +16,7 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
+@@ -16,5 +16,8 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
  export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reader-enabled.js';
  export { default as useCursor } from './hooks/use-cursor.js';
  export { default as measureElement } from './measure-element.js';
 +export { default as cellsAtMost } from './cells-at-most.js';
++export { default as drawNode } from './draw-node.js';
 +export { knownToWrap, wrapsRows } from './wraps-rows.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23fafbf008 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71ca0c021a 100644
 --- a/build/ink.js
 +++ b/build/ink.js
 @@ -14,13 +14,21 @@ import { isDev } from './utils.js';
@@ -552,7 +603,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
          if (this.options.debug) {
              if (hasStaticOutput) {
                  this.fullStaticOutput += staticOutput;
-@@ -318,13 +444,32 @@ export default class Ink {
+@@ -318,13 +444,33 @@ export default class Ink {
          // Detect fullscreen: output fills or exceeds terminal height.
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
          const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
@@ -567,8 +618,9 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
 +        const outputToRender = isFullscreen ? (cut > 0 ? output.split('\n').slice(cut).join('\n') : output) : output + '\n';
 +        // The App draws a frame of exactly the terminal's height and no <Static> output in full-screen mode.
 +        if (this.lastOutputHeight >= this.options.stdout.rows && outputHeight === this.options.stdout.rows && this.fullStaticOutput === '') {
-+            this.lastOutput = output;
-+            this.lastOutputToRender = outputToRender;
++            // Omega patch: the app can show marked text in a frame, without laying anything out again.
++            this.lastOutput = this.rootNode.onRows?.(output) ?? output;
++            this.lastOutputToRender = this.lastOutput;
 +            this.lastOutputHeight = outputHeight;
 +            this.paintScreen();
 +            return;
@@ -588,7 +640,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -334,14 +479,39 @@ export default class Ink {
+@@ -334,14 +480,39 @@ export default class Ink {
              }
              return;
          }
@@ -631,7 +683,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
              this.log(outputToRender);
              if (sync) {
                  this.options.stdout.write(esu);
-@@ -351,13 +521,139 @@ export default class Ink {
+@@ -351,13 +522,145 @@ export default class Ink {
              // ThrottledLog manages its own bsu/esu at actual write time
              this.throttledLog(outputToRender);
          }
@@ -704,9 +756,10 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
 +        }
 +        this.framesHeld = held;
 +        if (screen === 'second' && this.firstScreen === undefined) {
-+            const { visible, heightWithoutLists, lowestHeight, lastTerminalRows, lastTerminalWidth } = this;
-+            this.firstScreen = { visible, heightWithoutLists, lowestHeight, lastTerminalRows, lastTerminalWidth };
++            const { visible, heightWithoutLists, lowestHeight, lastTerminalRows, lastTerminalWidth, fullStaticOutput } = this;
++            this.firstScreen = { visible, heightWithoutLists, lowestHeight, lastTerminalRows, lastTerminalWidth, fullStaticOutput };
 +            this.visible = 0;
++            this.fullStaticOutput = '';
 +        }
 +        else if (screen === 'first' && this.firstScreen !== undefined) {
 +            const { lastTerminalRows, lastTerminalWidth, visible, ...heights } = this.firstScreen;
@@ -714,6 +767,11 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
 +            Object.assign(this, heights, { visible: Math.max(0, visible - Math.max(0, (lastTerminalRows ?? rows) - rows)) });
 +            this.hasOtherWidth ||= lastTerminalWidth !== this.getTerminalWidth();
 +            this.firstScreen = undefined;
++        }
++        // The first screen never gets a frame that fills it, and is never cleared for one.
++        if (screen === 'first' && this.screen !== undefined) {
++            process.off('SIGCONT', this.repaintAfterStop);
++            this.screen = undefined;
 +        }
 +        if (!held && this.lastOutputHeight >= this.options.stdout.rows) {
 +            if (this.screen !== undefined) {
@@ -772,7 +830,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +668,15 @@ export default class Ink {
+@@ -372,6 +675,15 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -788,7 +846,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -384,8 +689,12 @@ export default class Ink {
+@@ -384,8 +696,12 @@ export default class Ink {
          if (sync) {
              this.options.stdout.write(bsu);
          }
@@ -803,7 +861,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
          this.restoreLastOutput();
          if (sync) {
              this.options.stdout.write(esu);
-@@ -404,12 +713,26 @@ export default class Ink {
+@@ -404,12 +720,26 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -830,7 +888,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
          this.restoreLastOutput();
          if (sync) {
              this.options.stdout.write(esu);
-@@ -455,7 +778,9 @@ export default class Ink {
+@@ -455,7 +785,9 @@ export default class Ink {
          // Mark as unmounted after the final render but before stdout writes
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
@@ -840,7 +898,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -485,6 +810,7 @@ export default class Ink {
+@@ -485,6 +817,7 @@ export default class Ink {
                  this.options.stdout.write(this.lastOutput + '\n');
              }
              else if (!this.options.debug) {
@@ -848,7 +906,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
                  this.log.done();
              }
          }
-@@ -544,6 +870,9 @@ export default class Ink {
+@@ -544,6 +877,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
@@ -859,7 +917,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..ef5053d590607b1cc7a38e1a3ff98a23
              // Sync lastOutput so that unmount's final onRender
              // sees it as unchanged and log-update skips it
 diff --git a/build/log-update.js b/build/log-update.js
-index 73e297d0185fa4861c33eaa11761d1418588f0c9..85b8fc60b26177ea21b542f4ea24895215b5c7a0 100644
+index 73e297d0185fa4861c33eaa11761d1418588f0c9..0d44f48c31d22fab1b098abb70ba14f74a1af4ac 100644
 --- a/build/log-update.js
 +++ b/build/log-update.js
 @@ -1,12 +1,129 @@
@@ -1286,7 +1344,7 @@ index 6934dc529bf94feed37afdf95633e4f36c6aad32..2bf313f4df18c081804d7d4c8e01a854
  };
  export default measureText;
 diff --git a/build/output.js b/build/output.js
-index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..bb7d0fcb1d9073bdb4c44325f2c38ebe6938384f 100644
+index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3c5eaef8d 100644
 --- a/build/output.js
 +++ b/build/output.js
 @@ -1,6 +1,42 @@
@@ -1360,7 +1418,27 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..bb7d0fcb1d9073bdb4c44325f2c38ebe
      }
      write(x, y, text, options) {
          const { transformers } = options;
-@@ -69,19 +108,10 @@ export default class Output {
+@@ -57,31 +96,30 @@ export default class Output {
+             transformers,
+         });
+     }
++    // Omega patch: whether nothing of these rows can be seen, so that an element there need not be looked at.
++    openClips = [];
++    cutsOff(y, height) {
++        const clip = this.openClips.at(-1);
++        return height > 0 && typeof clip?.y1 === 'number' && typeof clip.y2 === 'number' && (y + height <= clip.y1 || y >= clip.y2);
++    }
+     clip(clip) {
++        this.openClips.push(clip);
+         this.operations.push({
+             type: 'clip',
+             clip,
+         });
+     }
+     unclip() {
++        this.openClips.pop();
+         this.operations.push({
+             type: 'unclip',
          });
      }
      get() {
@@ -1382,7 +1460,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..bb7d0fcb1d9073bdb4c44325f2c38ebe
          }
          const clips = [];
          for (const operation of this.operations) {
-@@ -118,7 +148,7 @@ export default class Output {
+@@ -118,7 +156,7 @@ export default class Output {
                              const from = x < clip.x1 ? clip.x1 - x : 0;
                              const width = this.caches.getStringWidth(line);
                              const to = x + width > clip.x2 ? clip.x2 - x : width;
@@ -1391,7 +1469,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..bb7d0fcb1d9073bdb4c44325f2c38ebe
                          });
                          if (x < clip.x1) {
                              x = clip.x1;
-@@ -144,40 +174,101 @@ export default class Output {
+@@ -144,40 +182,101 @@ export default class Output {
                      for (const transformer of transformers) {
                          line = transformer(line, index);
                      }
@@ -1569,7 +1647,7 @@ index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759
 +};
 +export default paceFrames;
 diff --git a/build/render-node-to-output.js b/build/render-node-to-output.js
-index f00a27842045de18edfc7fbd6c65467a1d6f641c..231c3ad77a0113635b85eff55b0e26684be874c1 100644
+index f00a27842045de18edfc7fbd6c65467a1d6f641c..c4a616d368dcc7bc97b9f30c48bca7f8fd26f8c1 100644
 --- a/build/render-node-to-output.js
 +++ b/build/render-node-to-output.js
 @@ -1,6 +1,6 @@
@@ -1580,7 +1658,18 @@ index f00a27842045de18edfc7fbd6c65467a1d6f641c..231c3ad77a0113635b85eff55b0e2668
  import wrapText from './wrap-text.js';
  import getMaxWidth from './get-max-width.js';
  import squashTextNodes from './squash-text-nodes.js';
-@@ -90,7 +90,7 @@ const renderNodeToOutput = (node, output, options) => {
+@@ -81,6 +81,10 @@ const renderNodeToOutput = (node, output, options) => {
+         // Left and top positions in Yoga are relative to their parent node
+         const x = offsetX + yogaNode.getComputedLeft();
+         const y = offsetY + yogaNode.getComputedTop();
++        // Omega patch: a long chat is mostly out of sight.
++        if (output.cutsOff(y, yogaNode.getComputedHeight())) {
++            return;
++        }
+         // Transformers are functions that transform final text output of each component
+         // See Output class for logic that applies transformers
+         let newTransformers = transformers;
+@@ -90,7 +94,7 @@ const renderNodeToOutput = (node, output, options) => {
          if (node.nodeName === 'ink-text') {
              let text = squashTextNodes(node);
              if (text.length > 0) {
@@ -1854,21 +1943,27 @@ index 0000000000000000000000000000000000000000..38f3bfa8535314c7a26f4e9cd0b3f7a9
 +    };
 +};
 diff --git a/build/sanitize-ansi.js b/build/sanitize-ansi.js
-index 776ed3e090519cb51d24336bfe1b983bf88d4dcd..69c075d8567915d971b72de00e4f570ca197efd5 100644
+index 776ed3e090519cb51d24336bfe1b983bf88d4dcd..aa50149d69f0cea7b855ba1dfd8bba9b667da203 100644
 --- a/build/sanitize-ansi.js
 +++ b/build/sanitize-ansi.js
-@@ -1,4 +1,10 @@
+@@ -1,4 +1,16 @@
  import { hasAnsiControlCharacters, tokenizeAnsi } from './ansi-tokenizer.js';
 +// Omega patch: Ink measures a tab as nothing and a terminal moves by up to eight cells, and any other control
-+// character can move the cursor. Text takes two spaces for a tab, as the edit previews do, and drops the rest.
-+const plainControls = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
++// character can move the cursor. Text takes two spaces for a tab, as the edit previews do, and drops the rest, with the
++// characters that turn the writing direction of what stands behind them.
++const plainControls = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/;
 +const withoutControls = (text) => plainControls.test(text)
-+    ? text.replaceAll('\t', '  ').replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, '')
++    ? text.replaceAll('\t', '  ').replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, '')
 +    : text;
++// Omega writes only colours and links into a text, and they begin with ESC. The one-letter form of an order (U+0080 to
++// U+009F) and every other order, the one for the clipboard for instance, come from outside: from the name of a file.
++// A terminal ends such an order at the first control character in it, and reads what follows as the next one: a link with one
++// inside is not drawn at all.
++const ownLink = /^\u001B\]8;[^;\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]*;[^\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]*(?:\u0007|\u001B\\)$/;
  const sgrParametersRegex = /^[\d:;]*$/;
  // Strip ANSI escape sequences that would conflict with Ink's layout.
  // Preserved: SGR sequences (colors, bold, etc. - end with 'm') and
-@@ -6,12 +12,12 @@ const sgrParametersRegex = /^[\d:;]*$/;
+@@ -6,16 +18,17 @@ const sgrParametersRegex = /^[\d:;]*$/;
  // Stripped: cursor movement, screen clearing, and other control sequences.
  const sanitizeAnsi = (text) => {
      if (!hasAnsiControlCharacters(text)) {
@@ -1879,10 +1974,15 @@ index 776ed3e090519cb51d24336bfe1b983bf88d4dcd..69c075d8567915d971b72de00e4f570c
      for (const token of tokenizeAnsi(text)) {
          if (token.type === 'text' || token.type === 'osc') {
 -            output += token.value;
-+            output += token.type === 'text' ? withoutControls(token.value) : token.value;
++            output += token.type === 'text' ? withoutControls(token.value) : ownLink.test(token.value) ? token.value : '';
              continue;
          }
          if (token.type === 'csi' &&
+             token.finalCharacter === 'm' &&
++            token.value.startsWith('\u001B') &&
+             token.intermediateString === '' &&
+             sgrParametersRegex.test(token.parameterString)) {
+             output += token.value;
 diff --git a/build/wrap-text.js b/build/wrap-text.js
 index 7cee4b8a500df85b2df3294904834c0091289e8c..8865ac6e01df8c356adba84a1957245fe405fe4a 100644
 --- a/build/wrap-text.js

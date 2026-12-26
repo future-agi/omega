@@ -53,7 +53,7 @@ function cardFor(computer: string | undefined, places: readonly string[]): ChatC
       ...(computer === undefined
         ? {}
         : {
-            again: `other files on "${computer}" that you name, in this chat`,
+            again: `other files on "${computer}" that you name, ${UNTIL_CLOSED}`,
             brief: `files on ${computer}`,
             note: "Your message goes on in any case; without a yes the model sees only the name. /permissions lists an answer for the chat, /approve clear ends it.",
           }),
@@ -114,3 +114,4 @@ export function farFilesOf(isAsked: boolean): FarFiles {
     },
   };
 }
+import { UNTIL_CLOSED } from "./kept-families.js";

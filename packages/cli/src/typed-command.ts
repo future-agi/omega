@@ -11,6 +11,7 @@
  * No runtime dependency beyond Node builtins: the bin's fast path (cli-fast-dispatch.ts) loads this module too.
  */
 import { statSync } from "node:fs";
+import { isatty } from "node:tty";
 
 const VERSION_SPELLINGS: ReadonlySet<string> = new Set([
   "--version",
@@ -169,6 +170,15 @@ function slashWord(word: string, env: NodeJS.ProcessEnv): string {
   return last === undefined || isFolder(word) ? word : `/${last}`;
 }
 
+function isThere(word: string): boolean {
+  try {
+    statSync(word);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isFolder(word: string): boolean {
   try {
     return statSync(word).isDirectory();
@@ -222,8 +232,68 @@ export const WORD_HINTS: ReadonlyMap<string, string> = new Map(
   ].flatMap(([words = "", hint = ""]) => words.split(" ").map((word) => [word, hint] as const)),
 );
 
+/** The flags of `omega chat` that also begin a command line of their own, with the short forms that other tools have. */
+const CHAT_FLAGS: ReadonlyMap<string, string> = new Map(
+  [
+    ["--continue", "--resume", "--session", "--model", "--backend", "--workspace"],
+    ["--fullscreen", "--no-tui", "--plain", "--image", "--attach", "-p"],
+  ]
+    .flat()
+    .map((flag): [string, string] => [flag, flag])
+    .concat([
+      ["-c", "--continue"],
+      ["-r", "--resume"],
+      ["-m", "--model"],
+      ["--print", "-p"],
+      ["--prompt", "-p"],
+    ]),
+);
+
+/** Where the program runs: only a person at a terminal is taken into the chat. */
+export interface TypedAt {
+  readonly atTerminal: boolean;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+const typedHere = (): TypedAt => ({ atTerminal: isatty(0) && isatty(1), env: process.env });
+
+/**
+ * The same command line with `chat` in front, where the word may be left out; undefined where it may not.
+ *
+ * `omega` alone opens the chat for a person at a terminal, and so does a question: one argument with a space in it, which the chat then
+ * sends. A flag of the chat needs no `chat` in a script either: it was only an error there. In a pipe, a script or CI the other two stay
+ * as they were, and one word that is no command stays an error, so a mistyped command never goes to a model.
+ */
+export function asChat(args: readonly string[], at: TypedAt = typedHere()): string[] | undefined {
+  const [first = "", ...rest] = args;
+  const flag = first.split("=")[0]!;
+  const meant = CHAT_FLAGS.get(flag);
+  if (meant === "-p" && first !== flag) return ["chat", "-p", first.slice(flag.length + 1), ...rest];
+  if (meant !== undefined) return ["chat", `${meant}${first.slice(flag.length)}`, ...rest];
+  const ci = at.env["CI"]?.toLowerCase() ?? ""; // as ciEnvironment (cli-headless-exit.ts), which the first line of the program does not load
+  if (!at.atTerminal || !["", "0", "false"].includes(ci)) return undefined;
+  if (args.length === 0) return ["chat"];
+  return args.length === 1 && isQuestion(first, at.env) ? ["chat", "--tui", first.trim()] : undefined;
+}
+
+/** Several words in one argument that are the name of no folder and no file here and hold no key: such a name never goes to a model. */
+function isQuestion(text: string, env: NodeJS.ProcessEnv): boolean {
+  // A chat runs what begins with ! or /, so that is typed there and not sent along.
+  return /\S\s+\S/u.test(text) && !/^\s*[-!/]/u.test(text) && typedWordHint(text, [], () => undefined, env) === ASK;
+}
+
 /** A key pasted where a command belongs (the printed line masks it). */
 const KEY_STARTS: readonly string[] = ["sk-", "sk_", "gsk_", "xai-", "hf_", "AIza"];
+/**
+ * A key anywhere in a longer text: the way keys begin, a variable with its value, or a long run that mixes small letters, capital letters
+ * and digits as no name does. `hf_hub_download`, `sk-learn` and the id of a commit are no keys. The rule for a question that shows its
+ * answer (chat/credential-value.ts) is wider; this file loads nothing.
+ */
+const KEYS_INSIDE: readonly RegExp[] = [
+  /(?:^|[^\w-])(?:sk[-_]|pk-|rk_|gsk_|xai-|nvapi-|pplx-|csk-|hf_|r8_|AIza|ABSK|AKIA|AQ\.|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|eyJ|tvly-|jina_|fw_)(?=[\w-]*\d|[\w-]{20})[\w-]{6}/u,
+  /(?:KEY|TOKEN|SECRET|PASSWORD)=["']?[^\s"'$]{8}/u,
+  /(?<![A-Za-z\d])(?=[A-Za-z\d]{20})(?=[A-Z\d]*[a-z])(?=[a-z\d]*[A-Z])\d*(?:[A-Za-z]+\d+){2}/u,
+];
 /** A model's own name, with the vendor that serves it. */
 const MODEL_NAMES: readonly (readonly [RegExp, string])[] = [
   [/^(?:gpt-|chatgpt-|o[134](?:-|$))[\w.-]*$/u, "openai"],
@@ -264,15 +334,20 @@ export function typedWordHint(
 ): string | undefined {
   const word = slashWord(first.trim(), env);
   const typed = plainDashes(word).toLowerCase();
-  if (KEY_STARTS.some((start) => word.startsWith(start))) return KEY;
+  if (KEY_STARTS.some((start) => word.startsWith(start)) || KEYS_INSIDE.some((key) => key.test(word)))
+    return KEY;
   if (word === ".") return "To chat in this folder, type: omega chat";
   if (/^[^"'`$%&|<>^]+$/u.test(word)) {
     const quoted = /^[\w.:\\/~-]+$/u.test(word) ? word : `"${word}"`;
     if (/agent[^/\\]*\.json$/iu.test(word))
       return `To run an agent file, type: omega run --spec ${quoted}`;
-    if (/^\.\.?$|[\\/]/u.test(word) && isFolder(word))
+    if (/^\.\.?$|[\\/\s]/u.test(word) && isFolder(word))
       return `To chat in that folder, type: omega chat --workspace ${quoted}`;
   }
+  // A name with a quote or another sign in it is not printed, and it is a name all the same.
+  if (/\s/u.test(word) && isFolder(word))
+    return "A folder here has that name. To chat in it, go into it and type: omega";
+  if (/\s/u.test(word) && isThere(word)) return `A file here has that name. ${ASK}`;
   if (/\s/u.test(word) || /\w\?$/u.test(word)) return ASK;
   const slash = /^\/([a-z][a-z-]*)$/u.exec(typed)?.[1];
   if (slash !== undefined) {

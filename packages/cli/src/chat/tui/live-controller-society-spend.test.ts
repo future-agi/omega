@@ -166,10 +166,10 @@ const systemText = (messages: readonly TuiMessage[]): string => messages.filter(
 async function costLine(controller: ChatTuiController, c: ReturnType<typeof collector>): Promise<{ readonly input: number; readonly output: number }> {
   const before = c.messages.length;
   controller.dispatchSlash!("/cost");
-  await vi.waitFor(() => expect(c.messages.slice(before).some((m) => /session: \d+ tok in/.test(m.text))).toBe(true), { timeout: 10_000 });
-  const line = c.messages.slice(before).map((m) => m.text).find((text) => /session: \d+ tok in/.test(text))!;
-  const match = /session: (\d+) tok in · (\d+) out/.exec(line)!;
-  return { input: Number(match[1]), output: Number(match[2]) };
+  await vi.waitFor(() => expect(c.messages.slice(before).some((m) => /this chat: [\d,]+ tokens in/.test(m.text))).toBe(true), { timeout: 10_000 });
+  const line = c.messages.slice(before).map((m) => m.text).find((text) => /this chat: [\d,]+ tokens in/.test(text))!;
+  const match = /this chat: ([\d,]+) tokens in · ([\d,]+) out/.exec(line)!;
+  return { input: Number(match[1]!.replaceAll(",", "")), output: Number(match[2]!.replaceAll(",", "")) };
 }
 
 async function settled(c: ReturnType<typeof collector>, model: CapableModel): Promise<void> {
@@ -351,6 +351,8 @@ describe("S2-spend-b (re-check R8) — the full-screen lanes merge keeps the lea
     const before = model.requests.length;
     controller.setWorkflowMode?.("direct");
     controller.submit("Say hello.");
+    // `quiet` alone is content with 400 ms without a request, which a slow machine needs before the first one.
+    await vi.waitFor(() => expect(model.requests.slice(before).map(callKind)).toContain("lead"), { timeout: 30_000 });
     await quiet(model);
     const turnKinds = model.requests.slice(before).map(callKind);
     expect(turnKinds.filter((kind) => kind === "lead"), "one lead call").toHaveLength(1);

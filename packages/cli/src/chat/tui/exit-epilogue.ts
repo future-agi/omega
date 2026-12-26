@@ -14,6 +14,16 @@ export function registerTuiExitEpilogue(controller: object, read: (save: TuiExit
   };
 }
 
+const lastWords = new WeakMap<object, () => string>();
+
+/** What a full-screen chat leaves in the shell above the closing text: the terminal takes its screen away with everything on it. */
+export function registerTuiLastWords(controller: object, take: () => string): () => void {
+  lastWords.set(controller, take);
+  return () => {
+    if (lastWords.get(controller) === take) lastWords.delete(controller);
+  };
+}
+
 export function readTuiExitEpilogue(controller: object, save: TuiExitSave = "saved"): string {
   return epilogues.get(controller)?.(save) ?? "";
 }
@@ -29,13 +39,16 @@ export function createTuiExitText(
 ): { readonly read: () => void; readonly print: () => void; readonly flush: () => void } {
   let texts: Readonly<Record<TuiExitSave, string>> | undefined;
   let known: TuiExitSave = "failed";
+  let words = "";
   const show = (save: TuiExitSave): void => {
-    const text = texts?.[save] ?? "";
+    const text = words + (texts?.[save] ?? "");
+    words = "";
     texts = undefined;
     if (text.length > 0) write(text);
   };
   return {
     read: () => {
+      try { words = lastWords.get(controller)?.() ?? ""; } catch { words = ""; } // leaving comes first
       texts = {
         saved: readTuiExitEpilogue(controller, "saved"),
         failed: readTuiExitEpilogue(controller, "failed"),

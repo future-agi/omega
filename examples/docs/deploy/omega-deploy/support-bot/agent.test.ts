@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { studioRuntimeHooks } from "@omega/studio";
 import { app, support } from "./agent.ts";
 
 test("the project has one agent entry, the module and export its manifest names", async () => {
@@ -13,5 +14,6 @@ test("the project has one agent entry, the module and export its manifest names"
   assert.deepEqual(manifest.entries, [{ id: "support", kind: "agent", module: "./agent.ts", export: "support" }]);
   assert.equal(support.spec.id, "support");
   assert.equal(support.spec.model, "echo");
-  assert.equal(typeof app.runWorkflow, "function");
+  // Studio calls it with its hooks.
+  assert.equal(typeof app(studioRuntimeHooks()).runWorkflow, "function");
 });

@@ -1,4 +1,4 @@
-import type { UndoPlan } from "../undo-plan.js";
+import type { UndoPlan } from "../undo-plan.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js"; import type { StandingYes } from "../take-back-yes.js";
 import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
 /**
  * The data contract for the Ink chat TUI. Every component is a pure function of (its slice of this
@@ -14,10 +14,10 @@ import type { McpAddProbeOutcome } from "../mcp-probe.js";
 import type { McpToolChecklistItem, McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import type { ScheduledTask, ScheduledWorkflowTarget, ScheduleTrigger } from "../scheduler.js";
 import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
-import type { ChatCompletionListPathEntries } from "../input-completion.js";
+import type { ChatCompletionListPathEntries } from "../input-completion.js"; import type { ProjectFiles } from "../project-files.js";
 import type { ChatInputCostPreview } from "../input-cost-preview.js";
 import type { SocietyTreeStreamEvent } from "@omega/core";
-import type { SocietyTree } from "../../society/contract.js";
+import type { SocietyTree } from "../../society/contract.js"; import type { OutputFacts } from "./whole-output.js";
 import type { SocietyBoardEvent } from "@omega/studio-protocol";
 import type { RunningProcess } from "../process-registry.js";
 import type { ChatPermissionMode } from "../operator-state.js";
@@ -50,6 +50,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** The card of `/diff` shows every line: the whole diff fits the window. */
+  readonly shownWhole?: true;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
 }
@@ -111,6 +113,8 @@ export interface TuiMessage {
   readonly verboseOnly?: true;
   /** Omega ended the work by itself before it was finished, and why, in plain words: the closing row says it. */
   readonly ownStop?: string;
+  /** A second look found something wrong or missing in what was made, and the person reads it below: `Still open: ...`. */
+  readonly stillOpen?: true;
   /** What failed, in a few words for the status line, when the turn ended with this message. */
   readonly failed?: string;
 }
@@ -131,11 +135,17 @@ export interface TuiTool {
   readonly output?: string;
   /** Absolute path to the complete body when the in-memory preview is bounded. */
   readonly outputPath?: string;
+  /** `output` is all that a command printed, or the beginning of it: what the rows say about the whole. */
+  readonly facts?: OutputFacts;
+  /** What a command had printed when it was stopped; `output` only says that it was. */
+  readonly printed?: string;
   /** The full untouched receipt behind a condensed `output`, shown by `/verbose`. */
   readonly raw?: string;
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
   readonly elapsedMs?: number;
+  /** The card shows every line of this diff: it fits the window. */
+  readonly shownWhole?: true;
   /** Trusted controller-provided host where this tool executed. */
   readonly executionTarget?: string;
 }
@@ -262,6 +272,8 @@ export interface TuiStatus {
    * fires on interrupt (Esc must HOLD the queue) and on a slash finishing mid-turn.
    */
   readonly settledTurn?: boolean;
+  /** On the frame that ends a message: how it ended. Never on the frame of a command or of a stop. The window's title reads it. */
+  readonly turnEnd?: "done" | "failed";
   /**
    * Marks the frame that ends the STARTUP busy period (the session just became ready). The HUD is
    * busy ("starting") while the session boots, so the App queues anything typed then; this frame
@@ -588,15 +600,16 @@ export interface ChatTuiController {
    * Resolve a pending approval. Remote controllers may wait for server acknowledgement. `cause` says
    * why a `deny` was sent when the person did NOT choose it — the turn was stopped at the card
    * (`interrupted`) or the unattended auto-deny fired (`timed_out`) — so the model is told "no answer",
-   * not "the operator declined". Absent ⇒ the person chose deny.
+   * not "the operator declined". Absent ⇒ the person chose deny. `words` are what they wrote on the card in place of a yes.
    */
-  resolveApproval(id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause): void | Promise<void>;
+  resolveApproval(id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause, words?: string): void | Promise<void>;
   /**
    * Dispatch a backend slash command against the controller's LIVE persistent session (the real
    * slash registry), rendering its output to the transcript. When present, the App routes backend
-   * `/…` commands here so stateful commands mutate the same session as turns.
+   * `/…` commands here so stateful commands mutate the same session as turns. Settles when the command has ended; one that waits for
+   * the session to start has not.
    */
-  dispatchSlash?(line: string): void;
+  dispatchSlash?(line: string): void | Promise<unknown>;
   /**
    * Does this name (`/pr-reviewer`) run a command right now? Also true for the skills, plugin commands, saved
    * workflows and project commands of this session, which no list of the App holds. False until the session started.
@@ -604,6 +617,15 @@ export interface ChatTuiController {
   answersSlash?(token: string): boolean;
   /** Fork the current session, rewind through a selected user turn, and return its text for editing. */
   editTranscriptTurn?(turn: number): Promise<TuiTranscriptEditResult>;
+  /** The person's own messages of this chat, oldest first, for `/rewind`. Undefined until the session started. */
+  rewindPoints?(): readonly RewindPoint[] | undefined;
+  /** What going back to before this message can do to the files, and what stays. Changes nothing. */
+  rewindFiles?(point: RewindPoint): RewindFiles;
+  /**
+   * Go back to before this message and give its text. `files`: what {@link rewindFiles} said, when the files go back too. The
+   * longer chat stays among the saved ones.
+   */
+  rewindTo?(point: RewindPoint, files?: RewindFiles): Promise<TuiTranscriptEditResult & { /** What was done, for the chat. */ readonly note?: string }>;
   /** Run a `!cmd` quick-shell through the governed sandbox, rendering output to the transcript. */
   runShell?(cmd: string): void;
   /** Pick a model from the model picker (vendor id). */
@@ -620,8 +642,8 @@ export interface ChatTuiController {
   refreshModelOptions?(): void;
   /** The model options as they are now: another window may have saved or removed a key since the last `onModelOptions`. */
   modelOptionsNow?(): readonly TuiModelOption[];
-  /** Complete first-run onboarding with a real provider/model and persist setup completion. */
-  completeOnboarding?(vendor: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
+  /** Complete first-run onboarding with a real provider/model and persist setup completion. `modelId`: the model that the person chose. */
+  completeOnboarding?(vendor: string, modelId?: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
   /**
    * Read and persist an existing Codex login; never a Claude Code login.
    * Omitted vendors preserves unrestricted Codex reuse. An empty list reads and stores nothing.
@@ -637,8 +659,8 @@ export interface ChatTuiController {
    * paste (F-L04-03: Omega has no Claude plan sign-in). Returns the page's address.
    */
   openAnthropicConsole?(): Promise<{ readonly url: string }>;
-  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is; with `keyRefused` the field opens again. `notInUse` says which key is used before the saved one, `notChecked` that the provider could not be asked about it. */
-  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; notInUse?: string; notChecked?: string }>;
+  /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is; with `keyRefused` the field opens again. `notInUse` says which key is used before the saved one, `notChecked` that the provider could not be asked about it, and `models` which models the provider names for this key. */
+  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; notInUse?: string; notChecked?: string; models?: readonly string[] }>;
   /**
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
@@ -701,7 +723,8 @@ export interface ChatTuiController {
    */
   importLocalAgents?(rawArgs: string | undefined): Promise<{ readonly text: string }>;
   /** UI-G4 — `/diff [args]`: compute the working-tree diff + render it into the transcript as a clean diff card. */
-  showDiff?(argv: readonly string[]): void;
+  /** `view` gets a diff first and says whether it shows it itself; otherwise it comes as a card with every line. */
+  showDiff?(argv: readonly string[], view?: (diff: string, label: string) => boolean): void;
   /** The question before `/undo`. Undefined when there is nothing to take back: `undoEdits` then says why. Changes nothing. */
   undoPlan?(): UndoPlan | undefined;
   /** UI-G1 — `/undo`: takes back the file changes of the last message. `plan`: what the person said yes to; when it is no longer so, nothing changes. */
@@ -731,6 +754,10 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  /** The saved chats of the person's other folders, for the same list. */
+  listOtherFolderChats?(): Promise<readonly OtherFolderChat[]>;
+  /** End this chat and open that one in its folder. Gives the reason when it cannot; this chat then stays open. */
+  openOtherFolderChat?(chat: OtherFolderChat): Promise<string | undefined>;
   /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
@@ -743,6 +770,8 @@ export interface ChatTuiController {
   setManagedAttachments?(attachments: readonly TuiManagedAttachmentInput[]): readonly TuiManagedAttachmentInput[];
   /** List a directory's governed entries for `@`-path mention completion in the composer (I4). */
   listPathEntries?: ChatCompletionListPathEntries;
+  /** Files anywhere in the project whose path holds the letters typed after `@`, the best first. */
+  findPaths?: ProjectFiles["find"];
   /** Estimate newly attached @file or /load content without sending it. */
   previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   /** Toggle society mode (Phase F): when on, a turn runs through the multi-agent society + live tree. */
@@ -820,6 +849,10 @@ export interface ChatTuiController {
    * what happens to a mode chosen now.
    */
   permissionModePending?(): boolean;
+  /** Every yes that stands: of this chat, and saved for later ones. */
+  standingYeses?(): readonly StandingYes[];
+  /** Ends a yes, in this chat and where it is saved, and says so in a sentence. */
+  takeBackYes?(yes: StandingYes): string;
   /** Current browser-autonomy posture. */
   browserAutonomy?(): "auto" | "approve";
   /** Update browser autonomy without changing file or shell permission policy. */
@@ -850,7 +883,7 @@ export interface ChatTuiController {
   /** What to tell the person when the managed settings, as they are now, do not allow the model in use: no message is sent to it. */
   modelRuleRefusal?(): string | undefined;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
-  retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
+  retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }>;
   /**
    * F30 — the display settings this screen owns (the App keeps them in React state + the preferences
    * file). The App calls this at mount and on every change so the backend receipts that report them
@@ -912,6 +945,8 @@ export interface TuiEventHandlers {
    * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
    */
   onStreamHeld?(chars: number): void;
+  /** The newest lines that the command of this step has printed while it runs, the last one at the end. */
+  onToolOutput?(id: string, lines: readonly string[]): void;
   /** The model writes a call, piece by piece; undefined when it begins an answer anew. */
   onToolWriting?(writing: TuiToolWriting | undefined): void;
   /**
@@ -919,6 +954,8 @@ export interface TuiEventHandlers {
    * message box, before what is there now. Called once per text, in the order they were sent.
    */
   onTextReturned?(text: string): void;
+  /** The provider in use does not have this model, or not for this account: the models it has are listed, and the message is back in the box. */
+  onModelRefused?(refused: { readonly vendor: string; readonly model: string }): void;
   /**
    * The sign-in, key or plan of this chat ended: the ways on. No message is sent until one is chosen. Undefined when the
    * chat goes on with another connection.

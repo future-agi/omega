@@ -8,7 +8,7 @@
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { askDisk, openedSpelling } from "./disk-paths.js";
-import { regExpTest } from "./own-fields.js";
+import { regExpExec, regExpTest } from "./own-fields.js";
 import {
   fieldGlobSegments,
   type GlobSegment,
@@ -107,12 +107,15 @@ const MAX_DEPTH = 6;
 /** So many names of a protected folder are compared with a pattern for every folder below; past it the pattern counts as finding one. */
 const MAX_LISTED = 500;
 
-/** The name of a program without its folder and its ending. */
-export const windowsProgramName = (word: string): string =>
-  path.win32
-    .basename(word.replace(/^@+/, ""))
+/** The name of a program without its folder and its ending. `C:` alone is a command of cmd: it goes to that drive. */
+export const windowsProgramName = (word: string): string => {
+  const name = word.replace(/^@+/, "");
+  if (regExpTest(/^[a-z]:$/i, name)) return name.toLowerCase();
+  return path.win32
+    .basename(name)
     .replace(/\.(?:exe|cmd|bat|com)\.*$/i, "")
     .toLowerCase();
+};
 
 const valueOf = (env: WindowsValues, name: string): string | undefined => {
   const wanted = name.toLowerCase();
@@ -862,6 +865,9 @@ function placesOf(
     const filled = openedSpelling(own.replaceAll(HERE, folder));
     const absolute = path.win32.resolve(folder, filled);
     places.add(absolute);
+    // `C:x` seen from another drive: `x` at the top of that one, unless a command went on there.
+    const [, drive, name] = regExpExec(/^([a-z]:)([^\\/].*)$/is, filled) ?? [];
+    if (drive !== undefined && name !== undefined) places.add(path.win32.resolve(`${drive}\\`, name));
     const found = windowsSpellings(
       path.win32.isAbsolute(filled) ? filled : `${folder}\\${filled}`,
       temp,

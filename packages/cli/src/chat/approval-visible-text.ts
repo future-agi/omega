@@ -47,11 +47,18 @@ const IN_ITS_PLACE = [
 const UNSEEN =
   "[\\p{Cf}\\p{Default_Ignorable_Code_Point}\\p{Zl}\\p{Zp}\\p{Cs}\\u2800\\u{13441}\\u{13442}\\u{16fe4}\\u{1d159}]|(?! )\\p{Zs}";
 const UNSEEN_TEXT = new RegExp(`(?!${IN_ITS_PLACE})(?:${UNSEEN})`, "mu");
-const DRAWN_OTHERWISE = new RegExp(`\\t|${UNSEEN_TEXT.source}`, "gmu");
+/**
+ * The mark in front of a card's own choices, and signs that look like it. A text with them in it could show a list of choices
+ * of its own, so they are written out too. A person can see them, so the card says nothing about hidden characters. The card
+ * of a script writes `‹U+000A›` itself.
+ */
+const LIKE_THE_MARK =
+  "(?:[❯❱❭⟩＞⧽ᐳᐅ⮞⯈▸▹►▻▶▷⏵➤➢➣]|(?<!‹U\\+[0-9A-FX]{4,6})›)[\\ufe0e\\ufe0f]?";
+const DRAWN_OTHERWISE = new RegExp(`\\t|${LIKE_THE_MARK}|${UNSEEN_TEXT.source}`, "gmu");
 
 /** A tab is two spaces, as in the edit previews. */
-const drawnAs = (character: string): string =>
-  character === "\t" ? "  " : characterCode(character);
+const drawnAs = (characters: string): string =>
+  characters === "\t" ? "  " : Array.from(characters, characterCode).join("");
 
 /** Whether `text` has characters a card writes out as codes: the card then says that it found hidden characters. */
 export function hasUnseenText(text: string): boolean {

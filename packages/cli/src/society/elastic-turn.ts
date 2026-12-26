@@ -381,7 +381,7 @@ export async function runElasticSocietyChatTurn(input: ElasticChatTurnInput): Pr
   const provider = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {}).provider(input.provider);
   const evidence: ElasticExecutionEvidence = { tree: EMPTY_SOCIETY_TREE, members: [] };
   try {
-    return await runBoundedElasticSocietyChatTurn({ ...input, signal: bound.signal }, bound, provider, evidence);
+    return await bound.within(() => runBoundedElasticSocietyChatTurn({ ...input, signal: bound.signal }, bound, provider, evidence));
   } catch {
     const why = bound.signal.reason instanceof Error ? bound.signal.reason.message : "elastic society stopped because an execution stage failed";
     if (evidence.spendStop !== undefined) input.spend?.stopped?.(evidence.spendStop);
@@ -462,7 +462,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   let lastRoundFailedUnits: Array<{ readonly id: string; readonly error: string }> = [];
   // Units of the current plan to run again: set only when some of the plan's units completed and others failed.
   let pendingFailedUnits: ParallelUnit[] = [];
-  const deadlineMs = bound.deadlineAt; const planNote: { why?: string | undefined } = {}; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
+  const now = () => Date.now() - bound.stoodMs(), deadlineMs = now() + bound.timeLeftMs(); const planNote: { why?: string | undefined } = {}; const concerns = { unable: new Map<string, string>(), refused: new Map<string, string>() }; const memberIds = new Map<string, string>(); // per plan: members that could not act, and units the provider refused; per run: each seat's member
   const result = await runElasticSociety({
     decomposeParallel: async (_feedback, round) => {
       checkAdmission("decompose");
@@ -578,7 +578,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     maxMembers,
     maxConcurrent,
     deadlineMs,
-    now: () => Date.now(),
+    now,
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 
@@ -599,7 +599,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   if (joined.trim().length === 0 && usableLaneOutputs.length > 0) {
     joined = usableLaneOutputs.length === 1
       ? usableLaneOutputs[0]?.output ?? ""
-      : bound.reason() === undefined && Date.now() < deadlineMs
+      : bound.reason() === undefined && bound.timeLeftMs() > 0
         ? await bound.run((signal) => join(provider, input.text, usableLaneOutputs, signal)).catch(() => concatenateMemberOutputs(usableLaneOutputs))
         : concatenateMemberOutputs(usableLaneOutputs); // out of budget: deterministic assembly, no extra spend
   }

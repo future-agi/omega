@@ -92,6 +92,9 @@ afterEach(() => {
   h.isContinuing.mockReturnValue(false);
 });
 
+/** A paused run goes on without a question (run/ContinueAgain.tsx): these cases are about the requests. */
+const PAUSED = { status: "paused" } as StudioRunView;
+
 describe("EntryView continueRun settle window and continuingRuns", () => {
   it("holds continuingRuns in flight and through ACTION_SETTLE_MS after resolve before allowing a second send", async () => {
     vi.useFakeTimers();
@@ -102,7 +105,7 @@ describe("EntryView continueRun settle window and continuingRuns", () => {
 
     expect(story.continuingRuns?.has("other_run")).toBe(false);
 
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     host!.render();
     expect(h.continueRun).toHaveBeenCalledTimes(1);
     expect(h.continueRun).toHaveBeenCalledWith("other_run", {}, { background: true });
@@ -113,20 +116,20 @@ describe("EntryView continueRun settle window and continuingRuns", () => {
     await host!.settle();
 
     expect(story.continuingRuns?.has("other_run")).toBe(true);
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(ACTION_SETTLE_MS - 1);
     host!.render();
     expect(story.continuingRuns?.has("other_run")).toBe(true);
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1);
     host!.render();
     expect(story.continuingRuns?.has("other_run")).toBe(false);
 
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     host!.render();
     expect(h.continueRun).toHaveBeenCalledTimes(2);
     expect(h.continueRun).toHaveBeenNthCalledWith(2, "other_run", {}, { background: true });
@@ -144,7 +147,7 @@ describe("EntryView continueRun settle window and continuingRuns", () => {
     mount("shown_run");
     const timersBefore = vi.getTimerCount();
 
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     host!.render();
     expect(story.continuingRuns?.has("other_run")).toBe(true);
 
@@ -153,14 +156,14 @@ describe("EntryView continueRun settle window and continuingRuns", () => {
 
     expect(vi.getTimerCount()).toBe(timersBefore + 1);
     expect(story.continuingRuns?.has("other_run")).toBe(true);
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(ACTION_SETTLE_MS);
     host!.render();
     expect(story.continuingRuns?.has("other_run")).toBe(false);
 
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     host!.render();
     expect(h.continueRun).toHaveBeenCalledTimes(2);
 
@@ -178,23 +181,23 @@ describe("EntryView continueRun settle window and continuingRuns", () => {
     h.continueRun.mockReturnValueOnce(pending.promise);
     mount("shown_run");
 
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     host!.render();
     expect(h.continueRun).toHaveBeenCalledTimes(1);
 
     shownRunId = "other_run";
     host!.render();
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.shownContinue).not.toHaveBeenCalled();
 
     pending.resolve(runView("other_run", "running"));
     await host!.settle();
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.shownContinue).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(ACTION_SETTLE_MS);
     host!.render();
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.shownContinue).toHaveBeenCalledTimes(1);
   });
 });

@@ -80,7 +80,7 @@ describe("Session Search tool card state", () => {
     expect(card.state).toBe("ok");
     expect(card.summary).toBe(summary);
     expect(card.message.tool?.state).toBe("ok");
-    expect(card.frame).toContain("○ Session Search");
+    expect(card.frame).toContain("· Session Search");
     // With a refusal envelope the card body is its cause and next step; without one, the summary line.
     expect(card.frame).toContain(result === tooBroad ? "Next: Name a topic word" : summary);
     expect(card.frame).not.toContain("✗");

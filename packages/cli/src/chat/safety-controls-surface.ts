@@ -372,13 +372,13 @@ function runApproveCommand(input: SafetyControlSlashCommandInput, line: string):
 
   if (/^clear$/i.test(value)) {
     const cleared = input.state.approvedCommandPrefixes.length + input.state.approvedToolCalls.allowed.length;
-    input.state.approvedCommandPrefixes.length = 0; input.state.approvedToolCalls.clear();
+    input.state.approvedCommandPrefixes.length = 0; input.state.approvedToolCalls.clear(); const elsewhere = afterClearing(input.state.approvedToolCalls);
     writeOut(input.io, formatSafetyControlReceipt("approve", {
       action: "clear",
       cleared,
       approvals: 0,
       ...(parsed.json && saved() > 0 ? { savedForLaterChats: saved() } : {})
-    }, parsed.json, true, workflow) + (parsed.json ? "" : savedForLater(saved())));
+    }, parsed.json, true, workflow) + (parsed.json ? "" : savedForLater(saved()) + (elsewhere === undefined ? "" : `  ${elsewhere}\n`)));
     return;
   }
 
@@ -833,3 +833,4 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
   }
   writeOut(input.io, `Active permission profile set to "${resolved.profile.name}" (mode=${resolved.profile.mode}, source=${resolved.profile.source}).\n`);
 }
+import { afterClearing } from "./session-tool-approvals.js";

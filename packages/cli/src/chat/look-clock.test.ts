@@ -166,6 +166,7 @@ async function chat(looks: readonly (string | undefined)[], doesItAgain = false)
         const content = looks[looked++];
         return content === undefined ? await silent() : { content };
       }
+      if (request.agent.id === "chat-finding-kind") return { content: "KIND: MISSING" };
       if (request.agent.id !== "chat-probe") return { content: "{}" };
       const isSentBack = JSON.stringify(request.messages).includes("[ADVERSARIAL-VERIFY]");
       if (written > (isSentBack && doesItAgain ? 1 : 0)) return { content: "Made add.js." };
@@ -185,7 +186,7 @@ async function chat(looks: readonly (string | undefined)[], doesItAgain = false)
     trace: new InMemoryTraceSink(),
     isTty: true,
     json: false,
-    io: { env: {} },
+    io: { env: { OMEGA_CHAT_VERIFY_RETRIES: "1" } }, // each answer is looked at
   });
   const spec = {
     id: "chat-probe",
@@ -215,7 +216,7 @@ describe("a chat whose look says nothing", () => {
   it("still says what an earlier look found in the same answer", async () => {
     const { status, line } = await chat(["VERDICT: WRONG\nFLAW: add.js is empty", undefined]);
     expect(status).toBe("refuted");
-    expect(line).toBe("⚠ An independent check could not confirm this: add.js is empty");
+    expect(line).toBe("Still open: add.js is empty");
   });
 
   it("says that nobody looked at a repair", async () => {

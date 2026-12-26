@@ -105,7 +105,7 @@ describe("X-6 (a) silent-command receipts replace the bare (no output)", () => {
 // nothing, so the three surfaces that used to print it are scanned directly.
 describe("X-6 (a) no TUI surface renders a bare (no output)", () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const file of ["live-controller.ts", "backend-bridge.ts"]) {
+  for (const file of ["live-controller.ts", "tool-call-preview.ts", "backend-bridge.ts"]) {
     it(`${file} has no bare "(no output)" fallback`, () => {
       const source = readFileSync(path.join(here, file), "utf8");
       const offenders = source

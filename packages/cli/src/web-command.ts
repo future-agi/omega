@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type Server } from "node:http"; import { serverMayOpen } from "./chat/far-folder.js"; import { chatBegins } from "./chat/far-start.js";
 import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";
 import { AddressInfo } from "node:net";
 import {
@@ -38,7 +38,7 @@ import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { buildLocalSurfaceTools } from "./chat/local-surface-tools.js";
 import { loadChatConfig } from "./chat/config.js";
 import { buildLocalSurfaceOrgans } from "./chat/omega-runtime.js";
-import { formatVerificationCaveat } from "./chat/interactive-verification.js";
+import { formatVerificationCaveat, looksWhenAsked } from "./chat/interactive-verification.js"; import { keepWhatIsTold, keptLine } from "./chat/kept-files.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
@@ -447,7 +447,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const runSignal = createWebRunSignal(), makeOrgans = () => buildLocalSurfaceOrgans({
     provider,
     model,
-    env: options.env ?? process.env, onRefused: pageShowsRefused, onCheck: pageSaysCheck, endsInTime: true, getRunSignal: runSignal.get
+    env: options.env ?? process.env, onRefused: pageShowsRefused, onCheck: pageSaysCheck, endsInTime: true, namesKind: true, ...looksWhenAsked(options.env ?? process.env), getRunSignal: runSignal.get
   }); const organs = makeOrgans(); const turnMemory = createWebTurnMemory(() => makeOrgans().embodiment);
   const app = createOmega({
     ...organs, ...turnMemory.organ,
@@ -474,7 +474,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     })),
     approvalRiskThreshold: "high"
   });
-  runSignal.follow(app.runtime); turnMemory.follow(app.runtime); endWithAnAnswer(app.runtime); listenForRefused(app.runtime.trace); const baseAgent = webAgent(model);
+  runSignal.follow(app.runtime); turnMemory.follow(app.runtime); endWithAnAnswer(app.runtime); keepWhatIsTold(app.runtime, options.env, true); listenForRefused(app.runtime.trace); const baseAgent = webAgent(model);
   // Declare the agent's tool inventory explicitly as exactly what the runtime registry holds. An
   // undeclared (`undefined`) inventory means "the whole registry" at run time
   // (`ToolRegistry.list(undefined)`), which is the same set in the same order — but it would make
@@ -825,6 +825,7 @@ async function handleChatStream(
     const verificationCaveat = formatVerificationCaveat(output);
     const completionFileReceipt = chatCompletionFileCheck(output, workspaceRoot);
     if (verificationCaveat !== undefined) sse({ delta: `\n\n${verificationCaveat}` });
+    const keptFiles = keptLine(output.id); if (keptFiles !== undefined) sse({ delta: `\n\n${keptFiles}` });
     if (completionFileReceipt?.notice !== undefined) sse({ delta: `\n\n${completionFileReceipt.notice}` });
     sse({
       done: true,
@@ -1672,12 +1673,12 @@ async function webPageTurn(
   workspaceRoot: string,
   request: WebTurnRequest
 ): Promise<WebTurnResult> {
-  const text = createWebPageText(request.onAnswer);
+  const text = createWebPageText(request.onAnswer, request.onRefused);
   const onRefused = ({ answer, flaw }: RefusedAnswer): void => {
     request.onRefused({ answer: text.settle(answer), note: refusedAnswerLine(flaw) });
     text.beginAgain();
   };
-  const output = withPlainTeamWords(await inPageTurn({ onNote: request.onNote, onShown: request.onShown, onChecking: request.onChecking, onRefused }, () => app.runtime.run(
+  const output = withPlainTeamWords(await inPageTurn({ onNote: request.onNote, onShown: request.onShown, onChecking: request.onChecking, onRefused }, (goOnAfterCut) => app.runtime.run(
     agent.spec,
     {
       input: buildTurnInput(request.message, request.image),
@@ -1686,7 +1687,7 @@ async function webPageTurn(
       ...(request.history.length > 0 ? { history: [...request.history] } : {})
     },
     {
-      completionContract: { checkClaimedFiles: true, maxContinuations: 0 },
+      completionContract: { checkClaimedFiles: true, maxContinuations: 0 }, ...SHOWN_BEFORE_CHECK, ...goOnAfterCut,
       onModelStreamEvent: (event, context) => text.onEvent(event, context)
     }
   )));
@@ -1710,7 +1711,7 @@ async function webPageTurn(
   ].join(" · ");
   return {
     answer,
-    notes: [stoppedInACircle(output.id) ? STOPPED_IN_A_CIRCLE : undefined, formatVerificationCaveat(output), chatCompletionFileCheck(output, workspaceRoot)?.notice].filter((line) => line !== undefined),
+    notes: [stoppedInACircle(output.id) ? STOPPED_IN_A_CIRCLE : undefined, formatVerificationCaveat(output), chatCompletionFileCheck(output, workspaceRoot)?.notice, keptLine(output.id)].filter((line) => line !== undefined),
     ...(meta.length > 0 ? { meta } : {})
   };
 }
@@ -1718,7 +1719,7 @@ async function webPageTurn(
 // The page's own parts. Here, not at the top or the end, so that the lines around the page keep the numbers the docs cite.
 import { createWebConversations, type WebTurnRequest, type WebTurnResult } from "./web-conversations.js";
 import { ignoreNewAddressSignal, offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
-import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js"; import { createWebRunSignal } from "./web-run-signal.js"; import { providerFailureWords } from "./chat/auth-error-hint.js"; import { knownChatTurnCause } from "./chat/known-turn-cause.js";
+import { WEB_PAGE_CONVERSATION } from "./web-page-conversation.js"; import { SHOWN_BEFORE_CHECK } from "./chat/answer-check-wait.js"; import { createWebRunSignal } from "./web-run-signal.js"; import { providerFailureWords } from "./chat/auth-error-hint.js"; import { knownChatTurnCause } from "./chat/known-turn-cause.js";
 import { createWebPageText, inPageTurn, listenForRefused, pageSaysCheck, pageShowsRefused, rememberWhatNeededAYes, webTextOf } from "./web-page-turn.js"; import { refusedAnswerLine, type RefusedAnswer } from "./chat/refused-answer.js"; import { withPlainTeamWords } from "./chat/team-notice.js"; import { createWebTurnMemory, DEFAULT_WEB_SESSION } from "./web-turn-memory.js"; import { endWithAnAnswer, STOPPED_IN_A_CIRCLE, stoppedInACircle } from "./chat/last-answer.js"; import { createWebViews, type WebView } from "./web-views.js";
 
 export interface WebChatServerHandle {
@@ -1883,7 +1884,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     );
   }
   const wsIndex = args.indexOf("--workspace");
-  const workspace = wsIndex >= 0 ? args[wsIndex + 1] : undefined;
+  const workspace = wsIndex >= 0 ? args[wsIndex + 1] : undefined; chatBegins(); if (!await serverMayOpen("omega web", workspace ?? process.cwd())) return 1;
   // Point the Memory + Tools(/api/capabilities) surfaces at the durable unified mind so the GUI shows the
   // society's REAL accumulated memory + forged capabilities (not an empty demo store). --mind-dir or
   // OMEGA_CODE_WORKER_MIND_DIR. Unset ⇒ the default in-memory store (unchanged).

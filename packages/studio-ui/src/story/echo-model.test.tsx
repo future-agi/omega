@@ -7,6 +7,7 @@ import { ConnectionProvider } from "../connection/ConnectionProvider.js";
 import type { StudioConnection } from "../connection/connection.js";
 import { StudioClientError } from "@omega/studio-protocol/client";
 import { SwitchModelSheet } from "../add-model/SwitchModelSheet.js";
+import { switchedModelOf, useModelChoice, useReadModels } from "../presets/useModelChoice.js";
 import type { TurnTotals } from "../run/run-totals.js";
 import { ECHO_NOTICE_TEXT, ECHO_RUN_COST_HINT, ECHO_RUN_COST_TEXT, isEchoModel } from "./echo-model.js";
 import { runLine } from "./run-line.js";
@@ -111,6 +112,49 @@ describe("offline echo model UX", () => {
     expect(updateThread).toHaveBeenCalledWith("thread_1", { model: "openai:gpt-6-luna" });
     expect(onSwitched).toHaveBeenCalledWith("openai:gpt-6-luna");
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("without a chat the switched model is what the first message and every new chat start with, and one agent alone takes it", async () => {
+    const keys = { ready: true };
+    const send = vi.fn(async (method: string, path: string) => {
+      if (method === "GET" && path.startsWith("/studio/v1/models")) return { models: [{ id: "echo", available: true }] };
+      if (method === "GET" && path === "/studio/v1/model-keys") return { providers: keys.ready ? [{ id: "openai", name: "OpenAI", ready: true, source: "environment", variables: [{ name: "OPENAI_API_KEY", set: true }] }] : [] };
+      return {};
+    });
+    const seen: Record<string, ReturnType<typeof useModelChoice>["body"]> = {};
+    const Box = ({ entryId, reads }: { readonly entryId: string; readonly reads: boolean }) => {
+      useReadModels(entryId, reads);
+      seen[entryId] = useModelChoice(entryId).body;
+      return null;
+    };
+    const mount = async (entryId: string, reads: boolean, sheet: boolean) => {
+      const host = document.body.appendChild(document.createElement("div")), root = createRoot(host);
+      cleanups.push(() => { act(() => { root.unmount(); }); host.remove(); });
+      await act(async () => {
+        root.render(<ConnectionProvider connection={fakeConnection({ send })}><Box entryId={entryId} reads={reads} />{sheet && <SwitchModelSheet entryId={entryId} close={vi.fn()} />}</ConnectionProvider>);
+      });
+      return host;
+    };
+    const press = (host: HTMLElement) => act(async () => { host.querySelector<HTMLButtonElement>('[data-testid="switch-model-use-openai"]')!.click(); });
+    const api = { send } as never;
+
+    const first = await mount("switched-agent", true, true);
+    expect(seen["switched-agent"]).toEqual({});
+    expect(await switchedModelOf(api, "switched-agent")).toBeUndefined();
+    await press(first);
+    expect(seen["switched-agent"]).toEqual({ model: "openai:gpt-6-luna" });
+    expect(await switchedModelOf(api, "switched-agent")).toBe("openai:gpt-6-luna");
+    // The page opened again: as long as the provider has a key.
+    await mount("switched-agent", true, false);
+    expect(seen["switched-agent"]).toEqual({ model: "openai:gpt-6-luna" });
+    keys.ready = false;
+    expect(await switchedModelOf(api, "switched-agent")).toBeUndefined();
+    keys.ready = true;
+
+    // An entry with several agents: the page has not read models for it, and the server refuses one there.
+    await press(await mount("two-agents", false, true));
+    expect(seen["two-agents"]).toEqual({});
+    expect(await switchedModelOf(api, "two-agents")).toBeUndefined();
   });
 
   it("SwitchModelSheet connects a pasted session key via POST /studio/v1/model-keys and switches immediately", async () => {

@@ -320,7 +320,7 @@ export function providerListedModelIds(vendor: string): readonly string[] {
 }
 
 /** A listed id that is the row's id or a dated or versioned release of it (`claude-sonnet-4-5-20250929`). */
-function listedAs(listed: string, modelId: string): boolean {
+export function listedAs(listed: string, modelId: string): boolean {
   return listed === modelId ||
     (listed.startsWith(`${modelId}-`) && /^(?:\d{8}|\d{3}|latest)$/u.test(listed.slice(modelId.length + 1)));
 }

@@ -8,7 +8,6 @@
  * script on this page could read the key, so nothing here, and nothing a model wrote, is ever put into the page other
  * than as text (`textContent`); the page's Content-Security-Policy refuses every script but this one.
  */
-import { SAME_ANSWER_LINE } from "./chat/refused-answer.js";
 import { WEB_PAGE_PICTURE } from "./web-page-picture.js";
 
 /** Stands at the start of the page's script. */
@@ -108,8 +107,8 @@ const CONVERSATION_SCRIPT = String.raw`
     // The same words stand right above, whole: they are not drawn a second time.
     const isSame = turn.state === "done" && turn.answer.trim() !== "" && (earlierOf(turn).slice(-1)[0] || { answer: "" }).answer.trim() === turn.answer.trim();
     if (isSame) view.answer.hidden = view.copy.hidden = true;
-    view.notes.replaceChildren.apply(view.notes, (isSame ? ["${SAME_ANSWER_LINE}"] : []).concat(turn.notes).map(function(note) { return textElement("div", "meta note", note); })
-      .concat(turn.meta ? [textElement("div", "meta", "· " + turn.meta)] : []));
+    view.notes.replaceChildren.apply(view.notes, turn.notes.map(function(note) { return textElement("div", "meta note", note); })
+      .concat(turn.isChecking && turn.answer ? [textElement("div", "meta", "Checking the answer…")] : turn.meta ? [textElement("div", "meta", "· " + turn.meta)] : []));
     if (wasRunning && turn.state === "done" && at === askedHere) finished(turn.answer);
   }
   // The finished answers before the last one that a check refused.

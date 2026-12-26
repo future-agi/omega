@@ -31,6 +31,8 @@ Every off control below wins over the default and over `omega telemetry on`, and
 | Enterprise managed policy | Organization-wide | `"telemetry": { "enabled": false }` in [managed-settings.json](managed-settings.md) |
 | CI and tests | Automatic | Disabled automatically when `CI`, `GITHUB_ACTIONS`, `VITEST`, `JEST_WORKER_ID`, or `NODE_ENV=test` is set |
 
+`OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1` and `omega telemetry off` do not stop the look for new versions; `OMEGA_NO_UPDATE_CHECK=1` does. With `"telemetry": false` in `~/.omega/config.json` Omega does not look either, unless you ask for updates ([Upgrading](../help/upgrading.md#update-a-homebrew-or-npm-install)).
+
 Check active status, host, and install ID at any time:
 
 <!-- verified-by: packages/cli/src/telemetry/telemetry.test.ts -->

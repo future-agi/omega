@@ -1,5 +1,5 @@
 import type { ChatSlashRegistry } from "../chat-slash-registry.js";
-import { resolveActiveTurnInputLine, type ChatActiveTurnInputDecision, type ChatActiveTurnInputDisposition } from "./active-turn-input.js";
+import { beginsWithFile, resolveActiveTurnInputLine, type ChatActiveTurnInputDecision, type ChatActiveTurnInputDisposition } from "./active-turn-input.js";
 import { commandPaletteRecords, renderUnknownSlashCommand } from "./command-palette.js";
 import type { ChatBufferedLineQueueController } from "./input-source.js";
 import { detectCorrection } from "./learning-workflow.js";
@@ -605,7 +605,7 @@ function queueItemKind(
   if (decision.afterTurnCommand === true) {
     return "command-only-slash";
   }
-  if (!line.startsWith("/")) {
+  if (!line.startsWith("/") || beginsWithFile(line)) {
     return "next-turn-prompt";
   }
   if (decision.turnEffect === "model-turn") {

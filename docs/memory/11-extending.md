@@ -1650,7 +1650,7 @@ which is concatenated after the built-ins — 19 secret/PII detector entries plu
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:275-296`, `packages/memory/src/guards/gate.ts:252`, `packages/memory/src/guards/secret-scan.ts:275-306`.
+`packages/memory/src/guards/gate.ts:275-296`, `packages/memory/src/guards/gate.ts:252`, `packages/memory/src/guards/secret-scan.ts:285-316`.
 
 </details>
 

@@ -1,14 +1,14 @@
-import { Box, Text, useStdout } from "ink";
+import { Box, Text, Transform, useStdout } from "ink";
 import { widthMayVary } from "../../cell-width.js";
 import { Fragment, memo, type ReactNode } from "react";
-import type { WithTheme } from "../types.js";
-import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
+import type { WithTheme } from "../types.js"; import { pageColumns, withoutLooseSpace } from "../page.js";
+import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, BOX_DRAWING_RE, codeBlockGaps, codeLinesWrap, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, splitPictures } from "../markdown-format.js";
 import { linkCheck, matchesOf } from "../../../forward-match.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
 import { INLINE_MARKS_AND_LINKS } from "../inline-marks.js";
-import { fileOfAddress, withFiles, type FindFile } from "../answer-files.js";
+import { fileOfAddress, webAddress, withFiles, type FindFile } from "../answer-files.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -17,7 +17,15 @@ export interface MarkdownProps extends WithTheme {
   readonly columns?: number;
   /** Looks up the files that the text names (answer-files.ts). Only for an answer that is finished: a text that grows has no links. */
   readonly files?: FindFile | undefined;
+  /**
+   * Each line of code is written whole and the terminal breaks it, so that it is copied as one line. Only for what is printed once: a row that
+   * the terminal breaks cannot be drawn again in place.
+   */
+  readonly wholeCode?: boolean;
 }
+
+/** A rule in an answer. As wide as the page it would look like the line above the message box. */
+const RULE_CELLS = 24;
 
 /** Words of a line; a file among them that is there opens with a click. */
 function words(text: string, files: FindFile | undefined): ReactNode {
@@ -47,13 +55,15 @@ function inlineCheck(text: string): (start: number) => boolean {
 function emphasized(theme: WithTheme["theme"], text: string, files: FindFile | undefined): ReactNode {
   if (!text.includes("`")) return words(text, files);
   return text.split(/`([^`]+)`/u).map((part, k) => k % 2 === 1
-    ? <Text key={k} color={theme.accentBright}>{codeWords(part, files)}</Text>
+    ? <Text key={k}>{codeWords(part, files)}</Text>
     : <Fragment key={k}>{words(part, files)}</Fragment>);
 }
 
 /** Code in a line. When it is the name of a file, blanks and all, the whole of it is the link. */
 function codeWords(text: string, files: FindFile | undefined): string {
-  const href = files?.(text)?.href;
+  if (files === undefined) return bidiLtrText(text);
+  const web = webAddress(text);
+  const href = web?.text === text ? web.href : files(text)?.href;
   return href === undefined ? bidiLtrText(text) : osc8Link(bidiLtrText(text), href);
 }
 
@@ -86,7 +96,7 @@ function renderInline(theme: WithTheme["theme"], text: string, files: FindFile |
       const url = m[2];
       const safeUrl = sanitizeLinkUrl(url);
       parts.push(
-        <Text key={parts.length} color={theme.accent} underline>
+        <Text key={parts.length} underline>
           {safeUrl !== null ? osc8Link(bidiVisualText(label), safeUrl) : bidiVisualText(label)}
         </Text>
       );
@@ -98,9 +108,9 @@ function renderInline(theme: WithTheme["theme"], text: string, files: FindFile |
         );
       }
     } else if (m[3] !== undefined) {
-      // Inline code is verbatim — a distinct color, never re-parsed.
+      // Inline code is verbatim, never re-parsed. It is a word of the sentence: no colour, no marks.
       parts.push(
-        <Text key={parts.length} color={theme.accentBright}>
+        <Text key={parts.length}>
           {codeWords(m[3], files)}
         </Text>
       );
@@ -191,12 +201,12 @@ function syntaxStyle(theme: WithTheme["theme"], kind: SyntaxKind): { color: stri
 
 /** Render one already-tokenized code line; wrap normal code so long lines are never silently chopped off,
  *  while keeping box-drawing diagrams to one row per source line. */
-function CodeLine({ theme, tokens, wrap = true }: WithTheme & { readonly tokens: readonly SyntaxToken[]; readonly wrap?: boolean }) {
+function CodeLine({ theme, tokens, wrap = "wrap" }: WithTheme & { readonly tokens: readonly SyntaxToken[]; readonly wrap?: "wrap" | "truncate-end" | "end" }) {
   if (tokens.length === 0) {
     return <Text color={theme.dim}> </Text>;
   }
   return (
-    <Text wrap={wrap ? "wrap" : "truncate-end"}>
+    <Text wrap={wrap}>
       {tokens.map((t, j) => {
         const s = syntaxStyle(theme, t.kind);
         return (
@@ -222,17 +232,17 @@ function diffColor(theme: WithTheme["theme"], kind: DiffLineKind): { color: stri
 }
 
 /** Render one unified-diff line with +/- coloring (ST9) + an old/new line-number gutter (ST9b). */
-function DiffLine({ theme, line, gutterWidth }: WithTheme & { readonly line: { text: string; kind: DiffLineKind; oldNo?: number; newNo?: number }; readonly gutterWidth: number }) {
+function DiffLine({ theme, line, gutterWidth, wrap }: WithTheme & { readonly line: { text: string; kind: DiffLineKind; oldNo?: number; newNo?: number }; readonly gutterWidth: number; readonly wrap: "truncate-end" | "end" }) {
   const { color, bold } = diffColor(theme, line.kind);
   const num = (n: number | undefined): string => (n === undefined ? "" : String(n)).padStart(gutterWidth);
   // Header/hunk/meta rows span the gutter (no numbers); content rows show old/new with a crisp separator.
   const isContent = line.kind === "add" || line.kind === "del" || line.kind === "context";
   const gutter = isContent
-    ? `${num(line.oldNo)} ${num(line.newNo)} │ `
-    : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)} │ `;
+    ? `${num(line.oldNo)} ${num(line.newNo)}  `
+    : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)}  `;
   const hasSign = (line.kind === "add" || line.kind === "del") && line.text.length > 0;
   return (
-    <Text wrap="truncate-end">
+    <Text wrap={wrap}>
       <Text color={theme.dim}>{gutter}</Text>
       {hasSign ? (
         <>
@@ -258,13 +268,12 @@ const QUOTE_RE = /^\s*>\s?(.*)$/;
  * + the bare URL shown — nothing is fetched), and pictures as one line of text. Inline `$…$`, `\(…\)` and display `$$…$$`, `\[…\]` math render as
  * LaTeX→unicode (W4-07); currency and other non-math `$` stay literal.
  */
-export const Markdown = memo(function Markdown({ theme, text, columns, files }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ theme, text, columns, files, wholeCode = false }: MarkdownProps) {
   const { stdout } = useStdout();
   // Width for responsive tables (W2-14). Floor of 20 keeps degenerate widths renderable.
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
-  const blockWidth = codeBlockWidth(cols);
-  // The live block passes the terminal width and indents by 2, so a picture leaves 2 cells too.
-  const pictureWidth = Math.max(1, (columns ?? stdout?.columns ?? 80) - 2);
+  // Text is as wide as the page; code and tables may take the whole window.
+  const page = pageColumns(columns ?? stdout?.columns ?? 80);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
   const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
   const rows: ReactNode[] = [];
@@ -276,6 +285,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
     // ── Fenced code block (CommonMark matching marker, closing length >= opener, no trailing info) ──
     const fenceOpen = parseFenceOpen(line);
     if (fenceOpen !== null) {
+      const start = i;
       const lang = fenceOpen.info;
       const body: string[] = [];
       i += 1;
@@ -287,31 +297,20 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
       if (i < lines.length) {
         i += 1;
       }
-      // S21: a stray empty fence (no body, no language) would render a full-width empty bordered box. Skip it.
+      // S21: a stray empty fence (no body, no language) draws nothing.
       if (body.length === 0 && lang.length === 0) {
         continue;
       }
+      const gaps = codeBlockGaps(lines, start, i);
       rows.push(
-        <Box
-          key={`row-${rows.length}`}
-          flexDirection="column"
-          borderStyle="round"
-          borderColor={theme.border}
-          paddingX={1}
-          width={blockWidth}
-        >
-          {lang ? (
-            <Text color={theme.dim}>
-              {lang}
-            </Text>
-          ) : null}
+        <Box key={`row-${rows.length}`} flexDirection="column" {...(wholeCode ? {} : { width: cols })} marginTop={gaps.before} marginBottom={gaps.after}>
           {body.length > 0 ? (
             lang === "diff" || lang === "patch" ? (
               (() => {
                 const annotated = annotateDiffLines(body);
                 const maxNo = annotated.reduce((m, a) => Math.max(m, a.oldNo ?? 0, a.newNo ?? 0), 0);
                 const gutterWidth = Math.max(2, String(maxNo).length);
-                return annotated.map((a, j) => <DiffLine key={j} theme={theme} line={a} gutterWidth={gutterWidth} />);
+                return annotated.map((a, j) => <DiffLine key={j} theme={theme} line={a} gutterWidth={gutterWidth} wrap={wholeCode ? "end" : "truncate-end"} />);
               })()
             ) : (
               // W4-05: tokenize the whole block once (language guessed from the fence tag), so
@@ -319,7 +318,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
               // Keep ASCII/Unicode box-drawing diagrams unwrapped so diagrams never tear across rows;
               // wrap real code lines so long signatures are never silently chopped off with `…`.
               (() => {
-                const wrap = codeLinesWrap(lang, body);
+                const wrap = wholeCode ? "end" : codeLinesWrap(lang, body) ? "wrap" : "truncate-end";
                 const hl = highlightLines(body, guessLanguage(lang));
                 return body.map((_l, j) => <CodeLine key={j} theme={theme} tokens={hl[j] ?? []} wrap={wrap} />);
               })()
@@ -349,7 +348,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
     const mathBlock = parseBlockMathAt(lines, i);
     if (mathBlock !== null) {
       rows.push(
-        <Box key={`row-${rows.length}`} flexDirection="column" paddingLeft={2}>
+        <Box key={`row-${rows.length}`} flexDirection="column" paddingLeft={2} width={page}>
           {mathBlock.body.map((ln, mi) => (
             <Text key={mi} color={theme.accentBright}>
               {ln.length > 0 ? ln : " "}
@@ -408,13 +407,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
     const heading = line.match(HEADING_RE);
     if (heading) {
       rows.push(
-        <Fragment key={`row-${rows.length}`}>
-          {renderWithPictures(theme, heading[2] ?? "", pictureWidth, (prose) => (
-            <Text bold color={theme.accent} wrap="wrap">
+        <Box key={`row-${rows.length}`} width={page}>
+          {renderWithPictures(theme, heading[2] ?? "", page, (prose) => (
+            <Transform transform={withoutLooseSpace}><Text bold color={theme.text}>
               {renderInlineMath(theme, prose, files)}
-            </Text>
+            </Text></Transform>
           ))}
-        </Fragment>
+        </Box>
       );
       i += 1;
       continue;
@@ -424,14 +423,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
     const quote = line.match(QUOTE_RE);
     if (quote) {
       rows.push(
-        <Fragment key={`row-${rows.length}`}>
-          {renderWithPictures(theme, quote[1] ?? "", pictureWidth, (prose) => (
+        <Box key={`row-${rows.length}`} width={page} paddingLeft={2}>
+          {renderWithPictures(theme, quote[1] ?? "", page - 2, (prose) => (
             <Text color={theme.muted} wrap="wrap">
-              <Text color={theme.muted}>{"│ "}</Text>
               {renderInlineMath(theme, prose, files)}
             </Text>
-          ), "│ ")}
-        </Fragment>
+          ))}
+        </Box>
       );
       i += 1;
       continue;
@@ -443,6 +441,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
       rows.push(
         <Box
           key={`row-${rows.length}`}
+          width={Math.min(page, RULE_CELLS)}
           borderStyle="single"
           borderColor={theme.border}
           borderTop={false}
@@ -462,15 +461,15 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
     if (item !== null) {
       const done = item.kind === "task" && item.checked === true;
       rows.push(
-        <Box key={`row-${rows.length}`} paddingLeft={item.indent}>
+        <Box key={`row-${rows.length}`} paddingLeft={item.indent} width={page}>
           {/* flexShrink=0 keeps the marker's full width when the body forces the row to wrap. */}
           <Box flexShrink={0}>
-            <Text color={done ? theme.dim : theme.accent}>{item.marker}</Text>
+            <Text color={done ? theme.dim : theme.text}>{item.marker}</Text>
           </Box>
-          {renderWithPictures(theme, item.text, pictureWidth - item.indent - item.marker.length, (prose) => (
-            <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
+          {renderWithPictures(theme, item.text, page - item.indent - item.marker.length, (prose) => (
+            <Transform transform={withoutLooseSpace}><Text {...(done ? { color: theme.dim } : {})}>
               {renderInlineMath(theme, prose, files)}
-            </Text>
+            </Text></Transform>
           ))}
         </Box>
       );
@@ -480,13 +479,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files }: 
 
     // ── Paragraph ──────────────────────────────────────────────────────
     rows.push(
-      <Fragment key={`row-${rows.length}`}>
-        {renderWithPictures(theme, line, pictureWidth, (prose) => (
-          <Text color={theme.text} wrap="wrap">
+      <Box key={`row-${rows.length}`} width={page}>
+        {renderWithPictures(theme, line, page, (prose) => (
+          <Transform transform={withoutLooseSpace}><Text color={theme.text}>
             {renderInlineMath(theme, prose, files)}
-          </Text>
+          </Text></Transform>
         ))}
-      </Fragment>
+      </Box>
     );
     i += 1;
   }

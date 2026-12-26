@@ -113,16 +113,7 @@ function protectedApp(...models: string[]): App {
   const factory: unknown = Reflect.get(protectedLoader, "modelProviders");
   expect(factory, "the protected loader's existing provider factory is testable without a bootstrap").toBeTypeOf("function");
   if (typeof factory !== "function") throw new Error("Missing protected modelProviders factory");
-  const providers = factory([{ nested: models.flatMap((model) => [request(model).agent, request(model).agent]) }]) as ModelProvider[];
-  const registry = new Map(providers.map((provider) => [provider.id, provider]));
-  return { providers: {
-    has: (id) => registry.has(id),
-    get: (id) => {
-      const provider = registry.get(id);
-      if (provider === undefined) throw new Error("No provider for the requested model");
-      return provider;
-    }
-  } };
+  return { providers: factory([{ nested: models.flatMap((model) => [request(model).agent, request(model).agent]) }]) as Registry };
 }
 
 describe("one Studio gate covers Core provider construction", () => {
@@ -159,6 +150,21 @@ describe("one Studio gate covers Core provider construction", () => {
         const probe = { agent: request(VENDOR).agent, messages: [{ role: "user", content: "Hello" }], tools: [], modalities: ["text"], signal: AbortSignal.timeout(2_000) };
         await expect(registered!.get(VENDOR).generate(probe as never)).rejects.toThrow(NO_CREDENTIAL);
         expect(sent, "the refusal is made before any request").toEqual([]);
+      });
+
+      it("goes to the vendor once its own key is given, and through the gateway again when that is forgotten", async () => {
+        const app = await makeApp(VENDOR);
+        const registry = [app.providers, app.runtime?.providers].find((item): item is Registry => item?.has(VENDOR) === true)!;
+        const probe = { agent: request(VENDOR).agent, messages: [{ role: "user", content: "Hello" }], tools: [], modalities: ["text"], signal: AbortSignal.timeout(2_000) };
+        const answer = async () => (await registry.get(VENDOR).generate(probe as never)).content;
+        expect(registry.get(VENDOR), "one provider while nothing changes").toBe(registry.get(VENDOR));
+        expect(await answer()).toBe("through the gateway");
+        vi.stubEnv("OPENAI_API_KEY", OWN_KEY);
+        expect(await answer()).toBe("direct vendor control");
+        vi.stubEnv("OPENAI_API_KEY", undefined);
+        expect(await answer()).toBe("through the gateway");
+        vi.stubEnv(oneKey.ONE_KEY_ENV, undefined);
+        await expect(answer()).rejects.toThrow(NO_CREDENTIAL);
       });
 
       it("decides each model on its own vendor's credential", async () => {

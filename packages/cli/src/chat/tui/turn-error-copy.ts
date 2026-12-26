@@ -447,7 +447,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   }
   const isFileTool = /^(?:file_write|edit_file|file_delete|file_move)$/u.test(toolName), protectedFile = isFileTool ? protectedFileSentence(error) : undefined;
   if (protectedFile !== undefined) return [`Tool ${toolName} was not run. [${TUI_TOOL_SANDBOX_CODE}]`, protectedFile].join("\n");
-  if (isFileTool ? outsideFolderSentence(error) !== undefined || isTooLongToShow(error) : error === TOO_MANY_WORDS || regExpTest(COMMAND_KEPT_INSIDE, error))
+  if (isFileTool ? outsideFolderSentence(error) !== undefined || isTooLongToShow(error) : error === TOO_MANY_WORDS || error === CANNOT_END_OTHERS || regExpTest(COMMAND_KEPT_INSIDE, error))
     return [`Tool ${toolName} was not run. [${TUI_TOOL_SANDBOX_CODE}]`, safeTuiDetailText(error, Number.POSITIVE_INFINITY)].join("\n");
   if (DECLINED_RE.test(error)) {
     const headline = error.includes(APPROVAL_CHOSE_DENY_MARK)
@@ -519,7 +519,7 @@ function providerReason(error: unknown): string {
 
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
-import { ownField, regExpExec, regExpMatchAll, regExpTest } from "../../own-fields.js"; import { isTooLongToShow } from "../approval-edit-preview.js"; import { TOO_MANY_WORDS } from "../line-of-shell.js"; import { COMMAND_KEPT_INSIDE, outsideFolderSentence, outsideFolderWords, protectedFileSentence, refusedGitSentence, refusesOwnFolder } from "../own-folder-refusal.js"; import { andThen, goOnCommand } from "../go-on-command.js";
+import { ownField, regExpExec, regExpMatchAll, regExpTest } from "../../own-fields.js"; import { isTooLongToShow } from "../approval-edit-preview.js"; import { TOO_MANY_WORDS } from "../line-of-shell.js"; import { CANNOT_END_OTHERS, COMMAND_KEPT_INSIDE, outsideFolderSentence, outsideFolderWords, protectedFileSentence, refusedGitSentence, refusesOwnFolder } from "../own-folder-refusal.js"; import { andThen, goOnCommand } from "../go-on-command.js";
 
 /** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
 export function formatTuiBackgroundError(error: unknown): string {

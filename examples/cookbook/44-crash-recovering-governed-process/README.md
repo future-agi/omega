@@ -92,7 +92,7 @@ export async function bootHarness(root) {
 
 | File under `state/` | What it holds |
 | --- | --- |
-| `process/kernel.snapshot.json` | the process table: every process, its status, budget, spend and events |
+| `process/kernel.snapshot.json` | the process table: every process, its status, budget, spend and events; `kernel.snapshot.json.bak` next to it is the table one change earlier, used when the file is damaged |
 | `memory/events.jsonl` | the memory event log, hash-chained |
 | `artifacts/` | stored files, addressed by their SHA-256 |
 | `promotion/decisions.jsonl` | the promotion ledger: one decision per verified receipt |
@@ -103,7 +103,7 @@ The local provider runs commands as child processes in the workspace, with a scr
 
 <details><summary>Source</summary>
 
-`defineHarness`: `packages/core/src/harness-os/sdk/define-harness.ts:75-87`. The files under `rootDir`: `packages/core/src/harness-os/runtime/create-harness-os.ts:414-420`, `packages/core/src/harness-os/runtime/create-harness-os.ts:443`, `packages/core/src/harness-os/runtime/create-harness-os.ts:465`, `packages/core/src/harness-os/runtime/create-harness-os.ts:493`. Mutations persist: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:177-197`. The local provider: `packages/core/src/harness-os/sandbox/local-provider.ts:1-8`, `packages/core/src/harness-os/sandbox/local-provider.ts:140`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`. The sandbox kinds: `packages/core/src/harness-os/sdk/types.ts:139-148`.
+`defineHarness`: `packages/core/src/harness-os/sdk/define-harness.ts:75-87`. The files under `rootDir`: `packages/core/src/harness-os/runtime/create-harness-os.ts:414-420`, `packages/core/src/harness-os/runtime/create-harness-os.ts:443`, `packages/core/src/harness-os/runtime/create-harness-os.ts:465`, `packages/core/src/harness-os/runtime/create-harness-os.ts:493`. Mutations persist: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:179-203`. The local provider: `packages/core/src/harness-os/sandbox/local-provider.ts:1-8`, `packages/core/src/harness-os/sandbox/local-provider.ts:140`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`. The sandbox kinds: `packages/core/src/harness-os/sdk/types.ts:139-148`.
 
 </details>
 

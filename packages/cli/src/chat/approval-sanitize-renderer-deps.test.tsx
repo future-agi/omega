@@ -132,12 +132,18 @@ it("AS4C-GESTURE-FRAME", async () => {
       "AS4C-GESTURE-FRAME: the early key is answered with a notice").toBe(true));
     expect(decided).toEqual([]);
     await new Promise<void>((resolve) => setTimeout(resolve, QUESTION_OVER_WINDOW_MS));
-    const at = performance.now(); const before = commits.length;
+    // The mark and the choice behind it are two texts, each with its own colour.
+    const marks = (choice: string): boolean => (view.lastFrame() ?? "").split(new RegExp(`${String.fromCodePoint(27)}\\[[0-9;]*m`, "gu")).join("")
+      .split("\n").some((row) => row.trim() === `❯ ${choice}`);
+    expect(marks("Yes"), "AS4C-GESTURE-FRAME: the card marks yes for a change in the folder").toBe(true);
     view.stdin.write(String.fromCodePoint(27) + "[B");
+    await vi.waitFor(() => expect(marks("No") && !marks("Yes"), "AS4C-GESTURE-FRAME: down marks no, and nothing else").toBe(true));
+    const at = performance.now(); const before = commits.length;
+    view.stdin.write(String.fromCodePoint(27) + "[A");
     await new Promise<void>((resolve) => setTimeout(resolve, 50));
-    const onceAt50 = (view.lastFrame() ?? "").includes("⏎ once");
-    await vi.waitFor(() => expect((view.lastFrame() ?? "").includes("⏎ once"),
-      "AS4C-GESTURE-FRAME: chosen option reaches the footer").toBe(true));
+    const onceAt50 = marks("Yes");
+    await vi.waitFor(() => expect(marks("Yes") && !marks("No"),
+      "AS4C-GESTURE-FRAME: chosen option is marked on the card").toBe(true));
     console.info("APPROVAL_SANITIZE_4C " + JSON.stringify({ id: "AS4C-GESTURE-FRAME", onceAt50,
       elapsed: performance.now() - at, commits: commits.slice(before).map((commit) => ({ msAfterKey: commit.at - at, duration: commit.duration })) }));
     view.stdin.write(String.fromCodePoint(13));

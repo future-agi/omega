@@ -135,6 +135,12 @@ describe("tool-capable elastic member runner", () => {
     expect(agent.toolConcurrency).toBe(4);
   });
 
+  it("gives a member one tool for web pages, as the chat has", () => {
+    const names = (...given: string[]) => memberSafeTools(given.map((name) => tool(name, true))).map((t) => t.name);
+    expect(names("grep", "fetch_url", "web_fetch")).toEqual(["grep", "web_fetch"]);
+    expect(names("grep", "fetch_url")).toEqual(["grep", "fetch_url"]);
+  });
+
   it("gives a member no search for tools that it cannot load", () => {
     expect(
       memberSafeTools([tool("read_file", true), tool("tool_search", true)]).map((t) => t.name),

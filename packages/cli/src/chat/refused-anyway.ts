@@ -1,5 +1,5 @@
 import { lstatSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, release } from "node:os";
 import path from "node:path";
 import { isPathInsideRoot, LocalSandbox, type ToolApprovalRequest } from "@omega/core";
 import { ownField, regExpExec, regExpTest } from "../own-fields.js";
@@ -11,7 +11,8 @@ import {
   namedAs,
   realFolder,
 } from "./outside-folder-refusal.js";
-import { LIES_OUTSIDE } from "./own-folder-refusal.js";
+import { onlyEndsOthers } from "./far-acts.js";
+import { CANNOT_END_OTHERS, LIES_OUTSIDE } from "./own-folder-refusal.js";
 import { readPlainCommandLine, type PlainCommand, type PlainWord } from "./plain-command-line.js";
 import { ReadRootSandbox } from "./read-root-sandbox.js";
 import type { RefusalWords } from "./refusal-words.js";
@@ -122,8 +123,8 @@ export interface KeptInside extends RefusalWords {
 
 /**
  * The refusal of a command that writes outside the open folder, where the system itself holds the writes of every command
- * inside it. Only what a plain line writes for sure, by its own words, counts, and only when nothing else of the line would
- * have worked: such a line is one command or one pipeline, and everything else stands behind `&&`.
+ * inside it. Only what a line writes for sure, by its own words, counts. A line of several commands is refused as a whole, also
+ * when others of them would have worked: a yes to it could not do what the line says.
  */
 export function outsideWriteRefusal(
   line: string,
@@ -131,12 +132,42 @@ export function outsideWriteRefusal(
   sandbox: LocalSandbox,
 ): KeptInside | undefined {
   const held = heldFolders(sandbox);
-  const decisive = held === undefined ? undefined : decisiveCommand(line);
-  if (held === undefined || decisive === undefined) return undefined;
+  if (held === undefined) return undefined;
   const openFolder = sandbox instanceof ReadRootSandbox ? sandbox.primaryRoot : sandbox.root;
-  const dir = path.resolve(openFolder, cwd ?? ".");
+  const place = { held, openFolder, dir: path.resolve(openFolder, cwd ?? "."), sandbox };
+  const decisive = decisiveCommand(line);
+  const whole = decisive === undefined ? undefined : refusalOf(writtenBy(decisive), place);
+  if (whole !== undefined) return whole;
+  const inPart = { ...place, isInPart: true };
+  for (const part of sureParts(line).slice(0, MOST_PARTS)) {
+    const first = decisiveCommand(part.text);
+    const kept =
+      refusalOf(part.outputs, inPart) ??
+      (first === undefined ? undefined : refusalOf(writtenBy(first), inPart));
+    if (kept !== undefined) return kept;
+  }
+  return undefined;
+}
+
+/** So many commands of a line are looked at: each asks the disk where its file lies. Behind them it is asked about as before. */
+const MOST_PARTS = 200;
+
+interface Place {
+  readonly held: readonly string[];
+  readonly openFolder: string;
+  /** The folder that the line starts in. */
+  readonly dir: string;
+  readonly sandbox: LocalSandbox;
+  /** Other commands stand in the line: one before it can put a folder in the place of a link that leads outside. */
+  readonly isInPart?: boolean;
+}
+
+function refusalOf(
+  all: readonly Written[],
+  { held, openFolder, dir, sandbox, isInPart }: Place,
+): KeptInside | undefined {
   let kept: KeptInside | undefined;
-  for (const written of writtenBy(decisive)) {
+  for (const written of all) {
     const { only, isPart } = written;
     const target = path.resolve(dir, written.file);
     if (isOnAnotherComputer(target, held)) return undefined;
@@ -156,10 +187,13 @@ export function outsideWriteRefusal(
       if (isPart) return undefined;
       continue;
     }
+    if (isInPart === true && held.some((root) => isPathInsideRoot(root, target))) return undefined;
     const why = `${namedAs(target, real)}${LIES_OUTSIDE}${openFolder}), and a command cannot write there, so Omega did not ask.`;
     kept ??= {
       reason: `${why} You ${TERMINAL} your own.`,
-      ...wordsForModel(why, wayWithFileTool(written, target, sandbox)),
+      ...(written.ofProgram === undefined
+        ? wordsForModel(why, wayWithFileTool(written, target, sandbox))
+        : wordsForOutput(why, written.ofProgram)),
     };
     if (!isPart) return kept;
   }
@@ -293,6 +327,16 @@ function wordsForModel(why: string, way: string | undefined): RefusalWords {
       };
 }
 
+/** The words about a program that writes what it prints into a file outside: the shell does not even start it then. */
+function wordsForOutput(why: string, how: "waits" | "in the background"): RefusalWords {
+  const file = 'send its output to a file in the open folder or in "$TMPDIR"';
+  const way =
+    how === "waits"
+      ? file
+      : `start it with background: true and without "&" and the file, then Omega keeps its output, or ${file},`;
+  return { reasonForModel: `Not run: ${way} instead. ${why}`, offersAnotherWay: true };
+}
+
 /** The call of the file tool that does the same, where a person can say yes to it (outside-file-yes.ts). */
 function wayWithFileTool(
   { asText, copyOf }: Written,
@@ -315,6 +359,49 @@ function wayWithFileTool(
   } catch {
     return undefined;
   }
+}
+
+/** Since this version of Linux the fence of a command also keeps its signals inside (core, sandbox-linux-landlock.ts). */
+const KEEPS_SIGNALS = [6, 12] as const;
+
+/** Outputs that make no file: `2>/dev/null`, `2>&1`. */
+const NO_FILE = /(?:\d|&)?>{1,2}\s*(?:\/dev\/null(?![\w/.-])|&\s*\d)/gu;
+
+/** Whether the system keeps a command from every program that it did not start itself. */
+export function commandsAreApart(
+  sandbox: LocalSandbox,
+  system: { readonly platform: string; readonly version: string } = {
+    platform: process.platform,
+    version: release(),
+  },
+): boolean {
+  if (system.platform !== "linux" || !(sandbox instanceof LocalSandbox)) return false;
+  try {
+    const { shell } = sandbox.describeConfinement();
+    if (shell.writeConfinement !== "enforced") return false;
+    // In a mount namespace a command has its own list of processes, too.
+    if (shell.mountNamespace?.enforced === true) return true;
+  } catch {
+    return false;
+  }
+  const [major = 0, minor = 0] = system.version.split(".").map((part) => Number.parseInt(part, 10));
+  return major > KEEPS_SIGNALS[0] || (major === KEEPS_SIGNALS[0] && minor >= KEEPS_SIGNALS[1]);
+}
+
+/**
+ * The refusal of a line that does nothing else than end programs that another command started, where a command cannot do
+ * that: after a yes it would end nothing.
+ */
+export function endingOthersRefusal(line: string): KeptInside | undefined {
+  if (!onlyEndsOthers(line)) return undefined;
+  // The text of `bash -c '…'` stands in quotes, and it can write a file as well.
+  const seen = regExpTest(/(?<![\w-])(?:ba|z)?sh(?![\w-])/u, line) ? line : withoutTexts(line);
+  if (seen === undefined || seen.replace(NO_FILE, "").includes(">")) return undefined;
+  return {
+    reason: CANNOT_END_OTHERS,
+    reasonForModel: `Not run: stop your own background job with shell_kill and its jobId instead. A command here cannot end a program that another command started, so Omega did not ask. For any other program say so; the person ${TERMINAL} their own.`,
+    offersAnotherWay: true,
+  };
 }
 
 /** Places that are no files. */
@@ -343,6 +430,8 @@ interface Written {
   readonly only?: "when there" | "when missing" | undefined;
   /** One of several files that the command works on one by one, so the others can still succeed. */
   readonly isPart?: boolean;
+  /** What a program prints goes into it; the file tool cannot do that. Whether the line waits for the program. */
+  readonly ofProgram?: "waits" | "in the background";
 }
 
 /** Options that change nothing about which words are files. Any other option makes the command one that is not known here. */
@@ -380,9 +469,9 @@ const MAKES_LAST = new Set(["cp", "ln", "mv"]);
 
 function writtenBy({ words, output, adds, variables }: PlainCommand): readonly Written[] {
   const named = output === undefined ? undefined : placeOf(output);
-  const written: Written[] =
-    named === undefined ? [] : [{ file: named, asText: adds === true ? "added" : "whole" }];
   const [program, ...rest] = words;
+  const written: Written[] =
+    named === undefined ? [] : [writtenOutput(program.text, named, adds === true, "waits")];
   if (program.quoted || program.pattern) return written;
   // git finds the file of its settings by variables, and those in front of it can name another one.
   const own =
@@ -392,6 +481,16 @@ function writtenBy({ words, output, adds, variables }: PlainCommand): readonly W
     return named === undefined ? [] : [...written, ...asPart(own), ...asPart(written)];
   return own === undefined ? written : [...written, ...own];
 }
+
+/** What these print is a text that stands in the line, or in a file; the output of any other program is not known before. */
+const PRINTS = new Set(["echo", "printf", "cat", "tee"]);
+const writtenOutput = (
+  program: string,
+  file: string,
+  adds: boolean,
+  how: "waits" | "in the background",
+): Written =>
+  PRINTS.has(program) ? { file, asText: adds ? "added" : "whole" } : { file, ofProgram: how };
 
 const asPart = (written: readonly Written[]): readonly Written[] =>
   written.map((one) => ({ ...one, isPart: true }));
@@ -440,3 +539,157 @@ function ofProgram(program: string, rest: readonly PlainWord[]): readonly Writte
 /** The path that a word stands for, or undefined when the shell puts file names in its place. */
 const placeOf = ({ text, pattern }: PlainWord): string | undefined =>
   pattern || text === "" ? undefined : text;
+
+/** Commands of a line that run whatever becomes of the ones before them, and the files that their output goes to for sure. */
+interface SurePart {
+  readonly text: string;
+  readonly outputs: readonly Written[];
+}
+
+/** What a shell runs only sometimes, more than once, somewhere else, or as text: nothing of such a line is sure. */
+const NOT_SURE =
+  /[`{}]|<<|[$<>=\w]\(|\[\[|(?:^|[\s;&|(])(?:if|then|elif|else|fi|for|while|until|do|done|case|esac|select|function|exit|return|eval|source|trap)(?=$|[\s;&|)])/u;
+/** The signs between commands, and those that only look like one: `2>&1`, `&>file`, `>|file`. */
+const SIGNS = /&&|\|\||\|&|&>>?|[<>]&|>\||[;&|\n]/gu;
+const OTHER_FOLDER = /(?:^|[\s;&|(])(?:cd|pushd|popd)(?=$|[\s;&|)])/u;
+
+/** The parts of a line between `;`, `&` and the ends of its rows. None when it has something that is not sure. */
+function sureParts(given: string): readonly SurePart[] {
+  const text = withoutGivenText(given);
+  const seen = withoutTexts(text);
+  if (seen === undefined || regExpTest(NOT_SURE, seen)) return [];
+  // A line that sets HOME itself means another folder by it.
+  const isHomeKnown = !regExpTest(/(?<!\w)HOME=/u, seen);
+  const signs = withoutBrackets(seen);
+  if (signs === undefined) return [];
+  const isMoved = regExpTest(OTHER_FOLDER, signs);
+  const parts: SurePart[] = [];
+  let from = 0;
+  let commands: { readonly from: number; readonly to: number }[] = [];
+  let commandFrom = 0;
+  let isSure = true;
+  let hasPipe = false;
+  const endCommand = (to: number): void => {
+    // In a pipe the others work on when one of them cannot start.
+    if (!hasPipe) commands.push({ from: commandFrom, to });
+  };
+  const endPart = (to: number, sign: string): void => {
+    endCommand(to);
+    if (isSure) {
+      const how = sign === "&" ? "in the background" : "waits";
+      const outputs = commands.flatMap((one) =>
+        outputsOf(text, signs, one, how, isHomeKnown).filter(
+          ({ file }) => !isMoved || path.isAbsolute(file),
+        ),
+      );
+      const words = text.slice(from, to);
+      parts.push({ text: isMoved || !isHomeKnown || signs !== seen ? "" : words, outputs });
+    }
+    commands = [];
+    isSure = true;
+    hasPipe = false;
+  };
+  for (const { 0: sign, index } of signs.matchAll(SIGNS)) {
+    const end = index + sign.length;
+    if (sign === ";" || sign === "&" || sign === "\n") {
+      endPart(index, sign);
+      from = end;
+    } else if (sign === "&&") {
+      endCommand(index);
+      hasPipe = false;
+    } else if (sign === "||") isSure = false;
+    else if (sign === "|" || sign === "|&") hasPipe = true;
+    else continue;
+    commandFrom = end;
+  }
+  endPart(signs.length, "");
+  return parts;
+}
+
+/** What the shell runs or opens inside `"…"`: it can hold quotes of its own, so nobody knows here where the text ends. */
+const RUNS_IN_TEXT = /^(?:`|\$\(|\$\{(?!\w+\}))/u;
+
+/**
+ * The same line with every letter in quotes, behind a backslash or in a comment replaced, sign for sign. Undefined when a
+ * text does not end, or when it is not certain where it ends.
+ */
+function withoutTexts(line: string): string | undefined {
+  let seen = "";
+  for (let at = 0; at < line.length; ) {
+    const sign = line[at]!;
+    let end = at + 1;
+    let put = sign;
+    if (sign === "\\") {
+      end = at + 2;
+      put = line[at + 1] === "\n" ? "  " : "__";
+    } else if (sign === "'" || sign === '"') {
+      const hasEscapes = sign === '"' || line[at - 1] === "$";
+      while (end < line.length && line[end] !== sign) {
+        if (sign === '"' && regExpTest(RUNS_IN_TEXT, line.slice(end, end + 200))) return undefined;
+        end += hasEscapes && line[end] === "\\" ? 2 : 1;
+      }
+      if (end >= line.length) return undefined;
+      end += 1;
+      put = "_".repeat(end - at);
+    } else if (sign === "#" && (at === 0 || regExpTest(/[\s;&|(]/u, line[at - 1]!))) {
+      const newline = line.indexOf("\n", at);
+      end = newline < 0 ? line.length : newline;
+      put = " ".repeat(end - at);
+    }
+    seen += put;
+    at = end;
+  }
+  return seen.slice(0, line.length);
+}
+
+/** `(npm start &)`: the commands in the brackets run all the same. Undefined for brackets that are something else. */
+function withoutBrackets(seen: string): string | undefined {
+  if (!regExpTest(/[()]/u, seen)) return seen;
+  let open = seen;
+  for (let before = ""; before !== open; ) {
+    before = open;
+    open = open.replace(/(^|[;&|\n])([ \t]*)\(/gu, "$1$2 ");
+  }
+  const plain = open.replace(/\)(?=\s*(?:$|[;&|\n)>]|\d>))/gu, " ");
+  const count = (sign: string): number => seen.split(sign).length;
+  return regExpTest(/[()]/u, plain) || count("(") !== count(")") ? undefined : plain;
+}
+
+/** `>`, `>>`, `2>`, `&>` and `>|`; behind `>&` a number or `-` is no file. */
+const OUTPUT = /(?<![<>])>(>?)[|&]?[ \t]*/gu;
+/** One word of a line, in quotes or not. */
+const ONE_WORD = /(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|<>()"'\\])+/uy;
+
+function outputsOf(
+  text: string,
+  signs: string,
+  { from, to }: { readonly from: number; readonly to: number },
+  how: "waits" | "in the background",
+  isHomeKnown: boolean,
+): readonly Written[] {
+  const [, program = ""] =
+    regExpExec(/^\s*(?:\w+=\S*\s+)*([\w./-]*)/u, signs.slice(from, to)) ?? [];
+  const written: Written[] = [];
+  for (const found of signs.slice(from, to).matchAll(OUTPUT)) {
+    ONE_WORD.lastIndex = from + found.index + found[0].length;
+    const word = ONE_WORD.exec(text)?.[0] ?? "";
+    if (found[0].includes("&") && regExpTest(/^(?:\d+|-)$/u, word)) continue;
+    const file = plainPlace(word, isHomeKnown);
+    if (file === undefined) continue;
+    written.push(writtenOutput(program, file, found[1] === ">", how));
+  }
+  return written;
+}
+
+/** The path that a word of a line stands for, or undefined when the shell puts something else in its place. */
+function plainPlace(word: string, isHomeKnown: boolean): string | undefined {
+  const known = isHomeKnown ? withHome(word) : word;
+  let place = "";
+  for (const { 0: part } of known.matchAll(/"([^"]*)"|'([^']*)'|[^"']+/gu)) {
+    const isQuoted = part.startsWith('"') || part.startsWith("'");
+    if (regExpTest(isQuoted ? /[$`\\]/u : /[$`\\*?[\]{}~!]/u, part) && !part.startsWith("'"))
+      return undefined;
+    place += isQuoted ? part.slice(1, -1) : part;
+  }
+  return place === "" ? undefined : place;
+}

@@ -7,7 +7,7 @@
  *     runs locally for a local or `ext::` repository;
  *   - `grep -O[<pager>]`, `rebase -x|--exec <cmd>`, `difftool|mergetool -x|--extcmd <cmd>`,
  *     `send-email --smtp-server|--to-cmd|--cc-cmd|--header-cmd <cmd>`;
- *   - `submodule foreach <cmd>`, `bisect run <cmd>`, `filter-branch --*-filter <cmd>`, `instaweb`;
+ *   - `submodule foreach <cmd>`, `bisect run <cmd>`, `filter-branch --*-filter <cmd>`, `instaweb`, `hook run <name>`;
  *   - `clone|init --template=<dir>` (the template's hooks run), `clone -c|--config KEY=VALUE`;
  *   - a `git config` write of a key git runs (`shell-line-git-config.ts`).
  * Each is `unresolvable_shell_construct` (a gate asks; a surface that cannot ask denies); a literal
@@ -82,6 +82,10 @@ export async function checkGitSubcommand(host: ShellProgramHost, words: Words, a
     return;
   }
   if (sub === "filter-branch") { await filterBranch(host, rest); return; }
+  if (sub === "hook") {
+    if (rest[0] !== "list" && rest[0] !== "-h") host.unresolve("unresolvable_shell_construct", "git starts a program of this project: a hook");
+    return;
+  }
   if (sub === "instaweb") { host.unresolve("unresolvable_shell_construct", "git instaweb starts a web server and a browser"); return; }
   if (sub === "clone") await cloneConfig(host, rest);
   const options = Object.hasOwn(LAUNCHER_OPTIONS, sub) ? LAUNCHER_OPTIONS[sub]! : undefined;

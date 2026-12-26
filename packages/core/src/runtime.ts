@@ -3358,8 +3358,10 @@ export class OmegaRuntime {
           decline
         };
       } else if (activeAdversarialVerify !== undefined && responseHandoff(response, capturedResponseHandoffs) === undefined) {
-        const claimedSolution = typeof response.content === "string" ? response.content : JSON.stringify(response.content);
-        const evidence = adversarialVerificationEvidence(messages, toolResults.map(modelBoundResult));
+        // The person reads the cut parts and the last one as one answer, so they are judged as one.
+        const { parts: cutParts, before: transcript } = typeof response.content === "string" ? cutPartsAtEnd(messages) : { parts: "", before: messages };
+        const claimedSolution = typeof response.content === "string" ? joinedAfterCut(cutParts, response.content) : JSON.stringify(response.content);
+        const evidence = adversarialVerificationEvidence(transcript, toolResults.map(modelBoundResult));
         const approvalRejections = toolResults.filter(toolApprovalWasRejected)
           .map((result) => ({ toolName: result.name, toolCallId: result.id }));
         const noteOnRefusals = refusalNote(toolResults, false, "at the end");
@@ -3384,7 +3386,7 @@ export class OmegaRuntime {
             }
           : await activeAdversarialVerify.verifier.verify({
               ...asked,
-              claimedSolution,
+              claimedSolution, ...(cutParts === "" ? {} : { [LAST_PART]: response.content }),
               ...(evidence !== undefined ? { evidence } : {}),
               ...(approvalRejections.length > 0 ? { approvalRejections } : {}),
               // The run's own dispatch record, so a verifier's eligibility policy can tell a run
@@ -6660,7 +6662,9 @@ export class OmegaRuntime {
               outputTruncationRecoveryPending = true;
               await retractProvisionalStream("output_truncation", "truncated");
               appendAssistantMessage(recoveryAssistantMessage);
-              messages.push(recoveryUserMessage);
+              const goOn = wordsAfterCut(options); // asked once the surface has heard of the cut
+              messages.push(goOn === undefined ? recoveryUserMessage
+                : { ...recoveryUserMessage, metadata: { ...recoveryUserMessage.metadata, [CUT_TEXT_STAYS]: true }, content: goOn });
               await onTurnCommitted?.(
                 { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
                 context
@@ -12625,11 +12629,63 @@ export interface OmegaRuntimeRunOptions {
   readonly streamReadOnlyVerificationTurns?: boolean;
 }
 
+/**
+ * Key under which Omega's own chat and page ask for the live, provisional stream on every verifier turn, also after tools that
+ * changed something: they say that the check is still open, and what it found. The rules of the option beside it hold. No option.
+ */
+const SHOWN_BEFORE_CHECK: unique symbol = Symbol.for("omega.runtime.shown-before-check");
+
+/**
+ * Key under which they also say what the model is told after a reply that was cut at the output limit, in place of the runtime's own
+ * sentence: only they know whether the person has the cut text on the screen. Undefined leaves that sentence. No option either.
+ */
+const GO_ON_AFTER_CUT: unique symbol = Symbol.for("omega.runtime.go-on-after-cut");
+
+function wordsAfterCut(options: OmegaRuntimeRunOptions): string | undefined {
+  if (!Object.hasOwn(options, GO_ON_AFTER_CUT)) return undefined;
+  const words: unknown = (options as { readonly [GO_ON_AFTER_CUT]?: () => unknown })[GO_ON_AFTER_CUT]?.();
+  return typeof words === "string" && words !== "" ? words : undefined;
+}
+
+/** On the message with those words: the cut reply before it stays on the screen as a part of the answer. */
+const CUT_TEXT_STAYS = "cutTextStays";
+/** Beside the claimed solution of a check, when that is made of several parts: the last one alone. The surface shows only that when it is refused. */
+const LAST_PART: unique symbol = Symbol.for("omega.adversarial-verify.last-part");
+
+/** The first row of a list, a heading or a block of code. Not `|`: a row of a table can be cut between two cells. */
+const BEGINS_A_ROW = /^(?:(?:\d{1,6}[.)]|[-*+•]|#{1,6})\s|```|~~~)/u;
+
+/**
+ * `before` and what goes on after it. A model that was cut at the end of a row goes on with the next one and leaves out the
+ * line end. The person sees two rows, but the check read "55. farmer56. glacier" and sent a whole list back for it.
+ */
+function joinedAfterCut(before: string, after: string): string {
+  const last = before.at(-1), first = after.charAt(0);
+  // "5" and "5. farmer" are one number that was cut.
+  const isOneSign = last === first || (last !== undefined && /\d/u.test(last) && /\d/u.test(first));
+  return last !== undefined && last !== "\n" && !isOneSign && BEGINS_A_ROW.test(after) ? `${before}\n${after}` : before + after;
+}
+
+/**
+ * The cut parts at the end of the transcript that the next reply goes on with, as one text; "" when it begins an answer of its own.
+ * `before`: the transcript without them. A check that read them there too would take the cut one for the end of the answer.
+ */
+function cutPartsAtEnd(messages: readonly Message[]): { readonly parts: string; readonly before: readonly Message[] } {
+  let parts = "", end = messages.length;
+  for (; end > 1; end -= 2) {
+    const asked = messages[end - 1]!, part = messages[end - 2]!;
+    if (heldMetadataField(asked, CUT_TEXT_STAYS) !== true || part.role !== "assistant" || typeof part.content !== "string") break;
+    parts = joinedAfterCut(part.content, parts);
+  }
+  return { parts, before: end === messages.length ? messages : messages.slice(0, end) };
+}
+
 /** This opt-in must be an own field: ownField also permits caller-defined prototypes. */
 function readOnlyVerificationStreamEnabled(
   options: OmegaRuntimeRunOptions,
   evidence: readonly ExecutedCompletionToolEvidence[]
 ): boolean {
+  if (Object.hasOwn(options, SHOWN_BEFORE_CHECK) && (options as { readonly [SHOWN_BEFORE_CHECK]?: boolean })[SHOWN_BEFORE_CHECK] === true) return true;
   return Object.hasOwn(options, "streamReadOnlyVerificationTurns") &&
     ownField(options, "streamReadOnlyVerificationTurns") === true &&
     evidence.every((item) => !item.mutating);

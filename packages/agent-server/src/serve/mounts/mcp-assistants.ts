@@ -29,6 +29,21 @@ export async function listPresets(client: StudioClient, refused: (error: unknown
 }
 
 /**
+ * Whether a run of this entry may name a model: Studio takes one only where the entry has exactly one agent that a preset
+ * can change (threads/run-model.ts), and refuses the run otherwise. An entry that did not load, and one whose options this
+ * caller may not read, count as taking one: then nobody knows, and a call that is refused says why.
+ */
+export async function takesModel(client: StudioClient, entry: { readonly id: string; readonly status: string }): Promise<boolean> {
+  if (entry.status !== "ready") return true;
+  try {
+    const { agents } = (await client.presets(entry.id)).options;
+    return new Set(agents.filter(({ inline }) => !inline).map(({ agentId }) => agentId)).size === 1;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * True when `name` is a legal tool name: 1 to 64 characters of letters, digits, `_`, `.` and `-`, starting with a
  * letter or digit (the mount's id pattern). Checked by character code, so no regular expression decides a name.
  */

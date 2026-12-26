@@ -85,6 +85,175 @@ function show(
 const chosen = (lines: readonly string[]): string =>
   lines.find((line) => line.startsWith("›")) ?? "";
 
+describe("a piece of work with one step", () => {
+  const work = (memory: StepMemory, run: number, ...commands: string[]): void => {
+    for (const what of commands) {
+      memory.put({
+        seq: memory.nextSeq(),
+        n: memory.nextNumber(),
+        run,
+        at: Date.now(),
+        word: "ran",
+        what,
+        state: "ok",
+        right: ["2 lines · 0.1s"],
+        tail: [],
+        output: `${what} says one\n${what} says two`,
+      });
+    }
+    memory.put({
+      seq: memory.nextSeq(),
+      run,
+      at: Date.now(),
+      word: "said",
+      what: "Done.",
+      state: "text",
+      right: [],
+      tail: [],
+    });
+  };
+
+  it("opens at once, and Ctrl+O or Enter leads back to the chat", async () => {
+    const memory = createStepMemory();
+    work(memory, 1, "git status", "npm test");
+    work(memory, 2, "ls src");
+    for (const key of [CTRL_O, ENTER]) {
+      const { press, frame, onClose } = show(memory);
+      expect(frame()).toContain("ls src says two");
+      expect(frame()).toContain("Esc all steps");
+      await press(key);
+      expect(onClose).toHaveBeenCalledOnce();
+    }
+    const { press, frame, onClose } = show(memory);
+    await press(ESC);
+    expect(frame()).toContain("npm test");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("more steps, or one that still runs, open as the list", () => {
+    const memory = createStepMemory();
+    work(memory, 1, "ls src");
+    expect(show(memory, { working: true }).frame()).toContain("All steps");
+    work(memory, 2, "git status", "npm test");
+    expect(show(memory).frame()).toContain("All steps");
+  });
+});
+
+describe("an opened step", () => {
+  const running = (memory: StepMemory) => {
+    const row = {
+      seq: memory.nextSeq(),
+      n: memory.nextNumber(),
+      run: 1,
+      at: Date.now(),
+      word: "running",
+      what: "npm test",
+      state: "running",
+      right: [],
+      tail: [],
+    } as const;
+    memory.put(row);
+    return row;
+  };
+  const printed = (from: number, to: number): string[] =>
+    Array.from({ length: to - from + 1 }, (_, n) => `test ${from + n} passed`);
+
+  it("shows what a running command prints as it comes, and all of it when it has ended", async () => {
+    const memory = createStepMemory();
+    const row = running(memory);
+    const { press, frame, changed } = show(memory, { working: true, rows: 20 });
+    expect(frame()).toContain("It runs now.");
+    memory.printing(row, printed(1, 20));
+    changed();
+    await pause();
+    expect(frame()).toContain("test 20 passed");
+    await press(ENTER);
+    expect(frame()).toContain("test 20 passed");
+    expect(frame()).not.toContain("test 2 passed");
+    memory.printing(row, printed(2, 21));
+    changed();
+    await pause();
+    expect(frame()).toContain("test 21 passed");
+    // Who goes up reads on where he is.
+    await press("g");
+    expect(frame()).toContain("npm test");
+    memory.printing(row, printed(3, 22));
+    changed();
+    await pause();
+    expect(frame()).not.toContain("test 22 passed");
+    await press("G");
+    const output = printed(1, 300).join("\n");
+    memory.put({ ...row, word: "ran", state: "ok", right: ["300 lines"], output });
+    changed();
+    await pause();
+    expect(frame()).toContain("test 300 passed");
+    expect(frame()).toContain("of 302");
+    expect(memory.live(row)).toEqual([]);
+  });
+
+  it("is searched with /, and n goes on", async () => {
+    const memory = createStepMemory();
+    memory.put({ ...running(memory), state: "ok", output: printed(1, 300).join("\n") });
+    const { press, frame, onClose } = show(memory);
+    await press("/", "t 29", ENTER);
+    expect(frame()).toContain("test 29 passed");
+    expect(frame()).not.toContain("test 28 passed");
+    expect(frame()).toContain("Row 31 · n finds the next one");
+    await press("n");
+    expect(frame()).toContain("Row 292 ·");
+    expect(frame()).toContain("test 290 passed");
+    await press("/", "nowhere", ENTER);
+    expect(frame()).toContain('"nowhere" is not in it.');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("a number that is no step is looked for in the outputs", async () => {
+    const memory = createStepMemory();
+    memory.put({ ...running(memory), state: "ok", output: printed(1, 300).join("\n") });
+    const { press, frame } = show(memory, { working: true });
+    await press("/", "150", ENTER);
+    await pause();
+    expect(frame()).toContain('"150": 1 found');
+    await press("/", "1", ENTER);
+    expect(frame()).not.toContain("found");
+  });
+
+  it("is the person's own command when that came last", async () => {
+    const memory = createStepMemory();
+    memory.put({ ...running(memory), state: "ok", output: "of Omega" });
+    const typed = {
+      seq: memory.nextSeq(),
+      run: 1,
+      at: Date.now(),
+      word: "you",
+      right: [],
+      tail: [],
+    };
+    memory.put({
+      ...typed,
+      what: "! seq 1 300",
+      state: "text",
+      output: printed(1, 300).join("\n"),
+    });
+    const { frame, press } = show(memory);
+    expect(frame()).toContain("! seq 1 300");
+    expect(frame()).toContain("test 1 passed");
+    await press("G");
+    expect(frame()).toContain("test 300 passed");
+  });
+
+  it("that was found by words opens where they stand", async () => {
+    const memory = createStepMemory();
+    const row = { ...running(memory), state: "ok" as const };
+    memory.put({ ...row, output: printed(1, 300).join("\n") });
+    const { press, frame } = show(memory, { request: { kind: "words", words: "test 150 " } });
+    await pause();
+    await press(ENTER);
+    expect(frame()).toContain("test 150 passed");
+    expect(frame()).not.toContain("test 1 passed");
+  });
+});
+
 describe("the list of steps", () => {
   it("promises only the lines that are there when others were left out because they look alike", async () => {
     const memory = createStepMemory();
@@ -94,6 +263,7 @@ describe("the list of steps", () => {
     const [row] = memory.page(0, 1, false);
     memory.put({ ...row!, right: ["401 lines · 6.1s"], output: kept.join("\n") });
     const { press, frame } = show(memory);
+    await press(ESC);
     expect(frame()).toContain("Enter opens 27 of 401 lines");
     expect(frame()).not.toContain("all 401");
     await press(ENTER);

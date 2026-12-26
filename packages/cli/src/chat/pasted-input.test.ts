@@ -1,11 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { requestChatConfirmation } from "./approval-gate.js";
 import { lineModeTrustAnswerReader, runLineModeTrustCard } from "./directory-trust-line-card.js";
 import { createChatBufferedLineQueueController, lineSource } from "./input-source.js";
+import { attachPasteInput } from "./pasted-input.js";
 import { createChatInputCoordinator } from "./terminal-io.js";
 
 /** Bytes as one read, or a pause in milliseconds. */
@@ -97,6 +99,38 @@ function trust(): Card {
   };
 }
 
+it("hands on the whole of a paste that comes right after a stop, so that nothing of it is lost", async () => {
+  vi.spyOn(process, "kill").mockImplementation(() => {
+    setImmediate(() => process.emit("SIGCONT"));
+    return true;
+  });
+  const { send } = terminal();
+  const readline = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  cleanup.push(() => readline.close());
+  const refused: string[] = [];
+  attachPasteInput(readline, {
+    openQuestion: () => refused,
+    onPaste: () => {},
+    onRefused: (text) => void refused.push(text),
+  });
+  await send("\u001a", 50, "\u001b[200~first line\rsecond line\r", 300, "last line\r\u001b[201~", 300);
+  expect(refused).toEqual(["first line\nsecond line\nlast line"]);
+});
+
+it("takes the next message whole when the question ends right after a stop, by itself", async () => {
+  const { send } = terminal();
+  const readline = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  cleanup.push(() => readline.close());
+  let open: object | undefined = {};
+  const lines: string[] = [];
+  readline.on("line", (line) => lines.push(line));
+  attachPasteInput(readline, { openQuestion: () => open, onPaste: () => {}, onRefused: () => {} });
+  process.emit("SIGCONT"); // its time ran out while the program was stopped
+  open = undefined;
+  await send("go on\r", 50);
+  expect(lines).toEqual(["go on"]);
+});
+
 const ESC = "\u001b";
 const START = `${ESC}[200~`;
 const END = `${ESC}[201~`;
@@ -160,6 +194,63 @@ describe.each([
     expect(card.output()).toContain("You can answer now.");
     await stillAnswerable(card);
   }, 10_000);
+
+  /** As a shell does: Ctrl-Z stops the process, and `fg` lets it go on. */
+  const stopsAndGoesOn = (): void => {
+    vi.spyOn(process, "kill").mockImplementation(() => {
+      setImmediate(() => process.emit("SIGCONT"));
+      return true;
+    });
+  };
+
+  it("takes no key that waited in the terminal for a stop that no Ctrl-Z announced", async () => {
+    const card = start();
+    await card.open();
+    // `bg`: the process runs again behind the shell, is stopped when it reads, and `fg` comes much later.
+    process.emit("SIGCONT");
+    await card.send(400, `${yes}\r`);
+    process.nextTick(() => process.emit("SIGCONT")); // Node reads first and tells the signal then
+    await pause(400);
+    expect(card.accepted()).toBeUndefined();
+    await stillAnswerable(card);
+  });
+
+  it("begins a new answer after a stop, without what was typed before it", async () => {
+    stopsAndGoesOn();
+    const card = start();
+    await card.open();
+    await card.send(yes[0]!, 30, "\u001a", 400);
+    await stillAnswerable(card);
+  });
+
+  it("refuses a paste that comes right after a stop", async () => {
+    stopsAndGoesOn();
+    const card = start();
+    await card.open();
+    await card.send("\u001a", 100, `${START}first line\r${yes}\r`, 300, `${yes}\rlast line\r${END}`, 300);
+    expect(card.output().match(/Pasted lines are not used as an answer/gu)).toHaveLength(1);
+    await stillAnswerable(card);
+  });
+
+  it("takes no rest of a paste that nothing marks, when it began right after a stop", async () => {
+    const card = start();
+    await card.open();
+    process.emit("SIGCONT");
+    const until = performance.now() + 340;
+    while (performance.now() < until) await card.send(`${yes}\r`, 40);
+    await pause(300);
+    expect(card.accepted()).toBeUndefined();
+    await stillAnswerable(card);
+  });
+
+  it("takes no key right after a stop, also when it comes a little later over a slow line", async () => {
+    stopsAndGoesOn();
+    const card = start();
+    await card.open();
+    await card.send("\u001a", 100, yes, 60, "\r", 400);
+    expect(card.output()).toContain("Please answer again");
+    await stillAnswerable(card);
+  });
 
   it("takes a typed answer at once, after cursor keys and split key sequences too", async () => {
     const card = start();

@@ -184,6 +184,22 @@ it("the last message after a schedule fired can be edited", async () => {
   }
 }, 90_000);
 
+it("a message that begins with a file has a number in every list", async () => {
+  const w = await open();
+  try {
+    for (const text of ["/srv/pics/shot-one.png look at this", "plant pears", "plant plums"]) await w.wait(() => w.send(text));
+    const shown = await w.pager();
+    expect(shown.map((entry) => [entry.turn, entry.rawText])).toEqual([
+      [1, "/srv/pics/shot-one.png look at this"],
+      [2, "plant pears"],
+      [3, "plant plums"],
+    ]);
+    expect(await w.live.editTranscriptTurn!(3)).toEqual({ ok: true, text: "plant plums" });
+  } finally {
+    await (w.live.shutdown?.() ?? Promise.resolve(w.live.stop()));
+  }
+}, 90_000);
+
 it("the same in a chat that is opened again after a plan step", async () => {
   const first = await open();
   let id: string;

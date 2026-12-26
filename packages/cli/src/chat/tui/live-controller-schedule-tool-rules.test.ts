@@ -40,7 +40,7 @@ it("no schedule is made for a denied command, and one that was stored before sto
     trigger: { kind: "monitor", check: monitor("mkdir stored") },
     status: "monitoring",
     createdAt: Date.now(),
-    fireCount: 0,
+    fireCount: 0, ranAt: "provider",
   };
   const file = path.join(workspaceRoot, ".omega", "scheduled-tasks.json");
   writeFileSync(file, `${JSON.stringify([stored])}\n`);

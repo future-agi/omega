@@ -138,7 +138,7 @@ function defaultRoot(): string {
 }
 
 const warnedSinks = new WeakSet<(message: string) => void>();
-const defaultWarn = (message: string): void => { process.emitWarning(message); };
+const defaultWarn = (message: string): void => { process.emitWarning(message, { code: "OMEGA_SHARED_TOOLS_NOT_HELD" }); };
 
 /** One sentence for a notice or an error: what runs, what it can and cannot read, and whether it has network. */
 export function societyShareToolsSummary(confinement: Omit<SocietyShareToolsConfinement, "summary">): string {

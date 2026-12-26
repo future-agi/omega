@@ -342,7 +342,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
 
     await vi.waitFor(
       () => {
-        expect(inst.lastFrame()).toContain("Confirm sign-out");
+        expect(inst.lastFrame()).toContain("Sign out?");
       },
       { timeout: 5_000 },
     );
@@ -392,7 +392,7 @@ describe("live session credential invalidation, redaction, and logout hardening"
 
     await vi.waitFor(
       () => {
-        expect(inst.lastFrame()).toContain("Confirm sign-out");
+        expect(inst.lastFrame()).toContain("Sign out?");
       },
       { timeout: 5_000 },
     );

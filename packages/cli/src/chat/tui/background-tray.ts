@@ -8,7 +8,8 @@
  *   - zero height when nothing runs; steady-state rows (a connected MCP server, a schedule waiting for
  *     its time, the foreground society the activity line already shows) never appear;
  *   - a row that stops running stays for {@link TRAY_LINGER_MS} with ✓, ✗ or ↻, then leaves, so a
- *     finish is seen, not inferred from a vanished row;
+ *     finish is seen, not inferred from a vanished row; a `!` line that ended leaves at once, because
+ *     the chat shows how it ended;
  *   - work the TUI waits on appears only once it has taken {@link ACTIVITY_SHOW_AFTER_MS}, and a
  *     sub-second one leaves no ✓ behind, so instant operations never flash;
  *   - every row says how to stop it, when it can be stopped: `/ps` opens the process panel, where
@@ -43,6 +44,8 @@ export interface TrayEntry {
   readonly reason?: string;
   /** A `!` line that ended without a result: the word the row shows instead of a time. */
   readonly noResult?: string;
+  /** A `!` line of the person. The chat shows what it printed or that it was stopped, so it leaves no ✓ here. */
+  readonly ownLine?: true;
   /** Background-lane attention; activity/shell/MCP rows leave this absent. */
   readonly attention?: LaneAttention;
 }
@@ -99,6 +102,7 @@ export function trayEntriesFromProcesses(
         since: startedAt(p.startedAt, now),
         status: p.status,
         ...(p.noResult !== undefined ? { noResult: p.noResult } : {}),
+        ...(p.detail?.startsWith("! shell") === true ? { ownLine: true } : {}),
       });
     } else if (p.kind === "mcp" && p.status === "running" && MCP_CONNECTING.test(p.detail ?? "")) {
       out.push({
@@ -172,7 +176,11 @@ export function advanceTray(
     if (entry.status === "running") {
       next.push(
         earlier !== undefined && earlier.status === "running"
-          ? { ...entry, since: Math.min(earlier.since, entry.since) }
+          ? {
+              ...entry,
+              since: Math.min(earlier.since, entry.since),
+              ...(earlier.ownLine === true ? { ownLine: true as const } : {}),
+            }
           : entry,
       );
       continue;
@@ -189,6 +197,7 @@ export function advanceTray(
     // Listed under two ids for a moment, as its process and as the job of the chat: one of them is left.
     if (earlier.status === "running" && observed.some((e) => e.status === "running" && e.kind === earlier.kind && e.label === earlier.label)) continue;
     if (earlier.status === "running") {
+      if (earlier.ownLine === true) continue;
       // It vanished while running: it finished (a shell exits, an MCP server finishes connecting).
       next.push({ ...earlier, status: "done", endedAt: now });
     } else if (earlier.endedAt !== undefined && now - earlier.endedAt < TRAY_LINGER_MS) {

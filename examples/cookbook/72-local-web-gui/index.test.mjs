@@ -113,7 +113,7 @@ test("with no --backend it serves the offline echo model, and writes nothing to 
   assert.deepEqual(readdirSync(env.HOME), []);
 });
 
-test("a task whose tools only read gets one model call; a task that writes gets the adversarial verifier", async () => {
+test("a task whose tools only read gets one model call; a task that writes gets the adversarial verifier when it asks for a check", async () => {
   const readerModel = scriptedModel({
     id: "scripted-reader-demo",
     turns: [{ content: "The README says: build with pnpm, then run the cookbook." }]
@@ -146,7 +146,7 @@ test("a task whose tools only read gets one model call; a task that writes gets 
   assert.equal(trusted.status, 0, trusted.stderr);
   const { writer, writerEndpoint } = await startWriter(writerWorkspace, writerEnv);
   try {
-    const reply = await chat(writer, "Write the build steps to NOTES.md");
+    const reply = await chat(writer, "Write the build steps to NOTES.md and double-check them");
     assert.equal(reply.status, 200);
     assert.equal(reply.json.reply, "Wrote the build steps to NOTES.md.");
     assert.equal(readFileSync(join(writer.workspace, "NOTES.md"), "utf8"), "Build with pnpm.\n");
@@ -158,6 +158,16 @@ test("a task whose tools only read gets one model call; a task that writes gets 
   } finally {
     await writer.stop();
     await writerEndpoint.close();
+  }
+
+  const plain = await startWriter(writerWorkspace, writerEnv);
+  try {
+    const reply = await chat(plain.writer, "Write the build steps to NOTES.md");
+    assert.equal(reply.json.reply, "Wrote the build steps to NOTES.md.");
+    assert.equal(plain.writerEndpoint.requests.length, 2, "nobody asked for a check: one call writes, one answers");
+  } finally {
+    await plain.writer.stop();
+    await plain.writerEndpoint.close();
   }
 });
 

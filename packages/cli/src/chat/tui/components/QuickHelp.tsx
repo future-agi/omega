@@ -1,10 +1,10 @@
+import { ChoiceHint, PAGE_HINT } from "./choice-hint.js";
 import { Box, Text, useInput } from "ink";
 import { useRef } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { keyBindingGlyph } from "../keybindings.js";
 import type { TuiKeymap, TuiKeymapAction } from "../keymap.js";
-import { truncateText } from "../../utils.js";
 
 /**
  * W2-13 — the `?`-on-an-empty-composer quick-help sheet. A bare `?` typed into an empty composer
@@ -285,55 +285,42 @@ export function QuickHelp({ theme, mode, history, commands, columns, highValueNa
   const nameWidth = sheet.commands.length > 0
     ? Math.min(Math.max(...sheet.commands.map((command) => command.name.length), 6), 16)
     : 0;
-  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
-  const rowLabelWidth = contentWidth === undefined ? undefined : Math.max(1, contentWidth - keyWidth - 2);
-  const commandSummaryWidth = contentWidth === undefined ? undefined : Math.max(1, contentWidth - nameWidth - 2);
-  const footer = "keys act at the prompt — any key closes this  ·  keep typing, it goes to your message  ·  / browse commands";
 
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.glow}
-      paddingX={1}
-      {...(theme.panel !== undefined ? { backgroundColor: theme.panel } : {})}
-      {...(width !== undefined ? { width } : {})}
-    >
-      <Box>
-        <Text color={theme.accent} bold>{"? "}</Text>
-        <Text color={theme.text} bold>quick help</Text>
-        <Text color={theme.muted}>{`   ${sheet.stateLabel}`}</Text>
-      </Box>
+    <Box flexDirection="column" paddingX={2} marginTop={1} {...(width !== undefined ? { width } : {})}>
+      <Text color={theme.text} bold>
+        Keys
+      </Text>
 
       <Box marginTop={1} flexDirection="column">
         {sheet.keys.map((row) => (
-          <Box key={row.keys}>
-            <Text color={theme.accent}>{row.keys.padEnd(keyWidth)}</Text>
-            <Text color={theme.text}>{`  ${rowLabelWidth === undefined ? row.label : truncateText(row.label, rowLabelWidth)}`}</Text>
-          </Box>
+          <Text key={row.keys} color={theme.text} wrap="truncate-end">
+            <Text color={theme.muted}>{row.keys.padEnd(keyWidth)}</Text>
+            {`  ${row.label}`}
+          </Text>
         ))}
       </Box>
 
       {sheet.note !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.muted}>{`▸ ${sheet.note}`}</Text>
+          <Text color={theme.muted}>{sheet.note}</Text>
         </Box>
       ) : null}
 
       {sheet.commands.length > 0 ? (
         <Box marginTop={1} flexDirection="column">
-          <Text color={theme.highlight} bold>you haven't tried these yet</Text>
+          <Text color={theme.text} bold>You have not used these yet</Text>
           {sheet.commands.map((command) => (
-            <Box key={command.name}>
-              <Text color={theme.accentBright}>{command.name.padEnd(nameWidth)}</Text>
-              <Text color={theme.muted}>{`  ${commandSummaryWidth === undefined ? command.summary : truncateText(command.summary, commandSummaryWidth)}`}</Text>
-            </Box>
+            <Text key={command.name} color={theme.text} wrap="truncate-end">
+              {command.name.padEnd(nameWidth)}
+              <Text color={theme.muted}>{`  ${command.summary}`}</Text>
+            </Text>
           ))}
         </Box>
       ) : null}
 
       <Box marginTop={1}>
-        <Text color={theme.muted}>{contentWidth === undefined ? footer : truncateText(footer, contentWidth)}</Text>
+        <ChoiceHint theme={theme} text={PAGE_HINT} />
       </Box>
     </Box>
   );

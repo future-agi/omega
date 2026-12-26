@@ -100,6 +100,10 @@ export function protectedFileSentence(error: string): string | undefined {
 export const COMMAND_KEPT_INSIDE =
   /^[^\n]+ lies outside the folder that is open here \([^\n]+\), and a command cannot write there, so Omega did not ask\. You can type the command in a terminal of your own\.$/u;
 
+/** What the person reads about a line that ends programs, where a command cannot do that (refused-anyway.ts). It is the whole text. */
+export const CANNOT_END_OTHERS =
+  "This line ends programs that another command started, and no command of Omega can do that here, so Omega did not ask. You can type the command in a terminal of your own.";
+
 /** The whole sentence of such a refusal, from the text or the card it stands in. */
 export function outsideFolderSentence(text: string): string | undefined {
   return text
@@ -110,7 +114,8 @@ export function outsideFolderSentence(text: string): string | undefined {
         line.startsWith(ONE_FOLDER_ONLY) ||
         line.startsWith(DID_NOT_RUN) ||
         line.startsWith(DID_NOT_CHANGE) ||
-        line === TOO_MANY_WORDS,
+        line === TOO_MANY_WORDS ||
+        line === CANNOT_END_OTHERS,
     );
 }
 
@@ -135,6 +140,7 @@ export function outsideFolderWords(text: string): string | undefined {
   if (sentence.startsWith(DID_NOT_RUN)) return "type it yourself";
   if (sentence.startsWith(DID_NOT_CHANGE)) return "change it yourself";
   if (sentence === TOO_MANY_WORDS) return "too long to be checked";
+  if (sentence === CANNOT_END_OTHERS) return "type it yourself";
   return sentence.startsWith(ONE_FOLDER_ONLY) ? "between two folders" : "outside the open folder";
 }
 

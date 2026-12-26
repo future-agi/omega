@@ -126,8 +126,7 @@ describe("S7: resume count and /history pairing after /compact", () => {
     const store = new InMemoryDurableRunStore();
     await run(["--session", "s7-fold"], store, FOUR_TURNS_THEN_FOLD);
     const other = await run(["--session", "s7-other"], store, ["/resume s7-fold --json", "/resume s7-fold"]);
-    expect(other).toContain("Restored 2 turn(s), 2 summarized.");
-    expect(other).not.toContain("Restored 3 turn(s).");
+    expect(other).toContain("is loaded again: 2 messages answered, 2 summarized.");
     const receipt = jsonLine<{ resume: { turns: number; summarizedTurns?: number } }>(other, "{\"resume\":");
     expect(receipt.resume.turns).toBe(2);
     expect(receipt.resume.summarizedTurns).toBe(2);

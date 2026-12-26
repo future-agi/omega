@@ -140,6 +140,8 @@ export interface ApprovalCardChrome {
 }
 
 export interface ApprovalCardPlan {
+  /** The question as it is drawn; absent on a card that keeps its frame, and where the window has no room for it. */
+  readonly question?: QuestionPlan;
   readonly requiredCoverageComplete?: boolean;
   readonly chrome: ApprovalCardChrome;
   readonly body: readonly ApprovalPaintRow[];
@@ -363,5 +365,6 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
   };
 }
 
+import type { QuestionPlan } from "./approval-question.js";
 import { compactScriptDetail, scriptCardToggleRow } from "./approval-script-compact.js";
 import { planSmallCard } from "./approval-card-small.js";

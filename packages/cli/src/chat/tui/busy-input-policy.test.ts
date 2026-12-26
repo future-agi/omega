@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  busyComposerHint,
   formatSteerEmptyNotice,
   formatSteerQueuedInsteadReceipt,
   resolveSteerDisposition,
@@ -54,22 +53,6 @@ describe("queued-instead receipt", () => {
     const text = formatSteerQueuedInsteadReceipt("running /setup").toLowerCase();
     expect(text).not.toContain("folds into this turn");
     expect(text).not.toContain("delivered");
-  });
-});
-
-describe("busyComposerHint", () => {
-  it("advertises steering only when a steer would register", () => {
-    expect(busyComposerHint({ busy: true, modelTurnSteerable: true })).toContain("⌃S steer now");
-    expect(busyComposerHint({ busy: true, modelTurnSteerable: false })).not.toContain("⌃S steer now");
-    expect(busyComposerHint({ busy: true, modelTurnSteerable: false })).toContain("⌃S queue now");
-  });
-
-  it("keeps stop and queue reachable in both states", () => {
-    for (const modelTurnSteerable of [true, false]) {
-      const hint = busyComposerHint({ busy: true, modelTurnSteerable });
-      expect(hint).toContain("⌃C stop");
-      expect(hint).toContain("⏎ queue next turn");
-    }
   });
 });
 

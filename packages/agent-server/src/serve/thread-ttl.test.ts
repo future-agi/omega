@@ -211,10 +211,11 @@ describe("omega serve thread TTL", () => {
     const remove = await privateStudio(context);
     thread(context, "during_read");
     const id = run(context, "during_read", "succeeded");
-    const list = context.store.runs.list.bind(context.store.runs);
+    // The view reads the thread's own runs one by one: the change comes after the last of those reads.
+    const get = context.store.runs.get.bind(context.store.runs);
     let pending = true;
-    vi.spyOn(context.store.runs, "list").mockImplementation(async () => {
-      const snapshot = await list();
+    vi.spyOn(context.store.runs, "get").mockImplementation(async read => {
+      const snapshot = await get(read);
       if (pending) {
         pending = false;
         if (refresh === "patch") {
@@ -231,6 +232,7 @@ describe("omega serve thread TTL", () => {
     });
     const cutoff = new Date(context.time.now - MINUTE).toISOString();
     expect(await remove("during_read", [cutoff])).toBe(409);
+    expect(pending, "changed during the view read").toBe(false);
     expect(context.store.threads.get("during_read")).toBeDefined();
     expect(context.store.threads.runsOf("during_read")).toEqual([id]);
     expect(context.store.index.get(id)).toBeDefined();

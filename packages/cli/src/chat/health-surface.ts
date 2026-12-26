@@ -229,6 +229,7 @@ export function createHealthSlashCommands<Ctx>(
           "  setup checks — same registry as `omega doctor`:",
           ...formatDoctorCheckRows(results, "    "),
           ...(results.some((r) => r.fix !== undefined) ? ["    fixable — run `omega doctor --fix`"] : []),
+          ...programNotes(input.workspaceRoot),
           ""
         ].join("\n"));
       }
@@ -348,3 +349,13 @@ function formatJsonOnlyStatusArgumentError(line: string, token: string, args: st
     ""
   ].join("\n");
 }
+
+/** What parts of the program warned about in this chat, which is not printed into it (exit-listeners.ts). */
+function programNotes(workspaceRoot: string): readonly string[] {
+  const warnings = programWarnings();
+  if (warnings.length === 0) return [];
+  const reach = commandReach(chatSandboxReceipt(workspaceRoot).enforcement.shell.mountNamespace);
+  return ["  notes of the program:", ...warnings.map(({ code, text }) => `    ${code === LINUX_MOUNT_GROUP_EXPOSURE_WARNING_CODE && reach !== undefined ? reach : sanitizeExternalTerminalText(text)}`)];
+}
+const LINUX_MOUNT_GROUP_EXPOSURE_WARNING_CODE = "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED";
+import { programWarnings } from "../exit-listeners.js"; import { chatSandboxReceipt, commandReach } from "./sandbox-policy.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";

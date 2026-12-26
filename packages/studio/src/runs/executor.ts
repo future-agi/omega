@@ -32,6 +32,7 @@ import { releasingStudioTraces } from "./trace-release.js";
 import type { ServeAuthUser } from "../receipts/auth-user.js";
 import { studioAskedRunObserver } from "./asked-run-observer.js";
 import type { StudioAskedRunRecorder } from "./asked-run-store.js";
+import type { StudioLateEvents, StudioLateEventsOption } from "./late-attempt.js";
 import { studioWorkflowJournal } from "../worker/tool-journal.js";
 import type { StudioAskHandleBinding } from "./ask-handle-scope.js";
 import { withTracePayloadRedaction } from "@omega/core";
@@ -67,6 +68,8 @@ export interface StudioAttemptOptions {
   readonly input: AgentWorkflowRunInput;
   readonly onEvent: AgentWorkflowStreamEventHandler;
   readonly askedRuns?: StudioAskedRunRecorder;
+  /** The hook that is kept for events after the attempt; a worker's app gets it (worker/attempts.ts). */
+  readonly lateEvents?: StudioLateEvents;
   readonly breakpoints?: WorkflowBreakpointsSource;
   /** Attach model text to model-stream events (the local content lane; default on). */
   readonly contentLane?: boolean;
@@ -222,9 +225,10 @@ function runWithApp(
 ): Promise<AgentWorkflowRunOutput> {
   const { input, ...context } = options.input;
   const runnerOptions = fixture.runnerOptions;
-  const runOptions: OmegaWorkflowRunOptions & StudioAttemptCallsOption = {
+  const runOptions: OmegaWorkflowRunOptions & StudioAttemptCallsOption & StudioLateEventsOption = {
     ...context,
     onEvent: options.onEvent,
+    ...(options.lateEvents === undefined ? {} : { studioLateEvents: options.lateEvents }),
     // As in runUntapped: child runs reach Studio through their traces, not the app's onEvent.
     subgraphs: false,
     studioContentLane: options.contentLane ?? true,

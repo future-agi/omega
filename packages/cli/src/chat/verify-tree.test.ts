@@ -173,6 +173,34 @@ describe("fast verify gate (Omega-CLTH-Pro v2 Diff-Budget & Hygiene + Security-R
     expect(clean.summaryLine).toContain("verify[fast] PASS");
   });
 
+  it("calls no test failed that shares its line with another command", async () => {
+    const root = makeTempDir("omega-vt-line-");
+    writeFileSync(path.join(root, "server.js"), "1\n");
+    const verdict = async (command: string): Promise<string> =>
+      (
+        await runFastVerifyGate({
+          workspaceRoot: root,
+          goal: "add a page to the shop",
+          filesChanged: ["server.js"],
+          diffStats: [{ path: "server.js", added: 1, removed: 0, deleted: false }],
+          toolResults: [
+            { id: "t1", name: "file_write", ok: true, content: { path: "server.js" } },
+            {
+              id: "t2",
+              name: "shell",
+              ok: true,
+              content: { exitCode: 1, evidence: { commandLine: ["bash", "-lc", command] } },
+            },
+          ],
+        })
+      ).verdict;
+    // On 26 December 2026 the tests of a shop passed, its server could not write its log, and the person read that the answer could not be verified.
+    expect(await verdict("npm test && (PORT=4583 node server.js > /tmp/shop.log 2>&1 &)")).toBe("warn");
+    expect(await verdict("npm test; node server.js")).toBe("warn");
+    for (const alone of ["npm test", "cd shop && npm test 2>&1", "npm test -- -t 'a && b'"])
+      expect(await verdict(alone), alone).toBe("fail");
+  });
+
   it("fails when a changed file is missing on disk or when a post-edit verification command failed", async () => {
     const ws = makeTempDir("omega-vt-fail-");
     const missing = await runFastVerifyGate({

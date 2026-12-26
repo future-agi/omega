@@ -48,6 +48,7 @@ const TEXT_PER_RECORD = 1000;
 const TURN_FIELDS = new Set([
   "runId",
   "turnRole",
+  "omegaRanAt",
   "sessionId",
   "omegaAutomaticWrite",
   "source",
@@ -60,6 +61,7 @@ const EPISODE_FIELDS = new Set([
   "status",
   "verifyVerdict",
   "trajectoryId",
+  "omegaRanAt",
   "runId",
   "provenance",
   "memoryGuard",

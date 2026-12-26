@@ -328,6 +328,15 @@ function notThere(error, root) {
     from = / imported from (.+)$/m.exec(error.message)?.[1] ?? error.requireStack?.[0];
   const file = from === undefined ? undefined : inProject(from, root);
   if (missing === undefined || file === undefined) return NEUTRAL;
+  // A short name for a folder ("paths" of tsconfig.json), which the TypeScript compiler knows and Node does not.
+  if (/^[@~]\/[\w./@-]{0,100}$/.test(missing))
+    return {
+      ...NEUTRAL,
+      message: shown(`Error: Cannot find '${missing}' (${file})`),
+      hint: shown(
+        `Omega does not follow the short names of tsconfig.json ("paths"). Write the path of the file in the import in ${file}, for example ./tools.js, and save the file.`,
+      ),
+    };
   if (!path.isAbsolute(missing) && !missing.startsWith(".")) {
     const name = /^(?:@[\w.-]{1,100}\/)?[\w.-]{1,100}(?=\/|$)/.exec(missing)?.[0];
     return {
@@ -380,4 +389,94 @@ export function loadFailure(error, projectRoot) {
     },
     ...(name === undefined ? {} : { name }),
   };
+}
+
+const NAME_ONE = "Write the name of a compiled graph of that file in langgraph.json and save.";
+/** Why a graph that langgraph.json names is not taken, by the reason of registry.mjs and of the adapter. */
+const GRAPH_REFUSALS = {
+  export_not_found: ["export_not_found", "does not exist", NAME_ONE],
+  not_compiled: ["kind_mismatch", "is a StateGraph that is not compiled", "Name the result of its compile() in langgraph.json and save."],
+  factory: [
+    "kind_mismatch",
+    "is a function, not a compiled graph",
+    "Export the graph that it returns, write the name of that export in langgraph.json and save.",
+  ],
+  kind_mismatch: ["kind_mismatch", "is not a compiled graph", NAME_ONE],
+  other_copy: [
+    "kind_mismatch",
+    "is made with another copy of @langchain/langgraph than the one this project has",
+    'Look at "npm ls @langchain/langgraph": the project may hold the package twice.',
+  ],
+  own_checkpointer: [
+    "module_failed",
+    "is compiled with a checkpointer of its own",
+    "Compile it without one and save: Omega keeps the state of its threads.",
+  ],
+  own_pauses: [
+    "module_failed",
+    "is compiled with pauses (interruptBefore, interruptAfter)",
+    "Compile it without them and save: Omega runs a JavaScript graph without pauses.",
+  ],
+};
+/** Why a graph of langgraph.json (`module`, `exported`) did not load, as loadFailure says it of a project that is searched for agents. */
+export function graphFailure(error, projectRoot, module, exported) {
+  const root = realpathSync(projectRoot);
+  const code = "module_failed";
+  if (error?.message === "typescript_unavailable")
+    return {
+      loadError: {
+        code,
+        message:
+          "This Omega installation cannot compile the TypeScript graph: the esbuild package is missing.",
+        hint: "Build to .js/.mjs and point langgraph.json at the built file, or reinstall Omega.",
+      },
+    };
+  if (error?.message === "typescript_invalid") {
+    const file =
+        typeof error.projectFile === "string" ? inProject(error.projectFile, root) : undefined,
+      line = error.line;
+    return {
+      loadError: {
+        code,
+        message: shown(
+          file === undefined
+            ? "A TypeScript module of the graph does not compile"
+            : `${file}${line === undefined ? "" : `:${line}`} does not compile`,
+        ),
+        hint: shown(
+          file === undefined || line === undefined
+            ? "Correct the syntax error that tsc --noEmit reports and save the file."
+            : `Correct line ${line} of ${file} and save the file.`,
+        ),
+      },
+    };
+  }
+  const refusal = Object.hasOwn(GRAPH_REFUSALS, error?.message ?? "")
+    ? GRAPH_REFUSALS[error.message]
+    : undefined;
+  if (refusal !== undefined) {
+    const file = String(module).replace(/^\.\//, "");
+    return {
+      loadError: {
+        code: refusal[0],
+        message: shown(`\`${exported}\` in ${file} ${refusal[1]}`),
+        hint: refusal[2],
+      },
+    };
+  }
+  // Node names no file for a JavaScript file with a typing error: it is looked for in the graph's own file.
+  if (
+    error instanceof SyntaxError &&
+    error.projectFile === undefined &&
+    /\.[cm]?js$/.test(error.loadedFile ?? "") &&
+    placeOf(error, root) === undefined &&
+    spawnSync(process.execPath, ["--check", error.loadedFile], { timeout: 5000, env: {} }).status ===
+      1
+  )
+    Object.defineProperty(error, "projectFile", { value: error.loadedFile });
+  const failed = loadFailure(error, projectRoot);
+  // What has no place in the project is a fault of the selection itself.
+  return failed.loadError.hint === null
+    ? undefined
+    : { ...failed, loadError: { ...failed.loadError, code } };
 }

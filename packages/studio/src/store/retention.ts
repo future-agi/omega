@@ -333,11 +333,7 @@ function runReader(db: SqliteConnection): { state(id: string): RunState | undefi
   const core = hasCoreTable(db);
   const studioRun = db.prepare("SELECT status, updated_at FROM studio_runs WHERE id = ?");
   const coreRun = core ? db.prepare("SELECT status, updated_at FROM omega_workflow_runs WHERE id = ?") : undefined;
-  const markers = [
-    db.prepare(`SELECT 1 AS marked FROM studio_runs WHERE id = ? AND ${STUDIO_RUN_MARKER}`),
-    ...(core ? [db.prepare(`SELECT 1 AS marked FROM omega_workflow_runs WHERE id = ? AND ${CORE_RUN_MARKER}`)] : []),
-    db.prepare(`SELECT 1 AS marked FROM studio_run_events WHERE run_id = ? AND ${EVENT_LOG_MARKER}`)
-  ];
+  const named = markers(db).map((marker) => markerReader(db, marker, true));
   return {
     state: (id) => {
       const studioRow = studioRun.get(id);
@@ -349,24 +345,58 @@ function runReader(db: SqliteConnection): { state(id: string): RunState | undefi
       if (run === undefined) return undefined;
       return { id, status: run.status, updatedAt: record !== undefined && record.updatedAt > run.updatedAt ? record.updatedAt : run.updatedAt };
     },
-    isProtected: (id) => markers.some((marker) => marker.get(id) !== undefined)
+    isProtected: (id) => named.some((marker) => marker(id).length > 0)
   };
 }
 
-// The Omega Agents markers, in SQLite: a potentially multi-GB set of transcripts is never loaded into JS.
-const STUDIO_RUN_MARKER = "json_extract(workflow_json, '$.metadata.studioAdapter') = 'omega-agent'";
-const CORE_RUN_MARKER = "json_extract(payload_json, '$.workflow.metadata.studioAdapter') = 'omega-agent'";
-const EVENT_LOG_MARKER = "kind = 'workflow.started' AND json_type(event_json, '$.metadata.omegaAgentSessionId') = 'text'";
+/** Where one table says that a run is an Omega Agents one, asked in SQLite: a potentially multi-GB set of transcripts is never loaded into JS. */
+interface Marker {
+  readonly from: string;
+  readonly id: string;
+  readonly text: string;
+  readonly where?: string;
+  readonly says: string;
+  /** The same of a text that SQLite does not take apart. */
+  readonly read: (value: unknown) => boolean;
+}
+
+const field = (value: unknown, ...names: readonly string[]): unknown => names.reduce<unknown>((held, name) =>
+  typeof held === "object" && held !== null && Object.hasOwn(held, name) ? (held as Record<string, unknown>)[name] : undefined, value);
+const STUDIO_RUN: Marker = {
+  from: "studio_runs", id: "id", text: "workflow_json", says: "json_extract(workflow_json, '$.metadata.studioAdapter') = 'omega-agent'",
+  read: (workflow) => field(workflow, "metadata", "studioAdapter") === "omega-agent"
+};
+const CORE_RUN: Marker = {
+  from: "omega_workflow_runs", id: "id", text: "payload_json", says: "json_extract(payload_json, '$.workflow.metadata.studioAdapter') = 'omega-agent'",
+  read: (record) => field(record, "workflow", "metadata", "studioAdapter") === "omega-agent"
+};
+const EVENT_LOG: Marker = {
+  from: "studio_run_events", id: "run_id", text: "event_json", where: "kind = 'workflow.started'",
+  says: "json_type(event_json, '$.metadata.omegaAgentSessionId') = 'text'",
+  read: (event) => typeof field(event, "metadata", "omegaAgentSessionId") === "string"
+};
+
+const markers = (db: SqliteConnection): readonly Marker[] => hasCoreTable(db) ? [STUDIO_RUN, CORE_RUN, EVENT_LOG] : [STUDIO_RUN, EVENT_LOG];
+
+/**
+ * The runs the marker names, or that one run when it does. SQLite's JSON functions throw on a text that is cut off, empty or nested deeper
+ * than 1000 levels, as one run's input can be, and one such row would keep the server from starting: it is read here. Nobody can say whose
+ * run it is when it cannot be read here either, so that one counts as named: the clean-up never deletes it.
+ */
+function markerReader(db: SqliteConnection, { from, id, text, where, says, read }: Marker, one = false): (runId?: string) => string[] {
+  const only = [...(where === undefined ? [] : [where]), ...(one ? [`${id} = ?`] : [])].join(" AND ");
+  const rows = db.prepare(`SELECT ${id} AS id, CASE WHEN json_valid(${text}) THEN ${says} ELSE -1 END AS marked FROM ${from}${only === "" ? "" : ` WHERE ${only}`}`);
+  const texts = db.prepare(`SELECT ${text} AS text FROM ${from} WHERE ${id} = ?${where === undefined ? "" : ` AND ${where}`}`);
+  const named = (row: unknown): boolean => {
+    try { return read(JSON.parse(String(field(row, "text")))); } catch { return true; }
+  };
+  return (runId) => (runId === undefined ? rows.all() : rows.all(runId))
+    .filter((row) => Number(row.marked) === 1 || (Number(row.marked) === -1 && texts.all(String(row.id)).some(named))).map((row) => String(row.id));
+}
 
 function omegaAgentRunIds(db: SqliteConnection): Set<string> {
-  const ids = new Set<string>();
-  for (const row of db.prepare(`SELECT id FROM studio_runs WHERE ${STUDIO_RUN_MARKER}`).all()) ids.add(String(row.id));
-  if (hasCoreTable(db)) {
-    for (const row of db.prepare(`SELECT id FROM omega_workflow_runs WHERE ${CORE_RUN_MARKER}`).all()) ids.add(String(row.id));
-  }
-  // Preserve an orphaned event log too: partial ledger loss must not trigger further automatic loss.
-  for (const row of db.prepare(`SELECT run_id FROM studio_run_events WHERE ${EVENT_LOG_MARKER}`).all()) ids.add(String(row.run_id));
-  return ids;
+  // The event log too, of a run that has no row any more: partial ledger loss must not trigger further automatic loss.
+  return new Set(markers(db).flatMap((marker) => markerReader(db, marker)()));
 }
 
 function pageCounts(db: SqliteConnection): { readonly pages: number; readonly free: number; readonly size: number } {

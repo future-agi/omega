@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiModelOption } from "../types.js";
-import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 import { buildTranscriptEntries } from "../transcript-source.js";
 import { FIRST_VIEW } from "../team-draw.js";
 import { openedView } from "../team-keys.js";
@@ -11,7 +10,6 @@ import { buildTrustCeremony } from "../../directory-trust.js";
 import { CommandPalette } from "./CommandPalette.js";
 import { Configurator } from "./Configurator.js";
 import { ModelPicker } from "./ModelPicker.js";
-import { modelsForVendor } from "../model-catalog.js";
 import { SessionPicker } from "./SessionPicker.js";
 import { TeamBoard } from "./TeamBoard.js";
 import { TranscriptPager } from "./TranscriptPager.js";
@@ -42,40 +40,19 @@ describe("Ctrl-C closes every overlay", () => {
     await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
   });
 
-  it("model picker — from the vendor list AND from inside a vendor's model list", async () => {
-    const onCancel = vi.fn();
-    const { stdin, lastFrame } = render(
-      <ModelPicker theme={defaultTuiTheme} options={OPTIONS} onSelect={vi.fn()} onSelectModel={vi.fn()} onCancel={onCancel} />
-    );
-    stdin.write("\r"); // → the model list (Esc would only go back one level)
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    await settle();
-    stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
-  });
-
-  it("model picker's expensive-pick confirm: Ctrl-C is not `c` (it used to switch to the cheaper model)", async () => {
-    const onSelectModel = vi.fn();
-    const onCancel = vi.fn();
-    const rates: ModelRateTable = {
-      "gemini-2.5-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
-      "gemini-2.5-pro": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true },
-    };
-    const usageVolume: UsageVolume = { totalTokens: 100_000_000 };
-    const { stdin, lastFrame } = render(
-      <ModelPicker theme={defaultTuiTheme} options={OPTIONS} currentVendor="google" onSelect={vi.fn()}
-        onSelectModel={onSelectModel} onCancel={onCancel} usageVolume={usageVolume} modelRates={rates} />
-    );
-    stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    await settle();
-    // gemini-2.5-pro → the expensive-pick confirm (its row read from the list the picker renders)
-    stdin.write(String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-2.5-pro") + 1));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
-    await settle();
-    stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
-    expect(onSelectModel).not.toHaveBeenCalled();
+  it("model picker — with and without a typed name", async () => {
+    for (const typed of ["", "gemini"]) {
+      const onCancel = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <ModelPicker theme={defaultTuiTheme} options={OPTIONS} onSelect={vi.fn()} onSelectModel={vi.fn()} onCancel={onCancel} />
+      );
+      if (typed !== "") stdin.write(typed);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(typed === "" ? "Choose a model" : `Search: ${typed}`));
+      await settle();
+      stdin.write(CTRL_C);
+      await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
+      unmount();
+    }
   });
 
   it("session picker (and Ctrl-C never lands in its filter)", async () => {
@@ -138,7 +115,7 @@ describe("Ctrl-C closes every overlay", () => {
     const ceremony = buildTrustCeremony({ workspaceRoot: "/work/standalone", homeDir: "/home/dev" });
     const { stdin, lastFrame } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} onDecide={onDecide} onStrayInput={onStrayInput} />);
     stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ctrl+C again leaves"));
     expect(onDecide).not.toHaveBeenCalled();
     expect(onStrayInput).not.toHaveBeenCalled();
   });

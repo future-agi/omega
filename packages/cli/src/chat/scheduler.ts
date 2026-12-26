@@ -78,6 +78,10 @@ export interface ScheduledTask {
   readonly fireCount: number; readonly takenBy?: readonly ScheduledRunOwner[]; // whose run of this task has not ended yet
   /** The `--user` whose chat created it: only that user's chats see it and run it. Absent: every chat of the folder. */
   readonly userId?: string;
+  /** Where the model of the chat was that created it (words-of-chats.ts). */
+  readonly ranAt?: string;
+  /** The event that made a task due which had to wait for another chat (`stillDue`). */
+  readonly cameWith?: string;
 }
 
 export type ScheduleCommand =
@@ -336,6 +340,8 @@ export async function drainDueScheduledTaskStore(options: {
   readonly now: number;
   /** Allow a due task to run. A refusal advances its schedule but does not emit a completion event. */
   readonly admit?: (task: ScheduledTask) => boolean;
+  /** A task that is not for this chat: it stays due for another one, and `waits` can say so. */
+  readonly waits?: (task: ScheduledTask) => boolean;
   /** Run a taken task. "queued" says that the caller runs it later and settles it (`ScheduledRuns.settle`) then. */
   readonly fire: (task: ScheduledTask) => void | "queued" | Promise<void | "queued">;
   /** What this window or daemon has taken; pass the same one on every drain. */
@@ -357,7 +363,8 @@ export async function drainDueScheduledTaskStore(options: {
   };
   const chained: ScheduledTask[] = [];
   for (const due of dueTasks(store.load(), now)) {
-    const [task, ...waiting] = runs.take(store, due, now, options.admit)?.taken ?? [];
+    if (options.waits?.(due) === true) continue;
+    const [task, ...waiting] = runs.take(store, due, now, options.admit, [], options.waits)?.taken ?? [];
     if (task === undefined) continue;
     await fire(task);
     chained.push(...waiting);
@@ -371,6 +378,10 @@ export interface SchedulerServiceDeps {
   readonly now: () => number;
   /** Allow a due task to run. A refusal advances its schedule but does not emit a completion event. */
   readonly admit?: (task: ScheduledTask) => boolean;
+  /** A task that is not for this chat: it stays due for another one, and `waits` can say so. */
+  readonly waits?: (task: ScheduledTask) => boolean;
+  /** Where the chat's model is now; each new task remembers it. */
+  readonly place?: () => string;
   /** Fire a due task — wired to the real turn machinery in the live controller. */
   readonly run: (task: ScheduledTask) => void;
   /**
@@ -418,7 +429,7 @@ export class SchedulerService {
         : spec.trigger.kind === "monitor" ? "monitoring"
         : spec.trigger.kind === "event" ? "waiting"
         : "pending";
-    const userId = ownField(this.store, "userId");
+    const userId = ownField(this.store, "userId"), ranAt = this.deps.place?.();
     const task: ScheduledTask = {
       id: this.idGen(),
       prompt: spec.prompt,
@@ -427,7 +438,8 @@ export class SchedulerService {
       status,
       createdAt: this.deps.now(),
       fireCount: 0,
-      ...(userId !== undefined ? { userId } : {})
+      ...(userId !== undefined ? { userId } : {}),
+      ...(ranAt !== undefined ? { ranAt } : {})
     };
     this.change("not scheduled", (tasks) => [...tasks, task]);
     this.tasks = [...this.tasks, task];
@@ -444,7 +456,7 @@ export class SchedulerService {
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
     this.runs.retryPutBacks(this.store);
-    return this.fireWithChaining([...dueTasks(this.tasks, this.deps.now()), ...this.owed.values()]);
+    return this.fireWithChaining([...dueTasks(this.tasks, this.deps.now()), ...this.owed.values()].filter((task) => this.deps.waits?.(task) !== true));
   }
 
   /**
@@ -475,11 +487,11 @@ export class SchedulerService {
       } catch {
         failed.add(`task:${task.id}`);
         this.runs.putBack(this.store, task); // due (or waiting) as before, so a later tick tries again
-        this.tasks = this.tasks.map((other) => (sameTask(other, task) ? task : other));
+        this.tasks = this.tasks.map((other) => (sameTask(other, task) ? task : waitsBehind(other, task) ? again(other, task) : other));
       }
     };
     for (const due of toFire) {
-      const result = this.runs.take(this.store, due, now, this.deps.admit, this.tasks);
+      const result = this.runs.take(this.store, due, now, this.deps.admit, this.tasks, this.deps.waits);
       if (result === undefined) {
         if (nextFireOf(due) === undefined) this.owed.set(due.id, due); // nothing else says again that it is due
         continue;
@@ -522,7 +534,7 @@ export class SchedulerService {
     if (evaluate === undefined) return [];
     // Re-entrancy guard: a slow probe (e.g. a command monitor running a build) must not pile up across ticks.
     if (this.monitorTickInFlight) return [];
-    const monitors = this.tasks.filter((t) => t.trigger.kind === "monitor" && t.status === "monitoring");
+    const monitors = this.tasks.filter((t) => t.trigger.kind === "monitor" && t.status === "monitoring" && this.deps.waits?.(t) !== true);
     if (monitors.length === 0) return [];
     this.monitorTickInFlight = true;
     try {
@@ -647,9 +659,10 @@ export class ScheduledRuns {
 
   /**
    * Take `due` and, transitively, the tasks waiting for its `task:<id>` event. Returns the tasks to run now, in order
-   * (none when another window was faster, or `admit` refused), or undefined when it could not be saved.
+   * (none when another window was faster, or `admit` refused), or undefined when it could not be saved. One that `waits`
+   * for another chat is due from then on: nobody says its event a second time.
    */
-  take(store: ScheduledTaskStore, due: ScheduledTask, now: number, admit?: (task: ScheduledTask) => boolean, known: readonly ScheduledTask[] = []):
+  take(store: ScheduledTaskStore, due: ScheduledTask, now: number, admit?: (task: ScheduledTask) => boolean, known: readonly ScheduledTask[] = [], waits?: (task: ScheduledTask) => boolean):
     { readonly tasks: readonly ScheduledTask[]; readonly taken: readonly ScheduledTask[] } | undefined {
     const onlyHere = store.onlyHere?.(due.id) === true;
     let taken: ScheduledTask[] = [];
@@ -661,6 +674,10 @@ export class ScheduledRuns {
       const after = new Map<ScheduledTask, ScheduledTask>();
       const queue = [first];
       for (const task of queue) {
+        if (waits?.(task) === true) {
+          after.set(task, stillDue(task, now));
+          continue;
+        }
         const next = afterFire(task, now);
         after.set(task, next);
         if ((nextFireOf(task) ?? Infinity) <= (this.ran.get(taskKey(task)) ?? -Infinity) || admit?.(task) === false) continue;
@@ -687,7 +704,7 @@ export class ScheduledRuns {
   putBack(store: ScheduledTaskStore, task: ScheduledTask): void {
     this.ran.delete(taskKey(task));
     try {
-      store.mutate((saved) => saved.map((other) => (sameTask(other, task) && other.status !== "cancelled" && other.fireCount === task.fireCount + 1 ? task : other)));
+      store.mutate((saved) => saved.map((other) => (sameTask(other, task) && other.status !== "cancelled" && other.fireCount === task.fireCount + 1 ? task : waitsBehind(other, task) ? again(other, task) : other)));
       this.toPutBack.delete(taskKey(task));
     } catch {
       this.toPutBack.set(taskKey(task), task);
@@ -807,4 +824,25 @@ export class ScheduledRuns {
       return undefined;
     }
   }
+}
+
+/** A task that cannot start in this chat although its event came: due from now on, for a chat that can start it. A task with a time is due anyway. */
+function stillDue(task: ScheduledTask, now: number): ScheduledTask {
+  return nextFireOf(task) !== undefined ? task : { ...task, status: "pending", trigger: { kind: "once", at: now }, ...(task.trigger.kind === "event" ? { cameWith: task.trigger.event } : {}) };
+}
+
+/** `other` became due with the run of `task`, which did not start after all: it waits for that run again. */
+const waitsBehind = (other: ScheduledTask, task: ScheduledTask): boolean => other.status === "pending" && other.cameWith === `task:${task.id}`;
+function again({ cameWith: _, ...other }: ScheduledTask, task: ScheduledTask): ScheduledTask {
+  return { ...other, status: "waiting", trigger: { kind: "event", event: `task:${task.id}` } };
+}
+
+/** Whether a due task has to wait: this chat has not loaded the saved workflow that it starts. One that names no workflow at all is refused when it runs. */
+export function waitsForItsWorkflow(task: ScheduledTask, runsSavedWorkflow: (line: string, command: string) => boolean): boolean {
+  const target = scheduledWorkflowLine(task.workflow, () => true);
+  return target !== undefined && !runsSavedWorkflow(target.line, target.workflow.command);
+}
+
+export function waitingWorkflowNotice(task: ScheduledTask): string {
+  return `⏰ scheduled task ${task.id} not run: its workflow is not a loaded saved workflow (${task.workflow?.command ?? ""}). It stays due: save the workflow and open a new chat, or remove the task with /schedule cancel ${task.id}`;
 }

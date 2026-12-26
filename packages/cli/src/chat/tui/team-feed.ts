@@ -27,8 +27,8 @@ export interface TeamMessage {
   readonly no: number;
   readonly at: number;
   readonly kind: TeamMessageKind;
-  readonly from: TeamParty;
-  readonly to: readonly TeamParty[];
+  from: TeamParty;
+  to: readonly TeamParty[];
   /** The words themselves, foreign text that was cleaned; empty when there are none. */
   text: string;
   /** What the one who asks says it knows already. */
@@ -121,6 +121,19 @@ export class TeamFeed {
         (filter.party === undefined || involves(message, filter.party)) &&
         (filter.folded !== true || !FOLDED_KINDS.has(message.kind)),
     );
+  }
+
+  /** Whoever was spoken to under the name `before` is `now` from here on, also in what was said already. */
+  becomes(before: TeamParty, now: TeamParty): void {
+    const count = this.byParty.get(before);
+    if (count === undefined) return;
+    this.byParty.delete(before);
+    this.byParty.set(now, (this.byParty.get(now) ?? 0) + count);
+    for (const message of this.kept) {
+      if (message.from === before) message.from = now;
+      if (message.to.includes(before))
+        message.to = message.to.map((party) => (party === before ? now : party));
+    }
   }
 
   /** Characters of texts in memory. */

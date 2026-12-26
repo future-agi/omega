@@ -33,7 +33,9 @@ test("failures: an unknown sub-agent is refused, and a coder lane outside git ru
   try {
     const run = pipeChat(ws, ["--backend", "echo"], "/delegate reviewer check the README\n/background coder add a file\n");
     assert.equal(run.status, 0, run.stderr);
-    const [refused, notice, lane] = run.records;
+    const [refused, lane] = run.records;
+    // A line that answers no command stands beside the records, on stderr.
+    const notice = run.stderr.split("\n").filter((line) => line.startsWith('{"notice"')).map((line) => JSON.parse(line))[0];
     assert.equal(at(refused, "delegate.ok"), false);
     assert.equal(at(refused, "delegate.status"), "unknown-agent");
     assert.deepEqual(at(refused, "delegate.available"), ["researcher", "coder"]);

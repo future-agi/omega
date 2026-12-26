@@ -150,7 +150,7 @@ async function ask(rows: number, columns: number, choices = CHOICES) {
   });
   await vi.waitFor(() => expect(handlers).toBeDefined());
   handlers!.onAccessQuestion?.({ vendor: "anthropic", choices, waits: 1 });
-  await vi.waitFor(() => expect(window.text()).toContain(`❯${choices.length}Notnow`), {
+  await vi.waitFor(() => expect(window.text()).toContain("❯Notnow"), {
     timeout: 8_000,
   });
   return { window, keys, chosen };
@@ -167,10 +167,10 @@ it.each([
   async (rows, columns) => {
     const { window, keys, chosen } = await ask(rows, columns);
     const starts = [
-      "1  Sign in to Claude again",
-      "2  Go on with OpenAI",
-      "3  Go on with Groq",
-      "4  Not now",
+      "Sign in to Claude again",
+      "Go on with OpenAI",
+      "Go on with Groq",
+      "Not now",
     ];
     for (const start of starts) expect(window.screen().join("\n")).toContain(start);
     await promptTakesEnter();
@@ -179,7 +179,7 @@ it.each([
       ["2", OPENAI],
     ] as const) {
       await keys.press(key);
-      await vi.waitFor(() => expect(window.text()).toContain(letters(`❯ ${key}  ${label}`)));
+      await vi.waitFor(() => expect(window.text()).toContain(letters(`❯ ${label}`)));
       for (const start of starts) expect(window.screen().join("\n")).toContain(start);
     }
     expect(chosen).toEqual([]);
@@ -193,7 +193,7 @@ it("takes no choice that was cut: a number with Enter right behind it marks it, 
   await promptTakesEnter();
   await keys.press("2\r");
   expect(chosen).toEqual([]);
-  await vi.waitFor(() => expect(window.text()).toContain(letters(`❯ 2  ${OPENAI}`)));
+  await vi.waitFor(() => expect(window.text()).toContain(letters(`❯ ${OPENAI}`)));
   await keys.press("\r");
   await vi.waitFor(() => expect(chosen).toEqual(["openai"]));
 });
@@ -203,10 +203,10 @@ it("the mark and every choice stay when the window gets few rows, and esc is not
   await promptTakesEnter();
   await keys.press("3");
   window.resize(40, 8);
-  await vi.waitFor(() => expect(window.text()).toContain(letters(`❯ 3  ${GROQ}`)), {
+  await vi.waitFor(() => expect(window.text()).toContain(letters(`❯ ${GROQ}`)), {
     timeout: 8_000,
   });
-  for (const start of ["1  Sign in", "2  Go on with OpenAI", "4  Not now"])
+  for (const start of ["Sign in", "Go on with OpenAI", "Not now"])
     expect(window.screen().join("\n")).toContain(start);
   await promptTakesEnter();
   await keys.press("\u001b");

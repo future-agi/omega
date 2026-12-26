@@ -96,6 +96,30 @@ describe("git clean and git restore in a line around them", () => {
       expect(await refusalOf(line), line).toContain("git clean changes files here");
   });
 
+  it("nor does git checkout-index over every file, and the model reads what works", async () => {
+    for (const line of [
+      "git checkout-index -a -f",
+      "git checkout-index -fa",
+      "git -C . checkout-index --all --force",
+      "git ls-files | git checkout-index --stdin -f",
+      "git ls-files | xargs git checkout-index -f",
+      "git checkout-index -f $FILES",
+      "git checkout-index -f *",
+      "env git checkout-index -af",
+    ]) {
+      expect(await refusalOf(line), line).toContain("`git restore .` in a call of its own");
+      await expect(sandbox().run(shell(line)), line).rejects.toThrow("git checkout-index");
+    }
+    expect(readFileSync(path.join(root, ".env"), "utf8")).toBe("mine\n");
+    expect(await refusalOf("git checkout-index -f .env")).toContain(".env");
+    for (const line of [
+      "git checkout-index -f a.txt",
+      "git checkout-index -a",
+      "git checkout-index -a -f --prefix=copy/",
+    ])
+      expect(await refusalOf(line), line).toBeUndefined();
+  }, 60_000);
+
   it("goes on as before in a repository below, such as a submodule or a worktree", async () => {
     git("worktree", "add", "-q", "-b", "side", path.join(root, "side"));
     for (const line of [

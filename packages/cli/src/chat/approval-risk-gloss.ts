@@ -45,9 +45,9 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "fork_bomb":
       return "a fork bomb can exhaust the host";
     case "unknown_destructive_shape":
-      return "a destructive command shape (mass delete / in-place wipe / raw write) — gated conservatively";
+      return "deletes or wipes something, maybe many files at once";
     case "opaque_or_egress_shape":
-      return "runs an opaque inline payload or can send data off this machine — gated conservatively";
+      return "can run more than the line shows, or send something away";
     case "command_substitution_shape":
       return "runs a nested command whose output this line uses — the payload is not visible here";
     case "unresolvable_shell_construct":

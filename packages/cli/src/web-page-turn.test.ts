@@ -1,4 +1,4 @@
-import type { ModelStreamEvent, ToolApprovalRequest, TraceEvent } from "@omega/core";
+import type { Message, ModelStreamEvent, ToolApprovalRequest, TraceEvent } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { asBuiltInCall } from "./chat/built-in-request.test-helper.js";
 import { createWebApprovalHandler } from "./web-approval-gate.js";
@@ -53,6 +53,29 @@ describe("the text of a page turn", () => {
     // A draft of a later turn that was never shown takes nothing with it.
     text.onEvent(taken(2), { turn: 2 });
     expect(shown.at(-1)).toBe("I look first.\n\nIt is blue.");
+  });
+
+  it("an answer after which the agent goes on is shown for itself, once, and the text begins again", () => {
+    const shown: string[] = [];
+    const earlier: { answer: string; note: string }[] = [];
+    const text = createWebPageText(
+      (now) => shown.push(now),
+      (one) => earlier.push(one),
+    );
+    for (const event of [started, delta("I look first."), toolCall])
+      text.onEvent(event, { turn: 0 });
+    for (const turn of [1, 2])
+      for (const event of [started, delta("Row 1, Ro"), taken(turn, "output_truncation")])
+        text.onEvent(event, { turn });
+    expect(earlier).toEqual([
+      {
+        answer: "I look first.\n\nRow 1, Ro",
+        note: "Omega went on: the answer had reached the length limit of the model.",
+      },
+    ]);
+    for (const event of [started, delta("In short: 300 rows.")]) text.onEvent(event, { turn: 3 });
+    expect(shown.at(-1)).toBe("In short: 300 rows.");
+    expect(text.settle("In short: 300 rows.")).toBe("In short: 300 rows.");
   });
 
   it("what a failed run wrote stays", () => {
@@ -112,6 +135,35 @@ describe("an answer that a check refused, in a page turn", () => {
     ]);
     expect(two).toEqual({ shown: [], rows: [] });
     expect(pageShowsRefused({ answer: "a script's answer", flaw: "no test" })).toBe(false);
+  });
+
+  it("the model of the next message knows an answer that was cut, as the page shows it", async () => {
+    const [rows, shown]: [string[], string[]] = [[], []];
+    const text = createWebPageText(
+      () => undefined,
+      ({ answer }) => shown.push(answer),
+    );
+    const listener = {
+      onNote: () => undefined,
+      onRefused: () => undefined,
+      onShown: (told: readonly Message[]) => rows.push(...told.map((row) => String(row.content))),
+    };
+    const told: unknown[] = [];
+    await inPageTurn(listener, async (goOnAfterCut) => {
+      const [words] = Object.getOwnPropertySymbols(goOnAfterCut).map(
+        (key) => (goOnAfterCut as Record<symbol, () => unknown>)[key]!,
+      );
+      for (const turn of [0, 1]) {
+        for (const event of [started, delta("Row 1, Ro"), taken(turn, "output_truncation")])
+          text.onEvent(event, { turn });
+        told.push(words!());
+      }
+    });
+    expect(told).toEqual([expect.stringContaining("Go on exactly where it stopped"), undefined]);
+    expect(shown).toEqual(["Row 1, Ro"]);
+    expect(rows).toEqual([
+      "Row 1, Ro\n\n[this answer was cut off at the length limit of the model. Omega went on after it]",
+    ]);
   });
 
   it("stands for itself, with what was said before it, and the text begins again", () => {

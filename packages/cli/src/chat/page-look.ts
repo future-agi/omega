@@ -44,7 +44,7 @@ export const NO_BROWSER =
 export const NO_SANDBOX =
   "the browser's own sandbox does not start here, and without it Omega does not open a page";
 const CHROME_HELPS = "An installed Google Chrome usually helps, Omega uses it then";
-const AS_ROOT =
+export const AS_ROOT =
   "Omega runs as root here, where a browser has no sandbox of its own, and without it Omega does not open a page. Started by an ordinary user it does";
 export const BROWSER_ARGUMENTS: readonly string[] = [
   "--mute-audio",

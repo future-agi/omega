@@ -3,8 +3,9 @@ import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 /**
  * What a bare Enter picks on an approval card.
  *
- * One rule: Enter alone is a yes only for a change that stays in the open folder and that `/undo` can take back.
- * Everything else needs `1`. People press Enter on an edit card and mean yes, and the card showed them the diff; on
+ * One rule: Enter alone is a yes only for a change that stays in the open folder and that `/undo` can take back, and for
+ * a page or a search that only reads.
+ * Everything else needs the mark moved. People press Enter on an edit card and mean yes, and the card showed them the diff; on
  * `terraform destroy` the same key must not run it. This is the only place that decides it. It decides where the mark
  * stands when the card opens; which key counts, and when, is in consent-gesture.ts.
  *
@@ -23,6 +24,8 @@ import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
  *                                                               or that /undo reverts it)
  *   file edit/write, target inside the workspace      → once  (/undo reverts it; the diff is on the card)
  *   file edit/write, target outside or unknown        → deny
+ *   a page or a search that only reads, asked about
+ *     by this chat's own gate for no other reason      → once  (isOrdinary)
  *   anything else, whatever its risk                  → deny  (a command, a tool, starting helpers)
  *
  * A shell line that writes a file (`writes_workspace_file`) is deny-tier on purpose: it is asked the
@@ -57,8 +60,8 @@ export type ApprovalEnterDefault = Extract<TuiApprovalDecision, "once" | "deny">
 /** The request fields the tier reads — nothing else about a card can move its default. */
 export type ApprovalTierInput = Pick<
   TuiApprovalRequest,
-  "risk" | "factor" | "kind" | "takeover" | "allowedDecisions" | "workspaceContained" | "fromLocalGate" | "yes"
->;
+  "risk" | "factor" | "kind" | "takeover" | "allowedDecisions" | "workspaceContained" | "fromLocalGate" | "yes" | "hasHiddenControlCharacters"
+> & { readonly command?: string };
 
 /**
  * Factors that keep a card on `deny` also when it calls itself an edit inside the folder. Every card that is no edit
@@ -114,9 +117,23 @@ export function isDenyTierFactor(factor: string | undefined): boolean {
   return APPROVAL_DENY_TIER_FACTORS.has(id) || id.startsWith("unresolvable_") || id.endsWith("_step");
 }
 
+const READING_FACTORS: ReadonlySet<string | undefined> = new Set([undefined, "open_world_tool", "web_fetch_egress"]);
+
+/**
+ * A page or a search of this chat's own gate that only reads. No command is among them, also not `npm test`: what such a
+ * line runs is what stands in the project, and Omega can have written that a moment ago.
+ */
+function isOrdinary(request: ApprovalTierInput): boolean {
+  if (request.yes?.onlyReads !== true || request.yes.always !== undefined) return false;
+  if (request.fromLocalGate !== true || request.takeover !== undefined) return false;
+  if (request.allowedDecisions !== undefined && !request.allowedDecisions.includes("once")) return false;
+  if (request.hasHiddenControlCharacters === true || request.risk === "critical") return false;
+  return READING_FACTORS.has(request.factor?.trim().toLowerCase());
+}
+
 /** The option a bare, ARMED Enter commits on this card when the person has not moved the highlight. */
 export function approvalEnterDefault(request: ApprovalTierInput): ApprovalEnterDefault {
-  return isEditCard(request) && !approvalNeedsCare(request) ? "once" : "deny";
+  return (isEditCard(request) && !approvalNeedsCare(request) && request.hasHiddenControlCharacters !== true) || isOrdinary(request) ? "once" : "deny";
 }
 
 const isEditCard = (request: ApprovalTierInput): boolean =>

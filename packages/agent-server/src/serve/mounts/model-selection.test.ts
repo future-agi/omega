@@ -190,7 +190,7 @@ describe("deployment protocol model selection", () => {
       } } : {}, modern ? { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" } : {});
       expect(response.status).toBe(200);
       const schema = (await response.json()).result.tools[0].inputSchema;
-      expect(schema.properties.model).toEqual({ type: "string", pattern: "\\S" });
+      expect(schema.properties.model).toEqual({ type: "string", pattern: "\\S", description: expect.any(String) });
       expect(schema.required).toEqual(["input"]);
       expect(schema.additionalProperties).toBe(false);
       expect(schema.properties.input).toEqual({ $id: "urn:omega:entry:greet:input", type: "string" });

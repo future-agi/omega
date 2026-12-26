@@ -16,25 +16,24 @@ describe("skin + color rendered output (T2/T3)", () => {
     else process.env.FORCE_COLOR = prevForceColor;
   });
 
-  it("a skin changes ACTUAL rendered colors — neon's brand hue appears only in the skinned banner (T2)", async () => {
+  it("a skin changes ACTUAL rendered colors: neon's colour for the person's mark appears only under the skin (T2)", async () => {
     process.env.FORCE_COLOR = "3";
     const { render } = await import("ink-testing-library");
     const React = await import("react");
-    const { Branding } = await import("./components/Branding.js");
+    const { MessageLine } = await import("./components/MessageLine.js");
     const { defaultTuiTheme } = await import("./theme.js");
     const { applySkin, resolveSkin } = await import("./skin.js");
 
     const neon = resolveSkin("neon")!;
-    const neonBrandRgb = `${RGB_TRUECOLOR}57;255;20`;      // #39ff14 → RGB(57,255,20)
+    const neonMark = `${RGB_TRUECOLOR}250;255;0`; // #faff00
+    const message = { id: "u1", role: "user" as const, text: "hello" };
 
-    const base = render(React.createElement(Branding, { theme: defaultTuiTheme, model: "m", sandbox: false, columns: 64 })).lastFrame() ?? "";
-    const skinned = render(React.createElement(Branding, {
-      theme: applySkin(defaultTuiTheme, neon), mark: neon.mark, wordmark: neon.wordmark, model: "m", sandbox: false, columns: 64
-    })).lastFrame() ?? "";
+    const base = render(React.createElement(MessageLine, { theme: defaultTuiTheme, message })).lastFrame() ?? "";
+    const skinned = render(React.createElement(MessageLine, { theme: applySkin(defaultTuiTheme, neon), message })).lastFrame() ?? "";
 
-    expect(base).not.toEqual(skinned);              // the render genuinely differs, not just a label
-    expect(skinned).toContain(neonBrandRgb);        // neon's brand hue is in the actual output
-    expect(base).not.toContain(neonBrandRgb);       // ...and only there
+    expect(base).not.toEqual(skinned); // the render genuinely differs, not just a label
+    expect(skinned).toContain(neonMark);
+    expect(base).not.toContain(neonMark);
     // The un-skinned brand is the terminal's own foreground (X02): no colour code to carry a hue.
     expect(defaultTuiTheme.brand).toBe("");
   }, 20_000);
@@ -43,11 +42,12 @@ describe("skin + color rendered output (T2/T3)", () => {
     process.env.FORCE_COLOR = "3";
     const { render } = await import("ink-testing-library");
     const React = await import("react");
-    const { Branding } = await import("./components/Branding.js");
+    const { MessageLine } = await import("./components/MessageLine.js");
     const { defaultTuiTheme, plainTuiTheme } = await import("./theme.js");
+    const message = { id: "run-closed-1", role: "system" as const, text: "✓ 12s" };
 
-    const colored = render(React.createElement(Branding, { theme: defaultTuiTheme, model: "m", sandbox: false, columns: 64 })).lastFrame() ?? "";
-    const mono = render(React.createElement(Branding, { theme: plainTuiTheme, model: "m", sandbox: false, columns: 64 })).lastFrame() ?? "";
+    const colored = render(React.createElement(MessageLine, { theme: defaultTuiTheme, message })).lastFrame() ?? "";
+    const mono = render(React.createElement(MessageLine, { theme: plainTuiTheme, message })).lastFrame() ?? "";
 
     expect(colored).toContain(RGB_TRUECOLOR);   // the forge theme's hex → 24-bit codes
     expect(mono).not.toContain(RGB_TRUECOLOR);  // the plain theme carries no colour at all (X13)

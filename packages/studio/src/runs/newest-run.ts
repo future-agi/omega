@@ -2,7 +2,9 @@
 // thread has started, "continue" or an answer for the older one would let the other run's next step go, or answer its
 // question, although nobody decided that.
 import { StudioProtocolError } from "@omega/studio-protocol";
+import { ownField } from "../own-fields.js";
 import type { StudioDevStore } from "../store/dev-store.js";
+import { newestStep } from "./cut-off-answer.js";
 import type { StudioRunIndexEntry } from "./run-index.js";
 
 /** A run linked before this one can start after it when it waited for its turn or for a time: how many of those are looked at. */
@@ -54,4 +56,45 @@ export async function refuseOlderRun(
     409,
     { refusal: "newer_run_on_thread", runId, newerRunId: newer.id },
   );
+}
+
+/**
+ * Refuses to continue `run`, which was cut off, when the thread's own state was edited after its last recorded step (409,
+ * `details.refusal` `state_edited_after_stop`): Continue goes on from that step, and the edit would be lost without a word.
+ */
+export async function refuseLostEdit(
+  store: StudioDevStore,
+  run: StudioRunIndexEntry,
+  threadId: string,
+): Promise<void> {
+  const isEdit = (entry: StudioRunIndexEntry) =>
+    entry.input.metadata?.studioBridgeStateEdit !== undefined;
+  const step = newestStep(run);
+  if (run.workflow.metadata?.bridgeFramework !== "langgraph" || isEdit(run)) return;
+  // A run that waits or is paused goes on from where its thread is, and the edit counts there.
+  if (step === undefined || step.phase === "waiting") return;
+  if (run.status !== "interrupted" && run.status !== "running") return;
+  const ids = await store.records.threads.runsOf(threadId);
+  for (const id of ids.slice(ids.indexOf(run.id) + 1).reverse()) {
+    const edit = await store.runStore.index.get(id);
+    if (edit === undefined || !isEdit(edit) || edit.startedAt < step.createdAt) continue;
+    const bridge = edit.checkpoints.at(-1)?.state.bridge;
+    if (bridge !== null && typeof bridge === "object" && !Array.isArray(bridge)) {
+      const outcome = ownField(bridge, "stateEditOutcome"),
+        sdk = ownField(bridge, "sdkCheckpoint");
+      if (outcome === "refused") continue;
+      // The state of a subgraph is its own: the thread's stays where it was.
+      const inside = sdk !== null && typeof sdk === "object" && ownField(sdk, "checkpointNs");
+      if (outcome === "committed" && typeof inside === "string" && inside !== "") continue;
+    }
+    // A run that has gone on from the edit since is the better reason, and names that run.
+    await refuseOlderRun(store, run.id, threadId);
+    throw new StudioProtocolError(
+      "invalid_run",
+      "The state of this thread was edited after the run stopped. Continue would lose the edit. Nothing ran. " +
+        "Start a run without input (`input: null`) on the thread to go on from the edited state.",
+      409,
+      { refusal: "state_edited_after_stop", runId: run.id, editRunId: edit.id },
+    );
+  }
 }

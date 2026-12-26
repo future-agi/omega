@@ -304,6 +304,18 @@ export async function formSociety(input: FormSocietyInput): Promise<FormedSociet
     return blockedPlan(planId, createdAt, input.goal, provider.id, [], "empty_roles: no roles defined");
   }
 
+  const given = (input as { readonly [GIVEN_SEATS]?: GivenSeats })[GIVEN_SEATS];
+  if (given !== undefined) {
+    const members = new Map(input.candidates.map((candidate) => [candidate.id, candidate]));
+    const seats = input.roles.flatMap((role): EmergenceRoleAssignment[] => {
+      const member = members.get(given.get(role.name) ?? "");
+      return member === undefined ? [] : [{ roleName: role.name, candidateId: member.id, candidateName: member.name, fitScore: 100, rationale: "made for this role" }];
+    });
+    // Another team of the same run can have other roles and members: it is formed as always.
+    if (seats.length === input.roles.length && new Set(seats.map((seat) => seat.candidateId)).size === seats.length)
+      return { protocol: OMEGA_SOCIETY_EMERGENCE_PROTOCOL, planId, createdAt, goal: input.goal, status: "formed", assignments: seats, bids: [], providerId: provider.id };
+  }
+
   // Collect bids: one provider call per candidate × role. These are INDEPENDENT, so run them CONCURRENTLY
   // (bounded) instead of sequentially — the old nested `await` loop cost candidates×roles sequential model
   // calls (e.g. 7×3 = 21) just to form one society, i.e. minutes of latency before any work on a real model
@@ -507,5 +519,5 @@ import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { runSocietyBid } from "./society-run-limiter.js";
-import { createLocalSeats, LOCAL_SEATS } from "./society-local-seats.js";
+import { createLocalSeats, GIVEN_SEATS, LOCAL_SEATS, type GivenSeats } from "./society-local-seats.js";
 import { oneLine } from "./society-bid-scoring.js";

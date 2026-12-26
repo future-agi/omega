@@ -5,7 +5,7 @@ import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
-import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { chatSandboxReceipt, commandReach } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
@@ -1975,6 +1975,8 @@ export interface ChatSessionStatus {
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
   readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
   readonly livingMemory?: LivingMemoryTelemetry;
+  /** What only `/status` for a person says. Never in the JSON form. */
+  readonly forPerson?: import("./plain-status-words.js").StatusForPerson;
   /** For a person at a terminal: what this folder and this computer mean for what Omega asks about. Never in the JSON form. */
   readonly personRows?: readonly string[];
   /** Live shell/file-tool enforcement, so /status names unavailable shell confinement. */
@@ -2441,6 +2443,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
+  const reach = commandReach(confinement.shell.mountNamespace);
   // without the mount namespace the approval gate holds back even a low-risk command, so say so.
   const shellGate = (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
   const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
@@ -2542,6 +2545,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
       : confinement.shell.writeConfinement === "enforced"
         ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
         : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"}${confinement.shell.unixSockets === "open" ? "; the host's Unix sockets are open to a command" : ""} · /sandbox for the rules`,
+    ...(reach === undefined ? [] : [`    ${reach}`]),
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}${sessionAllows === "none" ? "" : " (/approve clear ends all of it)"}`,
     ...(saidNoTo.length > 0 ? [`    You said no to: ${saidNoTo.join(" · ")}`] : []),
@@ -3309,7 +3313,7 @@ function contextMemoryBlockView(block: MemoryBlock): ChatContextMemoryBlockView 
   };
 }
 
-function renderContextMemoryBlockLines(memoryBlocks: ChatContextMemoryBlocks): string[] {
+export function renderContextMemoryBlockLines(memoryBlocks: ChatContextMemoryBlocks): string[] {
   if (memoryBlocks.error !== undefined) {
     return [`    memory blocks    : read failed · ${escapeContextControlChars(memoryBlocks.error)}`];
   }

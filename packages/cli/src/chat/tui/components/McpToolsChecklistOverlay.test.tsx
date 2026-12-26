@@ -22,7 +22,7 @@ const items: readonly McpToolChecklistItem[] = [
 ];
 
 describe("McpToolsChecklistOverlay", () => {
-  it("renders the server, selection count, grades, and keyboard guidance", () => {
+  it("names the connector, how many tools are on, what each tool may do, and one hint", () => {
     const view = render(
       <McpToolsChecklistOverlay
         theme={theme}
@@ -33,14 +33,20 @@ describe("McpToolsChecklistOverlay", () => {
         onClose={vi.fn()}
       />,
     );
-    expect(view.lastFrame()).toContain("MCP tools · notion");
-    expect(view.lastFrame()).toContain("(1/2 on)");
-    expect(view.lastFrame()).toContain("get_page");
-    expect(view.lastFrame()).toContain("mutating");
-    expect(view.lastFrame()).toContain("Space toggle");
+    expect((view.lastFrame() ?? "").split("\n").map((line) => line.trimEnd())).toEqual([
+      "",
+      "  What Omega may use of notion",
+      "  1 of 2 tools are on. Enter switches the marked one.",
+      "",
+      "    Save",
+      "  ❯ [x] get_page  read-only",
+      "    [ ] create_page  mutating",
+      "",
+      "  Enter chooses · Esc back",
+    ]);
   });
 
-  it("sends keyboard actions to the matching callbacks, ignoring Enter until an arrow key or Tab arms it", async () => {
+  it("Enter and Space switch the marked tool, and only the first line saves", async () => {
     const onToggle = vi.fn();
     const onSave = vi.fn();
     const onClose = vi.fn();
@@ -56,24 +62,20 @@ describe("McpToolsChecklistOverlay", () => {
     );
     await settleTypeAhead();
     view.stdin.write("\r");
-    await vi.waitFor(() => expect(view.lastFrame()).toContain("Press ↑/↓ or Tab first"));
-    expect(onSave).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onToggle.mock.calls).toEqual([[0]]));
     view.stdin.write(" ");
-    await vi.waitFor(() => expect(onToggle).toHaveBeenCalledWith(0));
-    view.stdin.write(" ");
-    await vi.waitFor(() => expect(onToggle).toHaveBeenCalledTimes(2));
-    // Space toggles but never arms Enter.
-    view.stdin.write("\r");
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.waitFor(() => expect(onToggle.mock.calls).toEqual([[0], [0]]));
+    view.stdin.write("\u001b[B\u001b[B\r");
+    await vi.waitFor(() => expect(onToggle.mock.calls).toEqual([[0], [0], [1]]));
     expect(onSave).not.toHaveBeenCalled();
-    view.stdin.write("\t");
-    view.stdin.write("\r");
+    view.stdin.write("\u001b[A\u001b[A\u001b[A \r");
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onToggle).toHaveBeenCalledTimes(3);
     view.stdin.write("\u001b");
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it("an arrow key arms Enter", async () => {
+  it("Up and Enter save", async () => {
     const onSave = vi.fn();
     const view = render(
       <McpToolsChecklistOverlay
@@ -86,7 +88,7 @@ describe("McpToolsChecklistOverlay", () => {
       />,
     );
     await settleTypeAhead();
-    view.stdin.write("\u001b[B");
+    view.stdin.write("\u001b[A");
     await new Promise((resolve) => setTimeout(resolve, 50));
     view.stdin.write("\r");
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -117,7 +119,7 @@ describe("McpToolsChecklistOverlay", () => {
     view.stdin.write("\r");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(onSave).not.toHaveBeenCalled();
-    // Shift+Tab belongs to the app (permission mode), so it does not arm Enter either.
+    // Shift+Tab belongs to the app (permission mode), so it does not move the mark either.
     view.stdin.write("\u001b[Z");
     view.stdin.write("\r");
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -146,7 +148,7 @@ describe("McpToolsChecklistOverlay", () => {
     expect(onSave).not.toHaveBeenCalled();
     // Once the typing pauses, the checklist answers.
     await settleTypeAhead();
-    view.stdin.write("\u001b[B");
+    view.stdin.write("\u001b[A");
     await new Promise((resolve) => setTimeout(resolve, 50));
     view.stdin.write("\r");
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));

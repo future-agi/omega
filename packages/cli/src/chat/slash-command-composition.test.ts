@@ -128,7 +128,7 @@ describe("the composer and the command registry agree", () => {
     for (const name of [...answered].filter((token) => token.startsWith("/"))) {
       const menus = computeSlashMenus({
         value: name, commandEntries, knownCommandTokens: known,
-        menuDismissed: false, slashCategory: undefined, slashArgDismissed: false
+        menuDismissed: false, slashArgDismissed: false
       });
       if (menus.slashNoMatchToken !== undefined) wrong.push(`${name}: the card says there is no such command`);
       const picked = menus.menuMatches[0];

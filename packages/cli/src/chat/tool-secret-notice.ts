@@ -1,4 +1,4 @@
-import { redactFindings, scanSecretsAndPii } from "@omega/memory";
+import { redactFindings } from "@omega/memory"; import { SECRET_AND_PII_DETECTORS } from "@omega/memory/guards";
 import type { JsonObject, JsonValue, RunOutput, ToolResult } from "@omega/core";
 import { cellWidth, cutToCells } from "./cell-width.js";
 
@@ -34,6 +34,7 @@ export interface ToolSecretTraceEvent {
   readonly data: JsonObject;
 }
 
+const SECRET_DETECTORS = SECRET_AND_PII_DETECTORS.filter((detector) => detector.class === "secret");
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 function nonNegativeCount(value: unknown): number {
@@ -71,8 +72,9 @@ export function formatToolSecretNotice(event: ToolSecretRedaction, target: strin
 }
 
 /** `text` with every secret-shaped span replaced, as core's secret screen replaces it (`redactSecretSpans`). */
-function redactSecretSpans(text: string): string {
-  const findings = scanSecretsAndPii(text).filter((finding) => finding.class === "secret");
+export function redactSecretSpans(text: string): string {
+  // Without the search for personal data, which lists every word of the text first.
+  const findings = SECRET_DETECTORS.flatMap((detector) => detector.scan(text));
   return findings.length === 0 ? text : redactFindings(text, findings);
 }
 

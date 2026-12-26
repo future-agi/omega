@@ -1224,17 +1224,20 @@ def _shortened_budget(name, budget):
     return min(budget, float(int(seam))) if re.fullmatch(r"[0-9]{1,6}", seam, re.ASCII) else budget
 
 
-def _note_asked_anew(asked, nested, namespace):
-    """Notes the pause `asked` when the edited head of its subgraph runs exactly that step next, and the step has asked nothing before.
+def _note_asked_anew(asked, head, namespace):
+    """Whether the edited `head` of a namespace runs exactly the step of the pause `asked` next, and the step has asked nothing before.
 
-    The step then asks under a new ID, the one of its new task. An answer by the old ID is taken by LangGraph without a word.
+    The step then asks under a new ID, the one of its new task, which is noted. An answer by the old ID is taken by LangGraph without a word.
     """
-    anew, following = _ASKED_ANEW.get(), nested.tasks
-    pause = asked.interrupts[0]
-    if (anew is not None and asked.state is None and len(following) == 1 and following[0].name == asked.name
+    anew, following = _ASKED_ANEW.get(), head.tasks
+    pause, prefix = asked.interrupts[0], namespace + "|" if namespace else ""
+    if not (asked.state is None and len(following) == 1 and following[0].name == asked.name
             and not following[0].interrupts and following[0].state is None
-            and pause.id == _pause_id(f"{namespace}|{asked.name}:{asked.id}", asked.id, ())):
-        anew[pause.id] = (_pause_id(f"{namespace}|{asked.name}:{following[0].id}", following[0].id, ()), pause)
+            and pause.id == _pause_id(f"{prefix}{asked.name}:{asked.id}", asked.id, ())):
+        return False
+    if anew is not None:
+        anew[pause.id] = (_pause_id(f"{prefix}{asked.name}:{following[0].id}", following[0].id, ()), pause)
+    return True
 
 
 def _asked_the_same_again(answers, anew, pending):
@@ -1291,6 +1294,44 @@ async def _edited_child_pause(root, child, task, nested, saver, child_namespace,
             return True
         head = await saver.aget_tuple(head.parent_config)
     return _proof_ran_out_of_time()
+
+
+async def _edited_root_pause(graph, head, saver):
+    """The checkpoint and the task of the one question that a chain of edits of the root state was made on, or (None, None).
+
+    update_state at a question moves the thread's head to an update checkpoint on which nobody has asked yet, and a further edit adds
+    another one on top. LangGraph gives the next answer to the step that runs there. That is the question the person saw only when the
+    same step of the root runs next, alone, and had asked nothing else before; every other shape is refused, as before.
+    """
+    if any(task.interrupts for task in head.tasks):
+        return None, None
+    deadline = monotonic() + _EDIT_CHAIN_WALK_SECONDS
+    edit = await saver.aget_tuple(head.config)
+    while edit is not None and edit.metadata.get("source") == "update" and edit.parent_config is not None:
+        if monotonic() >= deadline:
+            _proof_ran_out_of_time()
+            break
+        parent = await graph.aget_state(edit.parent_config, subgraphs=True)
+        if any(task.interrupts for task in parent.tasks):
+            asked = await _interrupt_tasks(graph, parent, saver) if len(parent.tasks) == 1 else ()
+            if len(asked) == 1 and len(asked[0].interrupts) == 1 and _note_asked_anew(asked[0], head, ""):
+                return parent.config["configurable"]["checkpoint_id"], asked[0]
+            break
+        edit = await saver.aget_tuple(edit.parent_config)
+    return None, None
+
+
+def _answer_by_id(resume, pause_id):
+    """A resume that answers the one open question, with the answer under the question's ID; None when it carries no answer."""
+    if not isinstance(resume, dict) or "__omega_command__" not in resume:
+        return {"__omega_command__": {"resume_map": {pause_id: resume}}}
+    fields = resume["__omega_command__"]
+    if not isinstance(fields, dict) or "resume_map" in fields:
+        return resume
+    if fields.get("resume") is None:
+        return None
+    return {**resume, "__omega_command__": {**{key: value for key, value in fields.items() if key != "resume"},
+                                            "resume_map": {pause_id: fields["resume"]}}}
 
 
 async def _forked_child_pause(root, child, task, saver, child_namespace, chain, fork, deadline, pretend=None):
@@ -3674,6 +3715,11 @@ async def _run_once(agent: object, input: object, thread_state: dict[str, object
                     resumed_tasks = await _functional_interrupt_tasks(snapshot, saver, agent)
                 else:
                     resumed_tasks = await _interrupt_tasks(graph, snapshot, saver, allow_runtime=True)
+                    if not resumed_tasks:
+                        _, asked = await _edited_root_pause(graph, snapshot, saver)
+                        by_id = _answer_by_id(resume, asked.interrupts[0].id) if asked is not None else None
+                        if by_id is not None:
+                            resumed_tasks, resume, fields = (asked,), by_id, by_id["__omega_command__"]
             refused = json.loads(refusal.read_text()) if refusal.is_file() else None
             checkpoint = [thread_id, snapshot.config["configurable"].get("checkpoint_id")]
             if refused == checkpoint and not continuing_edit:
@@ -3993,7 +4039,7 @@ _NOTHING_RAN = ("pause_proof_timeout", "invalid_resume_command", "unsupported_re
 
 
 async def run(agent: object, input: object, thread_state: dict[str, object], *, on_start=None, on_state_edit=None):
-    """One request of a run (_run_once), in which an answer also reaches a question that an edit of its subgraph made a new one.
+    """One request of a run (_run_once), in which an answer also reaches a question that an edit of the state made a new one.
 
     The answer goes by the question's ID, so the step asks again, under a new ID. When it asks the same, with the same words, the
     answer is given by the new ID in this request; what was streamed until then comes again and is left out. When it asks something
@@ -4410,12 +4456,13 @@ async def _asked_before(subgraph, pause_id, saver):
     return False
 
 
-async def _task_interrupt_ids(snapshot, saver, found, answered):
+async def _task_interrupt_ids(snapshot, saver, found, answered, inside):
     """Interrupt ids of one snapshot's tasks, then of each task's nested subgraph snapshot (get_state(subgraphs=True)).
 
     LangGraph lists the questions of a task until its whole step has ended. A task that has ended itself waits for nothing. A question
     whose task holds its answer goes to `answered`: the task takes it when it runs again, and an answer sent now would go to the next one.
-    So does a question that a subgraph is done with: the step around the subgraph lists it until the whole subgraph has ended.
+    So does a question that a subgraph is done with: the step around the subgraph lists it until the whole subgraph has ended. While the two
+    lists differ LangGraph takes no answer for any of them (_proved_tasks): the graph has to run and ask again.
     """
     saved = await saver.aget_tuple(snapshot.config)
     writes = (saved.pending_writes if saved is not None else None) or ()
@@ -4427,21 +4474,31 @@ async def _task_interrupt_ids(snapshot, saver, found, answered):
             continue
         namespace = f"{outer}|{task.name}:{task.id}" if outer else f"{task.name}:{task.id}"
         answered |= _answered_ids(namespace, task.id, writes)
-        for interrupt in task.interrupts:
-            if not isinstance(interrupt.id, str):
-                raise ValueError("Expected string interrupt ids")
-            found.add(interrupt.id)
+        listed = {interrupt.id for interrupt in task.interrupts}
+        if not all(isinstance(value, str) for value in listed):
+            raise ValueError("Expected string interrupt ids")
+        found |= listed
         state = getattr(task, "state", None)
         if state is not None and not isinstance(state, dict):
-            await _task_interrupt_ids(state, saver, within := set(), answered)
-            answered.update([pause.id for pause in task.interrupts if pause.id not in within and await _asked_before(state, pause.id, saver)])
-            found |= within
+            await _task_interrupt_ids(state, saver, within := set(), answered, inside)
+            if within and within != listed:
+                answered |= within | listed
+                inside |= within
+            elif not within:
+                answered.update([value for value in listed if await _asked_before(state, value, saver)])
 
 
 async def native_pending_interrupts(agent, thread_state):
     """Ids only: the interrupt ids pending at the thread's native HEAD, root and subgraph tasks, sorted and deduped.
 
-    `command_kept`: a command's update or goto has been written here, for the end of the step."""
+    `command_kept`: a command's update or goto has been written here, for the end of the step.
+    `under_way`: the thread stands in the middle of a step, and only a run without an input goes on from there: a subgraph has gone on further
+    than the step around it shows, one of several open questions has its answer already, or the step that runs after an edit has begun and
+    waits for nothing.
+
+    When edits of the root state were made on a question that still can be answered, the checkpoint and the id are those of the question, and
+    `edited_head` is where the thread stands: only who knows that edit may take an answer for it.
+    """
     database, config = _native_store(agent, thread_state)
     if not _checkpoints_exist(database):
         return {"checkpoint_id": None, "interrupts": []}
@@ -4451,14 +4508,24 @@ async def native_pending_interrupts(agent, thread_state):
         checkpoint_id = snapshot.config.get("configurable", {}).get("checkpoint_id") if snapshot.config else None
         if not isinstance(checkpoint_id, str) or not checkpoint_id:
             return {"checkpoint_id": None, "interrupts": []}
-        found, answered = set(), set()
-        await _task_interrupt_ids(snapshot, saver, found, answered)
-        found -= answered
+        found, answered, inside = set(), set(), set()
+        await _task_interrupt_ids(snapshot, saver, found, answered, inside)
+        if found & answered:
+            inside |= found - answered  # LangGraph takes no answer for these while one beside them has its own (_proved_tasks): they are asked again.
+            found = set()
         saved = await saver.aget_tuple(snapshot.config)
         kept = {"command_kept": True} if any(_command_write(owner, "") and channel != "__resume__"
                                              for owner, channel, _ in (saved.pending_writes if saved is not None else None) or ()) else {}
+        # The step that runs after an edit has begun or ended here: it has asked anew or used the answer, and the old question is over.
+        begun = {owner for owner, _, _ in (saved.pending_writes if saved is not None else None) or ()} & {task.id for task in snapshot.tasks}
+        if inside or begun and not found and (snapshot.metadata or {}).get("source") == "update":
+            kept["under_way"] = True
         if len(found) > PENDING_INTERRUPTS_MAX:
             raise ValueError("Too many pending interrupts")
+        if not found and not begun and not inside and not _is_functional(agent):
+            asked_at, asked = await _edited_root_pause(graph, snapshot, saver)
+            if asked is not None:
+                return {"checkpoint_id": asked_at, "interrupts": [{"id": asked.interrupts[0].id}], "edited_head": checkpoint_id, **kept}
         return {"checkpoint_id": checkpoint_id, "interrupts": [{"id": value} for value in sorted(found)], **kept}
 
 

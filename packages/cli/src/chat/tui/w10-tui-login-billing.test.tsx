@@ -5,7 +5,6 @@ import path from "node:path";
 import { render } from "ink-testing-library";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defaultTuiTheme } from "./theme.js";
-import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { InsufficientCreditsCard } from "./components/InsufficientCreditsCard.js";
 import { GatewayCreditsCard } from "./components/GatewayCreditsCard.js";
@@ -75,33 +74,8 @@ function gatewayStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
 }
 
 describe("Wave-10 10x Omega TUI components & slash commands", () => {
-  it("renders GatewayStatusHeader and StatusBar cleanly across 80x24 and 180x50 viewports", () => {
+  it("says the account, the context left and the credit in the bottom rows", () => {
     const status = gatewayStatus();
-    const wide = plain(render(<GatewayStatusHeader theme={defaultTuiTheme} status={status} columns={180} />).lastFrame() ?? "");
-    expect(wide).toContain("Alex · Future AGI");
-    expect(wide).toContain("anthropic/claude-sonnet-4-5");
-    expect(wide).toContain("$24.82 cr · -$0.014");
-    expect(wide).toContain("$8.52 / $10.00 mo");
-    expect(wide).toContain("dream ready");
-    expect(wide).toContain("2,048 tools");
-
-    const narrow = plain(render(<GatewayStatusHeader theme={defaultTuiTheme} status={status} columns={80} />).lastFrame() ?? "");
-    expect(narrow).toContain("Future AGI");
-    expect(narrow).toContain("$24.82 cr");
-    // Bordered 1-row header is strictly 3 terminal lines tall (top border, content, bottom border)
-    expect(narrow.split("\n").length).toBeLessThanOrEqual(3);
-
-    const guest = plain(
-      render(
-        <GatewayStatusHeader
-          theme={defaultTuiTheme}
-          status={gatewayStatus({ gateway: { authenticated: false } })}
-          columns={120}
-        />
-      ).lastFrame() ?? ""
-    );
-    expect(guest).toContain("Guest · /login");
-
     const quiet = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={140} />).lastFrame() ?? "");
     expect(quiet).toContain("Alex · Future AGI");
     expect(quiet).toContain("84% context left");
@@ -114,7 +88,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     expect(bar).toContain("84% context left (168k of 200k)");
   });
 
-  it("renders graceful inline 402 Insufficient Credits card with zero stack traces", () => {
+  it("says in plain words that the credit is used up, where more is added, and the way with an own key", () => {
     const err = new GatewayInsufficientCreditsError({
       message: "Insufficient Future AGI Gateway credits.",
       balanceUsd: 0,
@@ -139,11 +113,11 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
         />
       ).lastFrame() ?? ""
     );
-    expect(frame).toContain("Insufficient Future AGI Gateway Credits (HTTP 402)");
-    expect(frame).toContain("$0.0000");
-    expect(frame).toContain("$0.0018");
-    expect(frame).toContain("https://app.futureagi.com/dashboard/settings/billing");
-    expect(frame).toContain("BYOK fallback");
+    expect(frame).toContain("Your credit is used up");
+    expect(frame).toContain("$0.0000 left · this answer costs about $0.0018");
+    expect(frame).toContain("Add credit  https://app.futureagi.com/dashboard/settings/billing");
+    expect(frame).toContain("❯ Not now");
+    expect(frame).not.toMatch(/402|BYOK|\[r\]/u);
     for (const columns of [20, 16]) {
       const narrow = plain(
         render(
@@ -202,12 +176,13 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
         />
       ).lastFrame() ?? ""
     );
-    expect(frame).toContain("$24.82 USD");
+    expect(frame).toContain("$24.82 credit left");
+    expect(frame).toContain("This chat   $0.014 spent");
     expect(frame).toContain("-$0.01");
     expect(frame).toContain("anthropic/claude-sonnet-4-5");
     expect(frame).toContain("Pro monthly credits");
-    expect(frame).toContain("Monthly limit");
-    expect(frame).toContain("$8.52 remaining");
+    expect(frame).toContain("This month  $1.48 spent · the limit is $10.00 (workspace cap) · $8.52 left");
+    expect(frame).toMatch(/❯ Close *$/mu);
     for (const columns of [20, 16]) {
       const narrow = plain(
         render(
@@ -328,7 +303,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
         columns={110}
       />
     );
-    expect(plain(lastFrame() ?? "")).toContain("2,048 catalog tools");
+    expect(plain(lastFrame() ?? "")).toContain("Type to search 2,048 tools.");
     stdin.write("stripe");
     await new Promise((r) => setTimeout(r, 20));
     const after = plain(lastFrame() ?? "");

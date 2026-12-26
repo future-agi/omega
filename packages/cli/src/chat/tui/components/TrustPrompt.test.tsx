@@ -2,10 +2,10 @@ import { CONSENT_SHORTCUT_ARM_MS, QUESTION_NEW_MS } from "../consent-gesture.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import {
-  TRUST_KEY_HELD, TRUST_OPTIONS, TRUST_TEXT_KEPT, TRUST_TOO_EARLY, TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn,
-  trustCommandCard, trustDefaultIndex, trustRememberLine, trustSafeIndex, type TrustPromptChoice
+  TRUST_KEY_HELD, TRUST_MEANS, TRUST_TEXT_KEPT, TRUST_TOO_EARLY, TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustPromptChoice
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
+import type { DirectoryTrustInventory } from "../../directory-trust-inventory.js";
 import { noAnswerBefore, promptTakesEnter } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import { KEY_ALONE_MS, TYPING_PAUSE_MS } from "../typing-pause.js";
@@ -31,6 +31,7 @@ afterEach(() => void vi.useRealTimers());
 /** Type a sentence one character at a time, the way a terminal delivers it. */
 async function type(stdin: { write: (s: string) => void }, sentence: string): Promise<void> {
   for (const ch of sentence) {
+    if (ch === "\r") await sleep(80); // as fast as a hand, not as fast as a paste
     stdin.write(ch);
     await sleep(1);
   }
@@ -52,149 +53,160 @@ const CEREMONY_PLAIN = buildTrustCeremony({
 const TRUSTED_SESSION: TrustPromptChoice = { kind: "decide", decision: "trusted", remember: false };
 const REDUCED_SESSION: TrustPromptChoice = { kind: "decide", decision: "reduced", remember: false };
 
-describe("the rows of the trust card", () => {
-  it("opens on 'trust this directory' by default, and on 'run reduced' where the session runs reduced", () => {
-    expect(TRUST_OPTIONS[trustDefaultIndex()]).toBe("trusted");
-    expect(TRUST_OPTIONS[trustDefaultIndex("reduced")]).toBe("reduced");
-    expect(TRUST_OPTIONS[trustSafeIndex()]).toBe("reduced");
-  });
-
-  it("the remember row says exactly what saving means in each state", () => {
-    expect(trustRememberLine({ remember: false })).toBe("[ ] remember (space) — off: this session only; asked again next launch");
-    expect(trustRememberLine({ remember: true })).toBe("[x] remember (space) — saved with a receipt; /trust changes it later");
-    // One row each inside the card at 80 columns (76 inner) and at 60 (56 inner).
-    for (const state of [
-      { remember: false },
-      { remember: true },
-      { remember: false, saved: "reduced" as const },
-      { remember: false, saved: "trusted" as const }
-    ]) {
-      expect(trustRememberLine(state).length).toBeLessThanOrEqual(76);
-      expect(trustRememberLine(state, true).length).toBeLessThanOrEqual(56);
-    }
-  });
-
-  // TUI-B08-b verify HIGH 2 — on the `/trust` card over a saved choice the next launch uses that choice; it does not ask.
-  it("over a saved decision (the /trust card), the off row says the next launch uses it, not 'asked again'", () => {
-    expect(trustRememberLine({ remember: false, saved: "reduced" })).toBe(
-      "[ ] remember (space) — off: this session only; next launch: saved reduced"
-    );
-    expect(trustRememberLine({ remember: false, saved: "trusted" })).toBe(
-      "[ ] remember (space) — off: this session only; next launch: saved trusted"
-    );
-    // nothing saved: the next launch does ask again
-    expect(trustRememberLine({ remember: false, saved: undefined })).toBe(
-      "[ ] remember (space) — off: this session only; asked again next launch"
-    );
-    // the other rows make no next-launch claim, so `saved` does not change them
-    for (const saved of ["reduced", "trusted"] as const) {
-      expect(trustRememberLine({ remember: true, saved })).toBe(trustRememberLine({ remember: true }));
-      expect(trustRememberLine({ remember: false, saved }, true)).toBe("[ ] remember (space) · off: this session only");
-    }
-  });
-});
-
 describe("TrustPrompt render", () => {
-  it("uses the standard confirm pattern and keeps the trust facts reachable", () => {
-    const { lastFrame } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_ESCALATED} columns={100} onDecide={() => {}} />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/Trust check: do you trust this folder\?/);
-    expect(frame).toContain("/work/project-a/sub");
-    expect(frame).toMatch(/Omega can read, edit and run files here/i);
-    expect(frame).toMatch(/repository extends above/i);
-    expect(frame).toContain("❯ 1 trust this directory");
-    expect(frame).toContain("run reduced");
-    expect(frame).toContain("space remember");
-    const flat = flatten(frame);
-    expect(flat).toContain("Enter confirm · ↑↓ move · p preview · space remember · esc decide later");
-    expect(flat).not.toContain("Always:");
-    expect(flat).not.toContain("gate-policy contract");
-    expect(flat).not.toContain("~/.omega/directory-trust");
-    expect(flat).not.toMatch(/cannot self-approve|out-of-repo|· v1/);
-    // TUI-B08 — the old footer promised an undo that was "delete that file" (which fails every directory closed).
-    expect(flat).not.toMatch(/delete that file/);
-  });
+  const rowsOf = (props: Partial<Parameters<typeof TrustPrompt>[0]>): readonly string[] =>
+    (render(<TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={() => {}} reach="held" keepsAnswer {...props} />).lastFrame() ?? "")
+      .split("\n").map((line) => line.trimEnd());
+  const AGENTS = { kind: "instructions" as const, label: "instruction files", items: ["AGENTS.md"] };
+  const inventoryOf = (...groups: DirectoryTrustInventory["groups"]): DirectoryTrustInventory =>
+    ({ directory: "/work/standalone", groups, total: groups.reduce((sum, { items }) => sum + items.length, 0) });
 
-  it("no longer advertises a bare-letter bind", () => {
-    for (const columns of [40, 100]) {
-      const { lastFrame } = render(
-        <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={columns} onDecide={() => {}} />
-      );
-      const frame = lastFrame() ?? "";
-      expect(frame).not.toMatch(/\[t\]/);
-      expect(frame).not.toMatch(/\[r\]/);
+  it("asks in plain words, says what a yes allows, and has two answers and one hint", () => {
+    expect(rowsOf({})).toEqual([
+      "",
+      "  Do you trust the folder standalone?",
+      "  /work/standalone",
+      "  It can then run this project's own tests and scripts without asking.",
+      "  They can change files here, read your other files and use the internet.",
+      "",
+      "  ❯ Yes",
+      "    Not now, ask me before every step",
+      "",
+      "  Enter chooses · Esc back",
+    ]);
+    for (const columns of [40, 60, 80, 200]) {
+      const rows = rowsOf({ columns });
+      for (const row of rows) expect(row.length, `${columns}: ${row}`).toBeLessThanOrEqual(columns);
+      expect(rows.join(" ")).toContain("❯ Yes");
+      expect(rows.join(" ")).toContain("Not now, ask me before every step");
+      expect(rows.join("\n")).not.toMatch(/reduced|receipt|posture|remember|\bp\b|space|AGENTS|▲|⚠|[│╭╰]/iu);
     }
   });
 
-  it("opens the preview from its key without putting preview in the choice list", async () => {
-    const { lastFrame, stdin } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={() => {}} />
-    );
+  it("says what is true on this computer: held in the folder, asked about each time, or neither", () => {
+    for (const reach of ["held", "asks", "free"] as const) {
+      const text = rowsOf({ reach }).join(" ").replace(/\s+/gu, " ");
+      expect(text).toContain(TRUST_MEANS[reach].join(" "));
+    }
+    expect(TRUST_MEANS.asks.join(" ")).not.toMatch(/without asking/u);
+    expect(TRUST_MEANS.free.join(" ")).toContain("all your files");
+  });
+
+  it("a yes does not count before that is known, a no does", async () => {
+    for (const [key, calls] of [["1", 0], ["2", 1]] as const) {
+      const onDecide = vi.fn();
+      const { stdin, unmount } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} reach="unread" />);
+      await takesKeys();
+      stdin.write(key);
+      await alone();
+      expect(onDecide).toHaveBeenCalledTimes(calls);
+      unmount();
+    }
+  });
+
+  it("warns when the trusted folder is larger than the one that was opened", () => {
+    expect(rowsOf({ ceremony: CEREMONY_ESCALATED }).join(" ")).toMatch(/repository extends above/iu);
+    expect(rowsOf({}).join(" ")).not.toContain("▲");
+  });
+
+  it("says in one line what the folder brings, and shows it all behind a line of its own", async () => {
+    const line = (...groups: DirectoryTrustInventory["groups"]): string | undefined => /It has[^❯]*\./u.exec(flatten(rowsOf({ inventory: inventoryOf(...groups) }).join("\n")))?.[0];
+    expect(line(AGENTS)).toBe("It has its own instructions for agents (AGENTS.md).");
+    expect(line({ ...AGENTS, items: ["AGENTS.md", "CLAUDE.md"] }, { kind: "skills", label: "skills", items: ["a", "b"] }, { kind: "hooks", label: "hooks", items: ["x"] }))
+      .toBe("It has its own instructions for agents (AGENTS.md and 1 more) and 2 skills.");
+    expect(line({ ...AGENTS, items: [] })).toBeUndefined();
+    expect(rowsOf({ inventory: inventoryOf({ ...AGENTS, items: [] }) }).join(" ")).not.toContain("Show what");
+
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} opensOn="trusted" inventory={inventoryOf(AGENTS)} />);
     await takesKeys();
-    expect(lastFrame() ?? "").not.toContain("preview what would load");
-    stdin.write("p");
+    for (const shows of ["❯ Not now", "❯ Show what the folder brings"]) {
+      stdin.write(DOWN);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(shows));
+    }
+    await sleep(SETTLE);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("instruction files (1): AGENTS.md"));
+    expect(lastFrame() ?? "").toContain("❯ Hide what the folder brings");
+    expect(onDecide).not.toHaveBeenCalled();
     await alone();
-    const frame = flatten(lastFrame() ?? "");
-    expect(frame).toContain("would load if trusted (names only; nothing runs)");
-    expect(frame).not.toMatch(/❯ preview|\n\s+preview/);
+    for (const shows of ["❯ Not now", "❯ Yes"]) {
+      stdin.write(UP);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(shows));
+    }
+    await promptTakesEnter();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([[TRUSTED_SESSION]]));
   });
 
-  it("shows only non-empty inventory groups and a one-line notice for an empty folder", () => {
-    const groups = [
-      { kind: "instructions" as const, label: "instruction files", items: ["AGENTS.md"] },
-      { kind: "skills" as const, label: "skills", items: [] },
-      { kind: "mcpServers" as const, label: "MCP servers", items: [] },
-      { kind: "hooks" as const, label: "hooks", items: [] },
-      { kind: "approvalSettings" as const, label: "approval settings", items: [] },
-      { kind: "tools" as const, label: "tools", items: [] }
+  it("names what starts by itself in a row of its own, once, also in a small window, where a yes needs that row", () => {
+    const hooks = { kind: "hooks" as const, label: "hooks", items: [".omega/hooks.json PreToolUse (1)", ".omega/hooks.json Stop (2)"] };
+    const planned = { kind: "tools" as const, label: "agents, commands and tools", items: ["scheduled tasks (.omega/scheduled-tasks.json)"] };
+    const inventory = inventoryOf(AGENTS, hooks, planned);
+    const said = "This project starts 3 programs of its own (.omega/hooks.json). It has planned work that starts by itself.";
+    const text = flatten(rowsOf({ inventory }).join(" "));
+    expect(text).toContain(`${said} It has its own instructions for agents (AGENTS.md).`);
+    expect(text).not.toContain("tools of its own");
+    expect(rowsOf({ inventory: inventoryOf({ ...hooks, items: [".omega/hooks.json (unreadable)"] }) }).join(" ")).toContain("Omega cannot read this project's .omega/hooks.json.");
+    expect(rowsOf({ inventory, columns: 60, rows: 14 }).join(" ")).toContain("This project starts 3 programs of its own");
+    const models = { kind: "models" as const, label: "models and providers", items: [".omega/models.json (invalid)"] };
+    expect(rowsOf({ inventory: { ...inventory, groups: [models], total: 1 } }).join(" ")).toContain("It has a models file of its own.");
+    expect(rowsOf({ folder: "late" }).join(" ")).toContain("Omega could not read what this folder brings.");
+  });
+
+  it("while the folder is read, nothing is marked and no key says yes; an arrow marks a line", async () => {
+    const onDecide = vi.fn();
+    const props = { theme: defaultTuiTheme, ceremony: CEREMONY_PLAIN, columns: 100, onDecide, reach: "held" as const, keepsAnswer: true };
+    const view = render(<TrustPrompt {...props} opensOn="reduced" folder="reading" />);
+    await takesKeys();
+    expect(view.lastFrame() ?? "").not.toContain("❯");
+    view.stdin.write("\r");
+    await alone();
+    expect(flatten(view.lastFrame() ?? "")).toContain(TRUST_TOO_EARLY);
+    view.stdin.write("1");
+    await alone();
+    expect(onDecide).not.toHaveBeenCalled();
+    view.unmount();
+    const other = render(<TrustPrompt {...props} opensOn="reduced" folder="reading" />);
+    await takesKeys();
+    expect(other.lastFrame() ?? "").not.toContain("❯");
+    other.rerender(<TrustPrompt {...props} opensOn="trusted" folder="read" />);
+    await vi.waitFor(() => expect(other.lastFrame() ?? "").toContain("❯ Yes"));
+    other.stdin.write("\r"); // the mark has only just come
+    await alone();
+    expect(onDecide).not.toHaveBeenCalled();
+    await promptTakesEnter();
+    other.stdin.write("\r");
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision: "trusted", remember: true }]]));
+  });
+
+  it("takes other answers and one line more, and gives back which one it was", async () => {
+    const answers = [
+      { words: "Yes, but keep asking me", decision: "trusted" as const, id: "asks" },
+      { words: "Yes, as the folder wants", decision: "trusted" as const, id: "folder" },
+      { words: "Not now", decision: "reduced" as const, id: "no" },
     ];
-    const inventory = { directory: "/work/standalone", groups, total: 1 };
-    const { lastFrame } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={() => {}} inventory={inventory} />
-    );
-    const frame = flatten(lastFrame() ?? "");
-    expect(frame).toContain("instruction files (1): AGENTS.md");
-    expect(frame).not.toContain("skills (0)");
-    expect(frame).not.toContain("hooks (0)");
+    const loosens = "This folder also switches Omega's questions off.";
+    const rows = rowsOf({ answers, loosens });
+    expect(rows).toContain(`  ${loosens}`);
+    expect(rows).toContain("  ❯ Yes, but keep asking me");
+    for (const [keys, id, decision] of [["1", "asks", "trusted"], ["2", "folder", "trusted"], ["3", "no", "reduced"], ["yes\r", "asks", "trusted"], ["no\r", "no", "reduced"]] as const) {
+      noAnswerBefore();
+      const onDecide = vi.fn();
+      const { stdin, unmount } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} answers={answers} loosens={loosens} />);
+      await takesKeys();
+      await type(stdin, keys);
+      await alone();
+      expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision, remember: false, id }]]);
+      unmount();
+    }
+  }, 30_000);
 
-    const empty = { ...inventory, total: 0, groups: groups.map((group) => ({ ...group, items: [] })) };
-    const { lastFrame: emptyFrame } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={() => {}} inventory={empty} />
-    );
-    expect(flatten(emptyFrame() ?? "")).toContain("Loads from this folder: nothing");
-  });
-
-  it("a non-escalated directory shows no ▲ escalation warning", () => {
-    const { lastFrame } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={() => {}} />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).not.toContain("▲");
-    expect(frame).toMatch(/Omega can read, edit and run files here/i);
-  });
-
-  it("keeps both decisions legible within a 40-column terminal", () => {
-    const { lastFrame } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={40} onDecide={() => {}} />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("trust this directory");
-    expect(frame).toContain("run reduced");
-    expect(frame).toMatch(/p preview|esc decide later/i);
-    expect(frame.split("\n").every((line) => line.length <= 40)).toBe(true);
-  });
-
-  it("on /trust it says what applies now, and Esc is 'no change'", () => {
-    const { lastFrame } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={() => {}} current="reduced (saved 2026-10-24T00:00:00.000Z)" />
-    );
-    const flat = flatten(lastFrame() ?? "");
-    expect(flat).toContain("Directory trust check");
-    expect(flat).not.toContain("New directory");
-    expect(flat).toContain("now reduced (saved 2026-10-24T00:00:00.000Z)");
-    expect(flat).toContain("esc no change");
+  it("/trust says what holds now, and says it when an answer is not kept", () => {
+    expect(rowsOf({ current: "Now: yes." })).toContain("  Now: yes.");
+    expect(rowsOf({}).join(" ")).not.toMatch(/kept|counts for/u);
+    expect(rowsOf({ keepsAnswer: false }).join(" ")).toContain("This answer counts for this chat only.");
+    expect(rowsOf({ keepsAnswer: false, notKept: "Your home folder is more than one project, so this counts for this chat only." }).join(" ")).toContain("this counts for this chat only.");
   });
 
   it("Esc decides nothing ('decide later')", async () => {
@@ -238,14 +250,13 @@ describe("TrustPrompt render", () => {
   /** The card, open on `opensOn`, taking keys. */
   const open = async (opensOn: "trusted" | "reduced" = "reduced", columns = 100, rows?: number) => {
     const onDecide = vi.fn();
-    const onKeyState = vi.fn();
     let message = "";
     const view = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={columns} {...(rows !== undefined ? { rows } : {})} opensOn={opensOn}
-        onDecide={onDecide} onKeyState={onKeyState} onStrayInput={(text) => { message += text; }} onStrayErase={() => { message = message.slice(0, -1); }} />
+        onDecide={onDecide} onStrayInput={(text) => { message += text; }} onStrayErase={() => { message = message.slice(0, -1); }} />
     );
     await takesKeys();
-    return { ...view, onDecide, onKeyState, message: () => message, frame: () => flatten(view.lastFrame() ?? "") };
+    return { ...view, onDecide, message: () => message, frame: () => flatten(view.lastFrame() ?? "") };
   };
 
   it.each([
@@ -272,7 +283,7 @@ describe("TrustPrompt render", () => {
     await alone();
     card.stdin.write(" ");
     await alone();
-    expect(card.frame()).toContain("[x] remember (space) — saved with a receipt; /trust changes it later");
+    expect(card.frame()).toContain("This answer is kept for the next time.");
     expect(card.onDecide).not.toHaveBeenCalled();
     card.stdin.write("1");
     await alone();
@@ -283,7 +294,7 @@ describe("TrustPrompt render", () => {
     const card = await open();
     card.stdin.write("p");
     await alone();
-    expect(card.frame()).toContain("would load if trusted");
+    expect(card.frame()).toContain("nothing: no instruction files");
     for (const text of ["p value is wrong", "please run the tests", "pp value"]) {
       await type(card.stdin, text);
       await vi.waitFor(() => expect(card.frame()).toContain(`› ${text}▍`));
@@ -293,7 +304,7 @@ describe("TrustPrompt render", () => {
     }
     expect(card.message()).toBe("p value is wrongplease run the testspp value");
     expect(card.onDecide).not.toHaveBeenCalled();
-    expect(card.frame()).not.toContain("[x] remember");
+    expect(card.frame()).not.toContain("is kept for the next time");
   });
 
   it("a paste goes to the message, answers nothing and saves nothing, and the keys go on working", async () => {
@@ -306,7 +317,7 @@ describe("TrustPrompt render", () => {
       await alone();
       expect(card.onDecide).not.toHaveBeenCalled();
       expect(card.message()).toBe(text);
-      expect(card.frame()).not.toContain("[x] remember");
+      expect(card.frame()).not.toContain("is kept for the next time");
       card.stdin.write("2");
       await alone();
       expect(card.onDecide.mock.calls).toEqual([[REDUCED_SESSION]]);
@@ -324,20 +335,16 @@ describe("TrustPrompt render", () => {
   });
 
   for (const { columns, rows } of [{ columns: 40, rows: 24 }, { columns: 40, rows: 16 }, { columns: 56, rows: 30 }, { columns: 100, rows: 34 }]) {
-    it(`with text on it at ${columns}x${rows}, the card and the footer both say what Enter does`, async () => {
+    it(`with text on it at ${columns}x${rows}, the card says what Enter does`, async () => {
       const card = await open("reduced", columns, rows);
       card.stdin.write("t");
       await sleep(SETTLE);
       expect(card.frame()).toContain("› t▍");
       expect(card.frame()).toMatch(/Enter answers with (?:it|what you typed)/u);
-      expect(card.onKeyState.mock.lastCall).toEqual(["typed"]);
       expect((card.lastFrame() ?? "").split("\n").every((line) => line.length <= columns)).toBe(true);
-      const footer = trustCardFooterKeysForWidth(columns, { compact: columns <= 60, state: "typed" });
-      expect(footer).toMatch(/Enter answers/u);
-      expect(footer.length).toBeLessThanOrEqual(columns);
       card.stdin.write("\u007f");
       await sleep(SETTLE);
-      expect(card.onKeyState.mock.lastCall).toEqual(["ready"]);
+      expect(card.frame()).toContain("Enter chooses · Esc back");
     });
   }
 
@@ -352,7 +359,7 @@ describe("TrustPrompt render", () => {
     await sleep(SETTLE);
     expect(onDecide).not.toHaveBeenCalled();
     expect(onStrayInput).not.toHaveBeenCalled();
-    expect(flatten(lastFrame() ?? "")).toContain("press Ctrl-C again to exit");
+    expect(flatten(lastFrame() ?? "")).toContain("Ctrl+C again leaves");
   });
 });
 
@@ -416,12 +423,13 @@ describe("TrustPrompt · a typed sentence never decides", () => {
 describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () => {
   const verified = (decision?: "trusted" | "reduced") => ({ chainOk: true, ...(decision !== undefined ? { decision } : {}) });
 
-  it("trustCardOpensOn: 'run reduced' for /trust over a saved `reduced` and for every launch card", () => {
+  it("trustCardOpensOn: Yes at the start; 'Not now' for /trust over a saved `reduced`", () => {
     expect(trustCardOpensOn({ card: "command", saved: "reduced", now: verified("reduced") })).toBe("reduced");
     // ruling 270 keys /trust on the saved `reduced` even while this session is trusted over it
     expect(trustCardOpensOn({ card: "command", saved: "reduced", now: verified("trusted") })).toBe("reduced");
-    // the launch card opens only on a directory with no verified decision, which is reduced
-    expect(trustCardOpensOn({ card: "launch" })).toBe("reduced");
+    expect(trustCardOpensOn({ card: "launch", isKept: true, mayMarkYes: true })).toBe("trusted");
+    expect(trustCardOpensOn({ card: "launch", isKept: true, mayMarkYes: false })).toBe("reduced"); // it brings more than files to read
+    expect(trustCardOpensOn({ card: "launch", isKept: false, mayMarkYes: true })).toBe("reduced"); // the home folder, or earlier answers that cannot be read
   });
 
   it("trustCardOpensOn: 'run reduced' for /trust whenever this session runs reduced, with nothing saved `reduced`", () => {
@@ -440,28 +448,26 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
     expect(trustCardOpensOn({ card: "command", saved: undefined, now: verified("trusted") })).toBe("trusted");
     // a `trusted` the log cannot verify is not trusted
     expect(trustCardOpensOn({ card: "command", saved: undefined, now: { chainOk: false, decision: "trusted" } })).toBe("reduced");
-    expect(TRUST_OPTIONS[trustDefaultIndex()]).toBe("trusted");
-    expect(TRUST_OPTIONS[trustDefaultIndex("reduced")]).toBe("reduced");
   });
 
   it("trustCommandCard: the /trust card's `now` line and its opening, from the SAVED decision and this session's", () => {
     const savedReduced = { decision: "reduced", posture: "reduced", chainOk: true, decidedAt: "2026-10-24T00:00:00.000Z" } as const;
     expect(trustCommandCard(savedReduced, "reduced")).toStrictEqual({
-      current: "reduced (saved 2026-10-24T00:00:00.000Z)",
+      current: "Now: no, Omega asks before every step.",
       opensOn: "reduced",
       saved: "reduced"
     });
     // this session trusted over a saved `reduced`: the card says so, and still opens on "run reduced"
     const sessionTrusted = { decision: "trusted", posture: "full", chainOk: true, decidedAt: "2026-10-24T01:00:00.000Z", inHand: true } as const;
     expect(trustCommandCard(sessionTrusted, "reduced")).toStrictEqual({
-      current: "trusted for this session (not saved; the next launch uses the saved choice, reduced)",
+      current: "Now: yes, for this chat only.",
       opensOn: "reduced",
       saved: "reduced"
     });
     // nothing saved, this session reduced after Esc: it opens on "run reduced" too
     const sessionReduced = { decision: "reduced", posture: "reduced", chainOk: true, decidedAt: "2026-10-24T01:00:00.000Z", inHand: true } as const;
     expect(trustCommandCard(sessionReduced, undefined)).toStrictEqual({
-      current: "reduced for this session (not saved; the next launch asks again)",
+      current: "Now: no, Omega asks before every step, for this chat only.",
       opensOn: "reduced",
       saved: undefined
     });
@@ -470,46 +476,17 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
     // Expected change (undecided directories are reduced): an undecided session opens on "run reduced" as well
     expect(trustCommandCard({ posture: "reduced", chainOk: true }, undefined).opensOn).toBe("reduced");
     const savedTrusted = { decision: "trusted", posture: "full", chainOk: true, decidedAt: "2026-10-24T00:00:00.000Z" } as const;
-    expect(trustCommandCard(savedTrusted, "trusted")).toMatchObject({ opensOn: "trusted", saved: "trusted" });
+    expect(trustCommandCard(savedTrusted, "trusted")).toMatchObject({ current: "Now: yes.", opensOn: "trusted", saved: "trusted" });
   });
 
-  // TUI-B08-b verify HIGH 2 — the card said "asked again next launch" over a saved choice, then the note after Enter
-  // said the next launch uses it. The row now names the saved choice, at 80 columns as at 100.
-  it("the /trust card over a saved choice: the remember row names it for the next launch, at 80 and 100 columns", async () => {
-    for (const columns of [80, 100]) {
-      for (const saved of ["reduced", "trusted"] as const) {
-        const { lastFrame, unmount } = render(
-          <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={columns} onDecide={() => {}}
-            current={`${saved} (saved 2026-10-24T00:00:00.000Z)`} opensOn={trustCardOpensOn({ card: "command", saved, now: verified(saved) })} saved={saved} />
-        );
-        await sleep(SETTLE);
-        // standard trust card — the saved choice is named once, on the "now" row; the remember row no longer repeats it.
-        expect(flatten(lastFrame() ?? "")).not.toContain("asked again next launch");
-        expect((lastFrame() ?? "").split("\n").some((line) => line.includes(`now ${saved} (saved 2026-10-24T00:00:00.000Z)`))).toBe(true);
-        unmount();
-      }
-      // control: nothing saved (the launch card, or /trust with nothing saved) — the next launch does ask again
-      const { lastFrame, unmount } = render(
-        <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={columns} onDecide={() => {}} />
-      );
-      await sleep(SETTLE);
-      expect(flatten(lastFrame() ?? "")).toContain("space remember");
-      unmount();
-    }
-  });
-
-  it("opened on 'run reduced', the highlight and its gloss are on that option, and ONE Enter keeps reduced for this session", async () => {
+  it("opened on 'Not now', ONE Enter keeps it so for this session", async () => {
     const onDecide = vi.fn();
-    const { stdin, lastFrame } = render(
-      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} opensOn="reduced"
-        current="reduced (saved 2026-10-24T00:00:00.000Z)" />
-    );
+    const { stdin, lastFrame } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} opensOn="reduced" current="Now: no, Omega asks before every step." />);
     await takesKeys();
-    expect(flatten(lastFrame() ?? "")).toContain("run reduced: its AGENTS.md stays out, commands and pages ask first");
+    expect(lastFrame() ?? "").toContain("❯ Not now, ask me before every step");
     stdin.write("\r");
     await sleep(SETTLE);
-    expect(onDecide).toHaveBeenCalledTimes(1);
-    expect(onDecide).toHaveBeenCalledWith(REDUCED_SESSION);
+    expect(onDecide.mock.calls).toEqual([[REDUCED_SESSION]]);
   });
 
   it("behind a screen that took keys: an early Enter, Esc, or up then Enter, chooses nothing and says so; a later Enter takes the option it opened on", async () => {
@@ -546,10 +523,10 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
     await read;
     await sleep(SETTLE);
     expect(onDecide).not.toHaveBeenCalled();
-    expect(flatten(lastFrame() ?? "")).not.toContain("[x] remember");
+    expect(flatten(lastFrame() ?? "")).not.toContain("is kept for the next time");
   });
 
-  it("a reflexive double Enter on a card opened on 'run reduced' decides reduced, once", async () => {
+  it("a reflexive double Enter on a card opened on 'Not now' decides reduced, once", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} opensOn="reduced" />
@@ -562,13 +539,13 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
     expect(onDecide.mock.calls).toEqual([[REDUCED_SESSION]]);
   });
 
-  it("the default card still opens on 'trust this directory' (control)", async () => {
+  it("the default card still opens on Yes (control)", async () => {
     const onDecide = vi.fn();
     const { stdin, lastFrame } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} opensOn="trusted" />
     );
     await promptTakesEnter();
-    expect(flatten(lastFrame() ?? "")).toContain("trust this directory: its AGENTS.md and saved approvals apply");
+    expect(lastFrame() ?? "").toContain("❯ Yes");
     stdin.write("\r");
     await sleep(SETTLE);
     expect(onDecide).toHaveBeenCalledWith(TRUSTED_SESSION);
@@ -603,7 +580,7 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
         stdin.write(bytes);
         await alone();
       }
-      expect(flatten(lastFrame() ?? "")).toContain("[x] remember (space)");
+      expect(flatten(lastFrame() ?? "")).toContain("This answer is kept for the next time.");
       expect(onDecide).not.toHaveBeenCalled();
       stdin.write("\r");
       await sleep(SETTLE);
@@ -621,8 +598,6 @@ describe("TrustPrompt short card (polish #4)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).not.toMatch(/Why this matters/i);
     expect(frame).not.toMatch(/These stay in force either way/i);
-    // TUI-B08 — no taller than the card it replaced (15 rows at 100 columns, borders included).
-    const lines = frame.split("\n").filter((line) => line.trim().length > 0);
-    expect(lines.length).toBeLessThanOrEqual(15);
+    expect(frame.split("\n").filter((line) => line.trim().length > 0).length).toBeLessThanOrEqual(8);
   });
 });

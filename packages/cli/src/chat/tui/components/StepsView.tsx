@@ -5,11 +5,11 @@
  */
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Box, Text, useStdout, type DOMElement } from "ink";
-import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { useLiveState } from "../live-state.js";
 import { parseMouseEvent, WHEEL_LINE_STEP } from "../mouse.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
 import type { StepRow, StepSource } from "../step-source.js";
+import type { OutputRows } from "../tool-output-artifacts.js";
 import {
   cells,
   clockTime,
@@ -20,6 +20,7 @@ import {
   longTime,
   plural,
   spread,
+  wrapped,
 } from "../step-words.js";
 import { writeTtyControlSequence } from "../terminal-input.js";
 import { clickedRow, CURSOR_REPORT_RE, type ClickTarget } from "../terminal-row.js";
@@ -94,9 +95,16 @@ export function StepsView({
     | { readonly words: string; readonly rows: readonly StepRow[]; readonly done: boolean }
     | undefined
   >(undefined);
+  /** `alone`: it was opened at once, because the last work was this one step. Enter leads back to the chat then. */
   const [opened, setOpened, liveOpened] = useLiveState<
-    { readonly row: StepRow; readonly from: number } | undefined
-  >(undefined);
+    | {
+        readonly row: StepRow;
+        /** `Infinity` while it follows what the step prints. */
+        readonly from: number;
+        readonly alone?: true;
+      }
+    | undefined
+  >(request.kind === "all" && !working ? onlyStep(source) : undefined);
   const [said, setSaid] = useState<string | undefined>(undefined);
   /** Steps counted when the list was left standing: "7 new steps below". */
   const [stoodAt, setStoodAt] = useState(0);
@@ -154,10 +162,11 @@ export function StepsView({
     if (row !== undefined) goTo(row.seq);
   };
   const goTo = (seq: number): void => choose(indexOf(seq));
-  const find = (words: string): void => {
+  const find = (words: string, isTyped = false): void => {
     const wanted = stepsRequest(words);
     if (wanted.kind === "all") return endSearch();
-    if (wanted.kind === "step") {
+    // A number that is no step can stand in an output.
+    if (wanted.kind === "step" && !(isTyped && wanted.n > source.total())) {
       const all = source.page(0, Number.MAX_SAFE_INTEGER, false);
       const hit = all.find((row) => row.n === wanted.n);
       setFound(undefined);
@@ -181,6 +190,11 @@ export function StepsView({
     setFound({ words: text, rows: [], done: false });
     void source.find(text, own.signal).then((hits) => {
       if (own.signal.aborted) return;
+      if (hits.length === 0 && wanted.kind === "step") {
+        endSearch();
+        setSaid(`There is no step ${count(wanted.n)} yet.`);
+        return;
+      }
       setFound({ words: text, rows: hits, done: true });
     });
   };
@@ -190,26 +204,51 @@ export function StepsView({
   }, [request]);
 
   // ── one step, opened ────────────────────────────────────────────────────────────────────────────────────────────────
+  const openedRow = opened === undefined ? undefined : source.now(opened.row);
   const openedLines = useMemo(
-    () => (opened === undefined ? [] : wholeStep(opened.row, source.output(opened.row), width - 2)),
-    [opened?.row, width],
+    () => (openedRow === undefined ? NO_ROWS : openedStep(openedRow, source, width - 2)),
+    [
+      openedRow,
+      width,
+      openedRow === undefined ? undefined : source.long(openedRow, width - 2),
+      openedRow === undefined ? undefined : source.live(openedRow).at(-1),
+    ],
   );
   const openRows = Math.max(3, rows - 8);
+  const lastFrom = Math.max(0, openedLines.count - openRows);
   const open = (row: StepRow | undefined): void => {
-    if (row !== undefined) setOpened({ row, from: 0 });
+    if (row === undefined) return;
+    if (row.state === "running") return setOpened({ row, from: Infinity });
+    // Found by words: it opens where they stand.
+    const words = liveFound()?.words;
+    const at = words === undefined ? 0 : (openedStep(row, source, width - 2).find(words) ?? 0);
+    setOpened({ row, from: at < openRows - 2 ? 0 : at - 2 });
   };
   const scroll = (to: (from: number) => number): void => {
     const now = liveOpened();
     if (now === undefined) return;
-    setOpened({
-      row: now.row,
-      from: Math.min(Math.max(0, to(now.from)), Math.max(0, openedLines.length - openRows)),
-    });
+    const from = Math.min(Math.max(0, to(Math.min(now.from, lastFrom))), lastFrom);
+    const follows = from === lastFrom && source.now(now.row).state === "running";
+    setOpened({ ...now, from: follows ? Infinity : from });
+  };
+
+  /** The words that were looked for last in the opened step, and the row they stood in. */
+  const inside = useRef<{ readonly words: string; readonly at: number } | undefined>(undefined);
+  const findInside = (words: string): void => {
+    const now = liveOpened();
+    if (now === undefined || words.trim() === "") return;
+    const before = inside.current?.words === words ? inside.current.at + 1 : 0;
+    const at = openedLines.find(words, before) ?? openedLines.find(words);
+    inside.current = at === undefined ? undefined : { words, at };
+    if (at === undefined) return setSaid(`"${fit(words, 30)}" is not in it.`);
+    setOpened({ ...now, from: Math.min(at, lastFrom) });
+    setSaid(`Row ${count(at + 1)} · n finds the next one`);
   };
 
   const click = (target: ClickTarget): void => {
     const line = clickedRow(listRef.current, target, stdout);
     if (line === undefined) return;
+    if (liveOpened()?.alone === true) return onClose();
     if (liveOpened() !== undefined) return setOpened(undefined);
     const at = topIndex(livePlace()) + line;
     if (line < 0 || line >= listRows || at >= size()) return;
@@ -252,21 +291,28 @@ export function StepsView({
     if (typed !== undefined) {
       if (key.return) {
         setDraft(undefined);
-        find(typed);
+        if (liveOpened() === undefined) find(typed, true);
+        else findInside(typed);
       } else if (key.escape) setDraft(undefined);
       else if (key.backspace || key.delete) setDraft(typed.slice(0, -1));
       else if (ch.length > 0 && !key.ctrl && !key.meta && ch >= " ") setDraft(typed + ch);
       return;
     }
     if (liveOpened() !== undefined) {
+      if (key.return && liveOpened()?.alone === true) {
+        onClose();
+        return "closed";
+      }
       if (key.escape || key.return || ch === "q") setOpened(undefined);
       else if (key.upArrow || ch === "k") scroll((from) => from - 1);
       else if (key.downArrow || ch === "j") scroll((from) => from + 1);
       else if (key.pageUp || ch === "b") scroll((from) => from - openRows + 1);
       else if (key.pageDown || ch === " ") scroll((from) => from + openRows - 1);
       else if (ch === "g") scroll(() => 0);
-      else if (ch === "G") scroll(() => openedLines.length);
-      else if (ch === "c") copy(liveOpened()!.row);
+      else if (ch === "G") scroll(() => openedLines.count);
+      else if (ch === "/") setDraft("");
+      else if (ch === "n" && inside.current !== undefined) findInside(inside.current.words);
+      else if (ch === "c") copy(source.now(liveOpened()!.row));
       return;
     }
     const at = chosenIndex(livePlace());
@@ -300,23 +346,37 @@ export function StepsView({
   };
   const copy = (row: StepRow | undefined): void => {
     if (row === undefined) return;
-    const output = source.output(row);
-    setSaid(onCopy(output === undefined || output === "" ? row.what : output));
+    const output = source.whole(row);
+    const words = onCopy(output === undefined || output === "" ? row.what : output);
+    // Some terminals take only a short text. The path of the file is one.
+    const file = words === "Copied." ? undefined : row.outputPath;
+    setSaid(
+      file !== undefined && onCopy(file) === "Copied."
+        ? "It is too long for this clipboard. The path of its file is copied."
+        : [words, savedLines(row, source.long(row, width - 2))]
+            .filter((part) => part !== undefined)
+            .join(" "),
+    );
   };
 
   // ── drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   if (opened !== undefined) {
-    const { row, from } = opened;
-    const shown = openedLines.slice(from, from + openRows);
-    const until = Math.min(from + openRows, openedLines.length);
+    const row = source.now(opened.row);
+    const from = Math.min(opened.from, lastFrom);
+    const shown = openedLines.page(from, openRows);
+    const until = Math.min(from + openRows, openedLines.count);
     const title = `${row.n === undefined ? "" : `Step ${count(row.n)} · `}${row.word}${row.right[0] === undefined ? "" : ` · ${row.right[0]}`}`;
     const keys =
-      openedLines.length > openRows
-        ? `Up Down scroll, ${count(from + 1)} to ${count(until)} of ${count(openedLines.length)} · g first · G last · `
+      openedLines.count > openRows
+        ? `Up Down scroll, ${count(from + 1)} to ${count(until)} of ${count(openedLines.count)} · g first · G last · / search · `
         : "";
+    const saved = savedLines(row, openedLines);
     return (
       <Box flexDirection="column" marginTop={1} ref={listRef}>
-        <Title theme={theme} text={spread(title, "Esc back", width - 2)} />
+        <Title
+          theme={theme}
+          text={spread(title, opened.alone === true ? "Esc all steps" : "Esc back", width - 2)}
+        />
         <Text> </Text>
         {shown.map((line, index) => (
           <Text
@@ -329,7 +389,7 @@ export function StepsView({
         <Text
           color={theme.muted}
           wrap="truncate-end"
-        >{`  ${said ?? firstThatFits([`${keys}c copies · Enter closes`, "c copies · Enter closes"], width - 2)}`}</Text>
+        >{`  ${draft !== undefined ? `/${draft}▌  Enter searches · Esc ends it` : (said ?? firstThatFits([...(saved === undefined ? [] : [`${saved} · ${keys}c copies · Enter closes`, saved]), `${keys}c copies · Enter closes`, "c copies · Enter closes"], width - 2))}`}</Text>
       </Box>
     );
   }
@@ -398,6 +458,24 @@ function newestStep(source: StepSource): number | undefined {
   const end = source.page(Math.max(0, source.size(false) - 50), 50, false);
   const at = end.map((row) => row.n !== undefined).lastIndexOf(true);
   return at < 0 || at === end.length - 1 ? undefined : end[at]!.seq;
+}
+
+/** What a command that the person typed (`! npm test`) printed, as a row of the list. */
+const isTypedCommand = (row: StepRow): boolean =>
+  row.word === "you" && row.what.startsWith("! ") && row.output !== undefined;
+
+/** The newest step, when it was the only one of its piece of work; or the person's own command, when that came last. */
+function onlyStep(
+  source: StepSource,
+): { readonly row: StepRow; readonly from: number; readonly alone: true } | undefined {
+  const all = source.page(Math.max(0, source.size(false) - 50), 50, false);
+  const newest = all.at(-1);
+  if (newest !== undefined && isTypedCommand(newest)) return { row: newest, from: 0, alone: true };
+  const end = all.filter((row) => row.n !== undefined);
+  const row = end.at(-1);
+  return row === undefined || end.at(-2)?.run === row.run
+    ? undefined
+    : { row, from: 0, alone: true };
 }
 
 function Title({ theme, text }: WithTheme & { readonly text: string }) {
@@ -491,7 +569,7 @@ function keyRow(
   source: StepSource,
   width: number,
 ): string {
-  const { all, kept } = linesOf((chosen === undefined ? undefined : source.output(chosen)) ?? "");
+  const { all, kept } = keptLines(chosen, source);
   const opens =
     all <= 3
       ? "Enter opens"
@@ -511,20 +589,81 @@ function keyRow(
   );
 }
 
+/** How many lines a step printed, and how many of them can be opened. */
+function keptLines(
+  row: StepRow | undefined,
+  source: StepSource,
+): { readonly all: number; readonly kept: number } {
+  const all = row?.facts?.lines;
+  if (all !== undefined && row?.outputLost !== true) return { all, kept: row!.facts!.kept ?? all };
+  return linesOf((row === undefined ? undefined : source.output(row)) ?? "");
+}
+
 /** The end of the chosen step: its last lines, or the first ones of what somebody said. */
 function endOf(row: StepRow, source: StepSource, rows: number): readonly string[] {
-  if (row.state === "running") return ["It runs now."];
+  if (row.state === "running") {
+    const lines = source.live(row);
+    return lines.length === 0 ? ["It runs now."] : lines.slice(-rows);
+  }
   const output = source.output(row);
   if (row.outputLost === true && output === undefined)
     return ["The output of this step is no longer kept."];
   if (row.state === "text") return wrapped(output ?? row.what, 90).slice(0, rows);
   if (row.tail.length > 0) return row.tail;
+  if (row.facts !== undefined) return row.facts.end.slice(-rows);
   return output === undefined || output === "" ? ["No output."] : lastLines(output, rows);
+}
+
+/** Said while the file of a very long output does not have all of it: `265,754 of 701,368 lines are saved`. */
+function savedLines(row: StepRow, body: OutputRows | undefined): string | undefined {
+  const all = row.facts?.kept ?? row.facts?.lines;
+  return all === undefined || body?.lines === undefined || body.lines >= all
+    ? undefined
+    : `${count(body.lines)} of ${count(all)} lines are saved`;
+}
+
+const NO_ROWS = rowsOf([]);
+
+function rowsOf(rows: readonly string[]): OutputRows {
+  return {
+    count: rows.length,
+    page: (from, wanted) => rows.slice(from, from + wanted),
+    find: (words, from = 0) => {
+      const low = words.toLowerCase();
+      const at = rows.findIndex((row, index) => index >= from && row.toLowerCase().includes(low));
+      return at < 0 ? undefined : at;
+    },
+  };
+}
+
+/** The rows of an opened step. Those of a long output are read from its file when they are shown. */
+function openedStep(row: StepRow, source: StepSource, width: number): OutputRows {
+  const body = source.long(row, width);
+  if (row.state === "running") {
+    const lines = source.live(row);
+    return rowsOf(wholeStep(row, lines.length === 0 ? undefined : lines.join("\n"), width));
+  }
+  if (body === undefined) return rowsOf(wholeStep(row, source.output(row), width));
+  const head = rowsOf([...wrapped(row.what, width), ""]);
+  return {
+    count: head.count + body.count,
+    ...(body.lines === undefined ? {} : { lines: body.lines }),
+    page: (from, wanted) => {
+      const above = head.page(from, wanted);
+      return [...above, ...body.page(Math.max(0, from - head.count), wanted - above.length)];
+    },
+    find: (words, from = 0) => {
+      const at = head.find(words, from);
+      if (at !== undefined) return at;
+      const inside = body.find(words, Math.max(0, from - head.count));
+      return inside === undefined ? undefined : head.count + inside;
+    },
+  };
 }
 
 /** The command or file, then everything the step printed. */
 function wholeStep(row: StepRow, output: string | undefined, width: number): readonly string[] {
-  if (row.state === "text") return wrapped(output ?? row.what, width);
+  if (row.state === "text" && !isTypedCommand(row)) return wrapped(output ?? row.what, width);
   const body =
     output === undefined
       ? row.outputLost === true
@@ -534,26 +673,4 @@ function wholeStep(row: StepRow, output: string | undefined, width: number): rea
           : "No output."
       : output;
   return [...wrapped(row.what, width), "", ...wrapped(body.replace(/\n+$/u, ""), width)];
-}
-
-/** Lines as they are, long ones broken at the window's edge. */
-function wrapped(text: string, width: number): readonly string[] {
-  return text.split("\n").flatMap((raw) => {
-    const line = sanitizeExternalTerminalText(raw).replaceAll("\t", "  ");
-    if (line.length <= width && cells(line) <= width) return [line];
-    const out: string[] = [];
-    let part = "";
-    let used = 0;
-    for (const character of line) {
-      const wide = cells(character);
-      if (used + wide > width) {
-        out.push(part);
-        part = "";
-        used = 0;
-      }
-      part += character;
-      used += wide;
-    }
-    return [...out, part];
-  });
 }

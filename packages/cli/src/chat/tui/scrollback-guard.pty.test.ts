@@ -133,6 +133,14 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 /** The last non-blank row on screen: the status bar, when nothing has cut the bottom of the frame. */
 const lastRow = (screen: string): string => screen.split("\n").filter((line) => line.trim().length > 0).at(-1) ?? "";
 
+const NO_ROW = /^ +(?:❯ )?No$/mu;
+const ANSWER_ROW = /^ +(?:❯ )?(?:Yes|No|Show the )/u;
+/** The rows of a question, from its headline to the last of its answers. */
+const cardRows = (screen: string): readonly string[] => {
+  const rows = screen.split("\n");
+  return rows.slice(Math.max(0, rows.findIndex((row) => row.includes("Omega wants to"))), rows.map((row) => ANSWER_ROW.test(row)).lastIndexOf(true) + 1);
+};
+
 interface Harness {
   readonly terminal: Terminal;
   readonly stdout: TerminalStdout;
@@ -178,7 +186,7 @@ async function mountApp(columns: number, rows: number): Promise<Harness> {
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
   cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-  await vi.waitFor(() => expect(bufferText(terminal)).toContain("type a task"), { timeout: 10_000 });
+  await vi.waitFor(() => expect(bufferText(terminal)).toContain("What should we do?"), { timeout: 10_000 });
   handlers!.onMessage({ id: "marker", role: "system", text: MARKER });
   await vi.waitFor(() => expect(bufferText(terminal)).toContain(MARKER), { timeout: 10_000 });
   await pause(80);
@@ -217,14 +225,13 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
     it(`the slash menu, a typed command and /help keep the scrollback at ${columns}x${rows}`, async () => {
       const harness = await mountApp(columns, rows);
       await press(harness, "/");
-      await vi.waitFor(() => expect(viewport(harness.terminal), "the slash menu is open").toMatch(/↓ \d+ more/), { timeout: 5_000 });
+      await vi.waitFor(() => expect(viewport(harness.terminal), "the slash menu is open").toContain("Enter chooses · Esc back"), { timeout: 5_000 });
       await pause(150);
       const menu = viewport(harness.terminal);
-      // The whole menu is on screen: its top border, the tabs right under it (a bare "/" opens on All), the first
-      // row, the line that counts the rest, the composer.
-      expect(menu, "the menu's top was cut").toMatch(/╭─+╮\n│ \[All \d+\] {2}Chat [^\n]*\n│ ❯ \/model/u);
-      expect(menu, "the menu's end was cut").toMatch(/│ +↓ \d+ more +│\n╰─+╯/u);
-      expect(menu).toMatch(/│ › \//u);
+      // The whole list is on screen: an empty row, the first of its ten lines, the hint, the message box.
+      expect(menu, "the menu's top was cut").toMatch(/\n\s*\n {2}❯ model {2,}Choose the AI model/u);
+      expect([...menu.matchAll(/^ {2}[❯ ] [\w-]+ {2,}\S/gmu)], menu).toHaveLength(10);
+      expect(menu, "the menu's end was cut").toMatch(/\n {2}Enter chooses · Esc back\n─+\n❯ \//u);
       expect(lastRow(menu), "the status bar was cut").toContain(STATUS.model);
       await expectIntact(harness, "slash menu", { list: "open" });
       await press(harness, "h", "e");
@@ -235,35 +242,34 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await expectIntact(harness, "/help", { list: "open" });
       await press(harness, ESC);
       await pause(300);
-      expect(viewport(harness.terminal), "/help is closed").toContain("type a task");
+      expect(viewport(harness.terminal), "/help is closed").toContain("What should we do?");
       await expectIntact(harness, "/help closed");
     }, 30_000);
 
-    it(`opening /model, picking a provider and leaving keep the scrollback and the transcript at ${columns}x${rows}`, async () => {
+    it(`opening /model, picking a model and leaving keep the scrollback and the transcript at ${columns}x${rows}`, async () => {
       const harness = await mountApp(columns, rows);
       await press(harness, "/", "m", "o", "d", "e", "l");
       await press(harness, "\r");
-      // 35 providers are taller than every size here: the frame keeps its BOTTOM, so the picker's last row,
-      // its key line and the status bar are on screen (its first rows are what is not painted).
-      await vi.waitFor(() => expect(viewport(harness.terminal), "the picker is open").toContain("Connect another provider"), { timeout: 5_000 });
+      // The list shows as many models as fit: its last line, the hint and the status bar are on screen.
+      await vi.waitFor(() => expect(viewport(harness.terminal), "the picker is open").toContain("Connect another account or service"), { timeout: 5_000 });
       await pause(150);
       const picker = viewport(harness.terminal);
       expect(picker, "the picker's key line was cut").toContain("Enter chooses · Esc back");
       expect(lastRow(picker), "the status bar was cut").toContain(STATUS.model);
       await expectIntact(harness, "/model open", { list: "open" });
       await press(harness, ...Array.from({ length: 17 }, () => `${ESC}[B`));
-      await press(harness, "\r");
-      await pause(250);
-      await press(harness, "\r");
-      await pause(250);
-      await press(harness, ESC);
-      await pause(200);
+      await pause(150);
+      await expectIntact(harness, "/model, further down", { list: "open" });
       await press(harness, ESC);
       await pause(300);
-      await expectIntact(harness, "/model pick", { list: "open" });
-      // The last of these keys brought back `/model` in the input line, and with it the command list.
-      await press(harness, ESC);
+      expect(viewport(harness.terminal), "the picker is closed").not.toContain("Connect another account or service");
+      await expectIntact(harness, "/model closed");
+      await press(harness, "/", "m", "o", "d", "e", "l");
+      await press(harness, "\r");
+      await vi.waitFor(() => expect(viewport(harness.terminal), "the picker is open again").toContain("Connect another account or service"), { timeout: 5_000 });
+      await press(harness, `${ESC}[B`, "\r");
       await pause(300);
+      expect(viewport(harness.terminal), "a model was picked").not.toContain("Connect another account or service");
       await expectIntact(harness, "everything closed");
     }, 30_000);
 
@@ -290,17 +296,22 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       const harness = await mountApp(columns, rows);
       for (const card of [EDIT_CARD, WRITE_CARD, RM_CARD]) {
         harness.handlers().onApproval(card);
-        await vi.waitFor(() => expect(viewport(harness.terminal), `${card.id} is up`).toContain(card.command), { timeout: 5_000 });
-        // The wait line appears after a second and the card repaints every second after it.
-        await vi.waitFor(() => expect(viewport(harness.terminal), `${card.id}: the wait line`).toMatch(/waiting \d+s/u), { timeout: 5_000 });
+        const headline = card.kind === "file_edit" ? `Omega wants to change ${card.command.replace(/^(?:edit|write) /u, "")}` : `Omega wants to run ${card.command}`;
+        await vi.waitFor(() => expect(viewport(harness.terminal), `${card.id} is up`).toContain(headline), { timeout: 5_000 });
         await pause(300);
+        const drawn = cardRows(viewport(harness.terminal));
+        // The card is written again every second, and no row of it moves or changes.
+        await pause(1_300);
         const screen = viewport(harness.terminal);
+        expect(cardRows(screen), `${card.id}: the card moved`).toEqual(drawn);
         // The whole card is on screen: its headline, what it changes, and its answers.
-        expect(screen, `${card.id}: the headline was cut`).toMatch(/Omega wants to|Approval required/u);
-        expect(screen, `${card.id}: the answers were cut`).toContain("esc deny");
+        expect(screen, `${card.id}: the headline was cut`).toContain(headline);
+        // Sixty lines have no room at any of these sizes, so a line that shows them stands in the place of the yes.
+        expect(screen, `${card.id}: the answers were cut`).toMatch(card === WRITE_CARD ? /^ +(?:❯ )?Show the rest first, \d+ more lines$/mu : /^ +(?:❯ )?Yes$/mu);
+        expect(screen, `${card.id}: the answers were cut`).toMatch(NO_ROW);
         expect(lastRow(screen), `${card.id}: the status bar was cut`).toContain(STATUS.model);
         if (card === EDIT_CARD) expect(screen).toContain("+status: ready for review");
-        if (card === WRITE_CARD) expect(screen).toMatch(/changed lines hidden|\+\d+ lines, v shows them/u);
+        if (card === WRITE_CARD) expect(drawn.some((row) => /^ +(?:❯ )?Yes/u.test(row)), `${card.id}: a yes before it was read`).toBe(false);
         await expectIntact(harness, `${card.id} card`);
         await press(harness, ESC);
         await pause(250);

@@ -262,6 +262,22 @@ describe("chat organism acceptance", () => {
     expect(taskLines.length).toBeGreaterThanOrEqual(3);
     expect(taskLines.some((line) => line.includes("elastic society integrated memory"))).toBe(true);
     expect(taskLines.some((line) => line.includes("coder lane produced reviewable organism acceptance artifact"))).toBe(true);
+
+    // Whatever this chat, its team, its tree and its helpers left says where the model was: what does not, no tool of the chat sees, and
+    // its work would be done again.
+    const placed = (one: unknown, field = "ranAt"): unknown => (one as Record<string, unknown>)[field];
+    const [saved] = await sessionStore.list();
+    const helpers = (saved?.metadata?.["backgroundTasks"] ?? []) as readonly unknown[];
+    expect(helpers.length).toBeGreaterThanOrEqual(3);
+    expect(helpers.map((task) => placed(task))).toEqual(helpers.map(() => "provider"));
+    const records = (await memory.list()).filter(({ tags }) => !tags.includes("user-fact"));
+    expect(records.length).toBeGreaterThan(0);
+    expect(records.map(({ metadata }) => placed(metadata ?? {}, "omegaRanAt"))).toEqual(records.map(() => "provider"));
+    const turns = readFileSync(path.join(workspace, ".omega", "trajectories.jsonl"), "utf8").trim().split("\n");
+    expect(turns.map((turn) => placed(JSON.parse(turn)))).toEqual(turns.map(() => "provider"));
+    // A new way to record a task goes through the one place that marks it.
+    const source = readFileSync(new URL("./background-runtime.ts", import.meta.url), "utf8");
+    expect(source.match(/backgroundTasks\.push\(\w+/gu)).toEqual(["backgroundTasks.push(backgroundTaskFromArtifact", "backgroundTasks.push(task"]);
   }, 30000);
 
   it("runs the exact typo-heavy owner objective through classic chat organism routing", async () => {

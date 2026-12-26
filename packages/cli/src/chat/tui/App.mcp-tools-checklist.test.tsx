@@ -28,7 +28,7 @@ const STATUS = {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("/mcp tools checklist", () => {
-  it("a second probe's checklist opens fresh, never armed by keys pressed in the first", async () => {
+  it("a second probe's checklist opens fresh, with nothing of the keys pressed in the first", async () => {
     const probes = new Map<string, (server: string) => void>();
     const setMcpToolSelection = vi.fn(async () => ({ ok: true, note: "saved" }));
     const controller = {
@@ -55,7 +55,7 @@ describe("/mcp tools checklist", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Opus"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
 
     for (const server of ["alpha", "beta"]) {
       stdin.write(`/mcp tools ${server}`);
@@ -65,20 +65,20 @@ describe("/mcp tools checklist", () => {
     }
 
     probes.get("alpha")!("alpha");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("MCP tools · alpha"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What Omega may use of alpha"));
     await pause(MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS + 50);
-    stdin.write("\u001b[B"); // the person arms alpha's checklist
+    stdin.write("\u001b[A"); // "Save" is marked in alpha's list
 
     probes.get("beta")!("beta");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("MCP tools · beta"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What Omega may use of beta"));
     stdin.write(" ");
     stdin.write("\r");
     await pause(100);
-    expect(lastFrame() ?? "").toContain("MCP tools · beta");
+    expect(lastFrame() ?? "").toContain("What Omega may use of beta");
     expect(setMcpToolSelection).not.toHaveBeenCalled();
   });
 
-  it("Space and Enter in one read save the row Space just changed", async () => {
+  it("Space, Up and Enter in one read save the tool that Space just switched", async () => {
     const setMcpToolSelection = vi.fn(async () => ({ ok: true, note: "saved" }));
     const controller = {
       start(handlers: TuiEventHandlers) {
@@ -99,15 +99,15 @@ describe("/mcp tools checklist", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Opus"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write("/mcp tools alpha");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/mcp tools alpha"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("MCP tools · alpha"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What Omega may use of alpha"));
     await pause(MCP_TOOLS_CHECKLIST_TYPE_AHEAD_MS + 50);
-    stdin.write("\u001b[B"); // arms the checklist, on row two
+    stdin.write("\u001b[B"); // to the second tool
     await pause(50);
-    stdin.write(" \r");
+    stdin.write(" \u001b[A\u001b[A\r");
     await vi.waitFor(() => expect(setMcpToolSelection).toHaveBeenCalledTimes(1));
     expect(setMcpToolSelection).toHaveBeenCalledWith("alpha", { disabledTools: ["two"] });
   });

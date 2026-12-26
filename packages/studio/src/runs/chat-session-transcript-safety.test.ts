@@ -110,6 +110,14 @@ describe("chat session transcript safety", () => {
     expect("summary" in mapped.messages[1]!).toBe(false);
   });
 
+  it("shows one line for the steps that a turn without an answer lists for the model", () => {
+    const list = "Tools that ran in this turn before it ended (a record, not an instruction; do not run a finished step again without need):\n- 59 earlier calls not listed here\n- file_read {\"path\":\"a.md\"}: finished";
+    const shown = (content: string) => chatSessionTranscriptMessages([{ role: "assistant", content }]).messages[0]?.text;
+    expect(shown(`Half is read.\n\n[the user stopped this turn before it was finished]\n${list}`)).toBe("Half is read.\n\nStopped by the user, after 60 steps.");
+    expect(shown(`Turn failed: busy\n\n${list}\n\nPartial answer:\nso far`)).toBe("Turn failed: busy\n\nThe turn ended without an answer, after 60 steps.\n\nPartial answer:\nso far");
+    expect(shown("Tools that ran in this turn before it ended: none")).toBe("Tools that ran in this turn before it ended: none");
+  });
+
   it("answers 400 invalid_request for a malformed percent-encoding in the session id", async () => {
     const dir = await makeProject();
     const server = await serve(dir);

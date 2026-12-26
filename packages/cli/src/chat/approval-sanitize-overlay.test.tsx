@@ -37,7 +37,8 @@ for (const producer of ["SHELL", "TERMEXEC", "EDITPATH", "DELETEPATH", "WRITEADD
   for (const probe of probes) {
     const id = `AS-O-${producer}-${probe.id}`;
     it(id, async () => {
-      const input = producerInput(producer, payload(probe) + "\n" + Array.from({ length: 30 }, (_, n) => `ordinary continuation ${n}`).join("\n"));
+      // More lines than the window has rows, so that some stand in the opened text only.
+      const input = producerInput(producer, payload(probe) + "\n" + Array.from({ length: 60 }, (_, n) => `ordinary continuation ${n}`).join("\n"));
       const call: ToolCall = { id: "fixture-call", name: input.request.toolName, arguments: input.request.arguments };
       let approvalId: string | undefined;
       let started = false;
@@ -71,8 +72,9 @@ for (const producer of ["SHELL", "TERMEXEC", "EDITPATH", "DELETEPATH", "WRITEADD
         vi.advanceTimersByTime(2_000);
         view.stdin.write("v"); await keyAlone();
         await new Promise((resolve) => setTimeout(resolve, 40));
-        expect((view.lastFrame() ?? "").includes("the whole request") || (view.lastFrame() ?? "").includes("the whole change")
-          || (view.lastFrame() ?? "").includes("the change as previewed"), `${id}: real full view opened`).toBe(true);
+        // A question says this below its opened text; a path of thirty lines leaves only the card with a frame.
+        expect(["Nothing has run yet", "the whole request", "the whole change", "the change as previewed"]
+          .some((said) => (view.lastFrame() ?? "").includes(said)), `${id}: real full view opened`).toBe(true);
         assertMeasurement(measure(`${id}-FULL`, "overlay-full-view", producer, probe, view.lastFrame() ?? ""));
         view.stdin.write(cp(27));
       } finally {

@@ -27,12 +27,17 @@ export interface HomeLists {
   readonly attention: readonly AttentionItem[];
 }
 
-/** An agent entry with no app beside it: it chats once its module exports one. */
+/**
+ * An agent entry with no app beside it: it chats once its module exports one. The advice names the function form: Studio
+ * calls it with its hooks, so a tool that needs a yes asks the person. With a plain app such a tool is refused, unasked.
+ */
 export const AGENTS_NOT_RUN_HERE = "Studio can show this agent but has nothing to chat with it on.";
-export const AGENT_FIX = "Export app (an OmegaApp from createOmega) beside it.";
+export const AGENT_FIX =
+  "Export app beside it, as a function, so that its tools can ask you: export const app = (studio) => createOmega({ ...studio, agents: [agent] });";
 /** A workflow or team with no app to run it on (its module exports no `app`). */
 export const NO_APP_HERE = "Studio can show it but has nothing to run it on.";
-export const NO_APP_FIX = "Export app (an OmegaApp from createOmega) from its module.";
+export const NO_APP_FIX =
+  "Export app from its module, as a function, so that its tools can ask you: export const app = (studio) => createOmega({ ...studio });";
 
 /** Agents with an ask box or Run (ready and runnable), and the rest under Needs attention. */
 export function homeLists(entries: readonly StudioEntry[]): HomeLists {

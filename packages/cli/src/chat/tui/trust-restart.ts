@@ -40,6 +40,6 @@ export function sessionProvidersNote(
 ): string {
   const ids = covered.filter((entry) => entry.conflict === undefined).map((entry) => entry.id);
   return saved === "trusted" && ids.length > 0
-    ? ` It also needs your answer about ${ids.join(", ")} again: turn on remember in /trust to keep it.`
+    ? ` It also needs your answer about ${ids.join(", ")} again: answer once more in /trust to keep it.`
     : "";
 }

@@ -24,14 +24,20 @@ export function isSafeBrowserUrl(url: string): boolean {
   return parseSafeBrowserUrl(url) !== undefined;
 }
 
+/** The folder of Windows itself: its programs are named by their whole path, so that no other one of that name is found. */
+export function windowsFolder(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string {
+  const root = env["SystemRoot"]?.trim() || env["SYSTEMROOT"]?.trim() || "C:\\Windows";
+  return root.replace(/[\\/]+$/u, "") || "C:\\Windows";
+}
+
 export function windowsBrowserOpenCommand(
   target: string,
   env: Readonly<Record<string, string | undefined>> = process.env
 ): { readonly command: string; readonly args: readonly [string, string] } {
-  const rawRoot = env["SystemRoot"]?.trim() || env["SYSTEMROOT"]?.trim() || "C:\\Windows";
-  const systemRoot = rawRoot.replace(/[\\/]+$/u, "") || "C:\\Windows";
   return {
-    command: path.win32.join(systemRoot, "System32", "rundll32.exe"),
+    command: path.win32.join(windowsFolder(env), "System32", "rundll32.exe"),
     args: ["url.dll,FileProtocolHandler", target]
   };
 }
@@ -71,7 +77,14 @@ export async function openBrowserWithResult(
   if (spec === undefined) {
     return { opened: false, errorCode: "INVALID_URL" };
   }
-  const { command, args } = spec;
+  return await startForPerson(spec.command, spec.args);
+}
+
+/** Starts a program of the system that shows the person something, without a shell, and says whether it started. */
+export async function startForPerson(
+  command: string,
+  args: readonly string[]
+): Promise<{ readonly opened: boolean; readonly errorCode?: string }> {
   return await new Promise((resolve) => {
     let settled = false;
     const finish = (result: { readonly opened: boolean; readonly errorCode?: string }): void => {

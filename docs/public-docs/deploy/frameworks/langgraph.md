@@ -621,7 +621,7 @@ How Studio checks answers on the other paths: [Answer an interrupt](../connect-f
 
 <details><summary>Source</summary>
 
-`sdks/python/omega_bridge/adapters/langgraph.py:173`, `sdks/python/omega_bridge/adapters/langgraph.py:2634-2646`.
+`sdks/python/omega_bridge/adapters/langgraph.py:173`, `sdks/python/omega_bridge/adapters/langgraph.py:2675-2687`.
 
 </details>
 
@@ -1037,6 +1037,11 @@ can already be further than the run shows. An answer and Continue are then
 refused with HTTP 409 and nothing is sent; start a run with `input: null` on the
 thread to go on from its state. Nothing continues by itself when the server starts.
 
+Continue goes on from the last step that the run recorded. When the thread's own
+state was edited after the run stopped, that would lose the edit: Continue is
+refused with HTTP 409 and `details.refusal` `state_edited_after_stop`, and nothing
+runs. Start a run with `input: null` to go on from the edited state.
+
 Other refusals come from the bridge, after Studio has dispatched the command. An
 `update` key that is not a declared state channel fails the run with
 `invalid_resume_command`. So does a `goto` target that is not a node, on a graph
@@ -1227,7 +1232,18 @@ This is native `update_state` on that namespace, so it behaves as LangGraph does
   interrupted edit run reads the committed checkpoint back from that namespace's own history
   (`checkpoint_ns`) instead of replaying `update_state`; if history cannot confirm it, Continue
   reports an uncertain edit (HTTP 409). The original waiting run stays answerable after a
-  committed namespace edit, as in native LangGraph; a committed root edit still fences it.
+  committed namespace edit, as in native LangGraph.
+
+After an edit of the root state at a question, the waiting run stays answerable when the step that
+asked runs next, alone, and had asked nothing before: an edit without `as_node`, or as the step
+before it. The step runs again with the edited state, and the answer is given when it asks the same
+again, with the same words; a question whose words the edit changed waits, with a new ID, for an answer of its own.
+As in LangGraph, only the words of the question are compared: when they stay the same and just the state changed, the answer counts for the new state.
+After every other root edit (as the step that asked, at an earlier checkpoint, at several questions, at a question
+inside a subgraph or at the second question of one step) an answer to the waiting run is refused with HTTP 409 and
+the run is unchanged; start a run with `input: null` to go on from the edited state.
+So is an answer after an edit that was not made through this server, and one that names the head it saw
+(`POST .../continue` with `answer`): that head has moved.
 
 Studio reads a subgraph the same way. `GET /studio/v1/threads/{threadId}/state?checkpointNs=sub:<task-id>`
 answers the newest checkpoint of that namespace from the graph's own checkpointer (add `checkpointId` for an
@@ -2683,7 +2699,7 @@ The Python `RemoteGraph` and the JavaScript `remoteGraph` accept the constructor
 
 <details><summary>Source</summary>
 
-Routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:148-149`. Commands: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:49-98`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:936-957`. Event stream request and resume cursor: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:110-132`. Events, `seq` and `event_id`: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:200-353`. Lifecycle status: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:169-174`. Current-run replay: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:398-441`. Stream piping: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:405-447`. The 405 for any other GET: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:22-25`. WebSocket upgrade: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:42-49`, `packages/agent-server/src/serve/front-server.ts:1584-1622`. WebSocket handshake, refusal and limits: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:23-40`, `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283`. Subscriptions and commands on the socket: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:391-512`. Slow readers: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:64-108`. Frames: `packages/agent-server/src/serve/mounts/langgraph/websocket.ts:39-145`. Contract tests with the official clients: `packages/agent-server/src/serve/langgraph-sdk-v3/README.md`.
+Routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:148-149`. Commands: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:49-98`, `packages/agent-server/src/serve/mounts/langgraph/mount.ts:937-953`. Event stream request and resume cursor: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:110-132`. Events, `seq` and `event_id`: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:200-353`. Lifecycle status: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:169-174`. Current-run replay: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:398-441`. Stream piping: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:406-448`. The 405 for any other GET: `packages/agent-server/src/serve/mounts/langgraph/thread-stream.ts:22-25`. WebSocket upgrade: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:42-49`, `packages/agent-server/src/serve/front-server.ts:1584-1622`. WebSocket handshake, refusal and limits: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:23-40`, `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283`. Subscriptions and commands on the socket: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:391-512`. Slow readers: `packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:64-108`. Frames: `packages/agent-server/src/serve/mounts/langgraph/websocket.ts:39-145`. Contract tests with the official clients: `packages/agent-server/src/serve/langgraph-sdk-v3/README.md`.
 
 </details>
 

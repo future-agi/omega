@@ -5,12 +5,12 @@ import { defaultTuiTheme } from "../theme.js";
 import type { TuiTool } from "../types.js";
 
 describe("StreamingAssistant (Ink)", () => {
-  it("renders the omega label and live streaming markdown", () => {
+  it("renders live streaming markdown, and no name above it", () => {
     const { lastFrame, unmount } = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText={"**streaming** now\n"} tools={[]} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("omega");
+    expect(frame).not.toMatch(/omega/iu);
     expect(frame).toContain("streaming");
     expect(frame).toContain("now");
     // Markdown body — markers stripped.
@@ -190,7 +190,6 @@ describe("StreamingAssistant JSON hold + fence hold (no dumps, no flicker)", () 
       <StreamingAssistant theme={defaultTuiTheme} streamingText={incomplete} tools={[]} columns={80} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("omega");
     expect(frame).not.toContain("TUI_STREAM_JSON_NEEDLE");
     expect(frame).not.toMatch(/\| Name \|/);
     expect(frame).not.toMatch(/\bjson\b/);
@@ -215,14 +214,13 @@ describe("StreamingAssistant JSON hold + fence hold (no dumps, no flicker)", () 
     unmount();
   });
 
-  it("snaps a complete JSON document into a json card even without a trailing newline", () => {
+  it("shows a complete JSON document as code even without a trailing newline", () => {
     const complete = '{\n  "TUI_STREAM_JSON_NEEDLE": true\n}';
     const { lastFrame, unmount } = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText={complete} tools={[]} columns={80} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("TUI_STREAM_JSON_NEEDLE");
-    expect(frame).toMatch(/\bjson\b/);
+    expect(frame).toContain('"TUI_STREAM_JSON_NEEDLE": true');
     unmount();
   });
 
@@ -292,7 +290,7 @@ describe("StreamingAssistant live row budget (F16)", () => {
     fullscreen.unmount();
   });
 
-  it("a code block cut by the budget keeps its code box (re-opened fence) and the text after it", () => {
+  it("a code block cut by the budget stays code (re-opened fence), with the text after it", () => {
     const text = `Here is code:\n\n\`\`\`js\n${codeLines.join("\n")}\n\`\`\`\nDone.\n`;
     const { lastFrame, unmount } = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText={text} tools={[]} columns={COLUMNS} maxRows={14} />
@@ -301,8 +299,7 @@ describe("StreamingAssistant live row budget (F16)", () => {
     expect(height(frame)).toBeLessThanOrEqual(14);
     expect(frame).toContain("Done.");
     expect(frame).toContain("const v29 = 29 * 2;");
-    expect(frame).toContain("╭"); // the tail still renders inside a bordered code box, not as prose
-    expect(frame).toContain("╰");
+    expect(frame).not.toMatch(/[╭╰│]/u); // code has no frame
     unmount();
   });
 
@@ -367,7 +364,7 @@ describe("StreamingAssistant live row budget (F16)", () => {
       );
       const frame = lastFrame() ?? "";
       expect(height(frame), frame).toBeLessThanOrEqual(4);
-      expect(frame).toContain("▌ omega");
+      expect(frame).not.toMatch(/omega/iu);
       unmount();
     }
   });
@@ -394,7 +391,7 @@ describe("StreamingAssistant beside the live activity line", () => {
     const { lastFrame, unmount } = render(
       <StreamingAssistant theme={defaultTuiTheme} streamingText="" thinking={{ text: "**Planning the migration**", streaming: true }} tools={[]} />
     );
-    expect(lastFrame() ?? "").toMatch(/thinking…\n +\*\*Planning the migration\*\*/u);
+    expect(lastFrame() ?? "").toMatch(/thinking…\n\*\*Planning the migration\*\*/u);
     unmount();
   });
 });

@@ -319,18 +319,25 @@ describe("masking an opened chat before its first save", () => {
     const key = `sk-${"c3D4".repeat(8)}`;
     const store = open();
     const id = await start(store);
-    const messages: Message[] = [{ role: "user", content: "The first question" }, ...history(3)];
+    const messages: Message[] = [
+      { role: "user", content: "The first question" },
+      { role: "assistant", content: "The first answer" },
+      ...history(3),
+    ];
     await persistTranscriptToRecord(open(), id, messages);
     await store.maskAhead(texts(messages), always);
     const changed: Message[] = [
       { role: "user", content: `The first question ${key}` },
+      { role: "assistant", content: `The first answer ${key}` },
       ...history(3),
     ];
     await persistTranscriptToRecord(open(), id, changed);
     // This window saves something else: it writes the record as the other window left it.
     await store.update(id, { metadata: { dispatched: "next" } });
     const saved = (await store.get(id))?.metadata?.["transcript"] as unknown as Message[];
-    expect(saved[0]?.content).toBe("The first question [redacted]");
+    // Of a key that a person typed the chat keeps its beginning and its end (typed-keys.ts). The rest the store masks.
+    expect(saved[0]?.content).toBe("The first question sk-…c3D4");
+    expect(saved[1]?.content).toBe("The first answer [redacted]");
     expect(await recordText(id)).not.toContain(key);
   });
 

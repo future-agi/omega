@@ -25,6 +25,10 @@ export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1006h";
  */
 export const MOUSE_DISABLE = "\x1b[?1006l\x1b[?1000l";
 
+/** The full-screen chat also wants the moves of a held button (`1002`), for marking text. Lists and pages do not. */
+export const MARKING_ENABLE = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
+export const MARKING_DISABLE = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
+
 export type MouseButton = "left" | "middle" | "right";
 
 export type MouseEvent =
@@ -47,7 +51,7 @@ export type MouseEvent =
 const SGR_MOUSE_RE = /^\x1b?\[<(\d+);(\d+);(\d+)([Mm])$/;
 
 const WHEEL_BIT = 0x40; // button-code bit 6 set → this is a wheel event, not a button
-const MOTION_BIT = 0x20; // bit 5 set → drag-motion report (we never request 1002/1003, but stay defensive)
+const MOTION_BIT = 0x20; // bit 5 set → a move while a button is held
 const BUTTON_MASK = 0x03; // low two bits → which button / wheel direction
 
 /**
@@ -96,3 +100,27 @@ export function parseMouseEvent(seq: string | undefined): MouseEvent | undefined
  * they don't need a constant.
  */
 export const WHEEL_LINE_STEP = 3;
+
+/** A button that goes down, moves while held, or comes up. */
+export interface MouseButtonEvent {
+  readonly kind: "press" | "drag" | "release";
+  readonly button: MouseButton;
+  /** Counted from 1, as the terminal reports it. */
+  readonly col: number;
+  readonly row: number;
+}
+
+/** The same reports for marking text, which needs the whole way of a button. The wheel is none. */
+export function parseMouseButton(seq: string | undefined): MouseButtonEvent | undefined {
+  const match = SGR_MOUSE_RE.exec(seq ?? "");
+  if (match === null) return undefined;
+  const code = Number(match[1]);
+  const which = code & BUTTON_MASK;
+  if ((code & WHEEL_BIT) !== 0 || which === 3) return undefined;
+  return {
+    kind: match[4] === "m" ? "release" : (code & MOTION_BIT) !== 0 ? "drag" : "press",
+    button: which === 0 ? "left" : which === 1 ? "middle" : "right",
+    col: Number(match[2]),
+    row: Number(match[3]),
+  };
+}

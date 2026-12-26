@@ -1,105 +1,187 @@
 import { describe, expect, it } from "vitest";
-import { anchoredFullscreenScroll, estimateMessageLines, fullscreenAboveHint, fullscreenBelowHint, fullscreenWindow } from "./fullscreen-scroll.js";
+import { belowLine, ChatScroll, estimateMessageLines, newBelow, RUNNING_ANSWER, type DrawnItem } from "./fullscreen-scroll.js";
 import type { TuiMessage } from "./types.js";
 
-const msg = (id: string, text = "hi"): TuiMessage => ({ id, role: "assistant", text });
-const many = (n: number): TuiMessage[] => Array.from({ length: n }, (_, i) => msg(`m${i}`, `message ${i}`));
-/** Every message is `rows` tall once measured. */
-const measuredAt = (rows: number) => (): number => rows;
+const msg = (id: string, role: TuiMessage["role"], text: string): TuiMessage => ({ id, role, text });
+const KEY = "80:compact";
 
-describe("fullscreenWindow (R3 scroll, row-granular since F35)", () => {
-  it("empty → empty window", () => {
-    expect(fullscreenWindow([], 20, 0)).toEqual({ visible: [], olderHidden: 0, offset: 0, maxOffset: 0, rowsAbove: 0, messagesAbove: 0 });
+/** A chat whose messages really are as high as `rows` says, laid out the way the hook does it. */
+class Page {
+  readonly scroll: ChatScroll;
+  running = 0;
+  top = 0;
+  drawn: DrawnItem[] = [];
+  columnRows = 0;
+  messages: TuiMessage[] = [];
+  rows = new Map<string, number>();
+  constructor(readonly view: number) {
+    this.scroll = new ChatScroll(view);
+  }
+  add(id: string, rows: number, role: TuiMessage["role"] = "assistant"): this {
+    this.messages = [...this.messages, msg(id, role, id)];
+    this.rows.set(id, rows);
+    return this;
+  }
+  /** Frames until nothing more is asked for. */
+  frame(columns = 80): this {
+    for (let round = 0; round < 8; round += 1) {
+      this.scroll.setMessages(this.messages, columns, "compact");
+      const { start, end, gap } = this.scroll.window();
+      let top = 0;
+      this.drawn = [];
+      for (const message of this.messages.slice(start, end)) {
+        this.drawn.push({ id: message.id, top, rows: this.rows.get(message.id)! });
+        top += this.rows.get(message.id)!;
+      }
+      top += gap;
+      this.drawn.push({ id: RUNNING_ANSWER, top, rows: this.running });
+      const free = this.scroll.atEnd ? this.view : this.view - 1;
+      this.columnRows = top + this.running;
+      this.top = this.scroll.layout(this.drawn, this.columnRows, this.view, free);
+      const next = this.scroll.window();
+      if (next.start >= start && next.end <= end && this.scroll.atEnd === (free === this.view)) return this;
+    }
+    throw new Error("never settles");
+  }
+  /** The row that stands at the top of the window: "<message>:<its row>". */
+  firstRow(): string {
+    const item = this.drawn.filter((one) => one.top + this.top <= 0 && one.rows > 0).at(-1)!;
+    return `${item.id}:${-(item.top + this.top)}`;
+  }
+}
+
+describe("ChatScroll", () => {
+  it("stands at the end of a chat that fits, and does not scroll", () => {
+    const page = new Page(20).add("a", 3).add("b", 5).frame();
+    expect(page.top).toBe(12);
+    page.scroll.scrollBy(3);
+    expect(page.frame().scroll.atEnd).toBe(true);
+    expect(newBelow(page.scroll)).toBeUndefined();
   });
 
-  it("a few short messages all fit: nothing hidden, nothing to scroll, no hints", () => {
-    const w = fullscreenWindow(many(3), 60, 0);
-    expect(w.visible).toHaveLength(3);
-    expect(w).toMatchObject({ olderHidden: 0, offset: 0, maxOffset: 0, rowsAbove: 0, messagesAbove: 0 });
-    expect(fullscreenAboveHint(w)).toBeUndefined();
-    expect(fullscreenBelowHint(w)).toBeUndefined();
+  it("scrolls one tall answer row by row, from its last row to its first, and back to the end", () => {
+    const page = new Page(10).add("you", 2, "user").add("tall", 40).frame();
+    expect(page.firstRow()).toBe("tall:30");
+    const seen: string[] = [];
+    for (let step = 0; step < 32; step += 1) {
+      page.scroll.scrollBy(1);
+      seen.push(page.frame().firstRow());
+    }
+    expect(seen).toEqual([...Array.from({ length: 30 }, (_, row) => `tall:${29 - row}`), "you:1", "you:0"]);
+    page.scroll.scrollBy(5);
+    expect(page.frame().firstRow()).toBe("you:0");
+    page.scroll.scrollBy(-31);
+    expect(page.frame().firstRow()).toBe("tall:29");
+    page.scroll.scrollBy(-1);
+    expect(page.frame().scroll.atEnd).toBe(true);
   });
 
-  it("many messages → renders from the newest back one viewport past the top edge; the rest is counted above", () => {
-    const w = fullscreenWindow(many(40), 12, 0, 80, measuredAt(3));
-    expect(w.visible.at(-1)!.id).toBe("m39"); // newest pinned at the bottom
-    expect(w.visible).toHaveLength(8);        // 24 rows = the viewport + one viewport of slack
-    expect(w.olderHidden).toBe(32);
-    expect(w.messagesAbove).toBe(36);         // 4 messages fill the 12-row viewport
-    expect(w.rowsAbove).toBe(0);
-    expect(fullscreenAboveHint(w)).toBe("↑ 36 older messages · PgUp");
-  });
-
-  it("one message taller than the viewport scrolls row by row from its last line to its first", () => {
-    const tall = [msg("q", "question"), msg("a", Array.from({ length: 34 }, (_, i) => `line ${i}`).join("\n"))];
-    const heightOf = (m: TuiMessage): number => (m.id === "q" ? 3 : 37);
-    const bottom = fullscreenWindow(tall, 12, 0, 80, heightOf);
-    // The answer alone covers the viewport and its slack, so the question is not rendered yet: the range
-    // ends at the answer's first row and grows once scrolling brings the question within reach.
-    expect(bottom).toMatchObject({ offset: 0, maxOffset: 25, rowsAbove: 25, messagesAbove: 1, olderHidden: 1 });
-    expect(fullscreenAboveHint(bottom)).toBe("↑ 25 earlier lines · 1 older message · PgUp");
-    expect(fullscreenBelowHint(bottom)).toBeUndefined();
-
-    const middle = fullscreenWindow(tall, 12, 10, 80, heightOf);
-    expect(middle).toMatchObject({ offset: 10, rowsAbove: 15, messagesAbove: 1 });
-    expect(fullscreenWindow(tall, 12, 25, 80, heightOf)).toMatchObject({ offset: 25, maxOffset: 28, olderHidden: 0, rowsAbove: 0, messagesAbove: 1 });
-    expect(fullscreenBelowHint(middle)).toBe("↓ 10 lines newer · PgDn / End");
-
-    const past = fullscreenWindow(tall, 12, 999, 80, heightOf);
-    expect(past).toMatchObject({ offset: 28, maxOffset: 28, rowsAbove: 0, messagesAbove: 0 }); // clamped at the top
-    expect(fullscreenAboveHint(past)).toBeUndefined();
-    expect(fullscreenBelowHint(past)).toBe("↓ 28 lines newer · PgDn / End");
-  });
-
-  it("a scroll of up to one viewport never outruns what is rendered", () => {
-    const messages = many(60);
-    for (let offset = 0; offset <= 150; offset += 1) {
-      const w = fullscreenWindow(messages, 10, offset, 80, measuredAt(3));
-      expect(w.offset).toBe(Math.min(offset, 170));
-      // What this render laid out still covers the next page up (or the whole transcript).
-      expect(w.maxOffset).toBeGreaterThanOrEqual(Math.min(w.offset + 10, 60 * 3 - 10));
+  it("draws only what is around the window, however far up and however long the chat", () => {
+    const page = new Page(20);
+    for (let i = 0; i < 2000; i += 1) page.add(`m${i}`, 4);
+    page.frame();
+    for (const rows of [0, 20, 400, 3000]) {
+      page.scroll.scrollBy(rows);
+      page.frame();
+      expect(page.drawn.reduce((sum, item) => sum + item.rows, 0), `${rows} rows up`).toBeLessThanOrEqual(5 * 20);
     }
   });
 
-  it("anchors the first visible row when content grows or the live viewport shrinks", () => {
-    expect(anchoredFullscreenScroll(7, 40, 45, 12, 12)).toBe(12);
-    expect(anchoredFullscreenScroll(7, 40, 40, 12, 9)).toBe(10);
-    expect(anchoredFullscreenScroll(7, 40, 45, 12, 9)).toBe(15);
-    expect(anchoredFullscreenScroll(0, 40, 35, 12, 12)).toBe(0);
+  it("keeps the row that is read when messages come, grow, and turn out higher than expected", () => {
+    const page = new Page(10).add("a", 30).add("b", 30).frame();
+    page.scroll.scrollBy(25);
+    const place = page.frame().firstRow();
+    page.add("late", 77).frame();
+    expect(page.firstRow()).toBe(place);
+    page.running = 9;
+    expect(page.frame().firstRow()).toBe(place);
+    page.rows.set("b", 55);
+    expect(page.frame().firstRow()).toBe(place);
   });
 
-  it("a measured height replaces the estimate", () => {
-    const messages = [msg("a", "short"), msg("b", "short")];
-    expect(fullscreenWindow(messages, 5, 0).maxOffset).toBe(1); // estimates: 3 + 3 rows
-    expect(fullscreenWindow(messages, 5, 0, 80, measuredAt(9)).maxOffset).toBe(13);
+  it("goes on at the same row when the answer one reads in is finished", () => {
+    const page = new Page(10).add("you", 3, "user");
+    page.running = 40;
+    page.frame();
+    page.scroll.scrollBy(12);
+    expect(page.frame().firstRow()).toBe(`${RUNNING_ANSWER}:18`);
+    page.running = 60;
+    expect(page.frame().firstRow()).toBe(`${RUNNING_ANSWER}:18`);
+    // A row about a step comes in the same render, above the answer.
+    page.running = 0;
+    page.add("steps", 2, "system").add("answer", 60);
+    expect(page.frame().firstRow()).toBe("answer:18");
   });
 
-  it("estimateMessageLines: a tool card with output costs more than a short text", () => {
-    expect(estimateMessageLines({ id: "t", role: "tool", text: "", tool: { name: "x", state: "ok", output: "a\nb\nc" } }))
-      .toBeGreaterThan(estimateMessageLines(msg("a", "hi")));
+  it("follows the running answer at the end, also when it is finished", () => {
+    const page = new Page(10).add("you", 3, "user");
+    for (page.running = 1; page.running < 30; page.running += 1) {
+      page.frame();
+      expect(page.top + page.columnRows, "the newest row is the last one of the window").toBe(10);
+    }
+    page.running = 0;
+    page.add("answer", 29).frame();
+    expect(page.scroll.atEnd).toBe(true);
+    expect(page.firstRow()).toBe("answer:19");
   });
 
-  it("estimateMessageLines: a grouped tool run reserves space for verbose member rows", () => {
-    const grouped = (count: number): TuiMessage => ({
-      id: `group-${count}`,
-      role: "tool",
-      text: "",
-      toolGroup: Array.from({ length: count }, (_, i) => ({ name: `read_${i}`, state: "ok" }))
-    });
-
-    expect(estimateMessageLines(grouped(3))).toBe(5);
-    expect(estimateMessageLines(grouped(20))).toBe(12);
+  it("says how many rows came since the end was left", () => {
+    const page = new Page(10).add("a", 50);
+    page.running = 5;
+    page.frame();
+    page.scroll.scrollBy(20);
+    page.frame();
+    expect(newBelow(page.scroll)).toBe("");
+    page.running = 6;
+    page.frame();
+    expect(newBelow(page.scroll)).toBe("1 new line");
+    page.running = 8;
+    page.frame();
+    page.running = 0; // finished out of sight: 3 of its rows are new, and those of the next message
+    page.add("answer", 8).add("next", 3, "user").frame();
+    expect(newBelow(page.scroll)).toBe("6 new lines");
+    page.scroll.toEnd();
+    expect(newBelow(page.frame().scroll)).toBeUndefined();
   });
 
-  it("accounts for wrapping when estimating a narrow fullscreen window", () => {
-    const messages = [
-      msg("short", "short"),
-      msg("wide", "x".repeat(96)),
-      msg("latest", "latest"),
-    ];
+  it("names Enter only while nothing stands in the message box: it would send that", () => {
+    expect(belowLine("3 new lines", "Enter")).toBe("3 new lines · Enter goes down");
+    expect(belowLine("3 new lines", "End")).toBe("3 new lines · End goes down");
+    expect(belowLine("", "End")).toBe("End goes down");
+  });
 
-    expect(estimateMessageLines(messages[1]!, 40)).toBeGreaterThan(estimateMessageLines(messages[1]!, 100));
-    expect(fullscreenWindow(messages, 3, 0, 40).messagesAbove).toBe(2);
-    expect(fullscreenWindow(messages, 3, 0, 100).rowsAbove).toBe(0);
+  it("names no key while a question has the keys: Enter would answer it", () => {
+    expect(belowLine("3 new lines", "none")).toBe("3 new lines below");
+    expect(belowLine("", "none")).toBe("More below");
+  });
+
+  it("finds the same words again in another width", () => {
+    const page = new Page(10).add("a", 40).add("b", 40).frame();
+    page.scroll.scrollBy(50);
+    expect(page.frame().firstRow()).toBe("a:20");
+    page.rows.set("a", 80);
+    page.rows.set("b", 80);
+    expect(page.frame(40).firstRow()).toBe("a:40");
+  });
+
+  it("goes to the nearest older message when the one that is read is gone", () => {
+    const page = new Page(10).add("a", 20).add("b", 20).add("c", 20).frame();
+    page.scroll.scrollBy(25);
+    expect(page.frame().firstRow()).toBe("b:5");
+    page.messages = page.messages.filter((message) => message.id !== "b");
+    expect(page.frame().firstRow()).toBe("a:0");
+    page.messages = [];
+    page.add("new", 3);
+    expect(page.frame().scroll.atEnd).toBe(true);
+  });
+});
+
+describe("estimateMessageLines", () => {
+  it("a tool card with output costs more than a short text", () => {
+    const tool: TuiMessage = { id: "t", role: "tool", text: "", tool: { name: "shell", state: "ok", output: "a\nb\nc\nd" } as TuiMessage["tool"] & object };
+    expect(estimateMessageLines(tool)).toBeGreaterThan(estimateMessageLines(msg("x", "user", "hi")));
+  });
+  it("counts wrapped rows in a narrow window", () => {
+    expect(estimateMessageLines(msg("x", "user", "word ".repeat(40)), 40)).toBeGreaterThan(estimateMessageLines(msg("x", "user", "word ".repeat(40)), 200));
   });
 });

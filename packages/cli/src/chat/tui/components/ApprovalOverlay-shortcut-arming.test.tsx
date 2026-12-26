@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ApprovalOverlay } from "./ApprovalOverlay.js";
 import { QUESTION_NEW_MS } from "../consent-gesture.js";
+import { noAnswerBefore } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalRequest } from "../types.js";
 
@@ -15,32 +16,47 @@ const request: TuiApprovalRequest = {
   allowedDecisions: ["once", "session", "deny"],
 };
 
-describe("G6: approval shortcut labels follow arming", () => {
-  it("does not advertise the digit before it works, then advertises it, with motion off too", async () => {
+describe("G6: the card promises no key that does not work yet", () => {
+  let unmount: (() => void) | undefined;
+  beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
-    let unmount: (() => void) | undefined;
-    try {
-      const view = render(
-        <ApprovalOverlay
-          theme={defaultTuiTheme}
-          request={request}
-          onDecide={() => {}}
-          motion="off"
-        />,
-      );
-      unmount = view.unmount;
-      const before = stripAnsi(view.lastFrame() ?? "");
-      expect(before).not.toMatch(/\b1 once\b/u);
-      expect(before).toContain("once");
+    noAnswerBefore();
+  });
+  afterEach(() => {
+    unmount?.();
+    unmount = undefined;
+    vi.useRealTimers();
+  });
+  const show = (onDecide: (decision: string) => void = () => {}) => {
+    const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} motion="off" />);
+    unmount = view.unmount;
+    return { frame: () => stripAnsi(view.lastFrame() ?? ""), stdin: view.stdin };
+  };
 
-      await vi.advanceTimersByTimeAsync(QUESTION_NEW_MS - 1);
-      expect(stripAnsi(view.lastFrame() ?? "")).not.toMatch(/\b1 once\b/u);
-      await vi.advanceTimersByTimeAsync(100);
-      await vi.waitFor(() => expect(stripAnsi(view.lastFrame() ?? "")).toMatch(/\b1 once\b/u));
-    } finally {
-      unmount?.();
-      vi.useRealTimers();
-    }
+  it("names no digit, and nothing on it moves when the digits begin to work, with motion off too", async () => {
+    const { frame } = show();
+    const before = frame();
+    expect(before).not.toMatch(/\b(?:1 (?:once|yes)|2 (?:session|yes)|esc (?:deny|no))\b/iu);
+    expect(before).toMatch(/^ {3}Yes\s*$/mu);
+    expect(before).toMatch(/^ ❯ No\s*$/mu);
+
+    await vi.advanceTimersByTimeAsync(QUESTION_NEW_MS - 1);
+    expect(frame()).toBe(before);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(frame()).toBe(before);
+  });
+
+  it("does not take a digit that comes before it could be read, says so, and takes it when it is pressed again", async () => {
+    const onDecide = vi.fn();
+    const { frame, stdin } = show(onDecide);
+    await vi.advanceTimersByTimeAsync(QUESTION_NEW_MS - 100);
+    stdin.write("1");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(frame()).toContain("too early, this had only just opened: press 1 again");
+    stdin.write("1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onDecide.mock.calls).toEqual([["once"]]);
   });
 });

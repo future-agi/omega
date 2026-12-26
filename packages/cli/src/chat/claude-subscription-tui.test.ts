@@ -9,7 +9,7 @@ import type { ConnectCredential } from "../connect/store.js";
 import { buildImportPlan } from "../import/index.js";
 import { foundLoginHint, reuseExistingLogin, type AuthActionDeps } from "./auth-actions.js";
 import { detectReusableLogins } from "./reusable-login.js";
-import { AUTH_METHODS } from "./tui/components/AuthOverlay.js";
+import { PLAN_METHODS } from "./tui/components/AuthOverlay.js";
 
 describe("chat TUI login and Claude", () => {
   it("reuse stores a Claude Code login read from the fixture", async () => {
@@ -30,8 +30,8 @@ describe("chat TUI login and Claude", () => {
   });
 
   it("the menu's Anthropic browser choice says it opens the Anthropic Console for an API key", () => {
-    const entry = AUTH_METHODS.find((method) => method.method === "browser-anthropic");
-    expect(entry?.hint).toMatch(/Anthropic Console/);
+    const entry = PLAN_METHODS.find((method) => method.method === "browser-anthropic");
+    expect(entry?.label).toMatch(/Anthropic Console/);
     expect(entry?.hint).toMatch(/API key/);
     expect(`${entry?.label} ${entry?.hint}`).not.toMatch(/subscription/i);
   });

@@ -19,10 +19,10 @@ const normal: TuiMessage = {
   tool: { name: "file_read", state: "ok", detail: "package.json", output: "package bytes", elapsedMs: 50 }
 };
 
-describe("tool cards fit the actual transcript width", () => {
+describe("steps fit the actual transcript width", () => {
   for (const [columns, rows] of [[100, 40], [80, 30]] as const) {
     for (const staticTranscript of [false, true]) {
-      it(`${columns}×${rows} ${staticTranscript ? "static transcript" : "message component"} keeps nested card borders and words intact`, async () => {
+      it(`${columns}×${rows} ${staticTranscript ? "static transcript" : "message component"} keeps the words of a nested step intact, without a frame`, async () => {
         const frame = renderToString(
           <Box flexDirection="column">
             {staticTranscript
@@ -32,18 +32,14 @@ describe("tool cards fit the actual transcript width", () => {
         );
         const lines = frame.split("\n").filter(line => line.length > 0);
         expect(Math.max(...lines.map(line => line.length))).toBeLessThanOrEqual(columns);
-        const borders = lines.filter(line => /[╭╰]/u.test(line));
-        expect(borders).toHaveLength(4);
-        expect(borders.every(line => /^  [╭╰]─+[╮╯]$/u.test(line))).toBe(true);
-        const inner = lines.filter(line => line.trimStart().startsWith("│"));
-        expect(inner.every(line => line.endsWith("│"))).toBe(true);
-        const withoutFrame = inner.map(line => line.replace(/^  │ ?| ?│$/gu, "").trim()).join(" ").replace(/\s+/gu, " ");
-        expect(withoutFrame).toContain("✗ Team find");
-        expect(withoutFrame).toContain(nested.tool!.detail);
-        expect(withoutFrame).toContain("(0.8s)");
+        expect(frame).not.toMatch(/[╭╮╰╯│]/u);
+        const words = lines.map(line => line.trim()).join(" ").replace(/\s+/gu, " ");
+        expect(words).toContain("✗ Team find");
+        expect(words).toContain(nested.tool!.detail);
+        expect(words).toContain("(0.8s)");
         expect(frame).toContain("package bytes");
         expect(frame.split("\n").length).toBeLessThan(rows);
-        // Feed actual rendered bytes to the requested terminal geometry: no border or label may
+        // Feed actual rendered bytes to the requested terminal geometry: no label may
         // acquire a second, terminal-created soft-wrap row (the observed live defect).
         const terminal = new Terminal({ cols: columns, rows, allowProposedApi: true });
         try {

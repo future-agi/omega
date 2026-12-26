@@ -80,7 +80,7 @@ The refusal comes before your handler, so no rule saved with the approval card's
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:12-35`, `packages/core/src/declined-write-ledger.ts:84-117`, `packages/core/src/declined-write-ledger.ts:268-339`, `packages/core/src/declined-write-ledger.ts:347-363`.
+`packages/core/src/declined-write-ledger.ts:12-35`, `packages/core/src/declined-write-ledger.ts:84-117`, `packages/core/src/declined-write-ledger.ts:268-344`, `packages/core/src/declined-write-ledger.ts:352-368`.
 
 </details>
 
@@ -324,7 +324,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-lo
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:300-338`, `packages/core/src/declined-write-ledger.ts:347-376`, `packages/core/src/shell-file-writes.ts:42`, `packages/core/src/declined-write-ledger.ts:161-185`.
+`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:305-343`, `packages/core/src/declined-write-ledger.ts:352-381`, `packages/core/src/shell-file-writes.ts:44`, `packages/core/src/declined-write-ledger.ts:161-185`.
 
 </details>
 
@@ -597,7 +597,7 @@ anchor edited to match: anchor invalid
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:305-323`, `packages/core/src/network-isolation.ts:64-73`, `packages/core/src/audit-chain-verify.ts:144-186`, `packages/core/src/audit-chain-anchor.ts:115-138`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:93-118`.
+`packages/core/src/declined-write-ledger.ts:310-328`, `packages/core/src/network-isolation.ts:64-73`, `packages/core/src/audit-chain-verify.ts:144-186`, `packages/core/src/audit-chain-anchor.ts:115-138`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:93-118`.
 
 </details>
 

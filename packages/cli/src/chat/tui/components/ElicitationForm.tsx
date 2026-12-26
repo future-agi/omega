@@ -12,13 +12,13 @@ import {
   type ElicitationRequest,
   type ElicitationValidationError
 } from "../../elicitation.js";
+import { ChoiceHint, markOf, SEND_HINT } from "./choice-hint.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
 import { usePromptClock } from "./use-shown-ms.js"; import { nextPressCounts, wasPressedAgain } from "../terminal-input-guard.js";
 
 /**
- * W3-02 — the native Ink form an MCP server's `elicitation/create` request renders as. Reuses the
- * ApprovalOverlay grammar (double border, warn accent, panel fill, dim key hints) so an elicitation
- * feels like the same governed prompt: it does NOT fork that overlay, it mirrors its shape.
+ * W3-02 — the native Ink form an MCP server's `elicitation/create` request renders as. It has
+ * the form of every other question: a title, the lines, one hint.
  *
  * The same request is also queued durably (see `elicitation.ts`), so answering here and answering
  * out-of-band via `omega permissions` are two doors to one record. Enter submits (validated); Esc
@@ -274,21 +274,18 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
   }, { breaksAreText: () => true });
 
   return (
-    <Box borderStyle="double" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text>
-        <Text bold color={theme.warn}>{`⚠ MCP server "${consentText(serverName, CONSENT_NAME_MAX)}" needs your input`}</Text>
-        <Text color={theme.dim}>{" · queued · answerable via omega permissions"}</Text>
-      </Text>
-      {waitingCount > 0 ? <Text color={theme.dim}>{`${waitingCount} more waiting after this one`}</Text> : null}
+    <Box flexDirection="column" paddingX={2} marginTop={1}>
+      <Text bold color={theme.text}>{`The connector "${consentText(serverName, CONSENT_NAME_MAX)}" asks you`}</Text>
+      {waitingCount > 0 ? <Text color={theme.muted}>{`${waitingCount} more ${waitingCount === 1 ? "waits" : "wait"} behind this one`}</Text> : null}
       {!armed ? (
         <Text color={refused ? theme.warn : theme.muted}>
           {refused
-            ? "you were typing, so Enter did not answer — press Tab to give this form the keys"
-            : "press Tab to answer · anything you type now stays in your draft"}
+            ? "You were typing, so Enter sent nothing. Press Down to answer."
+            : "Press Down to answer. What you type now stays in your message."}
         </Text>
       ) : null}
 
-      {unread ? <Text color={theme.warn}>{"nothing sent yet: read the question, then press Enter again"}</Text> : null}
+      {unread ? <Text color={theme.warn}>{"Nothing is sent yet: read it, then press Enter again."}</Text> : null}
 
       <Box flexDirection="column" marginTop={1}>
         {messageLines.map((line, i) => (
@@ -298,7 +295,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
 
       {fields.length === 0 ? (
         <Box marginTop={1}>
-          <Text color={theme.muted}>{armed ? "no fields — enter to allow · ctrl-d to decline" : "no fields — tab, then enter to allow · ctrl-d to decline"}</Text>
+          <Text color={theme.muted}>It wants a yes and nothing else.</Text>
         </Box>
       ) : (
         <Box flexDirection="column" marginTop={1}>
@@ -308,9 +305,9 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
             return (
               <Box key={field.name} flexDirection="column">
                 <Text>
-                  <Text color={focused ? theme.warn : theme.muted}>{focused ? "› " : "  "}</Text>
+                  <Text color={theme.accentBright}>{markOf(focused)}</Text>
                   <Text color={focused ? theme.text : theme.muted} bold={focused}>{consentText(field.title)}</Text>
-                  <Text color={theme.dim}>{field.required ? " *" : ""}</Text>
+                  <Text color={theme.muted}>{field.required ? " (needed)" : ""}</Text>
                   <Text color={theme.dim}>{"  "}</Text>
                   <Text color={focused ? theme.accent : theme.muted}>{displayValue(field, values[field.name] ?? "")}</Text>
                   {focused && (field.kind === "string" || field.kind === "number" || field.kind === "integer") ? (
@@ -320,6 +317,7 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
                 {focused && field.description !== undefined ? (
                   <Text color={theme.dim}>{`    ${printableName(field.description)}`}</Text>
                 ) : null}
+                {focused && armed && (field.kind === "boolean" || field.kind === "enum") ? <Text color={theme.muted}>{"    Right changes it"}</Text> : null}
                 {err !== undefined ? <Text color={theme.danger}>{`    ${printableName(err)}`}</Text> : null}
               </Box>
             );
@@ -327,9 +325,8 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
         </Box>
       )}
 
-      <Box marginTop={1} flexDirection="column">
-        <Text color={theme.dim}>{"↑/↓ field · type to edit · ←/→ or space toggle · enter submit"}</Text>
-        <Text color={theme.dim}>{"esc/ctrl-c cancel · ctrl-d decline · this exchange is recorded in the permission queue"}</Text>
+      <Box marginTop={1}>
+        <ChoiceHint theme={theme} text={SEND_HINT} />
       </Box>
     </Box>
   );

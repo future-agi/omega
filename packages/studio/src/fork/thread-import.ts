@@ -56,7 +56,8 @@ export async function importStudioThread(context: StudioRouteContext): Promise<v
     }, runIds.map((runId) => ({ runId, threadId, entryId: entry.id, createdAt: at })));
     const stored = await threads.get(threadId);
     if (stored === undefined) throw new Error("The imported thread was not stored");
-    reply.json(201, threadView(stored, await threads.runsOf(threadId), await runSummaries(state),
+    const imported = await threads.runsOf(threadId);
+    reply.json(201, threadView(stored, imported, await runSummaries(state, undefined, imported),
       await readToolWaitingRunIds(state.controls?.interrupts), await state.devStore.lineageRecords.all()),
     { location: `/studio/v1/threads/${encodeURIComponent(threadId)}` });
     return;
@@ -68,7 +69,8 @@ export async function importStudioThread(context: StudioRouteContext): Promise<v
     for (const runId of runIds) state.devStore.threads.link({ runId, threadId, entryId: entry.id, createdAt: at });
   });
   const thread = state.devStore.threads.get(threadId)!;
-  reply.json(201, threadView(thread, state.devStore.threads.runsOf(threadId), await runSummaries(state),
+  const imported = state.devStore.threads.runsOf(threadId);
+  reply.json(201, threadView(thread, imported, await runSummaries(state, undefined, imported),
     await readToolWaitingRunIds(state.controls?.interrupts), await state.devStore.lineageRecords.all()),
   { location: `/studio/v1/threads/${encodeURIComponent(threadId)}` });
 }

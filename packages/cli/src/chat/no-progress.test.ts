@@ -360,6 +360,25 @@ describe("new steps that find nothing", () => {
     expect(asks(4_000, waits)).toMatchObject({ asked: [], stopped: 0 });
   });
 
+  it("counts the steps that did or found something for the first time", () => {
+    const watch = createNoProgressWatch();
+    const read = () => watch.record(...done("file_read", { path: "a.txt" }, { content: "one" }));
+    read();
+    read();
+    expect(watch.news()).toBe(1);
+    watch.record(...search(1));
+    expect(watch.news()).toBe(1);
+    watch.record(...done("file_write", { path: "a.txt" }, { path: "a.txt", bytes: 3 }));
+    expect(watch.news()).toBe(2);
+    // "Wait until the deployment is done": each round asks once more, and the answer stays the same for hours.
+    for (let round = 0; round < 3; round += 1)
+      watch.record(...shell("sleep 60; curl -s localhost/status", { stdout: "building" }, 60_100));
+    expect(watch.news()).toBe(5);
+    for (let round = 0; round < 3; round += 1)
+      watch.record(...shell("curl -s localhost/status", { stdout: "building" }, 40));
+    expect(watch.news()).toBe(6);
+  });
+
   it("asks in words, and ends with words that fit", () => {
     const watch = createNoProgressWatch();
     for (let index = 0; index < 50; index += 1) watch.record(...search(index));

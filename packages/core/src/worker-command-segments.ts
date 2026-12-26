@@ -13,7 +13,7 @@
  * one. Pure and synchronous: nothing is expanded against a filesystem or an environment.
  */
 import { parseShellEvents, withFilesOfRedirects } from "./shell-line-commands.js";
-import { EARLY_ENDS, type EarlyEnd, NOT_FOLLOWED, READS_PARTLY, SUBSTITUTION_AS_FILE, isSpent, isSum, joinedLines, lexShellLine, searchOfScripts, type ShellLexResult, type ShellPart, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import { EARLY_ENDS, type EarlyEnd, NOT_FOLLOWED, READS_PARTLY, SPLIT, SUBSTITUTION_AS_FILE, isSpent, isSum, joinedLines, lexShellLine, searchOfScripts, type ShellLexResult, type ShellPart, type ShellSearch, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { powerShellAsShellLine } from "./shell-line-powershell-text.js";
 import { COMMAND_WRAPPERS, isPowerShell, isShellProgram, readsLinesLikeBash, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
 import { withPlainProgramNames } from "./program-names.js";
@@ -215,6 +215,8 @@ interface Into {
   readonly ruled?: OmegaShellCommandWords[];
   /** `early`: set when a here-document of the line ends elsewhere in one of the {@link EARLY_ENDS}. `anomalies`: the lexer could not read some part of the line itself. */
   readonly found?: { early: boolean; anomalies?: boolean };
+  /** A process substitution behind a redirect is read as its file, wherever it stands ({@link withFilesOfRedirects}). */
+  readonly files?: true;
   /** Those of the `leaves` that stand outside the value of an assignment. */
   readonly outside?: OmegaShellCommandWords[] | undefined;
   /** Each simple command with where its wrappers' commands start ({@link shellCommandChains}). */
@@ -228,7 +230,7 @@ const PAST_A_BACKTICK: ReadonlySet<string> = new Set(["unterminated backquote", 
 /** Where the commands go that only another shell reads: to the deny and ask rules, and to the words a deployment is looked for in. */
 function ofOthers(into: Into): Into | undefined {
   if (into.ruled === undefined && into.others === undefined) return undefined;
-  return { leaves: [], ...(into.ruled === undefined ? {} : { all: into.ruled }), ...(into.others === undefined ? {} : { details: into.others }), ...(into.names === undefined ? {} : { names: into.names }), ...(into.filled === undefined ? {} : { filled: into.filled }) };
+  return { leaves: [], ...(into.ruled === undefined ? {} : { all: into.ruled }), ...(into.others === undefined ? {} : { details: into.others }), ...(into.names === undefined ? {} : { names: into.names }), ...(into.filled === undefined ? {} : { filled: into.filled }), ...(into.files === undefined ? {} : { files: into.files }) };
 }
 
 /** {@link lexShellLine}, read and spent once in a judgement for each way to read `text`. */
@@ -247,6 +249,11 @@ function tokensOf(text: string, into: Into, depth = 0): readonly ShellToken[] {
   if (lexed.anomalies.includes(NOT_FOLLOWED)) tooDeep(into);
   if (lexed.unread) notCertain(into);
   if (lexed.unread || lexed.differs) simplerReading(text, depth, into);
+  // The deny and ask rules read the line as the shells do after they have joined its lines, too.
+  if (others !== undefined && into.simple === undefined && into.early === undefined && lexed.anomalies.includes(SPLIT)) {
+    const own: Into = { ...others, files: true, ...(into.plainSh === undefined ? {} : { plainSh: into.plainSh }) };
+    collect(tokensOf(joinedLines(text), own, depth), depth, own);
+  }
   // Where the lexer is not sure of an end, a shell may go on: a deployment is looked for at each place where a command may start.
   if (lexed.unread && into.others !== undefined && into.simple === undefined) {
     for (const piece of piecesOf(text)) collect(lexShellLine(piece, false, false, undefined, searchNow()).tokens, depth, { leaves: [], details: into.others, ...(into.names === undefined ? {} : { names: into.names }) });
@@ -387,7 +394,13 @@ function collect(tokens: readonly ShellToken[], depth: number, into: Into): void
     tooDeep(into);
     return;
   }
-  for (const event of parseShellEvents(into.filled === undefined ? tokens : withFilesOfRedirects(tokens), into.plainSh === true, (behind) => openPart(tokens, depth, into, behind))) {
+  if (into.files === undefined) {
+    // The deny and ask rules read a line on the screen as they read one of a script, too.
+    const others = ofOthers(into);
+    const read = others === undefined ? tokens : withFilesOfRedirects(tokens, true);
+    if (others !== undefined && read.length < tokens.length) collect(read, depth, { ...others, files: true });
+  }
+  for (const event of parseShellEvents(into.filled === undefined && into.files === undefined ? tokens : withFilesOfRedirects(tokens, into.files), into.plainSh === true, (behind) => openPart(tokens, depth, into, behind))) {
     if (event.kind === "arith") {
       for (const body of event.nested) collect(body, depth + 1, into);
       continue;

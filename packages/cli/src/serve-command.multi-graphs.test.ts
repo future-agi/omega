@@ -85,8 +85,8 @@ describe.skipIf(!ready)("omega serve with several graphs in one langgraph.json",
 
   it("opens the good graph when the other cannot run, and says why it did not load", { timeout: 120_000 }, async () => {
     await serve({ good: "./src/good.ts:graph", broken: "./src/broken.ts:graph", loose: "./src/good.ts" }, { "src/good.ts": graph("good"), "src/broken.ts": "export const graph = ;\n" }, async (base, headers, lines) => {
-      expect(lines.join("\n")).toContain("3 entries (2 with a load error)");
-      expect(lines.join("\n")).toContain("! broken: ./src/broken.ts does not compile as TypeScript. Fix: fix the syntax error it reports when you run tsc --noEmit.");
+      expect(lines.join("\n")).toContain("3 entries (broken, loose, good; 2 with a load error)");
+      expect(lines.join("\n")).toContain("! broken: ./src/broken.ts:1 does not compile as TypeScript. Fix: correct line 1 of ./src/broken.ts and save the file.");
       expect(lines.join("\n")).toContain("! loose: LangGraph execution requires an explicit public export.");
       const health = await fetch(`${base}/health`);
       expect(health.status).toBe(200);

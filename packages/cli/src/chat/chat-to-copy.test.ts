@@ -1,7 +1,7 @@
 /** Every line that opens a saved chat again keeps the chat's id whole for a shell, also one that a file of the project holds. */
 import { expect, it } from "vitest";
 import { type ChatBackgroundTask, formatKeptWorkAtExit } from "./background-tasks.js";
-import { chatToCopy, savedChatLine } from "./chat-to-copy.js";
+import { chatToCopy, savedChatLine, savedChatLineForScripts } from "./chat-to-copy.js";
 import { goOnWithNewLimit } from "./hard-budget.js";
 import { buildOneShotTurnFailure, oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { formatForkReceipt } from "./session-controls.js";
@@ -17,8 +17,15 @@ const IDS = [
 
 it.each(IDS)("%s stands as %s", (id, shown) => {
   expect(chatToCopy(id)).toBe(shown);
-  expect(savedChatLine(id)).toBe(
+  expect(savedChatLineForScripts(id)).toBe(
     `session saved — resume: omega chat --continue (or --session ${shown})\n`,
+  );
+  expect(savedChatLine(id)).toBe('Saved. "omega chat --continue" goes on here.\n');
+  // While another chat is open in the folder, the newest one can be that one.
+  expect(savedChatLine(id, true)).toBe(
+    shown.startsWith('"')
+      ? `Saved. This goes on here: omega chat --session ${shown}\n`
+      : `Saved. "omega chat --session ${shown}" goes on here.\n`,
   );
   const kept = {
     id: "bg-1",

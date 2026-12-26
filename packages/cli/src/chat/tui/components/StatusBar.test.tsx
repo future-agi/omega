@@ -161,8 +161,8 @@ describe("StatusBar — two rows, always there", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("offline echo — /login");
-    expect(frame).toContain("/login");
+    expect(frame).toContain("no model yet");
+    expect(frame).not.toMatch(/offline|\/login/u); // no command in these rows: the empty message box names it
   });
 
   it("an EXPLICIT --backend echo run shows 'echo' honestly — never 'no model'", () => {
@@ -265,7 +265,9 @@ describe("StatusBar — the numbers", () => {
     expect(row({ contextUsed: 18_000, contextMax: 200_000, contextSegments: parts })).toContain("100% context left");
     expect(row({ contextUsed: 28_000, contextMax: 200_000, contextSegments: { ...parts, history: 10_000 } })).toContain("~95% context left");
     expect(row({ contextUsed: 18_000, contextMax: 16_000, contextSegments: parts })).toContain("context not counted yet");
-    expect(row({ contextUsed: 18_000, contextMax: 128_000, contextSegments: { ...parts, windowKnown: false } })).toContain("context size not known");
+    expect(row({ contextUsed: 18_000, contextMax: 128_000, contextSegments: { ...parts, windowKnown: false } })).not.toMatch(/context|used/u);
+    expect(row({ contextUsed: 28_000, contextMax: 128_000, contextSegments: { ...parts, history: 12_000, windowKnown: false } })).toContain("12k context used");
+    expect(row({ contextUsed: 28_000, contextMax: 128_000, contextSegments: { ...parts, estimated: false, history: 12_000, windowKnown: false } })).toContain("28k context used");
     // The first half second, before anything is read.
     expect(row({})).not.toContain("context");
   });
@@ -423,7 +425,7 @@ describe("context figure labelling with /verbose (WOW-4)", () => {
     expect(frame).toContain("58% context left");
   });
 
-  it("BUG-014: hides ctx% when running in keylessFallback ('offline echo — /login') mode", () => {
+  it("BUG-014: hides ctx% when running in keylessFallback ('no model yet') mode", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -433,7 +435,7 @@ describe("context figure labelling with /verbose (WOW-4)", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("offline echo — /login");
+    expect(frame).toContain("no model yet");
     expect(frame).not.toContain("ctx");
   });
 });

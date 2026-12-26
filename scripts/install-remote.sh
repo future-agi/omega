@@ -402,6 +402,10 @@ OS="$(uname -s 2>/dev/null || echo unknown)"
 ARCH="$(uname -m 2>/dev/null || echo unknown)"
 say "omega installer — ${OS}/${ARCH}"
 
+if [ -n "${OMEGA_RELEASE_PUBLIC_KEY+set}" ] && [ -z "$(printf '%s' "${OMEGA_RELEASE_PUBLIC_KEY}" | tr -d '[:space:]')" ]; then
+  die "OMEGA_RELEASE_PUBLIC_KEY is set but blank. Set it to the path of your Ed25519 public key file (PEM), or unset it"
+fi
+
 # ── 4. Fetch the manifest / SHA256SUMS.txt (channel head or pinned version) ───
 if [ "${INSTALL_SOURCE}" = "github" ]; then
   GH_PIN="${PIN_VERSION#v}"

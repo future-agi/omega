@@ -288,6 +288,10 @@ export interface TerminalInputGuardOptions {
    * composer ever receiving the report as text.
    */
   readonly onMouse?: (event: string) => boolean;
+  /** Offered every Ctrl-C first; returning true consumes it: it copied marked text. */
+  readonly onCopy?: () => boolean;
+  /** Any key that is neither the mouse nor part of a paste. */
+  readonly onKey?: () => void;
   /** Injectable clock; defaults to `Date.now`, read at each event (so a mocked clock is honoured). */
   readonly now?: () => number;
   /** Takes the terminal's replies out of the events; one for every screen of a start that asked (background-question.ts). */
@@ -396,6 +400,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKeypad(event) ?? event;
 
       if (isCtrlCEvent(normalized)) {
+        if (options.onCopy?.() === true) return undefined;
         if (lastCtrlCAt !== undefined && at - lastCtrlCAt < options.exitWindowMs) {
           lastCtrlCAt = undefined;
           options.onExit();
@@ -412,6 +417,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       if (crashesInkKeyParser(normalized) || SGR_SEQUENCE.test(normalized)) {
         return undefined;
       }
+      options.onKey?.();
       // Rule 6 (see splitCoalescedEscape below): ESC + a key that is no live Alt chord is Esc, then the key.
       const coalesced = splitCoalescedEscape(normalized);
       if (coalesced !== undefined && options.metaChordIsLive?.(coalesced) === false) {
@@ -844,6 +850,8 @@ function notePerson(event: string): void {
   quietBefore = now - lastInputAt;
   lastInputAt = now;
   typedBefore = typedAt;
+  boxBefore = boxAt;
+  boxAt = now;
   if (isEnterRun(event.slice(-1))) typedAt = Number.NEGATIVE_INFINITY;
   else if (!event.startsWith(ESC)) typedAt = now;
 }
@@ -851,7 +859,13 @@ function notePerson(event: string): void {
 /** The key that the handlers get now was for a question of Omega, not for a message. */
 export function questionTookKey(): void {
   typedAt = typedBefore;
+  boxAt = boxBefore;
 }
+
+/** When a key of any kind last went to something that is no question, the Enter that sent a message included. */
+let boxAt = Number.NEGATIVE_INFINITY;
+let boxBefore = boxAt;
+export const lastKeyElsewhereAt = (): number => boxAt;
 
 /** When text was last typed for something that is no question of Omega (`-Infinity`: that text was sent, or there is none). */
 export const typedElsewhereAt = (): number => typedAt;

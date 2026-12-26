@@ -213,3 +213,17 @@ export function bridgeRunMessages(view: StudioRunView | undefined): readonly unk
   }
   return undefined;
 }
+
+/** The messages a run was given for its turn, for a run that has none of its own yet: it works, waits or failed. */
+export function askedMessages(view: StudioRunView | undefined): readonly unknown[] {
+  for (const checkpoint of [...view?.checkpoints ?? []].reverse()) {
+    const input = messagesIn(own(checkpoint.state, "input"));
+    if (input !== undefined && input.length > 0) return input;
+  }
+  return [];
+}
+
+/** The error a failed run ended with, as it was recorded; undefined when it holds none. */
+export function runError(view: StudioRunView | undefined): string | undefined {
+  return view !== undefined && isObject(view.output) ? ownString(view.output, "error") : undefined;
+}

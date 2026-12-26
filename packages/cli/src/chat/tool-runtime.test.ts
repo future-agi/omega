@@ -1373,6 +1373,30 @@ describe("chat tool runtime", () => {
     })).rejects.toThrow("requires an explicit session/project identity");
   });
 
+  it("tool_search offers only what the run that asks can call, and what joined later", async () => {
+    const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-chat-tools-"));
+    const runtime = await createChatToolRuntime({
+      provider: new EchoModelProvider(),
+      config: { mcpServers: [{ name: "docs", command: "omega-docs" }] },
+      workspaceRoot,
+      io: { env: {} },
+      json: true,
+      isTty: false,
+      buildBaseTools: () => [tool("shell"), tool("file_read")],
+      loadMcpTools: async () => ({ tools: [tool("docs_search")], notes: [], diagnostics: [] }),
+      discoverPlatformTools: async () => ({ tools: [], notes: [] })
+    });
+    runtime.addSearchableTools([tool("made_later")]);
+    const search = runtime.tools.find((entry) => entry.name === "tool_search")!;
+    const found = async (tools?: string[]) => {
+      const answer = await search.execute({ names: ["shell", "file_read", "docs_search", "made_later"] }, { agent: { id: "omega-chat", tools } } as never);
+      return (answer as { results: { name: string }[] }).results.map((row) => row.name).sort();
+    };
+    expect(await found()).toEqual(["docs_search", "file_read", "made_later", "shell"]);
+    expect(await found(["shell", "file_read", "tool_search"])).toEqual(["docs_search", "file_read", "made_later", "shell"]);
+    expect(await found(["file_read", "tool_search"])).toEqual(["docs_search", "file_read", "made_later"]);
+  });
+
   it("assembles base, MCP, platform, and tool_search tools", async () => {
     const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), "omega-chat-tools-"));
     const runtime = await createChatToolRuntime({

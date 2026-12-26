@@ -353,6 +353,21 @@ describe("a failed -p run on a script's stdout", () => {
     expect(stdout + stderr).not.toContain("Ab1Ab1");
   });
 
+  it("names no home folder, and says the reason once", () => {
+    const row = {
+      name: "",
+      message:
+        'Model provider m1 failed: 400 {"error":{"message":"cannot read /home/operator/app/ca.pem"}}',
+      detail: "",
+      fix: "",
+    };
+    expect(fail(row, false)).toEqual({
+      stdout:
+        "\n  ✗ The message failed: 400 cannot read ~/app/ca.pem\n  Fix: Fix the cause above, then run this command again.\n  The message was not saved.\n",
+      stderr: "",
+    });
+  });
+
   it("reads any long error text without a wait", () => {
     const words = "500 { ".repeat(30_000);
     for (const [end, shown] of [

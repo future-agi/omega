@@ -28,7 +28,7 @@ import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./fi
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, protectedGrepOptions, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js"; import { withSearchText } from "./sandbox-request.js";
-import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
+import { detectScratchWriteRefusal, noteTemporaryFiles } from "./scratch-write-refusal.js";
 import { checkWrittenDocuments } from "./written-document-check.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
@@ -294,7 +294,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
         // A refused write to /tmp is easy to miss when a later step of the line exits 0: say so, and where scratch goes.
-        const scratchWriteRefused = detectScratchWriteRefusal(r);
+        const scratchWriteRefused = detectScratchWriteRefusal(r), temporaryFiles = noteTemporaryFiles(context.sandbox, { command, startedAtMs });
         // A document that the command wrote and that will not open: the model learns it here, before it says it is done.
         const brokenDocument = r.timedOut || r.cancelled === true ? undefined : await checkWrittenDocuments(context.sandbox, { command, output: r.stdout, cwd: optString(input, "cwd") ?? baseCwd, startedAtMs });
         // Nothing the command printed is lost: an over-budget stream is saved whole and shown as head + tail.
@@ -319,7 +319,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
-          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}),
+          ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}), ...(temporaryFiles !== undefined ? { temporaryFiles } : {}),
           ...(brokenDocument !== undefined ? { brokenDocument } : {}), ...(options.backgroundJobs === true && (hasLeft || putsBehind(command)) ? { doesNotStay: DOES_NOT_STAY } : {}),
           evidence: {
             commandLine: [shellExecutable, bashCommandFlag, command],

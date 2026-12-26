@@ -14,6 +14,9 @@
  * always preserved separately by `spillCommandOutput`.
  */
 
+import { runAtOnce, type Steps } from "./run-in-steps.js";
+
+/** Limits for what is kept of a long output: how many lines around an error, and how many characters in all. */
 export interface SalienceCompressionOptions {
   /** How many lines that are exactly the same, directly behind each other, are joined into one. Default 5. */
   readonly minRepeatRun?: number;
@@ -128,17 +131,14 @@ export function collapseTerminalProgressAndRepeats(
     : { text: out.join("\n"), progressFramesCollapsed, repetitiveLinesCollapsed };
 }
 
+const isHighlySalient = (trimmed: string): boolean => HIGH_SALIENCE_PATTERNS.some((pattern) => pattern.test(trimmed));
+
 /** Diagnostic salience score for a single output line (0 = boilerplate, >=10 = primary diagnostic anchor). */
 export function scoreLineSalience(line: string): number {
   const trimmed = line.trim();
   if (trimmed.length === 0) return 0;
   let score = 0;
-  for (const pattern of HIGH_SALIENCE_PATTERNS) {
-    if (pattern.test(trimmed)) {
-      score += 10;
-      break;
-    }
-  }
+  if (isHighlySalient(trimmed)) score += 10;
   for (const pattern of MEDIUM_SALIENCE_PATTERNS) {
     if (pattern.test(trimmed)) {
       score += 4;
@@ -159,6 +159,19 @@ export function extractSalientDiagnosticHunks(
   omittedEnd: number,
   options: SalienceCompressionOptions = {}
 ): SalientHunkExtraction {
+  return runAtOnce(extractingSalientHunks(fullText, omittedStart, omittedEnd, options));
+}
+
+/** After how many lines the search may pause. */
+const LINES_A_STEP = 2_000;
+
+/** {@link extractSalientDiagnosticHunks} for `runInSteps`: it tries several patterns on each line of the span. */
+export function* extractingSalientHunks(
+  fullText: string,
+  omittedStart: number,
+  omittedEnd: number,
+  options: SalienceCompressionOptions = {}
+): Steps<SalientHunkExtraction> {
   const maxChars = Math.max(0, Math.floor(options.maxSalienceChars ?? 3_200));
   const radius = Math.max(0, Math.min(4, Math.floor(options.contextRadius ?? 2)));
   if (maxChars < 120 || omittedEnd <= omittedStart) {
@@ -177,10 +190,10 @@ export function extractSalientDiagnosticHunks(
 
   const anchors: Array<{ readonly index: number; readonly score: number }> = [];
   for (let idx = 0; idx < rawLines.length; idx += 1) {
-    const score = scoreLineSalience(rawLines[idx]!);
-    if (score >= 10) {
-      anchors.push({ index: idx, score });
-    }
+    if (idx % LINES_A_STEP === LINES_A_STEP - 1) yield;
+    const line = rawLines[idx]!;
+    // Only a pattern of high salience makes an anchor.
+    if (isHighlySalient(line.trim())) anchors.push({ index: idx, score: scoreLineSalience(line) });
   }
   if (anchors.length === 0) return { text: "", anchorCount: 0 };
 

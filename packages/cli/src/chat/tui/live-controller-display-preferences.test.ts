@@ -70,12 +70,13 @@ async function createController(launchArgs: readonly string[] = [], env: NodeJS.
 const systemText = (messages: readonly TuiMessage[]): string =>
   messages.filter((m) => m.role === "system").map((m) => m.text).join("\n");
 
-async function statusOperatorLine(controller: ChatTuiController, c: ReturnType<typeof collector>): Promise<string> {
+/** The row of the model in `/status` as a person reads it, or the row of settings that `/verbose` shows. */
+async function statusSettings(controller: ChatTuiController, c: ReturnType<typeof collector>): Promise<string> {
   const before = c.messages.length;
   controller.dispatchSlash!("/status");
   let line = "";
   await vi.waitFor(() => {
-    line = systemText(c.messages.slice(before)).split("\n").find((l) => /operator:\s*effort=/.test(l)) ?? "";
+    line = systemText(c.messages.slice(before)).split("\n").filter((l) => /operator:\s*effort=|^\s*model: /u.test(l)).join("\n");
     expect(line).not.toBe("");
   }, { timeout: 30_000 });
   return line;
@@ -97,26 +98,26 @@ describe("/status reports the display settings the TUI uses (F30)", () => {
   it("a theme the picker chose is the theme /status reports — as are vim, verbose and raw", async () => {
     const { controller, c } = await createController();
     await controller.start(c.handlers);
-    expect(await statusOperatorLine(controller, c)).toContain("theme=auto"); // nothing synced yet: the config default
+    expect(await statusSettings(controller, c)).not.toContain("operator"); // the settings stand there with `/verbose` only
     controller.syncDisplayPreferences!({ theme: "nebula", vim: true, verbose: true, raw: true });
-    const line = await statusOperatorLine(controller, c);
+    const line = await statusSettings(controller, c);
     expect(line).toContain("theme=nebula");
     expect(line).toContain("keymap=vim");
     expect(line).toContain("verbose=on");
     expect(line).toContain("raw=on");
-    controller.syncDisplayPreferences!({ theme: "color", vim: false, verbose: false, raw: false });
-    const back = await statusOperatorLine(controller, c);
+    controller.syncDisplayPreferences!({ theme: "color", vim: false, verbose: true, raw: false });
+    const back = await statusSettings(controller, c);
     expect(back).toContain("theme=color");
-    expect(back).toContain("keymap=default");
-    expect(back).toContain("verbose=off");
-    expect(back).toContain("raw=off");
+    expect(back).not.toMatch(/keymap=vim|raw=on/u);
+    controller.syncDisplayPreferences!({ theme: "color", vim: false, verbose: false, raw: false });
+    expect(await statusSettings(controller, c)).not.toContain("operator");
   }, 90_000);
 
   it("settings synced BEFORE startup finishes (the App's mount) are applied once the session exists", async () => {
     const { controller, c } = await createController();
     controller.syncDisplayPreferences!({ theme: "forge", vim: false, verbose: true, raw: false });
     await controller.start(c.handlers);
-    const line = await statusOperatorLine(controller, c);
+    const line = await statusSettings(controller, c);
     expect(line).toContain("theme=forge");
     expect(line).toContain("verbose=on");
   }, 90_000);
@@ -138,6 +139,6 @@ describe("the reasoning effort given at launch", () => {
   ] as const)("%s is the effort the chat starts with", async (_name, args, env) => {
     const { controller, c } = await createController(args, env);
     await controller.start(c.handlers);
-    expect(await statusOperatorLine(controller, c)).toContain("effort=high");
+    expect(await statusSettings(controller, c)).toContain(", high effort");
   }, 90_000);
 });

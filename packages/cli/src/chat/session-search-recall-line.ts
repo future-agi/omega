@@ -65,7 +65,7 @@ export function formatTuiRecallSourcesLine(
     if (name.length === 0) continue;
     parts.push(`used playbook ${name}${playbook.outcome === undefined ? "" : ` · ${playbook.outcome}`}`);
   }
-  return `◇ ${parts.join(" · ")}`;
+  return parts.join(" · ");
 }
 
 function parsedContent(content: unknown): Record<string, unknown> | undefined {

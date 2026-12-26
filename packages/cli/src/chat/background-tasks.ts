@@ -188,6 +188,8 @@ export interface ChatBackgroundTask {
   promise: Promise<void>;
   /** Another open window runs it; in this process only. */ elsewhere?: true; /** True from the model's last answer until the lane has settled; in this process only. */
   answered?: boolean;
+  /** Where its model was (words-of-chats.ts). */
+  ranAt?: string;
   completedAt?: string;
   result?: string;
   error?: string;
@@ -724,6 +726,7 @@ export function backgroundTaskFromRecord(
       : record.status,
     startedAt: record.startedAt,
     carriedTurns: record.carriedTurns,
+    ...(ownField(record, "ranAt") !== undefined ? { ranAt: record.ranAt } : {}),
     promise: Promise.resolve(),
     ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
     ...(record.result !== undefined ? { result: record.result } : {}),
@@ -773,6 +776,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     status: task.status,
     startedAt: task.startedAt,
     carriedTurns: task.carriedTurns,
+    ...(ownField(task, "ranAt") !== undefined ? { ranAt: task.ranAt } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
     ...(task.error !== undefined ? { error: task.error } : {}),
@@ -1069,14 +1073,14 @@ export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, js
   if (json) {
     return `${JSON.stringify({ worktreeSweep: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, removed: receipt.removedCount, reclaimedBytes: receipt.removedBytes, reclaimedGb: Number(gb), ...(kept.length > 0 ? { kept } : {}), ...(saved.length > 0 ? { saved } : {}) } })}\n`;
   }
-  const swept = receipt.removedCount <= 0 ? "" : `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n` +
-    (saved.length === 0 ? "" : `  their files that are not merged are saved in ${commonFolder(saved)}. To take them: git apply <patch>\n`);
+  const swept = receipt.removedCount <= 0 ? "" : `  Removed ${receipt.removedCount} old ${receipt.removedCount === 1 ? "folder" : "folders"} of helpers (${gb} GB).\n` +
+    (saved.length === 0 ? "" : `  Their changes that you have not taken over are saved in ${commonFolder(saved)}. To take them: git apply <patch>\n`);
   if (kept.length === 0) return swept;
   // It can belong to another project, and that one can be gone.
   const command = removeCheckoutCommand(kept[0]!, existsSync);
   return kept.length === 1
-    ? `${swept}  kept 1 old lane checkout with work that is saved nowhere else. To remove it: ${command === DELETE_IT ? `delete the folder ${kept[0]!}` : command}\n`
-    : `${swept}  kept ${kept.length} old lane checkouts with work that is saved nowhere else, in ${commonFolder(kept)}. To remove one: git -C <project> worktree remove --force <path>\n`;
+    ? `${swept}  A helper of an earlier chat left work that is saved nowhere else, in ${kept[0]!}. To remove it: ${command === DELETE_IT ? "delete that folder" : command}\n`
+    : `${swept}  Helpers of earlier chats left work in ${kept.length} folders that is saved nowhere else, in ${commonFolder(kept)}. To remove one: git -C <project> worktree remove --force <path>\n`;
 }
 
 /** The one line an exit writes on stderr when lanes leave work behind. Empty when none does. */

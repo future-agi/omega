@@ -1,7 +1,7 @@
 import type { Message, RunInput } from "@omega/core";
 import {
-  agentWorkLeftToModel,
   decideOrganismWorkflowChoice,
+  operatorRouteOptsIntoSignalRouting,
   type OrganismWorkflowChoice,
 } from "./organism-workflow-choice.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
@@ -96,7 +96,10 @@ export function buildChatWorkflowRunInput(options: ChatWorkflowRunInputOptions):
     }
     return chatWorkflowTurnRouteControlMessage(route, choice, { text: options.routeText, workspaceRoot: options.workspaceRoot });
   })();
-  const statusControl = routeControl === undefined && !agentWorkLeftToModel(choice)
+  // Words such as "running", "current" or "failed" stand in ordinary requests ("run the tests and tell me which failed"): they
+  // start this note only where the words may choose the way, as in the full screen.
+  const wordsMayRoute = options.organismAutoRoute === true || operatorRouteOptsIntoSignalRouting(options.override ?? "auto");
+  const statusControl = routeControl === undefined && wordsMayRoute
     ? chatWorkflowStatusInspectionControlMessage(options.routeText)
     : undefined;
   const history: Message[] = routeControl !== undefined

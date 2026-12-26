@@ -1,3 +1,4 @@
+import { partsOfDiff } from "../diff-lines.js";
 import type { TuiToolCard } from "./types.js";
 import { isWorkingTreeDiffCard } from "./tool-diff-evidence.js";
 import { salientToolDetail, toolDisplayName } from "./tool-format.js";
@@ -77,8 +78,10 @@ function parseDiffAddedRemoved(text: string | undefined): {
   if (!text) return { added: 0, removed: 0 };
   let added = 0;
   let removed = 0;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("+++") || line.startsWith("---")) continue;
+  const lines = text.split("\n");
+  for (const [at, part] of partsOfDiff(lines).entries()) {
+    const line = lines[at]!;
+    if (part === "outside" && (line.startsWith("+++") || line.startsWith("---"))) continue;
     if (line.startsWith("+")) added += 1;
     else if (line.startsWith("-")) removed += 1;
   }

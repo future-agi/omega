@@ -309,7 +309,7 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
     // FORK — solve units in PARALLEL (bounded concurrency), each isolated; a member failure is captured, not fatal.
     const roundController = new AbortController();
     let roundDeadlineExpired = false;
-    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    let clearDeadline: (() => void) | undefined;
     const onOuterAbort = () => {
       if (!roundController.signal.aborted) {
         roundController.abort(options.signal?.reason ?? new Error("aborted"));
@@ -328,12 +328,12 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
           roundController.abort(new Error("deadline"));
         }
       } else {
-        deadlineTimer = setTimeout(() => {
+        clearDeadline = currentWorkClock().after(remainingMs, () => {
           roundDeadlineExpired = true;
           if (!roundController.signal.aborted) {
             roundController.abort(new Error("deadline"));
           }
-        }, remainingMs);
+        });
       }
     }
 
@@ -390,7 +390,7 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
         const attempt = replicate ? { attempt: run.attempt } : {};
         let memberPromise: Promise<string>; let refused = true; // until it starts: a member canceled while it waits, or whose turn came after the run stopped admitting members, never ran
         try {
-          memberPromise = runLimiter.run(() => { if (options.blockReason?.() !== undefined) return Promise.resolve(""); refused = false; return Promise.resolve(
+          memberPromise = runLimiter.run(() => { if (options.blockReason?.() !== undefined) return Promise.resolve(""); refused = false; return onWorkClock("member", now, () =>
             options.solveMember(run.unit, {
               index,
               total: memberRuns.length,
@@ -418,7 +418,7 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
         };
       })).filter((result): result is MemberResult => result !== undefined);
     } finally {
-      if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
+      clearDeadline?.();
       options.signal?.removeEventListener("abort", onOuterAbort); await takeTurnBack().catch(() => undefined);
     }
     // DEFECT B: a member that returns EMPTY without throwing is not a success. Counting it as one let a
@@ -534,3 +534,4 @@ import {
   societyRunStartsInsideTurn,
   type SocietyRunLimiter,
 } from "./society-run-limiter.js";
+import { currentWorkClock, onWorkClock } from "./work-clock.js";

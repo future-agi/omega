@@ -27,14 +27,18 @@ export interface ControlPromptSerializer {
   close(): void;
 }
 
-/** Admit entire prompt sessions, including multi-question interviews and addressed overlays. */
-export function createControlPromptSerializer(): ControlPromptSerializer {
+/**
+ * Admit entire prompt sessions, including multi-question interviews and addressed overlays. After a session that its own
+ * signal closed, the next one waits `restMs`: what ended the first may be about to end the next as well.
+ */
+export function createControlPromptSerializer(restMs = 0): ControlPromptSerializer {
   type Entry = { admit(): void; cancel(): void };
   const queue: Entry[] = [];
   let live: Entry | undefined;
   let closed = false;
+  let resting = false;
   const advance = (): void => {
-    if (closed || live !== undefined) return;
+    if (closed || resting || live !== undefined) return;
     live = queue.shift();
     live?.admit();
   };
@@ -50,8 +54,13 @@ export function createControlPromptSerializer(): ControlPromptSerializer {
           signal?.removeEventListener("abort", entry.cancel);
           // Revoke the scoped handle even on success, before admitting the next session.
           controller.abort();
-          if (live === entry) live = undefined;
-          else {
+          if (live === entry) {
+            live = undefined;
+            if (restMs > 0 && signal?.aborted === true) {
+              resting = true;
+              setTimeout(() => { resting = false; advance(); }, restMs);
+            }
+          } else {
             const index = queue.indexOf(entry);
             if (index !== -1) queue.splice(index, 1);
           }
@@ -68,7 +77,7 @@ export function createControlPromptSerializer(): ControlPromptSerializer {
           }
         };
         let unblock: (() => void) | undefined;
-        if (live !== undefined || queue.length > 0) {
+        if (resting || live !== undefined || queue.length > 0) {
           // Register in the submitter's context, not the previous session's.
           void new Promise<void>((ready) => { unblock = ready; }).then(start);
         }

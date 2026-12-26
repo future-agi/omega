@@ -790,11 +790,9 @@ describe("session lifecycle slash commands", () => {
     human.history.length = 0;
     await human.run("/resume recovery-human");
     expect(human.output()).toContain("Prior workflow: needs setup: next action Inspect /resume --json before claiming resumed session readiness.");
-    // Cell moved by S5 (brief: "Human /compact, /context and resume output: no internal route/mode names
-    // (elastic, auto, direct, organism, society, or similar)"); paired RED: compact-plain-screen.test.ts.
-    expect(human.output()).toContain("details=/route last --json | change=/route");
-    expect(human.output()).not.toContain("control=/route elastic|auto|direct|organism|society");
-    expect(human.output()).toContain("Workflow receipt cleared for resumed context.");
+    // A receipt line: the chat drops it unless `/verbose` is on (debug-receipt-lines.ts), so a person sees no route names.
+    expect(human.output()).toContain("inspect=/route last --json | control=/route");
+    expect(human.output()).not.toContain("Workflow receipt cleared");
 
     const missing = await createHarness({ getLastWorkflowReceipt: resumeWorkflowReceipt });
     await missing.run("/resume missing-session --json");

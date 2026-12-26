@@ -9,6 +9,7 @@
 
 import { PostgresWorkflowRunStore, type WorkflowRunStore } from "@omega/core";
 import { barrierPool, openPostgresPool, postgresClientConfig, postgresSchemaName, StudioRunStoreUrlError } from "./postgres-connection.js";
+import { postgresRecordRows, recordsAreIn } from "./short-records.js";
 import { postgresRevisionOwnershipGuard } from "./postgres-revision-guard.js";
 import { createPostgresStudioRunStore, type PostgresStudioRunStore } from "./postgres-run-store.js";
 import type { StudioRunEventsOptions } from "./run-index.js";
@@ -77,6 +78,7 @@ export async function openStudioRunStoreUrl(url: string, options: { readonly sch
     });
     // Create core's table now, so a bad database fails at start and not at the first run.
     await runs.get("omega-run-store-url-probe");
+    recordsAreIn(runs, postgresRecordRows((text, values) => opened.query(text, values), schema));
     let closed = false;
     return {
       store, runs, ...(masks === undefined ? {} : { masks }),

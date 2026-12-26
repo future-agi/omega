@@ -22,6 +22,7 @@ import { sqliteRunProjectMap, type StudioRunProjectMap } from "../projects/run-p
 import { setupPromptSchema, StudioPromptStore } from "../prompts/store.js";
 import { setupAnnotationQueueStampColumn } from "../annotation-queues/store.js";
 import { StudioEventLog } from "../runs/event-log.js";
+import { recordsAreIn, sqliteRecordRows } from "../runs/short-records.js";
 import { StudioRunIndex, StudioRunNotices, type StudioRunEventsOptions } from "../runs/run-index.js";
 import type { PostgresStudioCronOptions, PostgresStudioCronStore } from "../runs/postgres-crons.js";
 import type { StudioRunStore } from "../runs/run-store.js";
@@ -272,6 +273,7 @@ export class StudioDevStore {
       const { runs: configuredRuns } = options;
       if (configuredRuns === undefined && location !== ":memory:" && !Object.hasOwn(options, "runStore")) {
         ownedRuns = await SqliteWorkflowRunStore.open(location, { workflowRunOwnershipGuard: guardRevisionOwnership });
+        recordsAreIn(ownedRuns, sqliteRecordRows(db));
       }
       const runs = configuredRuns ?? ownedRuns ?? new InMemoryWorkflowRunStore();
       const clock = options.clock ?? (() => new Date());

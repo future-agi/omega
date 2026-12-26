@@ -8,7 +8,7 @@
 // was provided.
 
 import { Suspense, createContext, createElement, lazy, useState, useSyncExternalStore, type Attributes, type ComponentType, type ReactElement } from "react";
-import { ModalSlot, newModalSlot } from "./modal-stack.js";
+import { ModalSlot, newModalSlot } from "./modal-stack.js"; import { reloadKeepingText } from "./reload-keeping-text.js";
 
 export interface ChunkShellState {
   readonly failed: boolean;
@@ -32,10 +32,10 @@ const TRIES = 3;
 const causeOf = (error: unknown): string => globalThis.navigator?.onLine === false ? "You are offline."
   : (error as { reason?: string } | undefined)?.reason ?? "The request failed.";
 
-/** The answer to a chunk the server no longer has. A reload clears what is typed and not sent, so it says that first. */
-const GONE = "Omega was updated after you opened this page, so this part of it is no longer there. Reload the page to open it. A reload clears text you have typed and not sent: copy it first.";
+/** The answer to a chunk the server no longer has. What is typed for an agent and not sent stays over the reload. */
+const GONE = "Omega was updated after you opened this page, so this part of it is no longer there. Reload the page to open it. What you have typed for an agent and not sent stays.";
 /** A shell's `retry` when only a reload helps (app/chunk-frame.tsx names the button by it). */
-export const reloadPage = (): void => window.location.reload();
+export const reloadPage = reloadKeepingText;
 
 /** How long no request of the page may have ended before the rest of its code is asked for, and how long that is waited for at most. */
 const QUIET_MS = 3_000, LATEST_MS = 20_000;

@@ -10,6 +10,7 @@ import type {
 import type { SocietyBrain } from "../society/brain.js";
 import { ownField } from "../own-fields.js";
 import { isFixedMember } from "./fixed-member.js";
+import type { WordsOfChats } from "./words-of-chats.js";
 
 /** The bounded lookup a store may offer beside `list()`; standing rules and session digests read through it. */
 const FIND_LIVE = Symbol.for("omega.memory.findLive");
@@ -46,31 +47,55 @@ function livingOf(record: MemoryRecord): unknown {
   return fieldOf(fieldOf(fieldOf(record, "metadata"), "ingest"), "omegaLiving");
 }
 
-/** The rule for one reading: which records a chat of `userId` may use, given the records it starts from. */
-function readerRule(userId: string | undefined): {
+/** The rule for one reading: which records a chat of `userId` may use, given the records it starts from. `mayGo`: the rule for its words. */
+function readerRule(
+  userId: string | undefined,
+  mayGo?: (record: MemoryRecord) => boolean | undefined,
+): {
   readonly over: (records: readonly MemoryRecord[]) => void;
   readonly admits: (record: MemoryRecord) => boolean;
 } {
   /** By episode id: whether a record the chat may use holds it. */
   const usable = new Map<string, boolean>();
+  /** The same for the words: undefined when no record holds the episode. */
+  const mayGoAlong = new Map<string, boolean>();
+  /** For a record that was made of others: when it does not say of which, it stays. */
+  const allMayGo = (made: readonly string[]): boolean =>
+    made.length > 0 && made.every((id) => mayGoAlong.get(id) === true || id.startsWith(IMPORTED));
   return {
     over(records) {
-      if (!records.some((record) => playbookSources(record).length > 0)) return;
+      if (!records.some((record) => sourcesOf(record).length > 0)) return;
       for (const record of records) {
+        if (mayGo !== undefined) mayGoAlong.set(record.id, mayGo(record) === true);
         const id: unknown = fieldOf(fieldOf(livingOf(record), "episode"), "episodeId");
-        if (typeof id === "string")
-          usable.set(id, usable.get(id) === true || chatUserMayUse(record, userId));
+        if (typeof id !== "string") continue;
+        usable.set(id, usable.get(id) === true || chatUserMayUse(record, userId));
+        if (mayGo !== undefined)
+          mayGoAlong.set(id, mayGoAlong.get(id) !== false && mayGo(record) === true);
       }
     },
     admits: (record) =>
       chatUserMayUse(record, userId) &&
-      playbookSources(record).every((id) => usable.get(id) !== false),
+      playbookSources(record).every((id) => usable.get(id) !== false) &&
+      (mayGo === undefined || (mayGo(record) ?? allMayGo(sourcesOf(record)))),
   };
 }
 
+/** What stands in place of an episode in a playbook that was imported as a skill. */
+const IMPORTED = "gbrain-skill:";
+
 /** The episodes a playbook without an owner was made from. In earlier releases a chat without `--user` could make one from a user's episodes. */
 function playbookSources(record: MemoryRecord): readonly string[] {
-  if (namedOwner(record) !== undefined) return [];
+  return namedOwner(record) === undefined &&
+    fieldOf(livingOf(record), "kind") === "procedural_playbook"
+    ? sourcesOf(record)
+    : [];
+}
+
+/** What a record was made from: the episodes of a playbook, the records that a dream put together. */
+function sourcesOf(record: MemoryRecord): readonly string[] {
+  const dreamed: unknown = fieldOf(fieldOf(record, "metadata"), "consolidatedFrom");
+  if (Array.isArray(dreamed)) return dreamed.filter((id): id is string => typeof id === "string");
   const living = livingOf(record);
   if (fieldOf(living, "kind") !== "procedural_playbook") return [];
   const ids: unknown = fieldOf(fieldOf(living, "playbook"), "provenanceEpisodeIds");
@@ -80,16 +105,21 @@ function playbookSources(record: MemoryRecord): readonly string[] {
 /**
  * The chat's memory store as its user may read it: every read leaves out what names another user, whatever wrote it and
  * whatever the query asks. Writes, deletes and every other member go to `inner` unchanged, the ones outside the
- * `MemoryStore` interface too. A store that holds no record with an owner reads exactly as it did.
+ * `MemoryStore` interface too. A store that holds no record with an owner reads exactly as it did. With `words`
+ * (words-of-chats.ts) a read also leaves out what was said in another place than the next request goes to, and a write is marked.
  */
-export function withChatUserMemory<S extends MemoryStore>(inner: S, userId: string | undefined): S {
+export function withChatUserMemory<S extends MemoryStore>(
+  inner: S,
+  userId: string | undefined,
+  words?: Pick<WordsOfChats, "admits" | "mark">,
+): S {
   /** Keeps what the user may read. The episodes are listed only when a playbook without an owner is among the records. */
   const readable = async (
     records: readonly MemoryRecord[],
     all?: readonly MemoryRecord[],
   ): Promise<(record: MemoryRecord) => boolean> => {
-    const rule = readerRule(userId);
-    if (records.some((record) => playbookSources(record).length > 0))
+    const rule = readerRule(userId, words?.admits());
+    if (records.some((record) => sourcesOf(record).length > 0))
       rule.over(all ?? (await inner.list()));
     return rule.admits;
   };
@@ -104,7 +134,7 @@ export function withChatUserMemory<S extends MemoryStore>(inner: S, userId: stri
     const ask = async (
       asked: MemoryQuery,
     ): Promise<{ readonly all: MemorySearchResult[]; readonly kept: MemorySearchResult[] }> => {
-      const ruled = { ...asked, [READER_RULE]: readerRule(userId) };
+      const ruled = { ...asked, [READER_RULE]: readerRule(userId, words?.admits()) };
       const all = await (
         inner.search as (...args: unknown[]) => Promise<MemorySearchResult[]>
       ).call(inner, ruled, ...rest);
@@ -127,6 +157,10 @@ export function withChatUserMemory<S extends MemoryStore>(inner: S, userId: stri
       const value: unknown = Reflect.get(target, property, target);
       if (typeof value !== "function" || property === "constructor") return value;
       if (property === "search") return search;
+      if (property === "put" && words !== undefined) {
+        return (record: Parameters<S["put"]>[0], ...rest: unknown[]): unknown =>
+          value.call(target, words.mark(record), ...rest);
+      }
       if (property === "list") {
         return async (
           scope?: MemoryScope,

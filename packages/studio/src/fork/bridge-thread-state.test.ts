@@ -43,7 +43,9 @@ async function serve(options: {
   stateEditCapability?: boolean; withoutReplay?: boolean; framework?: string; resumeBusy?: boolean; crashAfterEdit?: boolean; historyBusy?: boolean; timeoutFirstEdit?: boolean; timeoutFirstResume?: boolean;
   reached?: ReturnType<typeof barrier>; hold?: ReturnType<typeof barrier>;
   /** Native history rows (newest first) by subgraph namespace; a namespace not listed answers the bridge's fixed 500. */
-  subgraphs?: Record<string, NativeRow[]>
+  subgraphs?: Record<string, NativeRow[]>;
+  /** What the thread shows as open (native_pending_interrupts of adapters/langgraph.py); the run then asks under the id int-a. */
+  open?: (head: string) => { checkpoint_id: string | null; interrupts: Array<{ id: string }>; edited_head?: string } | undefined
 } = {}) {
   vi.stubEnv("OMEGA_DEPLOY_NAME", "");
   const root = await mkdtemp(path.join(tmpdir(), "studio-native-state-edit-"));
@@ -59,6 +61,10 @@ async function serve(options: {
     nativeHistory.unshift({ checkpoint_id: `sdk-${nativeHead}`, parent_checkpoint_id: parent, checkpoint_ns: ns, next, values });
   };
   const bridge = new BridgeClient({ port: 1, token: "scripted-token" }, async (url, init) => {
+    if (url.endsWith("/pending-interrupts")) {
+      const open = options.open?.(`sdk-${nativeHead}`);
+      return open === undefined ? Response.json({ error: "pending_interrupts_failed" }, { status: 500 }) : Response.json(open);
+    }
     // bootstrap.py:289-350 replies with exactly entryId/threadId/checkpoints; langgraph.py:768-780 shapes each row.
     if (url.endsWith("/history")) {
       const request = JSON.parse(String(init.body)) as { entryId: string; limit: number; checkpoint_ns?: string };
@@ -110,7 +116,8 @@ async function serve(options: {
     remember(options.interrupted ? ["native_one"] : [], { count: nodesRun });
     return sse(frame("update", { node: "native_one", data: { event: "graph_update" } })
       + (request.checkpointIdentity ? frame("checkpoint", { checkpointId: `sdk-${nativeHead}`, next: options.interrupted ? ["native_one"] : [] }) : "")
-      + (options.interrupted ? frame("interrupt", { value: { question: "Approve?" } }) : frame("final", { output: { count: nodesRun } })));
+      + (options.interrupted ? frame("interrupt", options.open === undefined ? { value: { question: "Approve?" } }
+        : { pause: "interrupt", value: [{ id: "int-a", value: { question: "Approve?" } }] }) : frame("final", { output: { count: nodesRun } })));
   });
   const { checkpointReplay: _capability, stateEdit: _stateEdit, ...withoutCapability } = ENTRY;
   const { stateEdit: _edit, ...replayOnly } = ENTRY;
@@ -118,7 +125,7 @@ async function serve(options: {
   const { checkpointReplay: _replay, ...editOnly } = ENTRY;
   const entry = { ...(options.capability === false ? withoutCapability : options.stateEditCapability === false ? replayOnly
       : options.withoutReplay ? editOnly : ENTRY),
-    ...(options.framework === undefined ? {} : { framework: options.framework }) };
+    ...(options.framework === undefined ? {} : { framework: options.framework }), ...(options.open === undefined ? {} : { pendingInterrupts: "head-v1" as const }) };
   const threads = new BridgeThreadStore(bridgeDataRoot(root, process.env), entry.id);
   const body = bridgeEntryKind.load({ omegaBridgeEntry: true, entry, client: bridge, threads, hidden: [], lastLine: () => "" });
   const devStore = await StudioDevStore.open({ location: path.join(root, "studio.sqlite") });
@@ -431,6 +438,76 @@ describe("native bridge thread state update (scripted transport)", () => {
     await write(client, thread.id, { values: { count: 7 }, asNode: "native_one" });
     await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } }))
       .rejects.toMatchObject({ status: 409, code: "invalid_run" });
+  });
+
+  /** The question asked at sdk-1 still counts, and the thread stands at `head`. */
+  const asked = (head: string) => ({ checkpoint_id: "sdk-1", interrupts: [{ id: "int-a" }], ...(head === "sdk-1" ? {} : { edited_head: head }) });
+
+  it("ROOT-RESUME answers the waiting run after a committed ROOT edit when the bridge shows its question open", async () => {
+    const { client, thread, first, requests } = await serve({ interrupted: true, open: asked });
+    for (const count of [7, 8]) await write(client, thread.id, { values: { count }, asNode: "native_one" });
+    await client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } });
+    expect(requests).toHaveLength(4); // run, two edits, the answer
+    expect(requests[3]!.resume).toEqual({ __omega_command__: { resume_map: { "int-a": "yes" } } });
+  });
+
+  it.each([
+    ["at the edited head, with nothing open", { checkpoint_id: "sdk-2", interrupts: [] }],
+    ["at the edited head, with a question of its own", { checkpoint_id: "sdk-2", interrupts: [{ id: "int-a" }] }],
+    ["at the run's checkpoint, with another question", { checkpoint_id: "sdk-1", interrupts: [{ id: "int-b" }], edited_head: "sdk-2" }],
+    ["at the run's checkpoint, with nothing open", { checkpoint_id: "sdk-1", interrupts: [] }],
+    ["at an edit that Studio did not make", asked("sdk-9")],
+    ["nothing that can be read", undefined]
+  ])("ROOT-RESUME-REFUSED: after a committed ROOT edit the bridge shows it %s, and nothing is dispatched", async (_what, open) => {
+    let edited = false;
+    const { client, thread, first, requests } = await serve({ interrupted: true, open: () => edited ? open : { checkpoint_id: "sdk-1", interrupts: [{ id: "int-a" }] } });
+    await write(client, thread.id, { values: { count: 7 }, asNode: "native_one" });
+    edited = true;
+    await expect(client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } }))
+      .rejects.toMatchObject({ status: 409, code: "invalid_run", message: expect.stringContaining("edited after this waiting run") });
+    expect(requests).toHaveLength(2);
+    expect((await client.getRun(first.id)).status).toBe("waiting");
+  });
+
+  it("HEAD-AFTER-EDIT: the edit is the thread's state until the waiting run is answered, and an edit of a subgraph never is; the history begins with that state", async () => {
+    const { client, thread, first } = await serve({ interrupted: true, open: asked });
+    const shown = async () => {
+      const state = await client.threadState(thread.id);
+      const { items } = await client.send<{ items: Array<{ runId: string; checkpoint: { id: string; createdAt: string } }> }>("GET", `/studio/v1/threads/${thread.id}/history?limit=100`);
+      expect(items[0]!.checkpoint.id).toBe(state.state!.checkpointId);
+      expect(new Set(items.map((item) => item.checkpoint.id)).size).toBe(items.length);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return state.runId;
+    };
+    const resume = async () => {
+      const { lastCheckpointId } = await client.getRun(first.id);
+      await client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: lastCheckpointId, command: { resume: "yes" } });
+    };
+    expect(await shown()).toBe(first.id);
+    await write(client, thread.id, { values: { count: 7 }, asNode: "inner", checkpointNs: "sub:task-1" });
+    expect(await shown()).toBe(first.id);
+    for (const count of [7, 8]) {
+      const edit = await write(client, thread.id, { values: { count }, asNode: "native_one" });
+      expect(await shown()).toBe(edit.run.id);
+    }
+    await resume();
+    expect(await shown()).toBe(first.id);
+    const later = await write(client, thread.id, { values: { count: 9 }, asNode: "native_one" });
+    expect(await shown()).toBe(later.run.id);
+  });
+
+  it("ROOT-ANSWER-AT-HEAD an edit that Studio did not make, or an answer that names the head it saw, is refused as moved", async () => {
+    let stands = "sdk-1";
+    const { client, thread, first, requests } = await serve({ interrupted: true, open: () => asked(stands) });
+    const answer = () => client.continueRun(first.id, { checkpointId: first.lastCheckpointId!, answer: { interruptId: "int-a", value: "yes" } });
+    const resume = () => client.send("POST", `/studio/v1/runs/${first.id}/resume`, { checkpointId: first.lastCheckpointId, command: { resume: "yes" } });
+    stands = "sdk-9";
+    for (const act of [answer, resume]) await expect(act()).rejects.toMatchObject({ status: 409, details: { refusal: "native_head_moved" } });
+    await write(client, thread.id, { values: { count: 7 }, asNode: "native_one" }).catch(() => undefined);
+    stands = "sdk-2";
+    await expect(answer()).rejects.toMatchObject({ status: 409, details: { refusal: "native_head_moved" } });
+    expect(requests.filter(({ resume: sent }) => JSON.stringify(sent)?.includes("resume_map"))).toHaveLength(0);
+    expect((await client.getRun(first.id)).status).toBe("waiting");
   });
 
   it("SCOPE-NO-REPLAY edits a stateEdit entry that cannot replay or fork (compile-time interrupts)", async () => {

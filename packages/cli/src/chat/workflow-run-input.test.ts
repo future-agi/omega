@@ -404,12 +404,25 @@ describe("workflow run input builder", () => {
     });
   });
 
+  it.each(["run the tests and tell me which failed", "remove the running total from the task page", "is the server running?"])(
+    "%s: no word makes a turn that starts nothing, neither a person's nor a script's",
+    (prompt) => {
+      const built = (more: object) => buildChatWorkflowRunInput({ input: prompt, routeText: prompt, history: [], ...more });
+      for (const personAtTerminal of [true, false]) {
+        expect(built({ personAtTerminal }).statusControl).toBeUndefined();
+        expect(built({ personAtTerminal }).history).toEqual([]);
+      }
+      expect(built({ organismAutoRoute: true }).statusControl).toBeDefined(); // the words may choose the way
+    },
+  );
+
   it("keeps progress/pause questions direct while injecting read-only status inspection control", () => {
     const prompt = "what's the progress? should we wait for the run to complete or are we continuing a new thing?";
     const built = buildChatWorkflowRunInput({
       input: prompt,
       routeText: prompt,
       history: [],
+      organismAutoRoute: true,
     });
 
     expect(built.choice.route).toBe("direct");
@@ -440,6 +453,7 @@ describe("workflow run input builder", () => {
       input: prompt,
       routeText: prompt,
       history: [],
+      organismAutoRoute: true,
     });
 
     expect(built.choice.route).toBe("direct");

@@ -174,7 +174,8 @@ describe("the page a web fetch keeps", () => {
       try {
         await chat.turn("read the first page");
         await chat.turn("read the second page");
-        expect(chat.cards).toHaveLength(2); // the model made up the second address after it had read a page
+        // The model made up the second address after it had read a page.
+        expect(chat.cards).toHaveLength(answer === "once" ? 2 : 1);
         for (const card of chat.cards) expect(card).toMatch(/^https:\/\/fixture\.example\/\S+$/u);
         expect(savedPages(chat.workspace)).toHaveLength(2);
       } finally {

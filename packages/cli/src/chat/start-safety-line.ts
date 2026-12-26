@@ -25,12 +25,14 @@ export interface StartSafetyInput {
   readonly trustFix: string;
 }
 
-export function startSafetyLine(input: StartSafetyInput): string {
+/** `who`: under a header that names Omega the line begins with "It". */
+export function startSafetyLine(input: StartSafetyInput, who: "Omega" | "It" = "Omega"): string {
   const line = input.sandboxLine ?? "";
   const everyCommandAsks = !input.trusted || line.includes(CHAT_SHELL_UNCONFINED_CLAUSE);
   const leavesFolder = [CHAT_SHELL_WRITES_UNCONFINED_CLAUSE, CHAT_SHELL_NO_KERNEL_SANDBOX_CLAUSE];
+  const sentence = MODE_SENTENCE[input.mode](everyCommandAsks);
   const sentences = [
-    MODE_SENTENCE[input.mode](everyCommandAsks),
+    `${who} ${sentence}`,
     ...(input.mode !== "plan" && leavesFolder.some((clause) => line.includes(clause))
       ? ["Commands can also change files outside this folder."]
       : []),
@@ -40,15 +42,12 @@ export function startSafetyLine(input: StartSafetyInput): string {
 }
 
 const MODE_SENTENCE: Readonly<Record<ChatPermissionMode, (everyCommandAsks: boolean) => string>> = {
-  // In a trusted folder a build or a test may run, and write there, without a question.
-  default: (all) =>
-    all
-      ? "Omega asks before it changes anything here."
-      : "Omega asks before it edits files or runs a risky command here.",
+  // The same words in every folder: in a trusted one its tests, builds and scripts can run, and write there, without a question.
+  default: () => "asks before it edits files and before most commands that change or send something.",
   "auto-edit": (all) =>
-    `Omega edits files here without asking, and asks before ${all ? "every command" : "a risky command"}. /mode changes that.`,
-  plan: () => "Omega only reads and plans here. /mode changes that.",
-  "full-access": () => "⚠ Omega does everything here without asking. /mode changes that.",
+    `edits files without asking, and asks before ${all ? "every command" : "most commands that change or send something"}.`,
+  plan: () => "only reads and plans.",
+  "full-access": () => "rarely asks: it changes, runs and deletes without a question.",
 };
 
 function withheldSentence(files: readonly string[], fix: string): readonly string[] {
@@ -99,13 +98,38 @@ export function personStatusRows(input: {
   readonly mode: ChatPermissionMode;
   readonly confinement?: Parameters<typeof confinementReportUnconfined>[0];
   readonly platformNotes?: readonly string[] | undefined;
+  /** Without the details that `/verbose` shows. */
+  readonly plain?: boolean;
 }): readonly string[] {
-  const { confinement, mode, platformNotes = [] } = input;
+  const { confinement, mode, plain = false, platformNotes = [] } = input;
   const everyCommandAsks =
     asksForCommands(mode) && confinement !== undefined && confinementReportUnconfined(confinement);
   return [
     folderTrustStatusLine({ ...input, fix: "/trust" }),
-    ...(everyCommandAsks ? [`commands: ${UNCONFINED_SHELL_GATE}`] : []),
-    ...(platformNotes.length > 0 ? [`tools: ${platformNotes.join("; ")}`] : []),
+    ...(everyCommandAsks ? [`commands: ${plain ? EACH_COMMAND_ASKS : UNCONFINED_SHELL_GATE}`] : []),
+    ...(plain
+      ? platformNotes.flatMap(toolForPerson)
+      : platformNotes.length > 0
+        ? [`tools: ${platformNotes.join("; ")}`]
+        : []),
   ];
+}
+
+const EACH_COMMAND_ASKS =
+  "each one asks first, because it could read every file that you can read · omega doctor sandbox";
+
+/** A built-in tool that does not work here, and what turns it on. One that works needs no row, only what will change about it. */
+function toolForPerson(note: string): readonly string[] {
+  const [, name = "", state = ""] = /^([a-z_]+): (.*)$/su.exec(note) ?? [];
+  if (name === "") return [note];
+  const tool = name.replaceAll("_", " ");
+  const command = /\brun `([^`]+)`/u.exec(state)?.[1];
+  const key = /^set ([A-Z_]+)/u.exec(state)?.[1];
+  if (state.startsWith("enabled")) {
+    const later = /\); (.+)$/su.exec(state)?.[1];
+    return later === undefined ? [] : [`${tool}: ${later}`];
+  }
+  if (key !== undefined)
+    return [`${tool}: off · it needs the key of such a service, for example ${key}`];
+  return [`${tool}: ${command === undefined ? state : `off · to turn it on: ${command}`}`];
 }

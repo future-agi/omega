@@ -6,7 +6,7 @@ import { cleanup, render } from "ink-testing-library";
 import { makeChatApproveTool } from "./approval-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
-import { cp, fixtureSandbox, producerInput, WARNING } from "./approval-sanitize-test-support.js";
+import { cp, fixtureSandbox, producerInput, warnsOfHidden, WARNING } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
 import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
@@ -57,15 +57,22 @@ function mount(request: TuiApprovalRequest, rows: number) {
     onDecide={(decision) => { decisions.push(decision); }} />);
   return { ...view, decisions };
 }
+/** Longer than the choices have to stand below a text that was read to its end before one of them counts. */
+const READ_MS = 3_100;
+async function press(view: ReturnType<typeof mount>, key: string, after = READ_MS) {
+  vi.advanceTimersByTime(after);
+  view.stdin.write(key); await keyAlone(); await pause();
+}
 function visibility(frame: string, marks: readonly string[], rows: number) {
-  const lines = frame.split("\n");
+  const lines = frame.split(new RegExp(`${cp(27)}\\[[0-9;]*m`, "gu")).join("").split("\n");
   const viewport = lines.slice(0, Math.max(0, rows - 2)).join("\n");
-  return { allChangedVisible: marks.every((mark) => viewport.includes(mark)),
-    fits: lines.length <= rows - 2, disclosure: /changed line|lines?, v shows/u.test(frame) };
+  return { allChangedVisible: marks.every((mark) => viewport.includes(mark)), shown: marks.filter((mark) => viewport.includes(mark)).length,
+    fits: lines.length <= rows - 2, disclosure: /Show the rest first, \d+ more lines?|\+\d+ lines?, v shows/u.test(viewport),
+    offersYes: /^ *(?:❯ )?Yes/mu.test(viewport) };
 }
 
 // Exhaustive bounded sweep 120x8..40 for BOTH reviewer scenarios. All transitions are measured,
-// rather than inferring the boundary from planApprovalCard (the code being tested).
+// rather than inferring the boundary from the planner (the code being tested).
 for (const count of [6, 7]) for (let rows = 8; rows <= 40; rows += 1) {
   const id = `AS2-L-N${count}-R${rows}`;
   it(id, async () => {
@@ -73,33 +80,45 @@ for (const count of [6, 7]) for (let rows = 8; rows <= 40; rows += 1) {
     for (const hidden of [false, true]) {
       const input = await produced(id, count, hidden);
       const view = mount(input.request, rows);
+      let seen: ReturnType<typeof visibility>;
+      let once: boolean;
       try {
         await pause();
         const frame = view.lastFrame() ?? "";
-        const seen = visibility(frame, input.marks, rows);
-        expect(frame.includes(WARNING) === hidden, `${id}: overlay warning follows original content`).toBe(true);
+        seen = visibility(frame, input.marks, rows);
+        expect(warnsOfHidden(frame) === hidden, `${id}: overlay warning follows original content`).toBe(true);
+        expect.soft(seen.allChangedVisible || seen.disclosure, `${id}: changed rows without room are counted on the card`).toBe(true);
+        // Where the choices stand below each other, no yes is one of them before all of the change was on the screen.
+        if (hidden || !seen.allChangedVisible) expect.soft(seen.offersYes, `${id}: no yes stands on a card that was not read`).toBe(false);
+        if (rows >= 30) expect(hidden ? frame.includes("Show the whole text first") : seen.offersYes,
+          `${id}: a change with hidden characters shows its text first, another one offers its yes`).toBe(true);
         vi.advanceTimersByTime(2_000);
         view.stdin.write(cp(13));
         await pause();
-        let once = view.decisions.includes("once");
+        once = view.decisions.includes("once");
         expect.soft(seen.allChangedVisible || !once, `${id}: unseen changed rows cannot receive armed Enter approval`).toBe(true);
         if (rows === count + 4 && hidden) {
           expect.soft(!seen.allChangedVisible && seen.disclosure, `${id}: reviewer boundary hides and discloses changed rows`).toBe(true);
           expect.soft(!once, `${id}: warning-aware opening default is disarmed at reviewer boundary`).toBe(true);
         }
-        if (hidden) expect(!once, `${id}: hidden characters always take a second key`).toBe(true);
-        if (rows >= 30 && hidden) {
-          const opened = view.lastFrame() ?? "";
-          expect(opened.includes(WARNING) && visibility(opened, input.marks, rows).allChangedVisible,
-            `${id}: the second key comes with the warning and every changed row on the screen`).toBe(true);
-          vi.advanceTimersByTime(2_000);
-          view.stdin.write(cp(13));
-          await pause();
-          once = view.decisions.includes("once");
-        }
-        observations.push({ hidden, allChangedVisible: seen.allChangedVisible, fits: seen.fits, once });
-        if (rows >= 30) expect(once && seen.allChangedVisible, `${id}: fully visible local edit remains approvable`).toBe(true);
+        // "No" is marked for what holds characters that nobody sees, so the opening Enter is a no.
+        if (hidden) expect(view.decisions, `${id}: hidden characters open on no`).toEqual(["deny"]);
       } finally { view.unmount(); }
+      if (rows >= 30 && hidden) {
+        const again = mount(input.request, rows);
+        try {
+          await pause();
+          await press(again, "1");
+          expect(again.decisions, `${id}: hidden characters always take a second key`).toEqual([]);
+          const opened = again.lastFrame() ?? "";
+          expect(warnsOfHidden(opened) && visibility(opened, input.marks, rows).allChangedVisible,
+            `${id}: the second key comes with the warning and every changed row on the screen`).toBe(true);
+          await press(again, "1");
+          once = again.decisions.includes("once");
+        } finally { again.unmount(); }
+      }
+      observations.push({ hidden, allChangedVisible: seen.allChangedVisible, fits: seen.fits, once });
+      if (rows >= 30) expect(once && seen.allChangedVisible, `${id}: fully visible local edit remains approvable`).toBe(true);
     }
     console.info("APPROVAL_SANITIZE_R2_LAYOUT " + JSON.stringify({ id, columns: 120, rows, additions: count,
       observations, warningChangesVisibility: observations[0]?.allChangedVisible !== observations[1]?.allChangedVisible }));
@@ -115,9 +134,11 @@ for (const [count, rows] of [[6, 10], [7, 11], [14, 18]] as const) {
       await pause();
       expect(!visibility(view.lastFrame() ?? "", input.marks, rows).allChangedVisible,
         `${id}: changed rows start outside the viewport`).toBe(true);
-      vi.advanceTimersByTime(2_000);
-      view.stdin.write("1"); await keyAlone(); await pause();
+      await press(view, "1");
       expect.soft(!view.decisions.includes("once"), `${id}: shortcut cannot arm approval before unseen rows are reviewed`).toBe(true);
+      const opened = view.lastFrame() ?? "";
+      const seen = visibility(opened, input.marks, rows);
+      expect(seen.fits && seen.shown > 0 && warnsOfHidden(opened), `${id}: the first key opens the text, with room to read it in:\n${opened}`).toBe(true);
     } finally { view.unmount(); }
   });
 }
@@ -127,35 +148,43 @@ it("AS2-L-SCROLLED", async () => {
   const view = mount(input.request, 18);
   try {
     await pause();
-    vi.advanceTimersByTime(2_000);
-    view.stdin.write("v"); await keyAlone(); await pause();
+    await press(view, "v");
     const seen = new Set<string>();
     for (let n = 0; n <= 20; n += 1) {
       const frame = view.lastFrame() ?? "";
-      expect(frame.includes(WARNING), "AS2-L-SCROLLED: full view keeps warning visible").toBe(true);
+      expect(warnsOfHidden(frame), "AS2-L-SCROLLED: full view keeps warning visible").toBe(true);
       for (const mark of input.marks) if (frame.split("\n").slice(0, 16).join("\n").includes(mark)) seen.add(mark);
-      view.stdin.write(cp(27) + "[B"); await pause();
+      // Up and Down move between the choices below the text; `j` scrolls it by one row.
+      view.stdin.write("j"); await pause();
     }
     expect(seen.size === input.marks.length, "AS2-L-SCROLLED: every changed row was actually on screen").toBe(true);
     expect(view.decisions.length === 0, "AS2-L-SCROLLED: scrolling never approves").toBe(true);
     view.stdin.write("q"); await pause(); view.stdin.write("1"); await keyAlone(); await pause();
     expect(view.decisions.length === 0, "AS2-L-SCROLLED: hidden characters always take a second key").toBe(true);
-    vi.advanceTimersByTime(2_000);
-    view.stdin.write("1"); await keyAlone(); await pause();
+    // The choices have only just come: a key counts after three seconds, and one before that begins them anew.
+    for (const after of [2_000, 2_900]) {
+      await press(view, "1", after);
+      expect((view.lastFrame() ?? "").includes("too early: press 1 again in a moment") && view.decisions.length === 0,
+        `AS2-L-SCROLLED: ${after} ms after the last key is too early for a yes`).toBe(true);
+    }
+    await press(view, "1");
     expect(view.decisions.length === 1 && view.decisions[0] === "once", "AS2-L-SCROLLED: reviewed edit permits explicit approval").toBe(true);
   } finally { view.unmount(); }
-});
+}, 20_000);
 
 it("AS2-L-PARTIAL", async () => {
   const input = await produced("AS2-L-PARTIAL", 14, true);
   const view = mount(input.request, 18);
   try {
     await pause();
-    vi.advanceTimersByTime(2_000);
-    view.stdin.write("v"); await keyAlone(); await pause();
-    expect((view.lastFrame() ?? "").includes("the whole change"), "AS2-L-PARTIAL: real full view opened").toBe(true);
-    expect(!input.marks.every((mark) => (view.lastFrame() ?? "").includes(mark)),
-      "AS2-L-PARTIAL: opening full view did not yet show every changed row").toBe(true);
+    await press(view, "v");
+    const opened = view.lastFrame() ?? "";
+    expect(opened.includes("Nothing has run yet"), "AS2-L-PARTIAL: real full view opened").toBe(true);
+    const { shown, offersYes } = visibility(opened, input.marks, 18);
+    expect(shown > 0 && shown < input.marks.length, "AS2-L-PARTIAL: opening full view did not yet show every changed row").toBe(true);
+    expect(Number(/Show the next (?:\d+ lines|line), (\d+) (?:is|are) left/u.exec(opened)?.[1]),
+      "AS2-L-PARTIAL: the line below it counts the rows that were not there").toBe(input.marks.length - shown);
+    expect(offersYes, "AS2-L-PARTIAL: no yes stands there before they were").toBe(false);
     view.stdin.write("q"); await pause(); view.stdin.write("1"); await keyAlone(); await pause();
     expect.soft(!view.decisions.includes("once"), "AS2-L-PARTIAL: partial review cannot arm approval").toBe(true);
   } finally { view.unmount(); }

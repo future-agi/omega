@@ -2,7 +2,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { envKeyQuestion } from "../chat-command/env-key-question.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { vendorDefaultModel } from "../doctor/checks.js";
 import { providerCheckSentence } from "../run-key-lines.js";
@@ -24,10 +23,8 @@ afterEach(() => rmSync(home, { recursive: true, force: true }));
 /** Every place that names the model before a chat runs. */
 function named(extra: NodeJS.ProcessEnv): Record<string, string | undefined> {
   const env = { HOME: home, OMEGA_HOME: home, OPENAI_API_KEY: "fake-key", ...extra };
-  const question = envKeyQuestion({ vendor: "openai", envVar: "OPENAI_API_KEY" }, env);
   return {
     start: startModel("openai", "apiKey", env),
-    question: /\((\S+)\)\?/u.exec(question)?.[1],
     list: detectProviders(env).find((provider) => provider.vendor === "openai")?.defaultModel,
     doctor: vendorDefaultModel("openai", env),
     check: /openai\/(\S+) --live/u.exec(providerCheckSentence("openai", undefined, env) ?? "")?.[1],
@@ -35,7 +32,6 @@ function named(extra: NodeJS.ProcessEnv): Record<string, string | undefined> {
 }
 const all = (model: string) => ({
   start: model,
-  question: model,
   list: model,
   doctor: model,
   check: model,
@@ -70,7 +66,6 @@ describe("the default model that is named before a chat runs is the one the chat
     const { modelEnv } = VENDOR_PROFILES.openai;
     expect(named({ OPENAI_BASE_URL: OWN, [modelEnv]: "my-model" })).toMatchObject({
       start: "my-model",
-      question: "my-model",
       check: "my-model",
     });
   });

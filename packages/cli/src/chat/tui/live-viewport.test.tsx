@@ -1,3 +1,4 @@
+import { pageColumns } from "./page.js";
 import { describe, expect, it, vi } from "vitest";
 import { Box, Text, renderToString } from "ink";
 import { Markdown } from "./components/Markdown.js";
@@ -21,10 +22,10 @@ vi.mock("wrap-ansi", async (importOriginal) => {
   return { default: (...args: Parameters<typeof wrapAnsi>) => ((wraps.count += 1), wrapAnsi(...args)) };
 });
 
-/** What Ink actually paints: the body sits in the live block's 2-cell indent, like StreamingAssistant. */
+/** What Ink actually paints, as in StreamingAssistant. */
 function paintedRows(text: string, columns: number): number {
   const frame = renderToString(
-    <Box paddingLeft={2} flexDirection="column"><Markdown theme={plainTuiTheme} text={text} columns={columns} /></Box>,
+    <Box flexDirection="column"><Markdown theme={plainTuiTheme} text={text} columns={columns} /></Box>,
     { columns }
   );
   return frame.split("\n").length;
@@ -75,7 +76,7 @@ describe("live-viewport: row estimates match what Ink paints", () => {
   for (const columns of [20, 40, 60, 80, 100, 120, 200]) {
     it(`markdown bodies at ${columns} columns`, () => {
       for (const text of CORPUS) {
-        expect({ text: text.slice(0, 40), rows: estimateMarkdownRows(text, columns - 2, columns) })
+        expect({ text: text.slice(0, 40), rows: estimateMarkdownRows(text, pageColumns(columns), columns) })
           .toEqual({ text: text.slice(0, 40), rows: paintedRows(text, columns) });
       }
     });
@@ -147,7 +148,7 @@ describe("live-viewport: fitting the body", () => {
   it.each([40, 60, 80, 100, 200])("cuts a block of long code lines by the rows they paint at %i columns", (columns) => {
     const stable = ["Here is code:", "", "```ts", ...longCode(12), "```", "Done."].join("\n");
     for (let maxRows = 6; maxRows <= 30; maxRows += 1) {
-      const fit = fitLiveBody({ stable, pending: [], width: columns - 2, columns, maxRows });
+      const fit = fitLiveBody({ stable, pending: [], width: pageColumns(columns), columns, maxRows });
       expect({ maxRows, rows: fit.rows }).toEqual({ maxRows, rows: paintedRows(fit.stable, columns) });
       expect(fit.rows + (fit.hiddenLines > 0 ? 1 : 0)).toBeLessThanOrEqual(maxRows);
       if (fit.hiddenLines > 0) expect(fit.rows).toBe(maxRows - 1); // the last rows of a code line fill what is left
@@ -174,9 +175,9 @@ describe("live-viewport: fitting the body", () => {
 
   it("counts the end of a diagram as code when no box character is left in it", () => {
     const stable = ["```", "┌────┐", ...longCode(6), "```"].join("\n");
-    const fit = fitLiveBody({ stable, pending: [], width: 38, columns: 40, maxRows: 7 });
-    expect(fit.rows).toBe(6);
-    expect(paintedRows(fit.stable, 40)).toBe(6);
+    const fit = fitLiveBody({ stable, pending: [], width: 40, columns: 40, maxRows: 5 });
+    expect(fit.rows).toBe(4);
+    expect(paintedRows(fit.stable, 40)).toBe(4);
   });
 
   it.each([40, 60, 80, 100, 200])("the whole live block stays in its rows while long code streams at %i columns", (columns) => {
@@ -212,16 +213,16 @@ describe("live-viewport: sharing the block's budget", () => {
 
   it("folds an oversized tool lane and caps verbose thinking once the answer streams", () => {
     const plan = planLiveBlock({ maxRows: 20, settledCount: 4, toolRows: Array.from({ length: 12 }, () => 1), thinking: true, thinkingTextRows: 40, hasAnswer: true, extraRows: 1 });
-    // 17 rows after header + cursor → lane ≤ 8 (7 newest tools + the note), thinking 2 + 2, body the rest.
-    expect(plan).toEqual({ settledShown: 0, toolsShown: 7, laneHidden: 9, laneNote: true, thinkingShown: true, thinkingTextRows: 2, bodyRows: 5 });
-    const total = 2 + 1 + (plan.toolsShown + plan.settledShown + 1) + (2 + plan.thinkingTextRows) + plan.bodyRows;
+    // 18 rows after the empty row and the cursor → lane ≤ 9 (8 newest tools + the note), thinking 2 + 2, body the rest.
+    expect(plan).toEqual({ settledShown: 0, toolsShown: 8, laneHidden: 8, laneNote: true, thinkingShown: true, thinkingTextRows: 2, bodyRows: 5 });
+    const total = 1 + 1 + (plan.toolsShown + plan.settledShown + 1) + (2 + plan.thinkingTextRows) + plan.bodyRows;
     expect(total).toBeLessThanOrEqual(20);
   });
 
   it("holds a floor-sized budget: the lane, its note and thinking drop before the body's one row", () => {
     const toolRows = [1, 2, 1];
     const rowsOf = (plan: ReturnType<typeof planLiveBlock>, extraRows: number): number =>
-      2 + extraRows + plan.settledShown + toolRows.slice(toolRows.length - plan.toolsShown).reduce((sum, r) => sum + r, 0)
+      1 + extraRows + plan.settledShown + toolRows.slice(toolRows.length - plan.toolsShown).reduce((sum, r) => sum + r, 0)
       + (plan.laneNote ? 1 : 0) + (plan.thinkingShown ? 2 + plan.thinkingTextRows : 0) + plan.bodyRows;
     for (const thinking of [false, true]) {
       for (const extraRows of [0, 1]) {
@@ -233,6 +234,6 @@ describe("live-viewport: sharing the block's budget", () => {
       }
     }
     const floor = planLiveBlock({ maxRows: 4, settledCount: 0, toolRows: [1, 1], thinking: false, thinkingTextRows: 0, hasAnswer: true, extraRows: 1 });
-    expect(floor).toEqual({ settledShown: 0, toolsShown: 0, laneHidden: 2, laneNote: false, thinkingShown: false, thinkingTextRows: 0, bodyRows: 1 });
+    expect(floor).toEqual({ settledShown: 0, toolsShown: 0, laneHidden: 2, laneNote: true, thinkingShown: false, thinkingTextRows: 0, bodyRows: 1 });
   });
 });

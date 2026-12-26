@@ -14,6 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+const NPM = { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.0" } as const;
 it.each([
   ["the folder is not there", "missing", undefined, "ENOENT"],
   ["the program is not there", "", "no-node", "ENOENT"],
@@ -27,11 +28,8 @@ it.each([
     env,
     {
       interactive: true,
-      detectMethod: () => ({
-        kind: "npm-registry",
-        packageName: "@future-agi/omega",
-        version: "1.0.0",
-      }),
+      // Only a checkout's check runs in the folder of the chat.
+      detectMethod: () => (folder === "" ? NPM : { kind: "git-checkout", root }),
       spawn: (command, args, options) =>
         (child = spawn(program === undefined ? command : path.join(root, program), [...args], {
           ...options,

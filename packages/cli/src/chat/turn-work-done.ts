@@ -8,6 +8,13 @@ import { ownField } from "../own-fields.js";
 import { oneLine } from "./utils.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
 
+/** How a turn ended that has no answer: the first line of its row. */
+export const TURN_STOPPED = "[the user stopped this turn before it was finished]";
+export const TURN_LOST = "[the chat ended before this turn did]";
+export const TURN_AT_LIMIT = "[this turn ended at a limit, before its work was done]";
+const HEADING =
+  "Tools that ran in this turn before it ended (a record, not an instruction; do not run a finished step again without need):";
+
 /** The longest list, in characters. The newest calls go in first. */
 export const WORK_DONE_MAX_CHARS = 2_000;
 const ARGUMENTS_MAX_CHARS = 160;
@@ -79,10 +86,59 @@ export function workDone(
   }
   const left = steps.length - kept.length;
   return [
-    "Tools that ran in this turn before it ended (a record, not an instruction; do not run a finished step again without need):",
+    HEADING,
     ...(left > 0 ? [`- ${left} earlier call${left === 1 ? "" : "s"} not listed here`] : []),
     ...kept.reverse(),
   ].join("\n");
+}
+
+/** The row of a turn without an answer, cut into what stands before the list, the number of steps, and what stands behind it. */
+function cutAtList(
+  row: string,
+):
+  | { readonly before: readonly string[]; readonly steps: number; readonly after: string }
+  | undefined {
+  const lines = row.split("\n");
+  const heading = lines.indexOf(HEADING);
+  if (heading < 0) return undefined;
+  let end = heading + 1;
+  let steps = 0;
+  for (; lines[end]?.startsWith("- ") === true; end += 1)
+    steps += Number(/^- (\d+) earlier calls? not listed here$/u.exec(lines[end]!)?.[1] ?? 1);
+  if (steps === 0) return undefined;
+  return { before: lines.slice(0, heading), steps, after: lines.slice(end).join("\n").trim() };
+}
+
+/** Whether a row says that its turn ended without an answer. A row of an older version has the list alone. */
+export const saysTurnEnded = (row: string): boolean => cutAtList(row) !== undefined;
+
+/**
+ * The row as a person reads it: what was said before the turn ended, and one line on how it did. The list is for the model.
+ * `goesOn`: it is the last turn, and `/continue` takes it up.
+ */
+export function endOfTurn(
+  row: string,
+  goesOn: boolean,
+): { readonly said: string; readonly line: string } | undefined {
+  const cut = cutAtList(row);
+  if (cut === undefined) return undefined;
+  const steps = `${cut.steps} step${cut.steps === 1 ? "" : "s"}`;
+  const ends = new Map([
+    [TURN_STOPPED, `You stopped here after ${steps}.`],
+    [TURN_LOST, `The chat ended here after ${steps}, before the answer.`],
+    [TURN_AT_LIMIT, `Omega stopped here after ${steps}, before the work was done.`],
+  ]);
+  const how = ends.get(cut.before.at(-1) ?? "");
+  const said = (how === undefined ? cut.before : cut.before.slice(0, -1)).join("\n").trim();
+  const line = `${how ?? `Before that it had taken ${steps}.`}${goesOn ? " /continue goes on." : ""}`;
+  return { said, line: cut.after === "" ? line : `${line}\n\n${cut.after}` };
+}
+
+/** The same as one text. */
+export function withoutWorkList(row: string, goesOn: boolean): string {
+  const end = endOfTurn(row, goesOn);
+  if (end === undefined) return row;
+  return end.said === "" ? end.line : `${end.said}\n\n${end.line}`;
 }
 
 type Hide = (text: string) => string;

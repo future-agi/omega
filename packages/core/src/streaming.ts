@@ -15,7 +15,7 @@ import { projectModelRequestForProviderToolResultMedia } from "./model-provider-
 import { iterateWithAbort, promiseWithAbort } from "./streaming-abort.js";
 import { modelResponseOutputTruncation } from "./model-finish-reason-output-cap.js";
 import { isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
-import { MODEL_STREAM_STALL_RETRY_STATUS, MODEL_STREAM_STALLED_ERROR_CODE, ModelStreamStalledError, modelStreamStalledErrorOf, notifyModelStreamStallRetry } from "./model-stream-stall.js";
+import { MODEL_STREAM_STALL_RETRY_STATUS, MODEL_STREAM_STALLED_ERROR_CODE, ModelStreamStalledError, modelStreamStalledErrorOf, notifyModelStreamStallRetry } from "./model-stream-stall.js"; import { openAnswerLine } from "./model-answer-line.js";
 import { overridesOnlyGenerate } from "./provider-generate-layer.js";
 import { physicalProviderMap } from "./model-provider-physical-map.js";
 
@@ -74,7 +74,7 @@ export async function* streamModelResponse(
     for (;;) {
     let consuming = false;
     try {
-      for await (const event of iterateWithAbort(provider.stream(providerRequest), providerRequest.signal)) {
+      for await (const event of iterateWithAbort(openAnswerLine().read(() => provider.stream(providerRequest)), providerRequest.signal)) {
         if (event.gatewayEvidence !== undefined) gatewayEvidence = event.gatewayEvidence;
         throwIfModelStreamAborted(providerRequest.signal, provider.id);
         consuming = true;

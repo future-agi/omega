@@ -510,8 +510,10 @@ function whatMkdirMakes(
   const around = path.dirname(at);
   const hasPlace =
     withParents || isFolder(around) || asFolder(earlier, realPlace(around)) === "folder";
-  // `mkdir a/../b` fails without a folder `a`.
-  return hasPlace && !regExpTest(/[^./].*\/\.\.(?:\/|$)/u, text) ? "folder" : "perhaps";
+  // `mkdir a/../b` and `mkdir a/.` fail without a folder `a`.
+  const isPlain =
+    !regExpTest(/[^./].*\/\.\.(?:\/|$)/u, text) && (withParents || !regExpTest(/\/\.\/*$/u, text));
+  return hasPlace && isPlain ? "folder" : "perhaps";
 }
 
 // Does an earlier yes reach this place? -----------------------------------------------------------------------------
@@ -656,6 +658,24 @@ const BECAUSE: ReadonlyMap<string, string> = new Map([
   ["git_network", "this gets changes from another computer"],
   ["git_changes_repository", "this changes the git repository of this project"],
   ["writes_workspace_file", "this writes a file"],
+  ["file_write", "this writes a file"],
+  ["find_delete", "this deletes files"],
+  ["recursive_remove", "this deletes files"],
+  ["git_push_egress", "this sends your code away"],
+  ["git_remote_network", "this gets changes from another computer"],
+  ["network_egress", "this can send something away"],
+  ["network_egress_upload", "this sends something to another computer"],
+  ["remote_code_execution", "this runs a program from the web"],
+  ["inline_code_execution", "this runs program text that Omega cannot read"],
+  ["stdin_code_execution", "this runs program text that Omega cannot read"],
+  ["arbitrary_command_exec", "this can start any other program"],
+  ["rg_command_exec", "rg can start another program with this"],
+  ["adhoc_network_server", "this opens a server that other computers can reach"],
+  ["credential_access", "this reaches a place where passwords and keys are kept"],
+  ["sensitive_credential_path", "this reaches a place where passwords and keys are kept"],
+  ["omega_credential_vault", "this reaches the place where Omega keeps your keys"],
+  ["deployment_change", "this can change something that other people use"],
+  ["nested_too_deep", "Omega cannot read everything this line will run"],
   ["env_command_injection", "this changes which programs are started"],
   ["git_command_hook", "git can start another program with this"],
   [
@@ -844,7 +864,9 @@ const DELETING = new Set([
   "teardown",
 ]);
 function whyAct(word: string, line: string): string {
-  if (word === "push" && regExpTest(/\bgit\s/u, line)) return "this sends your code away";
+  const isGits = regExpTest(/\bgit\s/u, line);
+  if (word === "push" && isGits) return "this sends your code away";
+  if (word === "apply" && isGits) return "this changes the files that the patch names";
   if (["publish", "release", "upload", "push"].includes(word))
     return `this publishes something (${word})`;
   if (DELETING.has(word)) return `this deletes something (${word})`;

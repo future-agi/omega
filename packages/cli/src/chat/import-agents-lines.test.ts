@@ -34,7 +34,7 @@ describe("/import agents login lines (Q-e)", () => {
     expect(hint).not.toMatch(/reuse via \/login/);
     expect(hint).toContain("GEMINI_API_KEY");
     expect(hint).toContain("/login");
-    expect(hint).toContain("Use an API key");
+    expect(hint).toContain("Paste an API key");
     expect(hint).toMatch(/not imported/);
   });
 

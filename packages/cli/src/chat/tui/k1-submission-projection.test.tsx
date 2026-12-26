@@ -36,8 +36,8 @@ describe("C26 repair origin paint custody", () => {
       const raw = { ...request, command: "chmod 777 fixture.txt", origin };
       const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={raw} onDecide={onDecide}
         columns={columns} rows={rows} motion="off" />);
-      await vi.waitFor(() => expect(view.lastFrame()).toContain("from · background lane bg-1 · Co\\u202eder"));
-      expect(view.lastFrame()).toContain("Hidden characters found");
+      await vi.waitFor(() => expect(view.lastFrame()).toContain("background lane bg-1 · Co\\u202eder asks."));
+      expect(view.lastFrame()?.replace(/\s+/gu, " ")).toContain("It holds characters that cannot be seen; they are shown here as codes.");
       expect(view.lastFrame()).not.toContain(String.fromCharCode(0x202e));
       expect(view.lastFrame()).toContain("chmod 777 fixture.txt");
       expect(raw.origin).toBe(origin); expect(raw.command).toBe("chmod 777 fixture.txt");
@@ -50,13 +50,19 @@ describe("C26 repair origin paint custody", () => {
     const raw = { ...request, origin: "background lane bg-pages · Coder", command: Array.from({ length: 40 }, (_, i) => `echo row-${i}`).join("\n") };
     const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={raw} onDecide={onDecide}
       columns={80} rows={30} motion="off" />);
-    await vi.waitFor(() => expect(view.lastFrame()).toContain(`from · ${raw.origin}`));
+    await vi.waitFor(() => expect(view.lastFrame()).toContain(`${raw.origin} asks.`));
     view.stdin.write(String.fromCharCode(15));
-    await vi.waitFor(() => expect(view.lastFrame()).toContain("the whole request · lines 1"));
-    expect(view.lastFrame()).toContain(`from · ${raw.origin}`);
-    view.stdin.write(" ");
-    await vi.waitFor(() => expect(view.lastFrame()).not.toContain("echo row-0"));
-    expect(view.lastFrame()).toContain(`from · ${raw.origin}`);
+    await vi.waitFor(() => expect(view.lastFrame()).toContain("Nothing has run yet"));
+    expect(view.lastFrame()).toContain("echo row-0");
+    expect(view.lastFrame()).toContain(`${raw.origin} asks.`);
+    for (let page = 0; page < 6 && !view.lastFrame()!.includes("echo row-39"); page += 1) {
+      const before = view.lastFrame();
+      view.stdin.write(" ");
+      await vi.waitFor(() => expect(view.lastFrame()).not.toBe(before));
+      expect(view.lastFrame()).not.toContain("echo row-0\n");
+      expect(view.lastFrame()).toContain(`${raw.origin} asks.`);
+    }
+    expect(view.lastFrame()).toContain("echo row-39");
     expect(onDecide).not.toHaveBeenCalled();
   });
 

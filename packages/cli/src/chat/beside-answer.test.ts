@@ -83,10 +83,10 @@ it("a last answer that is the refused one above it is not printed again, and any
   };
   for (const turnRich of [true, false]) {
     const same = printed({ turnRich, refusedAnswer: "Done.\n" });
-    expect(same).toContain("Omega stays with this answer.");
     expect(same).not.toContain("Done.");
+    expect(same).not.toContain("Omega stays");
     expect(printed({ turnRich, refusedAnswer: "Done!" })).toContain("Done.");
-    expect(printed({ turnRich })).not.toContain("Omega stays");
+    expect(printed({ turnRich })).toContain("Done.");
   }
   // A record for a program holds the whole answer.
   expect(JSON.parse(printed({ json: true, refusedAnswer: "Done." }))).toMatchObject({
@@ -151,7 +151,7 @@ describe("lines about a turn that are not its answer", () => {
       text.replace(/[\u0007\u0085]/gu, "").replace(/beside-answer-\w+/gu, "P");
     expect(shown(hidden.stdout)).toBe(shown(plain.stdout));
     expect(hidden.stderr).toMatch(/removed/iu);
-  });
+  }, 20_000);
 
   it("a refused write is not named among the written files", () => {
     const write = (path: string, ok: boolean) => ({

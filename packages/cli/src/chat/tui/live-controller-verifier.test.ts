@@ -43,6 +43,7 @@ class RefutingSkepticProvider implements ModelProvider {
       this.skepticCalls += 1;
       return { content: `VERDICT: WRONG\nFLAW: ${FLAW}` };
     }
+    if (request.agent.id === "chat-finding-kind") return { content: "KIND: MISSING" };
     const offersTool = this.toolName !== undefined && request.tools.some((tool) => tool.name === this.toolName);
     this.toolAnswers = request.messages.filter((message) => message.role === "tool").map((message) => JSON.stringify(message.content));
     const toolSettled = this.toolAnswers.length > 0;
@@ -137,7 +138,10 @@ class HangingSkepticProvider extends RefutingSkepticProvider {
   }
 }
 
-async function startTurn(provider: RefutingSkepticProvider, prompt: string) {
+/** Each answer is looked at, as an operator can set it (look-verdict.ts). */
+const EACH_ANSWER = { OMEGA_CHAT_VERIFY_RETRIES: "1" };
+
+async function startTurn(provider: RefutingSkepticProvider, prompt: string, looks: Record<string, string> = EACH_ANSWER) {
   const workspaceRoot = await createGitTestWorkspace("omega-tui-verifier-");
   const c = collector();
   const controller = createLiveTuiController({
@@ -145,7 +149,7 @@ async function startTurn(provider: RefutingSkepticProvider, prompt: string) {
       provider,
       memory: new InMemoryMemoryStore(),
       workspace: workspaceRoot,
-      env: { OMEGA_SOURCE_DIVERSITY_GATE: "0", OMEGA_ANSWER_CONTRACT_AUDIT: "0" },
+      env: { ...looks, OMEGA_SOURCE_DIVERSITY_GATE: "0", OMEGA_ANSWER_CONTRACT_AUDIT: "0" },
     },
     args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
     workspaceRoot,
@@ -154,12 +158,13 @@ async function startTurn(provider: RefutingSkepticProvider, prompt: string) {
   c.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
   await controller.start(c.handlers);
   controller.setWorkflowMode?.("direct");
-  controller.submit(prompt);
+  if (prompt.startsWith("/")) controller.dispatchSlash!(prompt);
+  else controller.submit(prompt);
   return { c, workspaceRoot, controller };
 }
 
-async function runOneTurn(provider: RefutingSkepticProvider, prompt: string) {
-  const { c, workspaceRoot } = await startTurn(provider, prompt);
+async function runOneTurn(provider: RefutingSkepticProvider, prompt: string, looks?: Record<string, string>) {
+  const { c, workspaceRoot } = await startTurn(provider, prompt, looks);
   await vi.waitFor(() => {
     expect(c.status.some((status) => status.settledTurn === true)).toBe(true);
   }, { timeout: 20_000 });
@@ -167,6 +172,58 @@ async function runOneTurn(provider: RefutingSkepticProvider, prompt: string) {
 }
 
 describe("TUI turns and the interactive adversarial verifier", () => {
+  it("asks nobody about the answer to an ordinary message, and looks when asked and in the round of a goal", async () => {
+    const played = async (prompt: string) => {
+      const provider = new RefutingSkepticProvider("file_write", "Added the line to notes.txt.");
+      const { c, workspaceRoot } = await runOneTurn(provider, prompt, {});
+      expect(await readFile(path.join(workspaceRoot, "notes.txt"), "utf8")).toBe("hello from the fixture\n");
+      return { looks: provider.skepticCalls, text: c.messages.map((message) => message.text).join("\n") };
+    };
+    const ordinary = await played("add a hello line to notes.txt");
+    expect(ordinary.looks).toBe(0);
+    expect(ordinary.text).toContain("Added the line to notes.txt.");
+    expect(ordinary.text).not.toMatch(/independent check|Not verified|second look/u);
+    expect((await played("add a hello line to notes.txt and double-check it")).looks).toBeGreaterThan(0);
+    expect((await played("/goal run add a hello line to notes.txt --max-iterations 1")).looks).toBeGreaterThan(0);
+  }, 90_000);
+
+  it("a goal whose look cannot be done pauses with one sentence and starts no other round until /goal resume", async () => {
+    class NobodyLooks extends RefutingSkepticProvider {
+      rounds = 0;
+      canLook = false;
+      override async generate(request: ModelRequest): Promise<ModelResponse> {
+        if (request.agent.id !== SKEPTIC_ID) return super.generate(request);
+        this.skepticCalls += 1;
+        if (!this.canLook) throw new Error("the model does not answer");
+        return { content: "VERDICT: CORRECT" };
+      }
+      override async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+        if (request.agent.id === SKEPTIC_ID) {
+          yield { kind: "model.stream.completed", response: await this.generate(request) };
+          return;
+        }
+        if (JSON.stringify(request.messages.at(-1)?.content).includes("autonomous iteration")) this.rounds += 1;
+        yield* super.stream(request);
+      }
+    }
+    const provider = new NobodyLooks("file_write", "Added the line to notes.txt.\n[[goal-met]]");
+    const { c, controller } = await startTurn(provider, "/goal run add a hello line to notes.txt", {});
+    const lines = () => c.messages.filter(({ role }) => role === "system").map(({ text }) => text);
+    const PAUSE = "The goal looks reached, but nobody could check it: the model did not answer. /goal resume goes on.";
+    await vi.waitFor(() => expect(lines()).toContain(PAUSE), { timeout: 30_000 });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(provider.rounds).toBe(1);
+    provider.canLook = true;
+    controller.dispatchSlash!("/goal resume");
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("objective met after 2 iterations"), { timeout: 30_000 });
+    expect(lines().filter((line) => line === PAUSE)).toHaveLength(1);
+    controller.dispatchSlash!("/goal resume");
+    expect(lines().at(-1)).toBe("No goal is paused. /goal run <objective> starts one.");
+    // The screen begins a run, with a clock, for each row whose id says that a goal starts.
+    expect(c.messages.at(-1)?.id).toMatch(/^goal-status-/u);
+    expect(c.messages.filter(({ id }) => id.startsWith("goal-start-"))).toHaveLength(2);
+  }, 90_000);
+
   it("delivers a finished edit with one caveat line instead of 'Message failed'", async () => {
     const provider = new RefutingSkepticProvider("file_write", "Added the line to notes.txt.");
     const { c, workspaceRoot } = await runOneTurn(provider, "add a hello line to notes.txt");
@@ -181,7 +238,7 @@ describe("TUI turns and the interactive adversarial verifier", () => {
       message.role === "assistant" && message.text.includes("Added the line to notes.txt."));
     expect(answerIndex, transcript).toBeGreaterThanOrEqual(0);
     const caveats = c.messages.filter((message) =>
-      message.role === "system" && message.text.startsWith("⚠ An independent check could not confirm this:"));
+      message.role === "system" && message.text.startsWith("Still open:"));
     expect(caveats, transcript).toHaveLength(1);
     expect(caveats[0]!.text).toContain(FLAW);
     expect(c.messages.indexOf(caveats[0]!)).toBeGreaterThan(answerIndex);

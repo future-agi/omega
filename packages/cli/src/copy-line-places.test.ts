@@ -162,6 +162,8 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "deploy-scale.ts": "2 own",
   "deploy-walk-output.ts": "6 own",
   "dev/dev-command.ts": "2 own typed",
+  "dev/dev-env-file.ts": "2 own",
+  "dev/dev-print.ts": "1 text", // how many runs wait, and when they start
   "dev/export-confirmation-fixture.ts": "3 own text",
   "dev/studio-export-lock.ts": "4 own text",
   "dispatch-inventory.ts": "3 own",
@@ -348,6 +350,7 @@ const OTHER_PACKAGES: Readonly<Record<string, string>> = {
   "studio-ui/src/run-options/snippet-code.ts": "1 kept",
   "studio/src/boundary/protected-project-loader.ts": "3 own text",
   "studio/src/boundary/provider-settings.ts": "1 own",
+  "studio/src/keys/env-file.ts": "2 kept", // the folder of the project: `typed` quotes it, or there is no command
   "studio/src/keys/one-key.ts": "2 own",
   "studio/src/keys/providers.ts": "4 own",
   "studio/src/module-scope.ts": "3 text",

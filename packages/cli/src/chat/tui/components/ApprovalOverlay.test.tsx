@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
-import { noAnswerBefore, promptTakesEnter } from "../prompt-ready.test-helper.js";
+import { noAnswerBefore, ownPromptTime, promptTakesEnter } from "../prompt-ready.test-helper.js";
 import {
   APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS,
   APPROVAL_SESSION_NEEDS_TRUST_GLOSS,
@@ -30,10 +30,10 @@ import { makeChatApproveTool } from "../../approval-gate.js";
 import { asBuiltInCall } from "../../built-in-request.test-helper.js";
 import type { ChatConfirmRequest } from "../../types.js";
 import { safeTuiHandlers } from "../error-safety.js";
+import { ASKED_FOR_LACK_OF_TRUST } from "../../approval-decline-copy.js";
 import { APPROVAL_WINDOW_TOO_SMALL, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
-import { QUESTION_NEW_MS, QUESTION_OVER_WINDOW_MS } from "../consent-gesture.js";
+import { QUESTION_NEW_MS, QUESTION_OVER_WINDOW_MS, WRITING_OVER_MS } from "../consent-gesture.js";
 import { defaultTuiTheme } from "../theme.js";
-import { NO_WAITS_MS } from "./said-no.js";
 import { KEY_ALONE_MS } from "../typing-pause.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 
@@ -42,11 +42,17 @@ const { render, cleanup } = createTrackedInkRenderer();
 beforeEach(noAnswerBefore);
 afterEach(cleanup);
 
-/** T4b — menu order is now least permissive FIRST, derived from {@link APPROVAL_PERMISSION_RANK}. It
- *  used to be `once · session · always · deny`, which parked the SAVED grant right beside the option
- *  the prompt opens on. */
+/** The choices a request offers, least permissive first ({@link APPROVAL_PERMISSION_RANK}). The card draws the plain yes
+ *  first, "No" below it, and then what covers more than this one time ({@link CHOICES}). */
 const ALL = ["deny", "once", "session", "always"] as const;
 const NO_ALWAYS = ["deny", "once", "session"] as const;
+/** The choices of `baseRequest` as they stand on the card, from the first to the last. */
+const CHOICES = ["Yes", "No", "Yes, for exactly this until I close Omega", "Yes, also after I close Omega"] as const;
+const HINT = "Or write what it should do instead.";
+/** The end of the card for `baseRequest` as it opens. */
+const OPENS_ON_NO = `Yes ❯ No ${CHOICES[2]} ${CHOICES[3]} ${HINT}`;
+/** A key in front of a choice: the keys work, and stand on no card. */
+const KEYS_ON_CHOICES = /\besc (?:deny|no)\b|\b1 (?:once|yes)\b|\b2 (?:session|allow)\b|\b3 always\b/iu;
 
 /** Raw terminal bytes for the keys that actually decide. */
 const ESC = "\u001b";
@@ -60,10 +66,24 @@ const ENTER = "\r";
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** Ink attaches its stdin listener on mount — a chunk written before that is dropped on the floor. */
 const SETTLE = 50;
+/** Moves the mark from "No", where `baseRequest` opens, up to the plain yes above it. */
+async function toYes(stdin: { write: (s: string) => void }): Promise<void> {
+  stdin.write(UP);
+  await sleep(SETTLE);
+}
+/** Moves it from "No" down to the last choice, the yes that is saved. */
+async function toSavedYes(stdin: { write: (s: string) => void }): Promise<void> {
+  for (let step = 0; step < 2; step += 1) {
+    stdin.write(DOWN);
+    await sleep(SETTLE);
+  }
+}
 /** A fresh card takes keys after this. */
 const takesKeys = (): Promise<void> => sleep(QUESTION_NEW_MS + 100);
 /** A key of the card counts once nothing has followed it. */
 const alone = (): Promise<void> => sleep(KEY_ALONE_MS + 100);
+/** Longer than the mark that a 2 or a 3 has moved stands before an Enter takes it. */
+const MARK_STANDS_MS = 1_100;
 
 /** A frame as one line of words: no colour codes, no card border, whitespace collapsed (the pill row). */
 const plain = (text: string): string =>
@@ -117,14 +137,9 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("Omega wants to run this command");
-    expect(frame).toContain("risk: filesystem write"); // risk/factor token demoted to a suffix, not the headline
-    expect(frame).toContain("filesystem write");
-    expect(frame).toContain("rm -rf /tmp/build && pnpm install");
-    expect(frame).toContain("once");
-    expect(frame).toContain("session");
-    expect(frame).toContain("always");
-    expect(frame).toContain("deny");
+    expect(frame).toContain("Omega wants to run rm -rf /tmp/build && pnpm install");
+    expect(frame).toContain("Risk: filesystem write."); // the reason stands below the question, not in it
+    expect(plain(frame)).toContain(OPENS_ON_NO);
   });
 
   it("shows the trusted remote execution target on an approval card", () => {
@@ -135,35 +150,38 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
         onDecide={() => {}}
       />
     );
-    expect(lastFrame() ?? "").toContain("on remote workspace https://workspace.example");
+    expect(lastFrame() ?? "").toContain("On the computer https://workspace.example.");
   });
 
-  it("renders every option in the same label cell shape (UXC-7: no width jump on the active row)", () => {
+  it("keeps every choice in its place while the mark moves (UXC-7: no width jump on the active row)", async () => {
+    const { lastFrame, stdin } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} />
+    );
+    /** The rows without colour and without the mark: what must not move. */
+    const still = (): string => (lastFrame() ?? "").split(new RegExp(`${ESC}\\[[0-9;]*m`, "g")).join("").replace("❯", " ");
+    const before = still();
+    for (const choice of CHOICES) expect(before.split("\n").map((row) => row.trimEnd())).toContain(`   ${choice}`);
+    await promptTakesEnter();
+    for (const [key, marked] of [[UP, "❯ Yes No"], [DOWN, "Yes ❯ No"], [DOWN, `No ❯ ${CHOICES[2]}`], [DOWN, `${CHOICES[2]} ❯ ${CHOICES[3]}`]] as const) {
+      stdin.write(key);
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(marked));
+      expect(still()).toBe(before);
+    }
+  });
+
+  it("says in plain words what each choice covers, and names no key (Y2 clarity)", () => {
     const { lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} />
     );
-    const frame = lastFrame() ?? "";
-    // The default-highlighted option is "deny" (T4/T4b: the prompt opens on the safe option, which is
-    // also option 0 now that the menu escalates); in this harness inverse strips to plain text, so the
-    // active row must ALSO read as the same ` label ` pill (the old code rendered the active one as
-    // ` o · once `, a structurally different shape that made the row width jump while tabbing).
-    expect(frame).toContain(" once ");
-    expect(frame).toContain(" session ");
-    expect(frame).toContain(" always ");
-    expect(frame).toContain(" deny ");
-    expect(frame).not.toContain("o · once"); // the divergent active shape is gone
-  });
-
-  it("shows a plain-language gloss of the highlighted option + a mode tip (Y2 clarity)", () => {
-    const { lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} />
-    );
-    const frame = lastFrame() ?? "";
-    // T4 — the overlay now OPENS on `deny`, so this is deny's gloss. Running is never the resting
-    // state of a security prompt: it always costs a deliberate navigation gesture.
-    expect(frame).toContain(APPROVAL_OPTION_GLOSS.deny);
-    expect(frame).toMatch(/\/mode/);
-    expect(frame).toMatch(/\/permissions/);
+    const frame = plain(lastFrame() ?? "");
+    // T4 — the overlay OPENS on "No". Running is never the resting state of a security prompt: it always
+    // costs a deliberate navigation gesture.
+    expect(frame).toContain("❯ No");
+    expect(frame).toContain("for exactly this until I close Omega");
+    expect(frame).toContain("also after I close Omega");
+    expect(frame).toContain(HINT);
+    expect(frame).not.toMatch(KEYS_ON_CHOICES);
+    expect(frame).not.toMatch(/\btip:|HMAC|\bonce\b|\bsession\b|\bdeny\b/u);
     // Shift+Tab is consumed as Tab on this overlay (and App's mode-cycle is gated off while it is
     // up). Advertising it here was a lie; the mode change is after this prompt.
     expect(frame).not.toMatch(/Shift\+Tab/);
@@ -225,20 +243,17 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     }
   });
 
-  it("says on the 'session' and 'always' rows that a folder without trust can ask again", async () => {
-    const rowIn = async (request: TuiApprovalRequest, steps = 3): Promise<string> => {
-      const { lastFrame, stdin } = render(
-        <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={120} rows={40} />
-      );
-      await takesKeys();
-      for (let step = 0; step < steps; step += 1) { stdin.write(RIGHT); await sleep(SETTLE); }
-      return plain(lastFrame() ?? "");
-    };
-    expect(await rowIn({ ...baseRequest, permanentNeedsTrust: true }, 2)).toContain(APPROVAL_SESSION_NEEDS_TRUST_GLOSS.slice(0, 60));
-    expect(await rowIn({ ...baseRequest, kind: "tool-call", permanentNeedsTrust: true }, 2)).toContain("allow this exact call");
-    expect(await rowIn(baseRequest, 2)).toContain("allow this exact command until you close Omega");
-    expect(await rowIn({ ...baseRequest, permanentNeedsTrust: true })).toContain(APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS.slice(0, 60));
-    expect(await rowIn(baseRequest)).toContain("always allow this exact command in this project");
+  it("says in a folder without trust that Omega asks each time, and only there", () => {
+    const cardOf = (request: TuiApprovalRequest): string => plain(render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={120} rows={40} />
+    ).lastFrame() ?? "");
+    // The gate offers no wider yes there (`withoutRememberedAnswers` in approval-gate.ts).
+    const untrusted = cardOf({ ...baseRequest, askedForLackOfTrust: true, permanentNeedsTrust: true, allowPermanent: false, allowedDecisions: ["deny", "once"] });
+    expect(untrusted).toContain(ASKED_FOR_LACK_OF_TRUST);
+    expect(untrusted).toMatch(/not trusted.*asks each time.*\/trust.* Yes ❯ No /u);
+    expect(cardOf(baseRequest)).not.toContain("trusted");
+    // The card for very few rows still says it at the choice.
+    expect(APPROVAL_SESSION_NEEDS_TRUST_GLOSS).toMatch(/not trusted.*can ask again/i);
     expect(APPROVAL_ALWAYS_NEEDS_TRUST_GLOSS).toMatch(/not trusted.*can ask again.*"\/trust" makes it last.*takes two enters/i);
   });
 
@@ -246,9 +261,9 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     const { lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, allowPermanent: false }} onDecide={() => {}} />
     );
-    const frame = lastFrame() ?? "";
-    expect(frame).not.toContain("always");
-    expect(frame).toContain("deny");
+    const frame = plain(lastFrame() ?? "");
+    expect(frame).not.toContain(CHOICES[3]);
+    expect(frame).toContain(`Yes ❯ No ${CHOICES[2]} ${HINT}`);
   });
 
   it("renders browser login pauses as sign-in-and-resume, without reusable permission choices", () => {
@@ -296,8 +311,8 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     );
 
     expect(widest).toBeLessThanOrEqual(columns);
-    expect(frame).toMatch(/\bonce\b/u);
-    expect(frame).toMatch(/\bdeny\b/u);
+    expect(frame).toMatch(/^\s+Yes\s*$/mu);
+    expect(frame).toMatch(/❯ No\b/u);
   });
 
   it("redacts login query and fragment text from the terminal destination", () => {
@@ -312,9 +327,8 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
     );
     await promptTakesEnter();
-    // T4b — ALL = [deny, once, session, always]; the overlay opens on deny, so ONE ↓ reaches "once".
-    stdin.write(DOWN);
-    await sleep(SETTLE);
+    // The card opens on "No", its second choice; the plain yes is its first.
+    await toYes(stdin);
     stdin.write("\r");
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
   });
@@ -337,46 +351,59 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     }
   }, 20_000);
 
-  it("an Enter on a no that the card had marked waits: 1 or yes allows it after all, and another Enter lets it go out", async () => {
-    for (const [then, decision] of [[ENTER, "deny"], ["1", "once"], ["yes\r", "once"], [ESC, "deny"]] as const) {
+  it("an Enter on the no that the card had marked is a no at once, and no key behind it makes a yes of it", async () => {
+    for (const then of [ENTER, "1", "yes\r", ESC]) {
       noAnswerBefore();
       const onDecide = vi.fn();
       const { stdin, lastFrame, unmount } = render(
         <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
       );
       await promptTakesEnter();
+      expect(plain(lastFrame() ?? "")).toContain("❯ No");
       stdin.write(ENTER);
-      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("you said no, and it has not run · press 1 to allow it after all"));
-      expect(onDecide).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
       await alone();
       stdin.write(then);
-      await vi.waitFor(() => expect(onDecide.mock.calls, then).toEqual([[decision]]));
+      await alone();
+      expect(onDecide.mock.calls, then).toEqual([["deny"]]);
       unmount();
     }
   }, 30_000);
 
-  it("the no goes out by itself, and a message typed behind that Enter approves nothing, also one that begins with u", async () => {
-    const onDecide = vi.fn();
-    const { stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />);
-    await promptTakesEnter();
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]), { timeout: NO_WAITS_MS + 2_000 });
+  it("a message typed behind that Enter approves nothing, also one that begins with u or a digit", async () => {
+    for (const message of ["update the readme", "1 more thing"]) {
+      noAnswerBefore();
+      const onDecide = vi.fn();
+      const { stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onWish={() => {}} />);
+      await promptTakesEnter();
+      stdin.write(ENTER);
+      await sleep(SETTLE);
+      for (const ch of message) {
+        stdin.write(ch);
+        await sleep(30);
+      }
+      stdin.write(ENTER);
+      await alone();
+      expect(onDecide.mock.calls).toEqual([["deny"]]);
+      unmount();
+    }
+  }, 30_000);
 
-    const typed = vi.fn();
+  it("a sentence and Enter say no, and what Omega should do instead goes along with it", async () => {
+    noAnswerBefore();
+    const onDecide = vi.fn();
     const onWish = vi.fn();
-    const second = render(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={typed} onWish={onWish} />);
+    const { stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onWish={onWish} />);
     await promptTakesEnter();
-    second.stdin.write(ENTER);
-    await sleep(SETTLE);
-    for (const ch of "update the readme") {
-      second.stdin.write(ch);
+    for (const ch of "use pnpm instead") {
+      stdin.write(ch);
       await sleep(30);
     }
-    await sleep(NO_WAITS_MS + 200);
-    expect(typed).not.toHaveBeenCalled();
-    second.stdin.write(ENTER);
-    await vi.waitFor(() => expect(typed.mock.calls).toEqual([["deny"]]));
-    expect(onWish.mock.calls).toEqual([["update the readme"]]);
+    await sleep(100);
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny", undefined, "use pnpm instead"]]));
+    expect(onWish.mock.calls).toEqual([["use pnpm instead"]]);
+    unmount();
   }, 30_000);
 
   // T4 — the live reproduction, at the component level: typing a sentence while the approval is
@@ -453,7 +480,7 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`› ${sentence}▍ Enter: no, and Omega reads this`));
       expect(onDecide).not.toHaveBeenCalled();
       stdin.write("\r");
-      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny", undefined, sentence]]));
       expect(onWish.mock.calls).toEqual([[sentence]]);
       expect(onStrayInput).not.toHaveBeenCalled();
     });
@@ -513,7 +540,9 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       await type(stdin, "hmm");
       await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("› hmm▍"));
       for (const key of rubbed) stdin.write(key);
-      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("esc deny 1 once 2 session 3 always"));
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(OPENS_ON_NO));
+      expect(plain(lastFrame() ?? "")).not.toContain("hmm");
+      await promptTakesEnter();
       stdin.write("1");
       await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
       unmount();
@@ -540,7 +569,7 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
     );
     await promptTakesEnter();
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("your message is kept, not sent · 1 once"));
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("You were typing, so nothing was chosen. Up or Down, then Enter."));
     await type(stdin, "ok");
     await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("Enter twice: yes, this one time"));
     stdin.write(ENTER);
@@ -551,9 +580,10 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
     await alone();
     expect(onDecide).not.toHaveBeenCalled();
     expect(draft).toBe("is this ok for you?");
+    await sleep(WRITING_OVER_MS); // before that a digit alone can belong to the message
     stdin.write("1");
     await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
-  });
+  }, 15_000);
 
   // Esc is the one key that always works: it can only ever choose the SAFE outcome.
   it("Esc still denies even after the user has typed", async () => {
@@ -574,8 +604,10 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} />
     );
     await sleep(SETTLE);
-    stdin.write(DOWN); // an arrow is navigation, not text
-    await sleep(SETTLE);
+    for (const key of [DOWN, UP]) { // an arrow is navigation, not text
+      stdin.write(key);
+      await sleep(SETTLE);
+    }
     expect(onStrayInput).not.toHaveBeenCalled();
     expect(onDecide).not.toHaveBeenCalled();
   });
@@ -670,39 +702,36 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
     );
     await promptTakesEnter();
-    for (let i = 0; i < ALL.length - 1; i += 1) { // deny → once → session → always
-      stdin.write(DOWN);
-      await sleep(SETTLE);
-    }
+    await toSavedYes(stdin);
     stdin.write(ENTER);
     // Ink can render later than SETTLE under suite load. The second Enter must follow
     // the actual confirmation frame, not a guessed delay after the first keystroke.
     await vi.waitFor(() => {
       expect(onDecide).not.toHaveBeenCalled();
-      expect(lastFrame() ?? "").toMatch(/enter once more/i);
+      expect(plain(lastFrame() ?? "")).toMatch(/enter once more/i);
       // GATE-CT-011 — and it is clear nothing has been written yet.
-      expect(lastFrame() ?? "").toMatch(/nothing is saved yet/i);
+      expect(plain(lastFrame() ?? "")).toMatch(/nothing is saved yet/i);
     }, { timeout: 2_000 });
     await sleep(500);
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("always"));
   });
 
-  // GATE-CT-011 — the cost is on screen while the operator is choosing: the gloss row renders for the
-  // HIGHLIGHTED option, so reaching `always` shows what pressing Enter there will cost, before it is
-  // pressed. The overlay still opens on the safe option, so this text cannot appear unbidden.
-  it("shows the two-Enter cost as soon as `always` is highlighted, and not before", async () => {
+  // GATE-CT-011 — which yes outlives Omega is on screen before any key. Its second Enter is asked for when the first one
+  // came, and the first one saves nothing.
+  it("says from the start which yes outlives Omega, and asks for its second Enter only behind the first", async () => {
+    const onDecide = vi.fn();
     const { stdin, lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} onStrayInput={() => {}} />
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
     );
-    await takesKeys();
-    expect(lastFrame() ?? "").not.toMatch(/takes two enters/i);
-
-    for (let i = 0; i < ALL.length - 1; i += 1) {
-      stdin.write(DOWN);
-      await sleep(SETTLE);
-    }
-    expect(lastFrame() ?? "").toMatch(/takes two enters/i);
+    expect(plain(lastFrame() ?? "")).toContain("Yes, also after I close Omega");
+    await promptTakesEnter();
+    await toSavedYes(stdin);
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("❯ Yes, also after I close Omega"));
+    expect(plain(lastFrame() ?? "")).not.toMatch(/once more/i);
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("is saved and holds next time too: press Enter once more"));
+    expect(onDecide).not.toHaveBeenCalled();
   });
 
   it("any other key backs the `always` confirmation out instead of inheriting it", async () => {
@@ -711,13 +740,10 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
     );
     await promptTakesEnter();
-    for (let i = 0; i < ALL.length - 1; i += 1) {
-      stdin.write(DOWN);
-      await sleep(SETTLE);
-    }
+    await toSavedYes(stdin);
     stdin.write(ENTER); // asks
     await sleep(SETTLE);
-    stdin.write(UP);    // backs out — and moves to `session`
+    stdin.write(UP);    // backs out — and moves to the yes until Omega closes
     await sleep(SETTLE);
     stdin.write(ENTER);
     await alone();
@@ -726,14 +752,13 @@ describe("ApprovalOverlay · one reflex keystroke after typing cannot approve (T
   });
 
   // The affordance must survive the fix: a user who MEANS to approve can still do it in a few keys.
-  it("a deliberate user still approves efficiently: ↓ + Enter runs it once", async () => {
+  it("a deliberate user still approves efficiently: ↑ to the plain yes + Enter runs it once", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={() => {}} />
     );
     await promptTakesEnter();
-    stdin.write(DOWN);
-    await sleep(SETTLE);
+    await toYes(stdin);
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
   });
@@ -750,9 +775,8 @@ describe("approval risk copy (WOW-2: never leak the internal factor id)", () => 
         onDecide={() => {}}
       />
     );
-    const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/this tool can change or destroy/);
-    expect(frame).toMatch(/state, so it asks first/);
+    const frame = plain(lastFrame() ?? "");
+    expect(frame).toContain("This tool can change or destroy state, so it asks first.");
     expect(frame).not.toContain("destructive_tool");
   });
 
@@ -764,7 +788,7 @@ describe("approval risk copy (WOW-2: never leak the internal factor id)", () => 
         onDecide={() => {}}
       />
     );
-    expect(lastFrame() ?? "").toContain("risk: some_future_rule");
+    expect(lastFrame() ?? "").toContain("Risk: some_future_rule.");
   });
 });
 
@@ -794,7 +818,7 @@ describe("approval wait timer + one-card queue (UX, not the floor)", () => {
     expect(approvalQueueLabel(3)).toBe("1 of 3 · 2 wait");
   });
 
-  it("renders the wait timer from requestedAt and never dumps the ISO", () => {
+  it("shows no clock at a card that has waited, and never dumps the ISO", () => {
     const requestedAt = new Date(Date.now() - 12_000).toISOString();
     const { lastFrame } = render(
       <ApprovalOverlay
@@ -804,15 +828,11 @@ describe("approval wait timer + one-card queue (UX, not the floor)", () => {
       />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/waiting \d+s/);
+    expect(frame).not.toMatch(/waiting|\b1[0-9]s\b/u);
     expect(frame).not.toContain(requestedAt);
     expect(frame).not.toMatch(/T\d{2}:\d{2}:\d{2}/);
-    expect(frame).toContain("Omega wants to run this command");
-    expect(frame).not.toMatch(/waiting \d+snts/);
-    expect(frame).not.toContain("thisoes");
-    const waitLine = frame.split("\n").find((line) => /waiting \d+s/.test(line)) ?? "";
-    expect(waitLine).not.toMatch(/wants/);
-    expect(waitLine).not.toMatch(/snts/);
+    // The question is whole: nothing is drawn over it.
+    expect(plain(frame.split("\n")[0]!).trim()).toBe("Omega wants to run rm -rf /tmp/build && pnpm install");
   });
 
   it("names the queued remainder without showing a second command", () => {
@@ -824,11 +844,10 @@ describe("approval wait timer + one-card queue (UX, not the floor)", () => {
         onDecide={() => {}}
       />
     );
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("1 of 3");
-    expect(frame).toContain("2 wait");
+    const frame = plain(lastFrame() ?? "");
+    expect(frame).toContain(`${HINT} 2 more questions wait.`);
+    expect(frame.split("Omega wants to")).toHaveLength(2);
     expect(frame).toContain("rm -rf /tmp/build && pnpm install");
-    expect(frame).not.toContain("1 of 3 of");
   });
 
   it("a freshly opened card does not shout waiting 0s", () => {
@@ -843,34 +862,41 @@ describe("approval wait timer + one-card queue (UX, not the floor)", () => {
 // Keys on their way were aimed at the window underneath (Esc to close the pager, ↓⏎ in a list, a digit that picks a
 // row), so such a card takes keys only after a longer moment, and shows none before that.
 describe("ApprovalOverlay over another window (preempted)", () => {
-  it("takes no key at first and says so, shows its keys when they work, and then takes the first one", async () => {
-    for (const [key, decision] of [[ESC, "deny"], ["1", "once"], ["2", "session"]] as const) {
+  it("takes no key at first and says so, and takes it once it has stood long enough", async () => {
+    for (const [key, decision] of [[ESC, "deny"], ["1", "once"], ["2", undefined]] as const) {
       const onDecide = vi.fn();
       const onStrayInput = vi.fn();
       const { stdin, lastFrame, unmount } = render(
         <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} preempted />
       );
       await takesKeys();
-      expect(plain(lastFrame() ?? "")).toContain("pnpm install deny once session always");
+      expect(plain(lastFrame() ?? "")).toContain(OPENS_ON_NO);
       stdin.write(key);
       await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("too early, this had only just opened"));
       await alone();
       expect(onDecide).not.toHaveBeenCalled();
-      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("esc deny 1 once 2 session 3 always"), { timeout: 3_000 });
+      await sleep(QUESTION_OVER_WINDOW_MS);
       stdin.write(key);
-      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([[decision]]));
+      if (decision !== undefined) {
+        await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([[decision]]));
+      } else {
+        // The digit of a wider yes is taken too: it moves the mark, and answers nothing.
+        await alone();
+        expect(plain(lastFrame() ?? "")).toContain(`Yes No ❯ ${CHOICES[2]}`);
+        expect(onDecide).not.toHaveBeenCalled();
+      }
       expect(onStrayInput).not.toHaveBeenCalled();
       unmount();
     }
   }, 30_000);
 
-  it("↓⏎⏎ and ⏎⏎ aimed at that window never approve, on a card that opens on once either", async () => {
+  it("arrows and Enter aimed at that window never approve, on a card that opens on yes either", async () => {
     const edit: TuiApprovalRequest = {
       id: "edit", command: "edit a.js", risk: "high", factor: "file_edit", kind: "file_edit", detail: "@@ -1,1 +1,1 @@\n-old\n+new",
       allowedDecisions: ["deny", "once"], workspaceContained: true, fromLocalGate: true
     };
     for (const request of [baseRequest, edit]) {
-      for (const keys of [[ENTER, ENTER], [DOWN, ENTER, ENTER], [DOWN, DOWN, ENTER]]) {
+      for (const keys of [[ENTER, ENTER], [DOWN, ENTER, ENTER], [DOWN, DOWN, ENTER], [UP, ENTER, ENTER], [UP, UP, UP, ENTER]]) {
         const onDecide = vi.fn();
         const { stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} preempted />);
         await sleep(SETTLE);
@@ -1020,13 +1046,14 @@ describe("approval auto-deny timeout (BLOCKER 4 — no more infinite wait)", () 
     second.unmount();
   });
 
-  it("shows the countdown next to the wait clock once the request has been sitting a while", () => {
+  it("shows when an unattended card answers itself, counted from the request, and no other clock", () => {
     const requestedAt = new Date(Date.now() - 12_000).toISOString();
     const { lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, requestedAt }} onDecide={() => {}} timeoutMs={APPROVAL_TIMEOUT_MS} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/waiting 12s · auto-deny in 1m 4[0-9]s/);
+    expect(frame).toMatch(/auto-deny in 1m 4[0-9]s/);
+    expect(frame).not.toContain("waiting");
   });
 });
 
@@ -1081,7 +1108,7 @@ describe("approval card content by kind (F3/F4)", () => {
         theme={defaultTuiTheme}
         request={{ id: "o1", command: sentence, risk: "high", factor: "orchestration", kind: "orchestration", allowedDecisions: ["deny", "once", "session"] }}
         onDecide={() => {}}
-        columns={60}
+        columns={90}
         rows={40}
       />
     );
@@ -1090,9 +1117,49 @@ describe("approval card content by kind (F3/F4)", () => {
     expect(frame).toContain("their file edits and shell commands stay behind the approval gate and sandbox");
     // Word-boundary wrap: rejoining the rows gives back the exact sentence (a mid-word cut would not).
     expect(frame).toContain(sentence);
-    expect(frame).not.toContain("always");
+    expect(frame).not.toContain("also after I close Omega");
+    // The gate then stops asking about every later split into tasks (approval-gate.ts, `consent.session.approved`), so the
+    // choice must not say that it covers only this one.
+    expect(frame).not.toContain("exactly this");
+    expect(frame).toContain("Yes, for splitting work into tasks until I close Omega");
     for (const leaked of ["run_task_tree", "environmentSnapshot", "complexitySignals", "orchestration ·"]) {
       expect(frame).not.toContain(leaked);
+    }
+  });
+
+  it("a card about helpers says what they would do and what a yes covers, without Omega's own words for it", () => {
+    const { lastFrame } = render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={{
+          id: "o2",
+          command: "Delegate this to a team of 3 agents: build the coupon module",
+          risk: "high",
+          factor: "orchestration",
+          kind: "orchestration",
+          origin: "foreground",
+          allowedDecisions: ["deny", "once", "session"],
+          yes: {
+            title: "let 3 helpers work on this",
+            about: "task",
+            because: "helpers cost more than Omega alone",
+            again: "don't ask again about helpers until you close Omega",
+            brief: "helpers",
+            note: "What a helper wants to change or run is still a question of its own."
+          }
+        }}
+        onDecide={() => {}}
+        columns={100}
+        rows={30}
+      />
+    );
+    const frame = readable(lastFrame() ?? "");
+    expect(frame).toContain("Omega wants to let 3 helpers work on this");
+    expect(frame).toContain("Asks because helpers cost more than Omega alone.");
+    expect(frame).toContain("build the coupon module");
+    expect(frame).toContain("Yes, for helpers until I close Omega");
+    for (const ours of ["lanes", "gate", "sandbox", "task tree", "/workflow", "Delegate", "several tasks"]) {
+      expect(frame).not.toContain(ours);
     }
   });
 
@@ -1121,18 +1188,18 @@ describe("approval card content by kind (F3/F4)", () => {
     );
     const raw = lastFrame() ?? "";
     const frame = readable(raw);
-    expect(frame).toContain("file edit src/math.ts");
-    expect(frame).toContain("diff @@ -1,3 +1,3 @@");
+    expect(frame).toContain("Omega wants to change src/math.ts");
+    expect(frame).toContain("@@ -1,3 +1,3 @@");
     // (readable() folds runs of spaces, so the diff's indentation reads as one space here.)
     expect(frame).toContain("- return a - b;");
     expect(frame).toContain("+ return a + b;");
     // The card used to stop after 12 diff lines at any height; at 40 rows the whole 25-line diff fits.
     expect(frame).toContain("+extra line 19");
-    expect(frame).not.toMatch(/more diff lines|hidden/u);
+    expect(frame).not.toMatch(/more diff lines|hidden|Show the whole text/u);
     expect(raw.split("\n").length).toBeLessThanOrEqual(38);
   });
 
-  it("a roomy edit card keeps the full headline and names the session shortcut once armed", async () => {
+  it("an edit card names the file first and says what its wider yes covers, and nothing on it moves when its keys begin to work", async () => {
     const { lastFrame } = render(
       <ApprovalOverlay
         theme={defaultTuiTheme}
@@ -1143,15 +1210,13 @@ describe("approval card content by kind (F3/F4)", () => {
       />
     );
     const opening = readable(lastFrame() ?? "");
-    expect(opening).toContain("Omega wants to change a file");
-    expect(opening).toContain("allow edits this session");
-    expect(opening).not.toContain("2 allow edits this session");
-    expect(opening).not.toContain("tip: 2 or ⇧⇥");
-    await vi.waitFor(() => {
-      const armed = readable(lastFrame() ?? "");
-      expect(armed).toContain("2 allow edits this session");
-      expect(armed).toContain("tip: 2 or ⇧⇥ allows edits in this folder for the rest of this chat");
-    }, { timeout: 2000 });
+    expect(opening).toMatch(/^Omega wants to change src\/math\.ts /u);
+    expect(opening).toContain("Yes, and all edits in this folder in this chat");
+    expect(opening).not.toMatch(KEYS_ON_CHOICES);
+    expect(opening).not.toMatch(/tip:|⇧⇥/u);
+    const drawn = lastFrame();
+    await promptTakesEnter();
+    expect(lastFrame()).toBe(drawn);
   });
 });
 
@@ -1169,8 +1234,8 @@ describe("interactive approvals wait indefinitely (F5)", () => {
     await sleep(120);
     expect(onDecide).not.toHaveBeenCalled();
     expect(onAutoDeny).not.toHaveBeenCalled();
-    expect(lastFrame() ?? "").toContain("waiting 10m 00s");
-    expect(lastFrame() ?? "").not.toContain("auto-deny");
+    expect(plain(lastFrame() ?? "")).toContain(OPENS_ON_NO);
+    expect(lastFrame() ?? "").not.toMatch(/auto-deny|waiting/u);
   });
 
   // Review finding — no default auto-deny meant a PTY/bench driver that relied on the old 120s bound
@@ -1247,14 +1312,19 @@ describe("approval overlay footer matches the real keys (BLOCKER 4)", () => {
       .replace(/\s+/g, " ")
       .trim();
 
-  it("untyped: footer says arrows/tab select and names what Enter picks — and it does", () => {
-    const { lastFrame } = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} />
+  it("untyped: the one mark stands before what Enter picks — and it does", async () => {
+    const onDecide = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
     );
     const frame = flattenFrame(lastFrame() ?? "");
-    // A high-risk command card opens on deny, and the footer says so: Enter picks deny.
-    expect(frame).toContain("↑/↓ or tab select · ⏎ deny · esc deny · or type what to do instead");
-    expect(frame).not.toContain("answers with what you typed");
+    // A high-risk command card opens on "No", and the mark says so: Enter picks no.
+    expect(frame).toContain(OPENS_ON_NO);
+    expect(frame.split("❯")).toHaveLength(2);
+    expect(frame).not.toContain("Enter: ");
+    await promptTakesEnter();
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
   });
 
   it("typed: the footer says what Enter does with the text on the card", async () => {
@@ -1263,66 +1333,125 @@ describe("approval overlay footer matches the real keys (BLOCKER 4)", () => {
     );
     await takesKeys();
     stdin.write("o");
-    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toContain("⏎ answers with what you typed · ⌫ deletes · esc deny"));
-    expect(flattenFrame(lastFrame() ?? "")).not.toContain("tab select");
+    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toMatch(/› o▍ Enter: no answer.* · Backspace deletes/u));
+    expect(flattenFrame(lastFrame() ?? "")).not.toContain(HINT);
   });
 });
 
 // ── F24 · ONE-KEY ANSWERS, SHOWN ON THE CARD, ARMED ONLY WHEN THEY CANNOT BE PROSE ─────────────────
 // Persona simulation (gpt-6-luna as developers): → pressed again and again without Enter, "once" typed
-// out, Tab — and the card sat until timeout. Each pill now names its key, and the digits answer in one
-// press once the card has been up 600 ms with nothing typed at it.
+// out, Tab — and the card sat until timeout. The mark in front of a choice shows what Enter takes, and the digits answer
+// in one press once the card has stood for a moment with nothing typed at it; they stand on no choice.
 describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)", () => {
-  it("each option shows its live key inline in the roomy and compact layouts", async () => {
+  it("each choice is a line of its own in the roomy and compact layouts, and names no key", async () => {
     for (const [columns, rows] of [[110, 30], [48, 20], [40, 16]] as const) {
       const { lastFrame, unmount } = render(
         <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} columns={columns} rows={rows} />
       );
       try {
-        await vi.waitFor(() => {
-          const frame = plain(lastFrame() ?? "");
-          for (const hint of ["esc deny", "1 once", "2 session", "3 always"]) {
-            expect(frame, `${hint} @${columns}x${rows}`).toContain(hint);
-          }
-        }, { timeout: 2000 });
+        await promptTakesEnter();
+        const frame = plain(lastFrame() ?? "");
+        expect(frame, `${columns}x${rows}`).toContain(OPENS_ON_NO);
+        expect(frame, `${columns}x${rows}`).not.toMatch(KEYS_ON_CHOICES);
+        expect((lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(approvalCardRowBudget(rows));
       } finally {
         unmount();
       }
     }
   });
 
-  it("offers only the digits the armed card allows", async () => {
-    const onceOnly = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, allowedDecisions: ["once", "deny"] }} onDecide={() => {}} />
-    );
-    await vi.waitFor(() => expect(plain(onceOnly.lastFrame() ?? "")).toContain("1 once"), { timeout: 2000 });
-    const onceFrame = plain(onceOnly.lastFrame() ?? "");
-    expect(onceFrame).toContain("esc deny");
-    expect(onceFrame).not.toMatch(/\b2 session\b|\b3 always\b/u);
-    onceOnly.unmount();
-
-    const noAlways = render(
-      <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, allowPermanent: false }} onDecide={() => {}} />
-    );
-    await vi.waitFor(() => expect(plain(noAlways.lastFrame() ?? "")).toContain("2 session"), { timeout: 2000 });
-    expect(plain(noAlways.lastFrame() ?? "")).not.toContain("3 ");
-    noAlways.unmount();
-  });
-
-  it("an armed digit answers in one key: 1 runs it once, 2 allows it for the session", async () => {
-    for (const [digit, decision] of [["1", "once"], ["2", "session"]] as const) {
+  it("offers only the choices the request allows, and the digit of another one answers nothing", async () => {
+    for (const [request, offered, digit] of [
+      [{ ...baseRequest, allowedDecisions: ["once", "deny"] }, "Yes ❯ No", "2"],
+      [{ ...baseRequest, allowPermanent: false }, `Yes ❯ No ${CHOICES[2]}`, "3"]
+    ] as const) {
       const onDecide = vi.fn();
-      const onStrayInput = vi.fn();
-      const { stdin, unmount } = render(
-        <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} />
+      const { lastFrame, stdin, unmount } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} />
       );
+      expect(plain(lastFrame() ?? "")).toContain(`filesystem write. ${offered} ${HINT}`);
       await promptTakesEnter();
       stdin.write(digit);
-      await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith(decision));
-      expect(onDecide).toHaveBeenCalledTimes(1);
-      expect(onStrayInput).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`this card has no ${digit}`), { timeout: 2_000 });
+      expect(onDecide).not.toHaveBeenCalled();
       unmount();
     }
+  });
+
+  it("1 answers in one key, for this one time", async () => {
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} />
+    );
+    await promptTakesEnter();
+    stdin.write("1");
+    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
+    expect(onDecide).toHaveBeenCalledTimes(1);
+    expect(onStrayInput).not.toHaveBeenCalled();
+  });
+
+  // The second line is "No": who counts the lines and presses 2 means that one, and must not get a yes that lasts.
+  it.each([
+    ["2", CHOICES[2], "Enter: yes, for exactly this until I close Omega"],
+    ["3", CHOICES[3], "Enter: yes, also after I close Omega"]
+  ])("%s only marks %j and says what Enter does, and never answers alone", async (digit, choice, says) => {
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} onStrayInput={onStrayInput} />
+    );
+    await promptTakesEnter();
+    for (let press = 0; press < 2; press += 1) {
+      stdin.write(digit);
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`❯ ${choice}`));
+      await alone();
+      expect(plain(lastFrame() ?? "")).toContain(says);
+      await sleep(MARK_STANDS_MS);
+      expect(onDecide).not.toHaveBeenCalled();
+    }
+    expect(plain(lastFrame() ?? "").split("❯")).toHaveLength(2);
+    expect(onStrayInput).not.toHaveBeenCalled();
+    stdin.write(ESC);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+  }, 15_000);
+
+  it("an Enter in one piece with a 2, or right behind it, chooses nothing yet; once the mark has stood there it does", async () => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
+    );
+    await promptTakesEnter();
+    stdin.write("2");
+    stdin.write(ENTER);
+    // Each Enter that comes too soon begins the second anew. Much sooner it would be the same press, still held down.
+    for (let soon = 0; soon < 3; soon += 1) {
+      await sleep(450);
+      expect(plain(lastFrame() ?? "")).toContain(`❯ ${CHOICES[2]}`);
+      expect(onDecide).not.toHaveBeenCalled();
+      stdin.write(ENTER);
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("Not chosen yet. Enter: yes, for exactly this until I close Omega"));
+    }
+    await sleep(MARK_STANDS_MS);
+    expect(onDecide).not.toHaveBeenCalled();
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["session"]]));
+  });
+
+  it("who moves the mark with an arrow after a 2 does not wait: the arrow and Enter answer as ever", async () => {
+    const onDecide = vi.fn();
+    const { stdin } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} />
+    );
+    await promptTakesEnter();
+    stdin.write("2");
+    stdin.write(ENTER);
+    await sleep(SETTLE);
+    for (const key of [UP, DOWN, ENTER]) {
+      stdin.write(key);
+      await sleep(SETTLE);
+    }
+    expect(onDecide.mock.calls).toEqual([["session"]]);
   });
 
   it("the highlight follows a digit, so the submitting line names what was chosen", async () => {
@@ -1332,12 +1461,15 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
     );
     await promptTakesEnter();
     stdin.write("2");
+    await alone();
+    await sleep(MARK_STANDS_MS);
+    stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("session"));
     rerender(<ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={onDecide} submitting />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Submitting session..."));
   });
 
-  it("3 only asks for `always`: a held 3 never saves it, Enter or a new 3 does", async () => {
+  it("a held 3 only marks `always`, an Enter asks once more, and then Enter or a new 3 saves it", async () => {
     for (const second of [ENTER, "3"]) {
       const onDecide = vi.fn();
       const { stdin, lastFrame, unmount } = render(
@@ -1348,6 +1480,11 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
         stdin.write("3");
         await sleep(30);
       }
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("Enter: yes, also after I close Omega"));
+      expect(plain(lastFrame() ?? "")).not.toContain("once more");
+      expect(onDecide).not.toHaveBeenCalled();
+      await sleep(MARK_STANDS_MS);
+      stdin.write(ENTER);
       await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("press Enter once more, or 3, to save it"));
       expect(plain(lastFrame() ?? "")).toContain("nothing is saved yet");
       expect(onDecide).not.toHaveBeenCalled();
@@ -1369,7 +1506,7 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
     await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("too early, this had only just opened: press 1 again"));
     await promptTakesEnter();
     expect(onDecide).not.toHaveBeenCalled();
-    expect(plain(lastFrame() ?? "")).toContain("esc deny 1 once 2 session 3 always");
+    expect(plain(lastFrame() ?? "")).toContain("❯ No");
     stdin.write("1");
     await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
     expect(onStrayInput).not.toHaveBeenCalled();
@@ -1471,8 +1608,7 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     const { stdin, lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} columns={100} rows={40} />
     );
-    expect(flat(lastFrame() ?? "")).toContain("⏎ once");
-    expect(flat(lastFrame() ?? "")).toContain("once: ");
+    expect(flat(lastFrame() ?? "")).toContain(`❯ Yes No ${HINT}`);
     await promptTakesEnter();
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));
@@ -1484,12 +1620,10 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     const { stdin, lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, factor: "recursive_force_remove" }} onDecide={onDecide} columns={100} rows={40} />
     );
-    expect(flat(lastFrame() ?? "")).toContain("⏎ deny");
+    expect(flat(lastFrame() ?? "")).toContain("❯ No");
     await promptTakesEnter();
     stdin.write(ENTER);
-    await sleep(500);
-    stdin.write(ENTER); // the first one waits for a `u`
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
   });
 
   it("a /plan step card the model rated low but irreversible opens on deny: after arming, Enter denies", async () => {
@@ -1507,13 +1641,10 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
           rows={40}
         />
       );
-      expect(flat(lastFrame() ?? ""), risk).toContain("⏎ deny");
+      expect(flat(lastFrame() ?? ""), risk).toContain("❯ No");
       await promptTakesEnter();
       stdin.write(ENTER);
-      await sleep(500);
-      stdin.write(ENTER);
-      await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
-      expect(onDecide).not.toHaveBeenCalledWith("once");
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
       unmount();
     }
   });
@@ -1533,12 +1664,10 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
           rows={40}
         />
       );
-      expect(flat(lastFrame() ?? ""), String(workspaceContained)).toContain("⏎ deny");
+      expect(flat(lastFrame() ?? ""), String(workspaceContained)).toContain("❯ No");
       await promptTakesEnter();
       stdin.write(ENTER);
-      await sleep(500);
-      stdin.write(ENTER);
-      await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
       unmount();
     }
   });
@@ -1558,6 +1687,25 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     expect(onDecide).toHaveBeenCalledTimes(1);
   });
 
+  // Right behind a message it waits longer: approval-interaction.test.tsx.
+  it("an Enter takes the yes that the card marked itself as soon as the card could be read, when no message was sent before it", async () => {
+    ownPromptTime();
+    try {
+      const onDecide = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <ApprovalOverlay theme={defaultTuiTheme} request={editRequest} onDecide={onDecide} columns={100} rows={40} motion="off" />
+      );
+      await sleep(20);
+      expect(flat(lastFrame() ?? "")).toContain("❯ Yes No");
+      vi.advanceTimersByTime(700); // the card takes keys by now
+      stdin.write(ENTER);
+      await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a sentence at it is a no, although it opened on once", async () => {
     const onDecide = vi.fn();
     const onWish = vi.fn();
@@ -1568,7 +1716,7 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     await type(stdin, "ok do this instead");
     stdin.write(UP);
     stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny", undefined, "ok do this instead"]]));
     expect(onWish.mock.calls).toEqual([["ok do this instead"]]);
   });
 
@@ -1595,13 +1743,13 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
       <ApprovalOverlay theme={defaultTuiTheme} request={{ ...baseRequest, allowedDecisions: ["deny", "once"] }} onDecide={onDecide} columns={100} rows={40} />
     );
     await sleep(SETTLE);
-    stdin.write(DOWN);
+    stdin.write(UP);
     await takesKeys();
     stdin.write(ENTER);
     await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("the arrow came too early and moved nothing: press it again, then Enter"));
     await promptTakesEnter();
     expect(onDecide).not.toHaveBeenCalled();
-    stdin.write(DOWN);
+    stdin.write(UP);
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]));
   });
@@ -1628,6 +1776,21 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
   const strip = (text: string): string => text.split(new RegExp(`${ESC}\\[[0-9;]*m`, "g")).join("");
   const readable = (text: string): string =>
     strip(text).replace(/[║╔╗╚╝═]/g, " ").split("\n").map((line) => line.trim()).join(" ").replace(/\s+/g, " ").trim();
+  /** The first line of a card whose text was not read. It stands in the place of every yes. */
+  const HAS_MORE = /❯ Show the rest first, \d+ more lines No Or write/u;
+  /** The same below the opened text. */
+  const NEXT_LINES = /❯ Show the next (?:\d+ lines|line), \d+ (?:is|are) left No /u;
+  /** Below the choices of the opened text. */
+  const OPENED = "Nothing has run yet · Enter chooses · Esc back";
+  /** Goes on with Enter, each one alone, until all of the text was on the screen. */
+  const readToTheEnd = async (stdin: { write: (s: string) => void }, lastFrame: () => string | undefined): Promise<void> => {
+    for (let pages = 0; pages < 12 && NEXT_LINES.test(readable(lastFrame() ?? "")); pages += 1) {
+      await sleep(1_200);
+      stdin.write(ENTER);
+      await sleep(400);
+    }
+    expect(readable(lastFrame() ?? "")).not.toMatch(NEXT_LINES);
+  };
   /** The audit's `#edit`: one changed line inside a 5-line file. */
   const smallEdit: TuiApprovalRequest = {
     id: "small", command: "edit notes.md", risk: "high", factor: "file_edit", kind: "file_edit",
@@ -1644,29 +1807,34 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
   for (const [columns, rows] of [[100, 18], [80, 24], [60, 20], [120, 40]] as const) {
     it(`an edit card at ${columns}x${rows} fits in rows - 2 and shows its changed lines`, async () => {
       const { lastFrame } = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={() => {}} columns={columns} rows={rows} />);
-      // The wait line appears after a second: the budget already counts it.
-      await vi.waitFor(() => expect(strip(lastFrame() ?? "")).toMatch(/waiting \ds/u), { timeout: 4_000 });
-      const frame = strip(lastFrame() ?? "");
+      const first = lastFrame();
+      const frame = strip(first ?? "");
       expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(rows));
       expect(frame).toContain("-status: draft");
       expect(frame).toContain("+status: ready for review");
-      expect(frame).toContain("esc deny");
+      expect(readable(frame)).toMatch(/❯ Yes .*\bNo\b/u);
+      // Nothing on it moves later: no line comes after a second.
+      await promptTakesEnter();
+      expect(lastFrame()).toBe(first);
     }, 30_000);
 
-    it(`a diff with more changes than fit at ${columns}x${rows} is not approved by Enter, and says how many are hidden`, async () => {
+    it(`a diff with more changes than fit at ${columns}x${rows} is not approved by one Enter, and says how many are hidden`, async () => {
       const onDecide = vi.fn();
       const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={columns} rows={rows} />);
       await promptTakesEnter();
       const frame = strip(lastFrame() ?? "");
-      expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(rows) + 1);
-      expect(readable(frame)).toMatch(/\+\d+ (?:changed lines hidden — v to view|lines, v shows them)/u);
+      expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(rows));
+      expect(readable(frame)).toMatch(HAS_MORE);
       stdin.write(ENTER);
-      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/Nothing has run yet · 1 once, also to \d+ lines you have not seen/u), { timeout: 5_000 });
-      expect(strip(lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(approvalCardRowBudget(rows) + 1);
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(NEXT_LINES), { timeout: 5_000 });
+      expect(readable(lastFrame() ?? "")).not.toMatch(/\bYes\b/u);
+      const opened = strip(lastFrame() ?? "");
+      expect(opened.split("\n").length, opened).toBeLessThanOrEqual(approvalCardRowBudget(rows));
+      expect(readable(opened)).toContain(OPENED);
       await alone();
       expect(onDecide).not.toHaveBeenCalled();
-      stdin.write(ESC); // back to the card, which is no answer
-      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/\+\d+ (?:changed lines hidden — v to view|lines, v shows them)/u), { timeout: 5_000 });
+      stdin.write(ESC); // back to the card, and no answer
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(HAS_MORE), { timeout: 5_000 });
       await takesKeys();
       expect(onDecide).not.toHaveBeenCalled();
       stdin.write(ESC);
@@ -1702,25 +1870,29 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={80} rows={24} />);
     await promptTakesEnter();
     stdin.write("v");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the whole change · lines 1–"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain(OPENED), { timeout: 5_000 });
     const first = strip(lastFrame() ?? "");
-    expect(first.split("\n").length, first).toBeLessThanOrEqual(approvalCardRowBudget(24) + 1);
-    expect(readable(first)).toMatch(/Nothing has run yet · 1 once, also to \d+ lines you have not seen · Space shows more · Esc back/u);
+    expect(first.split("\n").length, first).toBeLessThanOrEqual(approvalCardRowBudget(24));
+    expect(readable(first)).toMatch(/@@ -1,5 \+1,60 @@ -old 1 .*❯ Show the next/u);
     stdin.write("G");
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("+def step_60(x): return x + 60"), { timeout: 5_000 });
+    // The end is on the screen, and what was jumped over is still left before a yes.
+    expect(readable(lastFrame() ?? "")).toMatch(NEXT_LINES);
+    expect(readable(lastFrame() ?? "")).not.toMatch(/\bYes\b/u);
     for (const key of ["q", "v", ESC]) {
       if (key !== "q") {
         await promptTakesEnter();
         stdin.write("v");
-        await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the whole change"), { timeout: 5_000 });
+        await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain(OPENED), { timeout: 5_000 });
       }
       stdin.write(key);
-      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/changed lines hidden/u), { timeout: 5_000 });
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(HAS_MORE), { timeout: 5_000 });
+      expect(readable(lastFrame() ?? "")).not.toContain(OPENED);
     }
     expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("v reviews all parked file edits before the active card can be answered", async () => {
+  it.each([["v", ["v"]], ["its last choice", [DOWN, DOWN, DOWN, ENTER]]] as const)("%s shows all parked file edits before the active card is answered", async (_way, way) => {
     const nextEdit: TuiApprovalRequest = {
       ...smallEdit,
       id: "next",
@@ -1738,11 +1910,15 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
         rows={40}
       />
     );
-    await sleep(ARMED_AFTER_MS);
-    stdin.write("v");
+    await promptTakesEnter();
+    for (const key of way) {
+      stdin.write(key);
+      await sleep(SETTLE);
+    }
     await vi.waitFor(() => {
       const frame = readable(lastFrame() ?? "");
-      expect(frame).toContain("Review all pending file changes");
+      expect(frame).toContain("more pending file changes");
+      expect(frame).toContain(OPENED);
       expect(frame).toContain("edit src/next.ts");
       expect(frame).toContain("+const ready = true;");
     }, { timeout: 5_000 });
@@ -1773,10 +1949,10 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={80} rows={24} />);
     await promptTakesEnter();
     stdin.write("v");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the whole change · lines 1–"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain(OPENED), { timeout: 5_000 });
     const frame = strip(lastFrame() ?? "");
     expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(24));
-    expect(readable(frame)).toContain("on remote workspace https://workspace.example");
+    expect(readable(frame)).toContain("On the computer https://workspace.example.");
   }, 30_000);
 
   it("v is text before the card takes keys, as the start of a word, and on a card that hides nothing", async () => {
@@ -1785,7 +1961,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     await sleep(SETTLE);
     early.stdin.write("v");
     await vi.waitFor(() => expect(onStray).toHaveBeenCalledWith("v"), { timeout: 5_000 });
-    expect(readable(early.lastFrame() ?? "")).not.toContain("the whole change");
+    expect(readable(early.lastFrame() ?? "")).not.toContain(OPENED);
     early.unmount();
 
     const sentence = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={() => {}} columns={80} rows={24} />);
@@ -1798,25 +1974,37 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     await promptTakesEnter();
     fits.stdin.write("v");
     await vi.waitFor(() => expect(readable(fits.lastFrame() ?? "")).toContain("› v▍"), { timeout: 5_000 });
-    expect(readable(fits.lastFrame() ?? "")).not.toContain("the whole change");
+    expect(readable(fits.lastFrame() ?? "")).not.toContain(OPENED);
   }, 30_000);
 
-  it("an edit card offers 2 allow edits this session, glossed with its scope; 2 answers session", async () => {
+  it("an edit card offers a yes for all edits in this folder, and says so; 2 marks it and Enter chooses it", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
+    expect(readable(lastFrame() ?? "")).toContain("❯ Yes No Yes, and all edits in this folder in this chat");
     stdin.write(DOWN);
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("allow edits this session: make this change, then stop asking about edits, new files and renames in this folder until you start a new chat or close Omega; deletes and shell commands still ask, /mode default asks again"));
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("Yes ❯ No Yes, and all edits in this folder in this chat"));
     stdin.write("2");
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("session"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("Yes No ❯ Yes, and all edits in this folder in this chat"));
+    await alone();
+    expect(readable(lastFrame() ?? "")).toContain("Enter: yes, and all edits in this folder in this chat");
+    await sleep(MARK_STANDS_MS);
+    expect(onDecide).not.toHaveBeenCalled();
+    stdin.write(ENTER);
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["session"]]), { timeout: 5_000 });
   }, 30_000);
 
-  it("Shift+Tab on an armed edit card is allow edits this session; unarmed or after typing it decides nothing", async () => {
+  it("Shift+Tab on an armed edit card marks the yes for all edits, as 2 does, and Enter chooses it; unarmed or after typing it decides nothing", async () => {
     const armed = vi.fn();
     const one = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={armed} columns={100} rows={30} />);
     await promptTakesEnter();
     one.stdin.write(SHIFT_TAB);
-    await vi.waitFor(() => expect(armed).toHaveBeenCalledWith("session"), { timeout: 5_000 });
+    await alone();
+    expect(readable(one.lastFrame() ?? "")).toContain("Yes No ❯ Yes, and all edits in this folder in this chat");
+    await sleep(MARK_STANDS_MS);
+    expect(armed).not.toHaveBeenCalled();
+    one.stdin.write(ENTER);
+    await vi.waitFor(() => expect(armed.mock.calls).toEqual([["session"]]), { timeout: 5_000 });
     one.unmount();
 
     const early = vi.fn();
@@ -1836,13 +2024,17 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(typed).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("Shift+Tab on a command card, and on an edit card without that choice, is one step back", async () => {
+  it("Shift+Tab on a command card, and on an edit card without that choice, is one step back and no answer", async () => {
     for (const request of [baseRequest, { ...smallEdit, allowedDecisions: ["deny", "once"] as const }]) {
       const onDecide = vi.fn();
-      const { stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} columns={100} rows={30} />);
+      const { stdin, lastFrame, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} columns={100} rows={30} />);
       await promptTakesEnter();
-      if (request === baseRequest) stdin.write(DOWN);
+      if (request !== baseRequest) stdin.write(TAB); // that card opens on its first choice
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("❯ No"));
       stdin.write(SHIFT_TAB);
+      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("❯ Yes No"));
+      expect(onDecide).not.toHaveBeenCalled();
+      stdin.write(TAB);
       await sleep(SETTLE);
       stdin.write(ENTER);
       await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]));
@@ -1862,40 +2054,42 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     detail: [smallEdit.detail!, ...Array.from({ length: 72 }, (_, i) => ` tail ${i + 1}`), "… +40 more diff lines"].join("\n")
   };
 
-  it("a change longer than the gate's preview keeps `… +N more diff lines` on the card and is not approved by one key; v names it as previewed", async () => {
+  it("a change longer than the gate's preview keeps `… +N more diff lines` on the card and is not approved by one Enter; its yes says what Omega does not show", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={longWrite} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
     const card = readable(lastFrame() ?? "");
     expect(card).toContain("… +122 more diff lines");
-    expect(card).toMatch(/\+\d+ changed lines hidden — v to view/u);
+    expect(card).toMatch(HAS_MORE);
+    expect(card).not.toContain("all edits"); // what cannot be shown to its end is allowed one time only
     stdin.write("v");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the change as previewed · lines 1–"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(NEXT_LINES), { timeout: 5_000 });
     stdin.write("G");
     await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(/\+line 78 … \+122 more diff lines/u), { timeout: 5_000 });
     stdin.write("q");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("esc deny"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(HAS_MORE), { timeout: 5_000 });
+    await sleep(500);
     stdin.write(ENTER);
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(NEXT_LINES), { timeout: 5_000 });
+    await readToTheEnd(stdin, lastFrame);
+    expect(readable(lastFrame() ?? "")).toContain("❯ Yes, also to 122 lines that Omega does not show No ");
     await alone();
     expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
-  it("an edit whose every previewed change is on the card takes a second key when the preview was cut", async () => {
+  it("an edit whose every previewed change is on the card is not approved by one Enter when the preview was cut", async () => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={cutEdit} onDecide={onDecide} columns={120} rows={40} />);
     await promptTakesEnter();
     const card = readable(lastFrame() ?? "");
     expect(card).toContain("+status: ready for review");
     expect(card).toContain("… +40 more diff lines");
-    expect(card).not.toMatch(/changed lines? hidden/u);
-    expect(card).not.toContain("allow edits this session"); // one time only
     stdin.write(ENTER);
+    // Both changed lines are on this page. What is below it did not change, so the yes stands here, and says what is missing.
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("❯ Yes, also to 40 lines that Omega does not show No Show more"), { timeout: 5_000 });
+    expect(readable(lastFrame() ?? "")).toContain("-status: draft +status: ready for review");
     await alone();
     expect(onDecide).not.toHaveBeenCalled();
-    expect(readable(lastFrame() ?? "")).toContain("to 40 lines that Omega does not show");
-    await sleep(1_100);
-    stdin.write(ENTER);
-    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]), { timeout: 5_000 });
   }, 30_000);
 
   it("a one-line edit is approved at 40x12, where the larger layouts do not fit", async () => {
@@ -1903,29 +2097,29 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={onDecide} columns={40} rows={12} />);
     await promptTakesEnter();
     const card = readable(lastFrame() ?? "");
-    for (const part of ["edit notes.md", "-status: draft", "+status: ready for review", "esc deny", "1 once"]) expect(card).toContain(part);
+    for (const part of ["change notes.md", "-status: draft", "+status: ready for review", "❯ Yes", " No "]) expect(card).toContain(part);
+    expect((lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(approvalCardRowBudget(12));
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["once"]]), { timeout: 5_000 });
   }, 30_000);
 
   it.each([
-    [4, APPROVAL_WINDOW_TOO_SMALL, false],
-    [16, "Nothing has run yet · 1 once, also to 60 lines you have not seen", true],
-  ])("a yes that does not count says why at once: 80x%i", async (rows, reason, opens) => {
+    [4, new RegExp(APPROVAL_WINDOW_TOO_SMALL, "u")],
+    [16, NEXT_LINES],
+  ])("a yes that does not allow yet says why at once: 80x%i", async (rows, reason) => {
     const onDecide = vi.fn();
     const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={onDecide} columns={80} rows={rows} />);
     await sleep(ARMED_AFTER_MS);
     stdin.write("1");
-    await vi.waitFor(() => expect(readable(lastFrame() ?? "").replace(/\d+ lines you/u, "60 lines you")).toContain(reason), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toMatch(reason), { timeout: 5_000 });
     expect(onDecide).not.toHaveBeenCalled();
-    if (opens) {
-      stdin.write(ESC); // back to the card, which is no answer
-      await vi.waitFor(() => expect(readable(lastFrame() ?? "")).not.toContain("Nothing has run yet"), { timeout: 5_000 });
-      await takesKeys();
+    stdin.write(ESC); // where the whole text is open, this one only goes back to the card
+    await takesKeys();
+    if (rows === 16) {
       expect(onDecide).not.toHaveBeenCalled();
+      stdin.write(ESC);
     }
-    stdin.write(ESC);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny"]]), { timeout: 5_000 });
   }, 30_000);
 
   it("plans a small card at 60x20 for a change that does not fit, with most of the rows for the diff", () => {
@@ -1959,7 +2153,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
       />
     ).lastFrame() ?? "");
     expect(cleanFrame).toContain("OPENROUTER_API_KEY");
-    expect(cleanFrame).not.toContain("Display masked");
+    expect(cleanFrame).not.toMatch(/hidden here|masked/u);
 
     const maskedFrame = readable(render(
       <ApprovalOverlay
@@ -1976,7 +2170,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     ).lastFrame() ?? "");
     expect(maskedFrame).not.toContain("sk-proj-Zq3vT8bLm2Xr7Kp1");
     expect(maskedFrame).toContain("[redacted");
-    expect(maskedFrame).toContain("Display masked: 1 span redacted in view; you approve the original.");
+    expect(maskedFrame).toContain("1 secret is hidden here.");
 
     const pathFrame = readable(render(
       <ApprovalOverlay
@@ -1997,7 +2191,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(pathFrame).toContain("/home/alice/work");
     expect(pathFrame).toContain("~/.ssh/id_rsa");
     expect(pathFrame).not.toContain("[redacted");
-    expect(pathFrame).not.toContain("Display masked");
+    expect(pathFrame).not.toMatch(/hidden here|masked/u);
   });
 
   it("discloses masked spans end-to-end on new-file file_write approvals while leaving ordinary code intact", async () => {
@@ -2076,7 +2270,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(directFrame).toContain("[redacted");
     expect(directFrame).toContain("OPENROUTER_API_KEY");
     expect(directFrame).toContain("retries = 3");
-    expect(directFrame).toContain("Display masked: 1 span redacted in view; you approve the original.");
+    expect(directFrame).toContain("1 secret is hidden here.");
 
     let safeRequest: TuiApprovalRequest | undefined;
     const safe = safeTuiHandlers({
@@ -2103,7 +2297,7 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     ).lastFrame() ?? "");
     expect(safeFrame).not.toContain(syntheticKey);
     expect(safeFrame).toContain("OPENROUTER_API_KEY");
-    expect(safeFrame).toContain("Display masked: 1 span redacted in view; you approve the original.");
+    expect(safeFrame).toContain("1 secret is hidden here.");
 
     await approve(
       asBuiltInCall({
@@ -2141,6 +2335,6 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(cleanFrame).toContain("OPENROUTER_API_KEY");
     expect(cleanFrame).toContain("retries = 3");
     expect(cleanFrame).not.toContain("[redacted");
-    expect(cleanFrame).not.toContain("Display masked");
+    expect(cleanFrame).not.toMatch(/hidden here|masked/u);
   });
 });

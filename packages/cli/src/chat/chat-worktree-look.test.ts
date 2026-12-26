@@ -6,16 +6,24 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { prepareChatWorktree } from "./chat-worktree.js";
 
-const look = vi.hoisted(() => ({ asked: 0, ends: 4, worktree: "", wasMadeBefore: false }));
+const look = vi.hoisted(() => ({
+  asked: 0,
+  ends: 4,
+  says: "open",
+  worktree: "",
+  wasMadeBefore: false,
+}));
 vi.mock("../own-programs.js", async (original) => {
   const { existsSync: isThere } = await import("node:fs");
+  const says = () => {
+    look.asked += 1;
+    if (look.asked <= look.ends) look.wasMadeBefore ||= isThere(look.worktree);
+    return look.asked <= look.ends ? "looking" : look.says;
+  };
   return {
     ...(await original<typeof import("../own-programs.js")>()),
-    gitInFolder: () => {
-      look.asked += 1;
-      if (look.asked <= look.ends) look.wasMadeBefore ||= isThere(look.worktree);
-      return look.asked <= look.ends ? "looking" : "open";
-    },
+    gitInFolder: says,
+    gitWith: says,
   };
 });
 
@@ -30,6 +38,7 @@ beforeEach(() => {
   writeFileSync(path.join(repo, "a.js"), "x\n");
   git("add", ".");
   git("commit", "-qm", "one");
+  Object.assign(look, { asked: 0, says: "open", wasMadeBefore: false });
   look.worktree = path.join(repo, ".omega", "worktrees", "w1");
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
@@ -39,6 +48,19 @@ it("makes the worktree when the look has ended, and not before", async () => {
     ok: true,
     created: true,
   });
-  expect(look).toMatchObject({ asked: 5, wasMadeBefore: false });
+  expect(look.asked).toBeGreaterThan(look.ends);
+  expect(look.wasMadeBefore).toBe(false);
+  expect(existsSync(path.join(look.worktree, "a.js"))).toBe(true);
+});
+
+it("says why there is none when git may not run, and calls no worktree a foreign folder", async () => {
+  expect((await prepareChatWorktree({ workspaceRoot: repo, name: "w1" })).ok).toBe(true);
+  Object.assign(look, { asked: 0, says: "closed" });
+  const again = await prepareChatWorktree({ workspaceRoot: repo, name: "w1" });
+  expect(again).toEqual({
+    ok: false,
+    name: "w1",
+    reason: expect.stringMatching(/does not use git in this folder until you trust it/),
+  });
   expect(existsSync(path.join(look.worktree, "a.js"))).toBe(true);
 });

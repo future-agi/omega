@@ -22,47 +22,22 @@ export type TuiOnboardingSelectionCompletion =
       readonly reason: string;
     };
 
-export interface TuiOnboardingAuthProviderResult {
-  readonly ok: boolean;
-  readonly vendor?: string;
-  readonly reason?: string;
-}
-
-/**
- * The best quick-start model: the highest-RANKED CONFIGURED option (native > compatible > local), NOT
- * merely the first configured vendor in table order (the prior behavior, which contradicted its own
- * "best" contract). Stable: ties keep the caller's order. Returns undefined when nothing is configured.
- */
-export function pickQuickStartModelOption(
-  options: readonly TuiModelOption[],
-): TuiModelOption | undefined {
-  let best: TuiModelOption | undefined;
-  let bestRank = Number.POSITIVE_INFINITY;
-  for (const option of options) {
-    if (!option.configured || option.vendor === "echo") {
-      continue;
-    }
-    const rank = modelRecommendationRank(option.vendor);
-    if (rank < bestRank) {
-      best = option;
-      bestRank = rank;
-    }
-  }
-  return best;
-}
-
 export function completeTuiOnboardingSelection(
   controller: Pick<ChatTuiController, "completeOnboarding" | "selectModel">,
   vendor: string,
+  modelId?: string,
 ): Promise<TuiOnboardingSelectionCompletion> {
-  return completeTuiOnboardingSelectionAsync(controller, vendor);
+  return completeTuiOnboardingSelectionAsync(controller, vendor, modelId);
 }
 
 async function completeTuiOnboardingSelectionAsync(
   controller: Pick<ChatTuiController, "completeOnboarding" | "selectModel">,
   vendor: string,
+  modelId: string | undefined,
 ): Promise<TuiOnboardingSelectionCompletion> {
-  const completed: TuiOnboardingCompletion | undefined = await controller.completeOnboarding?.(vendor);
+  const completed: TuiOnboardingCompletion | undefined = await (modelId === undefined
+    ? controller.completeOnboarding?.(vendor)
+    : controller.completeOnboarding?.(vendor, modelId));
   if (completed !== undefined) {
     return completed.ok
       ? {
@@ -82,15 +57,4 @@ async function completeTuiOnboardingSelectionAsync(
     persisted: false,
     vendor,
   };
-}
-
-export function completeTuiOnboardingAfterProviderAuth(
-  controller: Pick<ChatTuiController, "completeOnboarding" | "selectModel">,
-  auth: TuiOnboardingAuthProviderResult,
-  onboardingActive: boolean,
-): Promise<TuiOnboardingSelectionCompletion | undefined> {
-  if (!onboardingActive || !auth.ok || auth.vendor === undefined) {
-    return Promise.resolve(undefined);
-  }
-  return completeTuiOnboardingSelection(controller, auth.vendor);
 }

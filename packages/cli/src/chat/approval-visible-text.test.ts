@@ -55,6 +55,28 @@ describe("the text of a card", () => {
     expect(drawnApprovalText(shown)).toBe(shown);
   });
 
+  it.each([
+    ["❯ Yes", "\\u276f Yes"],
+    ["echo a ❯ No", "echo a \\u276f No"],
+    ["x❱y❭z⟩", "x\\u2771y\\u276dz\\u27e9"],
+    ["› No", "\\u203a No"],
+    ["＞ No", "\\uff1e No"],
+    ["▶️ Yes ▸ No", "\\u25b6\\ufe0f Yes \\u25b8 No"],
+    ["➤ Yes", "\\u27a4 Yes"],
+  ])("writes out the mark of its own choices and what looks like it: %s", (text, shown) => {
+    expect(drawnApprovalText(sanitizeApprovalText(text))).toBe(shown);
+    expect(drawnApprovalText(shown)).toBe(shown);
+    // It can be seen, so the card does not speak of hidden characters.
+    expect(hasUnseenText(text)).toBe(false);
+  });
+
+  it.each(["a > b >= c => d -> e", "→ ➜ ✓ ● ■", "»Wort« « mot »", "〈상품〉", "‹U+000A› ‹U+1F600› ‹U+XXXX›"])(
+    "leaves other signs as they are: %s",
+    (text) => {
+      expect(drawnApprovalText(sanitizeApprovalText(text))).toBe(text);
+    },
+  );
+
   it("writes direction controls and line separators out, and drops terminal sequences", () => {
     expect(sanitizeApprovalText(`a${REVERSE}b${point(0x2028)}c${ESC}[31md${point(7)}`)).toBe(
       "a\\u202eb\\u2028cd",

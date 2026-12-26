@@ -1,111 +1,120 @@
+import { homedir } from "node:os";
+import path from "node:path";
 import { memo } from "react";
 import { Box, Text } from "ink";
-import { homedir } from "node:os";
+import { pageColumns } from "../page.js";
+import { readInEveryWindow } from "../theme.js";
 import type { WithTheme } from "../types.js";
+import { ALL_NEWS } from "../whats-new.js";
 
 export interface BrandingProps extends WithTheme {
-  readonly model: string;
   readonly branch?: string;
-  readonly sandbox: boolean;
-  /** Absolute working directory (UXC-4) — the genuinely-missing "where am I" the HUD doesn't show. */
+  /** The open folder. A chat on another computer has none here. */
   readonly cwd?: string;
-  /** Terminal width. Accepted for layout compatibility; the hero panel currently self-sizes. */
-  readonly columns?: number;
-  /** Show the "try" quick-start examples that beat the blank-page problem (RAPID-R9). Default true. */
-  readonly quickStart?: boolean;
-  /** Banner glyph before the wordmark — a `/skin` can rebrand it (T2). Defaults to the canonical `Ω `. */
-  readonly mark?: string;
-  /** The wordmark — a `/skin` can rebrand it (T2). Defaults to `OMEGA`. */
-  readonly wordmark?: string;
-  /** True when the Claude subscription route cannot run tools or edit files in the workspace. */
+  /** The name of a `/skin` in the place of Omega's own. */
+  readonly name?: string;
+  /** The model answers in words only: it runs no tool and edits no file here. */
   readonly chatOnly?: boolean;
+  /** What Omega does without asking. */
+  readonly safety?: string;
+  /** That line is known a moment later: its row is kept, so that the message box stays where it is. */
+  readonly safetyComes?: boolean;
+  /** What is new since the last start, one line each (whats-new.ts). */
+  readonly news?: readonly string[];
+  readonly columns: number;
 }
 
-/** Honest identity for a backend that can chat but cannot run tools or edit workspace files. */
-export const BRANDING_TAGLINE_CHAT_ONLY = "chat only · this backend can't run tools or edit files";
+export const CHAT_ONLY_LINE = "This model can only talk: it runs nothing and changes no file.";
 
-/**
- * Quick-start examples (RAPID-R9) — a designed empty-state affordance the best agent CLIs use to beat the
- * blank-page problem: 2-3 prompts a person would actually type, ordered by universality (plain ask →
- * file-scoped edit → shell run). Concrete, runnable, jargon-free.
- */
-export const BRANDING_TRY: readonly string[] = [
-  "explain this repo",
-  "@api.ts add a retry wrapper",
-  "! npm test",
-];
+/** In the empty message box while Omega works for the first time in a chat. After that the box is empty then. */
+export const WRITE_WHILE_IT_WORKS = "Write here, it goes out after this";
 
-/** Home → `~`; collapse a very long path to `…/last/two` so the welcome never wraps a giant absolute path. */
-export function prettyPath(p: string, home: string = homedir(), platform: NodeJS.Platform = process.platform): string {
-  const normalizedPath = platform === "win32" ? p.replaceAll("\\", "/") : p;
-  const normalizedHome = platform === "win32" ? home.replaceAll("\\", "/") : home;
-  let out = normalizedPath;
-  if (normalizedHome.length > 0 && (out === normalizedHome || out.startsWith(normalizedHome + "/"))) {
-    out = "~" + out.slice(normalizedHome.length);
-  }
-  if (out.length > 48) {
-    const parts = out.split("/").filter((s) => s.length > 0);
-    const tail = parts.slice(-2).join("/");
-    out = `…/${tail}`;
-  }
-  return out;
+/** In the empty message box while Omega waits. */
+export const ASKS_WHAT_TO_DO = "What should we do?";
+
+/** Behind it on a person's very first start. */
+export const HOW_TO_LEAVE = " · /exit leaves";
+
+/** What a person may type who has never sent a message. */
+export const FIRST_TRY = "Try: explain this project";
+
+/** `shop, main`: the folder by its name, as people say it, and the branch. */
+export function placeName(
+  cwd: string | undefined,
+  branch?: string,
+  home: string = homedir(),
+  { basename, resolve }: Pick<typeof path, "basename" | "resolve"> = path,
+): string | undefined {
+  if (cwd === undefined || cwd === "") return undefined;
+  const folder = resolve(cwd) === resolve(home) ? "your home folder" : basename(cwd) || cwd;
+  const place = branch === undefined || branch === "" ? folder : `${folder}, ${branch}`;
+  return place.replace(/[\p{Cc}\p{Cf}]/gu, "");
 }
 
-/**
- * The welcome of a person's very first start (UXC-4 + FUT-1): a bordered panel — the `Ω OMEGA` mark, the working
- * directory + branch, and quick-start examples. Rendered ONCE at the top of the transcript scrollback. Later starts have
- * none: the row under the input names the folder, the branch and the model, and the keys stand there too.
- */
-export const Branding = memo(function Branding({ theme, branch, cwd, columns, quickStart: quickStartWanted = true, mark = "Ω ", wordmark = "OMEGA", chatOnly = false }: BrandingProps) {
-  const quickStart = quickStartWanted && !chatOnly;
-  const where = [
-    ...(cwd !== undefined && cwd.length > 0 ? [prettyPath(cwd)] : []),
-    ...(branch !== undefined && branch.length > 0 ? [branch] : [])
-  ];
-  const compact = columns !== undefined && columns <= 84;
+/** The first line of a chat: `Omega in shop, main`. */
+export const Branding = memo(function Branding({
+  theme,
+  branch,
+  cwd,
+  name = "Omega",
+  chatOnly = false,
+  safety,
+  safetyComes = false,
+  news = [],
+  columns,
+}: BrandingProps) {
+  const place = placeName(cwd, branch);
+  const beside = [...(chatOnly ? [CHAT_ONLY_LINE] : []), ...(safety === undefined ? [] : [safety])];
   return (
-    // A bordered HERO PANEL (depth + section): a contained first-impression card that GLOWS (copper edge), not a flat line.
-    <Box borderStyle="round" borderColor={theme.glow} paddingX={2} paddingY={0} flexDirection="column" backgroundColor={theme.panel}>
-      <Box>
-        <Text color={theme.highlight} bold>{mark}</Text>
-        <Text color={theme.brand} bold>{wordmark}</Text>
-        {chatOnly ? <Text color={theme.muted}>{`   ${BRANDING_TAGLINE_CHAT_ONLY}`}</Text> : null}
-      </Box>
-      {where.length > 0 ? (
-        <Box>
-          <Text color={theme.accent}>{"▸ "}</Text>
-          <Text color={theme.muted}>{where.join(" · ")}</Text>
-        </Box>
-      ) : null}
-      {/* The "try" quick-start: a small labeled section so the empty state reads as a designed product, not a
-          blank prompt — ordered by universality (plain ask → file edit → shell run). Compact on <=84-col terminals
-          so the Ω OMEGA hero stays completely visible on 80x24 screens. */}
-      {quickStart ? (
-        compact ? (
-          <Box marginTop={0}>
-            <Text wrap="wrap">
-              <Text color={theme.dim}>{"try "}</Text>
-              {BRANDING_TRY.map((ex, idx) => (
-                <Text key={ex}>
-                  {idx > 0 ? <Text color={theme.dim}>{" · "}</Text> : null}
-                  <Text color={theme.accent}>{"⌁ "}</Text>
-                  <Text color={theme.muted}>{ex}</Text>
-                </Text>
-              ))}
-            </Text>
-          </Box>
-        ) : (
-          <Box marginTop={1} flexDirection="column">
-            <Text color={theme.dim}>{"try"}</Text>
-            {BRANDING_TRY.map((ex) => (
-              <Box key={ex}>
-                <Text color={theme.accent}>{"  ⌁ "}</Text>
-                <Text color={theme.muted}>{ex}</Text>
-              </Box>
-            ))}
-          </Box>
-        )
-      ) : null}
+    <Box flexDirection="column" width={pageColumns(columns)}>
+      <Text color={theme.text} wrap="truncate-end">
+        {place === undefined ? name : `${name} in ${place}`}
+      </Text>
+      {beside.map((line) => (
+        <Text key={line} color={readInEveryWindow(theme.muted)} wrap="wrap">
+          {line}
+        </Text>
+      ))}
+      {safety === undefined && safetyComes ? <Text> </Text> : null}
+      {news.length > 0 ? <News theme={theme} lines={news} /> : null}
     </Box>
   );
 });
+
+/** Below the first lines, at the first start after an update: what a person notices in this version. */
+function News({ theme, lines }: WithTheme & { readonly lines: readonly string[] }) {
+  return (
+    <Box marginTop={1} flexDirection="column">
+      <Text color={theme.text} bold>
+        New
+      </Text>
+      {lines.map((line) => (
+        <Box key={line} paddingLeft={2}>
+          <Text color={theme.text} wrap="wrap">
+            {line}
+          </Text>
+        </Box>
+      ))}
+      <Text color={readInEveryWindow(theme.muted)} wrap="truncate-end">
+        {ALL_NEWS}
+      </Text>
+    </Box>
+  );
+}
+
+export interface StartGapProps extends WithTheme {
+  readonly isFirst: boolean;
+  /** The chat this folder was left with (last-chat.ts). It is known a moment later: its row is kept, so that the message box stays. */
+  readonly lastChat?: string | undefined;
+  readonly mayHaveLastChat?: boolean;
+}
+
+/** Between the header and the message box, until the first message: what to type at the very first start, later the last chat. */
+export function StartGap({ theme, isFirst, lastChat, mayHaveLastChat = false }: StartGapProps) {
+  const row = isFirst ? FIRST_TRY : (lastChat ?? (mayHaveLastChat ? " " : undefined));
+  return (
+    <Box marginTop={1} flexDirection="column">
+      {row === undefined ? null : <Text color={readInEveryWindow(theme.muted)} wrap="truncate-end">{row}</Text>}
+    </Box>
+  );
+}

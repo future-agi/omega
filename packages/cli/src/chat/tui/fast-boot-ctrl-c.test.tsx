@@ -11,6 +11,7 @@ const seen = vi.hoisted(() => ({
   screen: undefined as unknown,
   app: undefined as unknown,
   ended: () => {},
+  exit: () => {},
   open: () => {},
   hooks: undefined as { readonly leftAltScreen?: () => boolean } | undefined,
 }));
@@ -48,6 +49,7 @@ vi.mock("./entry.js", () => ({
 }));
 
 const { tryRunFastChatTui } = await import("./fast-boot.js");
+const { askBackground } = await import("./background-question.js");
 
 const CTRL_C = "\u0003";
 const home = mkdtempSync(path.join(os.tmpdir(), "omega-fb-ctrl-c-"));
@@ -91,6 +93,7 @@ async function firstScreen(app: { readonly ChatAppComponent?: () => null } = {})
   };
   const ended = vi.fn();
   seen.ended = ended;
+  const exit = vi.fn();
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     HOME: home,
@@ -102,6 +105,7 @@ async function firstScreen(app: { readonly ChatAppComponent?: () => null } = {})
     env,
     stdinIsTty: true,
     markOwnsProcess: () => {},
+    exit,
   });
   const { stdin, lastFrame, unmount } = renderToTest(seen.screen as ReactElement);
   const setRawMode = vi.spyOn(stdin, "setRawMode");
@@ -115,12 +119,37 @@ async function firstScreen(app: { readonly ChatAppComponent?: () => null } = {})
     stdin.write(key);
     await settle();
   };
-  return { press, openApp, ended, lastFrame, setRawMode, unmount };
+  /** A message that waits for the app, so that leaving would lose something. */
+  const send = async (text: string) => {
+    await press(text);
+    await press("\r");
+  };
+  return { press, send, openApp, ended, exit, lastFrame, setRawMode, unmount };
 }
 
 describe("Ctrl-C at the first chat screen, and again when the app has replaced it", () => {
+  it("ends the start at once while nothing is typed and nothing waits, and does not wait for the rest to load", async () => {
+    const { press, ended, exit, unmount } = await firstScreen();
+    await press(CTRL_C);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0);
+    unmount();
+  });
+
+  it("asks once more while a message waits", async () => {
+    const { press, send, ended, exit, lastFrame, unmount } = await firstScreen();
+    await send("hello there");
+    await press(CTRL_C);
+    expect(ended).not.toHaveBeenCalled();
+    expect(lastFrame()).toContain("Ctrl+C again leaves");
+    await press(CTRL_C);
+    expect(exit).toHaveBeenCalled();
+    unmount();
+  });
+
   it("ends the chat when the second press is inside the window", async () => {
-    const { press, openApp, ended, unmount } = await firstScreen();
+    const { press, send, openApp, ended, unmount } = await firstScreen();
+    await send("hello there");
     await press(CTRL_C);
     now += 350;
     await openApp();
@@ -132,7 +161,8 @@ describe("Ctrl-C at the first chat screen, and again when the app has replaced i
   });
 
   it("does not count a press older than the window: the next one is a first press again", async () => {
-    const { press, openApp, unmount } = await firstScreen();
+    const { press, send, openApp, unmount } = await firstScreen();
+    await send("hello there");
     await press(CTRL_C);
     await openApp();
     now += IDLE_CTRL_C_EXIT_WINDOW_MS;
@@ -157,7 +187,8 @@ describe("Ctrl-C at the first chat screen, and again when the app has replaced i
   });
 
   it("clears a draft typed after the first press before a press can end the chat", async () => {
-    const { press, ended, lastFrame, unmount } = await firstScreen();
+    const { press, send, ended, lastFrame, unmount } = await firstScreen();
+    await send("hello there");
     await press(CTRL_C);
     await press("typed later");
     await press(CTRL_C);
@@ -182,8 +213,9 @@ describe("Ctrl-C at the first chat screen, and again when the app has replaced i
 
   it("takes two presses in one read on a draft as one that clears it and a first one", async () => {
     for (const inApp of [false, true]) {
-      const { press, openApp, ended, unmount } = await firstScreen();
+      const { press, send, openApp, ended, unmount } = await firstScreen();
       if (inApp) await openApp();
+      else await send("hello there");
       await press("not this");
       await press(CTRL_C + CTRL_C);
       expect(ended).not.toHaveBeenCalled();
@@ -195,15 +227,27 @@ describe("Ctrl-C at the first chat screen, and again when the app has replaced i
     }
   });
 
+  it("clears a draft first and leaves with the next press", async () => {
+    const { press, ended, lastFrame, unmount } = await firstScreen();
+    await press("not this");
+    await press(CTRL_C);
+    expect(lastFrame()).not.toContain("not this");
+    expect(ended).not.toHaveBeenCalled();
+    await press(CTRL_C);
+    expect(ended).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   it("takes text read with a Ctrl-C as typed before or after it, on both screens", async () => {
     for (const inApp of [false, true]) {
-      const { press, openApp, ended, lastFrame, unmount } = await firstScreen();
+      const { press, send, openApp, ended, lastFrame, unmount } = await firstScreen();
       if (inApp) await openApp();
+      else await send("hello there");
       await press(`abc${CTRL_C}`);
       expect(lastFrame()).not.toContain("abc");
-      expect(lastFrame()).not.toContain("again to exit");
+      expect(lastFrame()).not.toContain("Ctrl+C again leaves");
       await press(`${CTRL_C}def`);
-      expect(lastFrame()).toContain("again to exit");
+      expect(lastFrame()).toContain("Ctrl+C again leaves");
       expect(lastFrame()).toContain("def");
       expect(ended).not.toHaveBeenCalled();
       expect(stop).not.toHaveBeenCalled();
@@ -261,5 +305,34 @@ describe("leaving at the first chat screen", () => {
     await press("\u0004");
     expect(write.mock.calls.map(([chunk]) => String(chunk)).join("")).not.toContain("waiting");
     unmount();
+  });
+});
+
+describe("leaving while the terminal has not said its background yet", () => {
+  const ask = () => askBackground({ isTTY: true, write: () => {}, subscribe: () => () => {} });
+
+  it("waits for the answer, which would be typed text for the shell", async () => {
+    ask();
+    const { press, exit, unmount } = await firstScreen();
+    await press(CTRL_C);
+    expect(exit).not.toHaveBeenCalled();
+    await press("\u001b[?62;22c");
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledExactlyOnceWith(0));
+    unmount();
+  });
+
+  it("waits half a second at the most, and not at all for a second press", async () => {
+    ask();
+    const first = await firstScreen();
+    await first.press(CTRL_C);
+    expect(first.exit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(first.exit).toHaveBeenCalledExactlyOnceWith(0));
+    first.unmount();
+
+    const second = await firstScreen();
+    await second.press(CTRL_C);
+    await second.press(CTRL_C);
+    expect(second.exit).toHaveBeenCalledExactlyOnceWith(0);
+    second.unmount();
   });
 });

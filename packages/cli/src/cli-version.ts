@@ -23,6 +23,11 @@ export function cliVersion(moduleUrl: string = import.meta.url): string {
   return "0.0.0-dev";
 }
 
+/** A version as `package.json` writes it, read from a file that anybody may have edited; anything else counts as none. */
+export function versionIn(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= 40 && RELEASE.test(value) ? value : undefined;
+}
+
 const RELEASE = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/u;
 
 /**

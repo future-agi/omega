@@ -84,6 +84,8 @@ export interface MemoryTransparencySlashCommandInput {
   readonly agentId: string;
   /** the chat's `--user`. */
   readonly userId?: string; /** What Omega keeps for its teams. */ readonly getBrain?: () => SocietyBrain | undefined;
+  /** A fact was forgotten: the steps that the chat holds of a stopped turn can have it, too. */
+  readonly onForgotten?: () => Promise<unknown>;
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -519,7 +521,7 @@ async function handleForget(
   if (!confirmed) {
     const plan = await planForgetTargets(ctx.memory, effectiveQuery, scope);
     if (plan.all.length === 0) {
-      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [], ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope) }));
+      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [], ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope), ofChats: await chatsWithWords(ctx.memory, effectiveQuery) }));
       return;
     }
     const previewLines = plan.all.map((r) => {
@@ -558,6 +560,7 @@ async function handleForget(
   if (snapshots !== undefined && snapshots.length > 0) {
     forgetState.lastSnapshots = [...snapshots];
   }
+  if (erased.length > 0) await ctx.onForgotten?.();
   forgetState.pendingQuery = undefined;
   writeOut(ctx.io, formatForgetReceipt({
     input,
@@ -565,7 +568,8 @@ async function handleForget(
     query: effectiveQuery,
     erased, ...(fileLines !== undefined ? { fileLines } : {}), ...(leftLines !== undefined ? { leftLines } : {}),
     failed,
-    ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope)
+    ofNamedUsers: await countForgetMatchesOfNamedUsers(ctx.memory, effectiveQuery, scope),
+    ofChats: erased.length === 0 && failed.length === 0 ? await chatsWithWords(ctx.memory, effectiveQuery) : 0
   }));
 }
 
@@ -1606,6 +1610,8 @@ function formatForgetReceipt(input: {
   readonly failed: readonly ForgetFailure[];
   /** Matching records that name a user, which a chat without `--user` neither uses nor erases. */
   readonly ofNamedUsers: number;
+  /** Chats that have the words, when nothing that was saved has them. */
+  readonly ofChats: number;
 }): string {
   const namedUsers = input.ofNamedUsers > 0 ? [`  ${namedUserRecordsLine(input.ofNamedUsers)}`] : [];
   const workflow = memoryWorkflowCockpit(input.ctx);
@@ -1617,7 +1623,7 @@ function formatForgetReceipt(input: {
       count: input.erased.length,
       erased: input.erased, ...(input.fileLines !== undefined ? { backupCopies: input.fileLines } : {}), ...(input.leftLines !== undefined ? { left: input.leftLines } : {}),
       ...(input.failed.length > 0 ? { failed: input.failed.map((item) => ({ id: item.id, content: item.content, reason: item.reason })) } : {}),
-      ...(input.ofNamedUsers > 0 ? { matchesOfNamedUsers: input.ofNamedUsers } : {}),
+      ...(input.ofNamedUsers > 0 ? { matchesOfNamedUsers: input.ofNamedUsers } : {}), ...(input.ofChats > 0 ? { chatsWithTheWords: input.ofChats } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: ["/memory --json", "/remember <fact>", "/recall"]
     }, input.erased.length > 0);
@@ -1629,7 +1635,7 @@ function formatForgetReceipt(input: {
     return [
       "",
       `  Nothing matching “${truncateText(input.query, 80)}” in remembered user-facts.`,
-      ...namedUsers,
+      ...namedUsers, ...chatsWithWordsLines(input.ofChats, input.query).map((line) => `  ${line}`),
       "  Try: /memory",
       ""
     ].join("\n");
@@ -2137,3 +2143,4 @@ function answerWithoutMemory(error: unknown, line: string, input: TransparencyCo
   if (input.sayMemoryUnusable?.(error, line) !== true) throw error;
   writeOut(input.io, answer);
 }
+import { chatsWithWords, chatsWithWordsLines } from "./chats-with-words.js";

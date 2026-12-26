@@ -32,9 +32,10 @@ import {
 } from "./command-output-view.js";
 import {
   collapseTerminalProgressAndRepeats,
-  extractSalientDiagnosticHunks
+  extractingSalientHunks
 } from "./salience-output-compressor.js";
-import { redactSecretSpansKeepingLines, secretAround } from "./runtime-tool-result-screen.js";
+import { runInSteps } from "./run-in-steps.js";
+import { redactingKeepingLines, secretAround } from "./runtime-tool-result-screen.js";
 import type { Sandbox } from "./types.js";
 
 export {
@@ -109,10 +110,11 @@ export async function spillCommandOutput(
   const cut = sandboxCutNote(output, options.writtenBytes);
   const planned = viewCommandOutput(output, options.budget);
   if (planned === undefined) return { text: whole(output, cut) };
+  const masked = options.redactSecrets === true ? await runInSteps(redactingKeepingLines(output)) : output;
   if (options.salienceCompression === true) {
-    const joined = collapseTerminalProgressAndRepeats(output);
-    if (joined.text !== output && viewCommandOutput(joined.text, options.budget) === undefined) {
-      const saved = await saveOutput(sandbox, output, options);
+    const joined = collapseTerminalProgressAndRepeats(masked);
+    if (joined.text !== masked && viewCommandOutput(joined.text, options.budget) === undefined) {
+      const saved = await saveOutput(sandbox, output, masked, options);
       const notice = [
         "Output too long to show whole: what repeats exactly is left out where a mark says so.",
         "path" in saved ? savedWhere(saved, cut !== undefined) : `Saving the full output failed (${saved.failure}).`
@@ -130,7 +132,7 @@ export async function spillCommandOutput(
     ? `line ${view.firstOmittedLine}`
     : `lines ${view.firstOmittedLine}-${view.lastOmittedLine}`;
   const omitted = `${view.omittedChars} chars omitted (${lines} of ${view.totalLines})`;
-  const saved = await saveOutput(sandbox, output, options);
+  const saved = await saveOutput(sandbox, output, masked, options);
   const notice = [
     `Output too long to show whole: ${omitted}.`,
     ...(cut !== undefined ? [`${cut}.`] : []),
@@ -142,9 +144,12 @@ export async function spillCommandOutput(
   const separator = view.head.length === 0 || view.head.endsWith("\n") ? "" : "\n";
   let middleDiagnostics = "";
   if (options.salienceCompression === true) {
-    const extracted = extractSalientDiagnosticHunks(output, view.omittedStart, view.omittedEnd, {
+    // These lines get a number in front and lose their end when they are long, so they come from the masked copy, line for line.
+    const from = masked === output ? view.omittedStart : firstCommandOutputLines(masked, view.firstOmittedLine - 1).length;
+    const to = masked === output ? view.omittedEnd : firstCommandOutputLines(masked, view.lastOmittedLine).length;
+    const extracted = await runInSteps(extractingSalientHunks(masked, from, to, {
       maxSalienceChars: Math.min(3_200, Math.floor(options.budget * 0.25))
-    });
+    }));
     if (extracted.text.length > 0) {
       middleDiagnostics = `${extracted.text}\n`;
     }
@@ -191,14 +196,15 @@ function savedWhere(saved: SavedOutput, sandboxCut: boolean): string {
     : `${sandboxCut ? "What the sandbox kept is" : "Full output"} saved to ${saved.path}.`;
 }
 
+/** `copy` is the output as it may be saved: with its secrets masked, line for line, when the options say so. */
 async function saveOutput(
   sandbox: Sandbox,
   output: string,
+  copy: string,
   options: SpillCommandOutputOptions
 ): Promise<SavedOutput | { readonly failure: string }> {
   const refused = refusedSaves.get(sandbox);
   if (refused !== undefined) return { failure: `${refused}; not retried in this sandbox` };
-  const copy = options.redactSecrets === true ? redactSecretSpansKeepingLines(output) : output;
   const kept = fitCommandOutputBytes(copy, COMMAND_OUTPUT_SAVE_MAX_BYTES);
   const savedBytes = Buffer.byteLength(kept, "utf8");
   const dir = commandOutputDirOf(sandbox);

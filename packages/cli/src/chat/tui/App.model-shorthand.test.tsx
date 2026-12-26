@@ -46,7 +46,7 @@ async function submitSlashLine(stdin: { write: (s: string) => void }, lastFrame:
   }
   await vi.waitFor(() => {
     const frame = lastFrame() ?? "";
-    expect(frame).not.toMatch(/esc dismiss|Enter chooses/iu);
+    expect(frame).not.toMatch(/esc dismiss|Enter (?:chooses|sends)/iu);
   });
   await settleInkInput();
   stdin.write("\r");
@@ -80,13 +80,13 @@ describe("full-screen /model <shorthand> switches like line mode", () => {
   it("/model fable on the anthropic backend switches to claude-fable-5-1 without opening the picker", async () => {
     const controller = spiedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} columns={110} initialStatus={STATUS} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/model fable");
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("anthropic", "claude-fable-5-1", "fable"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\u2713 model \u2192 claude-fable-5-1"));
     expect(controller.switchModel).toHaveBeenCalledTimes(1);
     expect(lastFrame() ?? "").not.toContain("isn't a known model");
-    expect(lastFrame() ?? "").not.toContain("select model");
+    expect(lastFrame() ?? "").not.toContain("Choose a model");
   });
 
   it("--model fable: the row at the bottom reads Fable 5.1, and /model fable then shows the same name", async () => {
@@ -95,7 +95,7 @@ describe("full-screen /model <shorthand> switches like line mode", () => {
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "claude-fable-5-1", providerId: "claude-fable-5-1", requestedModel: { name: "fable", model: "claude-fable-5-1" } }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     expect(lastFrame() ?? "").toContain("Fable 5.1");
     // Picker-free switch away to a full id: the HUD drops the suffix.
     await submitSlashLine(stdin, lastFrame, "/model claude-opus-4-8");
@@ -113,10 +113,10 @@ describe("full-screen /model <shorthand> switches like line mode", () => {
   it("control: a name that is neither a listed id nor a shorthand still opens the picker with its note", async () => {
     const controller = spiedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} columns={110} initialStatus={STATUS} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/model fabel");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\"fabel\" isn't a known model"));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     expect(controller.switchModel).not.toHaveBeenCalled();
   });
 
@@ -125,7 +125,7 @@ describe("full-screen /model <shorthand> switches like line mode", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} columns={110} initialStatus={{ ...STATUS, model: "gpt-5.5", providerId: "gpt-5.5", vendor: "openai" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/model fable");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\"fable\" isn't a known model"));
     expect(controller.switchModel).not.toHaveBeenCalled();

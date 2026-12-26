@@ -21,7 +21,7 @@ chat = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave, s
 os.close(slave)
 seen = b""
 end = time.monotonic() + 150
-while b"type a task, or /help" not in seen and time.monotonic() < end:
+while b"What should we do?" not in seen and time.monotonic() < end:
   if select.select([master], [], [], 0.1)[0]:
     seen += os.read(master, 65536)
 # It waits for a message once it has drawn everything: no output for five seconds.
@@ -36,7 +36,7 @@ try:
 except subprocess.TimeoutExpired:
   chat.kill()
   code = "still running"
-print("READY" if b"type a task, or /help" in seen else seen[-2000:], code)
+print("READY" if b"What should we do?" in seen else seen[-2000:], code)
 `;
 
 const roots: string[] = [];

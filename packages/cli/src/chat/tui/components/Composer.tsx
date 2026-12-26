@@ -1,7 +1,6 @@
 import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement, type Key } from "ink";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
-import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { WithTheme } from "../types.js";
@@ -26,15 +25,14 @@ import {
   markedSlashArg,
   slashMenuEnterTakes
 } from "../slash-menu-enter.js";
-import { CHOICE_HINT } from "./choice-hint.js";
+import { CHOICE_HINT, SEND_HINT } from "./choice-hint.js";
 import {
   SlashMenu,
+  MENU_ROWS,
   SlashCommandHint,
   SlashNoMatchesHint,
-  SLASH_PANEL_ROWS,
   activeSlashCommandHint,
   slashMenuAction,
-  slashMenuNextCategory,
   slashMenuRowBudget,
   type SlashMenuEntry
 } from "./SlashMenu.js";
@@ -56,11 +54,13 @@ import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
-  completeSkillMentions,
+  completeFoundPaths,
+  completeSkillMentions, mentionInMessage,
+  searchedPath,
   splitMentionPath,
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
-} from "../../input-completion.js";
+} from "../../input-completion.js"; import { QUESTION_NEW_MS } from "../consent-gesture.js"; import { draftOnScreen, nameOnScreen } from "../../terminal-text-sanitizer.js"; import { matchPaths, type FoundPaths, type ProjectFiles } from "../../project-files.js";
 import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
   collapsePasteAtCursor,
@@ -79,9 +79,10 @@ import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRig
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
 import { bidiCursorLogicalOffset, bidiCursorVisualOffset, bidiLayout, moveBidiCursor, resolveTuiBidiMode } from "../bidi.js";
 import { regExpTest } from "../../../own-fields.js";
+import { pageColumns } from "../page.js"; import { MARKED } from "./choice-hint.js";
 
-/** The prompt glyph drawn before the first input line. `theme.userPrefix` is its COLOR. */
-const PROMPT_GLYPH = "›";
+/** The mark before the first line of the message, as in the chat. */
+const PROMPT_GLYPH = MARKED.trimEnd();
 /** Blinking cursor block appended after the text. */
 const CURSOR_GLYPH = "▍";
 /**
@@ -176,25 +177,58 @@ function indexAtBidiDisplayCol(line: string, col: number): number {
   return bidiCursorLogicalOffset(layout, visualIndex);
 }
 
+/**
+ * The rows of a line: broken behind a space, so that words stay whole; a word longer than a row, and text without spaces, where the row is
+ * full. The space at the end of a full row stands in the cell that is kept behind the text. Joined, the rows are the line.
+ */
 function wrapByDisplayWidth(line: string, width: number): string[] {
   if (!Number.isFinite(width)) return [line];
   if (line.length === 0) return [""];
+  if (regExpTest(PLAIN, line)) return wrapPlain(line, width);
   const chunks: string[] = [];
   let current = "";
   let currentWidth = 0;
-  for (const seg of GRAPHEMES.segment(line)) {
-    const gw = wrapCellWidth(seg.segment);
-    if (current.length > 0 && currentWidth + gw > width) {
-      chunks.push(current);
-      current = seg.segment;
-      currentWidth = gw;
-    } else {
-      current += seg.segment;
-      currentWidth += gw;
+  /** The part of the row that may stay behind when the next letter does not fit: up to its last space or wide letter. */
+  let kept = 0;
+  let keptWidth = 0;
+  for (const { segment } of GRAPHEMES.segment(line)) {
+    const cells = wrapCellWidth(segment);
+    if (current.length > 0 && currentWidth + cells > width) {
+      if (segment === " " && currentWidth === width) {
+        chunks.push(`${current} `);
+        current = "";
+        currentWidth = kept = keptWidth = 0;
+        continue;
+      }
+      const cut = kept > 0 ? kept : current.length;
+      chunks.push(current.slice(0, cut));
+      currentWidth -= kept > 0 ? keptWidth : currentWidth;
+      current = current.slice(cut);
+      kept = keptWidth = 0;
+    }
+    current += segment;
+    currentWidth += cells;
+    if (segment === " " || cells > 1) {
+      kept = current.length;
+      keptWidth = currentWidth;
     }
   }
-  chunks.push(current);
+  if (current.length > 0) chunks.push(current);
   return chunks;
+}
+
+/** The same for {@link PLAIN} text, without looking at each letter: an opened paste has thousands of lines. */
+function wrapPlain(line: string, width: number): string[] {
+  const rows: string[] = [];
+  let start = 0;
+  while (line.length - start > width) {
+    const space = line.lastIndexOf(" ", start + width);
+    const end = space >= start && space + 1 - start > 0 ? space + 1 : start + width;
+    rows.push(line.slice(start, end));
+    start = end;
+  }
+  if (start < line.length) rows.push(line.slice(start));
+  return rows;
 }
 
 /** Printable ASCII: each character is one cell, and nothing in it is reordered. */
@@ -205,10 +239,7 @@ const MOST_KEPT_LINES = 5_000;
 
 /** The rows of a line in which the cursor does not stand. An opened paste has thousands of them, and each key asks for all. */
 function lineRowsWithoutCursor(line: string, width: number): readonly ComposerVisualLine[] {
-  if (regExpTest(PLAIN, line)) {
-    if (line.length <= width) return [{ text: line }];
-    return Array.from({ length: Math.ceil(line.length / width) }, (_, row) => ({ text: line.slice(row * width, (row + 1) * width) }));
-  }
+  if (regExpTest(PLAIN, line)) return line.length <= width ? [{ text: line }] : wrapPlain(line, width).map((text) => ({ text }));
   const key = `${width} ${resolveTuiBidiMode()} ${line}`;
   let rows = rowsWithoutCursor.get(key);
   if (rows === undefined) {
@@ -220,9 +251,9 @@ function lineRowsWithoutCursor(line: string, width: number): readonly ComposerVi
 }
 
 /**
- * S10 — width-aware soft-wrap with a HANGING INDENT. Splits `value` on explicit newlines, then hard-wraps each
- * logical line into chunks of `width` DISPLAY CELLS (CJK/emoji are 2, so a 4-cell box holds two
- * ideographs, not four). Maps the `cursor` (a global index into `value`) to its visual line + column
+ * S10 — width-aware soft-wrap with a HANGING INDENT. Splits `value` on explicit newlines, then wraps each
+ * logical line into rows of `width` DISPLAY CELLS (CJK/emoji are 2, so a 4-cell box holds two
+ * ideographs, not four), words whole. Maps the `cursor` (a global index into `value`) to its visual line + column
  * so the block renders in the right place. `width <= 0` disables wrapping (one visual line per
  * logical line — the no-`columns` fallback). Pure + testable; pre-wrapping into short lines means
  * Ink never re-wraps them, so the layout is fully controlled.
@@ -258,7 +289,7 @@ export function composerVisualLines(value: string, cursor: number, width: number
         acc = next;
       }
       // Caret past a chunk that exactly fills the box → a fresh visual line, ASCII and CJK alike.
-      if (col === line.length && chunks.length > 0 && wrapCellWidth(chunks[chunks.length - 1] ?? "") === w) {
+      if (col === line.length && chunks.length > 0 && wrapCellWidth(chunks[chunks.length - 1] ?? "") >= w) {
         chunks.push("");
         cursorChunk = chunks.length - 1;
         cursorColInChunk = 0;
@@ -448,13 +479,6 @@ export interface ComposerProps extends WithTheme {
   readonly placeholder?: string;
   readonly busy?: boolean;
   /**
-   * OMEGA-QA-003 — whether a MODEL turn is in flight, i.e. whether ⌃S would register a steer. Defaults
-   * to true so a surface that does not know keeps the historical wording.
-   */
-  readonly modelTurnSteerable?: boolean;
-  /** The running rows above name the keys that matter now: the row of keys below stays away. */
-  readonly keysHidden?: boolean;
-  /**
    * OMEGA-QA-011 — a slash command's question is open and the composer is answering it, so Enter
    * submits the answer and Esc cancels the command rather than driving a turn.
    */
@@ -469,6 +493,13 @@ export interface ComposerProps extends WithTheme {
    * They open the same value picker as the built-in lists (`/effort`, `/theme`, …).
    */
   readonly argumentChoices?: SlashArgSources;
+  /** The value of a command that is in use now (`/effort` → `medium`): its line is the marked one when the list opens. */
+  readonly argumentNow?: (command: string) => string | undefined;
+  /**
+   * There are fewer rows of chat above than a list takes, so the first list pushes the message box down. It then stays there until the list
+   * closes: the list keeps the height it had, with empty rows above it.
+   */
+  readonly chatIsShort?: boolean;
   /**
    * The names the chat answers that no list offers: the maintainer commands and their aliases (the menus, palette and Tab
    * completion offer them only with OMEGA_MAINTAINER=1; OT-FIX-TUI-1-d) and the hidden retired names (`/profile`, `/yolo`).
@@ -484,6 +515,8 @@ export interface ComposerProps extends WithTheme {
    * absent, the `@`-mention dropdown is simply never shown — typed `@paths` still attach on submit.
    */
   readonly listPathEntries?: ChatCompletionListPathEntries;
+  /** Searches the whole project for the letters typed after `@`. */
+  readonly findPaths?: ProjectFiles["find"];
   /** Bare, slash-safe skill names to offer beside file paths in the `@`-mention menu. */
   readonly skillMentionNames?: readonly string[];
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
@@ -527,6 +560,8 @@ export interface ComposerProps extends WithTheme {
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
   /** A pasted text, big or small, landed at the start of the draft. */
   readonly onPastedAtStart?: (text: string) => void;
+  /** Lines without a paste mark went into the box. They can be a message that was typed with its Enter: nothing was sent. */
+  readonly onLinesKept?: () => void;
   /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
   readonly pasteLedger?: () => readonly CollapsedPaste[];
   /** The draft now shows text from elsewhere (history, undo): these are the pastes behind its tokens. */
@@ -559,7 +594,7 @@ export interface ComposerProps extends WithTheme {
    * window before it clears, and the next key can come before that timer runs. True means App has just
    * cleared the draft, so this key acts on an empty line.
    */
-  readonly settleDueEscape?: () => boolean;
+  readonly settleDueEscape?: () => boolean; /** ↑ in an empty box: take the last message that waits back out, to change it. */ readonly takeWaiting?: () => string | undefined;
   /**
    * F2 — a line App put back into the composer because the command registry did not know its first
    * token (`/fix the bug`). While the draft is still exactly this text, the footer offers ⏎ to send
@@ -1106,17 +1141,18 @@ export const Composer = memo(function Composer({
   holdsEnter,
   placeholder = "",
   busy = false,
-  modelTurnSteerable = true,
-  keysHidden = false,
   answeringQuestion = false,
   history = NO_HISTORY,
   commands = [],
   commandEntries = [],
   argumentChoices,
+  argumentNow,
+  chatIsShort = false,
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
   answersCommand,
   sentToServer,
   listPathEntries,
+  findPaths,
   skillMentionNames = [],
   columns,
   onHistorySearchActive,
@@ -1128,6 +1164,7 @@ export const Composer = memo(function Composer({
   submitBinding = DEFAULT_SUBMIT_BINDING,
   onPasteCollapsed,
   onPastedAtStart,
+  onLinesKept,
   pasteLedger,
   onPastesRestored,
   historyPastes,
@@ -1136,7 +1173,7 @@ export const Composer = memo(function Composer({
   onBelow,
   onSuspend,
   sendWaitingEnter,
-  settleDueEscape,
+  settleDueEscape, takeWaiting,
   messageDraft,
   messageDraftNote,
   onMessageDraftReplaced,
@@ -1173,7 +1210,6 @@ export const Composer = memo(function Composer({
   // Enter may only run a highlighted row the user actually chose; otherwise it runs what they typed.
   const [, setMenuNavigated, liveMenuNavigated] = useLiveState(false);
   const [menuDismissed, setMenuDismissed, liveMenuDismissed] = useLiveState(false);
-  const [slashCategory, setSlashCategory, liveSlashCategory] = useLiveState<string | undefined>(undefined);
   const [slashNoMatchSel, setSlashNoMatchSel, liveSlashNoMatchSel] = useLiveState(0);
   // GATE-TUI-001..004 — did the operator MOVE the highlight on the no-match panel? Enter applies a
   // suggestion only when they did; otherwise it runs what they typed.
@@ -1183,13 +1219,20 @@ export const Composer = memo(function Composer({
   // Did the user MOVE the value-picker highlight for the current value query? Enter runs the chosen
   // value only then; otherwise it runs what was typed (see `resolveSlashArgEnter`).
   const [, setSlashArgNavigated, liveSlashArgNavigated] = useLiveState(false);
-  const markedArg = ({ command, partial }: { readonly command: string; readonly partial: string }, values: Parameters<typeof markedSlashArg>[0]["values"], index: number): number =>
-    markedSlashArg({ command, partial, values, index, navigated: liveSlashArgNavigated(), openSet: argumentChoices?.(command) !== undefined });
+  /** The most rows a list has had since it opened; 0 while none is open, and in a chat that has enough rows above. */
+  const heldListRows = useRef(0);
+  const markedArg = ({ command, partial }: { readonly command: string; readonly partial: string }, values: Parameters<typeof markedSlashArg>[0]["values"], index: number): number => {
+    const taken = markedSlashArg({ command, partial, values, index, navigated: liveSlashArgNavigated(), openSet: argumentChoices?.(command) !== undefined });
+    const inUse = taken < 0 && partial.length === 0 ? argumentNow?.(command) : undefined;
+    return inUse === undefined ? taken : values.findIndex(({ value }) => value === inUse);
+  };
   const [mentionSel, setMentionSel, liveMentionSel] = useLiveState(0);
   const [mentionDismissed, setMentionDismissed, liveMentionDismissed] = useLiveState(false);
   // The entries of ONE directory. They answer for that directory only: the draft may already name another.
   // A directory that cannot be read, or not in time, has none. Another `dir`, or `undefined`: not read yet.
   const [pathListing, setPathListing, livePathListing] = useLiveState<{ readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] } | undefined>(undefined);
+  /** What the search through the project has found, and for which letters. */
+  const [foundPaths, setFoundPaths, liveFoundPaths] = useLiveState<(FoundPaths & { readonly asked: string }) | undefined>(undefined);
   const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
   const [footerNotice, setFooterNotice] = useState<string | undefined>(undefined);
@@ -1367,6 +1410,22 @@ export const Composer = memo(function Composer({
     ? splitMentionPath(mention.path).dir
     : undefined;
 
+  // The rest of the project is searched beside the folder, and nothing waits for it: the rows come when they are there.
+  const searched = findPaths === undefined ? undefined : searchedPath(mention);
+  useEffect(() => {
+    if (findPaths === undefined || searched === undefined) return;
+    let cancelled = false;
+    const search = async (): Promise<void> => {
+      for (let complete = false; !complete && !cancelled; ) {
+        const found = await findPaths(searched);
+        complete = found.complete;
+        if (!cancelled) setFoundPaths({ ...found, asked: searched });
+      }
+    };
+    void search().catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [findPaths, searched]);
+
   // Fetch the directory listing ONCE per directory (keyed on `mentionDir`); typing within the same dir keeps
   // the key stable, so we filter the cached entries in-memory rather than re-listing on every keystroke.
   useEffect(() => {
@@ -1461,36 +1520,32 @@ export const Composer = memo(function Composer({
   // The model-aware `/effort` and `/fast` menus (slashArgChoiceOverrides) win for their commands; every other
   // command asks the run-time source (`/model` ids). Only `argumentChoices` makes a list open (see openSet).
   const argSources = slashArgSourcesWithOverrides(slashArgChoiceOverrides, argumentChoices);
-  const slashInputs = (draft: string, dismissed: boolean, category: string | undefined, argDismissed: boolean) => ({
+  const slashInputs = (draft: string, dismissed: boolean, argDismissed: boolean) => ({
     value: draft,
     commandEntries,
     knownCommandTokens: sentToServer === undefined ? knownCommands : { has: (token: string) => !sentToServer(token) && knownCommands.has(token) },
     recency,
     ...(argSources !== undefined ? { argumentChoices: argSources } : {}),
     menuDismissed: dismissed,
-    slashCategory: category,
     slashArgDismissed: argDismissed
   });
   const painted = useMemo(
-    () => computeSlashMenus(slashInputs(value, menuDismissed, slashCategory, slashArgDismissed)),
-    [value, commandEntries, knownCommands, recency, argSources, menuDismissed, slashCategory, slashArgDismissed]
+    () => computeSlashMenus(slashInputs(value, menuDismissed, slashArgDismissed)),
+    [value, commandEntries, knownCommands, recency, argSources, menuDismissed, slashArgDismissed]
   );
   // The handler's copy: one recompute per keystroke at most, reused while the draft and flags are unchanged.
   const liveMenusCache = useRef<{ readonly key: readonly unknown[]; readonly menus: SlashMenus } | undefined>(undefined);
   const liveSlashMenus = (): SlashMenus => {
-    const key = [draftRef.current.value, liveMenuDismissed(), liveSlashCategory(), liveSlashArgDismissed(), commandEntries, knownCommands, recency, argSources];
+    const key = [draftRef.current.value, liveMenuDismissed(), liveSlashArgDismissed(), commandEntries, knownCommands, recency, argSources];
     const cached = liveMenusCache.current;
     if (cached !== undefined && cached.key.length === key.length && cached.key.every((part, index) => part === key[index])) {
       return cached.menus;
     }
-    const menus = computeSlashMenus(slashInputs(key[0] as string, key[1] as boolean, key[2] as string | undefined, key[3] as boolean));
+    const menus = computeSlashMenus(slashInputs(key[0] as string, key[1] as boolean, key[2] as boolean));
     liveMenusCache.current = { key, menus };
     return menus;
   };
   const {
-    rawMenuMatches,
-    slashCategories,
-    activeSlashCategory,
     menuMatches,
     slashNoMatchToken,
     slashNoMatchSuggestions,
@@ -1502,19 +1557,24 @@ export const Composer = memo(function Composer({
   const menuIndex = Math.min(menuSel, Math.max(0, menuMatches.length - 1));
   const slashNoMatchIndex = Math.min(slashNoMatchSel, Math.max(0, slashNoMatchSuggestions.length - 1));
   const slashArgIndex = Math.min(slashArgSel, Math.max(0, slashArgMatches.length - 1));
-  const slashArgContextEntry = slashArg !== undefined
-    ? activeSlashCommandHint(`${slashArg.command} `, commandEntries)
-    : undefined;
 
   // Mention dropdown: file paths from the cached directory listing plus active learned skills.
   // The key handler asks again for the live draft: Enter can come before the list for it is drawn.
+  const folderRowsFor = (active: NonNullable<typeof mention>, listing: typeof pathListing): readonly string[] =>
+    completeMentionPathEntries(active, listing !== undefined && active.completable && splitMentionPath(active.path).dir === listing.dir
+      ? listing.entries
+      : [])[0];
   const mentionMatchesFor = (active: typeof mention, dismissed: boolean, text: string, cursor: number, listing: typeof pathListing): readonly string[] => {
     if (active === undefined || dismissed) { return []; }
-    const listed = listing !== undefined && active.completable && splitMentionPath(active.path).dir === listing.dir
-      ? listing.entries
-      : [];
+    // At the next letter the rows found before stay, as far as they still fit, until the new ones are there.
+    const asked = findPaths === undefined ? undefined : searchedPath(active);
+    const foundPaths = liveFoundPaths();
+    const found = asked === undefined || foundPaths === undefined ? []
+      : foundPaths.asked === asked ? foundPaths.entries
+      : matchPaths(foundPaths.entries.map((entry) => ({ ...entry, path: entry.name })), asked, foundPaths.entries.length);
     return [...new Set([
-      ...completeMentionPathEntries(active, listed)[0],
+      ...folderRowsFor(active, listing),
+      ...completeFoundPaths(active, found),
       ...completeSkillMentions(text.slice(0, cursor), skillMentionNames)[0]
     ])];
   };
@@ -1529,6 +1589,14 @@ export const Composer = memo(function Composer({
   // `@` mention menu → none. These are naturally near-exclusive (command menu needs no space; arg needs one;
   // mention needs no leading `/`), but the explicit ordering guarantees exactly one owner.
   const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
+  /** Since when the `@` menu stands on the screen. */
+  const mentionShownAt = useRef<number | undefined>(undefined);
+  useEffect(() => { mentionShownAt.current = mentionOpen ? Date.now() : undefined; }, [mentionOpen]);
+  const foundNothing = !mentionOpen && !mentionDismissed && searched !== undefined && foundPaths?.asked === searched && foundPaths.complete
+    ? foundPaths.all
+      ? `no file to attach for @${searched} · it is sent as you typed it`
+      : `nothing found for @${searched}, but not every folder was searched · begin with one, as in @src/`
+    : undefined;
   const startsSlash = value.startsWith("/");
   const slashHintEntry = startsSlash && !menuDismissed && !slashArgDismissed && !slashOpen && !slashArgOpen && !mentionOpen
     ? activeSlashCommandHint(value, commandEntries)
@@ -1656,7 +1724,6 @@ export const Composer = memo(function Composer({
       return;
     }
     const {
-      slashCategories,
       menuMatches,
       slashNoMatchToken,
       slashNoMatchSuggestions,
@@ -1767,20 +1834,6 @@ export const Composer = memo(function Composer({
     // When a dropdown is open it owns navigation/apply/dismiss keys; everything else falls through to
     // normal editing. One useInput owner — no competing key handlers.
     if (slashOpen) {
-      // ←/→ browse the group tabs only on a bare "/": once a query is typed they move the cursor in it,
-      // as they do everywhere else in the composer.
-      if ((key.leftArrow || key.rightArrow) && slashCategories.length > 1 && value.trim() === "/") {
-        // Live category too: two ←/→ inside one commit window must step two tabs, not one.
-        const nextCategory = slashMenuNextCategory(slashCategories, liveSlashCategory(), key.rightArrow ? 1 : -1);
-        if (nextCategory !== undefined) {
-          setSlashCategory(nextCategory);
-          setMenuSel(0);
-          // A tab switch lands on the group's first row without choosing it: Enter fills a browse row
-          // there (never the typed text, OMEGA-QA-041) and runs one only after ↑/↓ chose it.
-          setMenuNavigated(false);
-          return;
-        }
-      }
       // A digit that continues a real command name (`/m1…`) is typing, not a 1-9 quick-pick.
       const digitIsTyping = /^\d$/.test(input) && [...knownCommandTokens].some((token) => token.startsWith(`${value.toLowerCase()}${input}`));
       const action = slashMenuAction(input, menuKey, menuIndex, menuMatches.length, { digits: !digitIsTyping });
@@ -1829,7 +1882,6 @@ export const Composer = memo(function Composer({
           });
           setMenuSel(0);
           setMenuNavigated(false);
-          setSlashCategory(undefined);
           if (outcome.kind === "run") {
             emitChange("");
             setCursor(0);
@@ -1889,6 +1941,13 @@ export const Composer = memo(function Composer({
       }
       if (mentionUnread && action.kind === "move" && earlyEnter.current === undefined) { earlyWalk.current = true; }
       const picked = action.kind === "apply" ? mentionMatches[action.index] : undefined;
+      // "ask @john" and Enter: the search finds johnson.ts while the key goes down, and nobody can have meant a row that has
+      // stood for so short a time. Tab still takes it.
+      if (picked !== undefined && menuKey.return === true && mentionIndex === 0 && !folderRowsFor(mention, livePathListing()).includes(picked)
+        && Date.now() - (mentionShownAt.current ?? Infinity) < QUESTION_NEW_MS) {
+        handleChunk(input, key, false, true);
+        return;
+      }
       if (action.kind === "move") { setMentionSel(action.index); return; }
       if (action.kind === "dismiss") {
         // F2 — a lone `@` opened this list; Esc takes the `@` back rather than leaving it to be sent.
@@ -1910,7 +1969,7 @@ export const Composer = memo(function Composer({
           // Replace the active `@token` (mid-string safe). A directory keeps the menu open so the next
           // listing drills in; a file gets a trailing space that terminates the mention and closes the menu.
           const mentionStart = curCursor - mention.token.length;
-          const insert = picked.endsWith("/") ? picked : `${picked} `;
+          const insert = mentionInMessage(picked);
           emitChange(value.slice(0, mentionStart) + insert + value.slice(curCursor));
           setCursor(mentionStart + insert.length);
           setMentionSel(0);
@@ -1959,7 +2018,6 @@ export const Composer = memo(function Composer({
         setMenuSel(0);
         setSlashNoMatchSel(0);
         setSlashNoMatchNavigated(false);
-        setSlashCategory(undefined);
         if (outcome.kind === "run") {
           if (outcome.text.length === 0) {
             return;
@@ -2093,7 +2151,7 @@ export const Composer = memo(function Composer({
     // W5-01 — the parked draft rides in the ref for the same reason the draft itself does: two keys
     // inside one commit window (↑ then ↓ from a fast hand) must see what the first one parked, not
     // what React last painted.
-    const parkedDraft = draftRef.current.draft;
+    const parkedDraft = draftRef.current.draft; const waited = key.upArrow && !key.ctrl && !key.meta && !key.shift && value === "" && historyIndex === 0 ? takeWaiting?.() : undefined; if (waited !== undefined) { emitChange(waited); setCursor(waited.length); return; }
     const result = applyComposerKey(
       {
         value,
@@ -2158,7 +2216,6 @@ export const Composer = memo(function Composer({
       setMenuSel(0);
       setMenuNavigated(false);
       setSlashNoMatchSel(0);
-      setSlashCategory(undefined);
       setSlashArgSel(0); setSlashArgNavigated(false); // a new value query starts un-navigated, like the menu
       setMentionSel(0);
     }
@@ -2213,6 +2270,7 @@ export const Composer = memo(function Composer({
         handleTyped(input, key);
       } else if (event.kind === "paste") {
         handleChunk(event.text, PLAIN_KEY, true);
+        if (event.unmarked === true && !pasteRecoveryActive()) onLinesKept?.();
       } else if (event.kind === "text") {
         handleTyped(event.text, PLAIN_KEY);
       } else if (event.kind === "newline") {
@@ -2364,17 +2422,18 @@ export const Composer = memo(function Composer({
       </Fragment>
     );
   };
-  // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = box width − border(2) −
+  // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = page − prefix(2) − one cell for the cursor behind the
   // Clamp to live TTY width so Ink's synchronous resize repaint never paints a stale wide box into a narrower terminal.
   const { stdout } = useStdout();
   const effectiveColumns = columns !== undefined && stdout?.isTTY && (stdout.columns ?? 0) > 0
     ? Math.min(columns, stdout.columns)
     : columns;
-  // paddingX(2) − prefix(2); `0` when no `columns` → no soft-wrap (one visual line per logical line, as before).
-  const textWidth = effectiveColumns !== undefined ? Math.max(8, effectiveColumns - 6) : 0;
+  // last letter; `0` when no `columns` → no soft-wrap (one visual line per logical line, as before).
+  const page = effectiveColumns === undefined ? undefined : pageColumns(effectiveColumns);
+  const textWidth = page !== undefined ? Math.max(8, page - 3) : 0;
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
-  const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
-  const visualLines = useMemo(() => composerVisualLines(value, curCursor, textWidth), [value, curCursor, textWidth]);
+  const boxWidthProp = fullLiveWidth && page === effectiveColumns ? { width: "100%" as const } : page !== undefined ? { width: page } : {};
+  const visualLines = useMemo(() => composerVisualLines(draftOnScreen(value), curCursor, textWidth), [value, curCursor, textWidth]);
   // The hardware cursor sits on the row that holds the caret: the prompt, then the text before it.
   const cursorRow = visualLines.findIndex((vline) => vline.cursorCol !== undefined);
   const cursorRowLine = cursorRow >= 0 ? visualLines[cursorRow] : undefined;
@@ -2383,12 +2442,6 @@ export const Composer = memo(function Composer({
     ? 0
     : displayWidth(cursorRow === 0 ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT)
       + displayWidth(cursorRowLine.text.slice(0, cursorRowLine.cursorCol ?? 0));
-  // One height for the slash cards of a `/` line still being picked — the command menu, the value list and
-  // the did-you-mean card — so the composer never jumps as the matches narrow, a value list opens, or a typo
-  // turns the menu into the did-you-mean card. The arguments card of a chosen command keeps its own height:
-  // free-form arguments can run to several lines, and a held box would be mostly blank.
-  const slashPanelRows = Math.min(SLASH_PANEL_ROWS, slashMenuRowBudget(stdout?.rows));
-  const bareSlash = value.trim() === "/";
   const pickedCommand = slashOpen ? menuMatches[menuIndex] : undefined;
   const argDigits = slashArg !== undefined && slashArgDigitsPick(slashArgChoices(slashArg.command, argSources));
   // A line is marked only where Enter takes it: a list of values that nobody has moved in runs what is typed.
@@ -2401,23 +2454,23 @@ export const Composer = memo(function Composer({
   }) ? menuIndex : -1;
 
   // Between the list and the box: below the box it would push the box up when a menu opens.
-  const menuHint = slashOpen || slashArgOpen || mentionOpen
-    || ((messageDraft === undefined || value !== messageDraft) && (slashHintEntry !== undefined || slashNoMatchToken !== undefined))
-    ? CHOICE_HINT
-    : undefined;
+  const argMark = slashArg === undefined ? -1 : markedArg(slashArg, slashArgMatches, slashArgIndex);
+  const isMarked = slashOpen ? menuMark >= 0 : slashArgOpen ? argMark >= 0 : mentionOpen || liveSlashNoMatchNavigated();
+  const listShown = slashOpen || slashArgOpen || mentionOpen
+    || ((messageDraft === undefined || value !== messageDraft) && (slashHintEntry !== undefined || slashNoMatchToken !== undefined));
+  const menuHint = !listShown ? undefined : isMarked ? CHOICE_HINT : SEND_HINT;
+  const listLines = slashOpen ? menuMatches.length : slashArgOpen ? slashArgMatches.length : mentionOpen ? mentionMatches.length : 1 + slashNoMatchSuggestions.length;
+  heldListRows.current = listShown && chatIsShort ? Math.max(heldListRows.current, 1 + Math.min(MENU_ROWS, listLines, slashMenuRowBudget(stdout?.rows) - 1)) : 0;
 
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" marginTop={1}>
       {hardwareCursor && cursorRowLine !== undefined ? <HardwareCursor anchor={cursorRowRef} column={cursorColumn} shownRef={cursorInInputRef} /> : null}
+      <Box flexDirection="column" justifyContent="flex-end" minHeight={heldListRows.current}>
       {slashOpen ? (
         <SlashMenu
           theme={theme}
           entries={menuMatches}
           selected={menuMark}
-          tabEntries={rawMenuMatches}
-          lockedRows={slashPanelRows}
-          groupKeys={bareSlash}
-          {...(activeSlashCategory !== undefined ? { activeCategory: activeSlashCategory } : {})}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : slashArgOpen ? (
@@ -2425,20 +2478,18 @@ export const Composer = memo(function Composer({
           theme={theme}
           entries={slashArgMatches.map((c) => ({
             name: c.value,
-            summary: c.summary,
+            summary: slashArg !== undefined && c.value === argumentNow?.(slashArg.command) ? `${c.summary} · now` : c.summary,
             matchPositions: c.matchPositions,
             ...(argDigits ? {} : { digitsOff: true })
           }))}
-          selected={slashArg === undefined ? -1 : markedArg(slashArg, slashArgMatches, slashArgIndex)}
+          selected={argMark}
           surface="value"
-          lockedRows={slashPanelRows}
-          {...(slashArgContextEntry !== undefined ? { contextEntry: slashArgContextEntry, contextLabel: "choose" } : {})}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : mentionOpen ? (
         <SlashMenu
           theme={theme}
-          entries={mentionMatches.map((c) => ({ name: c, summary: c.endsWith("/") ? "dir" : "" }))}
+          entries={mentionMatches.map((c) => ({ name: nameOnScreen(c), summary: "" }))}
           selected={mentionIndex}
           surface="file"
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
@@ -2455,19 +2506,22 @@ export const Composer = memo(function Composer({
           token={slashNoMatchToken}
           suggestions={slashNoMatchSuggestions}
           selected={liveSlashNoMatchNavigated() ? slashNoMatchIndex : -1}
-          lockedRows={slashPanelRows}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : null}
+      </Box>
       {menuHint === undefined ? null : (
-        <Box {...boxWidthProp}>
+        <Box {...boxWidthProp} paddingX={2}>
           <Text color={theme.muted} wrap="truncate-end">{menuHint}</Text>
         </Box>
       )}
+      {/* One thin line above the message, and nothing else around it. */}
       <Box
-        borderStyle="round"
-        borderColor={busy ? theme.dim : theme.accent}
-        paddingX={1}
+        borderStyle="single"
+        borderColor={theme.border}
+        borderBottom={false}
+        borderLeft={false}
+        borderRight={false}
         flexDirection="column"
         {...boxWidthProp}
       >
@@ -2479,7 +2533,7 @@ export const Composer = memo(function Composer({
           if (empty && isFirst) {
             return (
               <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
-                <Text color={theme.userPrefix}>{prefix}</Text>
+                <Text color={theme.accent} bold>{prefix}</Text>
                 <Text>
                   <ComposerCaret color={blockColor} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} />
                   <Text color={theme.muted}>{placeholder}</Text>
@@ -2490,7 +2544,7 @@ export const Composer = memo(function Composer({
           const { runs, trailingCursor } = composerLineRuns(vline.text, vline.cursorCol);
           return (
             <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
-              <Text color={theme.userPrefix}>{prefix}</Text>
+              <Text color={theme.accent} bold>{prefix}</Text>
               <Text>
                 {runs.map(renderLineRun)}
                 {trailingCursor ? <Text color={blockColor}>{cursorGlyph}</Text> : null}
@@ -2500,7 +2554,8 @@ export const Composer = memo(function Composer({
         })}
         {shownRows.end < visualLines.length ? <Text color={theme.dim}>{`  ↓ ${hiddenRowsText(visualLines.length - shownRows.end, "below")}`}</Text> : null}
       </Box>
-      <Box {...(fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: Math.max(1, Math.floor(effectiveColumns)) } : {})}>
+      {/* The row between the message and the bottom rows is there with or without a word in it, so those rows stay where they are. */}
+      <Box height={1} {...(fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: Math.max(1, Math.floor(effectiveColumns)) } : {})}>
         {/* UI-G9: the hint is context-aware — dropdown nav while a menu is open, a "working · type to queue"
             affordance while the agent is busy (so the busy state reads, not just the dimmed border), else the
             full key legend.
@@ -2513,23 +2568,17 @@ export const Composer = memo(function Composer({
               ? footerNotice
             : menuHint !== undefined
               ? undefined
+            : foundNothing !== undefined
+              ? foundNothing
             : messageDraft !== undefined && value === messageDraft
                 ? messageDraftNote ?? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
               : vimEnabled
                 ? `${vimModeHint(vim)} · h j k l w b e 0 $ gg G · f/t · d c y · v · p/P · u/⌃R · i a A I o O · ⏎ send`
                 : answeringQuestion
                   ? slashQuestionHint()
-                : busy
-                  // T6 — Enter while busy STEERS the running turn; ⇥ is what queues a follow-up.
-                  // OMEGA-QA-003 — the ⌃S half of this line is no longer a constant promise: while a
-                  // shell or slash command holds the HUD there is no model turn to steer, and the
-                  // shared policy says so here in the same words the key handler acts on.
-                  ? keysHidden ? undefined : busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false })
-                  // ⇧⏎ is NOT advertised: without a keyboard protocol most terminals send it as a plain
-                  // CR, which SENDS the half-written draft. ⌃J is a distinct byte everywhere.
-                  : inputCostPreview !== undefined
+                : inputCostPreview !== undefined
                 ? `${formatInputCostPreview(inputCostPreview)} · ⏎ send`
-                : keysHidden ? undefined : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
+                : undefined}
         </Text>
       </Box>
     </Box>

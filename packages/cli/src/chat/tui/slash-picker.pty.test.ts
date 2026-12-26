@@ -62,7 +62,7 @@ type Step = readonly [string, ...(string | number)[]];
 
 /** The composer is up: the trust and setup screens are answered by flags, so this is the first screen. */
 const READY: readonly Step[] = [
-  ["wait", "type a task, or /help", 150],
+  ["wait", "What should we do?", 150],
   ["quiet", 1.5, 20],
 ];
 
@@ -147,7 +147,7 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
       ["quiet", 1.0, 10],
       // A letter match: `/mdl` is /model by its letters, and Enter runs it (the model picker opens).
       ...keys("/", "m", "d", "l", "\r"),
-      ["wait", "select model", 40],
+      ["wait", "Choose a model", 40],
       ["quiet", 1.0, 10],
     ]);
     const screen = await screenAt(capture, 80, 24);
@@ -157,7 +157,7 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
     // Each command ran exactly as named: no stray Tab in the line, no half-typed token sent as a command.
     expect(text).toContain("motion → reduced");
     expect(text).toContain("motion → off");
-    expect(text).not.toMatch(/No command \/mot/u);
+    expect(text).not.toMatch(/There is no \/mot/u);
     expect(text).not.toMatch(/Unknown command|isn't a command/u);
   }, 300_000);
 
@@ -178,7 +178,7 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
       ["mark"],
       ["send", "z"],
       settle,
-      ["mark"], // `/motz` — no command: the did-you-mean card
+      ["mark"], // `/motz` — no such command
       ["send", "\x7f"],
       settle,
       ["mark"], // back to `/mot`
@@ -188,85 +188,18 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
     ]);
     expect(capture.failedWait).toBeNull();
     const rows: number[] = [];
-    const tops: number[] = [];
     for (const mark of capture.marks) {
       const { viewport } = await screenAt(capture, 80, 24, mark);
-      // The composer's prompt line, and the top border of the card above it.
+      // The line that is typed into: the list above it is as high as it has lines, and the box never moves.
       const prompt =
         viewport
-          .map((line, index) => (/^│ › /u.test(line) ? index : -1))
+          .map((line, index) => (/^❯ /u.test(line) ? index : -1))
           .filter((index) => index >= 0)
           .pop() ?? -1;
       expect(prompt, viewport.join("\n")).toBeGreaterThan(0);
       rows.push(prompt);
-      let top = prompt - 2;
-      while (top > 0 && !viewport[top]!.startsWith("╭")) top -= 1;
-      tops.push(top);
       for (const line of viewport) expect([...line].length).toBeLessThanOrEqual(80);
     }
     expect(new Set(rows).size, `composer rows per keystroke: ${rows.join(",")}`).toBe(1);
-    expect(new Set(tops).size, `card tops per keystroke: ${tops.join(",")}`).toBe(1);
-  }, 300_000);
-
-  it("a bare / opens on All, and → and ← switch the tabs without running anything", async () => {
-    const settle: Step = ["quiet", 0.8, 10];
-    const capture = drive(80, 24, [
-      ["send", "/"],
-      ["wait", "[All", 40],
-      settle,
-      ["mark"],
-      ["send", "\x1b[C"],
-      ["wait", "[Chat", 20],
-      settle,
-      ["mark"],
-      ["send", "\x1b[C"],
-      ["wait", "[Code", 20],
-      settle,
-      ["mark"],
-      // ← twice: back through Chat to All.
-      ["send", "\x1b[D"],
-      ["wait", "[Chat", 20],
-      settle,
-      ["send", "\x1b[D"],
-      ["wait", "[All", 20],
-      settle,
-      ["mark"],
-      // → then Enter: the first row of Chat is filled in, not run.
-      ["send", "\x1b[C"],
-      ["wait", "[Chat", 20],
-      settle,
-      ["send", "\r"],
-      settle,
-      ["mark"],
-    ]);
-    const final = await screenAt(capture, 80, 24);
-    expect(capture.failedWait, final.viewport.join("\n")).toBeNull();
-    expect(capture.ok).toBe(true);
-    const screens = await Promise.all(capture.marks.map((mark) => screenAt(capture, 80, 24, mark)));
-    const promptRow = (viewport: readonly string[]): number =>
-      viewport
-        .map((line, index) => (/^│ › /u.test(line) ? index : -1))
-        .filter((index) => index >= 0)
-        .pop() ?? -1;
-    const [all, chat, code, back, filled] = screens.map((screen) => screen.viewport);
-    expect(all!.join("\n")).toMatch(
-      /\[All \d+\] {2}Chat {2}Code {2}Agents {2}Settings /u,
-    );
-    expect(all!.join("\n")).toContain("❯ /model ");
-    expect(chat!.join("\n")).toMatch(/\[Chat \d+\]/u);
-    expect(code!.join("\n")).toMatch(/\[Code \d+\]/u);
-    expect(back!.join("\n")).toMatch(/\[All \d+\]/u);
-    // A tab switch lands on the group's first row without choosing it: Enter fills it in.
-    const picked = /❯ (\/[a-z][a-z-]*)/u.exec(chat!.join("\n"))?.[1];
-    expect(picked, chat!.join("\n")).toBeDefined();
-    expect(chat!.join("\n")).toContain("Enter chooses · Esc back");
-    // The tabs never move the composer.
-    const rows = [all, chat, code, back].map((viewport) => promptRow(viewport!));
-    expect(rows[0], all!.join("\n")).toBeGreaterThan(0);
-    expect(new Set(rows).size, `composer rows per tab: ${rows.join(",")}`).toBe(1);
-    // Enter filled the row into the composer and ran nothing.
-    const line = filled![promptRow(filled!)] ?? "";
-    expect(line, filled!.join("\n")).toContain(`› ${picked}`);
-    expect(final.history.join("\n")).not.toMatch(/Unknown command|isn't a command/u);
   }, 300_000);
 });

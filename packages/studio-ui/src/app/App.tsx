@@ -37,7 +37,7 @@ import { crumbRun, crumbTurn } from "./turn-crumb.js";
 import { HeaderSlotContext } from "./header-slot.js";
 import { useBootShellRelease } from "./boot-shell.js";
 import { visibleModal } from "./read-lifetime.js";
-import { isEmbedded } from "../connection/embed.js";
+import { isEmbedded } from "../connection/embed.js"; import { useKeyAskedLetsTextGo } from "../input/carried-text.js";
 import { studioTelemetry } from "../telemetry/client.js";
 import { bucketEntryCount } from "../telemetry/scrub.js";
 
@@ -47,7 +47,7 @@ const RunName = lazyChunk(() => import("./RunName.js").then((found) => found.Run
 const LazyHelpSheet = lazyPart("Help", () => import("./HelpSheet.js").then((found) => found.HelpSheet), true);
 
 export function App(): ReactElement {
-  const { connection, gate, offerRefused } = useConnection();
+  const { connection, gate, offerRefused } = useConnection(); useKeyAskedLetsTextGo(gate.kind);
   const [route, navigate] = useRoute();
   const [threadVersion, setThreadVersion] = useState(0);
   const screen = useScreen(route, threadVersion);

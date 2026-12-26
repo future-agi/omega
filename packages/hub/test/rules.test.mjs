@@ -54,12 +54,20 @@ test("R3 takes nothing in package.json but Omega's packages, by their published 
     for (const name of ["preinstall", "install", "postinstall", "prepare", "dependencies", "pretest", "Test", "deploy"]) assert.deepEqual(said({ scripts: { [name]: "node x.mjs", test: "node --test" } }), [another], name);
     assert.deepEqual(said({ scripts: Object.fromEntries(["build", "dev", "format", "lint", "start", "test", "typecheck"].map((name) => [name, "node x.mjs"])) }), []);
     for (const value of [["node x.mjs"], "node x.mjs", null]) assert.deepEqual(said({ scripts: value }), ['R3 write { "test": "node --test" }, or remove scripts'], JSON.stringify(value));
+    for (const value of [{ bin: "x.mjs" }, { bin: { playwright: "x.mjs" } }, { directories: { bin: "bin" } }]) assert.deepEqual(said(value), ["R3 remove bin"], JSON.stringify(value));
     // A second package.json in a folder below says it to whoever installs there.
     mkdirSync(path.join(dir, "more"));
     for (const [name, text, fix] of [
       ["package.json", '{ "dependencies": { "left-pad": "1" } }', 'remove "left-pad"'],
       ["Package.json", '{ "scripts": { "postinstall": "x" } }', "remove it, or give it one of these names"],
       ["package.json", "no json", "fix it or delete it"],
+      ["package.json", '{ "scripts": { "test": "a" }, "scripts": {} }', "keep one of them"],
+      ["package.json", '{ "type": "module", "\\u0074ype": "module" }', "keep one of them"],
+      ["package.json", '{ "keywords": [{ "a": 1, "a": 2 }] }', "keep one of them"],
+      ["package.json", '{ "__proto__": {} }', "remove __proto__"],
+      ["package.json", '{ "a": { "name": 1 }, "name": 2, "b": [{ "name": 1 }, { "name": 1 }] }', null],
+      ["package.json", '{ "keywords": ["name", "name"], "name": "name" }', null],
+      ["package.json", "[1, 1]", null],
       ["package.json", '{ "name": "more" }', null]
     ]) {
       writeFileSync(path.join(dir, "more", name), text);

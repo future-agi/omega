@@ -59,16 +59,23 @@ describe("a langgraph.json graph written in TypeScript", () => {
     expect(source.bridges).toHaveLength(1);
   });
 
-  it("refuses a module that does not compile with a fixed reason and fix, not a stack trace", () => {
-    const root = project({ graphs: { agent: "./src/agent.ts:graph" } }, { "src/agent.ts": "export const graph = ;\n" });
-    const source = discoverStudioProject(root);
-    expect(source.bridges ?? []).toEqual([]);
-    expect(source.skippedConfigs).toEqual([{
-      file: "langgraph.json",
-      reason: "./src/agent.ts does not compile as TypeScript.",
-      fix: "fix the syntax error it reports when you run tsc --noEmit."
-    }]);
-    expect(JSON.stringify(source.skippedConfigs)).not.toMatch(/at |node:|\/tmp/);
+  it("lists a graph whose module does not compile, with its line, a fixed reason and fix, and nothing of its source", () => {
+    const text = "const key = 'hunter2';\n\nexport const graph = [key;\n";
+    for (const [graphs, ids] of [[{ agent: "./src/agent.ts:graph" }, ["agent"]], [{ agent: "./src/agent.ts:graph", other: "./src/agent.ts:other" }, ["agent", "other"]]] as const) {
+      const source = discoverStudioProject(project({ graphs }, { "src/agent.ts": text }));
+      expect(source.bridges ?? []).toEqual([]);
+      expect(source.skippedConfigs).toBeUndefined();
+      expect(source.declarations).toEqual(ids.map((id) => ({
+        type: "invalid", id, module: "./langgraph.json", message: "./src/agent.ts:3 does not compile as TypeScript. Fix: correct line 3 of ./src/agent.ts and save the file."
+      })));
+      expect(JSON.stringify(source)).not.toMatch(/hunter2|Expected/);
+    }
+  });
+
+  it("says the line also of a module whose name is not repeated", () => {
+    const module = `./src/${"a".repeat(130)}.ts`;
+    const source = discoverStudioProject(project({ graphs: { agent: `${module}:graph` } }, { [module.slice(2)]: "export const graph = ;\n" }));
+    expect(source.declarations).toMatchObject([{ id: "agent", message: "The graph module, line 1, does not compile as TypeScript. Fix: correct line 1 and save the file." }]);
   });
 
   it("treats a missing graph file as it treats a missing .mjs: skipped, with the generic reason", () => {

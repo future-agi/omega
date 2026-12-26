@@ -36,6 +36,8 @@ export interface TranscriptPagerProps extends WithTheme {
   readonly rows: number;
   /** Terminal width: wrapped rows are part of the scroll model, and a wide terminal starts in the split view. */
   readonly columns?: number;
+  /** Open at the last line, where the person was reading, and not at the first one. */
+  readonly startsAtEnd?: boolean;
   readonly onClose: () => void;
   readonly onToggleRaw: () => void;
   /** Edit the user entry containing the current line, forking before rewinding it. */
@@ -56,11 +58,13 @@ export function TranscriptPager({
   raw,
   rows,
   columns = 80,
+  startsAtEnd = false,
   onClose,
   onToggleRaw,
   onEdit,
 }: TranscriptPagerProps) {
-  const [topState, setTopState] = useState(0);
+  /** The first row that is shown; undefined: the last page. */
+  const [topState, setTop] = useState<number | undefined>(startsAtEnd ? undefined : 0);
   const [wrapMode, setWrapMode] = useState(true);
   const [horizontalOffset, setHorizontalOffset] = useState(0);
   /** undefined = not typing a search; a string = the `/…` draft being typed. */
@@ -72,15 +76,15 @@ export function TranscriptPager({
   // The panel has one border cell and one padding cell on each side.
   const contentWidth = Math.max(1, Math.floor(columns) - 4);
   const lines = useMemo(() => pagerLines(source.entries, raw), [source, raw]);
-  const splitRows = useMemo(() => splitPagerRows(lines, contentWidth), [contentWidth, lines]);
+  const splitRows = useMemo(() => splitPagerRows(lines, contentWidth, raw), [contentWidth, lines, raw]);
   const splitAvailable = splitRows.length > 0;
   const split = sideBySide && splitAvailable;
   // Every row shown is one terminal row: a split cell is cut to its width, any other long line wraps
   // (or scrolls sideways when wrapping is off, which the split view does not have).
   const wrapping = split || wrapMode;
   const displayLines: readonly PagerRow[] = useMemo(
-    () => (split ? splitRows : wrapMode ? wrapPagerLines(lines, contentWidth) : lines),
-    [contentWidth, lines, split, splitRows, wrapMode],
+    () => (split ? splitRows : wrapMode ? wrapPagerLines(lines, contentWidth, raw) : lines),
+    [contentWidth, lines, raw, split, splitRows, wrapMode],
   );
   const rowCount = displayLines.length;
   const maxLineWidth = useMemo(
@@ -115,7 +119,11 @@ export function TranscriptPager({
   const logicalMatches = useMemo(() => searchMatches(searchLines, query), [searchLines, query]);
   const matches = useMemo(() => displayMatches(logicalMatches), [logicalMatches, firstDisplayRow]);
   const viewport = Math.max(3, rows);
-  const top = clampTop(topState, rowCount, viewport);
+  const top = clampTop(topState ?? rowCount, rowCount, viewport);
+  const setTopState = (to: number | ((top: number) => number)): void =>
+    setTop((now) =>
+      typeof to === "number" ? to : to(clampTop(now ?? rowCount, rowCount, viewport)),
+    );
   const currentMatchSource =
     matchIdx !== undefined && matchIdx < logicalMatches.length
       ? logicalMatches[matchIdx]
@@ -172,7 +180,10 @@ export function TranscriptPager({
         setSearchDraft(undefined);
         setQuery(q);
         const found = displayMatches(searchMatches(searchLines, q));
-        const idx = firstMatchAtOrAfter(found, top);
+        // From the last page nothing may follow: then the nearest match above it, not the oldest one.
+        const isBelow = found.some((row) => row >= top);
+        const idx =
+          isBelow || found.length === 0 ? firstMatchAtOrAfter(found, top) : found.length - 1;
         setMatchIdx(idx);
         if (idx !== undefined && found[idx] !== undefined) {
           setTopState(centerOn(found[idx]!, rowCount, viewport));
@@ -266,6 +277,7 @@ export function TranscriptPager({
     }
   });
 
+  const position = pagerPositionLine(top, viewport, rowCount);
   const visible = displayLines.slice(top, top + viewport);
   const lineColor = (line: Pick<PagerLine, "kind">): { color: string; bold?: boolean } => {
     if (raw) {
@@ -298,6 +310,7 @@ export function TranscriptPager({
     >
       <Text
         bold
+        wrap="truncate-end"
         color={theme.accent}
       >{`${pagerHeaderLine(source, raw)}${split ? " · SPLIT" : ""}`}</Text>
       {searchDraft !== undefined ? (
@@ -375,7 +388,8 @@ export function TranscriptPager({
       <Box marginTop={1}>
         <Text
           color={theme.dim}
-        >{`${pagerPositionLine(top, viewport, rowCount)} · ${pagerFooterHint(wrapMode, splitAvailable ? (split ? "split" : "inline") : undefined)}`}</Text>
+          wrap="truncate-end"
+        >{`${position} · ${pagerFooterHint(wrapMode, splitAvailable ? (split ? "split" : "inline") : undefined, contentWidth - pagerLineCellWidth(position) - 3)}`}</Text>
       </Box>
     </Box>
   );

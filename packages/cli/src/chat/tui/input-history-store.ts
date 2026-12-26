@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
+import { holdsKey } from "../typed-keys.js";
 
 /**
  * W1-13 — durable cross-session composer input history. Every submitted line (prompts, `!shell`,
@@ -11,7 +12,8 @@ import { connectHomeDir } from "../../connect/store.js";
  * `ignoredups`). The file is also BYTE-bounded: entries over
  * {@link INPUT_HISTORY_MAX_ENTRY_BYTES} are never stored or recalled (a multi-megabyte expanded
  * paste is not recallable input — and would pin its payload in memory on every first render), and
- * a rewrite keeps the whole file under {@link INPUT_HISTORY_MAX_FILE_BYTES}. Everything is
+ * a rewrite keeps the whole file under {@link INPUT_HISTORY_MAX_FILE_BYTES}. A line that holds a key is
+ * never stored, and one that an earlier version stored is taken out when the file is read. Everything is
  * fail-soft: a store that cannot read or write keeps the live session working — only durability is
  * lost.
  */
@@ -73,6 +75,22 @@ export function parseInputHistoryJsonl(
   return out.slice(-cap);
 }
 
+/** The file without its lines that hold a key; every other line stays as it is, also one that can not be read. */
+function withoutKeyLines(raw: string): string {
+  const lines = raw.split("\n");
+  const kept = lines.filter((line) => !holdsKey(line) && !parseInputHistoryJsonl(line).some(holdsKey));
+  return kept.length === lines.length ? raw : kept.join("\n");
+}
+
+/** Its rights stay. A file that can not be written is read all the same. */
+function writeInPlace(filePath: string, latin1: string): void {
+  try {
+    writeFileSync(filePath, latin1, "latin1");
+  } catch {
+    // the lines with a key are not recalled, and the next start tries again
+  }
+}
+
 /** The real store: append-only JSONL with amortized compaction back down to the count + byte caps. */
 export function fileTuiInputHistoryStore(
   filePath = tuiInputHistoryFilePath(),
@@ -91,7 +109,11 @@ export function fileTuiInputHistoryStore(
         byteCount = 0;
         return [];
       }
-      const raw = readFileSync(filePath, "utf8");
+      // One sign for each byte, so that the other lines stay as they are, whatever is in them.
+      const stored = readFileSync(filePath, "latin1");
+      const kept = withoutKeyLines(stored);
+      if (kept !== stored) writeInPlace(filePath, kept);
+      const raw = Buffer.from(kept, "latin1").toString("utf8");
       lineCount = raw.split("\n").filter((l) => l.trim().length > 0).length;
       byteCount = Buffer.byteLength(raw, "utf8");
       return parseInputHistoryJsonl(raw, cap, maxEntryBytes);
@@ -114,6 +136,7 @@ export function fileTuiInputHistoryStore(
         // would dump the payload back into the composer, and one entry could balloon the file.
         return;
       }
+      if (holdsKey(line)) return;
       if (!primed) {
         prime(); // dedup works against the previous session's newest entry too
       }

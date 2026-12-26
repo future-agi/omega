@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { createBaselineBashTools } from "./baseline-bash-tools.js";
 import { ProviderRegistry } from "./models.js";
 import { createCorePersonalTools } from "./personal-tools.js";
 import { OmegaRuntime } from "./runtime.js";
 import { LocalSandbox } from "./sandbox.js";
-import { detectScratchWriteRefusal } from "./scratch-write-refusal.js";
+import { detectScratchWriteRefusal, noteTemporaryFiles } from "./scratch-write-refusal.js";
 import { ToolRegistry } from "./tools.js";
 import type {
   ModelProvider,
@@ -163,6 +164,42 @@ describe("scratch write refusal on tool results", () => {
       }
     },
   );
+});
+
+describe("a new file in the temp directory of the sandbox", () => {
+  it("is named once, with what becomes of it, and only when the line names the directory", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-temp-root-"));
+    const sandbox = new LocalSandbox(root);
+    try {
+      const startedAtMs = Date.now();
+      const line = 'git diff > "$TMPDIR/mine.patch"';
+      expect(noteTemporaryFiles(sandbox, { command: line, startedAtMs })).toBeUndefined();
+      await sandbox.run({ command: process.execPath, args: ["-e", "0"] });
+      const folder = sandbox.describeTempDirectory().path;
+      if (folder === undefined) return; // a host whose variables stay as they are (sandbox-temp-directory.ts)
+      await writeFile(path.join(folder, "mine.patch"), "x");
+      expect(noteTemporaryFiles(sandbox, { command: "ls", startedAtMs })).toBeUndefined();
+      const notice = noteTemporaryFiles(sandbox, { command: line, startedAtMs });
+      expect(notice?.message).toMatch(/^New in "\$TMPDIR": mine\.patch\. .*deleted when this session ends/u);
+      expect(noteTemporaryFiles(sandbox, { command: line, startedAtMs })).toBeUndefined();
+      const later = { startedAtMs: startedAtMs + 60_000 };
+      for (let count = 0; count < 7; count += 1) await writeFile(path.join(folder, `n${count}`), "x");
+      expect(noteTemporaryFiles(sandbox, { command: "ls $TMPDIR", ...later })).toBeUndefined();
+      const many = noteTemporaryFiles(sandbox, { command: `ls ${folder}`, startedAtMs })?.message;
+      expect(many).toContain("n0, n1, n2, n3, n4 and 2 more.");
+      expect(noteTemporaryFiles({}, { command: line, startedAtMs })).toBeUndefined();
+    } finally {
+      await sandbox.dispose();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a refused write to /tmp tells the same", () => {
+    const stderr = "bash: line 1: /tmp/mine.patch: Permission denied";
+    const message = detectScratchWriteRefusal({ exitCode: 1, stderr })?.message;
+    expect(message).toContain('"$TMPDIR" is deleted when this session ends');
+    expect(message).toContain("write it into their project");
+  });
 });
 
 class ScriptedProvider implements ModelProvider {

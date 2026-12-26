@@ -28,7 +28,7 @@
  *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
 import { access, constants, lstat, stat } from "node:fs/promises";
-import { tmpdir } from "node:os"; import path from "node:path"; import { askDisk } from "./disk-paths.js"; import { readWindowsPrograms, type StartedInText } from "./windows-programs.js"; import { isThisComputer, nativeSpelling, NOTHING_ELSE, pathsOfAddress, temporaryFolders, windowsSpellings, withSlashes, type WindowsSpellings } from "./windows-paths.js";
+import { homedir, tmpdir } from "node:os"; import path from "node:path"; import { askDisk } from "./disk-paths.js"; import { readWindowsPrograms, type StartedInText } from "./windows-programs.js"; import { isThisComputer, nativeSpelling, NOTHING_ELSE, pathsOfAddress, temporaryFolders, windowsSpellings, withSlashes, type WindowsSpellings } from "./windows-paths.js";
 import { ownCopy } from "./own-fields.js";
 import type { ShellField } from "./shell-line-expand.js";
 import type { PatternUse, ShellMention } from "./shell-line-mentions.js";
@@ -137,8 +137,6 @@ export class ShellPathTracker {
   private readonly policy: ShellPathPolicy;
   /** On Windows, for a command that runs there itself: a path has more names there (`windows-paths.ts`). */
   readonly onWindows: boolean;
-  /** The folder a full pattern without a drive is read from. */
-  private readonly top: string;
   /** The folders for temporary files, where Git Bash has its `/tmp`: as given, and as they really are. */
   private temp: readonly string[] = [];
   /** What {@link windowsNames} found: a line often names the same few paths, and each is read from every folder the shell may be in. */
@@ -156,7 +154,6 @@ export class ShellPathTracker {
       ...(nameTowardsWorkspace !== undefined ? { nameTowardsWorkspace: reads.once(nameTowardsWorkspace) } : {})
     });
     this.onWindows = process.platform === "win32" && directoryOnHost === undefined && given.elsewhere !== true;
-    this.top = this.onWindows ? path.resolve("/") : "/";
     this.budget = ownCopy<GlobBudget>({ starts, listed: { cost: 0 }, named: 0, realPath: this.realPath, ...(policy.signal !== undefined ? { signal: policy.signal } : {}), ...(policy.directoryOnHost !== undefined ? { directoryOnHost: policy.directoryOnHost } : {}), ...(policy.nameTowardsWorkspace !== undefined ? { nameTowardsWorkspace: policy.nameTowardsWorkspace } : {}) });
   }
 
@@ -349,11 +346,12 @@ export class ShellPathTracker {
     if (!full && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const reading = { ...options, widened: glob.widened === true };
     const cwds = [...this.cwds, ...this.commandCwds];
-    for (const base of full ? [this.top] : cwds) {
+    const tops = this.tops();
+    for (const base of full ? tops : cwds) {
       if (await this.checkGlob(base, glob.segments, protectedPathOf, reading)) return;
       const absolute = full ? glob.segments : [...literalSegments(base), ...glob.segments];
       for (const spelling of [absolute, ...this.linked(procLinkPatterns(absolute, cwds))]) {
-        if (spelling !== absolute && (await this.checkGlob(this.top, spelling, protectedPathOf, reading))) return;
+        if (spelling !== absolute) for (const top of tops) if (await this.checkGlob(top, spelling, protectedPathOf, reading)) return;
         const known = !full && spelling === absolute && startsAtDrive(spelling) ? 1 : 0; // read from `base` above
         for (const { folder, segments } of this.startsOf(spelling, full && spelling === absolute && glob.slashes === 2).slice(known)) if (await this.checkGlob(folder, segments, protectedPathOf, reading)) return;
       }
@@ -421,6 +419,29 @@ export class ShellPathTracker {
     return started;
   }
 
+  /**
+   * Where a full path without a drive begins: `/x` and `\x` lie on the drive of the folder that the program runs in, and not on
+   * the one that Omega was started from. A program can also go to another drive in a way that is not read here (`C:` in cmd), so
+   * what is protected is looked for on the drives of Omega and of the home folder too. A place that is only named is not.
+   */
+  private tops(): readonly string[] {
+    if (!this.onWindows) return ["/"];
+    const also = this.policy.namesOnly === true && this.cwds.size > 0 ? [] : ["/", homedir()];
+    const tops = new Map([...this.cwds, ...this.commandCwds, ...also].map((folder) => {
+      const { root } = path.parse(path.resolve(folder));
+      return [root.toLowerCase(), root] as const;
+    }));
+    return [...tops.values()];
+  }
+
+  /** `C:x` is `x` in the folder where that drive stands: the one the line is in when it is on that drive, else the top. */
+  private onItsDrive(candidate: string, cwds: readonly string[]): readonly string[] {
+    const [, drive, name] = (this.onWindows && this.policy.namesOnly !== true ? ON_DRIVE.exec(candidate) : null) ?? [];
+    if (drive === undefined || name === undefined) return [];
+    const there = cwds.filter((folder) => folder.toLowerCase().startsWith(drive.toLowerCase()));
+    return [`${drive}\\`, ...there].map((folder) => fromDirectory(folder, name));
+  }
+
   /** What a full path also names on Windows. */
   private windowsNames(spelling: string): WindowsSpellings {
     const known = this.onWindows ? this.windowsRead.get(spelling) : NOTHING_ELSE;
@@ -439,7 +460,7 @@ export class ShellPathTracker {
     if (glob === undefined || field.field.pieces.some((piece) => piece.kind === "digits")) return undefined;
     const found = new Set<string>();
     const full = glob.absolute || (this.onWindows && startsAtDrive(glob.segments));
-    for (const base of full ? [this.top] : [...this.cwds]) {
+    for (const base of full ? this.tops() : [...this.cwds]) {
       const starts = [{ folder: base, written: glob.absolute ? "/" : "", segments: glob.segments }, ...(full ? this.startsOf(glob.segments, glob.slashes === 2) : [])];
       let isThere = false;
       for (const { folder, written, segments } of starts) {
@@ -563,7 +584,7 @@ export class ShellPathTracker {
   private quotedPlaces(text: string, inside: QuotedPaths | undefined): string[] {
     const elsewhere = this.policy.directoryOnHost !== undefined || this.cwds.size > this.startsIn || this.commandCwds.length > 0;
     const counts = (piece: string): boolean => (inside === undefined ? elsewhere || breaksInWords(piece) : inside === "all" || /[\\/.]/.test(piece));
-    return codePathPieces(text).filter((piece) => counts(piece) || path.isAbsolute(piece));
+    return codePathPieces(text).filter((piece) => counts(piece) || path.isAbsolute(piece) || (this.onWindows && ON_DRIVE.test(piece)));
   }
 
   /** The folders above the directories the line may be in, up to the workspace. */
@@ -581,8 +602,8 @@ export class ShellPathTracker {
     if (!path.isAbsolute(candidate) && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     const out = new Set<string>();
     const cwds = [...this.cwds, ...this.commandCwds, ...(above ? this.foldersAbove() : [])];
-    for (const base of path.isAbsolute(candidate) ? ["/"] : cwds) {
-      const spelling = fromDirectory(base, candidate);
+    const spellings = path.isAbsolute(candidate) ? [candidate] : [...cwds.map((base) => fromDirectory(base, candidate)), ...this.onItsDrive(candidate, cwds)];
+    for (const spelling of spellings) {
       if (this.windowsNames(spelling).ownShare) this.report("unresolvable_path_shape", OWN_SHARE);
       for (const each of [spelling, ...this.linked(procLinkPaths(spelling, cwds))]) for (const absolute of await this.physical(each)) out.add(absolute);
     }
@@ -600,7 +621,14 @@ export class ShellPathTracker {
   }
 
   /** The same for a path as it is written. */
-  private async placesOf(spelling: string): Promise<string[]> {
+  private async placesOf(given: string): Promise<string[]> {
+    if (!this.onWindows || !WITHOUT_DRIVE.test(given)) return await this.placesOnDrive(given);
+    const out = new Set<string>();
+    for (const top of this.tops()) for (const place of await this.placesOnDrive(`${top.slice(0, -1)}${given}`)) out.add(place);
+    return [...out];
+  }
+
+  private async placesOnDrive(spelling: string): Promise<string[]> {
     const out = new Set([path.resolve(spelling)]);
     const parents = spelling.split(SEPARATOR).filter((segment) => segment === "..").length; // each reads a real path
     if (parents === 0 || !this.spend(parents)) return [...out];
@@ -833,6 +861,10 @@ async function enters(directory: string): Promise<boolean> {
 }
 
 const SEPARATOR = path.sep === "/" ? "/" : /[\\/]/;
+/** `C:x`: a drive, and no separator behind it. */
+const ON_DRIVE = /^([a-z]:)([^\\/].*)$/is;
+/** `/x` and `\x`; two of them begin the name of a share. */
+const WITHOUT_DRIVE = /^[\\/](?![\\/])/;
 
 function isOutside(folder: string, place: string): boolean {
   const below = path.relative(folder, place);

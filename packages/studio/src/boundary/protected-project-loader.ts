@@ -18,7 +18,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createOmega, PROJECT_CAPABILITIES_FILENAME, SkillRegistry,
-  type ModelProvider, type SkillManifest, type ToolDefinition
+  type ProviderRegistry, type SkillManifest, type ToolDefinition
 } from "@omega/core";
 import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError, type StudioManifestEnv } from "@omega/studio-protocol";
 import {
@@ -323,7 +323,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         });
         lifecycle.assertLive(ticket, LOAD_STATES);
       }
-      const providers: ModelProvider[] = modelProviders(specs);
+      const providers: ProviderRegistry = modelProviders(specs);
       const app = (studio: StudioRuntimeHooks): unknown => createOmega({
         providers, ...(tools.length === 0 ? {} : { tools }), ...(skills.length === 0 ? {} : { skills: skillRegistryOf(skills) }), ...studio
       });
@@ -697,15 +697,17 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         return undefined;
       };
       /** The one step that gives the project the variable `name`, which it does not have. `handed`: an agent names it, so Omega hands it on. */
-      const stepFor = (name: string, handed = isProviderKey(name)): string => {
+      const stepFor = (name: string, handed = isProviderKey(name) && !selectedNodeLangGraph): string => {
         if (problem([name]) !== undefined) return "Omega never gives an agent process a variable of this name, as with every OMEGA_* and FI_* one; read it under another name.";
         if ((ownValue(BOOT_DATA_ROOT_ENVIRONMENT, "OMEGA_DEPLOY_NAME") ?? "") !== "") return `give it to the deployment with omega deploy --secret ${name}.`;
         if (OPERATOR_PASSTHROUGH !== undefined) return "this server does not give it to the project; its operator can list it in OMEGA_BRIDGE_ENV_PASSTHROUGH.";
         const there = Boolean(valueOf(name)), listed = existsSync(path.join(source.root, "langgraph.json"));
-        if (!there && handed) return "set it in the shell where you start omega, and start omega again.";
+        // A name that langgraph.json gives already lacks only its value.
+        if (!there && (handed || (source.langgraphEnv !== undefined && Object.hasOwn(source.langgraphEnv, name)))) return "set it in the shell where you start omega, and start omega again.";
         const place = `add "${name}": "" to "env" in langgraph.json, or the line ${name}= to the file that "env" names`;
         if (!there) return listed ? `set it in the shell where you start omega, ${place}, and start omega again.` : "load it in the project, for example from a .env file.";
-        return listed ? `it is set in your shell, but only model providers' keys reach a project by themselves; ${place}, and save.`
+        const why = selectedNodeLangGraph ? "a JavaScript graph gets only the names that langgraph.json gives it" : "only model providers' keys reach a project by themselves";
+        return listed ? `it is set in your shell, but ${why}; ${place}, and save.`
           : "it is set in your shell, but only model providers' keys reach a project by themselves; load it in the project, for example from a .env file.";
       };
       const values = (): readonly BridgeEntryValue[] => started.ok ? started.values : [];

@@ -192,7 +192,7 @@ describe("web_search without a key", () => {
     const second = tool.execute({ query: "two" }, { signal: stop.signal } as ToolExecutionContext);
     setTimeout(() => stop.abort(), 20);
     const answer = (await second) as JsonObject;
-    expect(answer).toMatchObject({ ok: false, reason: "free_search_no_answer" });
+    expect(answer).toMatchObject({ ok: false, reason: "free_search_too_many" });
     // Not the site's fault, and the model is not told that it was.
     expect(answer.error).toContain("too many searches wait");
     expect(answer.error).not.toContain("did not answer this machine");

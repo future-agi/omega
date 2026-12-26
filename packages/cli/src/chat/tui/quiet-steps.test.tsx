@@ -140,18 +140,25 @@ describe("the chat with closed steps", () => {
     await begin();
     await step(shell("npm test"));
     await end("All tests pass.");
-    expect(frame()).toContain("✓ Ran npm test · 200 lines · 1s");
+    expect(frame()).toMatch(
+      /✓ (?:\d+s · )?tests ran, result not seen|✓ (?:\d+s · )?npm test ended well/iu,
+    );
     expect(frame()).toContain("All tests pass.");
     expect(frame()).not.toContain("output line");
-    expect(frame().indexOf("Ran npm test")).toBeLessThan(frame().indexOf("All tests pass."));
+    expect(frame()).toMatch(/All tests pass\.\n\n✓ /u); // the row that closes the turn stands under the answer
     await key(CTRL_O);
-    expect(frame()).toContain("All steps   1");
-    expect(frame()).toContain("output line 200");
-    await key("\r");
+    expect(frame()).toContain("Step 1 · ran · 200 lines");
     expect(frame()).toContain("output line 1");
     await key(CTRL_O);
-    expect(frame()).not.toContain("All steps");
+    expect(frame()).not.toContain("Step 1");
     expect(frame()).not.toContain("output line");
+    // Esc leads from the one step to all of them.
+    await key(CTRL_O);
+    await key("\u001b");
+    expect(frame()).toContain("All steps   1");
+    expect(frame()).toContain("output line 200");
+    await key(CTRL_O);
+    expect(frame()).not.toContain("All steps");
   });
 
   it("100,000 steps take the lines of 5 steps, no more memory than 5,000, and no slower redraw", async () => {
@@ -204,7 +211,7 @@ describe("the chat with closed steps", () => {
     expect(most.heap - many.heap).toBeLessThan(40);
     expect(most.ms).toBeLessThan(few.ms * 3 + 10);
     await end("All pages are moved.");
-    expect(frame()).toMatch(/! 100,000 steps in (?:\d+m )?\d+s/u);
+    expect(frame()).toMatch(/✗ \S.* · changed b\.ts · 1 test fails/u);
     expect(frame().split("\n").length).toBeLessThan(few.lines + 12);
   }, 120_000);
 
@@ -216,7 +223,7 @@ describe("the chat with closed steps", () => {
     expect(frame()).toMatch(/● Trying it with commands · \d+s · Esc stops/u);
     expect(frame()).toMatch(/ {2}› Thinking · \d+s/u);
     expect(frame()).not.toMatch(/▌ Working|so far|Nothing needs you/u);
-    expect(frame()).toContain("write here: Enter sends it when this is done");
+    expect(frame()).toContain("❯ ▍Write here, it goes out after this"); // once in a chat
     expect(frame()).not.toMatch(/esc to interrupt|agent working|tip ·/iu);
   });
 
@@ -247,7 +254,7 @@ describe("the chat with closed steps", () => {
     await end("All tests pass.");
     expect(frame()).toContain("✓ Shell · npm test");
     expect(frame()).toContain("output line 200");
-    expect(frame()).not.toContain("✓ Ran npm test");
+    expect(frame()).not.toMatch(/npm test ended|tests ran/iu);
     expect(frame()).not.toContain("Esc stops");
   });
 
@@ -262,11 +269,23 @@ describe("the chat with closed steps", () => {
     await end();
     for (const i of [4, 5, 6]) expect(frame()).toContain(`echo open${i}`);
     expect(frame()).not.toContain("echo quiet");
-    expect(frame()).toMatch(/✓ 9 steps in \d+s · ran 9 commands/u);
+    expect(frame()).toMatch(/✓ (?:\d+s · )?ran 9 commands/iu);
+  });
+
+  it("the closing row claims no success when something is still open", async () => {
+    const { h, begin, step, frame } = await chat();
+    await begin();
+    await step(edit("src/token.ts"));
+    h.onMessage({ id: "a-final-1-x", role: "assistant", text: "Changed.", stillOpen: true });
+    h.onStreamEnd();
+    h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
+    h.onMessage({ id: "verify-caveat-1-x", role: "system", text: "Still open: it is 13 wide, not 12." });
+    await pause(500);
+    expect(frame()).toMatch(/Changed\.\n\n[^✓✗\n]*token\.ts[^✓✗\n]*\n\nStill open: it is 13 wide, not 12\./u);
   });
 
   it("Ctrl+O never changes a saved setting; /verbose is saved under its own name", async () => {
-    const folder = home({ theme: "dark" });
+    const folder = home({ theme: "dark", newScreenSaid: true });
     const env = { OMEGA_HOME: folder, HOME: folder };
     const file = path.join(folder, "tui-preferences.json");
     const before = readFileSync(file, "utf8");
@@ -281,11 +300,11 @@ describe("the chat with closed steps", () => {
     await end();
     expect(readFileSync(file, "utf8")).toBe(before);
     await type("/verbose");
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ theme: "dark", stepsOpen: true });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ theme: "dark", newScreenSaid: true, stepsOpen: true });
   });
 
   it("verbose: true of 1.12.1 no longer opens the steps, one line says so once, and the old value stays for the old version", async () => {
-    const folder = home({ verbose: true });
+    const folder = home({ verbose: true, newScreenSaid: true });
     const props = {
       workspaceRoot: path.join(folder, "work"),
       env: { OMEGA_HOME: folder, HOME: folder },
@@ -294,13 +313,14 @@ describe("the chat with closed steps", () => {
     await first.begin();
     await first.step(shell("seq 1 200"));
     await first.end("There they are.");
-    expect(first.frame()).toContain("✓ Ran seq 1 200 · 200 lines · 1s");
+    expect(first.frame()).toMatch(/✓ (?:\d+s · )?ran seq 1 200/iu);
     expect(first.frame()).not.toContain("output line");
     expect(first.frame()).toContain(
       "Steps are one line now. Ctrl+O opens them, /verbose keeps them all open.",
     );
     expect(JSON.parse(readFileSync(path.join(folder, "tui-preferences.json"), "utf8"))).toEqual({
       verbose: true,
+      newScreenSaid: true,
       stepsClosedSaid: true,
     });
     cleanup();
@@ -418,7 +438,9 @@ describe("the chat with closed steps", () => {
     });
     h.onStreamEnd();
     h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
-    await vi.waitFor(() => expect(frame()).toMatch(/■ Omega stopped by itself after 1 step in \d+s: no progress/u));
+    await vi.waitFor(() =>
+      expect(frame()).toMatch(/■ Omega stopped by itself after 1 step in \d+s: no progress/u),
+    );
     expect(frame()).not.toContain("✓");
   });
 
@@ -433,23 +455,4 @@ describe("the chat with closed steps", () => {
     expect(frame()).toContain("the output of the step");
   });
 
-  it("the words at the exit count the same files with closed and with open steps", async () => {
-    const seen: string[] = [];
-    for (const open of [false, true]) {
-      bindLiveChatSession({}, { sessionId: "chat-quiet", recordId: "rec-quiet" });
-      const it = await chat();
-      it.controller.dispatchSlash = () => {};
-      if (open) await it.type("/verbose");
-      await it.type("change them");
-      await it.step(edit("src/a.ts"));
-      await it.step(edit("src/b.ts", "society:edit_file"));
-      await it.step(edit("src/a.ts"));
-      await it.step({ ...shell("git diff"), output: edit("src/c.ts").output ?? "" });
-      await it.end();
-      seen.push(readTuiExitEpilogue(it.controller));
-      cleanup();
-    }
-    expect(seen[0]).toContain("2 files touched");
-    expect(seen[1]).toBe(seen[0]);
-  });
 });

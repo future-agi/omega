@@ -99,7 +99,7 @@ const doctorProvider = (controller: ChatTuiController, c: ReturnType<typeof coll
 const configModelProvider = (controller: ChatTuiController, c: ReturnType<typeof collector>): Promise<string> =>
   slashLine(controller, c, "/config", /^\s*model\/provider\s+:/u);
 const statusAgent = (controller: ChatTuiController, c: ReturnType<typeof collector>): Promise<string> =>
-  slashLine(controller, c, "/status", /agent: .* · provider: /u);
+  slashLine(controller, c, "/status", /^\s*model: .* from /u);
 
 afterEach(async () => {
   while (started.length > 0) {
@@ -131,7 +131,7 @@ describe("/config, /doctor and /status read the live route after a /model switch
     const status = await statusAgent(controller, c);
     expect(status).toContain("model: route-local-model");
     // The provider field names the provider, never the model id.
-    expect(status).toMatch(/· provider: route-local$/u);
+    expect(status).toMatch(/ from route-local, /u);
     expect(await configModelProvider(controller, c)).toMatch(/:\s+route-local-model \/ route-local(?: \[source: [^\]]+\])?$/u);
 
     // A failed switch leaves the committed route — and so every diagnostic — where it was.
@@ -139,7 +139,7 @@ describe("/config, /doctor and /status read the live route after a /model switch
     expect(failed.ok).toBe(false);
     expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local(?: \[source: [^\]]+\])?$/u);
     expect(await doctorProvider(controller, c)).toMatch(/✓ provider\s+route-local \//u);
-    expect(await statusAgent(controller, c)).toMatch(/· provider: route-local$/u);
+    expect(await statusAgent(controller, c)).toMatch(/ from route-local, /u);
   }, 120_000);
 
   it("a session started on a backend names it with no switch, as after a restart", async () => {
@@ -148,6 +148,6 @@ describe("/config, /doctor and /status read the live route after a /model switch
 
     expect(await configBackend(controller, c)).toMatch(/backend\s+:\s+route-local(?: \[source: [^\]]+\])?$/u);
     expect(await doctorProvider(controller, c)).toMatch(/✓ provider\s+route-local \//u);
-    expect(await statusAgent(controller, c)).toMatch(/· provider: route-local$/u);
+    expect(await statusAgent(controller, c)).toMatch(/ from route-local, /u);
   }, 120_000);
 });

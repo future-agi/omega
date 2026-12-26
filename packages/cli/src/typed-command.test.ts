@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { runMain } from "./cli-main.js";
 import { registeredCommands } from "./cli-registered-commands.js";
 import { publicHelpFamilies, unknownCommandHint } from "./help-public.js";
 import {
+  asChat,
   asksInsteadOfRunning,
   COMMAND_ALIASES,
   commandAsTyped,
@@ -211,5 +212,122 @@ describe("the next step after an unknown command", () => {
       expect(error).toContain("To save an API key, type: omega setup");
       expect(error).not.toContain(key);
     }
+  });
+});
+
+describe("where the word chat may be left out", () => {
+  const terminal = { atTerminal: true, env: {} };
+  const pipe = { atTerminal: false, env: {} };
+  const ci = { atTerminal: true, env: { CI: "true" } };
+
+  it("omega alone opens the chat for a person at a terminal, and only there", () => {
+    expect(asChat([], terminal)).toEqual(["chat"]);
+    expect(asChat([], { atTerminal: true, env: { CI: "0" } })).toEqual(["chat"]);
+    expect(asChat([], pipe)).toBeUndefined();
+    expect(asChat([], ci)).toBeUndefined();
+  });
+
+  it("a question in one argument opens the chat and is sent, at a terminal", () => {
+    expect(asChat(["fix the failing test"], terminal)).toEqual(["chat", "--tui", "fix the failing test"]);
+    expect(asChat(["fix the failing test"], pipe)).toBeUndefined();
+    expect(asChat(["fix the failing test"], ci)).toBeUndefined();
+  });
+
+  it("a word that is no command stays an error, and so do a folder, an agent file and a key", () => {
+    const folder = path.join(mkdtempSync(path.join(scratch, "a ")), "");
+    for (const typed of [["chatt"], ["setup"], ["fix", "the", "test"], ["chat", "hello there"], [folder], ["my agent.json"], ["sk-made up"], ["--unknown flag"], ["  "], ["!touch made here"], ["/clear all"], [" !ls -la"]])
+      expect(asChat(typed, terminal), typed.join(" ")).toBeUndefined();
+  });
+
+  it("the name of a folder or a file that is here never goes to a model, and the hint says what to type", () => {
+    const here = process.cwd();
+    const place = mkdtempSync(path.join(scratch, "here-"));
+    mkdirSync(path.join(place, "My Project"));
+    writeFileSync(path.join(place, "my notes.txt"), "made up");
+    process.chdir(place);
+    try {
+      expect(asChat(["My Project"], terminal)).toBeUndefined();
+      expect(asChat(["my notes.txt"], terminal)).toBeUndefined();
+      expect(asChat(["what is in my notes.txt"], terminal)).toEqual(["chat", "--tui", "what is in my notes.txt"]);
+      expect(typedWordHint("My Project", [], () => undefined, {})).toBe('To chat in that folder, type: omega chat --workspace "My Project"');
+      expect(typedWordHint("my notes.txt", [], () => undefined, {})).toBe('A file here has that name. To ask a question, type: omega chat "your question"');
+    } finally {
+      process.chdir(here);
+    }
+  });
+
+  it.runIf(process.platform !== "win32")("a name with a quote or another sign in it is a name too", () => {
+    const here = process.cwd();
+    const place = mkdtempSync(path.join(scratch, "signs-"));
+    const files = ["John's notes.txt", "Q&A list.md", "50% off.txt", 'the "new" plan.md', "a $5 idea.txt", "one | two.txt", "x < y > z.txt", "up ^ down.txt", "a ` tick.txt"];
+    const folders = ["Anna's project", "R&D plans"];
+    for (const name of files) writeFileSync(path.join(place, name), "made up");
+    for (const name of folders) mkdirSync(path.join(place, name));
+    process.chdir(place);
+    try {
+      for (const name of files) {
+        expect(asChat([name], terminal), name).toBeUndefined();
+        expect(typedWordHint(name, [], () => undefined, {}), name).toMatch(/^A file here has that name\. /u);
+      }
+      for (const name of folders) {
+        expect(asChat([name], terminal), name).toBeUndefined();
+        expect(typedWordHint(name, [], () => undefined, {}), name).toMatch(/^A folder here has that name\. /u);
+      }
+      expect(asChat(["what is in John's notes.txt"], terminal)).toEqual(["chat", "--tui", "what is in John's notes.txt"]);
+    } finally {
+      process.chdir(here);
+    }
+  });
+
+  it("a text with a key in it never goes to a model, wherever the key stands", () => {
+    const body = "Q7mZp2Rk9Vt4Xw8Lb3Nd6Hs1"; // made up
+    for (const typed of [
+      `my key is sk-ant-api03-${body}`,
+      `use sk-proj-${body}`,
+      `export ANTHROPIC_API_KEY=sk-ant-${body}`,
+      "set MY_SECRET=correcthorse please",
+      `Authorization: Bearer sk-ant-${body}`,
+      `Authorization: Bearer ${body}`,
+      `ghp_${body} x`,
+      "AKIA2E0A8F3B7C5D9E1F secret",
+      `is "gsk_${body}" right`,
+      `key:AIza${body} please`,
+      `${body} is my key`,
+      `my key is 4${body}`,
+    ]) {
+      expect(asChat([typed], terminal), typed).toBeUndefined();
+      expect(typedWordHint(typed, [], () => undefined, {}), typed).toBe("To save an API key, type: omega setup");
+    }
+    for (const typed of [
+      "how do I use hf_hub_download in python",
+      "what does sk-learn do",
+      "what is a Bearer token",
+      "why is OPENAI_API_KEY not read",
+      "what changed in 589dbf07b6de535be0bbb7286b67fd2322346030",
+      "fix src/components/UserProfileCard2Container.tsx",
+      "compare gpt-6.3-astra and claude-opus-5-6",
+      "why did request 0b1f6a52-3c1d-4e8a-9f27-5d2c1b7a9e44 fail",
+    ])
+      expect(asChat([typed], terminal), typed).toEqual(["chat", "--tui", typed]);
+    const long = `what is ${"Ab".repeat(50_000)}`;
+    const before = performance.now();
+    expect(asChat([long], terminal)).toEqual(["chat", "--tui", long]);
+    expect(performance.now() - before).toBeLessThan(1_000);
+  });
+
+  it("the chat's flags need no chat, in a script either", () => {
+    for (const at of [terminal, pipe]) {
+      expect(asChat(["--continue"], at)).toEqual(["chat", "--continue"]);
+      expect(asChat(["-c"], at)).toEqual(["chat", "--continue"]);
+      expect(asChat(["--resume", "shop"], at)).toEqual(["chat", "--resume", "shop"]);
+      expect(asChat(["--model=x", "--no-tui"], at)).toEqual(["chat", "--model=x", "--no-tui"]);
+      expect(asChat(["-m", "x"], at)).toEqual(["chat", "--model", "x"]);
+      expect(asChat(["-p", "say hello"], at)).toEqual(["chat", "-p", "say hello"]);
+      expect(asChat(["--print", "say hello"], at)).toEqual(["chat", "-p", "say hello"]);
+      expect(asChat(["--prompt", "say hello"], at)).toEqual(["chat", "-p", "say hello"]);
+      expect(asChat(["--prompt=say hello"], at)).toEqual(["chat", "-p", "say hello"]);
+      expect(asChat(["--print=a=b", "--json"], at)).toEqual(["chat", "-p", "a=b", "--json"]);
+    }
+    for (const typed of [["--version"], ["-v"], ["--help"], ["-h"], ["--json"], ["--yes"]]) expect(asChat(typed, terminal)).toBeUndefined();
   });
 });

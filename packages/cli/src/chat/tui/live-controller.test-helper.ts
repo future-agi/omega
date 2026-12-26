@@ -432,12 +432,6 @@ export const FEATURE_INVENTORY_COORDINATION_TOOLS = new Set([
   "wide_research",
   "delegate_to_society",
 ]);
-export const FEATURE_INVENTORY_MUTATION_TOOLS = new Set([
-  "shell",
-  "terminal_exec",
-  "file_write",
-  "edit_file",
-]);
 export const FEATURE_INVENTORY_MUTATION_PROBE_IDS = [
   "feature-inventory-terminal-probe",
   "feature-inventory-write-probe",
@@ -3060,6 +3054,7 @@ export class RedGreenFixProvider implements ModelProvider {
 
   private respond(request: ModelRequest): { content: string; toolCalls?: ToolCall[] } {
     const transcript = JSON.stringify(request.messages);
+    if (request.agent.id === "chat-finding-kind") return { content: "KIND: TEST" };
     if (isHarnessSkeptic(request)) {
       this.skepticCalls += 1;
       this.skepticPrompts.push(

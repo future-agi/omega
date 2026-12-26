@@ -148,6 +148,22 @@ describe("withDeclinedWriteEnforcement", () => {
     expect(nextTurn.approved).toBe(true);
   });
 
+  it("a no to a command that names no file closes that command, and every other write is still asked about", async () => {
+    const { handler, seen } = gate({ approve: (req) => req.arguments["command"] !== "git apply fix.diff" });
+    const declined = await handler(request("shell", { command: "git apply fix.diff" }), undefined);
+    expect(declined.reason).toContain("The write to files of this folder did not happen");
+    const again = await handler(request("shell", { command: "git apply fix.diff" }), undefined);
+    expect([again.approved, again.reason?.startsWith(DECLINED_WRITE_REFUSAL_PREFIX)]).toEqual([false, true]);
+    for (const next of [
+      request("shell", { command: "echo hi > new.txt" }),
+      request("file_write", { path: "new.txt", content: "hi" }),
+      request("edit_file", { path: "hello.txt", oldString: "a", newString: "b" }),
+      request("shell", { command: "ls" }),
+    ])
+      expect((await handler(next, undefined)).approved, JSON.stringify(next.arguments)).toBe(true);
+    expect(seen).toEqual(["shell", "shell", "file_write", "edit_file", "shell"]);
+  });
+
   it("closes every shape, not just the one the model tried first", async () => {
     const { handler } = gate({ approve: (req) => req.toolName !== "file_write" });
     await handler(request("file_write", { path: "hello.txt", content: "hi" }), undefined);
@@ -208,6 +224,27 @@ describe("withDeclinedWriteEnforcement", () => {
       expect(decision.reason).toContain("effects that cannot be resolved");
     }
     expect(seen).toHaveLength(4);
+  });
+
+  it("marks a command that writes no declined file as far as it can be read, and no other one", async () => {
+    const { handler } = gate({ approve: () => true, backing: ["/work/hello.txt"] });
+    const marked = async (args: Record<string, unknown>) =>
+      (await handler(request("shell", args), undefined)).metadata?.["mayChangeThem"];
+    expect(await marked({ command: "npm test" })).toBe(true);
+    expect(await marked({ command: "npm test > hello.txt" })).toBeUndefined();
+    expect(await marked({ command: "echo hi > hello.txt" })).toBeUndefined();
+    expect(await marked({ command: "npm test", env: { BASH_ENV: "payload.sh" } })).toBeUndefined();
+  });
+
+  it("words in place of a yes can ask for another change of the same file, and no shell line may make it", async () => {
+    const backing: string[] = [];
+    const inner = async () => ({ approved: false, reason: 'Declined. In place of a yes they wrote: "in one line"', metadata: { declineCause: "denied", answeredInWords: true } });
+    const handler = withDeclinedWriteEnforcement({ ledger: createDeclinedWriteLedger(backing, "/work"), root: "/work", inner });
+    const { reason } = await handler(request("file_write", { path: "hello.txt", content: "x" }), undefined);
+    expect(reason).toContain('they wrote: "in one line" The write to hello.txt did not happen');
+    expect(reason).toContain("make it with file_write or edit_file");
+    expect(reason).not.toContain("Report what you would have written");
+    expect(backing).toEqual(["/work/hello.txt"]);
   });
 
   it("does not reinterpret structured echo argv as executable shell syntax", async () => {

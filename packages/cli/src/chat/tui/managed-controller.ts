@@ -975,7 +975,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
           handlers?.onStreamEnd();
         }
         if (runStatus !== undefined) {
-          emitStatus({ busy: false, statusLabel: statusLabel(runStatus, phase), settledTurn: true });
+          emitStatus({ busy: false, statusLabel: statusLabel(runStatus, phase), settledTurn: true, ...(runStatus === "done" ? { turnEnd: "done" as const } : runStatus === "error" ? { turnEnd: "failed" as const } : {}) });
         }
         societyTreeThrottle.cancel();
         const settledTree: SocietyTree = societyFold.snapshot();

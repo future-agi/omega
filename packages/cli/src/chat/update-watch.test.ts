@@ -84,7 +84,7 @@ describe("the line about a newer version", () => {
       "npm",
       NPM,
       "linux",
-      "close this chat, run omega update, then open this chat again with: omega chat --session chat-7",
+      "close your Omega windows, run omega update, then open this chat again with: omega chat --session chat-7",
     ],
     [
       "npm on Windows",
@@ -159,13 +159,21 @@ describe("the line about a newer version", () => {
 });
 
 describe("an open chat", () => {
-  it("says each version once, and not the one the launch named", () => {
-    const open = chat(FOUND);
-    expect(open.poll()).toContain("Omega 1.12.0 is available.");
-    expect(open.poll()).toBeUndefined();
-    persistUpdateCheckState({ ...FOUND, latestVersion: "1.13.0" }, open.env);
-    expect(open.poll()).toContain("Omega 1.13.0 is available.");
-    expect(chat(FOUND, { announced: "1.12.0" }).poll()).toBeUndefined();
+  it("says each version once, one a day at most, and not the one the launch named", () => {
+    for (const announced of [undefined, "1.12.0"]) {
+      const open = chat(FOUND, { announced });
+      if (announced === undefined) expect(open.poll()).toContain("Omega 1.12.0 is available.");
+      expect(open.poll()).toBeUndefined();
+      persistUpdateCheckState({ ...FOUND, latestVersion: "1.13.0" }, open.env);
+      expect(open.poll()).toBeUndefined();
+      open.after(23 * HOUR);
+      persistUpdateCheckState({ ...FOUND, latestVersion: "1.13.1" }, open.env);
+      expect(open.poll()).toBeUndefined();
+      open.after(HOUR);
+      expect(open.poll()).toContain("Omega 1.13.1 is available.");
+      open.after(48 * HOUR);
+      expect(open.poll()).toBeUndefined();
+    }
   });
 
   it.each<[string, UpdateCheckState | undefined, Partial<UpdateWatchInput>]>([
@@ -192,18 +200,18 @@ describe("an open chat", () => {
     expect(open.checks()).toBe(0);
   });
 
-  it("has the check run once a day, and one of several windows asks", () => {
-    const open = chat({ ...FOUND, latestVersion: "1.11.0" });
-    open.after(23 * HOUR);
+  it.each([NPM, BREW])("has the check run once an hour, and one of several windows asks: $kind", (method) => {
+    const open = chat({ ...FOUND, latestVersion: "1.11.0" }, { method });
+    open.after(HOUR - 1);
     open.poll();
     expect(open.checks()).toBe(0);
-    open.after(HOUR);
+    open.after(1);
     open.poll();
     open.poll();
     expect(open.checks()).toBe(1);
-    // A second window reads that the day is taken.
-    expect(readUpdateCheckState(open.env)?.lastCheck).toBe(START + 24 * HOUR);
-    open.after(24 * HOUR);
+    // A second window reads that the hour is taken.
+    expect(readUpdateCheckState(open.env)?.lastCheck).toBe(START + HOUR);
+    open.after(HOUR);
     open.poll();
     expect(open.checks()).toBe(2);
   });
@@ -229,7 +237,8 @@ describe("an open chat", () => {
     let child: ChildProcess | undefined;
     startUpdateCheck(path.join(root, folder), env, {
       interactive: true,
-      detectMethod: () => NPM,
+      // Only a checkout's check runs in the folder of the chat.
+      detectMethod: () => (folder === "" ? NPM : { kind: "git-checkout", root }),
       spawn: (command, args, options) =>
         (child = spawn(node === undefined ? command : path.join(root, node), [...args], {
           ...options,

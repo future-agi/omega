@@ -34,9 +34,9 @@ Each selected graph becomes a Studio entry. The config accepts `$schema`, valid 
 - Generated source pointer and JSON-only reader: `packages/studio/src/project/foreign-sources.ts:18-35`.
 - Normal manifest parsing and foreign-source records: `packages/studio-protocol/src/manifest.ts:204-229`.
 - Existing assertions for metadata-only import and output symlinks: `packages/cli/src/deploy-import.test.ts:29-60`; `packages/cli/src/deploy-import.test.ts:77-102`.
-- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:222-236`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:138-152`.
+- Imported TypeScript selection: `packages/cli/src/deploy-import.test.ts:150-155`. TypeScript loading and import fallback: `packages/bridge-runtime-node/src/registry.mjs:222-236`; `packages/bridge-runtime-node/src/typescript-resolution.mjs:128-158`.
 - Python graph eligibility for deployment: `packages/studio/src/project/foreign-sources.ts:151-195`; `packages/studio/src/project/foreign-sources.ts:202-250`.
-- JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:270-277`; `packages/studio/src/project/foreign-sources.ts:396-424`; `packages/studio/src/project/manifest.ts:89-94`.
+- JavaScript config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:270-277`; `packages/studio/src/project/foreign-sources.ts:398-427`; `packages/studio/src/project/manifest.ts:95-98`.
 - Docker refusal: `packages/agent-server/src/deploy/project-check.ts:117-118`; `packages/agent-server/src/deploy/project-check.ts:146`.
 
 </details>
@@ -190,14 +190,14 @@ The Python bridge's configured-graph path accepts only `graphs`, an optional str
 <summary>Source</summary>
 
 - Metadata import and HTTP options: `packages/studio/src/langgraph/config.ts:219-272`.
-- JavaScript launch settings: `packages/studio/src/project/foreign-sources.ts:371-410`.
+- JavaScript launch settings: `packages/studio/src/project/foreign-sources.ts:373-412`.
 - Bundle exclusion and dotenv preflight: `packages/agent-server/src/deploy/bundle.ts:138-163`; `packages/agent-server/src/deploy/bundle.ts:358-359`; `packages/agent-server/src/deploy/bundle.test.ts:140-152`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 - Shell precedence and bridge environment: `packages/studio/src/boundary/protected-project-loader.ts:632-644`; `packages/studio-adapter-bridge/src/process.ts:1009-1026`.
 - HTTP settings parsing and refusals: `packages/studio/src/langgraph/http-config.ts:52-107`.
 - CORS and route groups: `packages/agent-server/src/serve/origin-policy.ts:36-90`; `packages/agent-server/src/serve/disabled-groups.ts:18-36`.
-- Header selection and Python-only forwarding: `packages/studio/src/threads/configurable-headers.ts:21-34`; `packages/studio-adapter-bridge/src/events.ts:229-241`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:57-68`.
+- Header selection and Python-only forwarding: `packages/studio/src/threads/configurable-headers.ts:21-34`; `packages/studio-adapter-bridge/src/events.ts:229-241`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:70-82`.
 - The regex catch-all check: `packages/studio/src/langgraph/http-config.ts:70-75`.
-- `disable_ui` under `--studio`: `packages/agent-server/src/serve/agent-server.ts:311-320`.
+- `disable_ui` under `--studio`: `packages/agent-server/src/serve/agent-server.ts:312-321`.
 - Queued runs keep their own request's headers: `packages/studio/src/runs/schedule.ts:47-52`, `packages/studio/src/runs/schedule.ts:152-154`, `packages/studio/src/runs/schedule.ts:440-441`.
 - Existing assertions for env omission and the bundler's `.env` exclusion: `packages/cli/src/deploy-import.test.ts:62-75`; `packages/cli/src/deploy-import.test.ts:157-164`.
 - Pinned-template import assertions: `packages/cli/src/deploy-import-template.test.ts:11-29`.
@@ -280,7 +280,7 @@ A returned dict is a metadata filter. Each value is a string or `{"$eq": "<strin
 - The accepted `auth` shape and its refusals by name: `packages/studio/src/langgraph/config.ts:153-170`.
 - Python execution with `auth`, and serve's selection: `packages/studio/src/project/foreign-sources.ts:98-109`; `packages/studio/src/project/foreign-sources.ts:309-359`.
 - The bridge child accepts `auth` and ignores it: `sdks/python/omega_bridge/registry.py:870-872`.
-- Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:250-254`, `packages/agent-server/src/serve/agent-server.ts:675-681`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
+- Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:251-255`, `packages/agent-server/src/serve/agent-server.ts:677-683`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
 - Authentication parameters and users: `sdks/python/omega_bridge/langgraph_auth.py:148-191`; `sdks/python/omega_bridge/langgraph_auth.py:193-246`.
 - Resources, handler order, answers and filters: `sdks/python/omega_bridge/langgraph_auth.py:39-66`; `sdks/python/omega_bridge/langgraph_auth.py:248-427`.
 - Applying filters: `packages/agent-server/src/serve/auth/langgraph-auth.ts:24-53`.

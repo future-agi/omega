@@ -23,10 +23,10 @@ const STATUS: TuiStatus = {
   busy: false,
   statusLabel: "ready",
 };
-const rowsReadable = () => new Promise((resolve) => setTimeout(resolve, 700));
+const waysReadable = () => new Promise((resolve) => setTimeout(resolve, 700));
 
 describe("sign-ins of other tools in a new chat, with the real look at the machine", () => {
-  it("offers a sign-in only when its file is there and managed settings allow it, on the start screen and in the login menu", async () => {
+  it("offers a sign-in only when its file is there and managed settings allow it", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "omega-app-found-"));
     for (const name of ["HOME", "USERPROFILE"]) vi.stubEnv(name, home);
     for (const name of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "LOCALAPPDATA"]) vi.stubEnv(name, "");
@@ -51,37 +51,31 @@ describe("sign-ins of other tools in a new chat, with the real look at the machi
       },
       loginReuse,
     };
+    /** A first start: the ways to connect, with what was found on this machine. */
     const start = async () => {
       const app = render(
         <ChatApp
           controller={controller}
           initialStatus={STATUS}
           onboarding
+          autoOpenLoginMenu
           columns={100}
           env={env}
         />,
       );
-      await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("1. connect a model"));
+      await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("Connect a model"));
       return app;
     };
-    const menu = async (app: Awaited<ReturnType<typeof start>>) => {
-      await rowsReadable();
-      app.stdin.write("\r");
-      await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("1. Use an API key"));
-      return app.lastFrame() ?? "";
-    };
     try {
-      // The `claude` program is on the PATH, but nobody may be signed in to it.
+      // The `claude` program is on the PATH. Nobody may be signed in to it: that is looked at when its line is chosen.
       const program = await start();
-      expect(program.lastFrame() ?? "").not.toMatch(/found on this machine|Claude sign-in/);
-      expect(await menu(program)).toContain("2. Check and reuse Anthropic Claude Code login");
+      expect(program.lastFrame() ?? "").toMatch(/Use a login found on this computer: Claude Code\s*$/m);
       program.unmount();
 
       mkdirSync(path.join(home, ".codex"));
       writeFileSync(path.join(home, ".codex", "auth.json"), "{}");
       const found = await start();
-      expect(found.lastFrame() ?? "").toContain("3. use your ChatGPT sign-in from Codex");
-      expect(found.lastFrame() ?? "").not.toContain("Claude sign-in");
+      expect(found.lastFrame() ?? "").toContain("Use a login found on this computer: Codex, Claude Code");
       found.unmount();
 
       writeFileSync(
@@ -90,12 +84,18 @@ describe("sign-ins of other tools in a new chat, with the real look at the machi
       );
       setManagedSettingsSystemPathForTests(path.join(home, "managed.json"));
       const refused = await start();
-      expect(refused.lastFrame() ?? "").not.toContain("found on this machine");
-      const rows = await menu(refused);
-      expect(rows).not.toMatch(/ChatGPT \(Codex\) login|Claude Code login/);
-      refused.stdin.write(/(\d)\. Reuse existing login/.exec(rows)![1]!);
-      await vi.waitFor(() => expect(loginReuse).toHaveBeenCalledWith(["github-copilot"]));
+      expect(refused.lastFrame() ?? "").not.toMatch(/found on this computer|Codex|Claude Code/);
       refused.unmount();
+
+      mkdirSync(path.join(home, ".config", "github-copilot"), { recursive: true });
+      writeFileSync(path.join(home, ".config", "github-copilot", "apps.json"), "{}");
+      const allowed = await start();
+      expect(allowed.lastFrame() ?? "").toMatch(/Use a login found on this computer: GitHub Copilot\s*$/m);
+      expect(loginReuse).not.toHaveBeenCalled();
+      await waysReadable();
+      allowed.stdin.write("3");
+      await vi.waitFor(() => expect(loginReuse).toHaveBeenCalledWith(["github-copilot"]));
+      allowed.unmount();
     } finally {
       setManagedSettingsSystemPathForTests(undefined);
       vi.unstubAllEnvs();

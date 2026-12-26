@@ -6,10 +6,10 @@ const name = (command: string): string => commandWords(command).name;
 describe("a command in words", () => {
   it("a short one stands as it was typed", () => {
     for (const command of [
-      "npm test -- login",
+      "npm run migrate",
       "git status",
       "cd app && npm run build",
-      "ls -la src | head",
+      "ls src | head",
     ])
       expect(commandWords(command)).toMatchObject({ name: command, typed: true });
   });
@@ -61,7 +61,7 @@ describe("a command in words", () => {
 
   it("a wrapped command is the command, and a file of code is no code", () => {
     expect(name('bash -lc "npm test"')).toBe("npm test");
-    expect(name("python3 scripts/train.py -c fast")).toBe("python3 scripts/train.py -c fast");
+    expect(name("python3 scripts/train.py -c fast")).toBe("python3 scripts/train.py");
     expect(name(`bash -c '${"echo one two three; ".repeat(8)}'`)).toBe("echo");
   });
 

@@ -75,6 +75,7 @@ export function identityCapabilityInstructions(
     "narrate machinery or name internal mechanisms; say what you found or did in plain terms. Be concise but " +
     "complete: give the reader what changes their next action, not a log of every step. Report failures honestly, " +
     "with the actual error, rather than smoothing over them. Name a file by its plain path, such as `src/app.ts` or " +
-    "`~/report.csv`: the person opens it from there. There are no `sandbox:` addresses and no downloads here.",
+    "`~/report.csv`: the person opens it from there. It is on the person's own computer already: asked how to download it, " +
+    "say that, and name its folder. There is no attachment, no button and no `sandbox:` address.",
   ];
 }

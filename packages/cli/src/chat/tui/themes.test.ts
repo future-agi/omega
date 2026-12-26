@@ -23,7 +23,6 @@ import {
 import { savePersistedThemeToConfig } from "./theme-config-write.js";
 import { readableOnThisTerminal, resolveTuiTheme, TUI_THEME_NAMES } from "./theme.js";
 import { fileTuiPreferencesStore } from "./preferences.js";
-import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
 import { StatusBar } from "./components/StatusBar.js";
 import type { TuiStatus } from "./types.js";
 
@@ -290,16 +289,9 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
     }
   });
 
-  it("renders GatewayStatusHeader and StatusBar across all 7 designer themes", () => {
+  it("renders StatusBar across all 7 designer themes", () => {
     const status = sampleStatus();
     for (const t of DESIGNER_THEME_LIST) {
-      const headerFrame = stripAnsi(
-        render(createElement(GatewayStatusHeader, { theme: t, status, columns: 114 })).lastFrame() ?? ""
-      );
-      expect(headerFrame).toContain("Alex · Future AGI");
-      expect(headerFrame).toContain("$42.50 cr");
-      expect(headerFrame).toContain("2,235 tools");
-
       const barFrame = stripAnsi(
         render(createElement(StatusBar, { theme: t, status, columns: 114, details: true })).lastFrame() ?? ""
       );

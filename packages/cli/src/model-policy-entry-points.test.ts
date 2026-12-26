@@ -72,6 +72,10 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat-command.ts > runChatCommand": [3, "checked"], // the third, after a sign-out, asks in rebindLineProvider
   "chat-command/startup.ts > resolveChatCommandStartup": [3, "passes"], // the third, for a local server the person said yes to
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
+  // A chat that is opened again starts where it was.
+  "chat/reopened-session-route.ts > resolveStartOfChat": [2, "passes"],
+  "chat/reopened-session-route.ts > startWhereItRan": [3, "passes"],
+  "chat/reopened-session-route.ts > startOnItsRoute": [1, "passes"],
   "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [6, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],

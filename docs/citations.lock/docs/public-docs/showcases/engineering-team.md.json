@@ -14,7 +14,7 @@
       "packages/core/src/personal-tools.ts:498-502": [{ "text": "annotations: annotationsForTool(\"file_list\", {", "sha": "35334f299af2" }],
       "packages/core/src/personal-tools.ts:609-613": [{ "text": "annotations: annotationsForTool(\"file_read\", {", "sha": "bd85a65869d9" }],
       "packages/core/src/route-control.ts:64-79": [{ "text": "decide(outcome: AttemptOutcome): RouteDecision {", "sha": "cdfa78602776" }],
-      "packages/core/src/runtime.ts:11822-11825": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"on-risk\" && isRiskAtLeast(annotationField(annotations, \"risk\"), threshold)) {", "sha": "acfc5048e5c3" }],
+      "packages/core/src/runtime.ts:11826-11829": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"on-risk\" && isRiskAtLeast(annotationField(annotations, \"risk\"), threshold)) {", "sha": "acfc5048e5c3" }],
       "packages/core/src/runtime.ts:1850-1857": [{ "text": "/**", "sha": "7191ef1b8c80" }],
       "packages/core/src/spend-budget.ts:1174-1185": [{ "text": "export function createSpendBudgetedModelProvider(", "sha": "b713a1072758" }],
       "packages/core/src/spend-budget.ts:1377": [{ "text": "const capped: ModelRequest = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens, ...(roomCalls.has(reservation) ? ROOM_LIMIT_MARK : {}) });", "sha": "184480a68f5c" }],

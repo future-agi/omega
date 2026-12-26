@@ -50,7 +50,7 @@ async function runLineChat(
       id: `fixture-${index}`,
       prompt,
       status: "pending",
-      fireCount: 0,
+      fireCount: 0, ranAt: "provider",
       createdAt: 0,
       trigger: { kind: "once", at: 1 },
     }));

@@ -219,7 +219,8 @@ describe("SEC-2 — a lane's approval at the foreground gate carries its lane or
       const view = render(createElement(ApprovalOverlay, {
         theme: defaultTuiTheme, request, onDecide: decide, columns: 120, rows: 40, motion: "off"
       }));
-      await vi.waitFor(() => expect(view.lastFrame()).toContain("from · background lane bg-1 · Reader"));
+      await vi.waitFor(() => expect(view.lastFrame()).toContain("background lane bg-1 · Reader asks."));
+      expect(view.lastFrame()).toMatch(/^ *❯ No *$/mu);
       await promptTakesEnter();
       view.stdin.write(String.fromCharCode(27));
       await vi.waitFor(() => expect(decide).toHaveBeenCalledWith("deny"));

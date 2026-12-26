@@ -26,6 +26,7 @@ import type { TuiApprovalRequest } from "../types.js";
 
 const ESC = String.fromCharCode(27);
 const DOWN = `${ESC}[B`;
+const UP = `${ESC}[A`;
 const ENTER = "\r";
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** Ink attaches its stdin listener on mount — a chunk written before that is dropped on the floor. */
@@ -38,42 +39,44 @@ const request: TuiApprovalRequest = {
   factor: "filesystem write"
 };
 
+// The choices stand below each other: `once · deny · session · always`, and this card opens on the second one.
 describe("ApprovalOverlay — the decision applies the option on screen (ref, not state)", () => {
-  it("↓ then Enter inside ONE commit window approves `once`, not the `deny` it opened on", async () => {
+  it("↑ then Enter inside ONE commit window approves `once`, not the `deny` it opened on", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
     await promptTakesEnter();
-    stdin.write(DOWN);
+    stdin.write(UP);
     stdin.write(ENTER); // no await — React has not re-rendered between the two keys
     await sleep(SETTLE);
     expect(onDecide).toHaveBeenCalledTimes(1);
     expect(onDecide).toHaveBeenCalledWith("once");
   });
 
-  it("↓↓ then Enter in one commit window approves `session` — every step is counted", async () => {
+  it.each([
+    ["↑↓↓", [UP, DOWN, DOWN], "session"],
+    ["↑↓", [UP, DOWN], "deny"],
+  ] as const)("%s then Enter in one commit window takes the choice it ends on — every step is counted", async (_name, keys, decision) => {
     const onDecide = vi.fn();
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
     await promptTakesEnter();
-    stdin.write(DOWN);
-    stdin.write(DOWN);
+    for (const key of keys) stdin.write(key);
     stdin.write(ENTER);
     await sleep(SETTLE);
-    expect(onDecide).toHaveBeenCalledWith("session");
+    expect(onDecide.mock.calls).toEqual([[decision]]);
   });
 
-  // The menu runs `deny · once · session · always`, so a burst that walks to the end and confirms must
-  // still stop at the persisted grant's second Enter — the rule that keeps `always` from riding one key.
-  it("a burst to the end of the menu still costs `always` its second, explicit Enter", async () => {
+  // `always` is the last choice, two steps from `deny`: arrows and one Enter must still stop at the persisted
+  // grant's second Enter — the rule that keeps `always` from riding one key.
+  it("arrows and one Enter still cost `always` its second, explicit Enter", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
     await promptTakesEnter();
-    stdin.write(DOWN);
     stdin.write(DOWN);
     stdin.write(DOWN);
     stdin.write(ENTER);
@@ -85,22 +88,31 @@ describe("ApprovalOverlay — the decision applies the option on screen (ref, no
     expect(onDecide.mock.calls).toEqual([["always"]]);
   });
 
-  it("↓ past the end of the menu clamps — it never wraps back toward the safe option", async () => {
+  it("↑ past the end of the menu clamps — it never wraps to the other end", async () => {
     const onDecide = vi.fn();
     const { stdin } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
     );
     await promptTakesEnter();
-    for (let i = 0; i < 8; i += 1) {
-      stdin.write(DOWN);
-    }
+    for (let i = 0; i < 8; i += 1) stdin.write(UP);
+    stdin.write(ENTER);
+    stdin.write(ENTER); // the same press, still held down
+    await keyAlone();
+    expect(onDecide.mock.calls).toEqual([["once"]]);
+  });
+
+  it("↓ past the end of the menu clamps on `always`, and an Enter that is held down there saves nothing", async () => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={onDecide} onStrayInput={() => {}} />
+    );
+    await promptTakesEnter();
+    for (let i = 0; i < 8; i += 1) stdin.write(DOWN);
     stdin.write(ENTER);
     stdin.write(ENTER); // the same press, still held down
     await keyAlone();
     expect(onDecide).not.toHaveBeenCalled();
-    stdin.write(ENTER); // `always` is saved: confirm it
-    await keyAlone();
-    expect(onDecide).toHaveBeenCalledWith("always");
+    expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("press Enter once more, or 3, to save it");
   });
 });
 

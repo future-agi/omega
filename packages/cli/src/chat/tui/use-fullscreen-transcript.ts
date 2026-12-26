@@ -1,12 +1,10 @@
-import { measureElement, type DOMElement } from "ink";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import {
-  anchoredFullscreenScroll,
-  EMPTY_FULLSCREEN_WINDOW,
-  estimateMessageLines,
-  fullscreenWindow,
-  type FullscreenWindow,
-} from "./fullscreen-scroll.js";
+import { drawNode, type DOMElement } from "ink";
+import { useLayoutEffect, useReducer, useRef, type RefObject } from "react";
+import { ChatSelection } from "./chat-selection.js";
+import { drawnRows } from "./drawn-text.js";
+import { ChatScroll, newBelow, RUNNING_ANSWER, type DrawnItem } from "./fullscreen-scroll.js";
+import { YOGA_EDGE_TOP } from "./live-region-cap.js";
+import type { MouseButtonEvent } from "./mouse.js";
 import type { TuiMessage } from "./types.js";
 
 /** Rows one mouse-wheel notch scrolls (the common terminal convention). */
@@ -14,21 +12,12 @@ export const FULLSCREEN_WHEEL_ROWS = 3;
 /** Rows a page keeps from the previous page, so reading across PageUp/PageDown never loses the thread. */
 const PAGE_OVERLAP_ROWS = 2;
 /**
- * Measurement-driven re-renders allowed in one synchronous commit chain. A settled layout needs one or
- * two; React aborts the whole app at 50 nested updates, so a layout that kept changing what it measures
- * must stop re-rendering long before that and let the next ordinary render pick the numbers up.
+ * Renders that a new height may ask for in one synchronous commit chain. A settled layout needs one or two; React
+ * aborts the whole app at 50 nested updates.
  */
 const MAX_MEASURE_RENDERS_PER_CHAIN = 8;
 
 type BoxRef = RefObject<DOMElement | null>;
-
-type TranscriptLayoutSnapshot = {
-  readonly ids: readonly string[];
-  readonly rowsById: ReadonlyMap<string, number>;
-  readonly viewportRows: number;
-  readonly anchorIndex: number;
-  readonly scrollRows: number;
-};
 
 export interface FullscreenTranscriptInput {
   readonly enabled: boolean;
@@ -36,141 +25,178 @@ export interface FullscreenTranscriptInput {
   readonly columns: number;
   /** Anything else that changes a message's rendered height for the same width (e.g. `/verbose`). */
   readonly layoutKey: string;
-  /** Viewport rows assumed until the viewport has been laid out once. */
+  /** Rows of the window assumed until it has been laid out once. */
   readonly fallbackViewportRows: number;
+  /** The window with the line below it. Its owner measures it too. */
+  readonly regionRef: BoxRef;
+  /** Puts marked text on the clipboard; returns the word that says so, and a shorter one for a narrow window. */
+  readonly copy: (text: string) => readonly string[];
 }
 
 export interface FullscreenTranscript {
-  readonly window: FullscreenWindow;
-  /** The viewport box: bottom-aligned and clipped (its height is the page size). */
+  /** The messages to draw, oldest first. */
+  readonly visible: readonly TuiMessage[];
+  /** Rows to leave between them and the running answer. */
+  readonly gap: number;
+  /** What is new under a chat that is not at its end; undefined at the end. */
+  readonly below: string | undefined;
+  /** The window: what stands above or below it is cut off. */
   readonly viewportRef: BoxRef;
-  /** The column inside the viewport; one child box per `window.visible` message, in order. */
+  /** The column inside the window: one child box per `visible` message, the gap if there is one, the running answer. */
   readonly contentRef: BoxRef;
-  /** Scroll by `rows` (positive = toward older history), clamped. */
+  /** Whether the newest row is on the screen. */
+  readonly atEnd: () => boolean;
+  /** Scroll by `rows` (positive = toward older messages). */
   readonly scrollBy: (rows: number) => void;
-  /** Scroll one viewport (less a small overlap) toward older (`up`) or newer (`down`) history. */
+  /** Scroll one window (less a small overlap) toward older (`up`) or newer (`down`) messages. */
   readonly page: (direction: "up" | "down") => void;
-  /** Jump back to the newest line (a new turn does this). */
+  /** Jump back to the newest row (a new turn does this). */
   readonly toLatest: () => void;
+  /** The rows of a message as it is laid out, without an id of the running answer; undefined when it is not. */
+  readonly drawn: (id?: string) => string | undefined;
+  /** Marking with the mouse. */
+  readonly selection: { readonly mouse: (event: MouseButtonEvent) => "click" | "marking" | "beside"; readonly copySeen: () => boolean; readonly clear: () => void; readonly letGo: () => void; readonly wheel: () => void };
 }
 
+function inkRootOf(node: DOMElement): DOMElement {
+  let current = node;
+  while (current.parentNode !== undefined) current = current.parentNode;
+  return current;
+}
+
+/** The row of a box on the screen, counted from 0. */
+function screenRow(node: DOMElement): number {
+  let row = 0;
+  for (let current: DOMElement | undefined = node; current !== undefined; current = current.parentNode) row += current.yogaNode?.getComputedTop() ?? 0;
+  return row;
+}
+
+const EMPTY: readonly TuiMessage[] = [];
+
 /**
- * F35 — the full-screen transcript's scroll state and real-layout feedback. `fullscreenWindow` works from
- * estimates until a message has been laid out; after every commit this measures each rendered message and
- * the viewport, and re-renders once when a height it planned with was wrong, so the scroll range, the
- * "earlier lines" hint, and the slack above the viewport converge on what the terminal really shows.
+ * The scrolling chat of the full screen. `ChatScroll` holds the place; here it meets the layout: Ink calls
+ * `onComputeLayout` of its root for every commit before it paints, so every frame is put to its place with the heights
+ * it really has, also when only the running answer grew and the App did not render.
  */
 export function useFullscreenTranscript(input: FullscreenTranscriptInput): FullscreenTranscript {
-  const { enabled, messages, columns, layoutKey, fallbackViewportRows } = input;
+  const { enabled, messages, columns, layoutKey, fallbackViewportRows, regionRef, copy } = input;
   const viewportRef = useRef<DOMElement | null>(null);
   const contentRef = useRef<DOMElement | null>(null);
-  const heights = useRef(new WeakMap<TuiMessage, { readonly key: string; readonly rows: number }>());
-  const [scrollRows, setScrollRows] = useState(0);
-  const [viewportRows, setViewportRows] = useState<number | undefined>(undefined);
-  const [, setMeasureGeneration] = useState(0);
-  const chainRef = useRef({ renders: 0 });
-  const layoutSnapshotRef = useRef<TranscriptLayoutSnapshot | undefined>(undefined);
+  const scrollRef = useRef<ChatScroll | undefined>(undefined);
+  const selectionRef = useRef<ChatSelection | undefined>(undefined);
+  const scroll = (scrollRef.current ??= new ChatScroll(Math.max(3, fallbackViewportRows), (id) => { selectionRef.current?.renamed(RUNNING_ANSWER, id); }));
+  const [, draw] = useReducer((frame: number) => frame + 1, 0);
+  const drawAsked = useRef(false);
+  const hooked = useRef<{ readonly remove: () => void } | undefined>(undefined);
+  const chain = useRef(0);
 
-  const heightKey = `${columns}:${layoutKey}`;
-  const view = viewportRows ?? Math.max(3, fallbackViewportRows);
-  const rowsById = enabled
-    ? new Map(messages.map((message) => {
-        const measured = heights.current.get(message);
-        return [message.id, measured?.key === heightKey ? measured.rows : estimateMessageLines(message, columns)] as const;
-      }))
-    : new Map<string, number>();
-  const messageIds = messages.map((message) => message.id);
-  const window = enabled
-    ? fullscreenWindow(messages, view, scrollRows, columns, (message) => {
-        const measured = heights.current.get(message);
-        return measured?.key === heightKey ? measured.rows : undefined;
-      })
-    : EMPTY_FULLSCREEN_WINDOW;
-  // Read by the key and wheel handlers between renders.
-  const limitsRef = useRef({ maxOffset: 0, view });
-  limitsRef.current = { maxOffset: window.maxOffset, view };
+  if (enabled) scroll.setMessages(messages, columns, layoutKey);
+  const { start, end, gap } = enabled ? scroll.window() : { start: 0, end: 0, gap: 0 };
+  const visible = enabled ? messages.slice(start, end) : EMPTY;
+  const below = enabled ? newBelow(scroll) : undefined;
+  const shown = useRef({ start, end, visible, below });
+  shown.current = { start, end, visible, below };
+
+  // Many notches in one read are one frame.
+  const drawSoon = (): void => {
+    if (drawAsked.current) return;
+    drawAsked.current = true;
+    queueMicrotask(() => {
+      drawAsked.current = false;
+      if (hooked.current !== undefined) draw();
+    });
+  };
+
+  const outside = useRef({ copy, columns });
+  outside.current = { copy, columns };
+  const boxOf = (id: string): DOMElement | undefined => {
+    const boxes = (contentRef.current?.childNodes ?? []).filter((node): node is DOMElement => node.nodeName === "ink-box");
+    return id === RUNNING_ANSWER ? boxes.at(-1) : boxes[shown.current.visible.findIndex((message) => message.id === id)];
+  };
+  const selection = (selectionRef.current ??= new ChatSelection({
+    pointAt: (row) => scroll.pointAt(row),
+    window: () => (viewportRef.current === null ? { top: 0, rows: 0 } : { top: screenRow(viewportRef.current), rows: viewportRef.current.yogaNode?.getComputedHeight() ?? 0 }),
+    drawn: () => scroll.drawnIds(),
+    textOf: (id) => { const box = boxOf(id); return box === undefined ? undefined : drawnRows(box); },
+    order: (id) => scroll.order(id),
+    between: (from, to) => scroll.between(from, to),
+    scrollBy: (rows) => { const moved = scroll.scrollBy(rows); drawSoon(); return moved; },
+    hold: (held) => { scroll.hold(held); if (!held) drawSoon(); },
+    repaint: () => { if (viewportRef.current !== null) inkRootOf(viewportRef.current).onRender?.(); },
+    copy: (text) => outside.current.copy(text),
+    columns: () => outside.current.columns,
+  }));
+  // In another width the same rows hold other words.
+  const markedWidth = useRef(columns);
+  if (markedWidth.current !== columns) { markedWidth.current = columns; selection.clear(); }
+
+  /** The row the column was put to; undefined where the window holds it at its end. A new column stands at no row yet. */
+  const placedAt = useRef<{ readonly column: DOMElement; readonly top: number | undefined } | undefined>(undefined);
+  const placeColumn = (layout: () => void): void => {
+    layout();
+    const region = regionRef.current?.yogaNode;
+    const viewport = viewportRef.current?.yogaNode;
+    const column = contentRef.current;
+    if (region === undefined || viewport === undefined || column?.yogaNode === undefined) return;
+    const free = viewport.getComputedHeight();
+    if (free < 1) return;
+    const boxes = column.childNodes.filter((node) => node.nodeName === "ink-box");
+    const ids = shown.current.visible.map((message) => message.id);
+    const item = (id: string, node: (typeof boxes)[number] | undefined): DrawnItem | undefined =>
+      node?.yogaNode === undefined ? undefined : { id, top: node.yogaNode.getComputedTop(), rows: node.yogaNode.getComputedHeight() };
+    const drawn = [...ids.map((id, at) => item(id, boxes[at])), item(RUNNING_ANSWER, boxes.at(-1))].filter((one) => one !== undefined);
+    if (drawn.length !== ids.length + 1) return;
+    const top = scroll.layout(drawn, column.yogaNode.getComputedHeight(), region.getComputedHeight(), free);
+    // At the end the window holds the column at its last row by itself. A second layout of a long answer for each of its
+    // lines would cost as much as the first.
+    const wanted = scroll.atEnd ? undefined : top;
+    if (wanted !== (placedAt.current?.column === column ? placedAt.current.top : undefined)) {
+      placedAt.current = { column, top: wanted };
+      column.yogaNode.setPosition(YOGA_EDGE_TOP, wanted);
+      layout();
+    }
+    selection.placed();
+    if (newBelow(scroll) !== shown.current.below) drawSoon();
+  };
+  const placeRef = useRef(placeColumn);
+  placeRef.current = placeColumn;
 
   useLayoutEffect(() => {
-    if (!enabled) {
-      layoutSnapshotRef.current = undefined;
+    if (!enabled) return;
+    const root = viewportRef.current === null ? undefined : inkRootOf(viewportRef.current);
+    const layout = root?.onComputeLayout;
+    if (hooked.current === undefined && root !== undefined && layout !== undefined) {
+      const placed = (): void => placeRef.current(layout);
+      root.onComputeLayout = placed;
+      root.onRows = (output) => selection.paint(output);
+      hooked.current = { remove: () => { selection.end(); delete root.onRows; if (root.onComputeLayout === placed) root.onComputeLayout = layout; } };
+      draw(); // the frame before this one was not measured
       return;
     }
-    const content = contentRef.current;
-    let changed = false;
-    if (content !== null) {
-      window.visible.forEach((message, index) => {
-        const node = content.childNodes[index];
-        if (node === undefined || node.nodeName !== "ink-box") return;
-        const rows = measureElement(node as DOMElement).height;
-        const known = heights.current.get(message);
-        if (known?.key !== heightKey || known.rows !== rows) {
-          heights.current.set(message, { key: heightKey, rows });
-          changed = true;
-        }
-      });
-    }
-    const viewport = viewportRef.current;
-    const measuredViewport = viewport !== null ? measureElement(viewport).height : viewportRows;
-    const nextViewportRows = measuredViewport ?? view;
-    const previous = layoutSnapshotRef.current;
-    const sameHistory = previous !== undefined
-      && messageIds.length >= previous.ids.length
-      && previous.ids.every((id, index) => messageIds[index] === id);
-    if (previous !== undefined && sameHistory && scrollRows > 0) {
-      // Only rows at or below the first visible message can move that anchor. A newly measured old
-      // message entering the slack above it must not add to the offset, while a settling/live message
-      // below it must. The viewport term handles the separate live block shrinking the page.
-      let contentDeltaBelowAnchor = 0;
-      for (let index = previous.anchorIndex; index < messageIds.length; index += 1) {
-        const id = messageIds[index]!;
-        contentDeltaBelowAnchor += (rowsById.get(id) ?? 0) - (previous.rowsById.get(id) ?? 0);
-      }
-      // Leaving the newest row shows the "newer" hint, which takes a viewport row. That is the scroll
-      // itself, not the page shrinking under a reader, so it must not push the anchor further up.
-      const previousViewportRows = previous.scrollRows > 0 ? previous.viewportRows : nextViewportRows;
-      const anchored = anchoredFullscreenScroll(
-        scrollRows,
-        0,
-        contentDeltaBelowAnchor,
-        previousViewportRows,
-        nextViewportRows,
-      );
-      if (anchored !== scrollRows) {
-        setScrollRows((current) => current > 0
-          ? anchoredFullscreenScroll(current, 0, contentDeltaBelowAnchor, previousViewportRows, nextViewportRows)
-          : current);
-      }
-    }
-    layoutSnapshotRef.current = {
-      ids: messageIds,
-      rowsById,
-      viewportRows: nextViewportRows,
-      anchorIndex: window.messagesAbove,
-      scrollRows,
-    };
-    if (!changed && measuredViewport === viewportRows) return;
-    // The nested commits a layout effect's update triggers all run in this task; a microtask marks its end.
-    const chain = chainRef.current;
-    if (chain.renders === 0) queueMicrotask(() => { chain.renders = 0; });
-    if (chain.renders >= MAX_MEASURE_RENDERS_PER_CHAIN) return;
-    chain.renders += 1;
-    if (measuredViewport !== viewportRows) setViewportRows(measuredViewport);
-    if (changed) setMeasureGeneration((generation) => generation + 1);
+    // The real heights can ask for more messages than were drawn.
+    const next = scroll.window();
+    if (next.start >= start && next.end <= end) return;
+    if (chain.current === 0) queueMicrotask(() => { chain.current = 0; });
+    if (chain.current >= MAX_MEASURE_RENDERS_PER_CHAIN) return;
+    chain.current += 1;
+    draw();
   });
+  useLayoutEffect(() => () => {
+    hooked.current?.remove();
+    hooked.current = undefined;
+  }, []);
 
-  const scrollBy = (rows: number): void => {
-    const { maxOffset } = limitsRef.current;
-    setScrollRows((current) => Math.max(0, Math.min(Math.min(current, maxOffset) + rows, maxOffset)));
-  };
   return {
-    window,
+    visible,
+    gap,
+    below,
     viewportRef,
     contentRef,
-    scrollBy,
-    page: (direction) => {
-      const step = Math.max(1, limitsRef.current.view - PAGE_OVERLAP_ROWS);
-      scrollBy(direction === "up" ? step : -step);
-    },
-    toLatest: () => setScrollRows(0),
+    atEnd: () => scroll.atEnd,
+    scrollBy: (rows) => { scroll.scrollBy(rows); drawSoon(); },
+    page: (direction) => { scroll.page(direction, PAGE_OVERLAP_ROWS); drawSoon(); },
+    toLatest: () => { scroll.toEnd(); drawSoon(); },
+    drawn: (id = RUNNING_ANSWER) => { const box = boxOf(id); return box === undefined ? undefined : drawNode(box); },
+    selection,
   };
 }

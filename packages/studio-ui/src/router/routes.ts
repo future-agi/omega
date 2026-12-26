@@ -12,6 +12,7 @@
 //   ...&view=graph                                an agent entry's graph instead of its chat (chat/)
 //   ...&view=transcript                           a bridge entry's run as a read-only conversation (chat/BridgeChatScreen.tsx)
 //   ...&subagent=<session>                        the run's Subagents drawer, open at that session (subagentDeepLink)
+//   ...&focus=<node>&item=<node>,<n>,...          a step's own graph, and which of its runs is shown: item 2 of a list is 2
 //
 // The 10x spec's paths (STUDIO-10X §5.1) open the same screens and are accepted as links, from docs or from Future
 // AGI: `#/a/<agent>` is an entry, `#/a/<agent>/c/<conversation>` a thread (the thread names its own entry). Links the
@@ -53,6 +54,8 @@ export interface RouteSelection {
   readonly nodeId?: string | undefined;
   /** The workflow/map whose child graph is shown, independent of the selected node. */
   readonly focusId?: string | undefined;
+  /** Which run of a repeated step is shown, by the step's node id: an item of a map, or a call of a bridged graph (0 is the first). Absent: the last one. */
+  readonly items?: Readonly<Record<string, number>> | undefined;
   readonly tab?: PanelTab | undefined;
   /** An agent graph, a bridge transcript, or a read-only run trace. */
   readonly view?: "graph" | "transcript" | "trace" | undefined;
@@ -143,6 +146,19 @@ function parseCompare(text: string | null): CompareLink | undefined {
   return rightRun === "" || rightCheckpoint === "" ? undefined : { left, right: { runId: rightRun, checkpointId: rightCheckpoint } };
 }
 
+/** `<node>,<n>,<node>,<n>`, each node encoded and n from 1; undefined when it is anything else. */
+function parseItems(text: string | null): Readonly<Record<string, number>> | undefined {
+  const parts = text === null || text === "" ? [] : text.split(",");
+  if (parts.length === 0 || parts.length % 2 !== 0 || parts.length > 2 * MAX_XRAY) return undefined;
+  const items: [string, number][] = [];
+  for (let at = 0; at < parts.length; at += 2) {
+    const id = decoded(parts[at]!), nth = Number(parts[at + 1]);
+    if (id === undefined || id === "" || !Number.isInteger(nth) || nth < 1 || nth > MAX_STEP) return undefined;
+    items.push([id, nth - 1]);
+  }
+  return Object.fromEntries(items);
+}
+
 function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelection {
   const run = params.get("run");
   const xray = Number(params.get("xray") ?? "0");
@@ -151,6 +167,7 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
   const node = params.get("node");
   const focus = params.get("focus");
   const tab = params.get("tab");
+  const items = parseItems(params.get("item"));
   const compare = parseCompare(params.get("cmp"));
   const subagent = params.get("subagent");
   const from = readFrom ? fromOf(params.get("from")) : undefined;
@@ -165,6 +182,7 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
     ...(Number.isInteger(pass) && pass >= 1 && pass <= MAX_STEP ? { pass } : {}),
     nodeId: node === null || node === "" ? undefined : node,
     focusId: focus === null || focus === "" ? undefined : focus,
+    ...(items === undefined ? {} : { items }),
     tab: tab !== null && (PANEL_TABS as readonly string[]).includes(tab) ? tab as PanelTab : undefined,
     ...(view === undefined ? {} : { view }),
     ...(compare === undefined ? {} : { compare }),
@@ -197,6 +215,8 @@ export function routeHash(route: StudioPageRoute): string {
   if (route.pass !== undefined) params.set("pass", String(route.pass));
   if (route.nodeId !== undefined) params.set("node", route.nodeId);
   if (route.focusId !== undefined) params.set("focus", route.focusId);
+  const items = Object.entries(route.items ?? {});
+  if (items.length > 0) params.set("item", items.flatMap(([id, item]) => [encodeURIComponent(id), String(item + 1)]).join(","));
   if (route.tab !== undefined) params.set("tab", route.tab);
   if (route.xray > 0) params.set("xray", String(route.xray));
   if (route.view !== undefined) params.set("view", route.view);

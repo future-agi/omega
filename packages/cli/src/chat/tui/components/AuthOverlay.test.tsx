@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { AuthOverlay, authOverlayAction, AUTH_METHODS, OAUTH_PROVIDER_METHODS, orderAuthMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
+import { AuthOverlay, authOverlayAction, connectMethods, SubscriptionTermsCard, subscriptionTermsAction } from "./AuthOverlay.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
+
+const METHODS = connectMethods();
 
 describe("a typed line must not pick an auth method", () => {
   // REGRESSION GUARD. This overlay REPLACES the composer, and a digit fired a method IMMEDIATELY —
@@ -15,70 +17,63 @@ describe("a typed line must not pick an auth method", () => {
   // BEFORE any key is typed; after that they are part of what is being typed.
 
   it("a digit quick-picks BEFORE anything is typed", () => {
-    const a = authOverlayAction("1", {}, 0, 4, AUTH_METHODS, false);
+    const a = authOverlayAction("1", {}, 0, 4, METHODS, false);
     expect(a.kind).toBe("choose");
   });
 
   it("a digit AFTER typing is text, not a menu choice", () => {
-    const a = authOverlayAction("4", {}, 0, 4, AUTH_METHODS, true);
+    const a = authOverlayAction("4", {}, 0, 4, METHODS, true);
     expect(a).toEqual({ kind: "stray", text: "4" });
   });
 
   it("printable text is handed back instead of being discarded", () => {
     // Every one of these used to fall through to `noop` and vanish.
     for (const ch of ["/", "g", "e", "t"]) {
-      expect(authOverlayAction(ch, {}, 0, 4, AUTH_METHODS, false)).toEqual({ kind: "stray", text: ch });
+      expect(authOverlayAction(ch, {}, 0, 4, METHODS, false)).toEqual({ kind: "stray", text: ch });
     }
   });
 
   it("Enter is disarmed once the user has typed — and says so (a refusal, never a silent no-op)", () => {
-    expect(authOverlayAction("", { return: true }, 0, 4, AUTH_METHODS, false).kind).toBe("choose");
-    expect(authOverlayAction("", { return: true }, 0, 4, AUTH_METHODS, true).kind).toBe("refuse");
+    expect(authOverlayAction("", { return: true }, 0, 4, METHODS, false).kind).toBe("choose");
+    expect(authOverlayAction("", { return: true }, 0, 4, METHODS, true).kind).toBe("refuse");
   });
 
   it("Ctrl-C cancels; other chords and paste markers are neither choices nor typing", () => {
-    expect(authOverlayAction("c", { ctrl: true }, 0, 4, AUTH_METHODS, false).kind).toBe("cancel");
-    expect(authOverlayAction("c", { ctrl: true }, 0, 4, AUTH_METHODS, true).kind).toBe("cancel");
-    expect(authOverlayAction("a", { ctrl: true }, 0, 4, AUTH_METHODS, false).kind).toBe("noop");
-    expect(authOverlayAction("[200~", {}, 0, 4, AUTH_METHODS, false).kind).toBe("noop");
+    expect(authOverlayAction("c", { ctrl: true }, 0, 4, METHODS, false).kind).toBe("cancel");
+    expect(authOverlayAction("c", { ctrl: true }, 0, 4, METHODS, true).kind).toBe("cancel");
+    expect(authOverlayAction("a", { ctrl: true }, 0, 4, METHODS, false).kind).toBe("noop");
+    expect(authOverlayAction("[200~", {}, 0, 4, METHODS, false).kind).toBe("noop");
   });
 
   it("Esc still cancels, and control bytes are never treated as typing", () => {
-    expect(authOverlayAction("", { escape: true }, 0, 4, AUTH_METHODS, true).kind).toBe("cancel");
-    expect(authOverlayAction("\u0003", {}, 0, 4, AUTH_METHODS, true).kind).toBe("noop");
+    expect(authOverlayAction("", { escape: true }, 0, 4, METHODS, true).kind).toBe("cancel");
+    expect(authOverlayAction("\u0003", {}, 0, 4, METHODS, true).kind).toBe("noop");
   });
 
   it.each(["3 bugs to fix", "1 2", "12", "3 ", "2fa"])("text that starts with a digit and arrives in one read is not a choice: %j", (text) => {
-    expect(authOverlayAction(text, {}, 0, 4, AUTH_METHODS, false)).toEqual({ kind: "stray", text });
+    expect(authOverlayAction(text, {}, 0, 4, METHODS, false)).toEqual({ kind: "stray", text });
   });
 
   it("navigation still works after typing (it re-arms the keys)", () => {
-    expect(authOverlayAction("", { downArrow: true }, 0, 4, AUTH_METHODS, true)).toEqual({ kind: "move", delta: 1 });
+    expect(authOverlayAction("", { downArrow: true }, 0, 4, METHODS, true)).toEqual({ kind: "move", delta: 1 });
   });
 });
 
 describe("authOverlayAction (pure reducer)", () => {
-  const N = AUTH_METHODS.length;
+  const N = METHODS.length;
   it("Esc cancels", () => {
     expect(authOverlayAction("", { escape: true }, 0, N)).toEqual({ kind: "cancel" });
   });
   it("digits quick-pick offered methods; digits past the end remain text", () => {
-    expect(authOverlayAction("1", {}, 0, N)).toEqual({ kind: "choose", method: "apikey" });
-    expect(authOverlayAction("2", {}, 0, N)).toEqual({ kind: "choose", method: "oauth" });
-    expect(authOverlayAction("3", {}, 0, N)).toEqual({ kind: "choose", method: "browser-anthropic" });
-    expect(authOverlayAction("4", {}, 0, N)).toEqual({ kind: "choose", method: "gateway" });
-    expect(authOverlayAction("5", {}, 0, N)).toEqual({ kind: "choose", method: "reuse" });
-    expect(authOverlayAction("6", {}, 0, N)).toEqual({ kind: "choose", method: "own-address" });
-    expect(authOverlayAction("7", {}, 0, N)).toEqual({ kind: "stray", text: "7" });
+    expect(METHODS.map((entry, index) => authOverlayAction(`${index + 1}`, {}, 0, N))).toEqual(METHODS.map(({ method }) => ({ kind: "choose", method })));
+    expect(authOverlayAction(`${N + 1}`, {}, 0, N)).toEqual({ kind: "stray", text: `${N + 1}` });
   });
-  it("Enter chooses the highlighted method; with nothing moved that is the API key (X03)", () => {
-    expect(authOverlayAction("", { return: true }, 0, N)).toEqual({ kind: "choose", method: "apikey" });
-    expect(authOverlayAction("", { return: true }, 1, N)).toEqual({ kind: "choose", method: "oauth" });
-    expect(authOverlayAction("", { return: true }, 2, N)).toEqual({ kind: "choose", method: "browser-anthropic" });
+  it("Enter chooses the highlighted method", () => {
+    expect(METHODS.map((_entry, index) => authOverlayAction("", { return: true }, index, N))).toEqual(METHODS.map(({ method }) => ({ kind: "choose", method })));
   });
-  it("arrows move within bounds", () => {
+  it("arrows move, at the ends to the other end", () => {
     expect(authOverlayAction("", { downArrow: true }, 0, N)).toEqual({ kind: "move", delta: 1 });
-    expect(authOverlayAction("", { upArrow: true }, 0, N)).toEqual({ kind: "noop" });
+    expect(authOverlayAction("", { upArrow: true }, 0, N)).toEqual({ kind: "move", delta: -1 });
   });
 });
 
@@ -90,69 +85,6 @@ describe("AuthOverlay (render + keystrokes)", () => {
         expect(line.length, line).toBeLessThanOrEqual(columns);
       }
     }
-  });
-
-  it("shows API key, Subscription/OAuth picker, Anthropic Console, and Future AGI AI Gateway", () => {
-    const { lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} />);
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("Reuse existing login");
-    expect(frame).toContain("Use an API key");
-    expect(frame).toContain("Sign in with a subscription / OAuth");
-    expect(frame).toContain("Sign in to the Anthropic Console");
-    expect(frame).toContain("Future AGI AI Gateway");
-    expect(frame).toContain("paste a key from any supported model provider");
-    expect(frame).toMatch(/❯ {2}1\. Use an API key /);
-    expect(frame).toContain("connect.json");
-    expect(frame).toContain("omega account login");
-    expect(frame).toContain("email code");
-  });
-  it("choosing 2 opens the Subscription/OAuth sub-picker with native Anthropic OAuth plus direct OAuth vendors", async () => {
-    const onChoose = vi.fn();
-    const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
-    stdin.write("2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("Anthropic Claude Pro/Max");
-    expect(frame).toContain("Claude Pro/Max (via local Claude Code)");
-    expect(frame).toContain("ChatGPT (OpenAI)");
-    expect(frame).toContain("GitHub Copilot");
-    expect(frame).toContain("xAI (Grok)");
-    expect(frame).toContain("OpenCode");
-    expect(frame).toContain("Hugging Face");
-    expect(frame).toContain("Qwen Code");
-    expect(frame).toContain("Moonshot (Kimi)");
-    expect(frame).toContain("OpenRouter");
-    expect(frame).toContain("Google Gemini / AI Ultra");
-    expect(frame).toContain("GitLab Duo / Agent Platform");
-    expect(frame).toContain("Snowflake Cortex");
-    expect(frame).toContain("available for anthropic:");
-    expect(frame).toContain("connects: via local Claude Code");
-    expect(frame).toContain("works: chat · tools · Claude models");
-    expect(frame).toContain("limits: requires `claude` on PATH · no Omega token");
-    await new Promise((r) => setTimeout(r, 25));
-    stdin.write("1");
-    await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("claude-code"));
-  });
-
-  it("shows coverage for a direct subscription route", async () => {
-    const { stdin, lastFrame } = render(
-      <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} initialStep="oauth-providers" />
-    );
-    const openAiRow = OAUTH_PROVIDER_METHODS.findIndex((entry) => entry.method === "oauth-openai");
-    for (let step = 0; step < openAiRow; step += 1) stdin.write("\u001b[B");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("works: ChatGPT (OpenAI) chat · tools · models"));
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("connects: direct OAuth");
-    expect(frame).not.toContain("best-effort");
-    expect(frame).toContain("limits: ChatGPT plan limits and availability apply");
-  });
-
-  it("routes a provider key that arrives immediately after the OAuth choice", async () => {
-    const onChoose = vi.fn();
-    const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
-    stdin.write("2");
-    stdin.write("3");
-    await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-openai"));
   });
 
   it("does not quick-pick a digit delivered inside a bracketed paste", async () => {
@@ -190,81 +122,15 @@ describe("AuthOverlay (render + keystrokes)", () => {
   });
 });
 
-describe("orderAuthMethods (WOW-5: lead with a login already on this machine)", () => {
-  it("is the unchanged default order when nothing was detected", () => {
-    expect(orderAuthMethods()).toEqual(AUTH_METHODS);
-    expect(orderAuthMethods("")).toEqual(AUTH_METHODS);
-  });
-
-  it("a detected Codex login moves the reusable row directly after API key", () => {
-    const ordered = orderAuthMethods("Continue with your ChatGPT (Codex) login");
-    expect(ordered.map((m) => m.method)).toEqual(["apikey", "reuse", "oauth", "browser-anthropic", "gateway", "own-address"]);
-  });
-
-  it("still offers every method — detection reorders, it never removes a way in", () => {
-    const ordered = orderAuthMethods("Continue with your ChatGPT (Codex) login");
-    expect(new Set(ordered.map((m) => m.method))).toEqual(new Set(AUTH_METHODS.map((m) => m.method)));
-    expect(ordered).toHaveLength(AUTH_METHODS.length);
-  });
-
-  it("with a detected Codex store, digit 1 is API key, 2 is reuse, and 3 is OAuth", () => {
-    const ordered = orderAuthMethods("Continue with your ChatGPT (Codex) login");
-    expect(authOverlayAction("1", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "apikey" });
-    expect(authOverlayAction("2", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "reuse" });
-    expect(authOverlayAction("3", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "oauth" });
-    expect(authOverlayAction("7", {}, 0, ordered.length, ordered)).toEqual({ kind: "stray", text: "7" });
-    expect(authOverlayAction("", { return: true }, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "apikey" });
-  });
-});
-
-describe("AuthOverlay with a detected login", () => {
-  it("renders the 5 offered rows in order with a detected reuse store", () => {
-    const { lastFrame } = render(
-      <AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} reusableOffer="Continue with your ChatGPT (Codex) login" />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/❯ {2}1\. Use an API key /);
-    expect(frame).toContain("2. Continue with your ChatGPT (Codex) login");
-    expect(frame).toContain("3. Sign in with a subscription / OAuth");
-    expect(frame).toContain("4. Sign in to the Anthropic Console");
-    expect(frame).toContain("5. Future AGI AI Gateway");
-    expect(frame).toContain("Enter chooses · Esc back");
-  });
-
-  it("pressing 4 chooses the Console even when Codex was detected", async () => {
-    const onChoose = vi.fn();
-    const { stdin } = render(
-      <AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} reusableOffer="Continue with your ChatGPT (Codex) login" />
-    );
-    stdin.write("4");
-    await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("browser-anthropic"));
-  });
-
-  it("with or without detection, 1 and a bare Enter choose the API key (X03)", async () => {
-    for (const reusableOffer of [undefined, "Continue with your ChatGPT (Codex) login"]) {
-      const onChoose = vi.fn();
-      const first = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} {...(reusableOffer !== undefined ? { reusableOffer } : {})} />);
-      first.stdin.write("1");
-      await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("apikey"));
-      first.unmount();
-      const onEnter = vi.fn();
-      const second = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onEnter} {...(reusableOffer !== undefined ? { reusableOffer } : {})} />);
-      second.stdin.write("\r");
-      await vi.waitFor(() => expect(onEnter).toHaveBeenCalledWith("apikey"));
-      second.unmount();
-    }
-  });
-});
-
 describe("AuthOverlay typing barrier is visible", () => {
   it("after stray typing, Enter chooses nothing and the menu says why", async () => {
     const onChoose = vi.fn();
     const onStrayInput = vi.fn();
     const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} />);
     stdin.write("hi");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("your typing is kept for your message"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What you type goes into your message."));
     stdin.write("\r");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter did not choose"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("so Enter chose nothing"));
     expect(onChoose).not.toHaveBeenCalled();
     expect(onStrayInput).toHaveBeenCalledWith("hi");
   });
@@ -312,20 +178,13 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
     await vi.waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1));
   });
 
-  it("shows the vendor-specific notice, where the answer is kept, and the keys", () => {
+  it("shows the notice of that company and the two answers", () => {
     const { lastFrame } = render(<SubscriptionTermsCard theme={defaultTuiTheme} vendor="google" notice={NOTICE} onAccept={() => {}} onDecline={() => {}} />);
     const frame = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("subscription login terms · Google Gemini / AI Ultra");
-    expect(frame).toContain(`⚠ ${NOTICE}`);
-    expect(frame).toContain("your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later logins for this vendor do not ask again");
+    expect(frame).toContain("Before you sign in: Google Gemini / AI Ultra");
+    expect(frame).toContain(NOTICE);
+    expect(frame).not.toMatch(/connect\.json|OMEGA_HOME/u);
     expect(frame).toContain("❯ Yes, go on No, go back Enter chooses · Esc back");
-  });
-
-  it("names the home of a saved profile, where the acknowledgment is saved then", () => {
-    const { lastFrame } = render(<SubscriptionTermsCard theme={defaultTuiTheme} vendor="google" notice={NOTICE} keyHome="/h/profiles/work" onAccept={() => {}} onDecline={() => {}} />);
-    const frame = (lastFrame() ?? "").replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(frame).toContain("your acknowledgment is saved in /h/profiles/work/connect.json; later logins for this vendor do not ask again");
-    expect(frame).not.toContain("~/.omega");
   });
 
   it("answers once: y calls onAccept, a later n is ignored", async () => {
@@ -367,7 +226,7 @@ describe("SubscriptionTermsCard (X03: the terms are asked inside the TUI)", () =
 
 describe("a login menu that opened by itself", () => {
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const open = (props: { readonly openedItself?: boolean; readonly typedBefore?: boolean }) => {
+  const open = (props: { readonly openedItself?: boolean; readonly typedBefore?: boolean; readonly onSend?: () => boolean }) => {
     const onChoose = vi.fn();
     const onStrayInput = vi.fn();
     const onKeyText = vi.fn();
@@ -383,11 +242,11 @@ describe("a login menu that opened by itself", () => {
     await pause(CONSENT_SHORTCUT_ARM_MS + 50);
     menu.stdin.write(" ");
     menu.stdin.write("\r");
-    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter did not choose"));
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("so Enter chose nothing"));
     expect(menu.onChoose).not.toHaveBeenCalled();
   });
 
-  it.each([["3", "browser-anthropic"], ["\r", "apikey"]])("takes %j once it has been on screen for a moment", async (key, method) => {
+  it.each([["3", "own-address"]])("takes %j once it has been on screen for a moment", async (key, method) => {
     const menu = open({ openedItself: true });
     await pause(CONSENT_SHORTCUT_ARM_MS + 200); // the clock starts when the first frame is drawn
     menu.stdin.write(key);
@@ -400,14 +259,31 @@ describe("a login menu that opened by itself", () => {
     await vi.waitFor(() => expect(menu.onChoose).toHaveBeenCalledTimes(1));
   });
 
+  it("sends typed text with Enter and says when it goes out; what is typed then is a new message, and an Enter pressed twice chooses nothing", async () => {
+    const onSend = vi.fn(() => true);
+    const menu = open({ openedItself: true, onSend });
+    await pause(CONSENT_SHORTCUT_ARM_MS + 50);
+    menu.stdin.write("what is this project?");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter sends it."));
+    menu.stdin.write("\r");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Your message goes out after this."));
+    menu.stdin.write("\r");
+    await pause(TYPING_PAUSE_MS + 100);
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(menu.onChoose).not.toHaveBeenCalled();
+    menu.stdin.write("own");
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("What you type is your message."));
+    expect(menu.onStrayInput.mock.calls.map(([text]) => text as string)).toEqual(["what is this project?", "own"]);
+  });
+
   it("does not take the rest of a message that was begun before it", async () => {
     const menu = open({ openedItself: true, typedBefore: true });
-    expect(menu.lastFrame()).toContain("your typing is kept for your message");
+    expect(menu.lastFrame()).toContain("What you type goes into your message.");
     await pause(CONSENT_SHORTCUT_ARM_MS + 50);
     menu.stdin.write("3");
     await vi.waitFor(() => expect(menu.onStrayInput).toHaveBeenCalledWith("3"));
     menu.stdin.write("\r");
-    await vi.waitFor(() => expect(menu.lastFrame()).toContain("Enter did not choose"));
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("so Enter chose nothing"));
     expect(menu.onChoose).not.toHaveBeenCalled();
   });
 
@@ -425,14 +301,14 @@ describe("a login menu that opened by itself", () => {
     await pause(TYPING_PAUSE_MS + 100);
     expect(menu.onChoose).not.toHaveBeenCalled();
     expect(menu.onStrayInput.mock.calls.map(([part]) => part as string).join("")).toBe(text);
-    expect(menu.lastFrame()).toContain("Enter did not choose");
+    expect(menu.lastFrame()).toContain("so Enter chose nothing");
   });
 
   it.each([
-    ["a marked paste", ["1", "\u001b[200~sk-fake-0123456789\u001b[201~"]],
-    ["a paste without marks", ["1", "sk-fake-0123456789"]],
-    ["one character at a time", ["1", ..."sk-fake-0123456789"]],
-    ["pieces, some after the field was chosen", ["1", "sk-fake-", "wait", "0123456789"]],
+    ["a marked paste", ["2", "\u001b[200~sk-fake-0123456789\u001b[201~"]],
+    ["a paste without marks", ["2", "sk-fake-0123456789"]],
+    ["one character at a time", ["2", ..."sk-fake-0123456789"]],
+    ["pieces, some after the field was chosen", ["2", "sk-fake-", "wait", "0123456789"]],
   ])("a key right behind the digit of its row goes to the key field only: %s", async (_name, reads) => {
     const menu = open({ openedItself: true });
     await pause(CONSENT_SHORTCUT_ARM_MS + 200);
@@ -448,7 +324,7 @@ describe("a login menu that opened by itself", () => {
   });
 
   it.each([
-    ["with a space before it", ["1", "\u001b[200~Bearer sk-fake-0123456789\u001b[201~"], false],
+    ["with a space before it", ["2", "\u001b[200~Bearer sk-fake-0123456789\u001b[201~"], false],
     ["behind the digit of another row", ["3", "sk-fake-0123456789"], false],
     ["without a digit", ["sk-fake-0123456789"], false],
     ["without a digit, in a menu that was asked for", ["sk-fake-0123456789"], true],
@@ -456,7 +332,7 @@ describe("a login menu that opened by itself", () => {
     const menu = open(asked ? {} : { openedItself: true });
     await pause(CONSENT_SHORTCUT_ARM_MS + 200);
     for (const read of reads) { menu.stdin.write(read); await pause(20); }
-    await vi.waitFor(() => expect(menu.lastFrame()).toContain("that text is not kept"));
+    await vi.waitFor(() => expect(menu.lastFrame()).toContain("so it was not kept"));
     expect(menu.onChoose).not.toHaveBeenCalled();
     expect(menu.onStrayInput).not.toHaveBeenCalled();
     expect(menu.onKeyText).not.toHaveBeenCalled();
@@ -478,7 +354,7 @@ describe("a login menu that opened by itself", () => {
     await pause(CONSENT_SHORTCUT_ARM_MS + 200);
     menu.stdin.write("\u001b[B");
     menu.stdin.write("\r");
-    await vi.waitFor(() => expect(menu.lastFrame()).toContain("sign in with a subscription / OAuth"), { timeout: TYPING_PAUSE_MS / 2 });
+    await vi.waitFor(() => expect(menu.onChoose).toHaveBeenCalledWith("apikey"), { timeout: TYPING_PAUSE_MS / 2 });
   });
 
   it("keeps a digit that waits when the menu goes away", async () => {

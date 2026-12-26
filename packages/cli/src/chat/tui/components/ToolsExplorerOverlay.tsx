@@ -1,10 +1,9 @@
-import { Box, Text } from "ink";
 import { useMemo } from "react";
 import type { GatewayCatalogTool } from "../../../gateway-client.js";
 import type { WithTheme } from "../types.js";
 import { useLiveState } from "../live-state.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
-import { boundedOverlayWidth } from "./overlay-width.js";
+import { ChoiceView } from "./ChoiceScreen.js";
 
 export interface ToolsExplorerOverlayProps extends WithTheme {
   readonly tools: readonly GatewayCatalogTool[];
@@ -28,9 +27,7 @@ function matchingTools(tools: readonly GatewayCatalogTool[], query: string): rea
   });
 }
 
-/**
- * Interactive `/tools` quick-search overlay across Gateway's 2,000+ tools and local/MCP tools.
- */
+/** `/tools`: the tools of the gateway and of the connectors, searched by typing. */
 export function ToolsExplorerOverlay({
   theme,
   tools,
@@ -50,8 +47,6 @@ export function ToolsExplorerOverlay({
   const filtered = useMemo(() => matchingTools(tools, query), [tools, query]);
 
   const clampedIdx = filtered.length === 0 ? 0 : Math.min(selectedIdx, filtered.length - 1);
-  const windowStart = Math.max(0, Math.min(clampedIdx - Math.floor(maxVisible / 2), Math.max(0, filtered.length - maxVisible)));
-  const visible = filtered.slice(windowStart, windowStart + maxVisible);
 
   const search = (next: string): void => {
     setQuery(next);
@@ -85,56 +80,19 @@ export function ToolsExplorerOverlay({
     if (text !== undefined) search(liveQuery() + text);
   });
 
-  const totalLabel = (totalCatalogCount ?? tools.length).toLocaleString("en-US");
-  const maxWidth = boundedOverlayWidth(columns, 118);
-
+  const total = (totalCatalogCount ?? tools.length).toLocaleString("en-US");
   return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.accent}
-      backgroundColor={theme.panel}
-      paddingX={2}
-      paddingY={1}
-      {...(maxWidth !== undefined ? { width: maxWidth } : {})}
-    >
-      <Box>
-        <Text color={theme.highlight} bold>{"⚡ Omega Tool Explorer"}</Text>
-        <Text color={theme.muted}>{`  (${filtered.length} shown · ${totalLabel} catalog tools)`}</Text>
-      </Box>
-      <Box marginTop={1}>
-        <Text color={theme.accent} bold>{"Search ▸ "}</Text>
-        <Text color={query ? theme.text : theme.dim}>
-          {query || "search github, stripe, slack, jira, postgres, linear…"}
-        </Text>
-      </Box>
-
-      <Box marginTop={1} flexDirection="column">
-        {loading ? (
-          <Text color={theme.muted}>{"Querying Future AGI Gateway tool catalog…"}</Text>
-        ) : visible.length === 0 ? (
-          <Text color={theme.warn}>{`No tools match "${query}".`}</Text>
-        ) : (
-          visible.map((tool, offset) => {
-            const idx = windowStart + offset;
-            const active = idx === clampedIdx;
-            return (
-              <Text key={tool.id} wrap="truncate-end">
-                <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
-                <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
-                  {tool.name}
-                </Text>
-                <Text color={theme.accent}>{`  [${tool.connector}]`}</Text>
-                <Text color={theme.muted}>{`  ${tool.description}`}</Text>
-              </Text>
-            );
-          })
-        )}
-      </Box>
-
-      <Box marginTop={1}>
-        <Text color={theme.dim}>{"Type to search 2,000+ tools · ↑/↓ navigate · Enter inspect · Esc close"}</Text>
-      </Box>
-    </Box>
+    <ChoiceView
+      theme={theme}
+      title="Tools"
+      notes={[
+        query !== "" ? `› ${query}` : `Type to search ${total} tools.`,
+        ...(loading ? ["One moment."] : filtered.length === 0 ? ["No tool has these words."] : []),
+      ]}
+      lines={loading ? [] : filtered.map((tool) => ({ words: tool.name, more: [tool.connector, tool.description].filter((part) => part !== "").join(" · ") }))}
+      marked={clampedIdx}
+      columns={columns}
+      room={maxVisible}
+    />
   );
 }

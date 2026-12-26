@@ -71,6 +71,7 @@ import {
   type SocietyFormationRecord,
 } from "./society-goal-roles.js";
 import { dedupeSubtasksByObjective } from "./tb-task-decomposition.js";
+import { GIVEN_SEATS } from "./society-local-seats.js";
 import {
   FAN_OUT_POLICY_CONTRACT_VERSION,
   decideFanOut,
@@ -172,6 +173,12 @@ const DELEGATE_SOCIETY_MUTATION_INTENT = /\b(?:build|create|write|edit|modify|fi
  * `implement`, `fix` and `package` are treated as mutating.
  */
 export type DelegateSocietySpecialistRole = typeof DELEGATE_SOCIETY_SPECIALIST_ROLES[number];
+
+/**
+ * The chat says under this symbol that no member of this call holds a tool that changes something, so that its parts work at
+ * the same time. It is no name of the public API, and it changes nothing of what a member is told.
+ */
+const MEMBERS_ONLY_READ = Symbol.for("omega.delegate-society.members-only-read");
 
 /**
  * Default role roster. Four roles (manager/researcher/implementer/critic) stay
@@ -675,7 +682,8 @@ export function createDelegateSocietyTool(
           input.children,
           maxConcurrentSubtasks,
           memberWorkspaceIsolation,
-          bounds
+          bounds,
+          (options as { readonly [MEMBERS_ONLY_READ]?: boolean })[MEMBERS_ONLY_READ] === true
         );
         if (prepared.kind === "control") return prepared.result;
         const delegationId = callIdentity?.runId ?? runId;
@@ -739,7 +747,7 @@ export function createDelegateSocietyTool(
       }
 
       const namedRoles: readonly string[] | undefined = admittedFanOut !== undefined
-        ? [...new Set(admittedFanOut.children.map((child) => child.role))]
+        ? seatRoles(admittedFanOut.children)
         : Array.isArray(input.roles) && input.roles.length > 0
           ? input.roles.map((role) => role.trim())
           : defaultRoles;
@@ -761,10 +769,14 @@ export function createDelegateSocietyTool(
         ? DEFAULT_ROLES
         : roleFormation.roles.map((role) => role.name);
 
+      // Without a limit of the host's, every admitted part can run, and once more after a failure.
+      const steps = admittedFanOut !== undefined && termination?.maxSubtaskRuns === undefined
+        ? Math.max(rootSteps, 2 * admittedFanOut.children.length)
+        : rootSteps;
       const charter: Charter = {
         goal: task,
         successCriteria: deriveSuccessCriteria(task),
-        budget: { steps: rootSteps, depthRemaining: depth },
+        budget: { steps, depthRemaining: depth },
         authorityScope: ["execute", "decompose", "delegate"],
       };
 
@@ -805,7 +817,9 @@ export function createDelegateSocietyTool(
               },
             }
           : {}),
-        ...(termination !== undefined ? { termination } : {}),
+        ...(termination !== undefined || steps > rootSteps
+          ? { termination: { ...(steps > rootSteps ? limitsFor(steps) : {}), ...termination } }
+          : {}),
         ...(sharedMemory !== undefined ? { sharedMemory } : {}),
         ...(admittedFanOut !== undefined
           ? { emergenceProvider: directRoleEmergenceProvider() }
@@ -832,6 +846,10 @@ export function createDelegateSocietyTool(
           : maxConcurrentSubtasks !== undefined
             ? { maxConcurrentSubtasks }
             : {}),
+        // Every member was made from its role, so nobody is asked who fits where. A host's own bidder still decides.
+        ...(admittedFanOut !== undefined || emergenceProvider === undefined
+          ? { [GIVEN_SEATS]: new Map(roles.map((role, index) => [role, candidates[index]!.id])) }
+          : {}),
         roles: roleFormation.source === "goal"
           ? roleFormation.roles.map((role) => ({ name: role.name, description: role.description, required: true }))
           : roles.map((name) => ({
@@ -952,7 +970,7 @@ export function createDelegateSocietyTool(
 
         // A receipt states what RAN, never what was intended. The admission receipt is composed
         // before any child work is dispatched, so on its own it is a plan; between admission and
-        // execution the decomposition can still collapse (the parser drops near-duplicate children
+        // execution the decomposition can still collapse (the parser drops children that repeat another
         // and the runtime then substitutes its own fallback lanes), and the plan-shaped receipt would
         // keep naming every admitted child as though it had executed. Measured 2026-09-11: a receipt
         // reported decision "fan_out" with admittedChildIds shard-lane-1..3 while zero shard lanes
@@ -1256,6 +1274,11 @@ function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bou
   } satisfies JsonObject;
 }
 
+/** The usual limits of a run are for a few parts. In a big team every part may wait for the one before it, and parts talk to each other. */
+function limitsFor(steps: number): { readonly maxSubtaskRuns: number; readonly maxRounds: number; readonly maxMessages: number } {
+  return { maxSubtaskRuns: steps, maxRounds: steps, maxMessages: Math.max(1_000, 10 * steps) };
+}
+
 /** The proposed-children array, shared by the default and the `fanOutAdmission: true` input schemas. */
 function fanOutChildrenSchema(description: string, maxProposalChildren: number): JsonObject {
   return {
@@ -1343,7 +1366,8 @@ function prepareFanOutAdmission(
   rawChildren: unknown,
   maxConcurrentSubtasks: number | undefined,
   memberWorkspaceIsolation: "shared-workspace" | "read-only-lanes",
-  bounds: DelegateSocietyBounds
+  bounds: DelegateSocietyBounds,
+  membersOnlyRead: boolean
 ): PreparedFanOutAdmission {
   const normalized = normalizeFanOutChildren(rawChildren, bounds.maxProposalChildren);
   if (normalized.kind === "invalid") {
@@ -1362,7 +1386,7 @@ function prepareFanOutAdmission(
   // mutating tool cannot conflict by reading the same directory, and models routinely describe overlapping
   // scopes in prose ("workspace root directory" vs "workspace root directory listing"), which silently
   // collapsed provably-safe read-only plans to one lane. Under `shared-workspace` the requirement stands.
-  const requireDisjointScopes = memberWorkspaceIsolation === "shared-workspace";
+  const requireDisjointScopes = memberWorkspaceIsolation === "shared-workspace" && !membersOnlyRead;
   const decision = decideFanOut({
     depth: 0,
     proposal: {
@@ -1377,7 +1401,8 @@ function prepareFanOutAdmission(
       maxDepth: bounds.admissionMaxDepth,
       maxChildren: bounds.admissionMaxChildren,
       maxConcurrency: bounds.admissionMaxChildren,
-      requireIndependent: true,
+      // A part that needs another one waits for it in any case; the rest need not wait with it.
+      requireIndependent: !membersOnlyRead,
       requireDisjointScopes,
     },
   });
@@ -1464,7 +1489,7 @@ function prepareFanOutAdmission(
     lanes.map(({ child, objective }) => ({
       id: child.id,
       objective,
-      successCriterion: child.successCriterion,
+      successCriterion: child.successCriterion, dependsOn: child.dependsOn,
     }))
   );
   const survivingLaneIds = new Set(survivingLanes.map((lane) => lane.id));
@@ -1488,8 +1513,8 @@ function prepareFanOutAdmission(
           `${duplicateLaneIds.length === 1 ? "restates" : "restate"} work another proposed child already ` +
           "covers, so this plan cannot be dispatched as admitted: the lanes that would run are not the " +
           "lanes named in this receipt. Nothing was dispatched and no member budget was spent. Two " +
-          "lanes count as one piece of work when their goals match after normalization, or when their " +
-          "goals are near-identical AND their success criteria are interchangeable. Re-issue this " +
+          "lanes count as one piece of work when their goal, scope, success criterion and dependencies " +
+          "are the same word for word; the capital a text begins with, spacing, bold, quotes or brackets round one word, the hyphen in front-end, and a full stop, comma, colon, semicolon or !! after a word do not count. Re-issue this " +
           "delegation with a materially different goal and success criterion per child, or run the single " +
           "piece of work yourself instead of delegating it.",
       }),
@@ -1500,7 +1525,7 @@ function prepareFanOutAdmission(
   // whole admitted plan: two concurrent mutating lanes would corrupt each other. `read-only-lanes` is that
   // proof — the host gives no member a mutating tool and refuses a mutating lane before it executes — so
   // the plan keeps its width. This is a claim about the EXECUTOR; wording alone never grants it.
-  const serializedForSharedWorkspace = memberWorkspaceIsolation === "shared-workspace" &&
+  const serializedForSharedWorkspace = memberWorkspaceIsolation === "shared-workspace" && !membersOnlyRead &&
     children.some(fanOutChildMayMutate);
   const executionConcurrencyLimit = maxConcurrentSubtasks ?? bounds.admissionMaxChildren;
   const boundedConcurrency = Math.min(decision.concurrency, executionConcurrencyLimit);
@@ -1727,18 +1752,33 @@ function composeAdmittedLanes(
 }
 
 /**
+ * One seat for each part, so that independent parts work at the same time: the second and third "explore" are
+ * `explore-2` and `explore-3`. With one seat for each kind of work, five parts of one kind waited for one helper.
+ */
+function seatRoles(children: readonly NormalizedFanOutChild[]): string[] {
+  const count = new Map<string, number>();
+  return children.map(({ role }) => {
+    const nth = (count.get(role) ?? 0) + 1;
+    count.set(role, nth);
+    return nth === 1 ? role : `${role}-${nth}`;
+  });
+}
+
+/**
  * The decomposition the runtime is handed, built from the SAME composed lanes the receipt will later
  * correlate against. One source, so the two can never drift: a lane the receipt would not recognise is
  * a lane this provider could not have emitted.
  */
 function fixedDecompositionProvider(lanes: readonly AdmittedLane[]): ModelProvider {
+  const seats = deriveCandidates(seatRoles(lanes.map(({ child }) => child)));
   const content = JSON.stringify({
     mode: "society",
     rationale: "admitted bounded fan-out proposal",
-    subtasks: lanes.map(({ child, objective }) => ({
+    subtasks: lanes.map(({ child, objective }, index) => ({
       id: child.id,
       objective,
       role: child.role,
+      owner: seats[index]!.id,
       dependsOn: [...child.dependsOn],
       successCriterion: child.successCriterion,
     })),

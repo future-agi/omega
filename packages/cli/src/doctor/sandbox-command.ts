@@ -18,7 +18,7 @@ import {
   type SandboxMountNamespaceReport,
   type SandboxNetworkNoneHostReport
 } from "@omega/core";
-import { chatSandboxReceipt } from "../chat/sandbox-policy.js";
+import { chatSandboxReceipt, commandReach } from "../chat/sandbox-policy.js";
 import {
   chatBenchmarkHardIsolationRequested,
   chatProjectNetworkSandbox,
@@ -181,7 +181,8 @@ function chatShellRow(
     const hint = availability.hint !== undefined ? ` — ${availability.hint}` : "";
     return `chat's shell: host supports Linux mount namespace, but runtime availability is degraded (${reason})${hint}`;
   }
-  return "chat's shell: runs in its Linux mount namespace (protected paths read-only, home credential stores hidden)";
+  const reach = commandReach(mountNamespace);
+  return `chat's shell: runs in its Linux mount namespace (protected paths read-only, home credential stores hidden)${reach === undefined ? "" : `. ${reach}`}`;
 }
 
 const LINUX_SOCKET_CENSUS_ROOTS = ["/run", "/var/run", "/tmp"] as const;
@@ -326,7 +327,13 @@ export function checkHostSandbox(report: DoctorSandboxReport): (DoctorCheckResul
   const mount = report.chatShellMountNamespace;
   const shellUnconfined = mount !== null && !mount.enforced;
   const writesUnconfined = report.chatShellWrites === "unenforced" && !shellUnconfined;
-  if (host.enforceable && !shellUnconfined && !writesUnconfined) return undefined;
+  if (host.enforceable && !shellUnconfined && !writesUnconfined) {
+    const reach = commandReach(mount ?? undefined);
+    return reach === undefined ? undefined : {
+      id: DOCTOR_HOST_SANDBOX_ID, group: "core", label: "shell sandbox", status: "ok", measured: reach,
+      expected: "no group of yours opens a socket of another program", fixHint: `${DOCTOR_HOST_SANDBOX_DETAILS} says more`
+    };
+  }
   const restriction = ownField(host, "restriction");
   const userNamespacesRestricted = restriction !== undefined || /restricts unprivileged user namespaces/u.test(mount?.reason ?? "");
   const findings: string[] = [];

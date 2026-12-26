@@ -1,3 +1,4 @@
+import { nameOnScreen } from "./terminal-text-sanitizer.js";
 import { currentGitBranch } from "./git-branch.js";
 import { firstTaskLines, isDocumentWorkspace, readWorkspaceCensus } from "./first-task-guide.js";
 import { formatChatModelLabel } from "./session-model-label.js";
@@ -75,7 +76,7 @@ export function chatWelcome(
     : s.bold(formatChatModelLabel(compactModelLabel(model), options.requestedModel));
   const contextBits = [modelChip];
   if (branch !== undefined) {
-    contextBits.push(s.muted(branch));
+    contextBits.push(s.muted(nameOnScreen(branch)));
   }
   // Style the whole mark as one unit so "▌ omega" stays a contiguous (matchable) string even colored.
   const brand = `  ${s.accent(s.bold("▌ omega"))}    ${contextBits.join(s.muted(" · "))}`;

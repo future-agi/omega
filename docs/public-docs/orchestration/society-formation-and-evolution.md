@@ -120,7 +120,7 @@ Without `parallelSubtasks`, no role gets a second member. `maxSeats` stops the e
 
 <details><summary>Source</summary>
 
-`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-460`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:383`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:380-388`); the capability scorer (`packages/core/src/society-default-bidder.ts:93-108`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:518-530`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
+`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-472`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:395`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:392-400`); the capability scorer (`packages/core/src/society-default-bidder.ts:93-108`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:518-530`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
 
 </details>
 
@@ -485,7 +485,7 @@ The notice is built from counts only, not from tool text, and the result's `meta
 
 <details><summary>Source</summary>
 
-`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9815-9818`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
+`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9819-9822`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
 
 </details>
 
@@ -699,7 +699,7 @@ Fitness rises from 0.33 to 0.67 to 1 because each move puts a task with a member
 
 <details><summary>Source</summary>
 
-Bid failures (`packages/core/src/society-emergence.ts:335-346`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:208-214`).
+Bid failures (`packages/core/src/society-emergence.ts:347-358`); `seedSociety` checks (`packages/core/src/society-evolution.ts:276-298`); admission refusals (`packages/core/src/specialist-admission.ts:202-249`); retirement refusals (`packages/core/src/specialist-admission.ts:294-300`); receipts that fail verification (`packages/core/src/society-answer-qualification.ts:208-214`).
 
 </details>
 

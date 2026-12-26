@@ -44,8 +44,11 @@ export function deliverClipboardText(text: string, deps: ClipboardDeliveryDeps =
   const spawn = deps.spawn ?? spawnSync;
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
-  const sequence = osc52Sequence(text, { env });
-  const escaped = sequence !== undefined && deps.writeEscape !== undefined;
+  // tmux passes no escape of a program on unless it is told to. It takes the text itself: into its own buffer, and to the
+  // terminal in the way it is set up for. Before 3.2 it does not know -w; then the escape is all there is.
+  const byTmux = (env.TMUX ?? "") !== "" && tmuxTakes(text, spawn, env);
+  const sequence = byTmux ? undefined : osc52Sequence(text, { env });
+  const escaped = byTmux || (sequence !== undefined && deps.writeEscape !== undefined);
   if (sequence !== undefined && deps.writeEscape !== undefined) {
     deps.writeEscape(sequence);
   }
@@ -61,6 +64,7 @@ export function deliverClipboardText(text: string, deps: ClipboardDeliveryDeps =
         input: text,
         stdio: ["pipe", "ignore", "ignore"],
         timeout: CLIPBOARD_WRITE_TIMEOUT_MS,
+        windowsHide: true, // a console of its own: the person's keeps its code page
       });
       if (run.error === undefined && run.status === 0) {
         return "clipboard";
@@ -70,6 +74,15 @@ export function deliverClipboardText(text: string, deps: ClipboardDeliveryDeps =
     }
   }
   return escaped ? "osc52" : "none";
+}
+
+function tmuxTakes(text: string, spawn: typeof spawnSync, env: NodeJS.ProcessEnv): boolean {
+  try {
+    const run = spawn("tmux", ["load-buffer", "-w", "-"], { input: text, stdio: ["pipe", "ignore", "ignore"], timeout: CLIPBOARD_WRITE_TIMEOUT_MS, env });
+    return run.error === undefined && run.status === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Whether a copy landed at all — the only basis on which a receipt may claim success. */

@@ -27,11 +27,11 @@ import { SHORT_TEXT, linkCheck, replaceEach } from "../../forward-match.js";
 import { widthMayVary } from "../cell-width.js";
 import { fileOfAddress } from "./answer-files.js";
 import { receiptCellWidth } from "./receipt-layout.js";
-import { BOX_DRAWING_RE, codeBlockWidth, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence, withoutCodeMarks } from "./markdown-format.js";
+import { BOX_DRAWING_RE, codeBlockGaps, codeLinesWrap, fenceBareJson, isMatchingFenceClose, isThematicBreak, parseFenceOpen, parseListItem, parseTableAt, renderTableLines, splitPictures, unwrapMarkdownFence, withoutCodeMarks } from "./markdown-format.js";
 import { INLINE_MARKS_AND_LINKS } from "./inline-marks.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
 
-/** Terminal rows the live block may never go below: header + a body row + its note. */
+/** Terminal rows the live block may never go below: its empty row, a body row, its note and the cursor. */
 export const MIN_LIVE_BLOCK_ROWS = 4;
 
 /**
@@ -225,12 +225,12 @@ export interface MarkdownBlock {
    * A reply is counted again on each update, so its cost must follow the rows on screen, not the length of the reply.
    */
   readonly rows: (most?: number) => number;
-  /** A fenced code block: rows = 2 borders + the language row + the rows of its body lines. */
-  readonly fence?: { readonly bodyStart: number; readonly bodyEnd: number; readonly closed: boolean; readonly lang: string; readonly langRows: number };
+  /** A fenced code block: the rows of its body lines, and the empty rows around it. */
+  readonly fence?: { readonly bodyStart: number; readonly bodyEnd: number; readonly closed: boolean; readonly lang: string; readonly gapRows: number };
 }
 
-/** Cells a code line gets inside the box. */
-const codeTextWidth = (columns: number): number => codeBlockWidth(columns) - 4;
+/** Cells a code line gets: the whole window. */
+const codeTextWidth = (columns: number): number => Math.max(20, Math.floor(columns));
 
 /** Rows of a code block's body: exact up to `most`. */
 function codeBodyRows(lang: string, body: readonly string[], width: number, most: number): number {
@@ -283,8 +283,9 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
         blocks.push({ start, end: i, rows: () => 0 }); // S21: a stray empty fence paints nothing
         continue;
       }
-      const langRows = lang.length > 0 ? textRowCount(lang, innerCodeWidth) : 0;
-      blocks.push({ start, end: i, rows: (most = Infinity) => 2 + langRows + Math.max(1, codeBodyRows(lang, lines.slice(bodyStart, bodyEnd), innerCodeWidth, most)), fence: { bodyStart, bodyEnd, closed, lang, langRows } });
+      const gaps = codeBlockGaps(lines, start, i);
+      const gapRows = gaps.before + gaps.after;
+      blocks.push({ start, end: i, rows: (most = Infinity) => gapRows + Math.max(1, codeBodyRows(lang, lines.slice(bodyStart, bodyEnd), innerCodeWidth, most)), fence: { bodyStart, bodyEnd, closed, lang, gapRows } });
       continue;
     }
     if (BOX_DRAWING_RE.test(line)) {
@@ -306,7 +307,7 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
     }
     const table = parseTableAt(lines, i);
     if (table !== null) {
-      const rows = (): number => renderTableLines(table, cols).lines.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => (s.kind === "border" ? s.text : inlineMathPlain(s.text))).join(""), width), 0);
+      const rows = (): number => renderTableLines(table, cols).lines.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => (s.kind === "border" ? s.text : inlineMathPlain(s.text))).join(""), cols), 0);
       blocks.push({ start, end: table.next, rows });
       i = table.next;
       continue;
@@ -316,7 +317,7 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
     const item = heading === null && quote === null && !isThematicBreak(line) ? parseListItem(line) : null;
     const rows = (): number => {
       if (heading !== null) return lineRowCount(heading[2] ?? "", width, inlineMathPlain);
-      if (quote !== null) return lineRowCount(quote[1] ?? "", width, inlineMathPlain, "│ ");
+      if (quote !== null) return lineRowCount(quote[1] ?? "", width - 2, inlineMathPlain);
       if (isThematicBreak(line)) return 1;
       if (item !== null) return lineRowCount(item.text, width - item.indent - receiptCellWidth(item.marker), inlineMathPlain);
       return lineRowCount(line, width, inlineMathPlain);
@@ -342,7 +343,7 @@ export interface LiveBodyInput {
   readonly stable: string;
   /** Lines of the still-open block, painted raw and truncated — one row each. */
   readonly pending: readonly string[];
-  /** Cells the body is wide (the terminal width minus the block's 2-cell indent). */
+  /** Cells the text of the body is wide (page.ts). */
   readonly width: number;
   /** Terminal columns (what `Markdown` sizes tables and code boxes from). */
   readonly columns: number;
@@ -394,9 +395,9 @@ export function fitLiveBody(input: LiveBodyInput): LiveBodyFit {
       firstKept = block.start;
       continue;
     }
-    if (block.fence !== undefined && room - 2 - block.fence.langRows >= 1) {
-      const { bodyStart, bodyEnd, closed, lang, langRows } = block.fence;
-      const tail = codeTail(lang, lines.slice(bodyStart, bodyEnd), codeTextWidth(input.columns), room - 2 - langRows);
+    if (block.fence !== undefined && room - block.fence.gapRows >= 1) {
+      const { bodyStart, bodyEnd, closed, lang, gapRows } = block.fence;
+      const tail = codeTail(lang, lines.slice(bodyStart, bodyEnd), codeTextWidth(input.columns), room - gapRows);
       reopened = [lines[block.start] ?? "```", ...tail.lines, ...(closed ? [lines[bodyEnd] ?? "```"] : [])];
       hidden += block.end - block.start - tail.whole - (closed ? 1 : 0);
     } else if (firstKept === lines.length && pending.length === 0) {
@@ -428,7 +429,7 @@ export interface LiveBlockPlanInput {
   readonly thinkingTextRows: number;
   /** The answer has started — the body then gets the larger share. */
   readonly hasAnswer: boolean;
-  /** Rows painted outside the body besides the header: the shimmer and/or the trailing cursor. */
+  /** Rows painted outside the body besides the empty row above: the shimmer and/or the trailing cursor. */
   readonly extraRows: number;
 }
 
@@ -448,15 +449,15 @@ export interface LiveBlockPlan {
 }
 
 /**
- * Share the block's budget: 2 rows of header (margin + `▌ omega`), the tool lane (at most half, newest
+ * Share the block's budget: the empty row above it, the tool lane (at most half, newest
  * last, older entries folded into a note row), the thinking section (its text at most a third once
  * the answer is streaming), then the body gets the rest. The body always keeps one row (the answer's
  * newest row or its note); the lane and thinking only take rows beyond it, so a tiny budget drops them
- * (note rows included) instead of painting past it. The floor is the header, that body row and the
+ * (note rows included) instead of painting past it. The floor is the empty row, that body row and the
  * cursor ({@link MIN_LIVE_BLOCK_ROWS}); below it the App's hard region cap clips the block.
  */
 export function planLiveBlock(input: LiveBlockPlanInput): LiveBlockPlan {
-  let avail = Math.floor(input.maxRows) - 2 - input.extraRows;
+  let avail = Math.floor(input.maxRows) - 1 - input.extraRows;
   let room = Math.max(0, avail - 1);
   const laneCap = Math.min(Math.max(1, Math.floor(avail / 2)), room);
   const laneTotal = input.settledCount + input.toolRows.reduce((sum, r) => sum + r, 0);

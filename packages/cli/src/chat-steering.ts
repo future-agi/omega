@@ -24,6 +24,10 @@
 
 import type { Message } from "@omega/core";
 import { isRowInChat } from "./chat/folded-rows.js";
+import { typedWords } from "./chat/steer-delivery.js";
+import { opensTranscriptTurn, syntheticTurnTag } from "./chat/transcript-turns.js";
+import { saysTurnEnded } from "./chat/turn-work-done.js";
+import { turnWorkOf } from "./chat/turn-work.js";
 
 /** Marker that the immediately-preceding turn was interrupted by a user barge-in. */
 export interface SteerContext {
@@ -68,6 +72,20 @@ export function endsWithInterruptedTurn(history: readonly Message[], steer: Pick
 
 /** The rows a saved session gives back when it is opened again. */
 const savedRows = (rows: readonly Message[]): readonly Message[] => rows.filter(({ role }) => role === "user" || role === "assistant");
+
+/**
+ * The turn that `/continue` goes on with, also in a chat that was opened again: the last one that ended without an answer and
+ * whose steps the chat still has, or the last of all when an older version kept a list of them only. `at` is its last row.
+ * Undefined for a turn that no person began.
+ */
+export function turnToGoOn(history: readonly Message[]): { readonly message: string; readonly at: number } | undefined {
+  const last = history.map(({ role }) => role).lastIndexOf("assistant");
+  const withSteps = history.map((row) => turnWorkOf(row) !== undefined).lastIndexOf(true);
+  const at = withSteps >= 0 || history.slice(last + 1).some(({ role }) => role === "user") || !saysTurnEnded(String(history[last]?.content)) ? withSteps : last;
+  if (at < 0) return undefined;
+  const asked = history.slice(0, at).filter((row) => opensTranscriptTurn(row) && typeof row.content === "string" && typedWords(row.content) === row.content).at(-1);
+  return asked === undefined || syntheticTurnTag(asked) !== undefined ? undefined : { message: String(asked.content), at };
+}
 
 /**
  * Whether the full-screen chat still has the turn that `/continue` would run again, also in a `/compact` summary. After

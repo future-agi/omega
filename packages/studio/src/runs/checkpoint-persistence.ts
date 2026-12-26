@@ -21,7 +21,7 @@ import { sharingParts } from "./checkpoint-difference.js";
 import { withUnsavedCheckpoint } from "./durability.js";
 import type { StudioEventLog, StudioLoggedEvent } from "./event-log.js";
 import type { StudioRunIndex, StudioRunOwner } from "./run-index.js";
-import { trackRecordedProgress } from "./recorded-progress.js";
+import { onForgetRecorded, trackRecordedProgress } from "./recorded-progress.js";
 
 /** How an attempt comes to own its run. */
 export type StudioRunAttempt =
@@ -61,8 +61,10 @@ export interface StudioRecordedEvent {
 export class StudioRunRecorder {
   private durableId: string | undefined;
   private begun = false;
-  private readonly steps: AgentWorkflowStepResult[];
-  private readonly checkpoints: AgentWorkflowCheckpoint[];
+  private steps: AgentWorkflowStepResult[];
+  private checkpoints: AgentWorkflowCheckpoint[];
+  /** The lists were let go of: they are not the run any more, and are never written over the ones that are stored. */
+  private forgot = false;
   /** Events stored without their checkpoint (durability `exit`), in full: written over the stored copies at the settle. */
   private readonly unsaved: StudioLoggedEvent[] = [];
 
@@ -70,7 +72,7 @@ export class StudioRunRecorder {
     private readonly index: StudioRunIndex,
     private readonly events: StudioEventLog,
     readonly owner: StudioRunOwner,
-    private readonly attempt: StudioRunAttempt,
+    private attempt: StudioRunAttempt,
     /** False (durability `exit`): checkpoints reach the index only when the attempt settles (runs/durability.ts). */
     private readonly saveCheckpoints = true,
     private readonly projectEvent?: (event: JsonObject) => JsonObject
@@ -80,6 +82,14 @@ export class StudioRunRecorder {
     this.checkpoints = [...(base?.checkpoints ?? [])];
     this.durableId = attempt.kind === "new" ? attempt.runId : attempt.kind === "resume" ? attempt.record.id : attempt.runId;
     this.indexed(0);
+    // New lists, not emptied ones: the run that was returned can hold these. Of how the attempt began, only its kind is asked again.
+    onForgetRecorded(this, () => {
+      this.forgot = true;
+      this.steps = [];
+      this.checkpoints = [];
+      this.unsaved.length = 0;
+      if (this.begun && this.durableId !== undefined) this.attempt = { kind: "continue", runId: this.durableId, steps: [], checkpoints: [] };
+    });
   }
 
   /** The durable run id (known once the first event of a new run is recorded). */
@@ -145,7 +155,7 @@ export class StudioRunRecorder {
       ? JSON.parse(JSON.stringify(agentWorkflowStreamEventToJson(event, true))) as JsonObject : json;
     const step = Object.getOwnPropertyDescriptor(durable, "step")?.value as AgentWorkflowStepResult | undefined;
     const checkpoint = sharingParts(json.checkpoint ?? this.checkpoints.at(-1), Object.getOwnPropertyDescriptor(durable, "checkpoint")?.value as AgentWorkflowCheckpoint | undefined);
-    const saves = json.kind === "workflow.checkpointed" && this.saveCheckpoints;
+    const saves = json.kind === "workflow.checkpointed" && this.saveCheckpoints && !this.forgot;
     const progress = () => {
       if (step !== undefined) this.steps.push(step);
       if (checkpoint !== undefined && !this.checkpoints.some((item) => item.id === checkpoint.id)) this.checkpoints.push(checkpoint);

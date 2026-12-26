@@ -110,7 +110,7 @@ const refuseKey = () => {
   return { stub, asked };
 };
 const WORDS =
-  "Google does not accept the key in GEMINI_API_KEY. Put another key in GEMINI_API_KEY and start Omega again. Your message is back in the input.";
+  "Google does not accept the key in GEMINI_API_KEY. Put another key in GEMINI_API_KEY and start Omega again. Your message is back in the box.";
 
 it("the line chat names the variable and asks nothing, so a number is a message again", async () => {
   env.GEMINI_API_KEY = "fixture-google";

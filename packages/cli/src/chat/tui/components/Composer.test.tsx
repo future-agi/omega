@@ -37,6 +37,19 @@ describe("composerVisualLines (S10 — width-aware wrap + hanging indent)", () =
     expect(composerVisualLines("abcdefghij", 0, 4).map((l) => l.text)).toEqual(["abcd", "efgh", "ij"]);
   });
 
+  it("keeps words whole, with the space at the end of the row they end", () => {
+    const rows = (text: string, width: number, cursor = 0) => composerVisualLines(text, cursor, width).map((l) => l.text);
+    expect(rows("it has to be broken somewhere", 20)).toEqual(["it has to be broken ", "somewhere"]);
+    // The space behind a full row stands in the cell that is kept for it, and does not begin the next row.
+    expect(rows("abcd efgh", 4)).toEqual(["abcd ", "efgh"]);
+    expect(rows("a verylongword here", 6)).toEqual(["a ", "verylo", "ngword ", "here"]);
+    // The same with letters that are not ASCII, and between wide letters, which need no space.
+    expect(rows("größer als über", 10)).toEqual(["größer als ", "über"]);
+    expect(rows("看 这里的文字 end", 8)).toEqual(["看 这里", "的文字 ", "end"]);
+    // The cursor behind the last space goes on in the next row.
+    expect(composerVisualLines("abcd ", 5, 4)).toEqual([{ text: "abcd " }, { text: "", cursorCol: 0 }]);
+  });
+
   it("maps the cursor to the right visual line + column", () => {
     // cursor at index 6 of "abcdefghij" with width 4 → 2nd chunk ("efgh"), col 2 (after 'ef')
     const lines = composerVisualLines("abcdefghij", 6, 4);
@@ -355,19 +368,8 @@ describe("Composer (Ink render states)", () => {
       <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="Ask anything…" />
     );
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("›");
+    expect(frame).toContain("❯");
     expect(frame).toContain("Ask anything…");
-  });
-
-  it("renders the hint row", () => {
-    const { lastFrame } = render(
-      <Composer theme={defaultTuiTheme} value="hi" onChange={() => {}} onSubmit={() => {}} />
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("send");
-    expect(frame).toContain("newline");
-    expect(frame).toContain("history");
-    expect(frame).toContain("stop");
   });
 
   it("renders a multiline value with the prompt only on the first line", () => {
@@ -378,13 +380,10 @@ describe("Composer (Ink render states)", () => {
     const rows = frame.split("\n");
     const firstRow = rows.find((r) => r.includes("first line")) ?? "";
     const secondRow = rows.find((r) => r.includes("second line")) ?? "";
-    expect(firstRow).toContain("›");
-    // The continuation line is indented and carries no prompt glyph. The input now sits inside a
-    // rounded border, so the leading run is border + padding; assert the continuation indent survives.
-    expect(secondRow).not.toContain("›");
-    const lead = secondRow.slice(0, secondRow.indexOf("second line"));
-    expect(lead).toMatch(/[│┃|]/);          // rendered inside the bordered input box
-    expect(lead.endsWith("  ")).toBe(true); // the 2-space continuation indent is preserved
+    // The mark and the text, with nothing round them; the next line stands under the text.
+    expect(firstRow).toMatch(/^❯ first line/u);
+    expect(secondRow).toMatch(/^ {2}second line/u);
+    expect(frame).not.toMatch(/[│╭╮╰╯]/u);
   });
 });
 
@@ -419,13 +418,10 @@ describe("Composer rendered states", () => {
     expect(frame).not.toContain("type here");
   });
 
-  it("UI-G9: the footer hint becomes busy-aware while the agent is working", () => {
-    const idle = render(<Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} />).lastFrame() ?? "";
-    expect(idle).toContain("⏎ send");
-    expect(idle).not.toContain("agent working");
-    const busy = render(<Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} busy />).lastFrame() ?? "";
-    expect(busy).toContain("agent working");
-    expect(busy).toContain("queue next turn");
+  it("names no key under the message, idle or busy, and keeps the row", () => {
+    for (const busy of [false, true])
+      expect((render(<Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} busy={busy} columns={40} />).lastFrame() ?? "").split("\n").map((row) => row.trimEnd()))
+        .toEqual(["", "─".repeat(40), expect.stringMatching(/^❯/u), ""]);
   });
 
   it("renders multiline value with continuation indentation", () => {
@@ -673,7 +669,7 @@ describe("Composer type / IME / Enter (rendered)", () => {
       />
     );
     stdin.write("/he");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/help"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ help"));
     stdin.write("\x1b[13;2u");
     stdin.write("next line");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("next line"));
@@ -1449,10 +1445,7 @@ describe("Composer slash-argument picker (rendered — S3)", () => {
     );
     const frame = lastFrame() ?? "";
     const flattened = frame.replace(/[│╭╮╰╯─]/g, " ").replace(/\s+/g, " ");
-    expect(flattened).toContain("choose /workflow value — choose task routing");
-    // Legibility overhaul: the arg picker header shows the plain summary; the raw usage string and
-    // safety badge chrome are no longer rendered while picking a value.
-    expect(flattened).not.toContain("use /workflow elastic|auto|direct|organism|society");
+    expect(flattened).not.toContain("elastic|auto|direct|organism|society");
     expect(flattened).not.toContain("No model turn");
     expect(frame).toContain("auto");
     expect(frame).toContain("direct");
@@ -1519,7 +1512,7 @@ describe("Composer — I7 reverse history search (rendered)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("`he`: hello world"));
     stdin.write("\r"); // accept — loads the match, does NOT submit
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("(reverse-i-search)"));
-    expect(lastFrame() ?? "").toContain("› hello world"); // in the composer box, ready to edit
+    expect(lastFrame() ?? "").toContain("❯ hello world"); // in the composer box, ready to edit
   });
 
   it("Ctrl-G cancels back to the untouched draft", async () => {
@@ -1664,14 +1657,14 @@ describe("Composer — I6 Ctrl-V clipboard (rendered)", () => {
     stdin.write("\x16");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(lastFrame() ?? "").not.toContain("managed-only.png");
-    expect(lastFrame() ?? "").toContain("› ▍");
+    expect(lastFrame() ?? "").toContain("❯ ▍");
   });
 
   it("empty clipboard is a silent no-op", async () => {
     const { stdin, lastFrame } = render(<ClipHarness content={{ kind: "empty" }} />);
     stdin.write("\x16");
     await new Promise((r) => setTimeout(r, 20));
-    expect(lastFrame() ?? "").toContain("› ▍"); // still the empty prompt
+    expect(lastFrame() ?? "").toContain("❯ ▍"); // still the empty prompt
   });
 });
 
@@ -1760,10 +1753,10 @@ function EditHarness(props: { initial?: string; onSubmit?: (v: string) => void; 
   );
 }
 
-/** The composer's input row (the line carrying the `›` prompt) — isolates typed content from the
+/** The composer's input row (the line carrying the `❯` prompt) — isolates typed content from the
  * static footer legend, whose words (e.g. "commands", "newline") otherwise satisfy a naive
  * whole-frame `toContain` and mask a stale/raced draft. */
-const promptLine = (frame: string): string => frame.split("\n").find((l) => l.includes("›")) ?? "";
+const promptLine = (frame: string): string => frame.split("\n").find((l) => l.includes("❯")) ?? "";
 
 describe("Composer — W4-06 kill ring yank (rendered)", () => {
   const CTRL_U = "\x15";
@@ -1888,7 +1881,7 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
     vi.useFakeTimers();
     try {
       const { lastFrame } = render(
-        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="type a task" />
+        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="What should we do?" />
       );
       const before = lastFrame() ?? "";
       vi.advanceTimersByTime(2000);
@@ -1902,7 +1895,7 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
     vi.useFakeTimers();
     try {
       const { lastFrame } = render(
-        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="type a task" />
+        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="What should we do?" />
       );
       vi.advanceTimersByTime(2000);
       expect(lastFrame() ?? "").toContain("▍");
@@ -2095,12 +2088,12 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
       const { stdin, lastFrame, unmount } = render(<EditHarness initial="do" />);
       await flush();
       // Cursor starts at end-of-line: trailing glyph is present on blink-on.
-      expect(promptLine(lastFrame() ?? "")).toContain("› do▍");
+      expect(promptLine(lastFrame() ?? "")).toContain("❯ do▍");
 
       // Move cursor left onto 'o' (mid-word): under chalk level 0 (no SGR 7), fallback glyph keeps
       // the caret visible before 'o' rather than rendering invisible plain text.
       stdin.write(LEFT);
-      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› d▍o"));
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("❯ d▍o"));
       const blinkOnLine = promptLine(lastFrame() ?? "");
       expect(blinkOnLine).not.toContain("d o");
 
@@ -2108,17 +2101,17 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
       vi.advanceTimersByTime(500);
       await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
       const blinkOffLine = promptLine(lastFrame() ?? "");
-      expect(blinkOffLine).toContain("› do");
+      expect(blinkOffLine).toContain("❯ do");
       expect(blinkOffLine).not.toContain("d o");
 
       // Moving left onto 'd' during a blink-off beat immediately reveals the caret at column 0.
       stdin.write(LEFT);
-      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› ▍do"));
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("❯ ▍do"));
 
       // Moving right twice back to end-of-line restores the trailing caret cleanly.
       stdin.write(RIGHT);
       stdin.write(RIGHT);
-      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› do▍"));
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("❯ do▍"));
       unmount();
     } finally {
       vi.useRealTimers();
@@ -2130,15 +2123,15 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
     try {
       const emptyView = render(<EditHarness initial="" />);
       await flush();
-      expect(promptLine(emptyView.lastFrame() ?? "")).toContain("› ▍type here");
+      expect(promptLine(emptyView.lastFrame() ?? "")).toContain("❯ ▍type here");
       emptyView.unmount();
 
       const view = render(<EditHarness initial="word" />);
       await flush();
-      expect(promptLine(view.lastFrame() ?? "")).toContain("› word▍");
+      expect(promptLine(view.lastFrame() ?? "")).toContain("❯ word▍");
       vi.advanceTimersByTime(500); // blink-off at EOL
       await vi.waitFor(() => expect(promptLine(view.lastFrame() ?? "")).not.toContain("▍"));
-      expect(promptLine(view.lastFrame() ?? "")).toContain("› word");
+      expect(promptLine(view.lastFrame() ?? "")).toContain("❯ word");
       view.unmount();
     } finally {
       vi.useRealTimers();
@@ -2169,10 +2162,10 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
       await flush();
       unicode.stdin.write(LEFT); // onto '好'
       unicode.stdin.write(LEFT); // onto '🇮🇳'
-      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你▍${flag}好`));
+      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).toContain(`❯ 你▍${flag}好`));
       vi.advanceTimersByTime(500);
       await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).not.toContain("▍"));
-      expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你${flag}好`);
+      expect(promptLine(unicode.lastFrame() ?? "")).toContain(`❯ 你${flag}好`);
       unicode.unmount();
     } finally {
       vi.useRealTimers();
@@ -2185,16 +2178,16 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
     try {
       const { stdin, lastFrame, unmount } = render(<EditHarness initial="do" theme={plainTuiTheme} />);
       await flush();
-      expect(promptLine(lastFrame() ?? "")).toContain("› do▍");
+      expect(promptLine(lastFrame() ?? "")).toContain("❯ do▍");
 
       stdin.write(LEFT);
-      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› d▍o"));
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("❯ d▍o"));
       expect(promptLine(lastFrame() ?? "")).not.toContain("d o");
 
       vi.advanceTimersByTime(500);
       await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
       const offLine = promptLine(lastFrame() ?? "");
-      expect(offLine).toContain("› do");
+      expect(offLine).toContain("❯ do");
       expect(offLine).not.toContain("d o");
       unmount();
 
@@ -2202,10 +2195,10 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
       await flush();
       zw.stdin.write(LEFT); // onto 'b'
       zw.stdin.write(LEFT); // onto U+200B
-      await vi.waitFor(() => expect(promptLine(zw.lastFrame() ?? "")).toContain("› a▍\u200bb"));
+      await vi.waitFor(() => expect(promptLine(zw.lastFrame() ?? "")).toContain("❯ a▍\u200bb"));
       vi.advanceTimersByTime(500);
       await vi.waitFor(() => expect(promptLine(zw.lastFrame() ?? "")).not.toContain("▍"));
-      expect(promptLine(zw.lastFrame() ?? "")).toContain("› a\u200bb");
+      expect(promptLine(zw.lastFrame() ?? "")).toContain("❯ a\u200bb");
       expect(promptLine(zw.lastFrame() ?? "")).not.toContain("a \u200bb");
       zw.unmount();
     } finally {

@@ -116,7 +116,7 @@ describe("interactive line source (real PTY)", () => {
     expect(run.ok).toBe(true);
     expect(run.transcript).not.toContain("this folder stays undecided");
     expect(run.transcript).toContain("Project chat config setup.completedAt, setup.smokePreference not used: this directory is not trusted");
-    expect(run.transcript).toContain("Omega asks before it changes anything here.");
+    expect(run.transcript).toContain("Omega asks before it edits files");
     expect(run.transcript.indexOf("Trust this folder?")).toBeLessThan(run.transcript.indexOf("Echo: hello"));
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
   }, 150_000);
@@ -155,7 +155,7 @@ describe("interactive line source (real PTY)", () => {
       ["wait", "Trust this folder?", 60], ["sleep", 0.5],
       ["send", paste("trust\nhello\n")], ["wait", "Pasted lines are not used as an answer", 10],
       ["send", "trust\rhello\r"], ["wait", "Pasted lines are not used as an answer", 10],
-      ["send", "\r"], ["wait", "Omega asks before it changes anything here.", 60]
+      ["send", "\r"], ["wait", "Omega asks before it edits files", 60]
     ], {}, { trusted: false });
     expect(run.failedWait).toBeNull();
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);

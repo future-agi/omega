@@ -11,7 +11,7 @@ const savedCiEnv = vi.hoisted(() => {
 
 import { Terminal } from "@xterm/headless";
 import { Box, render, Static, Text } from "ink";
-import { useOwnScreen } from "./use-own-screen.js";
+import { chatHasOwnScreen, forgetChatScreen, useChatScreen, useOwnScreen } from "./use-own-screen.js";
 
 afterAll(() => {
   for (const [key, value] of Object.entries(savedCiEnv)) {
@@ -126,3 +126,27 @@ it.each([
     expect(all()).toBe(before);
   }
 });
+
+/** The chat itself, which goes to the second screen and back. */
+function MovingChat({ own, started }: { own: boolean; started: boolean }) {
+  const phase = useChatScreen(own, { started, cameBack: () => {} });
+  return phase === "between" ? null : <Text>{phase}</Text>;
+}
+
+for (const [started, own] of [[false, true], [true, false], [false, false], [true, true]] as const) {
+  it(`a chat that opened on the ${started ? "second" : "first"} screen and ended on the ${own ? "second" : "first"} is known to be there when it is gone`, async () => {
+    forgetChatScreen();
+    const terminal = new Terminal({ cols: COLUMNS, rows: 12, allowProposedApi: true, convertEol: true });
+    if (started) terminal.write("\u001b[?1049h");
+    const stdout = new Stdout(COLUMNS, 12, terminal) as unknown as NodeJS.WriteStream;
+    const app = render(<MovingChat own={started} started={started} />, { stdout, stdin: new Stdin() as unknown as NodeJS.ReadStream, patchConsole: false, exitOnCtrlC: false });
+    await pause(50);
+    app.rerender(<MovingChat own={own} started={started} />);
+    await pause(80);
+    expect(terminal.buffer.active.type).toBe(own ? "alternate" : "normal");
+    app.unmount();
+    expect(chatHasOwnScreen()).toBe(own);
+    app.cleanup();
+    terminal.dispose();
+  });
+}

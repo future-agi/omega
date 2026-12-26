@@ -49,6 +49,11 @@ describe("parseGoalLoopCommand — only loop verbs engage (passive /goal <text> 
     expect(parseGoalLoopCommand("/goal status page redesign")).toBeUndefined();
   });
 
+  it("parses the exact /goal resume, and leaves a goal that begins with the word", () => {
+    expect(parseGoalLoopCommand("/goal resume")).toEqual({ kind: "resume" });
+    expect(parseGoalLoopCommand("/goal resume the work on the parser")).toBeUndefined();
+  });
+
   it("parses /goal stop (and aliases) as a stop command", () => {
     expect(parseGoalLoopCommand("/goal stop")).toEqual({ kind: "stop" });
     expect(parseGoalLoopCommand("/goal halt")).toEqual({ kind: "stop" });
@@ -284,6 +289,53 @@ describe("createGoalLoop — bounded state machine, real turns, receipted per it
     expect(r?.iteration.outcome).toBe("unverified");
     expect(r?.stop?.stopReason).toBe("objective-unverified");
     expect(loop.isActive()).toBe(false);
+  });
+
+  it("pauses in one sentence when the goal looks met and nobody could check it, and goes on after /goal resume", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: {}, tokensAtStart: 0 });
+    const met = (status: string, tokensNow: number) =>
+      loop.recordSettledIteration({
+        assistantText: `all done\n${GOAL_LOOP_DONE_SENTINEL}`,
+        toolCalls: 1,
+        tokensNow,
+        currentRunId: "r",
+        runOutput: { id: "r", metadata: { adversarialVerification: { status, mode: "injected" } } },
+      });
+    const paused = met("abstained", 100);
+    expect(paused?.stop?.stopReason).toBe("objective-unchecked");
+    expect(formatGoalLoopStop(paused!.stop!)).toBe(
+      "The goal looks reached, but nobody could check it: the model did not answer. /goal resume goes on.",
+    );
+    expect(loop.isActive()).toBe(false);
+    // 400 tokens went into another message in the meantime.
+    expect(loop.resume(500)).toBe(true);
+    expect(loop.nextIterationPrompt()).toContain("iteration 2");
+    const end = met("verified", 650);
+    expect(end?.stop).toMatchObject({ stopReason: "objective-met", iterationsCompleted: 2, tokensSpent: 250 });
+    expect(loop.resume(700)).toBe(false);
+    expect(createGoalLoop().resume(0)).toBe(false);
+  });
+
+  it("pauses after five rounds in a row that changed nothing; one that did something begins the count anew", () => {
+    const loop = createGoalLoop();
+    loop.start({ objective: "obj", budget: {}, tokensAtStart: 0 });
+    let round = 0;
+    const settled = (hasNews?: boolean) =>
+      loop.recordSettledIteration({
+        assistantText: `Round ${(round += 1)}: ${"abcdefghijklmno"[round]}.`,
+        toolCalls: 1,
+        tokensNow: round,
+        ...(hasNews === undefined ? {} : { hasNews }),
+      })?.stop;
+    for (const hasNews of [false, false, false, false, true, false, false, false, false, undefined])
+      expect(settled(hasNews)).toBeUndefined();
+    for (let nothing = 0; nothing < 4; nothing += 1) expect(settled(false)).toBeUndefined();
+    const stop = settled(false);
+    expect(stop?.stopReason).toBe("nothing-new");
+    expect(formatGoalLoopStop(stop!)).toBe("Five rounds changed nothing. /goal resume goes on.");
+    expect(loop.resume(99)).toBe(true);
+    expect(settled(false)).toBeUndefined();
   });
 
   it("auto-stops on a token budget even before the iteration cap", () => {
@@ -738,7 +790,7 @@ describe("current correlated goal acceptance", () => {
   });
 
   it("current non-verified receipts continue instead of claiming met or blocked", () => {
-    for (const status of ["abstained", "refuted", "declined", "deferred_to_official_grader", "unknown"]) {
+    for (const status of ["refuted", "declined", "deferred_to_official_grader", "unknown"]) {
       const loop = start();
       const result = loop.recordSettledIteration(input(output("current-run", { status, mode: "injected" })));
       expect(result?.action, status).toBe("continue");

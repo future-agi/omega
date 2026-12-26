@@ -57,17 +57,17 @@ describe("the session list of a remote chat", () => {
     ["Ctrl-X", "\x18"],
   ])("%s lists the sessions of the server", async (_name, keys) => {
     const { requests, lastFrame, stdin } = openRemoteChat();
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     stdin.write(keys);
     if (keys.startsWith("/")) {
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`❯ ${keys}`));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`❯ ${keys.slice(1)}`));
       await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
       stdin.write("\r");
     }
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/resume a session|TUI-SESSION-001/u), {
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Open a saved chat|TUI-SESSION-001/u), {
       timeout: 5_000,
     });
-    expect(lastFrame() ?? "").toContain("resume a session");
+    expect(lastFrame() ?? "").toContain("Open a saved chat");
     expect(lastFrame() ?? "").toContain("Fix the invoice export");
     expect(requests).toContain("/workspace/conversations");
   });

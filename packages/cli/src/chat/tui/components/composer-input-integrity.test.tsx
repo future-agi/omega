@@ -1,3 +1,4 @@
+import { messageBoxText } from "../message-box.test-helper.js";
 import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render } from "ink-testing-library";
@@ -48,20 +49,13 @@ function Harness(props: { history?: readonly string[]; onSubmit?: (v: string) =>
       onChange={setValue}
       onSubmit={props.onSubmit ?? (() => {})}
       history={props.history ?? []}
-      placeholder="type a task"
+      placeholder="What should we do?"
     />
   );
 }
 
-/** The composed draft as the operator sees it: the prompt line(s), stripped of frame and caret. */
-function draftText(frame: string | undefined): string {
-  return (frame ?? "")
-    .split("\n")
-    .filter((line) => line.includes("›") || line.includes("│"))
-    .map((line) => line.replace(/[│╭╮╰╯─]/g, "").replace("›", "").replace(/▍/g, "").trim())
-    .join("")
-    .trim();
-}
+/** The composed draft as the operator sees it, its rows joined. */
+const draftText = (frame: string | undefined): string => messageBoxText(frame ?? "").replaceAll("\n", "");
 
 describe("Composer input integrity — a burst of typing loses nothing (T1 regression guard)", () => {
   // Every character is written WITHOUT awaiting a render, which is the whole point: a real terminal
@@ -253,7 +247,7 @@ describe("Composer paste — the draft holds the text, never the terminal's raw 
     stdin.write(PASTE_END);
     await new Promise((r) => setTimeout(r, 80));
     // Still the empty state: the placeholder is showing and no junk was typed.
-    expect(lastFrame() ?? "").toContain("type a task");
+    expect(lastFrame() ?? "").toContain("What should we do?");
     expect(draftText(lastFrame())).not.toContain("200~");
   });
 
@@ -294,7 +288,7 @@ describe("Composer ⌃V clipboard — the ONLY route ANSI can still reach the dr
         onChange={setValue}
         onSubmit={props.onSubmit ?? (() => {})}
         readClipboard={() => props.content}
-        placeholder="type a task"
+        placeholder="What should we do?"
       />
     );
   }
@@ -326,7 +320,7 @@ describe("Composer ⌃V clipboard — the ONLY route ANSI can still reach the dr
     await new Promise((r) => setTimeout(r, 50));
     stdin.write(String.fromCharCode(22));
     await new Promise((r) => setTimeout(r, 60));
-    expect(lastFrame() ?? "").toContain("type a task"); // still the empty prompt
+    expect(lastFrame() ?? "").toContain("What should we do?"); // still the empty prompt
   });
 
   it("ordinary clipboard text and its newlines are untouched", async () => {

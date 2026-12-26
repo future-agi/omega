@@ -14,6 +14,7 @@ import { MigrateWizardOverlay } from "./MigrateWizardOverlay.js";
 import { ResourceManager } from "./ResourceManager.js";
 import { TRUST_AFTER_STOP, TrustPrompt } from "./TrustPrompt.js";
 import { usePromptClock } from "./use-shown-ms.js";
+import { useTerminalInputGuard } from "../use-terminal-input-guard.js";
 
 /**
  * The same for every question: nothing is granted before it has stood for 600 ms, a key held down since before it came
@@ -27,6 +28,12 @@ const DOWN = `${ESC}[B`;
 const WAIT_MS = 600;
 /** The cards take keys from here on, and answer a moment later. */
 const NEW_MS = 300;
+/** An Enter on a yes that the card has marked itself counts so long after the last key of the message: before, it can still be for that. */
+const AFTER_MESSAGE_MS = 3_000;
+/** And on a yes that covers more, which its key has only marked, once the mark has stood there so long. */
+const MARKED_MS = 1_000;
+/** What a card for a change says when that key has counted. */
+const FOR_THE_CHAT = "Enter: yes, and all edits in this folder in this chat";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
@@ -46,6 +53,10 @@ interface Kind {
   readonly ask?: readonly string[];
   /** A form or a list: it takes keys only after {@link WAIT_MS}, and reads several Enters in one read as a held one. */
   readonly form?: true;
+  /** A yes is none when it was pressed before the question had stood for two moments, also when it is taken later. */
+  readonly late?: boolean;
+  /** The key grants nothing: it marks a yes that covers more, and the card says this. An Enter behind it chooses. */
+  readonly marks?: string;
 }
 
 const approval =
@@ -104,28 +115,29 @@ const plan: MigrationPlan = {
 
 const KINDS: readonly Kind[] = [
   { name: "an edit, opening on once", card: edit, grant: [ENTER] },
-  { name: "an edit, for the session", card: edit, grant: [`${ESC}[Z`] },
-  { name: "a command", card: approval({}), grant: [DOWN, ENTER] },
+  { name: "an edit, for the session", card: edit, grant: [`${ESC}[Z`], marks: FOR_THE_CHAT },
+  // The choices of a question stand below each other, "Yes" above "No".
+  { name: "a command", card: approval({ allowedDecisions: ["deny", "once"] }), grant: [UP, ENTER] },
   { name: "a command, by digit", card: approval({}), grant: ["1"] },
   {
     name: "a remote command",
-    card: approval({ executionTarget: "build box", origin: "worker 2" }),
-    grant: [DOWN, ENTER],
+    card: approval({ executionTarget: "build box", origin: "worker 2", allowedDecisions: ["deny", "once"] }),
+    grant: [UP, ENTER],
   },
   {
     name: "a task tree",
     card: approval({ kind: "orchestration", allowedDecisions: ["deny", "once"] }),
-    grant: [DOWN, ENTER],
+    grant: [UP, ENTER],
   },
   { name: "a script", card: script, grant: [DOWN, ENTER] },
   { name: "a script, by letter", card: script, grant: ["a"] },
   {
     name: "a paid route",
     card: approval({ kind: "paid-route", allowedDecisions: ["deny", "once"] }),
-    grant: [DOWN, ENTER],
+    grant: [UP, ENTER],
   },
-  { name: "the trust card", card: trust("reduced"), grant: [UP, ENTER] },
-  { name: "the trust card, opening on trust", card: trust("trusted"), grant: [ENTER] },
+  { name: "the trust card", card: trust("reduced"), grant: [UP, ENTER], late: true },
+  { name: "the trust card, opening on trust", card: trust("trusted"), grant: [ENTER], late: true },
   {
     name: "the migration card",
     card: (granted) => (
@@ -178,6 +190,9 @@ const rest = async (): Promise<void> => {
   await settle();
 };
 
+/** Between two keys: as fast as a hand, not as fast as a paste. */
+const A_MOMENT = "a moment";
+
 async function mount(kind: Kind, held?: string) {
   noAnswerBefore();
   const granted = vi.fn();
@@ -187,70 +202,77 @@ async function mount(kind: Kind, held?: string) {
   view.rerender(<Host>{kind.card(granted)}</Host>);
   await settle();
   // A card that fails to draw grants nothing either, and would pass most of these tests.
-  expect(view.lastFrame()).toMatch(/[╭╔]/u);
+  expect(view.lastFrame()).toMatch(/[╭╔]|Enter chooses · Esc back|Omega wants to/u);
   for (const key of kind.ask ?? []) {
     view.stdin.write(key);
     await settle();
   }
   const press = async (...keys: readonly string[]): Promise<void> => {
     for (const key of keys) {
-      view.stdin.write(key);
+      if (key === A_MOMENT) await new Promise((resolve) => setTimeout(resolve, 80));
+      else view.stdin.write(key);
       await settle();
     }
   };
-  return { granted, press, frame: () => view.lastFrame() ?? "", stdin: view.stdin };
+  /** How often the keys have counted: with a grant, or, where they only mark a yes, with what the card says then. */
+  const counted = (): number => {
+    if (kind.marks === undefined) return granted.mock.calls.length;
+    expect(granted).not.toHaveBeenCalled();
+    return (view.lastFrame() ?? "").includes(kind.marks) ? 1 : 0;
+  };
+  return { granted, counted, press, frame: () => view.lastFrame() ?? "", stdin: view.stdin };
 }
 
 describe.each(KINDS)("$name", (kind) => {
   it("grants on a quick key once the wait is over", async () => {
-    const { granted, press } = await mount(kind);
+    const { counted, press } = await mount(kind);
     vi.advanceTimersByTime(WAIT_MS);
     await press(...kind.grant);
     await rest();
-    expect(granted).toHaveBeenCalledTimes(1);
+    expect(counted()).toBe(1);
   });
 
   it("does not take a key before that", async () => {
-    const { granted, press } = await mount(kind);
+    const { counted, press } = await mount(kind);
     vi.advanceTimersByTime(kind.form ? WAIT_MS - 1 : NEW_MS - 1);
     await press(...kind.grant);
     await rest();
-    expect(granted).not.toHaveBeenCalled();
+    expect(counted()).toBe(0);
   });
 
   it("grants nothing at the moment it begins to take keys", async () => {
-    const { granted, press } = await mount(kind);
+    const { counted, press } = await mount(kind);
     vi.advanceTimersByTime(NEW_MS);
     await press(...kind.grant);
-    expect(granted).not.toHaveBeenCalled();
+    expect(counted()).toBe(0);
     vi.advanceTimersByTime(NEW_MS);
     await rest();
-    expect(granted).toHaveBeenCalledTimes(kind.form ? 0 : 1);
+    expect(counted()).toBe(kind.form || kind.late ? 0 : 1);
   });
 
   it("takes a key pressed while the program stood still: the question was on the screen", async () => {
-    const { granted, press } = await mount(kind);
+    const { counted, press } = await mount(kind);
     vi.setSystemTime(Date.now() + 5_000); // no key was read and no timer ran
     await press(...kind.grant);
     await rest();
-    expect(granted).toHaveBeenCalledTimes(1);
+    expect(counted()).toBe(1);
   });
 
   it("takes a key after the system clock was set back", async () => {
-    const { granted, press } = await mount(kind);
+    const { counted, press } = await mount(kind);
     vi.advanceTimersByTime(5_000);
     vi.setSystemTime(Date.now() - 3_600_000);
     await press(...kind.grant);
     await rest();
-    expect(granted).toHaveBeenCalledTimes(1);
+    expect(counted()).toBe(1);
   });
 
   it("grants nothing for several keys in one read before the wait is over", async () => {
-    const { granted, stdin } = await mount(kind);
+    const { counted, stdin } = await mount(kind);
     vi.advanceTimersByTime(NEW_MS - 1);
     stdin.write(kind.grant.join(""));
     await rest();
-    expect(granted).not.toHaveBeenCalled();
+    expect(counted()).toBe(0);
   });
 
   it.each([ENTER.repeat(3), "\n"])("%j is one Enter at a card", async (enters) => {
@@ -267,11 +289,11 @@ describe.each(KINDS)("$name", (kind) => {
   });
 
   it("grants nothing for an Enter that is an Esc", async () => {
-    const { granted, press } = await mount(kind);
+    const { counted, press } = await mount(kind);
     vi.advanceTimersByTime(5_000);
     await press(...kind.grant.slice(0, -1), `${ESC}${ENTER}`);
     await rest();
-    expect(granted).not.toHaveBeenCalled();
+    expect(counted()).toBe(0);
   });
 });
 
@@ -279,8 +301,7 @@ describe.each([
   ["Enter", trust("trusted"), [ENTER]],
   ["an arrow and Enter", trust("reduced"), [UP, ENTER]],
   ["1", trust("reduced"), ["1"]],
-  ["yes in words", trust("reduced"), ["yes", ENTER]],
-  ["yes and Enter in one read", trust("reduced"), [`yes${ENTER}`]],
+  ["yes in words", trust("reduced"), ["yes", A_MOMENT, ENTER]],
 ] as const)("the trust card and a stop from another window: %s", (name, card, grant) => {
   const open = () => mount({ name, card, grant });
   const again = async ({ granted, press }: Awaited<ReturnType<typeof open>>): Promise<void> => {
@@ -387,6 +408,8 @@ describe("a card that changes between the arrow and the Enter", () => {
     allowedDecisions: ["deny", "once", "session", "always"],
   };
   const NEXT: Partial<TuiApprovalRequest> = { id: "next", command: "rm -r build" };
+  /** From "No" to "Yes", which stands above it. */
+  const TO_YES = [UP];
   const LONG = Array.from({ length: 60 }, (_, line) => `echo line ${line}`).join("\n");
 
   async function open(request: TuiApprovalRequest) {
@@ -433,7 +456,7 @@ describe("a card that changes between the arrow and the Enter", () => {
     "%s: the arrow no longer counts",
     async (_name, next, columns, rows) => {
       const { granted, press, change } = await open(COMMAND);
-      await press(DOWN);
+      for (const key of TO_YES) await press(key);
       await change(next, columns, rows);
       await press(ENTER); // at once
       vi.advanceTimersByTime(2_000);
@@ -445,7 +468,7 @@ describe("a card that changes between the arrow and the Enter", () => {
 
   it("another window size: the person has seen the card, so the arrow and the next key count", async () => {
     const { granted, press, change } = await open(COMMAND);
-    await press(DOWN);
+    for (const key of TO_YES) await press(key);
     await change(COMMAND, 90, 38);
     await press(ENTER);
     expect(granted.mock.calls).toEqual([["once"]]);
@@ -453,25 +476,53 @@ describe("a card that changes between the arrow and the Enter", () => {
 
   it("a stop of the chat: the same", async () => {
     const { granted, press } = await open(COMMAND);
-    await press(DOWN);
+    for (const key of TO_YES) await press(key);
     process.emit("SIGCONT");
     await settle();
     await press(ENTER);
     expect(granted.mock.calls).toEqual([["once"]]);
   });
 
-  it("the first of the two keys for `always` does not hold for a new command", async () => {
-    const { granted, press, change } = await open(COMMAND);
-    await press("3");
-    await rest();
+  it("the first of the two Enters for `always` does not hold for a new command", async () => {
+    const { granted, press, change, frame } = await open(COMMAND);
+    const says = (): string => frame().replace(/\s+/gu, " ");
+    /** The 3 marks it, and the first Enter only asks. */
+    const ask = async (): Promise<void> => {
+      await press("3");
+      await rest();
+      expect(says()).toContain("❯ Yes, also after I close Omega");
+      vi.advanceTimersByTime(MARKED_MS);
+      await press(ENTER);
+      expect(says()).toContain("nothing is saved yet");
+      expect(granted).not.toHaveBeenCalled();
+    };
+    await ask();
     await change({ ...COMMAND, command: "rm -r build" });
+    expect(says()).not.toContain("nothing is saved yet");
     vi.advanceTimersByTime(2_000);
-    await press("3"); // asks
-    await rest();
-    expect(granted).not.toHaveBeenCalled();
+    await ask();
     vi.advanceTimersByTime(2_000);
     await press(ENTER);
     expect(granted.mock.calls).toEqual([["always"]]);
+  });
+
+  it("the key of a yes that covers more only marks it, and an Enter chooses it once the mark has stood for a second", async () => {
+    const { granted, press, frame } = await open({ ...COMMAND, ...EDIT });
+    await press(`${ESC}[Z`);
+    await press(ENTER); // right behind the key, as in one piece with it: it chooses nothing
+    await rest();
+    expect(frame()).toContain("❯ Yes, and all edits in this folder in this chat");
+    expect(frame()).toContain(FOR_THE_CHAT);
+    expect(granted).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(MARKED_MS - 1);
+    await press(ENTER);
+    await rest();
+    expect(frame()).toContain(`Not chosen yet. ${FOR_THE_CHAT}`);
+    expect(granted).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(MARKED_MS); // the early Enter began the wait anew
+    await press(ENTER);
+    await rest();
+    expect(granted.mock.calls).toEqual([["session"]]);
   });
 });
 
@@ -494,7 +545,7 @@ it("asks the terminal for its size before the prompt's own handler takes a key",
 
 describe("five approvals in a row, answered at a steady pace", () => {
   it.each([
-    // The key that answered a card counts on the next one only when that has stood for 0.8 seconds.
+    // The Enter that answered a card can be pressed twice, so on the next one it counts only after 800 ms: two presses for each card but the first.
     { everyMs: 400, presses: 9 },
     { everyMs: 700, presses: 9 },
     { everyMs: 1_100, presses: 5 },
@@ -535,7 +586,7 @@ describe("five approvals in a row, answered at a steady pace", () => {
 
 describe.each(KINDS)("$name, under a key held down", (kind) => {
   it("grants nothing until it is let go", async () => {
-    const { granted, press } = await mount(kind, kind.grant.at(-1));
+    const { counted, press } = await mount(kind, kind.grant.at(-1));
     vi.advanceTimersByTime(100);
     await press(...kind.grant.slice(0, -1));
     for (let held = 0; held < 60; held += 1) {
@@ -543,10 +594,42 @@ describe.each(KINDS)("$name, under a key held down", (kind) => {
       await press(kind.grant.at(-1)!);
     }
     await rest();
-    expect(granted).not.toHaveBeenCalled();
+    expect(counted()).toBe(0);
     vi.advanceTimersByTime(1_000);
     await press(...kind.grant);
     await rest();
-    expect(granted).toHaveBeenCalledTimes(1);
+    expect(counted()).toBe(1);
   });
+});
+
+/** The chat, with its guard in front of all keys: it knows which of them went to the message. */
+function Chat({ children }: { readonly children?: ReactElement }): ReactElement | null {
+  useTerminalInputGuard({ exitWindowMs: 1_000, onExit: () => undefined });
+  useInput(() => undefined); // it reads keys before a card is there
+  return children ?? null;
+}
+
+// The last test here: the time of a key for the message stays known for the tests behind it.
+it("an Enter within three seconds of the message is no yes to the one that the card has marked itself, and says so", async () => {
+  noAnswerBefore();
+  const granted = vi.fn();
+  const view = render(<Chat />);
+  await settle();
+  for (const key of ["h", "i", ENTER]) {
+    view.stdin.write(key);
+    await settle();
+    vi.advanceTimersByTime(100);
+  }
+  view.rerender(<Chat>{edit(granted)}</Chat>);
+  await settle();
+  expect(view.lastFrame()).toContain("❯ Yes");
+  vi.advanceTimersByTime(AFTER_MESSAGE_MS - 101); // the Enter of the message came 100 ms before the card
+  view.stdin.write(ENTER);
+  await rest();
+  expect(granted).not.toHaveBeenCalled();
+  expect(view.lastFrame()).toContain("That Enter came right after your message.");
+  vi.advanceTimersByTime(500);
+  view.stdin.write(ENTER);
+  await rest();
+  expect(granted).toHaveBeenCalledTimes(1);
 });

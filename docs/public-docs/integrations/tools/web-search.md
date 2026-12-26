@@ -696,7 +696,7 @@ DuckDuckGo needs nothing, and is the fallback when no key in the order is set an
 
 The site turns a computer away for minutes when it asks too often. So all DuckDuckGo ports of one process take turns at the results page: one search after the other, three in a row at once, then with a pause that grows from 5 to 20 seconds. A search that would wait longer than 40 seconds fails, and after a 202, 403 or 429 the port does not ask the page again for five minutes. With a `fetchImpl` or an `htmlEndpoint` of your own there are no turns: the pace is yours.
 
-When the free DuckDuckGo search gives no answer, `error` tells the model not to search again, not to guess addresses, and to say what it could not look up. `reason` is then `free_search_refused` (the site does not serve this computer), `free_search_blocked` (it was asked too often) or `free_search_no_answer`, and `detail` has the HTTP statuses. For the chat, see [The free web search does not answer](../../help/troubleshooting/tools-and-mcp.md#the-free-web-search-does-not-answer).
+When the free DuckDuckGo search gives no answer, `error` tells the model not to search again, not to guess addresses, and to say what it could not look up. `reason` is then `free_search_refused` (the site does not serve this computer), `free_search_blocked` (it was asked too often), `free_search_too_many` (too many searches wait, so this one was not sent) or `free_search_no_answer`, and `detail` has the HTTP statuses. For the chat, see [The free web search does not answer](../../help/troubleshooting/tools-and-mcp.md#the-free-web-search-does-not-answer).
 
 <details><summary>Source</summary>
 

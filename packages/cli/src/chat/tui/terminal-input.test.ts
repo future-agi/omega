@@ -194,14 +194,23 @@ describe("submit disambiguation — Enter behaves the same typed or coalesced", 
 
   it("an unbracketed MULTI-line chunk is a paste, not a submit", () => {
     expect(drive(["line one\nline two"])).toEqual([
-      { kind: "paste", text: "line one\nline two" }
+      { kind: "paste", text: "line one\nline two", unmarked: true }
     ]);
+  });
+
+  it("several lines without a mark are never sent, also when this terminal has marked a paste before", () => {
+    const marked = "\x1b[200~a\rb\x1b[201~";
+    const paste = { kind: "paste", text: "a\nb" };
+    // `paste-buffer` of tmux marks nothing, and Cmd+V in the same tmux does.
+    expect(drive([marked, "one\rtwo\rthree"])).toEqual([paste, { kind: "paste", text: "one\ntwo\nthree", unmarked: true }]);
+    // Lines beside a mark belong to that paste.
+    expect(drive([marked, "say hello\rbye\x1b[201~"])).toEqual([paste, { kind: "paste", text: "say hello\nbye" }]);
   });
 
   it("an unbracketed multi-line chunk ending in a break is still a paste", () => {
     const events = drive(["line one\nline two\n"]);
     expect(events.some((e) => e.kind === "submit")).toBe(false);
-    expect(events).toEqual([{ kind: "paste", text: "line one\nline two\n" }]);
+    expect(events).toEqual([{ kind: "paste", text: "line one\nline two\n", unmarked: true }]);
   });
 
   it("control chords are never reinterpreted", () => {
