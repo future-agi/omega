@@ -34,7 +34,7 @@
 // brings the map back, naming the file the cause card names.
 
 import { exampleInput } from "../input/example-input.js";
-import { isLangGraphEntry, LangGraphEntryScope } from "../interrupts/langgraph-entry.js";
+import { isLangGraphEntry, LangGraphEntryScope, stateNamesOf, StateNamesScope } from "../interrupts/langgraph-entry.js";
 import { bridgedPause } from "../interrupts/paused-nodes.js";
 import { problemText } from "../interrupts/decision-words.js";
 import { noteEntryGraph, StepNamesProvider } from "../fork/StepNames.js";
@@ -337,7 +337,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     forgetChildDeclaration(api, entryId, declarationRead);
     return { ...view, childBreakpointsUnavailable: true };
   });
-  const schemas = useLoad(`schemas:${entryId}:${generation}`, (api) => api.entrySchemas(entryId));
+  const schemas = useLoad(`schemas:${entryId}:${generation}`, (api) => api.entrySchemas(entryId)); const stateNames = useMemo(() => stateNamesOf(schemas.state === "ready" ? schemas.value : undefined), [schemas]);
   const wide = useMediaQuery(TWO_COLUMNS_QUERY);
   const segmented = useMediaQuery(SEGMENTED_QUERY);
   const slot = useHeaderSlot();
@@ -876,7 +876,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   return (
     <StepNamesProvider graph={named}>
     <BreakpointsProvider value={breakpoints}>
-    <LangGraphEntryScope value={entry.state === "ready" ? isLangGraphEntry(entry.value) : undefined}>
+    <LangGraphEntryScope value={entry.state === "ready" ? isLangGraphEntry(entry.value) : undefined}><StateNamesScope value={stateNames}>
     <div className="workspace workspace-story" data-testid="entry-view" data-entry-id={entryId} data-thread-id={threadId ?? ""} data-wide={wide}
       data-sheet={narrowDrawers.sheet} onClickCapture={(event) => { stepActivation.current = event.nativeEvent; }}>
       {/* An agent that cannot run here has no conversations to list and none to start: no rail. Closed, it draws nothing;
@@ -1014,7 +1014,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       {help && <ShortcutsSheet close={() => setHelp(false)} />}
       {workspace.sheet}
     </div>
-    </LangGraphEntryScope>
+    </StateNamesScope></LangGraphEntryScope>
     </BreakpointsProvider>
     </StepNamesProvider>
   );

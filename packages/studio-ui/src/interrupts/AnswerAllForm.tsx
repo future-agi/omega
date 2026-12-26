@@ -8,12 +8,12 @@ import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { draftValue, setDraft, type Draft } from "../input/form-value.js";
 import { SchemaForm } from "../input/SchemaForm.js";
 import type { Json } from "../state/json-patch.js";
-import { answerFormOf, isLangGraphWait } from "./answer-schema.js";
+import { answerFormOf, isLangGraphWait, rawAnswerPlaceholder } from "./answer-schema.js";
 import { ANSWER_ALL_MAX, answerOf, entryOf, type AnswerEntry } from "./answer-all.js";
 import { buildCommand, emptyCommandDraft, type CommandDraft, type LangGraphCommandInput } from "./command-input.js";
 import { CommandEditor } from "./CommandEditor.js";
 import { decisionName } from "./decision-words.js";
-import { useLangGraphEntry } from "./langgraph-entry.js";
+import { useLangGraphEntry, useStateNames } from "./langgraph-entry.js";
 import type { WaitCommand } from "./DecisionForms.js";
 import { useRefusedProps } from "./decision-refused.js";
 import { ProblemList } from "../calls/useInputEditor.js";
@@ -29,14 +29,14 @@ export interface AnswerAllFormProps {
 }
 
 export function AnswerAllForm({ items, busy, problems, command: commandRoute, send, cancel }: AnswerAllFormProps): ReactElement {
-  const inEntry = useLangGraphEntry();
+  const inEntry = useLangGraphEntry(), stateNames = useStateNames();
   const [entries, setEntries] = useState<ReadonlyMap<string, AnswerEntry>>(new Map());
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [command, setCommand] = useState<CommandDraft>(emptyCommandDraft);
   const [commandProblem, setCommandProblem] = useState<string | undefined>();
   const [refusals, setRefusals] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const entryFor = (item: StudioInterrupt) => entries.get(item.id) ?? entryOf(item);
+  const entryFor = (item: StudioInterrupt) => entries.get(item.id) ?? entryOf(item, isLangGraphWait(item, inEntry));
   const rows = items.map((item) => ({ item, entry: entryFor(item), result: answerOf(item, entryFor(item), isLangGraphWait(item, inEntry)) }));
   const tooMany = items.length > ANSWER_ALL_MAX;
   useEffect(() => {
@@ -45,7 +45,7 @@ export function AnswerAllForm({ items, busy, problems, command: commandRoute, se
   }, [refusals]);
   const edit = (id: string, next: (entry: AnswerEntry) => AnswerEntry) => {
     const item = items.find((candidate) => candidate.id === id)!;
-    setEntries((now) => new Map(now).set(id, next(now.get(id) ?? entryOf(item))));
+    setEntries((now) => new Map(now).set(id, next(now.get(id) ?? entryOf(item, isLangGraphWait(item, inEntry)))));
     setTouched((now) => new Set(now).add(id));
     setCommandProblem(undefined);
   };
@@ -55,7 +55,7 @@ export function AnswerAllForm({ items, busy, problems, command: commandRoute, se
     if (tooMany || rows.some((row) => row.result.blocking)) { setRefusals((count) => count + 1); return; }
     let built: LangGraphCommandInput | undefined;
     if (commandRoute !== undefined) {
-      const result = buildCommand(commandRoute.sendPairs ? command : { ...command, pairs: false, goto: command.goto.map((entry) => ({ ...entry, send: false })) }, commandRoute.nodes);
+      const result = buildCommand(commandRoute.sendPairs ? command : { ...command, pairs: false, goto: command.goto.map((entry) => ({ ...entry, send: false })) }, commandRoute.nodes, stateNames);
       if (!result.ok) { setCommandProblem(result.problem); return; }
       built = result.command;
     }
@@ -93,8 +93,8 @@ export function AnswerAllForm({ items, busy, problems, command: commandRoute, se
                 onChange={(path, next) => edit(item.id, (now) => ({ ...now, draft: setDraft(now.draft as Draft, path, next) }))} />
               : (
                 <>
-                  <label htmlFor={id} className="field-label">Answer (JSON)</label>
-                  <textarea id={id} className="decision-raw json-field" rows={4} value={entry.text} data-testid={`answer-all-raw:${item.id}`}
+                  <label htmlFor={id} className="field-label">{isLangGraphWait(item, inEntry) ? "Answer" : "Answer (JSON)"}</label>
+                  <textarea id={id} className="decision-raw json-field" rows={4} value={entry.text} data-testid={`answer-all-raw:${item.id}`} {...(isLangGraphWait(item, inEntry) ? { placeholder: rawAnswerPlaceholder } : {})}
                     aria-invalid={shown.size > 0} {...(shown.size > 0 ? { "aria-describedby": `${id}-problem` } : {})}
                     onChange={(event) => edit(item.id, (now) => ({ ...now, text: event.target.value }))} />
                 </>

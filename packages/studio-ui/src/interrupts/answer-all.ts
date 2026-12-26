@@ -5,7 +5,7 @@
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { draftValue, emptyDraft, formValue, valueProblems, type Draft } from "../input/form-value.js";
 import { pointerOfPath } from "./decision-words.js";
-import { answerFormOf, uncheckedAnswerKeywordOf, uncheckedSchemaWords } from "./answer-schema.js";
+import { answerFormOf, answerFromRawText, uncheckedAnswerKeywordOf, uncheckedSchemaWords } from "./answer-schema.js";
 import type { Json } from "../state/json-patch.js";
 
 /** The most waits one resume answers (the protocol's resume map holds at most this many interrupt ids). */
@@ -28,10 +28,13 @@ export interface AnswerEntry {
   readonly text: string;
 }
 
-/** A row's start: the schema's form with its declared defaults (JSON of the same beside it), else an empty JSON object. */
-export function entryOf(interrupt: StudioInterrupt): AnswerEntry {
+/**
+ * A row's start: the schema's form with its declared defaults (JSON of the same beside it), else an empty JSON object; for a
+ * graph's question an empty box, so that an answer nobody typed is not sent.
+ */
+export function entryOf(interrupt: StudioInterrupt, langGraph = false): AnswerEntry {
   const form = answerFormOf(interrupt);
-  if (form?.ok !== true) return { mode: "raw", draft: null, text: "{}" };
+  if (form?.ok !== true) return { mode: "raw", draft: null, text: langGraph ? "" : "{}" };
   const draft = emptyDraft(form.field);
   return { mode: "form", draft, text: JSON.stringify(draftValue(form.field, draft), null, 2) };
 }
@@ -59,7 +62,12 @@ export function answerOf(interrupt: StudioInterrupt, entry: AnswerEntry, langGra
     return langGraph ? { value: draftValue(field, entry.draft), problems, blocking: false } : { value: undefined, problems, blocking: true };
   }
   let value: Json;
-  try { value = JSON.parse(entry.text) as Json; } catch { return { value: undefined, problems: new Map([["", "The answer is not valid JSON."]]), blocking: true }; }
+  if (langGraph) {
+    // As in the box of one question: text that is no JSON is the answer itself.
+    const read = answerFromRawText(entry.text);
+    if (!read.ok) return { value: undefined, problems: new Map([["", read.message]]), blocking: true };
+    value = read.value as Json;
+  } else try { value = JSON.parse(entry.text) as Json; } catch { return { value: undefined, problems: new Map([["", "The answer is not valid JSON."]]), blocking: true }; }
   if (langGraph && value === null) {
     return { value: undefined, problems: new Map([["", "The answer is null: LangGraph cannot resume an interrupt with null."]]), blocking: true };
   }
