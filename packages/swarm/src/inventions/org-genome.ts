@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ownField, sha256Hex } from "./own-fields.js";
+import { codeUnitCompare, ownField, sha256Hex } from "./own-fields.js";
 
 /**
  * Breakthrough #3: Self-Evolving Swarm DNA (OrgGenomeEngine).
@@ -8,14 +8,20 @@ import { ownField, sha256Hex } from "./own-fields.js";
  * verifier requirements, speculative branching) as a versioned, content-hashed OrgGenome.
  * Analyzes completed mission telemetry per role/model/compute-pool, proposes governed mutations
  * (e.g., downgrade cheap high-pass roles, shift Rust/Go builds to ARM64 pools, inject specialized
- * blind verifiers), gates promotion strictly on held-out non-regression + fitness delta, and
- * supports 1-click rollback to any prior generation.
+ * blind verifiers), gates promotion strictly fail-closed on validated held-out non-regression
+ * + finite fitness delta, and supports 1-click rollback to any prior generation.
  */
 
 export type ModelTier = "nano" | "fast" | "balanced" | "frontier";
 
 export type ComputePoolKind =
-  "local-arm64" | "cloud-arm64" | "cloud-amd64" | "gvisor" | "e2b" | "daytona" | "modal";
+  | "local-arm64"
+  | "cloud-arm64"
+  | "cloud-amd64"
+  | "gvisor"
+  | "e2b"
+  | "daytona"
+  | "modal";
 
 export interface RoleAllele {
   readonly role: string;
@@ -103,13 +109,17 @@ export interface GenomeRollbackRecord {
 
 export interface OrgGenomeEngineOptions {
   readonly minSamplesPerRole?: number;
+  readonly minHeldOutSamples?: number;
   readonly maxAllowedPassRateDrop?: number;
   readonly minPromotionScoreDelta?: number;
+  readonly maxTelemetryRows?: number;
+  readonly requirePairedMissions?: boolean;
   readonly nowMs?: () => number;
 }
 
 const MODEL_TIER_ORDER: readonly ModelTier[] = ["nano", "fast", "balanced", "frontier"];
 const ARM64_FAVORED_LANGUAGES = new Set(["rust", "go", "cpp", "c", "zig", "swift"]);
+const DEFAULT_MAX_TELEMETRY_ROWS = 10_000;
 
 function stepDownTier(tier: ModelTier): ModelTier | undefined {
   const index = MODEL_TIER_ORDER.indexOf(tier);
@@ -124,12 +134,55 @@ function stepUpTier(tier: ModelTier): ModelTier | undefined {
 }
 
 function computeGenomeHash(orgName: string, roles: readonly RoleAllele[]): string {
-  const sortedRoles = [...roles].sort((a, b) => a.role.localeCompare(b.role));
+  const sortedRoles = [...roles].sort((a, b) => codeUnitCompare(a.role, b.role));
   return sha256Hex({ orgName, roles: sortedRoles });
+}
+
+function isValidTelemetryRow(row: MissionRoleTelemetry): boolean {
+  return (
+    typeof row.passed === "boolean" &&
+    typeof row.costMicroUsd === "bigint" &&
+    row.costMicroUsd >= 0n &&
+    typeof row.turnsToGreen === "number" &&
+    Number.isFinite(row.turnsToGreen) &&
+    row.turnsToGreen >= 0 &&
+    typeof row.conflicts === "number" &&
+    Number.isFinite(row.conflicts) &&
+    row.conflicts >= 0 &&
+    typeof row.reviewEdits === "number" &&
+    Number.isFinite(row.reviewEdits) &&
+    row.reviewEdits >= 0 &&
+    typeof row.durationMs === "number" &&
+    Number.isFinite(row.durationMs) &&
+    row.durationMs >= 0
+  );
+}
+
+function renormalizeBudgetShares(
+  roles: readonly RoleAllele[],
+  newAllele: RoleAllele,
+): readonly RoleAllele[] {
+  const targetRemainingBps = Math.max(0, 10_000 - newAllele.budgetShareBps);
+  const existingTotal = roles.reduce((acc, r) => acc + Math.max(0, r.budgetShareBps), 0);
+  if (existingTotal <= 0) {
+    return [...roles, newAllele];
+  }
+
+  let allocated = 0;
+  const scaled = roles.map((role, idx) => {
+    const share =
+      idx === roles.length - 1
+        ? Math.max(0, targetRemainingBps - allocated)
+        : Math.floor((Math.max(0, role.budgetShareBps) * targetRemainingBps) / existingTotal);
+    allocated += share;
+    return { ...role, budgetShareBps: share };
+  });
+  return [...scaled, newAllele];
 }
 
 /**
  * Score a set of mission telemetry rows with a transparent, non-gaming fitness function.
+ * Rejects non-finite or negative metrics fail-closed (returning NaN metrics).
  */
 export function evaluateFitness(records: readonly MissionRoleTelemetry[]): GenomeFitnessSummary {
   if (records.length === 0) {
@@ -151,6 +204,17 @@ export function evaluateFitness(records: readonly MissionRoleTelemetry[]): Genom
   let totalEdits = 0;
 
   for (const row of records) {
+    if (!isValidTelemetryRow(row)) {
+      return {
+        sampleCount: records.length,
+        passRate: Number.NaN,
+        avgCostMicroUsd: 0n,
+        avgTurnsToGreen: Number.NaN,
+        avgConflicts: Number.NaN,
+        avgReviewEdits: Number.NaN,
+        compositeScore: Number.NaN,
+      };
+    }
     if (row.passed) passes += 1;
     totalCost += row.costMicroUsd;
     totalTurns += row.turnsToGreen;
@@ -165,17 +229,14 @@ export function evaluateFitness(records: readonly MissionRoleTelemetry[]): Genom
   const avgConflicts = totalConflicts / count;
   const avgReviewEdits = totalEdits / count;
 
-  // Composite score rewards reliability first, then penalizes cost ($/mission), turns, conflicts, review edits.
   const costUsd = Number(avgCostMicroUsd) / 1_000_000;
-  const compositeScore = Number(
-    (
-      passRate * 100 -
-      costUsd * 25 -
-      avgTurnsToGreen * 1.5 -
-      avgConflicts * 12 -
-      avgReviewEdits * 4
-    ).toFixed(4),
-  );
+  const rawScore =
+    passRate * 100 -
+    costUsd * 25 -
+    avgTurnsToGreen * 1.5 -
+    avgConflicts * 12 -
+    avgReviewEdits * 4;
+  const compositeScore = Number.isFinite(rawScore) ? Number(rawScore.toFixed(4)) : Number.NaN;
 
   return {
     sampleCount: count,
@@ -195,8 +256,11 @@ export class OrgGenomeEngine {
   private activeGeneration: number;
   private latestGeneration: number;
   private readonly minSamplesPerRole: number;
+  private readonly minHeldOutSamples: number;
   private readonly maxAllowedPassRateDrop: number;
   private readonly minPromotionScoreDelta: number;
+  private readonly maxTelemetryRows: number;
+  private readonly requirePairedMissions: boolean;
   private readonly nowFn: () => number;
 
   constructor(
@@ -204,9 +268,15 @@ export class OrgGenomeEngine {
     initialRoles: readonly RoleAllele[],
     options?: OrgGenomeEngineOptions,
   ) {
-    this.minSamplesPerRole = ownField(options, "minSamplesPerRole") ?? 4;
+    this.minSamplesPerRole = Math.max(1, Math.floor(ownField(options, "minSamplesPerRole") ?? 4));
+    this.minHeldOutSamples = Math.max(1, Math.floor(ownField(options, "minHeldOutSamples") ?? 2));
     this.maxAllowedPassRateDrop = ownField(options, "maxAllowedPassRateDrop") ?? 0.0;
     this.minPromotionScoreDelta = ownField(options, "minPromotionScoreDelta") ?? 0.5;
+    this.maxTelemetryRows = Math.max(
+      100,
+      Math.floor(ownField(options, "maxTelemetryRows") ?? DEFAULT_MAX_TELEMETRY_ROWS),
+    );
+    this.requirePairedMissions = ownField(options, "requirePairedMissions") === true;
     this.nowFn = ownField(options, "nowMs") ?? (() => Date.now());
 
     const seed: OrgGenome = {
@@ -248,7 +318,14 @@ export class OrgGenomeEngine {
   }
 
   recordMissionTelemetry(record: MissionRoleTelemetry): void {
+    if (!isValidTelemetryRow(record)) {
+      throw new Error("mission telemetry contains non-finite or negative metric values");
+    }
     this.telemetry.push(record);
+    if (this.telemetry.length > this.maxTelemetryRows) {
+      const overflow = this.telemetry.length - this.maxTelemetryRows;
+      this.telemetry.splice(0, overflow);
+    }
   }
 
   /**
@@ -273,8 +350,8 @@ export class OrgGenomeEngine {
       const rows = byRole.get(allele.role) ?? [];
       if (rows.length < this.minSamplesPerRole) continue;
       const stats = evaluateFitness(rows);
+      if (!Number.isFinite(stats.compositeScore)) continue;
 
-      // 1. Downgrade over-provisioned expensive role when reliability is already near-perfect.
       const lowerTier = stepDownTier(allele.modelTier);
       if (
         lowerTier !== undefined &&
@@ -286,28 +363,30 @@ export class OrgGenomeEngine {
           proposalId: `mut-${randomUUID()}`,
           kind: "downgrade-model-tier",
           targetRole: allele.role,
-          summary: `downgrade ${allele.role} from ${allele.modelTier} to ${lowerTier} (pass ${(stats.passRate * 100).toFixed(1)}%, edits ${stats.avgReviewEdits})`,
+          summary:
+            `downgrade ${allele.role} from ${allele.modelTier} to ${lowerTier} ` +
+            `(pass ${(stats.passRate * 100).toFixed(1)}%, edits ${stats.avgReviewEdits})`,
           expectedCostDeltaPct: -45,
           apply: (roles) =>
             roles.map((r) => (r.role === allele.role ? { ...r, modelTier: lowerTier } : r)),
         });
       }
 
-      // 2. Upgrade underperforming cheap role if pass rate drops or turns spiral.
       const higherTier = stepUpTier(allele.modelTier);
       if (higherTier !== undefined && (stats.passRate < 0.8 || stats.avgTurnsToGreen > 8)) {
         proposals.push({
           proposalId: `mut-${randomUUID()}`,
           kind: "upgrade-model-tier",
           targetRole: allele.role,
-          summary: `upgrade ${allele.role} from ${allele.modelTier} to ${higherTier} (pass ${(stats.passRate * 100).toFixed(1)}%, turns ${stats.avgTurnsToGreen})`,
+          summary:
+            `upgrade ${allele.role} from ${allele.modelTier} to ${higherTier} ` +
+            `(pass ${(stats.passRate * 100).toFixed(1)}%, turns ${stats.avgTurnsToGreen})`,
           expectedCostDeltaPct: 35,
           apply: (roles) =>
             roles.map((r) => (r.role === allele.role ? { ...r, modelTier: higherTier } : r)),
         });
       }
 
-      // 3. Relocate compiled-language / build workloads from cloud-amd64 to cloud-arm64.
       const armFavoredCount = rows.filter(
         (r) => r.language !== undefined && ARM64_FAVORED_LANGUAGES.has(r.language.toLowerCase()),
       ).length;
@@ -321,7 +400,9 @@ export class OrgGenomeEngine {
           proposalId: `mut-${randomUUID()}`,
           kind: "relocate-compute-pool",
           targetRole: allele.role,
-          summary: `relocate ${allele.role} builds from cloud-amd64 to cloud-arm64 (avg ${Math.round(avgDurationMs)}ms)`,
+          summary:
+            `relocate ${allele.role} builds from cloud-amd64 to cloud-arm64 ` +
+            `(avg ${Math.round(avgDurationMs)}ms)`,
           expectedCostDeltaPct: -28,
           apply: (roles) =>
             roles.map((r) => (r.role === allele.role ? { ...r, computePool: "cloud-arm64" } : r)),
@@ -333,7 +414,6 @@ export class OrgGenomeEngine {
       }
     }
 
-    // 4. Inject a specialized blind verifier allele when conflicts/review edits spike.
     const hasSpecializedVerifier = active.roles.some((r) =>
       r.specializationTags.includes("blind-verifier"),
     );
@@ -345,9 +425,8 @@ export class OrgGenomeEngine {
         summary:
           "inject dedicated cross-model blind-verifier allele to cut conflicts and review edits",
         expectedCostDeltaPct: -15,
-        apply: (roles) => [
-          ...roles,
-          {
+        apply: (roles) =>
+          renormalizeBudgetShares(roles, {
             role: "specialized-blind-verifier",
             modelTier: "balanced",
             computePool: "cloud-arm64",
@@ -356,8 +435,7 @@ export class OrgGenomeEngine {
             verifierRequired: false,
             budgetShareBps: 1_000,
             specializationTags: ["blind-verifier", "static-audit", "contract-check"],
-          },
-        ],
+          }),
       });
     }
 
@@ -390,7 +468,9 @@ export class OrgGenomeEngine {
   }
 
   /**
-   * Gate promotion of a candidate genome strictly on held-out telemetry vs active baseline.
+   * Gate promotion of a candidate genome strictly fail-closed on held-out telemetry vs active
+   * baseline. Rejects non-finite metrics, negative costs/counts, non-held-out rows, empty
+   * proposals, and insufficient sample sizes.
    */
   evaluateAndPromote(
     proposals: readonly GenomeMutationProposal[],
@@ -400,49 +480,85 @@ export class OrgGenomeEngine {
     const active = this.getActiveGenome();
     const baselineMetrics = evaluateFitness(baselineHeldOut);
     const candidateMetrics = evaluateFitness(candidateHeldOut);
-    const scoreDelta = Number(
-      (candidateMetrics.compositeScore - baselineMetrics.compositeScore).toFixed(4),
-    );
-    const passRateDelta = Number((candidateMetrics.passRate - baselineMetrics.passRate).toFixed(4));
+    const rawScoreDelta = candidateMetrics.compositeScore - baselineMetrics.compositeScore;
+    const rawPassDelta = candidateMetrics.passRate - baselineMetrics.passRate;
+    const scoreDelta = Number.isFinite(rawScoreDelta)
+      ? Number(rawScoreDelta.toFixed(4))
+      : Number.NaN;
+    const passRateDelta = Number.isFinite(rawPassDelta)
+      ? Number(rawPassDelta.toFixed(4))
+      : Number.NaN;
     const proposalIds = proposals.map((p) => p.proposalId);
 
-    if (baselineMetrics.sampleCount === 0 || candidateMetrics.sampleCount === 0) {
-      return {
-        promoted: false,
-        proposalIds,
-        baselineMetrics,
-        candidateMetrics,
-        scoreDelta,
-        passRateDelta,
-        activeGenome: active,
-        reason: "held-out evaluation requires non-empty baseline and candidate telemetry",
-      };
+    const reject = (reason: string): GenomePromotionDecision => ({
+      promoted: false,
+      proposalIds,
+      baselineMetrics,
+      candidateMetrics,
+      scoreDelta,
+      passRateDelta,
+      activeGenome: active,
+      reason,
+    });
+
+    if (proposals.length === 0) {
+      return reject("rejected: promotion requires at least one mutation proposal");
+    }
+
+    if (
+      baselineMetrics.sampleCount < this.minHeldOutSamples ||
+      candidateMetrics.sampleCount < this.minHeldOutSamples
+    ) {
+      return reject(
+        `rejected: held-out evaluation needs >= ${this.minHeldOutSamples} samples per side`,
+      );
+    }
+
+    for (const row of baselineHeldOut) {
+      if (row.split !== "held-out") {
+        return reject("rejected: baseline telemetry must use split='held-out'");
+      }
+      if (!isValidTelemetryRow(row)) {
+        return reject("rejected: non-finite or negative baseline telemetry metric");
+      }
+    }
+    for (const row of candidateHeldOut) {
+      if (row.split !== "held-out") {
+        return reject("rejected: candidate telemetry must use split='held-out'");
+      }
+      if (!isValidTelemetryRow(row)) {
+        return reject("rejected: non-finite or negative candidate telemetry metric");
+      }
+    }
+
+    if (this.requirePairedMissions) {
+      const baseMissions = new Set(baselineHeldOut.map((r) => `${r.missionId}:${r.role}`));
+      const candMissions = new Set(candidateHeldOut.map((r) => `${r.missionId}:${r.role}`));
+      if (
+        baseMissions.size !== candMissions.size ||
+        [...baseMissions].some((key) => !candMissions.has(key))
+      ) {
+        return reject("rejected: baseline and candidate held-out sets are not mission-paired");
+      }
+    }
+
+    if (
+      !Number.isFinite(baselineMetrics.compositeScore) ||
+      !Number.isFinite(candidateMetrics.compositeScore) ||
+      !Number.isFinite(scoreDelta) ||
+      !Number.isFinite(passRateDelta)
+    ) {
+      return reject("rejected: non-finite held-out fitness delta");
     }
 
     if (passRateDelta < -this.maxAllowedPassRateDrop) {
-      return {
-        promoted: false,
-        proposalIds,
-        baselineMetrics,
-        candidateMetrics,
-        scoreDelta,
-        passRateDelta,
-        activeGenome: active,
-        reason: `rejected: held-out pass rate regressed by ${passRateDelta.toFixed(4)}`,
-      };
+      return reject(`rejected: held-out pass rate regressed by ${passRateDelta.toFixed(4)}`);
     }
 
     if (scoreDelta < this.minPromotionScoreDelta) {
-      return {
-        promoted: false,
-        proposalIds,
-        baselineMetrics,
-        candidateMetrics,
-        scoreDelta,
-        passRateDelta,
-        activeGenome: active,
-        reason: `rejected: held-out composite delta ${scoreDelta} below threshold ${this.minPromotionScoreDelta}`,
-      };
+      return reject(
+        `rejected: held-out delta ${scoreDelta} below threshold ${this.minPromotionScoreDelta}`,
+      );
     }
 
     const promotedGenome = this.previewCandidate(proposals);
@@ -458,7 +574,9 @@ export class OrgGenomeEngine {
       scoreDelta,
       passRateDelta,
       activeGenome: promotedGenome,
-      reason: `promoted generation ${promotedGenome.generation} (+${scoreDelta} held-out score delta)`,
+      reason:
+        `promoted generation ${promotedGenome.generation} ` +
+        `(+${scoreDelta} held-out score delta)`,
     };
   }
 
@@ -499,7 +617,7 @@ export interface OrgGenomeBenchmarkReport {
 }
 
 /**
- * Deterministic PR #1 -> PR #50 autonomous genome evolution benchmark showing governed cost
+ * Deterministic PR #1 -> PR #50 simulated genome evolution benchmark showing governed cost
  * and turn-to-green reduction without sacrificing held-out pass rate, plus 1-click rollback.
  */
 export function runOrgGenomeEvolutionBenchmark(): OrgGenomeBenchmarkReport {
@@ -555,7 +673,6 @@ export function runOrgGenomeEvolutionBenchmark(): OrgGenomeBenchmarkReport {
   });
 
   const pr1HeldOut: MissionRoleTelemetry[] = [];
-  // PR #1..#20: baseline unoptimized genome (frontier on docs, amd64 on rust, no specialized verifier).
   for (let i = 1; i <= 20; i += 1) {
     const split = i <= 14 ? "train" : "held-out";
     const docsRow = makeRow(
@@ -591,7 +708,6 @@ export function runOrgGenomeEvolutionBenchmark(): OrgGenomeBenchmarkReport {
     }
   }
 
-  // Round 1 evolution: downgrade docs frontier->balanced, move systems-builder to cloud-arm64, add blind-verifier.
   const round1Proposals = engine.proposeMutations();
   const gen2HeldOut: MissionRoleTelemetry[] = [];
   for (let i = 21; i <= 35; i += 1) {
@@ -626,7 +742,6 @@ export function runOrgGenomeEvolutionBenchmark(): OrgGenomeBenchmarkReport {
   }
   const promo1 = engine.evaluateAndPromote(round1Proposals, pr1HeldOut, gen2HeldOut);
 
-  // Feed gen-2 train rows so docs-and-triage steps down once more balanced -> fast by PR #50.
   for (let i = 21; i <= 35; i += 1) {
     engine.recordMissionTelemetry(
       makeRow(

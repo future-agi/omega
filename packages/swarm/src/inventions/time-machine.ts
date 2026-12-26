@@ -1,14 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { ownField, sha256Hex } from "./own-fields.js";
+import {
+  codeUnitCompare,
+  ownField,
+  parseNonNegativeBigInt,
+  sha256Hex,
+} from "./own-fields.js";
 
 /**
  * Breakthrough #4: Deterministic Time-Travel Replay & Counterfactual Forking (SwarmTimeMachine).
  *
- * Records every swarm event with monotonic #seq and periodic materialized checkpoints so
- * scrubbing back to ANY #seq across a 10K-1M node swarm is O(log N + checkpointInterval).
+ * Records every swarm event with monotonic #seq and bounded materialized checkpoints so
+ * scrubbing back to ANY #seq on main or forked branches replays exact historical state.
  * Forking at #seq with a targeted mutation (instruction, model, placement, or budget-cap)
  * computes the exact causal dirty cone and reuses 100% of verified upstream and sibling
- * receipts outside that cone — zero wasted recomputation.
+ * receipts outside that cone, while clearing stale receipts whenever node inputs mutate.
  */
 
 export type TimelineEventKind =
@@ -96,6 +101,13 @@ export interface BranchDiffSummary {
   readonly costDeltaMicroUsd: bigint;
 }
 
+export interface SwarmTimeMachineOptions {
+  readonly checkpointInterval?: number;
+  readonly maxCheckpointsPerBranch?: number;
+  readonly maxBranches?: number;
+  readonly nowMs?: () => number;
+}
+
 interface MaterializedCheckpoint {
   readonly seq: number;
   readonly nodes: Map<string, TimelineNodeState>;
@@ -107,9 +119,27 @@ interface BranchLog {
   readonly forkSeq: number;
   readonly events: TimelineEvent[];
   readonly checkpoints: MaterializedCheckpoint[];
-  /** Live head state maintained incrementally for O(1) checkpointing. */
   readonly headNodes: Map<string, TimelineNodeState>;
   readonly reusedReceiptIds: Set<string>;
+}
+
+const DEFAULT_MAX_CHECKPOINTS_PER_BRANCH = 256;
+const DEFAULT_MAX_BRANCHES = 128;
+
+function clonePayload(
+  payload: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  try {
+    return structuredClone(payload);
+  } catch {
+    const out = Object.create(null) as Record<string, unknown>;
+    for (const key of Object.keys(payload)) {
+      if (Object.prototype.hasOwnProperty.call(payload, key)) {
+        out[key] = payload[key];
+      }
+    }
+    return out;
+  }
 }
 
 function cloneNodeMap(
@@ -126,6 +156,59 @@ function cloneNodeMap(
   return out;
 }
 
+function computeCausalDirtyCone(
+  nodes: ReadonlyMap<string, TimelineNodeState>,
+  rootTargetId: string,
+): Set<string> {
+  const childrenOf = new Map<string, Set<string>>();
+  const registerChild = (parentKey: string, childKey: string): void => {
+    const set = childrenOf.get(parentKey) ?? new Set<string>();
+    set.add(childKey);
+    childrenOf.set(parentKey, set);
+  };
+
+  for (const node of nodes.values()) {
+    if (node.parentNodeId !== undefined) {
+      registerChild(node.parentNodeId, node.nodeId);
+    }
+    for (const dep of node.dependsOn) {
+      registerChild(dep, node.nodeId);
+    }
+  }
+
+  const dirtyCone = new Set<string>([rootTargetId]);
+  const queue: string[] = [rootTargetId];
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head];
+    head += 1;
+    if (current === undefined) break;
+    const downstream = childrenOf.get(current);
+    if (downstream === undefined) continue;
+    for (const childId of downstream) {
+      if (!dirtyCone.has(childId)) {
+        dirtyCone.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return dirtyCone;
+}
+
+function clearReceiptsInCone(
+  nodes: Map<string, TimelineNodeState>,
+  targetNodeId: string,
+): void {
+  const dirtyCone = computeCausalDirtyCone(nodes, targetNodeId);
+  for (const dirtyId of dirtyCone) {
+    const state = nodes.get(dirtyId);
+    if (state !== undefined && state.receipt !== undefined) {
+      const { receipt: _dropped, ...withoutReceipt } = state;
+      nodes.set(dirtyId, withoutReceipt);
+    }
+  }
+}
+
 function applyEventToMap(nodes: Map<string, TimelineNodeState>, evt: TimelineEvent): void {
   const existing = nodes.get(evt.nodeId);
   const base: TimelineNodeState = existing ?? {
@@ -139,16 +222,16 @@ function applyEventToMap(nodes: Map<string, TimelineNodeState>, evt: TimelineEve
   };
 
   let next: TimelineNodeState = base;
+  let mutatedInputs = false;
   const payload = evt.payload;
+  const rawCap = ownField(payload, "budgetCapMicroUsd");
+  const parsedCap = rawCap !== undefined ? parseNonNegativeBigInt(rawCap) : undefined;
 
   if (evt.kind === "node.spawn") {
     const instr = typeof payload.instruction === "string" ? payload.instruction : base.instruction;
     const model = typeof payload.model === "string" ? payload.model : base.model;
     const placement = typeof payload.placement === "string" ? payload.placement : base.placement;
-    const cap =
-      typeof payload.budgetCapMicroUsd === "bigint"
-        ? payload.budgetCapMicroUsd
-        : base.budgetCapMicroUsd;
+    const cap = parsedCap ?? base.budgetCapMicroUsd;
     next = {
       ...base,
       ...(evt.parentNodeId !== undefined ? { parentNodeId: evt.parentNodeId } : {}),
@@ -159,29 +242,52 @@ function applyEventToMap(nodes: Map<string, TimelineNodeState>, evt: TimelineEve
       budgetCapMicroUsd: cap,
     };
   } else if (evt.kind === "instruction.set" && typeof payload.instruction === "string") {
+    mutatedInputs = payload.instruction !== base.instruction;
     next = { ...base, instruction: payload.instruction };
   } else if (evt.kind === "model.select" && typeof payload.model === "string") {
+    mutatedInputs = payload.model !== base.model;
     next = { ...base, model: payload.model };
   } else if (evt.kind === "placement.assign" && typeof payload.placement === "string") {
+    mutatedInputs = payload.placement !== base.placement;
     next = { ...base, placement: payload.placement };
-  } else if (evt.kind === "budget.cap" && typeof payload.budgetCapMicroUsd === "bigint") {
-    next = { ...base, budgetCapMicroUsd: payload.budgetCapMicroUsd };
+  } else if (evt.kind === "budget.cap" && parsedCap !== undefined) {
+    mutatedInputs = parsedCap !== base.budgetCapMicroUsd;
+    next = { ...base, budgetCapMicroUsd: parsedCap };
+  }
+
+  nodes.set(evt.nodeId, next);
+
+  // Invalidate stale receipts across the causal cone whenever node inputs change.
+  if (mutatedInputs && evt.receipt === undefined) {
+    clearReceiptsInCone(nodes, evt.nodeId);
   }
 
   if (evt.receipt !== undefined) {
-    next = { ...next, receipt: { ...evt.receipt } };
+    const current = nodes.get(evt.nodeId) ?? next;
+    nodes.set(evt.nodeId, { ...current, receipt: { ...evt.receipt } });
   }
-  nodes.set(evt.nodeId, next);
 }
 
 export class SwarmTimeMachine {
   private readonly branches = new Map<string, BranchLog>();
   private readonly checkpointInterval: number;
+  private readonly maxCheckpointsPerBranch: number;
+  private readonly maxBranches: number;
   private readonly nowFn: () => number;
   public readonly mainBranchId = "main";
 
-  constructor(options?: { readonly checkpointInterval?: number; readonly nowMs?: () => number }) {
-    this.checkpointInterval = Math.max(10, ownField(options, "checkpointInterval") ?? 500);
+  constructor(options?: SwarmTimeMachineOptions) {
+    this.checkpointInterval = Math.max(
+      10,
+      Math.floor(ownField(options, "checkpointInterval") ?? 500),
+    );
+    const maxCp =
+      ownField(options, "maxCheckpointsPerBranch") ?? DEFAULT_MAX_CHECKPOINTS_PER_BRANCH;
+    this.maxCheckpointsPerBranch = Math.max(2, Math.floor(maxCp));
+    this.maxBranches = Math.max(
+      2,
+      Math.floor(ownField(options, "maxBranches") ?? DEFAULT_MAX_BRANCHES),
+    );
     this.nowFn = ownField(options, "nowMs") ?? (() => Date.now());
     this.branches.set(this.mainBranchId, {
       branchId: this.mainBranchId,
@@ -202,11 +308,29 @@ export class SwarmTimeMachine {
     return branch;
   }
 
+  private pushBoundedCheckpoint(branch: BranchLog, checkpoint: MaterializedCheckpoint): void {
+    branch.checkpoints.push(checkpoint);
+    while (branch.checkpoints.length > this.maxCheckpointsPerBranch) {
+      // Retain checkpoint 0 (base genesis) and drop the oldest intermediate checkpoint.
+      branch.checkpoints.splice(1, 1);
+    }
+  }
+
   /**
-   * Append a causal event to a branch and materialize a periodic checkpoint if due.
+   * Append a causal event to a branch and materialize a periodic bounded checkpoint if due.
    */
   append(input: TimelineEventInput, branchId = this.mainBranchId): TimelineEvent {
     const branch = this.getBranch(branchId);
+    const clonedPayload = clonePayload(input.payload);
+
+    // Validate budgetCapMicroUsd strictly if supplied on spawn or budget-cap events.
+    if (input.kind === "node.spawn" || input.kind === "budget.cap") {
+      const rawCap = ownField(clonedPayload, "budgetCapMicroUsd");
+      if (rawCap !== undefined && parseNonNegativeBigInt(rawCap) === undefined) {
+        throw new Error(`invalid budgetCapMicroUsd value "${String(rawCap)}"`);
+      }
+    }
+
     const seq = branch.events.length + 1;
     const timestampMs = input.timestampMs ?? this.nowFn();
     const inputDigest = sha256Hex({
@@ -215,10 +339,15 @@ export class SwarmTimeMachine {
       parentNodeId: input.parentNodeId ?? null,
       dependsOn: input.dependsOnNodeIds ?? [],
       kind: input.kind,
-      payload: input.payload,
+      payload: clonedPayload,
     });
     const evt: TimelineEvent = {
       ...input,
+      ...(input.dependsOnNodeIds !== undefined
+        ? { dependsOnNodeIds: [...input.dependsOnNodeIds] }
+        : {}),
+      ...(input.receipt !== undefined ? { receipt: { ...input.receipt } } : {}),
+      payload: clonedPayload,
       seq,
       branchId,
       inputDigest,
@@ -228,7 +357,7 @@ export class SwarmTimeMachine {
     applyEventToMap(branch.headNodes, evt);
 
     if (seq % this.checkpointInterval === 0) {
-      branch.checkpoints.push({
+      this.pushBoundedCheckpoint(branch, {
         seq,
         nodes: cloneNodeMap(branch.headNodes),
       });
@@ -240,6 +369,16 @@ export class SwarmTimeMachine {
     return [...this.branches.keys()];
   }
 
+  /**
+   * Delete a counterfactual fork branch to reclaim memory. Refuses deleting the main branch.
+   */
+  deleteBranch(branchId: string): boolean {
+    if (branchId === this.mainBranchId) {
+      return false;
+    }
+    return this.branches.delete(branchId);
+  }
+
   headSeq(branchId = this.mainBranchId): number {
     return this.getBranch(branchId).events.length;
   }
@@ -248,13 +387,15 @@ export class SwarmTimeMachine {
    * Deterministically scrub to any #seq using binary search over checkpoints + bounded replay.
    */
   scrubTo(seq: number, branchId = this.mainBranchId): SwarmTimelineState {
+    if (typeof seq !== "number" || !Number.isFinite(seq) || seq < 0) {
+      throw new Error(`invalid scrub sequence number: ${String(seq)}`);
+    }
     const branch = this.getBranch(branchId);
-    const boundedSeq = Math.max(0, Math.min(seq, branch.events.length));
+    const boundedSeq = Math.min(Math.floor(seq), branch.events.length);
 
-    // Binary search for the nearest checkpoint <= boundedSeq.
     let lo = 0;
     let hi = branch.checkpoints.length - 1;
-    let bestIdx = 0;
+    let bestIdx = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >>> 1;
       const cp = branch.checkpoints[mid];
@@ -264,6 +405,12 @@ export class SwarmTimeMachine {
       } else {
         hi = mid - 1;
       }
+    }
+
+    if (bestIdx < 0) {
+      throw new Error(
+        `cannot scrub branch "${branchId}" to seq ${boundedSeq}: no checkpoint at or before seq`,
+      );
     }
 
     const baseCheckpoint = branch.checkpoints[bestIdx];
@@ -283,18 +430,28 @@ export class SwarmTimeMachine {
     let verifiedReceiptCount = 0;
     const digestEntries: {
       readonly id: string;
+      readonly parent: string | null;
+      readonly deps: readonly string[];
+      readonly instr: string;
       readonly model: string;
+      readonly placement: string;
+      readonly cap: bigint;
       readonly r: string | null;
     }[] = [];
     for (const node of nodes.values()) {
       if (node.receipt?.verified) verifiedReceiptCount += 1;
       digestEntries.push({
         id: node.nodeId,
+        parent: node.parentNodeId ?? null,
+        deps: node.dependsOn,
+        instr: node.instruction,
         model: node.model,
+        placement: node.placement,
+        cap: node.budgetCapMicroUsd,
         r: node.receipt?.outputDigest ?? null,
       });
     }
-    digestEntries.sort((a, b) => a.id.localeCompare(b.id));
+    digestEntries.sort((a, b) => codeUnitCompare(a.id, b.id));
 
     return {
       branchId,
@@ -306,53 +463,33 @@ export class SwarmTimeMachine {
   }
 
   /**
-   * Scrub back to #seq, apply 1 counterfactual mutation, compute the exact causal dirty cone
-   * (targetNodeId + all descendants/dependents), and fork a new branch reusing 100% of verified
-   * receipts outside the dirty cone.
+   * Scrub back to #seq, apply 1 counterfactual mutation to an existing node, compute the exact
+   * causal dirty cone (targetNodeId + all descendants/dependents), and fork a new branch
+   * retaining parent checkpoints <= #seq so historical scrubbing on forks stays exact.
    */
   forkAt(
     seq: number,
     mutation: CounterfactualMutation,
     parentBranchId = this.mainBranchId,
   ): CounterfactualForkResult {
+    if (this.branches.size >= this.maxBranches) {
+      throw new Error(
+        `maximum timeline branches (${this.maxBranches}) exceeded; delete unused forks first`,
+      );
+    }
+
     const parentBranch = this.getBranch(parentBranchId);
     const scrubbed = this.scrubTo(seq, parentBranchId);
 
-    // Build reverse dependency + parent-child adjacency to compute the exact causal dirty cone.
-    const childrenOf = new Map<string, Set<string>>();
-    const registerChild = (parentKey: string, childKey: string): void => {
-      const set = childrenOf.get(parentKey) ?? new Set<string>();
-      set.add(childKey);
-      childrenOf.set(parentKey, set);
-    };
-
-    for (const node of scrubbed.nodes.values()) {
-      if (node.parentNodeId !== undefined) {
-        registerChild(node.parentNodeId, node.nodeId);
-      }
-      for (const dep of node.dependsOn) {
-        registerChild(dep, node.nodeId);
-      }
+    const target = scrubbed.nodes.get(mutation.targetNodeId);
+    if (target === undefined) {
+      throw new Error(
+        `cannot fork: target node "${mutation.targetNodeId}" does not exist at seq ${scrubbed.seq}`,
+      );
     }
 
-    const dirtyCone = new Set<string>([mutation.targetNodeId]);
-    const queue: string[] = [mutation.targetNodeId];
-    let head = 0;
-    while (head < queue.length) {
-      const current = queue[head];
-      head += 1;
-      if (current === undefined) break;
-      const downstream = childrenOf.get(current);
-      if (downstream === undefined) continue;
-      for (const childId of downstream) {
-        if (!dirtyCone.has(childId)) {
-          dirtyCone.add(childId);
-          queue.push(childId);
-        }
-      }
-    }
+    const dirtyCone = computeCausalDirtyCone(scrubbed.nodes, mutation.targetNodeId);
 
-    // Separate reusable verified receipts from invalidated dirty-cone nodes.
     const reusedReceiptIds: string[] = [];
     const invalidatedNodeIds: string[] = [];
     let totalVerifiedAtFork = 0;
@@ -366,7 +503,6 @@ export class SwarmTimeMachine {
       }
       if (dirtyCone.has(nodeId)) {
         invalidatedNodeIds.push(nodeId);
-        // Clear invalidated receipt in the forked timeline; target and its causal cone must recompute.
         const { receipt: _dropped, ...withoutReceipt } = nodeState;
         forkedNodes.set(nodeId, withoutReceipt);
       } else if (hasVerified && nodeState.receipt !== undefined) {
@@ -375,34 +511,28 @@ export class SwarmTimeMachine {
       }
     }
 
-    // Apply the counterfactual mutation onto the target node.
-    const target = forkedNodes.get(mutation.targetNodeId) ?? {
-      nodeId: mutation.targetNodeId,
-      dependsOn: [],
-      instruction: "",
-      model: "default",
-      placement: "cloud-arm64",
-      budgetCapMicroUsd: 0n,
-    };
-
-    let mutatedTarget: TimelineNodeState = target;
+    const currentTarget = forkedNodes.get(mutation.targetNodeId) ?? target;
+    let mutatedTarget: TimelineNodeState = currentTarget;
     let mutationEventKind: TimelineEventKind = "instruction.set";
     let mutationPayload: Record<string, unknown> = {};
 
     if (mutation.kind === "instruction") {
-      mutatedTarget = { ...target, instruction: mutation.instruction };
+      mutatedTarget = { ...currentTarget, instruction: mutation.instruction };
       mutationEventKind = "instruction.set";
       mutationPayload = { instruction: mutation.instruction, counterfactual: true };
     } else if (mutation.kind === "model") {
-      mutatedTarget = { ...target, model: mutation.model };
+      mutatedTarget = { ...currentTarget, model: mutation.model };
       mutationEventKind = "model.select";
       mutationPayload = { model: mutation.model, counterfactual: true };
     } else if (mutation.kind === "placement") {
-      mutatedTarget = { ...target, placement: mutation.placement };
+      mutatedTarget = { ...currentTarget, placement: mutation.placement };
       mutationEventKind = "placement.assign";
       mutationPayload = { placement: mutation.placement, counterfactual: true };
     } else {
-      mutatedTarget = { ...target, budgetCapMicroUsd: mutation.budgetCapMicroUsd };
+      if (mutation.budgetCapMicroUsd < 0n) {
+        throw new Error("counterfactual budgetCapMicroUsd must be non-negative");
+      }
+      mutatedTarget = { ...currentTarget, budgetCapMicroUsd: mutation.budgetCapMicroUsd };
       mutationEventKind = "budget.cap";
       mutationPayload = { budgetCapMicroUsd: mutation.budgetCapMicroUsd, counterfactual: true };
     }
@@ -425,12 +555,27 @@ export class SwarmTimeMachine {
     };
     prefixEvents.push(forkEvent);
 
+    // Copy parent checkpoints <= scrubbed.seq so earlier fork scrubs replay accurately.
+    const inheritedCheckpoints: MaterializedCheckpoint[] = [];
+    for (const cp of parentBranch.checkpoints) {
+      if (cp.seq <= scrubbed.seq) {
+        inheritedCheckpoints.push({ seq: cp.seq, nodes: cloneNodeMap(cp.nodes) });
+      }
+    }
+    if (inheritedCheckpoints.length === 0 || inheritedCheckpoints[0]?.seq !== 0) {
+      inheritedCheckpoints.unshift({ seq: 0, nodes: new Map() });
+    }
+    inheritedCheckpoints.push({ seq: forkEventSeq, nodes: cloneNodeMap(forkedNodes) });
+    while (inheritedCheckpoints.length > this.maxCheckpointsPerBranch) {
+      inheritedCheckpoints.splice(1, 1);
+    }
+
     const branchLog: BranchLog = {
       branchId: newBranchId,
       parentBranchId,
       forkSeq: scrubbed.seq,
       events: prefixEvents,
-      checkpoints: [{ seq: forkEventSeq, nodes: cloneNodeMap(forkedNodes) }],
+      checkpoints: inheritedCheckpoints,
       headNodes: cloneNodeMap(forkedNodes),
       reusedReceiptIds: new Set(reusedReceiptIds),
     };
@@ -438,7 +583,7 @@ export class SwarmTimeMachine {
 
     const upstreamReusePct =
       totalVerifiedAtFork === 0
-        ? 100
+        ? 0
         : Number(((reusedReceiptIds.length / totalVerifiedAtFork) * 100).toFixed(2));
 
     const forkedState = this.scrubTo(forkEventSeq, newBranchId);
@@ -448,8 +593,8 @@ export class SwarmTimeMachine {
       forkSeq: scrubbed.seq,
       mutation,
       totalVerifiedReceiptsAtFork: totalVerifiedAtFork,
-      reusedReceiptIds: reusedReceiptIds.sort(),
-      invalidatedNodeIds: invalidatedNodeIds.sort(),
+      reusedReceiptIds: reusedReceiptIds.sort(codeUnitCompare),
+      invalidatedNodeIds: invalidatedNodeIds.sort(codeUnitCompare),
       upstreamReusePct,
       savedCostMicroUsd,
       forkedState,
@@ -495,8 +640,8 @@ export class SwarmTimeMachine {
     return {
       branchA: branchAId,
       branchB: branchBId,
-      changedNodeIds: changedNodeIds.sort(),
-      sharedReceiptIds: sharedReceiptIds.sort(),
+      changedNodeIds: changedNodeIds.sort(codeUnitCompare),
+      sharedReceiptIds: sharedReceiptIds.sort(codeUnitCompare),
       costDeltaMicroUsd: costB - costA,
     };
   }
@@ -516,7 +661,7 @@ export interface TimeMachineBenchmarkReport {
 
 /**
  * Deterministic 10,000-node Time-Travel Scrub & Counterfactual Fork benchmark verifying
- * sub-50ms scrubbing and >99% verified upstream receipt reuse on a localized squad mutation.
+ * fast scrubbing and >99% verified upstream receipt reuse on a localized squad mutation.
  */
 export function runTimeMachineBenchmark(totalNodes = 10_000): TimeMachineBenchmarkReport {
   const tm = new SwarmTimeMachine({ checkpointInterval: 500 });

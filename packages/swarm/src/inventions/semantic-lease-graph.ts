@@ -1,25 +1,33 @@
 import { randomUUID } from "node:crypto";
-import { ownField, sha256Hex } from "./own-fields.js";
+import { codeUnitCompare, ownField, sha256Hex } from "./own-fields.js";
 
 /**
  * Breakthrough #2: Symbol-Level & Cross-File Dependency Lease Broker + Topological Speculative
  * Merge Queue (SemanticLeaseGraph).
  *
- * File-level locks miss semantic breakage across files (e.g., Worker A changes a function
- * signature, HTTP route, or schema in file X while Worker B calls it from file Y).
- * SemanticLeaseGraph tracks symbol-level leases and cross-file dependency edges, detects
- * semantic signature/schema/route hazards BEFORE workers write code, broadcasts structured
- * interface-change contracts onto the Squad Board, and computes conflict-free topological
- * merge waves using Kahn's algorithm with explicit cycle isolation.
+ * Tracks normalized symbol-level leases and cross-file dependency edges, detects bidirectional
+ * semantic signature/schema/route hazards (both provider->consumer and consumer->provider) plus
+ * active-reader conflicts BEFORE workers write code, supports monotonic fencing tokens & lease
+ * renewal, isolates contract listeners, and computes conflict-free topological merge waves.
  */
 
 export type SemanticSymbolKind =
-  "function" | "interface" | "type" | "class" | "route" | "schema" | "export";
+  | "function"
+  | "interface"
+  | "type"
+  | "class"
+  | "route"
+  | "schema"
+  | "export";
 
 export type SemanticLeaseMode = "read" | "write" | "rename" | "delete";
 
 export type DependencyEdgeKind =
-  "calls" | "imports-type" | "implements" | "http-route" | "db-schema";
+  | "calls"
+  | "imports-type"
+  | "implements"
+  | "http-route"
+  | "db-schema";
 
 export interface SymbolRef {
   readonly filePath: string;
@@ -48,6 +56,7 @@ export interface SemanticLeaseRecord {
   readonly mode: SemanticLeaseMode;
   readonly signatureHash: string;
   readonly signatureText?: string;
+  readonly fencingToken?: number;
   readonly acquiredAtMs: number;
   readonly expiresAtMs: number;
 }
@@ -121,19 +130,45 @@ export interface SemanticMergeWavePlan {
 
 export type InterfaceContractListener = (contract: InterfaceChangeContract) => void;
 
+const MIN_TTL_MS = 1_000;
+const MAX_TTL_MS = 3_600_000;
+const DEFAULT_TTL_MS = 60_000;
+const MAX_CONTRACTS_STORED = 2_000;
+
+function normalizeSymbolFilePath(raw: string): string {
+  let normalized = raw.trim().replaceAll("\\", "/");
+  while (normalized.includes("//")) {
+    normalized = normalized.replaceAll("//", "/");
+  }
+  while (normalized.startsWith("./")) {
+    normalized = normalized.slice(2);
+  }
+  return normalized;
+}
+
+function validateAndClampTtl(rawTtl: number | undefined): number {
+  const value = rawTtl ?? DEFAULT_TTL_MS;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new Error("semantic lease ttlMs must be a finite positive number");
+  }
+  return Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, Math.floor(value)));
+}
+
 export function makeSymbolKey(filePath: string, symbolName: string): string {
-  return `${filePath}#${symbolName}`;
+  return `${normalizeSymbolFilePath(filePath)}#${symbolName.trim()}`;
 }
 
 export class SemanticLeaseGraph {
   private readonly leasesBySymbol = new Map<string, Map<string, SemanticLeaseRecord>>();
   private readonly leasesById = new Map<string, SemanticLeaseRecord>();
+  private readonly breakingLeaseIds = new Set<string>();
   private readonly providerToConsumers = new Map<string, Map<string, DependencyEdge>>();
   private readonly consumerToProviders = new Map<string, Map<string, DependencyEdge>>();
   private readonly latestSignatureBySymbol = new Map<string, string>();
   private readonly contracts: InterfaceChangeContract[] = [];
   private readonly listeners = new Set<InterfaceContractListener>();
   private readonly nowFn: () => number;
+  private nextFencingToken = 1;
 
   constructor(options?: { readonly nowMs?: () => number }) {
     this.nowFn = ownField(options, "nowMs") ?? (() => Date.now());
@@ -150,6 +185,13 @@ export class SemanticLeaseGraph {
   }
 
   /**
+   * Explicitly commit a verified merged signature hash as the authoritative baseline for a symbol.
+   */
+  commitSignature(filePath: string, symbolName: string, signatureHash: string): void {
+    this.latestSignatureBySymbol.set(makeSymbolKey(filePath, symbolName), signatureHash);
+  }
+
+  /**
    * Register a directed dependency: consumer depends on provider (provider changes affect consumer).
    */
   registerDependency(
@@ -157,14 +199,16 @@ export class SemanticLeaseGraph {
     provider: SymbolRef,
     edgeKind: DependencyEdgeKind,
   ): DependencyEdge {
-    const consumerKey = makeSymbolKey(consumer.filePath, consumer.symbolName);
-    const providerKey = makeSymbolKey(provider.filePath, provider.symbolName);
+    const consumerFile = normalizeSymbolFilePath(consumer.filePath);
+    const providerFile = normalizeSymbolFilePath(provider.filePath);
+    const consumerKey = makeSymbolKey(consumerFile, consumer.symbolName);
+    const providerKey = makeSymbolKey(providerFile, provider.symbolName);
     const edge: DependencyEdge = {
       consumerKey,
-      consumerFile: consumer.filePath,
+      consumerFile,
       consumerSymbol: consumer.symbolName,
       providerKey,
-      providerFile: provider.filePath,
+      providerFile,
       providerSymbol: provider.symbolName,
       edgeKind,
     };
@@ -191,6 +235,7 @@ export class SemanticLeaseGraph {
     for (const [leaseId, record] of this.leasesById.entries()) {
       if (record.expiresAtMs <= currentMs) {
         this.leasesById.delete(leaseId);
+        this.breakingLeaseIds.delete(leaseId);
         const symbolMap = this.leasesBySymbol.get(record.symbolKey);
         if (symbolMap !== undefined) {
           symbolMap.delete(leaseId);
@@ -233,14 +278,44 @@ export class SemanticLeaseGraph {
   }
 
   /**
-   * Acquire a symbol-level lease with pre-write write-write and transitive downstream
-   * signature-change conflict checks. When a mutating lease changes a symbol's signature
-   * hash, emits an InterfaceChangeContract to all subscribers and impacted holders.
+   * Find all transitive upstream providers of consumerKey using cycle-safe BFS.
+   */
+  findUpstreamProviders(consumerKey: string): Map<string, readonly string[]> {
+    const paths = new Map<string, readonly string[]>();
+    const queue: { readonly key: string; readonly path: readonly string[] }[] = [
+      { key: consumerKey, path: [consumerKey] },
+    ];
+    const visited = new Set<string>([consumerKey]);
+
+    let head = 0;
+    while (head < queue.length) {
+      const current = queue[head];
+      head += 1;
+      if (current === undefined) break;
+      const direct = this.consumerToProviders.get(current.key);
+      if (direct === undefined) continue;
+      for (const providerKey of direct.keys()) {
+        if (visited.has(providerKey)) continue;
+        visited.add(providerKey);
+        const nextPath = [providerKey, ...current.path];
+        paths.set(providerKey, nextPath);
+        queue.push({ key: providerKey, path: nextPath });
+      }
+    }
+    return paths;
+  }
+
+  /**
+   * Acquire a symbol-level lease with pre-write write-write, active-reader, and bidirectional
+   * transitive signature-change conflict checks. When a mutating lease changes a symbol's
+   * signature hash or renames/deletes it, emits an InterfaceChangeContract to subscribers.
    */
   acquireSymbolLease(request: SemanticLeaseRequest): SemanticLeaseOutcome {
     this.pruneExpired();
+    const ttlMs = validateAndClampTtl(ownField(request, "ttlMs"));
     const currentMs = this.nowFn();
-    const symbolKey = makeSymbolKey(request.filePath, request.symbolName);
+    const normalizedFilePath = normalizeSymbolFilePath(request.filePath);
+    const symbolKey = makeSymbolKey(normalizedFilePath, request.symbolName);
     const isMutating = request.mode !== "read";
     const previousHash = this.latestSignatureBySymbol.get(symbolKey);
     const signatureChanged =
@@ -249,7 +324,7 @@ export class SemanticLeaseGraph {
 
     const conflicts: SemanticConflictDetail[] = [];
 
-    // 1. Direct symbol conflict check.
+    // 1. Direct symbol conflict check (including active reader conflicts).
     const activeOnSymbol = this.leasesBySymbol.get(symbolKey);
     if (activeOnSymbol !== undefined) {
       for (const existing of activeOnSymbol.values()) {
@@ -261,12 +336,29 @@ export class SemanticLeaseGraph {
             conflictingHolderNodeId: existing.holderNodeId,
             conflictingLeaseId: existing.leaseId,
             dependencyPath: [symbolKey],
-            reason: `symbol ${symbolKey} already has active ${existing.mode} lease by ${existing.holderNodeId}`,
+            reason:
+              `symbol ${symbolKey} already has active ${existing.mode} lease ` +
+              `by ${existing.holderNodeId}`,
+          });
+        } else if (isMutating && existing.mode === "read" && (isDestructive || signatureChanged)) {
+          conflicts.push({
+            conflictType: isDestructive
+              ? "rename-or-delete-active-consumer"
+              : "breaking-signature-hazard",
+            symbolKey,
+            conflictingHolderNodeId: existing.holderNodeId,
+            conflictingLeaseId: existing.leaseId,
+            dependencyPath: [symbolKey],
+            reason:
+              `${request.mode} on ${symbolKey} conflicts with active read lease ` +
+              `by ${existing.holderNodeId}`,
           });
         } else if (
           !isMutating &&
           existing.mode !== "read" &&
-          existing.signatureHash !== request.signatureHash
+          (existing.mode === "rename" ||
+            existing.mode === "delete" ||
+            existing.signatureHash !== request.signatureHash)
         ) {
           conflicts.push({
             conflictType: "breaking-signature-hazard",
@@ -274,13 +366,15 @@ export class SemanticLeaseGraph {
             conflictingHolderNodeId: existing.holderNodeId,
             conflictingLeaseId: existing.leaseId,
             dependencyPath: [symbolKey],
-            reason: `symbol ${symbolKey} is being modified with a newer signature by ${existing.holderNodeId}`,
+            reason:
+              `symbol ${symbolKey} is being modified with a newer signature ` +
+              `by ${existing.holderNodeId}`,
           });
         }
       }
     }
 
-    // 2. Transitive downstream dependency conflict check when mutating signatures or renaming/deleting.
+    // 2a. Transitive downstream dependency conflict check (provider mutated while consumer active).
     const impactedHolders = new Set<string>();
     const impactedSymbols = new Set<string>();
 
@@ -301,7 +395,37 @@ export class SemanticLeaseGraph {
             conflictingHolderNodeId: consumerLease.holderNodeId,
             conflictingLeaseId: consumerLease.leaseId,
             dependencyPath,
-            reason: `${request.mode} on ${symbolKey} impacts active downstream consumer ${consumerKey} held by ${consumerLease.holderNodeId}`,
+            reason:
+              `${request.mode} on ${symbolKey} impacts active downstream consumer ` +
+              `${consumerKey} held by ${consumerLease.holderNodeId}`,
+          });
+        }
+      }
+    }
+
+    // 2b. Transitive upstream provider hazard check (consumer acquired while provider mutates).
+    const upstream = this.findUpstreamProviders(symbolKey);
+    for (const [providerKey, dependencyPath] of upstream.entries()) {
+      const providerLeases = this.leasesBySymbol.get(providerKey);
+      if (providerLeases === undefined) continue;
+      for (const providerLease of providerLeases.values()) {
+        if (providerLease.holderNodeId === request.holderNodeId) continue;
+        if (providerLease.mode === "read") continue;
+        const providerDestructive =
+          providerLease.mode === "rename" || providerLease.mode === "delete";
+        const providerBreaking = this.breakingLeaseIds.has(providerLease.leaseId);
+        if (providerDestructive || providerBreaking) {
+          conflicts.push({
+            conflictType: providerDestructive
+              ? "rename-or-delete-active-consumer"
+              : "breaking-signature-hazard",
+            symbolKey: providerKey,
+            conflictingHolderNodeId: providerLease.holderNodeId,
+            conflictingLeaseId: providerLease.leaseId,
+            dependencyPath,
+            reason:
+              `upstream provider ${providerKey} has active ${providerLease.mode} lease by ` +
+              `${providerLease.holderNodeId} impacting consumer ${symbolKey}`,
           });
         }
       }
@@ -310,15 +434,15 @@ export class SemanticLeaseGraph {
     // 3. Emit an Interface-Change Contract whenever a mutating lease changes a known signature.
     let broadcastContract: InterfaceChangeContract | undefined;
     if (isMutating && (signatureChanged || isDestructive)) {
-      const holderList = [...impactedHolders].sort();
-      const symbolList = [...impactedSymbols].sort();
+      const holderList = [...impactedHolders].sort(codeUnitCompare);
+      const symbolList = [...impactedSymbols].sort(codeUnitCompare);
       const mentions = holderList.map((id) => `@${id}`).join(" ");
       const sigSummary =
         request.signatureText ?? `${request.mode} ${request.kind} ${request.symbolName}`;
       const contract: InterfaceChangeContract = {
         contractId: `contract-${randomUUID()}`,
         providerKey: symbolKey,
-        providerFile: request.filePath,
+        providerFile: normalizedFilePath,
         providerSymbol: request.symbolName,
         authorNodeId: request.holderNodeId,
         previousSignatureHash: previousHash ?? "none",
@@ -326,19 +450,25 @@ export class SemanticLeaseGraph {
         signatureSummary: sigSummary,
         impactedHolders: holderList,
         impactedSymbols: symbolList,
-        boardMessage: `${mentions ? `${mentions} ` : ""}[interface-contract] ${symbolKey} changed (${sigSummary}); impacted: ${symbolList.join(", ") || "none"}`,
+        boardMessage:
+          `${mentions ? `${mentions} ` : ""}[interface-contract] ${symbolKey} changed ` +
+          `(${sigSummary}); impacted: ${symbolList.join(", ") || "none"}`,
         publishedAtMs: currentMs,
       };
       this.contracts.push(contract);
+      if (this.contracts.length > MAX_CONTRACTS_STORED) {
+        this.contracts.splice(0, this.contracts.length - MAX_CONTRACTS_STORED);
+      }
       for (const listener of this.listeners) {
-        listener(contract);
+        try {
+          listener(contract);
+        } catch {
+          // Isolate listener exceptions so a subscriber error never aborts lease arbitration.
+        }
       }
       broadcastContract = contract;
     }
 
-    // Hard-block write-write and destructive rename/delete with active consumers;
-    // signature-change hazards with active downstream consumers are blocked until
-    // downstream holders acknowledge/release or coordinate via the broadcast contract.
     if (conflicts.length > 0) {
       return {
         granted: false,
@@ -347,17 +477,19 @@ export class SemanticLeaseGraph {
       };
     }
 
-    const ttlMs = Math.max(1_000, ownField(request, "ttlMs") ?? 60_000);
+    const fencingToken = this.nextFencingToken;
+    this.nextFencingToken += 1;
     const lease: SemanticLeaseRecord = {
       leaseId: `slease-${randomUUID()}`,
       symbolKey,
       holderNodeId: request.holderNodeId,
-      filePath: request.filePath,
+      filePath: normalizedFilePath,
       symbolName: request.symbolName,
       kind: request.kind,
       mode: request.mode,
       signatureHash: request.signatureHash,
       ...(request.signatureText !== undefined ? { signatureText: request.signatureText } : {}),
+      fencingToken,
       acquiredAtMs: currentMs,
       expiresAtMs: currentMs + ttlMs,
     };
@@ -366,7 +498,14 @@ export class SemanticLeaseGraph {
     symbolMap.set(lease.leaseId, lease);
     this.leasesBySymbol.set(symbolKey, symbolMap);
     this.leasesById.set(lease.leaseId, lease);
-    this.latestSignatureBySymbol.set(symbolKey, request.signatureHash);
+    if (isMutating && (signatureChanged || isDestructive)) {
+      this.breakingLeaseIds.add(lease.leaseId);
+    }
+
+    // Prevent read leases from poisoning an already-established signature baseline.
+    if (isMutating || !this.latestSignatureBySymbol.has(symbolKey)) {
+      this.latestSignatureBySymbol.set(symbolKey, request.signatureHash);
+    }
 
     return {
       granted: true,
@@ -376,10 +515,44 @@ export class SemanticLeaseGraph {
     };
   }
 
-  releaseSymbolLease(leaseId: string): boolean {
+  /**
+   * Renew an active symbol lease for its verified holder, returning the updated lease record
+   * or undefined if the lease has expired or belongs to another holder.
+   */
+  renewSymbolLease(
+    leaseId: string,
+    holderNodeId: string,
+    ttlMs?: number,
+  ): SemanticLeaseRecord | undefined {
+    this.pruneExpired();
+    const existing = this.leasesById.get(leaseId);
+    if (existing === undefined || existing.holderNodeId !== holderNodeId) {
+      return undefined;
+    }
+    const boundedTtl = validateAndClampTtl(ttlMs);
+    const updated: SemanticLeaseRecord = {
+      ...existing,
+      expiresAtMs: this.nowFn() + boundedTtl,
+    };
+    this.leasesById.set(leaseId, updated);
+    const symbolMap = this.leasesBySymbol.get(existing.symbolKey);
+    if (symbolMap !== undefined) {
+      symbolMap.set(leaseId, updated);
+    }
+    return updated;
+  }
+
+  /**
+   * Release a lease. When `holderNodeId` is supplied, refuses to release another holder's lease.
+   */
+  releaseSymbolLease(leaseId: string, holderNodeId?: string): boolean {
     const existing = this.leasesById.get(leaseId);
     if (existing === undefined) return false;
+    if (holderNodeId !== undefined && existing.holderNodeId !== holderNodeId) {
+      return false;
+    }
     this.leasesById.delete(leaseId);
+    this.breakingLeaseIds.delete(leaseId);
     const symbolMap = this.leasesBySymbol.get(existing.symbolKey);
     if (symbolMap !== undefined) {
       symbolMap.delete(leaseId);
@@ -401,10 +574,9 @@ export class SemanticLeaseGraph {
 
   /**
    * Compute conflict-free topological merge waves across candidate branches using Kahn's algorithm:
-   * - Providers merge in an earlier wave than branches that consume their modified symbols.
-   * - Branches with direct write-write symbol collisions are separated into distinct waves
-   *   and reported in `directWriteConflicts`.
-   * - Any mutual dependency cycle is isolated in `cyclicBranchIds` for explicit serialized merge.
+   * - Provider-before-consumer dependency edges are added FIRST so direct write-write tie-breaks
+   *   never synthesize artificial cycles when a dependency order already exists.
+   * - Mutual dependency cycles are isolated in `cyclicBranchIds` for explicit serialized merge.
    */
   planTopologicalMergeWaves(branches: readonly MergeBranchSpec[]): SemanticMergeWavePlan {
     const branchIds = branches.map((b) => b.branchId);
@@ -447,25 +619,28 @@ export class SemanticLeaseGraph {
       edgesConsidered += 1;
     };
 
-    // 1. Direct write-write conflicts serialize deterministically by branchId order.
-    const directWriteConflicts: {
-      readonly symbolKey: string;
-      readonly branchIds: readonly string[];
-    }[] = [];
-    for (const [symbolKey, writers] of modifiedBySymbol.entries()) {
-      if (writers.length <= 1) continue;
-      const sortedWriters = [...new Set(writers)].sort();
-      directWriteConflicts.push({ symbolKey, branchIds: sortedWriters });
-      for (let i = 0; i + 1 < sortedWriters.length; i += 1) {
-        const first = sortedWriters[i];
-        const second = sortedWriters[i + 1];
-        if (first !== undefined && second !== undefined) {
-          addOrderEdge(first, second);
+    const hasPath = (start: string, goal: string): boolean => {
+      const visited = new Set<string>([start]);
+      const queue: string[] = [start];
+      let head = 0;
+      while (head < queue.length) {
+        const cur = queue[head];
+        head += 1;
+        if (cur === undefined) break;
+        const nexts = adjacency.get(cur);
+        if (nexts === undefined) continue;
+        for (const nxt of nexts) {
+          if (nxt === goal) return true;
+          if (!visited.has(nxt)) {
+            visited.add(nxt);
+            queue.push(nxt);
+          }
         }
       }
-    }
+      return false;
+    };
 
-    // 2. Provider-before-consumer edges: both explicit branch.consumedSymbols and registered graph edges.
+    // 1. Add provider-before-consumer dependency edges first.
     for (const branch of branches) {
       const consumed = consumedByBranch.get(branch.branchId) ?? new Set<string>();
       for (const consumedKey of consumed) {
@@ -488,10 +663,28 @@ export class SemanticLeaseGraph {
       }
     }
 
+    // 2. Serialize direct write-write collisions only where no dependency path already exists.
+    const directWriteConflicts: {
+      readonly symbolKey: string;
+      readonly branchIds: readonly string[];
+    }[] = [];
+    for (const [symbolKey, writers] of modifiedBySymbol.entries()) {
+      const uniqueWriters = [...new Set(writers)].sort(codeUnitCompare);
+      if (uniqueWriters.length <= 1) continue;
+      directWriteConflicts.push({ symbolKey, branchIds: uniqueWriters });
+      for (let i = 0; i + 1 < uniqueWriters.length; i += 1) {
+        const first = uniqueWriters[i];
+        const second = uniqueWriters[i + 1];
+        if (first === undefined || second === undefined) continue;
+        if (hasPath(first, second) || hasPath(second, first)) continue;
+        addOrderEdge(first, second);
+      }
+    }
+
     // 3. Wave-by-wave Kahn's topological sort.
     const waves: SemanticMergeWave[] = [];
     const scheduled = new Set<string>();
-    let frontier = branchIds.filter((id) => (inDegree.get(id) ?? 0) === 0).sort();
+    let frontier = branchIds.filter((id) => (inDegree.get(id) ?? 0) === 0).sort(codeUnitCompare);
 
     while (frontier.length > 0) {
       const waveIndex = waves.length;
@@ -514,10 +707,10 @@ export class SemanticLeaseGraph {
           }
         }
       }
-      frontier = nextFrontier.sort();
+      frontier = nextFrontier.sort(codeUnitCompare);
     }
 
-    const cyclicBranchIds = branchIds.filter((id) => !scheduled.has(id)).sort();
+    const cyclicBranchIds = branchIds.filter((id) => !scheduled.has(id)).sort(codeUnitCompare);
     return {
       waves,
       cyclicBranchIds,
@@ -541,8 +734,8 @@ export interface SemanticLeaseBenchmarkReport {
 }
 
 /**
- * Benchmark helper comparing cross-file semantic hazard detection against file-lock-only
- * execution over 250 symbols and 200 cross-file dependency edges.
+ * Simulated benchmark helper comparing cross-file semantic hazard detection against
+ * file-lock-only execution over 250 symbols and 200 cross-file dependency edges.
  */
 export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
   const start = performance.now();
@@ -564,7 +757,6 @@ export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
   let preWriteConflictsCaught = 0;
   let silentConflictsWithoutGraph = 0;
 
-  // 200 downstream workers hold active consumer leases in separate files.
   for (let i = 0; i < dependencyEdges; i += 1) {
     const consumerIdx = 50 + i;
     const sig = sha256Hex(`v1:useService${consumerIdx}`);
@@ -579,7 +771,6 @@ export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
     leaseOperations += 1;
   }
 
-  // Establish initial v1 signatures on the 50 provider symbols.
   for (let p = 0; p < 50; p += 1) {
     const init = graph.acquireSymbolLease({
       holderNodeId: `worker-init-${p}`,
@@ -595,7 +786,6 @@ export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
     leaseOperations += 1;
   }
 
-  // 50 provider workers attempt breaking v2 signature mutations while consumers are active.
   for (let p = 0; p < 50; p += 1) {
     const outcome = graph.acquireSymbolLease({
       holderNodeId: `worker-provider-${p}`,
@@ -607,14 +797,12 @@ export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
       signatureText: `serviceApi${p}(ctx, opts): Promise<ResultV2>`,
     });
     leaseOperations += 1;
-    // A file-only lock would NOT detect any of these because provider and consumer are different files!
     silentConflictsWithoutGraph += 1;
     if (!outcome.granted) {
       preWriteConflictsCaught += 1;
     }
   }
 
-  // Plan topological merge waves for 60 provider + consumer branches.
   const branches: MergeBranchSpec[] = [];
   for (let p = 0; p < 20; p += 1) {
     branches.push({
@@ -641,6 +829,11 @@ export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
 
   const wavePlan = graph.planTopologicalMergeWaves(branches);
   const elapsedMs = Number((performance.now() - start).toFixed(2));
+  const uncaughtConflicts = Math.max(0, silentConflictsWithoutGraph - preWriteConflictsCaught);
+  const silentConflictRateWithGraphPct =
+    silentConflictsWithoutGraph === 0
+      ? 0
+      : Number(((uncaughtConflicts / silentConflictsWithoutGraph) * 100).toFixed(2));
 
   return {
     workersSimulated: dependencyEdges + 50,
@@ -649,7 +842,7 @@ export function runSemanticLeaseBenchmark(): SemanticLeaseBenchmarkReport {
     leaseOperations,
     preWriteConflictsCaught,
     silentConflictsWithoutGraph,
-    silentConflictRateWithGraphPct: 0,
+    silentConflictRateWithGraphPct,
     contractsBroadcast: graph.listContracts().length,
     mergeWavesPlanned: wavePlan.waves.length,
     elapsedMs,
