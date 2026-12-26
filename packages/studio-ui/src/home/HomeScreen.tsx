@@ -326,7 +326,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
             {agents.length > 0 && !orientationDismissed && (
               <section className="home-orientation" data-testid="home-orientation" aria-label="Getting started">
                 <p className="home-orientation-copy">
-                  New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> anytime for help and shortcuts.
+                  New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> for help and shortcuts.
                 </p>
                 {live && (
                   <div className="home-orientation-actions">
