@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1756,
-    "fields": 14186
+    "fields": 14187
   },
   "types": [
     {
@@ -12937,6 +12937,11 @@
         "flushOnExit",
         "fetch",
         "sleep",
+        {
+          "name": "excludeKinds",
+          "from": "FutureAgiTraceSinkOptions",
+          "in": "packages/core/src/futureagi-tracing.ts"
+        },
         {
           "name": "projectName",
           "from": "FutureAgiSpanOptions",

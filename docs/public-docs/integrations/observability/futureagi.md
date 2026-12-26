@@ -246,6 +246,7 @@ Building the sink or the exporter yourself is for code that cannot use the envir
 | `flushOnExit` | `boolean` | No | `true` | Flush what is still buffered when the process is about to exit. |
 | `fetch` | `typeof globalThis.fetch` | No | — | `fetch` for the POSTs, injected for tests. When absent, the global `fetch`. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Waits between retries, injected for tests. |
+| `excludeKinds` | `string[]` | No | — | Event kinds never sent, added to `DEFAULT_OTEL_EXCLUDED_KINDS` (the token-level stream events), for example `["model.stream.raw"]` to keep the one root-span event per provider stream frame out of the timeline. Unlike `OtelEgressOptions.excludeKinds`, which replaces the list, this can only narrow what is sent: it never re-enables the token-level events. Absent or `[]` is today's default. Excluded events count as `kind_excluded`. |
 | `projectName` | `string` | No | — | The `project_name` resource attribute for every trace. When absent or blank, each trace is named after the `name` of the agent whose `run.started` comes first, then that agent's id, then `omega`. |
 | `captureContent` | `boolean` | No | `false` | Send prompts, answers, tool input and output, and other free text (the user id, a failed run's error text, provider fallback errors). When false, spans carry structure, timing, names, token counts and ids only. |
 | `secretValues` | `string[]` | No | — | Supply exact secret values of at least 8 characters for literal replacement with `[redacted]` before JSON text is parsed. JSON escaping can prevent a match, and later JSON reserialization can expose a supplied value. |
@@ -272,7 +273,10 @@ Delivery settings:
 - `flushIntervalMs`: when a running trace is idle this long, the spans that have ended are sent. A span still open waits for its end.
 - `maxQueue`: the most events held across unsent traces.
 - `flushOnExit`: send what is left when the process is about to exit.
+- `excludeKinds`: event kinds never sent, added to the default `model.stream.delta`, `model.stream.token` and `model.stream.chunk`. `["model.stream.raw"]` keeps the one root-span event per provider stream frame out, so a long run's timeline keeps its model and tool events. Unlike `OtelEgressOptions.excludeKinds`, which replaces the list, this only adds to it: absent or `[]` is the default.
 - `fetch` and `sleep`: replace the HTTP call and the wait between retries, for tests.
+
+The sink the runtime attaches from `FI_API_KEY` and `FI_SECRET_KEY` has no variable for `excludeKinds` yet. To use it with those keys, build the sink with `createFutureAgiTraceSinkFromEnv(env, { excludeKinds })` and pass it as `trace`.
 
 ### FutureAgiTraceExporterOptions
 

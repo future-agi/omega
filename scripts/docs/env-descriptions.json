@@ -459,6 +459,10 @@
       "group": "Tracing",
       "description": "How old a trace may get, in milliseconds, before it is exported without its end; the batch with the run's end sends the root span again, finished. The default is 300000."
     },
+    "OMEGA_OTEL_EXCLUDE_KINDS": {
+      "group": "Tracing",
+      "description": "Comma-separated event kinds kept out of OTLP export, added to the default `model.stream.delta`, `model.stream.token` and `model.stream.chunk`; for example `model.stream.raw`, one root-span event per provider stream frame. It never re-enables the defaults, and unset or blank keeps them unchanged. A programmatic `excludeKinds` passed to `resolveOtelEgressFromEnv` wins."
+    },
     "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT": {
       "group": "Tracing",
       "description": "How long one OTLP traces request may take, in milliseconds, before it is aborted and counted as failed. It wins over `OTEL_EXPORTER_OTLP_TIMEOUT`; the default is 10000."

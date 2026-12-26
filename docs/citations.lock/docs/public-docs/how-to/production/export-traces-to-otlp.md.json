@@ -13,7 +13,7 @@
       "packages/core/src/default-trace-sink.ts:317-337": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "28cbd3df8b63" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/otel-egress-delivery.ts:66-67": [{ "text": "/** The sink's default: two attempts, no delay, any failure retried. */", "sha": "9f27f4497412" }],
-      "packages/core/src/otel-egress.ts:1095-1138": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "2c8275ada75f" }, { "text": "export function resolveOtelEgressFromEnv(", "sha": "2c8275ada75f" }],
+      "packages/core/src/otel-egress.ts:1095-1138": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "201839ce66d6" }, { "text": "export function resolveOtelEgressFromEnv(", "sha": "201839ce66d6" }],
       "packages/core/src/otel-egress.ts:510-519": [{ "text": "if (options.flushOnExit ?? true) {", "sha": "5f6f46e3daaa" }],
       "packages/core/src/otel-egress.ts:581-587": [{ "text": "if ((OTEL_RUN_TERMINAL_KINDS.has(event.kind) || endsWorkflow(event)) && (this.encodeTrace !== undefined", "sha": "e5aaeac5532a" }],
       "packages/core/src/otel-genai-spans.ts:436": [{ "text": "name: `chat ${stringAttr(request.data.requestModel) ?? stringAttr(request.data.model) ?? \"model\"}`,", "sha": "126abed94f06" }],

@@ -247,6 +247,7 @@ The exporter has two sets of settings:
 | `OMEGA_OTEL_FLUSH_MS` | positive integer | `5000` | How long a trace with no model or tool call open may sit idle before it is sent unfinished. |
 | `OMEGA_OTEL_MAX_TRACE_AGE_MS` | positive integer, milliseconds | `300000` | How old a trace may get before it is sent unfinished, however busy. |
 | `OMEGA_OTEL_BATCH_SIZE` | positive integer | `128` | The most spans in one request; a bigger trace is split. |
+| `OMEGA_OTEL_EXCLUDE_KINDS` | comma-separated event kinds | unset | Kinds never exported, added to the default `model.stream.delta`, `.token` and `.chunk`. `model.stream.raw` keeps the one root-span event per provider stream frame in the process. |
 
 Numeric settings that do not parse or are out of range use their defaults. Each exporter `resolveOtelEgressFromEnv` returns has its own queue.
 

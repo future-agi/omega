@@ -109,7 +109,7 @@ export interface OtelEgressStats {
  * `resolveOtelEgressFromEnv` builds these from the standard OpenTelemetry variables:
  * `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (or `OTEL_EXPORTER_OTLP_ENDPOINT`),
  * `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, and the Omega-only
- * `OMEGA_OTEL_MAX_QUEUE`, `OMEGA_OTEL_BATCH_SIZE`, `OMEGA_OTEL_FLUSH_MS` and `OMEGA_OTEL_MAX_TRACE_AGE_MS`, and the request timeout from
+ * `OMEGA_OTEL_MAX_QUEUE`, `OMEGA_OTEL_BATCH_SIZE`, `OMEGA_OTEL_FLUSH_MS`, `OMEGA_OTEL_MAX_TRACE_AGE_MS` and `OMEGA_OTEL_EXCLUDE_KINDS` (kinds added to the default `excludeKinds`), and the request timeout from
  * `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT` (or `OTEL_EXPORTER_OTLP_TIMEOUT`).
  */
 export interface OtelEgressOptions {
@@ -218,7 +218,7 @@ export interface OtelEgressOptions {
    * Event kinds never exported. Token-level streaming draws from its own budget and is excluded by
    * default: streaming a span per token is how a $50/month observability bill becomes $5,000.
    *
-   * A list you pass replaces the defaults rather than adding to them. Excluded events count as
+   * A list you pass replaces the defaults rather than adding to them; `OMEGA_OTEL_EXCLUDE_KINDS` and `FutureAgiTraceSinkOptions.excludeKinds` add instead. Excluded events count as
    * `kind_excluded`.
    *
    * @default DEFAULT_OTEL_EXCLUDED_KINDS
@@ -1070,7 +1070,7 @@ function resolveSampler(env: Readonly<Record<string, string | undefined>>): { sa
  * without a caller they use their named root sampler.
  * `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, then `OTEL_EXPORTER_OTLP_TIMEOUT` (milliseconds per POST, default
  * 10000); `OMEGA_OTEL_MAX_QUEUE` (default 100000), `OMEGA_OTEL_BATCH_SIZE` (most spans per POST, default
- * 128), `OMEGA_OTEL_FLUSH_MS` (default 5000) and `OMEGA_OTEL_MAX_TRACE_AGE_MS` (default 300000). A value that does not parse, or is out of range, falls
+ * 128), `OMEGA_OTEL_FLUSH_MS` (default 5000) and `OMEGA_OTEL_MAX_TRACE_AGE_MS` (default 300000); `OMEGA_OTEL_EXCLUDE_KINDS` (comma-separated event kinds added to `DEFAULT_OTEL_EXCLUDED_KINDS`, never replacing it). A value that does not parse, or is out of range, falls
  * back to its default. `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` enables content only for
  * the exact value `true` (case-sensitive, no whitespace trimming); unset and all other values are off.
  *
@@ -1122,7 +1122,7 @@ export function resolveOtelEgressFromEnv(
     requestTimeoutMs: resolvedRequestTimeoutMs,
     flushIntervalMs: positiveInt(env.OMEGA_OTEL_FLUSH_MS, DEFAULT_FLUSH_INTERVAL_MS),
     maxTraceAgeMs: digitsPositiveInt(env.OMEGA_OTEL_MAX_TRACE_AGE_MS, DEFAULT_MAX_TRACE_AGE_MS),
-    sampleRatio: sampler.sampleRatio,
+    sampleRatio: sampler.sampleRatio, ...excludeKindsFromEnv(env),
     retry: {
       maxAttempts: 5,
       backoffMs: Math.min(500, resolvedRequestTimeoutMs),
@@ -1147,3 +1147,16 @@ function digitsPositiveInt(raw: string | undefined, fallback: number): number {
 import { sendPiece, type PieceBuffer } from "./otel-egress-pieces.js";
 import { otlpWireId } from "./otlp-wire-id.js";
 import { localOnlyFetch } from "./local-only.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * `OMEGA_OTEL_EXCLUDE_KINDS`: comma-separated event kinds kept out of env-configured OTLP export, added to
+ * {@link DEFAULT_OTEL_EXCLUDED_KINDS} (for example `model.stream.raw`, one root-span event per provider stream
+ * frame). Unlike `OtelEgressOptions.excludeKinds`, which replaces the list, the variable can only narrow what
+ * leaves the process: it never re-enables the token-level stream events. Unset, blank or only commas returns no
+ * `excludeKinds` at all, so the sink keeps its default exactly. Spread before the caller's overrides, which win.
+ */
+function excludeKindsFromEnv(env: Readonly<Record<string, string | undefined>>): { readonly excludeKinds?: readonly string[] } {
+  const extra = (env.OMEGA_OTEL_EXCLUDE_KINDS ?? "").split(",").map((kind) => kind.trim()).filter((kind) => kind !== "");
+  return extra.length === 0 ? {} : { excludeKinds: [...new Set([...DEFAULT_OTEL_EXCLUDED_KINDS, ...extra])] };
+}
