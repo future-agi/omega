@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Composer as ChatComposer } from "../chat/Composer.js";
 import type { SendIdentity } from "../home/send-identity.js";
 import { reloadKeepingText, restoreText } from "../app/reload-keeping-text.js";
-import { heldText, holdText } from "./carried-text.js";
+import { heldText, holdText, useKeyAskedLetsTextGo } from "./carried-text.js";
 import { Composer } from "./Composer.js";
 
 const page = vi.hoisted(() => ({
@@ -218,7 +218,7 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
   const project = (name: string, version = "1.13.2") =>
     JSON.stringify([{ name: "omega dev", version }, name, "manifest", "file", "/shop", null]);
   /** The page goes and comes back, by the same tab: nothing but its session storage is left. */
-  const reload = (after = project("shop", "1.13.3")) => {
+  const reload = (after = project("shop", "1.13.3"), info?: object) => {
     const gone = page.connection;
     vi.stubGlobal("location", { reload: vi.fn() });
     reloadKeepingText();
@@ -226,7 +226,7 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
     vi.unstubAllGlobals();
     close();
     heldText(gone).length = 0;
-    page.connection = {};
+    page.connection = info === undefined ? {} : { info };
     page.identity = { label: "Shop", project: after };
     restoreText();
   };
@@ -286,6 +286,86 @@ describe("text that stands in a box when the page is loaded anew by its own Relo
     reload();
     await mount(workspace("flow", null));
     expect(box("run-input")).toBe('{"topic":"refunds"}');
+  });
+
+  const signedIn = (id: string) => ({ caller: { name: id, kind: "user", id } });
+  const ANN = signedIn("ann");
+  it.each([
+    ["the same person", ANN, ANN, true],
+    ["another person", ANN, signedIn("ben"), false],
+    ["a person, where nobody was signed in", {}, ANN, false],
+    ["nobody, where a person was signed in", ANN, {}, false],
+  ])("is given to %s who comes back: %s", async (_who, before, after, given) => {
+    page.connection = { info: before };
+    await mount(workspace("flow", null));
+    await type("run-input", '{"topic":"refunds"}');
+    reload(undefined, after);
+    await mount(workspace("flow", null));
+    expect(box("run-input")).toBe(given ? '{"topic":"refunds"}' : "{}");
+  });
+
+  it("is let go once the page asks for a key, also for the same person", async () => {
+    const Gate = ({ kind }: { readonly kind: string }) => {
+      useKeyAskedLetsTextGo(kind);
+      return null;
+    };
+    for (const [gate, kept] of [
+      ["checking", '{"topic":"refunds"}'],
+      ["offline", '{"topic":"refunds"}'],
+      ["no-token", "{}"],
+      ["rejected", "{}"],
+      ["forbidden", "{}"],
+    ] as const) {
+      page.connection = { info: ANN };
+      await mount(workspace("flow", null));
+      await type("run-input", '{"topic":"refunds"}');
+      reload(undefined, ANN);
+      await mount(<Gate kind={gate} />);
+      close();
+      await mount(workspace("flow", null));
+      expect(box("run-input"), gate).toBe(kept);
+      close();
+      heldText(page.connection).length = 0;
+    }
+  });
+
+  it("is not kept from an earlier connection of the same page", async () => {
+    await mount(workspace("flow", null));
+    await type("run-input", '{"topic":"refunds"}');
+    close();
+    // The page was accepted again: perhaps by somebody else.
+    page.identity = { ...page.identity };
+    reload();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("goes along as far as there is room, the shortest first, and what does not fit is asked about", async () => {
+    const room = 400;
+    const put = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, text) {
+      if (text.length > room) throw new DOMException("full", "QuotaExceededError");
+      put.call(this, key, text);
+    });
+    const ask = vi.fn(() => false);
+    vi.stubGlobal("confirm", ask);
+    typedOnCard("long", "x".repeat(room));
+    typedOnCard("short", "hello");
+    vi.stubGlobal("location", { reload: vi.fn() });
+    reloadKeepingText();
+    expect(ask).toHaveBeenCalledWith(
+      "What you typed for long is too long to be kept over the reload. Copy it first, or reload without it now?",
+    );
+    expect(location.reload).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    reloadKeepingText();
+    expect(location.reload).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    heldText(page.connection).length = 0;
+    page.connection = {};
+    restoreText();
+    await mount(workspace("short", null));
+    expect(box("run-input")).toBe('"hello"');
   });
 
   it("is not given to another project, and nothing is stored where nothing was typed", async () => {

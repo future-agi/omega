@@ -7,8 +7,8 @@ const KEY = "omega-studio-unsent";
 export interface KeptText {
   readonly entry: { readonly id: string; readonly label: string };
   readonly thread?: string | undefined;
-  /** The project it was typed in: another one never gets it. */
-  readonly project: string;
+  /** The project it was typed in and the person who was signed in: nobody else gets it, nor another project. */
+  readonly owner: string;
   readonly text: string;
   readonly input: unknown;
   readonly raw?: string | undefined;
@@ -25,12 +25,19 @@ export function keepOverReload(holds: () => readonly KeptText[]): () => void {
   };
 }
 
+/** Loads the page anew. What the tab cannot store is named first, and then it is the person's choice. */
 export function reloadKeepingText(): void {
-  const held = [...boxes].flatMap((holds) => holds());
+  const size = (item: KeptText) => item.text.length + (item.raw?.length ?? 0);
+  const held = [...boxes].flatMap((holds) => holds()).sort((a, b) => size(a) - size(b));
+  let fits = 0;
+  // The shortest first: a very long text does not take the others with it.
   try {
-    if (held.length > 0) sessionStorage.setItem(KEY, JSON.stringify(held));
+    for (; fits < held.length; fits += 1)
+      sessionStorage.setItem(KEY, JSON.stringify(held.slice(0, fits + 1)));
   } catch {
-    // A tab without storage loses them, as with the browser's own reload.
+    const names = [...new Set(held.slice(fits).map((item) => item.entry.label))].join(" and ");
+    const asked = `What you typed for ${names} is too long to be kept over the reload. Copy it first, or reload without it now?`;
+    if (!confirm(asked)) return;
   }
   location.reload();
 }
@@ -48,11 +55,16 @@ export function restoreText(): void {
   }
 }
 
-/** What waited for the project that `of` names, once. */
+/** What waited for the owner that `of` names, once. */
 export function takeWaiting(of: () => string | undefined): readonly KeptText[] {
   if (waiting.length === 0) return [];
-  const project = of();
-  const mine = waiting.filter((item) => item.project === project);
-  waiting = waiting.filter((item) => item.project !== project);
+  const owner = of();
+  const mine = waiting.filter((item) => item.owner === owner);
+  waiting = waiting.filter((item) => item.owner !== owner);
   return mine;
+}
+
+/** Nothing waits any longer. */
+export function letWaitingGo(): void {
+  waiting = [];
 }
