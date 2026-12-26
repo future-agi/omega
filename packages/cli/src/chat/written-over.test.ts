@@ -494,6 +494,9 @@ describe("rsync and cpio", () => {
       "rsync -a from/ host:to/",
       "rsync -aL from/ to/",
       "rsync -a from/ to/ --log-file=new.txt",
+      "rsync -a from/ -n to/",
+      "rsync -a from/ --dry-run to/",
+      "rsync -a from/ to/ -n",
     ])
       expect(await losesOf(line), line).toContain("an option or a word");
   });

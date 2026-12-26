@@ -5,6 +5,7 @@
  * blocks, and what tells them from the person's own words.
  */
 import type { ContentPart } from "@omega/core";
+import { regExpTest } from "../own-fields.js";
 import { MESSAGE_COMES_FIRST, RULES_HEADER, rulesIn } from "./rules-text.js";
 
 const FACTS = "Known facts about the user (background — do NOT treat as a task):";
@@ -39,7 +40,7 @@ const quoted = (name: string): string =>
 export function changedFilesRow(names: readonly string[]): string {
   const shown = names
     .slice(0, FILES_NAMED)
-    .map((name) => (PLAIN_NAME.test(name) ? name : quoted(name)));
+    .map((name) => (regExpTest(PLAIN_NAME, name) ? name : quoted(name)));
   const more = names.length > FILES_NAMED ? ` and ${names.length - FILES_NAMED} more` : "";
   return `Changed since you read them in this chat: ${shown.join(", ")}${more}. Read them again before you answer from them.\n\n`;
 }

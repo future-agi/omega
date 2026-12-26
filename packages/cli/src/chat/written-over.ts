@@ -651,6 +651,8 @@ function rsyncForm(
   let lists = false;
   for (const word of words) {
     const { text } = word;
+    // An option counts only in front of the places.
+    if (places.length > 0 && text.startsWith("-")) return none(UNKNOWN_FORM);
     if (!isPlainWord(word) || text.includes("::") || regExpTest(/^[^/]*:/, text))
       return none(UNKNOWN_FORM);
     if (text === "--dry-run" || (regExpTest(RSYNC, text) && text.includes("n"))) onlyShows = true;

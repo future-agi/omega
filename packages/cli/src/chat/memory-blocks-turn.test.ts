@@ -54,6 +54,8 @@ async function* scripted(lines: readonly string[]): AsyncIterable<string> {
 // browser family in the tools line ("browser automation (`browser_open` and page actions); "), which the canonical
 // form drops, and the self-awareness line's browser state ("browser=unavailable(/browser)" or
 // "browser=on-demand(auto;/browser)"), which becomes browser=<browser>. So the bytes hash the same with or without one.
+// A third part differs by whether commands have a folder of their own for temporary files (refused-anyway.ts): on macOS and on a Linux machine
+// with /run/user/<uid> they do, in many containers they do not. The canonical form drops that line.
 function machineNeutral(text: string, workspace: string): string {
   const real = (value: string): string => { try { return realpathSync(value); } catch { return value; } };
   const pairs: Array<[string, string]> = [];
@@ -64,7 +66,8 @@ function machineNeutral(text: string, workspace: string): string {
   const neutral = pairs.reduce((out, [candidate, token]) => out.split(candidate).join(token), text);
   return neutral.split(`- Platform: ${process.platform}-${process.arch}`).join("- Platform: <platform>")
     .split("load on demand: browser automation (`browser_open` and page actions); ").join("load on demand: ")
-    .replace(/browser=(?:unavailable|mounted|on-demand)\([^)]*\)/gu, "browser=<browser>");
+    .replace(/browser=(?:unavailable|mounted|on-demand)\([^)]*\)/gu, "browser=<browser>")
+    .replace(/\\n- Temporary files of commands: in \\"\$TMPDIR\\", not in (?:<tmp>|\/tmp)/gu, "");
 }
 
 function systemOf(request: ModelRequest): string {
