@@ -161,3 +161,105 @@ describe("Continue of a run that was cut off", () => {
     expect(go.mock.calls).toEqual([["run_1"]]);
   });
 });
+
+describe("while a run is read again before its question", () => {
+  const readings = () => {
+    const waiting: {
+      readonly answer: (value: StudioRunView) => void;
+      readonly fail: (error: Error) => void;
+    }[] = [];
+    h.getRun.mockImplementation(
+      () => new Promise((answer, fail) => void waiting.push({ answer, fail })),
+    );
+    return waiting;
+  };
+  const twice = (runId: string) =>
+    act(async () => {
+      ask(runId);
+      ask(runId);
+    });
+
+  it("asks once when Continue is pressed twice, and not again after either answer", async () => {
+    for (const [answer, runs] of [
+      ["continue-again-confirm", 1],
+      ["continue-again-keep", 1],
+    ] as const) {
+      const waiting = readings();
+      await draw(view("run_1", ["ben"], "running"));
+      await twice("run_1");
+      expect(waiting).toHaveLength(1);
+      await act(async () => waiting[0]!.answer(view("run_1", ["ben"])));
+      expect(sheet()?.textContent).toContain("Run Pay Ben again?");
+      await press(answer);
+      expect(sheet()).toBeNull();
+      expect(go).toHaveBeenCalledTimes(runs);
+    }
+  });
+
+  it("continues once when Continue is pressed twice and there is nothing to ask", async () => {
+    const waiting = readings();
+    await draw(view("run_1", ["route"], "running"));
+    await twice("run_1");
+    for (const { answer } of waiting) await act(async () => answer(view("run_1", ["route"])));
+    expect(go.mock.calls).toEqual([["run_1"]]);
+  });
+
+  it("does nothing for a run that is no longer on screen when its reading comes, or fails", async () => {
+    const waiting = readings();
+    for (const next of [["ben"], ["route"]]) {
+      await draw(view("run_1", [], "running"));
+      await act(async () => ask("run_1"));
+      await draw(view("run_2", [], "succeeded"));
+      await act(async () => waiting.at(-1)!.answer(view("run_1", next)));
+    }
+    await draw(view("run_1", [], "running"));
+    await act(async () => ask("run_1"));
+    await draw(view("run_2", [], "succeeded"));
+    await act(async () => waiting.at(-1)!.fail(new Error("offline")));
+    expect(waiting).toHaveLength(3);
+    expect(sheet()).toBeNull();
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the page itself is left meanwhile", async () => {
+    const waiting = readings();
+    await draw(view("run_1", [], "running"));
+    await act(async () => ask("run_1"));
+    await act(async () => root.render(null));
+    await act(async () => waiting[0]!.answer(view("run_1", ["route"])));
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("asks at once when the page has the newer reading by itself, and leaves the slow one", async () => {
+    const waiting = readings();
+    await draw(view("run_1", [], "running"));
+    await act(async () => ask("run_1"));
+    await draw(view("run_1", ["ben"]));
+    await act(async () => ask("run_1"));
+    await press("continue-again-keep");
+    await act(async () => waiting[0]!.answer(view("run_1", ["ben"])));
+    expect(sheet()).toBeNull();
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("keeps the question about an earlier turn when that turn is the one that comes on screen", async () => {
+    const waiting = readings();
+    await draw(view("run_2", [], "succeeded"));
+    await act(async () => ask("run_1"));
+    await draw(view("run_1", [], "running"));
+    await act(async () => waiting[0]!.answer(view("run_1", ["ben"])));
+    expect(sheet()?.textContent).toContain("Run Pay Ben again?");
+  });
+
+  it("reads another run that is asked about meanwhile, and only that one counts", async () => {
+    const waiting = readings();
+    await draw(view("run_3", [], "succeeded"));
+    await act(async () => ask("run_1"));
+    await act(async () => ask("run_2"));
+    await act(async () => waiting[0]!.answer(view("run_1", ["route"])));
+    expect(go).not.toHaveBeenCalled();
+    await act(async () => waiting[1]!.answer(view("run_2", ["ben"])));
+    await press("continue-again-confirm");
+    expect(go.mock.calls).toEqual([["run_2"]]);
+  });
+});

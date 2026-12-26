@@ -101,7 +101,8 @@ export interface ContinueGuard {
 
 /**
  * `go` continues a run; `ask` puts the question before it. `shown` is the run on screen, whose view is taken when `ask` gets
- * none. A run whose reading is older than its stop is read again first, and asked about in general words when it cannot be.
+ * none. A run whose reading is older than its stop is read again first, and asked about in general words when it cannot be:
+ * once at a time, and what comes back counts only while the person has decided nothing else since.
  */
 export function useContinueGuard({
   shown,
@@ -129,15 +130,25 @@ export function useContinueGuard({
   >();
   const latest = useRef({ shown, entry, graph, go });
   latest.current = { shown, entry, graph, go };
-  // Another turn on screen (the Back button): the question about the one before goes.
+  // The reading that is on its way. Taken away, its answer is not looked at any more.
+  const reading = useRef<{ readonly runId: string } | undefined>(undefined);
+  // Another turn on screen (the Back button): the question about the one before goes, and so does a reading for it.
   const shownId = shown?.runId;
   useEffect(() => {
-    setAsked(undefined);
+    if (reading.current?.runId !== shownId) reading.current = undefined;
+    setAsked((current) => (current?.runId === shownId ? current : undefined));
   }, [shownId]);
+  useEffect(
+    () => () => {
+      reading.current = undefined;
+    },
+    [],
+  );
   const ask = useCallback(
     (runId: string, given?: StudioRunView | undefined) => {
       const here = latest.current.shown?.runId === runId ? latest.current.shown : undefined;
       const decide = (view: StudioRunView) => {
+        reading.current = undefined;
         const kept = keepsCalls(latest.current.entry, connection.info?.server?.name);
         const steps = cutOffSteps(view, latest.current.graph).filter(
           (step) => step.acts && !(kept && step.agent),
@@ -147,17 +158,35 @@ export function useContinueGuard({
       };
       const read = given ?? here?.view;
       if (read?.status === "interrupted") decide(read);
-      else if ((here?.status ?? read?.status) === "paused") latest.current.go(runId);
+      else if ((here?.status ?? read?.status) === "paused") {
+        reading.current = undefined;
+        latest.current.go(runId);
+      }
       // Continue is offered as soon as the run is known to be cut off; what the page holds of it can be from before that. Then
       // it is read again: an older reading names the wrong step, or none.
-      else
+      else if (reading.current?.runId !== runId) {
+        const own = { runId };
+        reading.current = own;
         void connection
           .call((api) => api.getRun(runId))
-          .then(decide, () => setAsked({ runId, steps: [] }));
+          .then(
+            (fresh) => {
+              if (reading.current === own) decide(fresh);
+            },
+            () => {
+              if (reading.current !== own) return;
+              reading.current = undefined;
+              setAsked({ runId, steps: [] });
+            },
+          );
+      }
     },
     [connection],
   );
-  const close = useCallback(() => setAsked(undefined), []);
+  const close = useCallback(() => {
+    reading.current = undefined;
+    setAsked(undefined);
+  }, []);
   return {
     ask,
     sheet:
