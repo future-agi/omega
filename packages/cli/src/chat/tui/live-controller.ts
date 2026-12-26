@@ -9390,7 +9390,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
         });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
-          const apexCmd = handleChatApexSlashCommand(line, process.env); if (apexCmd.handled) { handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() }); return apexCmd.text; } const liveAdvOrUndo = await handleLiveAdvisorOrShadowUndoSlash(line, options.workspaceRoot, options.io.env ?? process.env); if (liveAdvOrUndo !== undefined) { if (liveAdvOrUndo.advisor !== undefined) handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields(), advisor: liveAdvOrUndo.advisor }); return liveAdvOrUndo.text; }
+          const liveAsked = askLiveAdvisorOrShadowUndo(line, options.workspaceRoot, options.io.env ?? process.env); const liveAdvOrUndo = liveAsked === undefined ? undefined : await liveAsked; if (liveAdvOrUndo !== undefined) { if (liveAdvOrUndo.advisor !== undefined) handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields(), advisor: liveAdvOrUndo.advisor }); currentCommandOutput().push(liveAdvOrUndo.text); return undefined; } // the answer is shown; a returned text would go to the model as the user's message
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
           if (slashToken !== undefined) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -17300,31 +17300,42 @@ function startAsked(failure: StartupFailureCard | undefined, args: readonly stri
 }
 import type { StartAsked } from "./types.js";
 import { askedOf } from "../named-setup-model.js";
-import { handleChatApexSlashCommand, isChatApexEnabled } from "../operator-apex.js";
+import { isChatApexEnabled } from "../operator-apex.js";
 
-async function handleLiveAdvisorOrShadowUndoSlash(
+interface LiveSlashAnswer {
+  readonly text: string;
+  readonly advisor?: { readonly mode: "auto" | "panel" | "single" | "off"; readonly panelSize?: number };
+}
+
+/**
+ * `/advisor` and `/undo <checkpoint>`, answered here. `undefined`, and not a promise, for every other line: the
+ * dispatcher waits for nothing before it runs that one, so a permission command is in force before the next key is read.
+ */
+function askLiveAdvisorOrShadowUndo(
   line: string,
   workspaceRoot: string | undefined,
   env: Record<string, string | undefined>,
-): Promise<{ readonly text: string; readonly advisor?: { readonly mode: "auto" | "panel" | "single" | "off"; readonly panelSize?: number } } | undefined> {
+): Promise<LiveSlashAnswer | undefined> | undefined {
   const trimmed = line.trim();
-  if (/^\/advisor(?:\s|$)/iu.test(trimmed)) {
-    const mod = await import("../advisor-escalation.js");
-    const cur = mod.resolveAdvisorModeFromEnv(env);
-    const res = mod.parseAdvisorSlashCommand(trimmed, cur, env);
-    if (res !== undefined && res.handled) {
-      return {
-        text: res.json !== undefined ? JSON.stringify(res.json) : res.text,
-        advisor: { mode: res.mode, ...(res.models.length >= 2 ? { panelSize: res.models.length } : {}) },
-      };
-    }
-  }
-  const undoMatch = /^\/undo\s+(.+)$/iu.exec(trimmed);
-  if (undoMatch !== null && workspaceRoot !== undefined && undoMatch[1]!.trim() !== "--json") {
-    const mod = await import("../shadow-undo-wiring.js");
-    const bridge = mod.createChatShadowUndoBridge(workspaceRoot);
-    const out = await bridge.handleUndoCommand(undoMatch[1]!.trim());
-    return { text: out.text };
-  }
-  return undefined;
+  if (/^\/advisor(?:\s|$)/iu.test(trimmed)) return answerLiveAdvisor(trimmed, env);
+  const checkpoint = /^\/undo\s+(?!--)(.+)$/iu.exec(trimmed)?.[1]; // `/undo --json` and `/undo --force` take back the last edit
+  return checkpoint === undefined || workspaceRoot === undefined ? undefined : answerShadowUndo(checkpoint, workspaceRoot);
+}
+
+async function answerLiveAdvisor(
+  line: string,
+  env: Record<string, string | undefined>,
+): Promise<LiveSlashAnswer | undefined> {
+  const mod = await import("../advisor-escalation.js");
+  const res = mod.parseAdvisorSlashCommand(line, mod.resolveAdvisorModeFromEnv(env), env);
+  if (res === undefined || !res.handled) return undefined;
+  return {
+    text: res.json !== undefined ? JSON.stringify(res.json) : res.text,
+    advisor: { mode: res.mode, ...(res.models.length >= 2 ? { panelSize: res.models.length } : {}) },
+  };
+}
+
+async function answerShadowUndo(checkpoint: string, workspaceRoot: string): Promise<LiveSlashAnswer> {
+  const mod = await import("../shadow-undo-wiring.js");
+  return { text: (await mod.createChatShadowUndoBridge(workspaceRoot).handleUndoCommand(checkpoint)).text };
 }
