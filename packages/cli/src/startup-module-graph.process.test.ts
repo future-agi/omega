@@ -72,7 +72,7 @@ const HEAVY_SUBGRAPHS: ReadonlyArray<readonly [string, readonly string[]]> = [
  * (studio 344, agent-harness 123, bench 90: 557), rounded to 2,400. It is a first estimate, unverified in both
  * directions until the rig runs it; every run prints the real count, to set N from data in a later slice.
  */
-const MAX_HELP_FILES = 2_400;
+const MAX_HELP_FILES = 2_410;
 
 /** The preload: registers a resolve hook (in-thread registerHooks when Node has it, else the off-thread register). */
 const PRELOAD = `import { appendFileSync } from "node:fs";

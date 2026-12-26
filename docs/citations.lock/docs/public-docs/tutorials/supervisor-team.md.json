@@ -53,7 +53,7 @@
       "packages/core/src/society-tree.ts:2430-2436": [{ "text": "/**", "sha": "47781cc2c392" }],
       "packages/core/src/society-tree.ts:2550-2645": [{ "text": "export async function runSocietyTree(", "sha": "8fcf04aa49b3" }],
       "packages/core/src/society-tree.ts:2588-2594": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "f61a1fc1111f" }],
-      "packages/core/src/society-tree.ts:2745-2762": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "625d799d84cd" }]
+      "packages/core/src/society-tree.ts:2751-2768": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "625d799d84cd" }]
     }
   }
 }

@@ -311,7 +311,7 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
   // Root agents draw first, so the shared row budget fills from the top of the tree before child branches.
   const { visible: rootAgents, hiddenDone: rootHidden, hiddenRunning: rootHiddenRunning, hiddenFailed: rootHiddenFailed } = partitionAgents(root.agents, undefined, rowBudget);
   const rootLabelWidth = Math.min(MAX_LABEL, rootAgents.reduce((w, a) => Math.max(w, a.label.length), 0));
-  const leaseTag = formatSocietyLeaseTag(tree.regionLeases);
+  const leaseTag = formatSocietyLeaseTag(tree.regionLeases); const deliberationTag = formatSocietyDeliberationTag(tree.deliberation);
 
   return (
     <Box flexDirection="column">
@@ -322,7 +322,7 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
         {counts.total > 0 && counts.done > 0 && counts.running > 0
           ? <Text color={theme.dim}>{`  ·  ${counts.done} done`}</Text> : null}
         {totalElapsed !== undefined ? <Text color={theme.dim}>{`  ·  ${fmtDuration(totalElapsed)}`}</Text> : null}
-        {leaseTag !== undefined ? <Text color={(tree.regionLeases?.conflicts ?? 0) > 0 || (tree.regionLeases?.violations ?? 0) > 0 ? theme.danger : theme.dim}>{`  ·  ${leaseTag}`}</Text> : null}
+        {leaseTag !== undefined ? <Text color={(tree.regionLeases?.conflicts ?? 0) > 0 || (tree.regionLeases?.violations ?? 0) > 0 ? theme.danger : theme.dim}>{`  ·  ${leaseTag}`}</Text> : null}{deliberationTag !== undefined ? <Text color={theme.accent}>{`  ·  ${deliberationTag}`}</Text> : null}
       </Box>
       {/* The goal. */}
       <Box>
@@ -367,4 +367,14 @@ export function formatSocietyLeaseTag(leases?: SocietyRegionLeaseSummary): strin
   if (leases.active <= 0 && leases.conflicts <= 0 && violations <= 0) return undefined;
   const base = `leases: ${leases.active} active, ${leases.conflicts} conflicts`;
   return violations > 0 ? `${base}, ${violations} violations` : base;
+}
+
+export function formatSocietyDeliberationTag(
+  deliberation: SocietyTree["deliberation"],
+): string | undefined {
+  if (deliberation === undefined || deliberation.agents < 2) return undefined;
+  const parts = [`deliberation: round ${deliberation.round}`, `${deliberation.agents} agents`];
+  if (deliberation.quorum !== undefined) parts.push(`${deliberation.quorum}/${deliberation.agents} quorum`);
+  else if (deliberation.route !== undefined) parts.push(deliberation.route);
+  return parts.join(" · ");
 }

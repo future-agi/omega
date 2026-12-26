@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 707 variables: 533 with a description here and 174 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 712 variables: 533 with a description here and 179 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -664,7 +664,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-174 variables the scan found without a description.
+179 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -685,6 +685,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_ACP_BACKEND` | `packages/agent-server/src/acp-server.ts:1395`, `packages/agent-server/src/acp-server.ts:1485` | `@omega/agent-server` |
 | `OMEGA_ACP_ECHO_TEST` | `packages/agent-server/src/acp-server.ts:2967`, `packages/cli/src/ide-command.ts:410` | `@omega/agent-server`, `@omega/cli` |
 | `OMEGA_ACP_MODEL` | `packages/agent-server/src/acp-server.ts:1399`, `packages/cli/src/ide-command.ts:627`, `packages/cli/src/ide-command.ts:648` | `@omega/agent-server`, `@omega/cli` |
+| `OMEGA_ADVISOR_MODE` | `packages/cli/src/chat/advisor-escalation.ts:70`, `packages/cli/src/chat/advisor-escalation.ts:176` | `@omega/cli` |
+| `OMEGA_ADVISOR_MODELS` | `packages/cli/src/chat/advisor-escalation.ts:60` | `@omega/cli` |
 | `OMEGA_ALLOW_REMOTE_FAILOVER` | named only: `packages/cli/src/chat/durable-turn.ts:265` | `@omega/cli` |
 | `OMEGA_ANTHROPIC_NATIVE` | `packages/cli/src/chat/gateway-billed-cost.ts:526` | `@omega/cli` |
 | `OMEGA_APEX` | `packages/cli/src/delegated-work-lane-runner.ts:172` | `@omega/cli` |
@@ -715,7 +717,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_CHAT_OWN_PROVIDER` | `packages/cli/src/connect/own-provider-in-use.ts:9`, `packages/cli/src/connect/own-provider-in-use.ts:10`; named at `packages/cli/src/connect/own-provider-in-use.ts:6` | `@omega/cli` |
 | `OMEGA_CHAT_RESTART` | `packages/cli/src/chat/restart-note.ts:57`, `packages/cli/src/chat/restart-note.ts:62`, `packages/cli/src/chat/restart-note.ts:63` (+1 more) | `@omega/cli` |
 | `OMEGA_CHAT_SECRET_ENV` | `packages/cli/src/chat/sandbox-policy.ts:118`; named at `packages/cli/src/chat/sandbox-policy.ts:111` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION` | `packages/core/src/omega-apex-organs.ts:375`; named at `packages/cli/src/chat-command.ts:4405` | `@omega/cli`, `@omega/core` |
+| `OMEGA_CHAT_SESSION` | `packages/cli/src/chat/omega-runtime.ts:469`, `packages/core/src/omega-apex-organs.ts:375`, `packages/cli/src/chat/omega-runtime.ts:1521` | `@omega/cli`, `@omega/core` |
 | `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:63` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:65` | `@omega/cli` |
 | `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:64` | `@omega/cli` |
@@ -820,6 +822,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:287` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:1170` | `@omega/cli` |
 | `OMEGA_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:72`; named at `packages/cli/src/chat/state-directory.ts:6` | `@omega/cli` |
+| `OMEGA_SWARM_FABRIC_TOKEN` | named only: `packages/cli/src/chat/swarm-command-surface.ts:513` | `@omega/cli` |
+| `OMEGA_SWARM_FABRIC_URL` | named only: `packages/cli/src/chat/swarm-command-surface.ts:504` | `@omega/cli` |
 | `OMEGA_SWARM_TOKEN` | `packages/cli/src/cli-main.ts:9444`, `packages/cli/src/society-run-command.ts:1237`, `packages/core/src/harness-os/machine/swarm-pool.ts:566` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:150`, `packages/cli/src/telemetry/detached-flush.ts:215`; named at `packages/cli/src/telemetry/detached-flush.ts:35` | `@omega/cli` |
 | `OMEGA_TERMINAL` | `packages/cli/src/chat/background-worktree-actions.ts:133` | `@omega/cli` |
@@ -829,6 +833,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:732` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:741` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:727`, `packages/cli/src/chat/trajectory-erasure.ts:1082`, `packages/core/src/trajectdb-client.ts:657` | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRIBUNAL_MODELS` | `packages/cli/src/chat/advisor-escalation.ts:60` | `@omega/cli` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:34` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:335` | `@omega/cli` |
 | `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:335`; named at `packages/cli/src/chat/verify-tree.ts:39` | `@omega/cli` |

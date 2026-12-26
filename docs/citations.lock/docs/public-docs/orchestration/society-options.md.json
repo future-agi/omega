@@ -146,7 +146,7 @@
       "packages/core/src/society-tree.ts:2550-2617": [{ "text": "export async function runSocietyTree(", "sha": "678b3b34b42a" }],
       "packages/core/src/society-tree.ts:2602-2644": [{ "text": "const wallClockIsDefault = options.maxWallClockMs === undefined", "sha": "2520795a4e93" }],
       "packages/core/src/society-tree.ts:2656-2695": [{ "text": "// OPEN MESH: one shared bus for the WHOLE tree (any→any across nodes). Roster = the full candidate", "sha": "3d26465de9d2" }],
-      "packages/core/src/society-tree.ts:2745-2762": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "625d799d84cd" }],
+      "packages/core/src/society-tree.ts:2751-2768": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "625d799d84cd" }],
       "packages/core/src/society-tree.ts:530-533": [{ "text": "export interface SocietyTreeEventJournal {", "sha": "f6e286e6f52a" }],
       "packages/core/src/society-tree.ts:890-1028": [{ "text": "export interface RunSocietyTreeOptions {", "sha": "b943aa055e62" }],
       "packages/core/src/society-tree.ts:980-1009": [{ "text": "* What a failed delegated child team means for its parent. `\"all\"` (the default): the parent succeeds only when", "sha": "783cd2cb726f" }],
