@@ -39,8 +39,6 @@ The line under the address says where the key is: the project's `.omega/studio.k
 - **What is kept:** the newest 2,000 lines, 1 MB at most, in memory until `omega dev` stops. Of a line longer than 8,192 characters only the start is kept. Where older lines are gone, the list says how many.
 - **Where it is missing:** with `--content-lane=off` and under `omega serve` Studio keeps no lines, and the menu has no such item. The lines are only for the page on the same machine: through a `--tunnel` link the panel says that it can't read them.
 
-LangGraph projects in Python print through Studio's worker, so all their lines carry `err`.
-
 <details><summary>Source</summary>
 
 - `packages/studio/src/worker/output-log.ts` (`StudioOutputLog`): masks, bounds and keeps the lines.

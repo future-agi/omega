@@ -10,6 +10,7 @@ import type {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setLooksOnly } from "../run/reader-words.js";
 import { DecisionCard } from "./DecisionCard.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -70,6 +71,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  setLooksOnly(false);
   await act(async () => root.unmount());
   host.remove();
 });
@@ -97,6 +99,13 @@ it("shows the step's own input as what is approved, and the letter before it as 
   for (const value of ["Waffles", "3", "2268"]) expect(text("decision-approving")).toContain(value);
   expect(text("decision-approving")).not.toContain("looking into your request");
   expect(text("decision-led")).toContain(`What led here: Write to the stall said: ${LETTER}`);
+});
+
+it("does not tell a reader who can only look that they approve it", async () => {
+  setLooksOnly(true);
+  await show(rent, graph({ approvalId: "rent", input: { stall: "{{input.stall}}" } }));
+  expect(text("decision-approving")).toMatch(/^What is to be decided on/);
+  expect(text("decision-approving")).toContain("Waffles");
 });
 
 it("still shows the output it was handed when the step declares no input, or the map is not there", async () => {

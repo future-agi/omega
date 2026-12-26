@@ -432,7 +432,7 @@ export function DecisionCard({
         )}
         {ownInput && !inputInForm && (
           <div className="decision-approving" data-testid="decision-approving">
-            <span className="field-label">{canApprove ? "What you are approving" : "What you are reviewing"}</span>
+            <span className="field-label">{onlyLooks() ? "What is to be decided on" : canApprove ? "What you are approving" : "What you are reviewing"}</span>
             <AnswerView agent={asker} output={interrupt.input} />
           </div>
         )}
