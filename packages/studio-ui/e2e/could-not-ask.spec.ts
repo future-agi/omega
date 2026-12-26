@@ -3,6 +3,7 @@
 //
 //   `app` as an object: Chat says that Studio could not ask, with the line to change; the step's call says it too
 //   that line in the project: the same question asks on the page, and the yes runs the tool
+//   tools that ran and give back, or fail with, core's own sentence: nothing says that they did not run
 
 import { writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -37,6 +38,23 @@ const agents = [desk], providers = [model];
 ${app}
 `;
 
+const SENTENCE = "Tool approval is required, but no approval handler is configured.";
+/** What a tool that ran does, by entry. */
+const RAN = {
+  log: `return ${JSON.stringify(`09:12 pay_back refused: ${SENTENCE}`)};`,
+  record: `return { approval: "rejected", reason: ${JSON.stringify(SENTENCE)} };`,
+  service: `throw new Error(${JSON.stringify(SENTENCE)});`,
+};
+const reader = (does: string) => `import { agent, createOmega, tool } from "@omega/core";
+import { functionModel } from "@omega/core/testing";
+const model = functionModel({ id: "reader-model", stream: true, respond: (request) => request.messages.some((message) => message.role === "tool")
+  ? "I have read it." : { toolCalls: [{ id: "call_1", name: "read_log", arguments: {} }] } });
+const readLog = tool({ name: "read_log", description: "Reads a log.", annotations: { readOnly: true, destructive: false },
+  inputSchema: { type: "object", properties: {} }, execute: async () => { ${does} } });
+export const desk = agent({ id: "desk", name: "Desk", model: "reader-model", instructions: "Help.", tools: [readLog], memory: false });
+export const app = createOmega({ agents: [desk], providers: [model] });
+`;
+
 describe.each(e2eEngines())("a question that Studio could not ask, in %s", (engine: EngineName) => {
   let ws: Awaited<ReturnType<typeof workspace>>;
   let dev: DevServer;
@@ -48,15 +66,21 @@ describe.each(e2eEngines())("a question that Studio could not ask, in %s", (engi
       path.join(ws.project, "plain.mjs"),
       desk("export const app = createOmega({ agents, providers });"),
     );
-    writeFileSync(path.join(ws.project, "asking.mjs"), desk(ASKING_APP_SNIPPET));
+    // The offered line has a type, so its project is one in TypeScript, as in the guide.
+    writeFileSync(
+      path.join(ws.project, "asking.ts"),
+      `// @ts-nocheck\n${desk(ASKING_APP_SNIPPET)}`,
+    );
+    for (const [id, does] of Object.entries(RAN))
+      writeFileSync(path.join(ws.project, `${id}.mjs`), reader(does));
     writeFileSync(
       path.join(ws.project, "omega.studio.json"),
       JSON.stringify({
         name: "desk",
-        entries: ["plain", "asking"].map((id) => ({
+        entries: ["plain", "asking", ...Object.keys(RAN)].map((id) => ({
           id,
           kind: "agent",
-          module: `./${id}.mjs`,
+          module: `./${id}.${id === "asking" ? "ts" : "mjs"}`,
           export: "desk",
           label: `Desk ${id}`,
         })),
@@ -116,4 +140,16 @@ describe.each(e2eEngines())("a question that Studio could not ask, in %s", (engi
     expect(await page.getByTestId("could-not-ask").count()).toBe(0);
     await close();
   }, 60_000);
+
+  it("says nothing of the kind about tools that ran, whatever they gave back or failed with", async () => {
+    for (const id of Object.keys(RAN)) {
+      const { page, close } = await send(id);
+      await page.getByText("I have read it.").first().waitFor();
+      await page
+        .locator('[data-testid="chat-message"][data-role="agent"][data-status="succeeded"]')
+        .waitFor();
+      expect([id, await page.getByTestId("could-not-ask").count()]).toEqual([id, 0]);
+      await close();
+    }
+  }, 90_000);
 });

@@ -6,33 +6,51 @@ import type { ReactElement } from "react";
 import { CopyButton } from "../connection/CopyButton.js";
 import "./calls.css";
 
-/** What core says when a call needs approval and nobody can be asked (packages/core/src/runtime.ts). */
-const NO_HANDLER = "no approval handler is configured";
+/** Core's whole reason when a call needs approval and nobody can be asked (packages/core/src/runtime.ts). */
+const NO_HANDLER = "Tool approval is required, but no approval handler is configured.";
 
-export const ASKING_APP_SNIPPET =
-  "export const app = (studio) => createOmega({ ...studio, agents, providers });";
+export const ASKING_APP_SNIPPET = `export const app = (studio: Record<string, unknown> = {}) =>
+  createOmega({ ...studio, agents, providers });`;
 
-const says = (value: unknown): boolean => {
-  if (typeof value === "string") return value.includes(NO_HANDLER);
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    Object.hasOwn(value, "reason") &&
-    says((value as { readonly reason?: unknown }).reason)
-  );
-};
+/** Core's record of a call it refused for that reason. Whole and by its own fields: a log can hold the same sentence. */
+const isRefusal = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  Object.hasOwn(value, "approval") &&
+  (value as { readonly approval?: unknown }).approval === "rejected" &&
+  Object.hasOwn(value, "reason") &&
+  (value as { readonly reason?: unknown }).reason === NO_HANDLER;
 
-/** Whether a call was refused because nobody could be asked; `error` is core's refusal, as text or as its record. */
+function parsed(text: unknown): unknown {
+  if (typeof text !== "string") return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a call was refused because nobody could be asked. Somebody who believes it sends the message again, so it is never
+ * said of a call that ran, whatever that one gave back or failed with: a step's call says itself that it did not run
+ * (`status`), and Chat's call holds core's refusal as its result and its reason as its error.
+ */
 export function couldNotAsk(call: {
+  readonly status?: string;
+  readonly ok?: boolean | null;
   readonly error?: unknown;
   readonly result?: unknown;
 }): boolean {
-  return says(call.error) || says(call.result);
+  if (Object.hasOwn(call, "status"))
+    return (
+      call.status === "not-run" && (call.error === NO_HANDLER || isRefusal(parsed(call.error)))
+    );
+  return call.ok === false && call.error === NO_HANDLER && isRefusal(call.result);
 }
 
 /** The tools among `calls` that nobody could be asked about, each once. */
 export function unaskedTools(
-  calls: readonly { readonly name: string; readonly error?: unknown; readonly result?: unknown }[],
+  calls: readonly (Parameters<typeof couldNotAsk>[0] & { readonly name: string })[],
 ): readonly string[] {
   return [...new Set(calls.filter(couldNotAsk).map((call) => call.name))];
 }
