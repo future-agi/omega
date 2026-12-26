@@ -1725,8 +1725,7 @@ function normalizeSwarmRibbon(raw: unknown): SwarmCommandRibbon {
     computeMix: { arm64: 0, cloud: totalAgents, e2b: 0, shared: 0 },
     spendMicroUsd,
     budgetCapMicroUsd,
-    proofPassPct:
-      proofPackCount > 0 || doneAgents > 0 ? 100 : readNum(raw, "proofPassPct", 100),
+    proofPassPct: proofPackCount > 0 || doneAgents > 0 ? 100 : readNum(raw, "proofPassPct", 100),
     activeLeases: readNum(raw, "activeLeaseCount", readNum(raw, "activeLeases", 0)),
     leaseConflicts: readNum(raw, "leaseConflicts", 0),
     merkleProof: normalizeMerkleBadge(
@@ -2250,10 +2249,7 @@ export function createSwarmFabricHttpClient(
     },
 
     async fetchMerkleProof(swarmId) {
-      const raw = await requestJson<unknown>(
-        "GET",
-        `/swarms/${pathSegment(swarmId)}/merkle-proof`,
-      );
+      const raw = await requestJson<unknown>("GET", `/swarms/${pathSegment(swarmId)}/merkle-proof`);
       return normalizeMerkleBadge(raw);
     },
 
