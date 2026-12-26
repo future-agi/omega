@@ -242,7 +242,7 @@ class State(TypedDict, total=False):
 
 
 def pack(state):
-    print("packing order " + state["order"])
+    print("packing order", state["order"])
     time.sleep(6)
     print("shelf 7 is empty", file=sys.stderr)
     return {"order": state["order"] + " packed"}

@@ -115,7 +115,7 @@ export async function startAsgiApplication(options: {
   const childOwner = Object.hasOwn(own, "childOwner") ? own.childOwner : undefined;
   const launcher = resolveAsgiLauncher();
   const child = await startBridgeProcess({ ...options, root, environment, hostConfiguration, ...(childOwner === undefined ? {} : { childOwner }), command: {
-    argv: [existsSync(venv) ? venv : "python3", "-I", "-B", "-u", launcher,
+    argv: [existsSync(venv) ? venv : "python3", "-I", "-B", launcher,
       own.app, ...(own.rootPath ? [own.rootPath] : []), ...(appFile === undefined ? [] : [`--app-file=${appFile}`])], cwd: root, env: variables.map(([name]) => name)
   } });
   let closing: Promise<void> | undefined;
