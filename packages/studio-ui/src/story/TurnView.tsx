@@ -6,7 +6,7 @@
 
 import { useState, type MouseEvent, type ReactElement } from "react";
 import { useParentRun } from "../fork/useParentRun.js";
-import { isStudioInterruptedStep, STUDIO_RESTART_BEFORE_START_MESSAGE, STUDIO_RESTART_QUEUED_MESSAGE, type StudioGraphDocument, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol/client";
+import { STUDIO_RESTART_BEFORE_START_MESSAGE, STUDIO_RESTART_QUEUED_MESSAGE, type StudioGraphDocument, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol/client";
 import { interruptedNote, type InterruptionCause } from "../drift/interruption.js";
 import { NoCheckpointsNote, noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
 import { OlderGraphNote } from "../drift/OlderGraphNote.js";
@@ -26,7 +26,7 @@ import { RefusedNote } from "../connection/RefusedNote.js";
 import { WaitingLine } from "../interrupts/WaitingLine.js";
 import { declaredAttempts } from "../node-panel/node-record.js";
 import { answerShape, answerText, type AnswerShape } from "../render/answer-shape.js";
-import { awaitsBridgeAnswer, gateRejection, isRejectedRun, isRunExecuting, rejectedGate, type RunPhase } from "../run/status.js";
+import { awaitsBridgeAnswer, failedSteps, gateRejection, isRejectedRun, isRunExecuting, rejectedGate, type RunPhase } from "../run/status.js";
 import { runFromView } from "../run/run-model.js"; import { ranElsewhere } from "../run/graph-steps.js";
 import { stepTotals, type TurnTotals } from "../run/run-totals.js";
 import { AnswerView } from "./AnswerView.js";
@@ -184,12 +184,12 @@ export function TurnView(props: TurnViewProps): ReactElement {
   // Under way, or queued to start (a delay, a busy conversation): Cancel is its action, as the run bar had it.
   const running = isRunExecuting(status);
   const input = shownInput(view) ?? (Object.hasOwn(props, "parentInput") ? props.parentInput : undefined);
-  // The step that failed the turn: never one omega dev's stop cut off (Interrupted, and run again by Continue).
-  // A rejection that ended the turn refused names its rejected step as a failure does.
-  const failedRecords = status === "failed" || isRejectedRun(status, view) ? view?.steps.filter((step) => step.status === "failed" && !isStudioInterruptedStep(step)) : undefined;
+  // The step that failed the turn. A rejection that ended the turn refused names its rejected step as a failure does.
+  const failedRecords = status === "failed" || isRejectedRun(status, view) ? failedSteps(view) : undefined;
   const failedRecord = failedRecords?.at(-1);
   const subagentFailure = failedRecords?.map(subagentModelFailure).find((reason) => reason !== undefined);
-  const failedRow = failedRecord === undefined ? undefined : rows.filter((row) => row.kind === "step" && row.nodeId === failedRecord.nodeId).at(-1);
+  const failedRows = failedRecord === undefined ? [] : rows.filter((row) => row.kind === "step" && row.nodeId === failedRecord.nodeId);
+  const failedRow = failedRows.filter((row) => row.kind === "step" && row.status === "failed").at(-1) ?? failedRows.at(-1);
   const failed: FailedStep | undefined = failedRecord === undefined || failedRow === undefined ? undefined : {
     nodeId: failedRecord.nodeId, nodeKind: failedRecord.kind, error: failedRecord.error, attempts: failedRecord.attempts ?? 1,
     declared: declaredAttempts(graph?.nodes.find((node) => node.id === failedRecord.nodeId)), input: failedRecord.input,

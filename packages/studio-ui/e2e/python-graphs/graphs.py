@@ -136,6 +136,35 @@ _fan_ask.add_conditional_edges("split", lambda s: [Send("inspect", {"room": room
 fan_ask = _fan_ask.compile()
 
 
+def no_policy(state):
+    time.sleep(0.2)
+    raise ValueError("The policy service answered 503")
+
+
+def wait_longer(state):
+    time.sleep(3)
+    return {"notes": ["waited"]}
+
+
+# One step fails while another still runs.
+two_ways = build([(START, "classify"), ("classify", "waits"), ("classify", "breaks"), ("waits", "finish"), ("breaks", "finish"), ("finish", END)],
+                 classify=classify, waits=wait_longer, breaks=no_policy, finish=finish).compile()
+
+
+def break_in_hall(state):
+    if state["room"] == "hall":
+        return no_policy(state)
+    if state["room"] == "attic":
+        return wait_longer(state)
+    return inspect(state)
+
+
+# Several runs of one step at once, one of which fails: the server has one time for all of them.
+fan_break = build([(START, "split"), ("inspect", "finish"), ("finish", END)], split=split, inspect=break_in_hall, finish=finish)
+fan_break.add_conditional_edges("split", lambda s: [Send("inspect", {"room": room}) for room in ("kitchen", "hall", "attic")], ["inspect"])
+fan_break = fan_break.compile()
+
+
 def long_report(state):
     return {"answer": "page " * 60_000}
 

@@ -238,6 +238,33 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       expect(await words(page, "step-given")).toContain("water damage");
     }, 90_000);
 
+    it("names the step that failed, not one that was cut off with it, and says why", async () => {
+      const WHY = "The policy service answered 503";
+      await open("two_ways");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "failed");
+      await both(async () => {
+        await statuses({
+          classify: "done",
+          breaks: "failed",
+          waits: "cancelled",
+          finish: "not-run",
+        });
+        await expect.poll(() => words(page, "failure-card")).toContain("breaks failed");
+        expect(await words(page, "failure-card")).toContain(`ValueError: ${WHY}`);
+        expect(await words(page, "run-started")).toContain(`ValueError: ${WHY}`);
+      });
+      await open("fan_break");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "failed");
+      await both(async () => {
+        await statuses({ split: "done", inspect: "failed", finish: "not-run" });
+        await expect.poll(() => words(page, "failure-card")).toContain("inspect failed");
+        expect(await words(page, "failure-card")).toContain(WHY);
+        expect(await words(page, "turn")).not.toContain("cancelled on request");
+      });
+    }, 120_000);
+
     it("waits for a person at its step, and goes on from there", async () => {
       await open("asks");
       await startRun(page, CLAIM);

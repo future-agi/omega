@@ -254,6 +254,73 @@ describe("the steps of a graph that ran in its own process", () => {
     expect(boom.output).toBeUndefined();
   });
 
+  describe("where nothing tells which step failed", () => {
+    const failed = (name: Name, error: string): StudioRunView => {
+      const { view } = RUNS[name];
+      const whole = {
+        ...view.steps[0]!,
+        status: "failed",
+        error,
+      } as StudioRunView["steps"][number];
+      return { ...view, status: "failed", steps: [whole] };
+    };
+    const said = (view: StudioRunView) =>
+      nodes(view).map((step) => [step.nodeId, step.status === "failed" ? step.error : step.status]);
+
+    it("say the run's error at the ones that had not ended, which nobody cancelled", () => {
+      const ended = "The agent's process ended the run without a final frame.";
+      const view = withGraphSteps(
+        failed("stopped", ended),
+        RUNS.stopped.totals,
+        tasksOf(RUNS.stopped.frames),
+      );
+      expect(said(view)).toEqual([
+        ["classify", "succeeded"],
+        ["wait_long", ended],
+      ]);
+      expect(runFromView(view).nodes.wait_long).toBe("failed");
+    });
+
+    it("say it at each run of a node that had not ended, also when others of them had", () => {
+      const { totals, frames } = RUNS.fanOut;
+      let results = 0;
+      // The first two of four came back. The server has one row for all of them, which says that one ended well.
+      const until = frames.filter(
+        ({ data }) =>
+          !data.includes('"name":"finish"') &&
+          !(data.includes("task_result") && data.includes('"inspect"') && (results += 1) > 2),
+      );
+      const rows = { ...totals, steps: totals.steps.filter((row) => row.nodeId !== "finish") };
+      const error = "Adapter execution failed: ValueError: no key";
+      const view = withGraphSteps(failed("fanOut", error), rows, tasksOf(asTasks(until)));
+      const words = "2 steps had not ended when the run failed: ValueError: no key";
+      expect(said(view).map(([, what]) => what)).toHaveLength(5);
+      expect(said(view).filter(([, what]) => what === words)).toHaveLength(2);
+      // Whichever of them comes last: the map does not say Done of a node of which a run failed.
+      expect(runFromView(view).nodes.inspect).toBe("failed");
+      // Without the events there is only the server's row.
+      expect(said(withGraphSteps(failed("fanOut", error), rows, undefined)).at(-1)).toEqual([
+        "inspect",
+        "ValueError: no key",
+      ]);
+    });
+
+    it("say it at the last one when all of them had ended", () => {
+      const view = withGraphSteps(
+        failed("straight", "Adapter execution failed: KeyError: 'no way out'"),
+        RUNS.straight.totals,
+        tasksOf(RUNS.straight.frames),
+      );
+      expect(
+        said(view)
+          .slice(0, -1)
+          .every(([, what]) => what === "succeeded"),
+      ).toBe(true);
+      expect(said(view).at(-1)).toEqual(["finish", "KeyError: 'no way out'"]);
+      expect(nodes(view).at(-1)!.output).toBeUndefined();
+    });
+  });
+
   it("wait at the node that asked, and are done once the answer came", () => {
     expect(statuses("asks")).toEqual({ __start__: "done", classify: "done", approve: "waiting" });
     expect(RUNS.answered.view.steps.map((step) => step.nodeId)).toEqual(["agent", "agent"]);

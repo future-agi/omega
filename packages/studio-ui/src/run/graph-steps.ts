@@ -6,6 +6,7 @@
 // the run. A value that was not stored is said not to be kept, and why; it is never shown as empty.
 
 import {
+  isStudioCancelledStep,
   isStudioInterruptedStep,
   STUDIO_CANCELLED_STEP_ERROR,
   STUDIO_WORKER_EXIT_PREFIX,
@@ -253,6 +254,33 @@ function endingOf(view: StudioRunView, row: TurnStepTotals): Ending {
     : { status: "succeeded" };
 }
 
+/**
+ * The steps of a run that failed, one of which says why. LangGraph does not always tell which one it was: its process can end,
+ * the way out of a step can fail, and of the runs of a node that went on at once the server knows one time. The error is then
+ * said by the steps that had not ended, else by the last one: nobody cancelled them, and it would stand nowhere on the page.
+ */
+function withReason(
+  view: StudioRunView,
+  nodes: readonly Omit<StepRecord, "superstep">[],
+): readonly Omit<StepRecord, "superstep">[] {
+  if (
+    view.status !== "failed" ||
+    nodes.some((step) => step.status === "failed" && !isStudioCancelledStep(step))
+  )
+    return nodes;
+  const open = nodes.filter(isStudioCancelledStep);
+  const said = open.length > 0 ? open : nodes.slice(-1);
+  const error =
+    open.length > 1
+      ? `${open.length} steps had not ended when the run failed: ${errorOf(view)}`
+      : errorOf(view);
+  return nodes.map((step) => {
+    if (!said.includes(step)) return step;
+    const { output: _output, ...rest } = step;
+    return { ...rest, status: "failed", error } as Omit<StepRecord, "superstep">;
+  });
+}
+
 /** The steps of the graph from its tasks. The server counts the runs of a node that went on at once as one row. */
 function taskSteps(
   view: StudioRunView,
@@ -326,7 +354,8 @@ export function withGraphSteps(
   const known = typeof tasks === "object" ? tasks : undefined;
   const told = known?.runs() ?? [];
   const untold: KeptValue = tasks === "reading" ? "reading" : "missing";
-  const nodes: readonly Omit<StepRecord, "superstep">[] =
+  const nodes: readonly Omit<StepRecord, "superstep">[] = withReason(
+    view,
     told.length > 0
       ? taskSteps(view, rows, told, known!.lost)
       : rows.map((row) => ({
@@ -337,7 +366,8 @@ export function withGraphSteps(
           input: null,
           ...marked(untold, untold, true),
           ...endingOf(view, row),
-        }));
+        })),
+  );
   const whole = view.steps[0];
   if (nodes.length === 0 || whole === undefined) return view;
   const end = (
