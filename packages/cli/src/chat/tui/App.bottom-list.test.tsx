@@ -195,10 +195,38 @@ describe("Down from the message", () => {
     const { screen, press, sent, killed } = await open([server()]);
     await press(...before);
     for (const piece of paste) await press(piece);
-    await vi.waitFor(() => expect(screen()).toMatch(box));
+    await vi.waitFor(() => expect(screen()).toMatch(box), { timeout: 3_000 });
     expect(screen()).not.toMatch(/20[01]~|Running now|Stop it/u);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect([sent, killed]).toEqual([[], []]);
+  });
+
+  it("a paste in pieces goes to the message whole when the job of the page ends in the middle of it", async () => {
+    const processes = [server()];
+    const { screen, press, sent, handlers } = await open(processes);
+    await press(DOWN, ENTER);
+    await vi.waitFor(() => expect(screen()).toContain("Let it run"));
+    await press(`${START}one\r`, "row 1\r");
+    processes.shift();
+    handlers().onStatus({ bgTasks: 0 });
+    await vi.waitFor(() => expect(screen()).toContain("Nothing runs beside this chat"));
+    await press("row 2\r");
+    await press(`three${END}`);
+    await vi.waitFor(() => expect(screen()).toMatch(/› one[\s│]+row 1[\s│]+row 2[\s│]+three/u));
+    expect(sent).toEqual([]);
+  });
+
+  it("a paste that pauses on a slow line goes to the message whole, and no line end of it sends anything", async () => {
+    const { screen, press, sent } = await open([server()]);
+    await press(DOWN);
+    await vi.waitFor(() => expect(screen()).toContain("Running now"));
+    await press(`${START}one\r`);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await press("two\r");
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await press(`three${END}`);
+    await vi.waitFor(() => expect(screen()).toMatch(/› one[\s│]+two[\s│]+three/u));
+    expect(sent).toEqual([]);
   });
 
   it("moves in a message of several lines first", async () => {

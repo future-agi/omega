@@ -20,16 +20,59 @@ export interface BottomListProps extends WithTheme {
   readonly columns: number;
   readonly rows: number;
   readonly onBack: () => void;
-  /** Text goes to the message: the person wrote on. */
-  readonly onText: (text: string) => void;
-  /** So does a paste, whole and once. */
-  readonly onPaste: (text: string) => void;
+  /** What is typed or pasted goes to the message: the person wrote on. */
+  readonly paste: ListPaste;
 }
 
 /** Rows of a list that the rest of the screen leaves it at least. */
 const LEAST_ROWS = 3;
 /** The title, the empty row, the hint, the two rows at the bottom, and one row of the chat. */
 const OTHER_ROWS = 7;
+
+/** How long a paste may pause before what is there goes to the message: as long as the box waits for the rest of one (ms). */
+const PASTE_PAUSE_MS = PASTE_FLUSH_MS + 1_000;
+
+export interface ListPaste {
+  readonly isOpen: () => boolean;
+  readonly push: (input: string) => void;
+}
+
+/**
+ * Text for the message while a list is open. A terminal cuts a paste into pieces with marks around them, and nothing in it is
+ * a key: a line end in it must not take the marked line, nor send anything. It is held above the pages of the list, because a
+ * page can go away in the middle of a paste (its job ends).
+ */
+export function useListPaste(
+  onText: (text: string) => void,
+  onPaste: (text: string) => void,
+): ListPaste {
+  const latest = useRef({ onText, onPaste });
+  latest.current = { onText, onPaste };
+  const [paste] = useState(() => {
+    const decoder = createPasteDecoder();
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    const give = (events: readonly TerminalInputEvent[]): void => {
+      for (const event of events) {
+        if (event.kind === "paste") latest.current.onPaste(event.text);
+        else if (event.kind === "text") latest.current.onText(event.text);
+      }
+    };
+    return {
+      isOpen: () => decoder.isPasting(),
+      push: (input: string): void => {
+        clearTimeout(pause);
+        const events = decoder.push(input);
+        if (events[0]?.kind === "raw") latest.current.onText(input);
+        else give(events);
+        // The end of a paste that never comes: what is there goes to the message.
+        if (decoder.isPasting()) pause = setTimeout(() => give(decoder.flush()), PASTE_PAUSE_MS);
+      },
+      stop: () => clearTimeout(pause),
+    };
+  });
+  useEffect(() => paste.stop, [paste]);
+  return paste;
+}
 
 /** A list behind the rows at the bottom: Up and Down move, Enter takes the marked line, Esc goes back. */
 export function BottomList({
@@ -40,8 +83,7 @@ export function BottomList({
   columns,
   rows,
   onBack,
-  onText,
-  onPaste,
+  paste,
 }: BottomListProps) {
   // The mark stays with its line when the list changes under it: something may end while a person looks.
   const [marked, setMarked] = useState(choices[0]?.id);
@@ -56,20 +98,9 @@ export function BottomList({
     setMarked(live.current.choices[next]?.id);
     setLastAt(next);
   };
-  // A terminal cuts a paste into pieces with marks around them, and nothing in it is a key of this list: a line end in it
-  // must not take the marked line.
-  const decoder = useRef(createPasteDecoder());
-  const flush = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(flush.current), []);
-  const give = (events: readonly TerminalInputEvent[]): void => {
-    for (const event of events) {
-      if (event.kind === "paste") onPaste(event.text);
-      else if (event.kind === "text") onText(event.text);
-    }
-  };
   useInput((input, key) => {
     if (key.eventType === "release") return;
-    const isPasting = decoder.current.isPasting();
+    const isPasting = paste.isOpen();
     if (!isPasting && (key.escape || (key.ctrl && input === "c"))) onBack();
     else if (!isPasting && (key.upArrow || key.leftArrow)) {
       // Above the first line stands the message.
@@ -80,15 +111,8 @@ export function BottomList({
     else if (
       isPasting ||
       (!key.ctrl && !key.meta && input.length > 0 && !key.backspace && !key.delete)
-    ) {
-      clearTimeout(flush.current);
-      const events = decoder.current.push(input);
-      if (events[0]?.kind === "raw") onText(input);
-      else give(events);
-      // The end of a paste that never comes: what is there goes to the message.
-      if (decoder.current.isPasting())
-        flush.current = setTimeout(() => give(decoder.current.flush()), PASTE_FLUSH_MS);
-    }
+    )
+      paste.push(input);
   });
   usePaintAtOnce(`${title}\n${at}\n${choices.map(({ text }) => text).join("\n")}`);
   const room = Math.max(LEAST_ROWS, rows - OTHER_ROWS - facts.length);

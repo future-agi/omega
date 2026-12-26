@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { fmtTokens } from "./components/StatusBar.js";
-import { BottomList, type BottomChoice } from "./components/BottomList.js";
+import { BottomList, useListPaste, type BottomChoice } from "./components/BottomList.js";
 import { contextNow, levelNow, workWords, type RunningNow } from "./bottom-rows.js";
 import type { TrayEntry, TrayState } from "./background-tray.js";
 import { openHelpers } from "./team-draw.js";
@@ -64,18 +64,21 @@ export function BottomLists({
     turnTo(undefined);
     then?.();
   };
+  const paste = useListPaste(
+    (text) => {
+      turnTo(undefined);
+      seams.onText(text);
+    },
+    (text) => {
+      turnTo(undefined);
+      seams.onPaste(text);
+    },
+  );
   const common = {
     theme,
     columns,
     rows,
-    onText: (text: string) => {
-      turnTo(undefined);
-      seams.onText(text);
-    },
-    onPaste: (text: string) => {
-      turnTo(undefined);
-      seams.onPaste(text);
-    },
+    paste,
   };
   const work = page.kind === "work" ? works.find((entry) => entry.id === page.id) : undefined;
   if (page.kind === "work" && work !== undefined)

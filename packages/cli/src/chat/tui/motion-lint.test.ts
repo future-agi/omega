@@ -48,6 +48,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "cache-expiry-clock.ts",
   // Non-animation: what is typed and not sent is saved a quarter of a second later (SAVE_AFTER_MS), also with motion off.
   "composer-draft-store.ts",
+  // Non-animation: a paste whose end never comes goes to the message after a pause (PASTE_PAUSE_MS). It must come with
+  // motion off too, or the pasted text is lost.
+  "components/BottomList.tsx",
   "entry.tsx",
   // Non-animation: the last characters of an answer show after a short pause. It must fire with motion off too, or
   // they show only when the next words come.
