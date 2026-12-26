@@ -1,5 +1,5 @@
 import { mkdir, readFile, readlink, rename, rmdir, stat, unlink } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto"; import { refuseReplacedRootSync, storeRootPin, type StoreDirectoryPin } from "../store-file-write.js";
+import { createHash, randomUUID } from "node:crypto"; import { refuseReplacedRootSync, storeRootPin, StoreFileRefusedError, type StoreDirectoryPin } from "../store-file-write.js";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
 import { applyBoundedLiveWindow, defineFindLiveProperty, MEMORY_FIND_LIVE_SYMBOL, validateBoundedLivePageOptions, type MemoryBoundedLiveQuery } from "./bounded-find-live.js";
@@ -7,8 +7,8 @@ import path from "node:path";
 import { types as nodeTypes } from "node:util";
 import { setTimeout as waitForMemoryDispatchTurn } from "node:timers/promises";
 import { isDeadMemoryDispatchOwner, readMemoryDispatchOwner, reapLockDirectory, releaseMemoryDispatchTurn, removedUnlessRefused, removeMemoryDispatchLease, takeBackMemoryDispatchLease, takeMemoryDispatchLease, takeMemoryDispatchLock } from "../memory-dispatch-lock.js";
-import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively } from "../memory-file-lock.js"; import { dispatchLeaseOwner, heldDispatchLease } from "../memory-dispatch-holder.js";
-import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js"; import { CheckedMemoryFile } from "./memory-file-checked.js";
+import { MEMORY_FILE_LOCK_TIMEOUT_MS, MemoryFileLockError, writeFileExclusively, writeFileExclusivelyEmptyingJournal, writeMemoryFileExclusively } from "../memory-file-lock.js"; import { dispatchLeaseOwner, heldDispatchLease } from "../memory-dispatch-holder.js";
+import { pinStoreFilePath, refuseLinkedDocument, resolveStoreTarget } from "../memory-file-durability.js"; import { CheckedMemoryFile } from "./memory-file-checked.js"; import { EMPTY_MEMORY_JOURNAL_READ, MEMORY_FILE_JOURNAL_FOLDED_KEY, foldMemoryJournal, memoryFileJournalPath, memoryJournalBaseOf, memoryJournalErasureView, memoryJournalFoldedOf, memoryJournalHasBytes, memoryJournalLimits, memoryJournalLine, memoryJournalSizeInStamp, memoryJournalStampPart, readMemoryJournal, readMemoryJournalBytes, setAsideMemoryJournal, staleMemoryJournals, staleMemoryJournalTagSync } from "./memory-file-journal.js";
 import { indexableText, reconcileMemoryLexicalIndex } from "../memory-lexical-recall.js"; import { QUERY_MORPHOLOGY_FACTOR, queryMorphologyVariants, type QueryMorphologyVariant } from "../lexical/query-morphology.js";
 import { applyMemorySelectionRerank } from "../memory-selection-rerank.js"; import { demoteMemoryEchoCandidates, keepMemoryEchoesBelow } from "../memory-echo-demotion.js"; import { createMemorySearchTokens, type MemorySearchTokens } from "../lexical/search-tokens.js";
 import { CONVERSATION_FACT_VERSION, conversationFactData, conversationSource, readConversationFactValidity } from "../extract/conversation-facts.js";
@@ -18675,9 +18675,9 @@ import { separatedRecallTokens } from "./memory-recall-tokens.js";
 
 // ---- The opt-in append-only journal (memory-file-journal.ts) ----
 // Declared last so the lines above keep their numbers (docs cite them).
-import { EMPTY_MEMORY_JOURNAL_READ, MEMORY_FILE_JOURNAL_FOLDED_KEY, foldMemoryJournal, memoryFileJournalPath, memoryJournalBaseOf, memoryJournalErasureView, memoryJournalFoldedOf, memoryJournalHasBytes, memoryJournalLimits, memoryJournalLine, memoryJournalSizeInStamp, memoryJournalStampPart, readMemoryJournal, readMemoryJournalBytes, setAsideMemoryJournal, staleMemoryJournals, staleMemoryJournalTagSync, type FileMemoryJournalOptions, type MemoryJournalBase, type MemoryJournalFolded, type MemoryJournalRead } from "./memory-file-journal.js";
-import { writeFileExclusivelyEmptyingJournal, writeMemoryFileExclusively } from "../memory-file-lock.js";
-import { StoreFileRefusedError } from "../store-file-write.js";
+import type { FileMemoryJournalOptions, MemoryJournalBase, MemoryJournalFolded, MemoryJournalRead } from "./memory-file-journal.js";
+// The journal's values are imported in the file's first lines (with ../memory-file-lock.js and ../store-file-write.js): the module-level
+// registration of `put` (registerMemoryPutMany) reaches them, and `pnpm check:late-imports` wants every such read after its import.
 export type { FileMemoryJournalOptions } from "./memory-file-journal.js";
 
 /** Options for {@link FileMemoryStore}: the opt-in journal (declared here so the lines above keep their numbers). */
@@ -18726,22 +18726,22 @@ interface MemoryJournalAppend {
 type MemoryJournalFoldedField = { readonly [MEMORY_FILE_JOURNAL_FOLDED_KEY]?: MemoryJournalFolded };
 
 const memoryJournalViews = new WeakMap<object, MemoryJournalView>();
-/** The mark that begins a store text holding a journal: `\0<document length>\0<document><journal as latin1>`. No document text begins with a NUL. */
+/** The mark that begins a store text `storeTextOf` built: `\0<document length>\0<document><journal as latin1>`. A document whose own bytes begin with a NUL (a zeroed or damaged file) is always marked too, so a mark is never read from a document. */
 const JOURNAL_TEXT_MARK = "\u0000";
 
-/** The store text for document `doc` and journal bytes `journal` (as latin1, so every byte comes back): the document alone when the journal is empty. */
+/** The store text for document `doc` and journal bytes `journal` (as latin1, so every byte comes back): the document alone when the journal is empty and the document does not begin with the mark. */
 function storeTextOf(doc: string, journal: string): string {
-  return journal === "" ? doc : `${JOURNAL_TEXT_MARK}${doc.length}${JOURNAL_TEXT_MARK}${doc}${journal}`;
+  return journal === "" && !doc.startsWith(JOURNAL_TEXT_MARK) ? doc : `${JOURNAL_TEXT_MARK}${doc.length}${JOURNAL_TEXT_MARK}${doc}${journal}`;
 }
 
 function withMemoryJournalText(doc: string, journal: Buffer): string {
-  return journal.length === 0 ? doc : storeTextOf(doc, journal.toString("latin1"));
+  return storeTextOf(doc, journal.length === 0 ? "" : journal.toString("latin1")); // a document that begins with a NUL is marked even without a journal: it is then read, and refused, as it is
 }
 
 function splitMemoryStoreText(text: string): { readonly doc: string; readonly journal: Buffer } {
   if (!text.startsWith(JOURNAL_TEXT_MARK)) return { doc: text, journal: Buffer.alloc(0) };
-  const end = text.indexOf(JOURNAL_TEXT_MARK, 1), length = Number(text.slice(1, end));
-  if (end < 0 || !Number.isSafeInteger(length)) return { doc: text, journal: Buffer.alloc(0) };
+  const end = text.indexOf(JOURNAL_TEXT_MARK, 1), digits = end < 0 ? "" : text.slice(1, end), length = Number(digits);
+  if (!/^(?:0|[1-9][0-9]*)$/.test(digits) || !Number.isSafeInteger(length) || end + 1 + length > text.length) return { doc: text, journal: Buffer.alloc(0) }; // only a text storeTextOf built is split: any other is the document as read
   return { doc: text.slice(end + 1, end + 1 + length), journal: Buffer.from(text.slice(end + 1 + length), "latin1") };
 }
 

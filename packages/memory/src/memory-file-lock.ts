@@ -589,7 +589,14 @@ async function appendJournalLine(held: HeldStoreDirectory, name: string, line: s
     await mayPublish();
     if (stats.size > at) await opened.handle.truncate(at); // a torn line past the valid ones
     const bytes = Buffer.from(line, "utf8");
-    await opened.handle.write(bytes, 0, bytes.length, at);
+    // A short write that does not throw (near ENOSPC) is continued from where it stopped, never taken for the whole line, as the
+    // event log's writeAll does. A write that makes no progress fails the append: the torn tail is then never replayed, and the
+    // next append cuts it.
+    for (let written = 0; written < bytes.length;) {
+      const { bytesWritten } = await opened.handle.write(bytes, written, bytes.length - written, at + written);
+      if (!(bytesWritten > 0)) throw Object.assign(new Error(`EIO: a memory journal write made no progress (${written} of ${bytes.length} bytes); the write did NOT land.`), { code: "EIO", syscall: "write" });
+      written += bytesWritten;
+    }
     await opened.handle.sync();
   } finally {
     await opened.handle.close();

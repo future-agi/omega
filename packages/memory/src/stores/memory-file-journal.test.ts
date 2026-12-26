@@ -4,6 +4,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readFile,
   readdir,
   rm,
@@ -13,7 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inAnotherProgram, killedAtEachStep } from "../killed-write.test-support.js";
 import { verifiablyDeleteMemory } from "../memory-deletion.js";
 import { sweepOrphanedTempFiles } from "../memory-file-durability.js";
@@ -499,4 +500,102 @@ describe("two programs on one memory file", () => {
       }
     },
   );
+});
+
+describe("a journal append the disk takes in part", () => {
+  type Write = (
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position: number,
+  ) => Promise<{ bytesWritten: number }>;
+  /** The prototype every `FileHandle` of this process shares: its `write` is the one the append calls. */
+  const fileHandles = async (): Promise<{ write: Write }> => {
+    const handle = await open(file(), "r");
+    try {
+      return Object.getPrototypeOf(handle) as { write: Write };
+    } finally {
+      await handle.close();
+    }
+  };
+
+  it("continues a short write until the whole line is written", async () => {
+    const store = sealed({ journal: true });
+    await store.put(record("first"));
+    const prototype = await fileHandles(),
+      write = prototype.write,
+      taken: number[] = [];
+    const spy = vi.spyOn(prototype, "write").mockImplementation(function (
+      this: unknown,
+      buffer,
+      offset,
+      length,
+      position,
+    ) {
+      const part = taken.length === 0 ? Math.max(1, Math.floor(length / 3)) : length; // the first write takes a third of the line, without an error
+      taken.push(part);
+      return write.call(this, buffer, offset, part, position);
+    });
+    try {
+      await store.put(record("written in parts"));
+    } finally {
+      spy.mockRestore();
+    }
+    expect(taken.length).toBeGreaterThan(1);
+    expect(await lines()).toHaveLength(1);
+    expect(await contents(sealed())).toEqual(["first", "written in parts"]);
+  });
+
+  it("fails the write when the disk takes no byte, and the next append cuts what it left", async () => {
+    const store = sealed({ journal: true });
+    await store.put(record("first"));
+    const prototype = await fileHandles(),
+      write = prototype.write;
+    let calls = 0;
+    const spy = vi.spyOn(prototype, "write").mockImplementation(async function (
+      this: unknown,
+      buffer,
+      offset,
+      length,
+      position,
+    ) {
+      calls += 1;
+      if (calls === 1) return write.call(this, buffer, offset, Math.floor(length / 2), position); // half the line lands
+      return { bytesWritten: 0 }; // then the disk takes nothing more
+    });
+    try {
+      await expect(store.put(record("never acknowledged"))).rejects.toThrow(/made no progress/);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await contents(sealed())).toEqual(["first"]); // the torn half line is not replayed
+    await store.put(record("after"));
+    expect(await lines()).toHaveLength(1);
+    expect(await contents(sealed())).toEqual(["after", "first"]);
+  });
+});
+
+describe("a document whose bytes begin with a NUL (zeroed or damaged)", () => {
+  // A store text that carries a journal begins with a NUL too: such a document must never be taken for one, and is refused as before.
+  it.each([
+    ["zeroed", Buffer.alloc(64)],
+    ["two NULs then JSON", Buffer.from('\u0000\u0000{"version":2,"records":[]}')],
+    [
+      "shaped like a store text with a journal",
+      Buffer.from('\u00000\u0000{"version":2,"records":[]}'),
+    ],
+  ])("is refused, read and written, and left as it was: %s", async (_name, bytes) => {
+    for (const make of [
+      () => clear(),
+      () => clear({ journal: true }),
+      () => sealed(),
+      () => sealed({ journal: true }),
+    ]) {
+      await writeFile(file(), bytes);
+      await expect(make().list()).rejects.toThrow();
+      await expect(make().put(record())).rejects.toThrow();
+      expect((await readFile(file())).equals(bytes)).toBe(true);
+      expect(await exists(journal())).toBe(false);
+    }
+  });
 });
