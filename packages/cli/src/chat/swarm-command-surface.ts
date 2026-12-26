@@ -445,10 +445,10 @@ function writeCommandError(io: ChatCommandIo, err: SwarmParseError): void {
 function resolveLiveClient(
   input: SwarmSlashCommandInput,
   parsed: ParsedSwarmCommand,
-): { readonly client?: SwarmFabricClient; readonly endpoint?: string } {
+): { readonly client?: SwarmFabricClient; readonly fabricOrigin?: string } {
   if (input.fabricClient !== undefined) {
-    const endpoint = input.fabricBaseUrl ?? "injected-fabric-client";
-    return { client: input.fabricClient, endpoint };
+    const fabricOrigin = input.fabricBaseUrl ?? "injected-fabric-client";
+    return { client: input.fabricClient, fabricOrigin };
   }
   const envUrl =
     input.io.env !== undefined ? ownField(input.io.env, "OMEGA_SWARM_FABRIC_URL") : undefined;
@@ -466,7 +466,7 @@ function resolveLiveClient(
       baseUrl: resolvedUrl,
       ...(bearerToken !== undefined ? { bearerToken } : {}),
     }),
-    endpoint: resolvedUrl,
+    fabricOrigin: resolvedUrl,
   };
 }
 
@@ -523,14 +523,16 @@ function formatRibbonText(snapshot: SwarmProjectionSnapshot): string {
 function baseReceiptEnvelope(
   subcommand: SwarmSubcommand,
   source: "live" | "local",
-  endpoint: string | undefined,
+  fabricOrigin: string | undefined,
   snapshot: SwarmProjectionSnapshot,
 ): Record<string, unknown> {
+  const fabricEndpoint =
+    fabricOrigin !== undefined ? `${fabricOrigin}${SWARM_FABRIC_BASE_PATH}` : undefined;
   return {
     protocol: SWARM_COMMAND_PROTOCOL,
     subcommand,
     source,
-    ...(endpoint !== undefined ? { fabricEndpoint: `${endpoint}${SWARM_FABRIC_BASE_PATH}` } : {}),
+    ...(fabricEndpoint !== undefined ? { fabricEndpoint } : {}),
     ribbon: snapshot.ribbon,
     tree: {
       totalNodeCount: snapshot.tree.totalNodeCount,
@@ -568,7 +570,9 @@ export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): Cha
         return;
       }
 
-      const { client, endpoint } = resolveLiveClient(input, parsed);
+      const live = resolveLiveClient(input, parsed);
+      const client = live.client;
+      const endpoint = live.fabricOrigin;
       const source: "live" | "local" = client !== undefined ? "live" : "local";
 
       const fetchSnapshot = async (
