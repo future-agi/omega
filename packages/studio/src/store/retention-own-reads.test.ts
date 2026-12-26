@@ -16,7 +16,7 @@ function fixture(source: Source): SqliteConnection {
     CREATE TABLE studio_runs (id TEXT PRIMARY KEY, status TEXT, updated_at TEXT, workflow_json TEXT);
     CREATE TABLE omega_workflow_runs (id TEXT PRIMARY KEY, status TEXT, updated_at TEXT, payload_json TEXT);
     CREATE TABLE studio_run_events (run_id TEXT, kind TEXT, event_json TEXT);
-    CREATE TABLE studio_run_links (run_id TEXT, thread_id TEXT);
+    CREATE TABLE studio_run_links (run_id TEXT, thread_id TEXT, created_at TEXT);
     CREATE TABLE studio_idempotency (resource_id TEXT, key TEXT);
   `);
   for (const id of ["control", "target"]) {
@@ -25,7 +25,7 @@ function fixture(source: Source): SqliteConnection {
     }
     db.prepare("INSERT INTO omega_workflow_runs VALUES (?, 'succeeded', ?, '{}')").run(id, OLD);
     db.prepare("INSERT INTO studio_run_events VALUES (?, 'workflow.started', '{}')").run(id);
-    db.prepare("INSERT INTO studio_run_links VALUES (?, 'thread')").run(id);
+    db.prepare("INSERT INTO studio_run_links VALUES (?, ?, ?)").run(id, `thread-${id}`, OLD);
     db.prepare("INSERT INTO studio_idempotency VALUES (?, 'request')").run(id);
   }
   return db;

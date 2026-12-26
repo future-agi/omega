@@ -2,7 +2,7 @@
 // error and its fix), the worker running its code (and its debugger), whether that code traces to Future AGI,
 // and where runs are kept; and, when a reload changes it, whether the code now traces. Never an env value.
 
-import { studioPlatformLink, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio";
+import { studioPlatformLink, type StudioRetentionReport, type StudioServerHandle, type StudioWorkerInfo } from "@omega/studio";
 import { resolveFutureAgiTracingConfig } from "@omega/core";
 import { cannotRunLine, problemLine } from "./dev-human-print.js";
 import { STUDIO_KEY_FILE, type StudioKeyOrigin } from "./dev-key.js";
@@ -85,8 +85,8 @@ export function printStudioDevStart(
   // The project's env reaches only the worker, so its tracing state is the worker's, not this process's.
   const tracing = worker !== undefined ? worker.tracing() === "on" : resolveFutureAgiTracingConfig(process.env) !== undefined;
   if (tracing) print(STUDIO_DEV_TRACING_ON);
-  const removed = server.retention.deletedRunIds.length;
-  if (removed > 0) print(`Retention removed ${removed === 1 ? "1 ended run" : `${removed} ended runs`} older than 30 days or beyond 2 GB`);
+  const cleanup = retentionLine(server.retention);
+  if (cleanup !== undefined) print(cleanup);
   const recovered = server.recoveredRunIds.length;
   if (recovered > 0) {
     const runs = recovered === 1 ? "1 run was" : `${recovered} runs were`;
@@ -109,6 +109,17 @@ export function keylessLinkLines(url: string, origin: StudioKeyOrigin | undefine
   const key = origin === "environment" ? "$OMEGA_STUDIO_TOKEN" : `$(cat ${file})`;
   return [`Open ${url}/`, `  The key is left out because this output is not a terminal${framed ? " and pages may frame Studio" : ""}${where}.`,
     `  To print a working link with the key, run this in the project: echo "${url}/#t=${key}"`];
+}
+
+/**
+ * What the clean-up at this start removed, undefined when nothing. The first pass ends before the start is printed and the
+ * others follow at once, so what they have left is said too ("up to": beyond the size limit it stops once there is room).
+ */
+export function retentionLine(report: Pick<StudioRetentionReport, "deletedRunIds"> & Partial<Pick<StudioRetentionReport, "remaining" | "overBudget">>): string | undefined {
+  const removed = report.deletedRunIds.length, more = report.remaining ?? 0;
+  if (removed === 0) return undefined;
+  const following = more === 0 ? "" : ` and is removing ${report.overBudget === true ? "up to " : ""}${more} more`;
+  return `Retention removed ${removed === 1 ? "1 ended run" : `${removed} ended runs`}${following}, older than 30 days or beyond 2 GB. A chat goes only as a whole, by the age of its last message.`;
 }
 
 /** What the printed link's key is: this project's, kept across starts (OD-1 b), new, or just replaced. */

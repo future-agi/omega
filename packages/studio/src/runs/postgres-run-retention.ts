@@ -2,7 +2,8 @@
 // have ended (succeeded, failed or cancelled) are deleted once older than the policy's age, and the oldest of them go first while
 // the runs, events and core's records hold more than the size budget. A run that is running, queued, waiting, paused or
 // interrupted is never deleted, whatever its age; a run that ended within the grace period is never deleted; an Omega Agents
-// session is never deleted. The rules are the SQLite store's, statement for statement where Postgres has the same data.
+// session is never deleted. A chat is kept or goes as a whole, by the age of its newest turn (store/retention-chats.ts); its row
+// stays, for a program that holds its id. The rules are the SQLite store's, statement for statement where Postgres has the same data.
 //
 // The pass is ONE transaction: the runs it selects are locked and read again inside it (so one resumed since the census is
 // kept), deleted whole through the run store's deletion (postgres-run-delete.ts deleteRunRows) and gone together or not at
@@ -17,7 +18,9 @@
 
 import type { RuntimeIdentity } from "../store/revision-ownership.js";
 import { DEFAULT_RETENTION_GRACE_MS, DEFAULT_RETENTION_MAX_DELETES, DEFAULT_STUDIO_RETENTION, STUDIO_ENDED_STATUSES, STUDIO_RETAINED_STATUSES, type StudioRetentionPolicy, type StudioRetentionReport } from "../store/retention.js";
+import { newestUpdate, type RetentionGroup, retentionGroups, runsIn } from "../store/retention-chats.js";
 import { query, type PostgresPool, type Transact } from "./postgres-connection.js";
+import { chatStartHeld, tryLockThread } from "./postgres-run-chat-starts.js";
 import { DB_NOW, sweepExpiredWriteKeys } from "./postgres-run-keys.js";
 import { tryLockInterruptRun } from "./postgres-interrupts.js";
 import { coreRunLockKey, coreTable, deleteRunRows, type PostgresStudioRunDeletion } from "./postgres-run-delete.js";
@@ -74,8 +77,8 @@ export class PostgresStudioRunRetention {
     const at = options.now.toISOString();
     const cutoff = options.now.getTime() - policy.maxAgeMs;
     const graceCutoff = options.now.getTime() - (policy.graceMs ?? DEFAULT_RETENTION_GRACE_MS);
-    const inGrace = (run: RunState) => !(Date.parse(run.updatedAt) < graceCutoff);
-    const aged = (run: RunState) => Date.parse(run.updatedAt) < cutoff;
+    const inGrace = (run: { readonly updatedAt: string }) => !(Date.parse(run.updatedAt) < graceCutoff);
+    const aged = (run: { readonly updatedAt: string }) => Date.parse(run.updatedAt) < cutoff;
     const deletableNow = (run: RunState | undefined): run is RunState => run !== undefined && STUDIO_ENDED_STATUSES.has(run.status) && !STUDIO_RETAINED_STATUSES.has(run.status);
     // The census reads statuses and markers only (no payloads) and takes no lock; each batch below reads its runs again, locked.
     const census = await this.census();
@@ -83,15 +86,14 @@ export class PostgresStudioRunRetention {
     const protectedIds = await this.protectedRunIds();
     const censusIds = new Set(census.map((run) => run.id));
     const skippedRunIds = [...census.filter((run) => protectedIds.has(run.id)).map((run) => run.id), ...[...protectedIds].filter((id) => !censusIds.has(id))];
-    const deletable = census.filter((run) => !protectedIds.has(run.id) && deletableNow(run))
-      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id));
     const graceKept = new Set<string>();
-    const ageDue: RunState[] = [];
-    const sizeCandidates: RunState[] = [];
-    for (const run of deletable) {
-      if (!aged(run)) sizeCandidates.push(run);
-      else if (inGrace(run)) graceKept.add(run.id);
-      else ageDue.push(run);
+    const keepForGrace = (group: RetentionGroup) => { for (const id of group.runIds) graceKept.add(id); };
+    const ageDue: RetentionGroup[] = [];
+    const sizeCandidates: RetentionGroup[] = [];
+    for (const group of retentionGroups(census, await this.threadsOfRuns(), (run) => !protectedIds.has(run.id) && deletableNow(run))) {
+      if (!aged(group)) sizeCandidates.push(group);
+      else if (inGrace(group)) keepForGrace(group);
+      else ageDue.push(group);
     }
     const batch = await this.deletion.transact("apply retention", options.runtime, async (sql) => {
       // An abandoned seed key may never be presented again; expire its kept answer on the same clock as key admission.
@@ -101,35 +103,44 @@ export class PostgresStudioRunRetention {
       const bytesBefore = await liveBytes(sql);
       let live = bytesBefore;
       const claimed = new Map<string, Claimed | undefined>();
-      // Locks and reads the chunk of `list` that starts at `index`, once.
-      const claim = async (list: readonly RunState[], index: number): Promise<Claimed | undefined> => {
-        const id = list[index]!.id;
-        if (!claimed.has(id)) {
-          const ids = list.slice(index, index + CHUNK).map((run) => run.id).filter((one) => !claimed.has(one));
-          const taken = await claimRuns(sql, ids);
-          for (const one of ids) claimed.set(one, taken.get(one));
+      // Locks and reads the chunk of `list` that starts at `index`, once: at least the runs of that group, however many.
+      const claim = async (list: readonly RetentionGroup[], index: number): Promise<readonly (Claimed | undefined)[]> => {
+        const group = list[index]!;
+        if (!claimed.has(group.runIds[0]!)) {
+          const ids = [...group.runIds];
+          for (let next = index + 1; next < list.length && ids.length + list[next]!.runIds.length <= CHUNK; next++) ids.push(...list[next]!.runIds);
+          const taken = await claimRuns(sql, ids.filter((one) => !claimed.has(one)));
+          for (const one of ids) if (!claimed.has(one)) claimed.set(one, taken.get(one));
         }
-        return claimed.get(id);
+        return group.runIds.map((id) => claimed.get(id));
       };
       const deleted: string[] = [];
-      // A run is deleted only when it still qualifies now, inside its locks: one resumed since the census is kept.
-      const tryDelete = async (list: readonly RunState[], index: number, stillDue: (run: RunState) => boolean): Promise<void> => {
-        const run = await claim(list, index);
-        if (run === undefined || !deletableNow(run.state) || !stillDue(run.state) || run.protected) return;
-        deleted.push(run.state.id);
-        live -= run.bytes;
+      // A chat or a run is deleted only when it still qualifies now, inside its locks: one with a new or a resumed turn since
+      // the census is kept, and so is a chat with a run that another transaction holds.
+      const tryDelete = async (list: readonly RetentionGroup[], index: number, stillDue: (group: { readonly updatedAt: string }) => boolean): Promise<void> => {
+        const group = list[index]!;
+        if (group.threadId !== null && await chatInUse(sql, group.threadId, group.runIds, graceCutoff)) return;
+        const runs = await claim(list, index);
+        if (!runs.every((run): run is Claimed => run !== undefined && deletableNow(run.state) && !run.protected)) return;
+        if (!stillDue({ updatedAt: newestUpdate(runs.map((run) => run.state))! })) return;
+        for (const run of runs) {
+          deleted.push(run.state.id);
+          live -= run.bytes;
+        }
       };
+      // Whether the pass has room for the group: always for its first one, so a chat longer than a pass goes too.
+      const fits = (group: RetentionGroup) => deleted.length === 0 || deleted.length + group.runIds.length <= maxDeletes;
       let ageNext = 0;
-      for (; ageNext < ageDue.length && deleted.length < maxDeletes; ageNext++) {
-        await tryDelete(ageDue, ageNext, (run) => aged(run) && !inGrace(run));
+      for (; ageNext < ageDue.length && fits(ageDue[ageNext]!); ageNext++) {
+        await tryDelete(ageDue, ageNext, (group) => aged(group) && !inGrace(group));
       }
       let sizeNext = 0;
       if (ageNext === ageDue.length) {
         for (; sizeNext < sizeCandidates.length; sizeNext++) {
           if (live <= policy.maxBytes) break;
-          const run = sizeCandidates[sizeNext]!;
-          if (inGrace(run)) { graceKept.add(run.id); continue; }
-          if (deleted.length >= maxDeletes) break;
+          const group = sizeCandidates[sizeNext]!;
+          if (inGrace(group)) { keepForGrace(group); continue; }
+          if (!fits(group)) break;
           await tryDelete(sizeCandidates, sizeNext, (current) => !inGrace(current));
         }
       }
@@ -137,8 +148,8 @@ export class PostgresStudioRunRetention {
       await deleteRunRows(sql, deleted, false, true);
       const bytesAfter = await liveBytes(sql);
       const overBudget = bytesAfter > policy.maxBytes;
-      const sizeRemaining = overBudget ? sizeCandidates.slice(sizeNext).filter((run) => !inGrace(run)).length : 0;
-      return { deleted, bytesBefore, bytesAfter, overBudget, remaining: ageDue.length - ageNext + sizeRemaining };
+      const sizeRemaining = overBudget ? runsIn(sizeCandidates.slice(sizeNext).filter((group) => !inGrace(group))) : 0;
+      return { deleted, bytesBefore, bytesAfter, overBudget, remaining: runsIn(ageDue.slice(ageNext)) + sizeRemaining };
     });
     return {
       at, applied: true, deletedRunIds: batch.deleted, skippedRunIds, graceKeptRunIds: [...graceKept], overBudget: batch.overBudget,
@@ -170,6 +181,12 @@ export class PostgresStudioRunRetention {
     return [...runs.entries()].map(([id, run]) => ({ id, ...run }));
   }
 
+  /** The chat each run belongs to; a run without one is absent. */
+  private async threadsOfRuns(): Promise<ReadonlyMap<string, string>> {
+    return new Map((await this.sql("list the chats of the runs", "SELECT run_id, thread_id FROM studio_run_links WHERE thread_id IS NOT NULL")).rows
+      .map((row) => [String(row.run_id), String(row.thread_id)]));
+  }
+
   private async coreRecords(): Promise<boolean> {
     return (await this.sql("look for core's run records", "SELECT to_regclass('omega_workflow_runs') AS present")).rows[0]?.present != null;
   }
@@ -185,6 +202,21 @@ export class PostgresStudioRunRetention {
     for (const row of (await this.sql("find Omega Agents runs", `SELECT DISTINCT run_id FROM studio_run_events WHERE ${EVENT_MARKER}`)).rows) ids.add(String(row.run_id));
     return ids;
   }
+}
+
+/**
+ * Whether the chat is in use as this transaction reads it: another transaction holds it, a schedule writes into it, a message
+ * to it is being sent, or it has a turn that the census did not see. Holds the chat from then on, so that no new message starts.
+ */
+async function chatInUse(sql: Transact, threadId: string, known: readonly string[], graceCutoff: number): Promise<boolean> {
+  if (!await tryLockThread(sql, threadId)) return true;
+  if ((await sql("SELECT 1 AS present FROM studio_crons WHERE thread_id = $1 LIMIT 1", [threadId])).rows.length > 0) return true;
+  if (await chatStartHeld(sql, threadId)) return true;
+  const seen = new Set(known);
+  const links = (await sql(`SELECT l.run_id, l.created_at, r.id IS NOT NULL AS present FROM studio_run_links l
+    LEFT JOIN studio_runs r ON r.id = l.run_id WHERE l.thread_id = $1`, [threadId])).rows.filter((link) => !seen.has(String(link.run_id)));
+  // A link without a run is left over from one that is gone, or belongs to one that is just starting.
+  return links.some((link) => link.present === true || !(Date.parse(String(link.created_at)) < graceCutoff));
 }
 
 /**

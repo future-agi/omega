@@ -25,6 +25,11 @@ function lockThread(sql: Transact, threadId: string): Promise<unknown> {
   return sql("SELECT pg_advisory_xact_lock(hashtext($1))", [`omega-studio-chat-start:${threadId}`]);
 }
 
+/** lockThread without waiting: false when another transaction holds the thread. */
+export async function tryLockThread(sql: Transact, threadId: string): Promise<boolean> {
+  return (await sql("SELECT pg_try_advisory_xact_lock(hashtext($1)) AS held", [`omega-studio-chat-start:${threadId}`])).rows[0]?.held === true;
+}
+
 /** This handle's in-memory key for a (thread, server) hold: each string encoded on its own (escaped, so the pair is unambiguous). */
 function holdKey(threadId: string, server: string): string {
   return `${JSON.stringify(threadId)}\n${JSON.stringify(server)}`;
@@ -42,6 +47,12 @@ async function holderAlive(sql: Transact, row: Record<string, unknown>): Promise
   const lease = incarnation === undefined ? undefined
     : (await sql(`SELECT ${LIVE_LEASE} AS live FROM studio_runtime_leases WHERE identity = $1`, [incarnation])).rows[0];
   return studioRunOwnerAlive({ pid: Number(column(row, "pid")), server: String(column(row, "server")) }, lease === undefined ? undefined : column(lease, "live") === true);
+}
+
+/** Whether a server that is alive is sending a message to the thread, read under the caller's hold on it (lockThread). */
+export async function chatStartHeld(sql: Transact, threadId: string): Promise<boolean> {
+  const held = (await sql("SELECT pid, server, incarnation FROM studio_chat_starts WHERE thread_id = $1", [threadId])).rows[0];
+  return held !== undefined && await holderAlive(sql, held);
 }
 
 /** The thread's runs in start order, each with the status its row holds (null: no run row, as a run linked from another store). */

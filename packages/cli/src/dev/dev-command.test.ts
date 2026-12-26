@@ -167,7 +167,7 @@ describe("omega dev", () => {
     printStudioDevStart(server, "/project/.omega/studio/studio.sqlite", (line) => lines.push(line), "/project/studio.key",
       { info: () => info, tracing: () => "on" });
     expect(lines.at(-1)).toBe("Runs are kept in /project/.omega/studio/studio.sqlite (this machine only)");
-    for (const start of ["1 run was cut off", "Retention removed 1 ended run", STUDIO_DEV_TRACING_ON, "Debugger:", "Entries: none (0 of 0 ready) · worker pid 42, reloads on save", "The key is also in"]) {
+    for (const start of ["1 run was cut off", "Retention removed 1 ended run, older than 30 days or beyond 2 GB. A chat goes only as a whole, by the age of its last message.", STUDIO_DEV_TRACING_ON, "Debugger:", "Entries: none (0 of 0 ready) · worker pid 42, reloads on save", "The key is also in"]) {
       expect(lines.slice(0, -1).some((line) => line.startsWith(start)), start).toBe(true);
     }
   });
