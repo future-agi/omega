@@ -68,6 +68,20 @@ describe.each(e2eEngines())("W6 decisions, receipts and breakpoints in %s (built
     return list.filter((item) => item.kind !== "breakpoint").length;
   }
 
+  /**
+   * The question the run asks now at the step of `before`. A run asks what still waits again, under a new id, each time another
+   * of its questions is answered: the id read before that answer decides nothing any more (409).
+   */
+  async function askedAgain(runId: string, before: { id: string; nodeId: string }): Promise<{ id: string; nodeId: string }> {
+    let now: { id: string; nodeId: string } | undefined;
+    await expect.poll(async () => {
+      const list = (await request(dev, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`)).body.interrupts as { id: string; nodeId: string }[];
+      now = list.find((item) => item.nodeId === before.nodeId && item.id !== before.id);
+      return now !== undefined;
+    }, { timeout: 15_000 }).toBe(true);
+    return now!;
+  }
+
   async function finish(watched: WatchedContext, page: Page): Promise<void> {
     const waiting = await pendingDecisions();
     await expect.poll(() => calmViolations(page, waiting), { timeout: 15_000 }).toEqual([]);
@@ -121,7 +135,6 @@ describe.each(e2eEngines())("W6 decisions, receipts and breakpoints in %s (built
     expect(listed.map((item: { nodeId: string; status: string }) => [item.nodeId, item.status]).sort())
       .toEqual([["discount", "pending"], ["refund", "pending"]]);
     const refund = listed.find((item: { nodeId: string }) => item.nodeId === "refund");
-    const discount = listed.find((item: { nodeId: string }) => item.nodeId === "discount");
     // Approve refund, with a reason: only refund is decided.
     const choice = page.locator(`${S.decisionChoice}[data-interrupt-id="${refund.id}"]`);
     if (await choice.count() > 0) await choice.click();
@@ -129,9 +142,11 @@ describe.each(e2eEngines())("W6 decisions, receipts and breakpoints in %s (built
     await page.locator(S.decisionReason).fill("Checked the order");
     await page.locator(S.decisionApprove).click();
     await expect.poll(() => badge(page), { timeout: 20_000 }).toBe(`${before - 1} waiting for you`);
+    // The run asks for discount again: the first request is withdrawn, the new one waits, and nothing else was decided.
+    const discount = await askedAgain(runId, listed.find((item: { nodeId: string }) => item.nodeId === "discount"));
     const after = (await request(dev, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}&status=all`)).body.interrupts;
     expect(after.map((item: { nodeId: string; status: string }) => [item.nodeId, item.status]).sort())
-      .toEqual([["discount", "pending"], ["refund", "resolved"]]);
+      .toEqual([["discount", "pending"], ["discount", "withdrawn"], ["refund", "resolved"]]);
     expect(after.find((item: { nodeId: string }) => item.nodeId === "refund").resolution).toMatchObject({ decision: "approve", reason: "Checked the order" });
     // Reject discount without a reason: refused on the page, nothing sent.
     await page.waitForSelector(`${S.decision}[data-interrupt-id="${discount.id}"]`);
@@ -166,7 +181,6 @@ describe.each(e2eEngines())("W6 decisions, receipts and breakpoints in %s (built
     const runId = started.body.id as string;
     const listed = (await request(dev, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`)).body.interrupts;
     const refund = listed.find((item: { nodeId: string }) => item.nodeId === "refund");
-    const discount = listed.find((item: { nodeId: string }) => item.nodeId === "discount");
     const resolvePath = (id: string) => `/studio/v1/interrupts/${encodeURIComponent(id)}/resolve`;
     const race = await Promise.all([
       request(dev, "POST", resolvePath(refund.id), { decision: "approve", reason: "first" }),
@@ -182,6 +196,7 @@ describe.each(e2eEngines())("W6 decisions, receipts and breakpoints in %s (built
     expect(loser.body.error.details.receiptId).toBe(winner.body.receipt.id);
     const refundReceipts = (await request(dev, "GET", `/studio/v1/receipts?interruptId=${encodeURIComponent(refund.id)}`)).body.receipts;
     expect(refundReceipts.map((receipt: { id: string }) => receipt.id)).toEqual([winner.body.receipt.id]);
+    const discount = await askedAgain(runId, listed.find((item: { nodeId: string }) => item.nodeId === "discount"));
     const key = { "idempotency-key": `w6-${engine}-replay` };
     const first = await request(dev, "POST", resolvePath(discount.id), { decision: "approve" }, key);
     const replay = await request(dev, "POST", resolvePath(discount.id), { decision: "approve" }, key);
@@ -339,10 +354,11 @@ describe.each(e2eEngines())("W6 decisions, receipts and breakpoints in %s (built
     async () => {
       const started = await request(dev, "POST", "/studio/v1/runs", { entry: "approval-pair", input: { order: "A-4" } });
       const runId = started.body.id as string;
-      const listed = (await request(dev, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`)).body.interrupts;
-      for (const item of listed) {
-        expect((await request(dev, "POST", `/studio/v1/interrupts/${encodeURIComponent(item.id)}/resolve`, { decision: "approve" })).status).toBe(200);
-      }
+      const [one, two] = (await request(dev, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`)).body.interrupts;
+      const approve = async (id: string) =>
+        expect((await request(dev, "POST", `/studio/v1/interrupts/${encodeURIComponent(id)}/resolve`, { decision: "approve" })).status).toBe(200);
+      await approve(one.id);
+      await approve((await askedAgain(runId, two)).id);
       const all = (await request(dev, "GET", "/studio/v1/receipts")).body;
       const [newest, middle] = (await request(dev, "GET", `/studio/v1/receipts?runId=${encodeURIComponent(runId)}`)).body.receipts;
       expect(newest.seq).toBe(all.total);

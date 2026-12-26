@@ -92,30 +92,6 @@
       "until": "2026-12-31"
     }
   ],
-  "decisions.spec.ts": [
-    {
-      "tests": [
-        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) a renamed resource on one stored row, mid-chain or newest, marks that receipt; a row nothing can read is one banner and no mark (fake detector)",
-        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) an API race gives one 200 and one 409 naming the winner's receipt; a replayed key decides once; the page shows it decided (fake detector)"
-      ],
-      "reason": "The test answers two approvals of one run by the ids it read before the first answer. The run asks the second one again under a new id, so the second answer is refused (409).",
-      "until": "2026-12-31"
-    },
-    {
-      "tests": [
-        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) approval-pair: the badge shows 2; approving one with a reason resolves only it; a reject needs a reason and fails the run with it"
-      ],
-      "reason": "The test expects one row per approval. After the first of two answers the run asks the second one again under a new id, and the list also holds the withdrawn row. Whether it passes depends on the moment it reads the list.",
-      "until": "2026-12-31"
-    },
-    {
-      "tests": [
-        "W6 decisions, receipts and breakpoints in chromium (built omega dev; scripted, deterministic) before-dots include input; final pauses the run and Continue finishes it under the same run id"
-      ],
-      "reason": "The test expects no approval to wait anywhere. The failed tests before it leave approvals open, so the header still counts them. The test passes when it runs alone.",
-      "until": "2026-12-31"
-    }
-  ],
   "deployments-sheet.spec.ts": [
     {
       "tests": [
