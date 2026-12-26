@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { formatBenchmarkScorecardMarkdown, runHyperscaleBenchmarks } from "./benchmarks.js";
 import { OmegaNodeDaemon } from "./compute/node-daemon.js";
+import { formatDemoTerminalWalkthrough, runInteractiveSwarmDemo } from "./demo.js";
 import { FractalSwarmEngine } from "./fractal-engine.js";
 import { ownField } from "./internal/own.js";
 import {
@@ -40,6 +41,7 @@ const HELP_TEXT = [
   "                        [--capacity <n>] [--token <secret>] [--allow-exec]",
   "  omega-swarm org launch [--template <id>] [--objective <text>] [--budget <microUsd>] [--json]",
   "  omega-swarm bench [--json <path>] [--markdown <path>] [--max-nodes <n>]",
+  "  omega-swarm demo [--out <dir>] [--json] [--no-html]",
   "  omega-swarm --help | --version",
   "",
 ].join("\n");
@@ -315,6 +317,35 @@ async function handleBenchCommand(
   return 0;
 }
 
+async function handleDemoCommand(
+  subArgs: readonly string[],
+  stdout: NodeJS.WritableStream,
+): Promise<number> {
+  const outDir = readFlag(subArgs, "--out");
+  const jsonOutput = hasFlag(subArgs, "--json");
+  const writeHtml = !hasFlag(subArgs, "--no-html");
+
+  const report = await runInteractiveSwarmDemo({
+    ...(outDir !== undefined ? { outDir } : {}),
+    html: writeHtml,
+    quiet: true,
+  });
+
+  if (jsonOutput) {
+    writeOut(
+      stdout,
+      JSON.stringify(
+        report,
+        (_key, value) => (typeof value === "bigint" ? value.toString() : value),
+        2,
+      ),
+    );
+  } else {
+    writeOut(stdout, formatDemoTerminalWalkthrough(report));
+  }
+  return report.allPassed ? 0 : 1;
+}
+
 /** Run the `@omega/swarm` CLI with the given arguments and return an exit status code. */
 export async function runSwarmCli(
   argv: readonly string[],
@@ -344,6 +375,8 @@ export async function runSwarmCli(
         return handleOrgCommand(rest, stdout, stderr);
       case "bench":
         return await handleBenchCommand(rest, stdout);
+      case "demo":
+        return await handleDemoCommand(rest, stdout);
       default:
         writeOut(stderr, `Unknown command "${command}". Run "omega-swarm --help" for usage.`);
         return 1;

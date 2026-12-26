@@ -417,7 +417,7 @@ export async function runRealWorkProofSuite() {
       });
       const listedJson = await listed.json();
       httpToolCount = listedJson.result.tools.length;
-      httpOk = init.status === 200 && Boolean(sid) && httpToolCount === 31;
+      httpOk = init.status === 200 && Boolean(sid) && httpToolCount === 35;
     } finally {
       await stopChild(httpChild);
     }
@@ -523,7 +523,7 @@ export async function runRealWorkProofSuite() {
       realTests.exitCode === 0 &&
       proofCard.acceptedForMerge &&
       proofCard.blindViolationCount === 0;
-    const mcpPassed = stdioToolCount === 31 && stdioResourceCount === 5 && httpOk;
+    const mcpPassed = stdioToolCount === 35 && stdioResourceCount === 5 && httpOk;
     const arenaPassed = race.mode === "winner" && race.winnerRunnerId === "fast" && earlyAborted;
     const totalMs = Number((performance.now() - startedAt).toFixed(1));
 

@@ -6,16 +6,22 @@
 
 import { randomUUID } from "node:crypto";
 import { createBuiltinComputeProviders } from "../compute/providers.js";
+import { buildHostedCiDemoReport, runInteractiveSwarmDemo } from "../demo.js";
 import { FractalSwarmEngine } from "../fractal-engine.js";
 import {
   CapabilityTokenBroker,
+  CrossRepoTransactionCoordinator,
   MerkleProofEnvelope,
   OrgGenomeEngine,
   SemanticLeaseGraph,
   SpeculativeArena,
   SwarmTimeMachine,
+  planCrossRepoWaves,
   sha256Hex,
+  verifyCrossRepoMerkleBundle,
   type CounterfactualMutation,
+  type CrossRepoMerkleBundle,
+  type CrossRepoParticipant,
   type MissionRoleTelemetry,
   type SemanticLeaseMode,
   type SemanticSymbolKind,
@@ -1069,6 +1075,144 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       activeLeases: this.semanticLeases.listActiveLeases(),
       contracts: this.semanticLeases.listContracts(),
     };
+  }
+
+  planCrossRepo(input: Readonly<Record<string, unknown>>): unknown {
+    const rawRepos = Object.hasOwn(input, "repos") ? input["repos"] : undefined;
+    const defaultSpecs = [
+      { repoId: "api-sdk", dependsOn: [] as readonly string[] },
+      { repoId: "backend-svc", dependsOn: ["api-sdk"] as readonly string[] },
+      { repoId: "web-app", dependsOn: ["api-sdk", "backend-svc"] as readonly string[] },
+    ];
+    const specs =
+      Array.isArray(rawRepos) && rawRepos.length > 0
+        ? rawRepos
+            .filter((item): item is Record<string, unknown> => isRecord(item))
+            .map((item, idx) => {
+              const own = ownCopy(item);
+              return {
+                repoId: readStr(own, "repoId") ?? `repo-${idx + 1}`,
+                dependsOn: readStrArray(own, "dependsOn"),
+              };
+            })
+        : defaultSpecs;
+
+    const participants: CrossRepoParticipant[] = specs.map((spec) => ({
+      repoId: spec.repoId,
+      repoPath: `/repos/${spec.repoId}`,
+      dependsOn: spec.dependsOn,
+      async prepare() {
+        throw new Error("plan-only participant");
+      },
+      async commit() {
+        throw new Error("plan-only participant");
+      },
+      async rollback() {
+        // plan-only participant
+      },
+    }));
+    const waves = planCrossRepoWaves(participants);
+    return {
+      totalRepos: participants.length,
+      waveCount: waves.length,
+      waves,
+    };
+  }
+
+  async verifyCrossRepoBundle(input: Readonly<Record<string, unknown>>): Promise<unknown> {
+    const rawBundle = Object.hasOwn(input, "bundle") ? input["bundle"] : undefined;
+    if (isRecord(rawBundle)) {
+      const bundle = rawBundle as unknown as CrossRepoMerkleBundle;
+      const valid = verifyCrossRepoMerkleBundle(bundle);
+      return { valid, merkleRoot: bundle.merkleRoot, leafCount: bundle.leafCount };
+    }
+
+    const coordinator = new CrossRepoTransactionCoordinator({
+      signingKey: this.signingSecret,
+    });
+    const makeParticipant = (
+      repoId: string,
+      dependsOn: readonly string[],
+    ): CrossRepoParticipant => ({
+      repoId,
+      repoPath: `/repos/${repoId}`,
+      dependsOn,
+      async prepare(ctx) {
+        const commitSha = sha256Hex(`${ctx.sagaId}:${repoId}:prep`).slice(0, 40);
+        return {
+          branchName: `saga/${repoId}`,
+          commitSha,
+          contractPayload: { repoId, waveIndex: ctx.waveIndex },
+          testDigest: sha256Hex(`${repoId}:tests:pass`),
+          authorId: `author-${repoId}`,
+          verifierId: `blind-verifier-${repoId}`,
+          costMicroUsd: 10_000n,
+          summary: `Verified ${repoId} wave ${ctx.waveIndex}`,
+          passed: true,
+          strongVerified: true,
+          strongChecksExpected: true,
+        };
+      },
+      async commit(ctx) {
+        return {
+          mergedCommitSha: sha256Hex(`${ctx.sagaId}:${repoId}:merge`).slice(0, 40),
+          targetBranch: "main",
+        };
+      },
+      async rollback() {
+        // no-op for self-check
+      },
+    });
+
+    const saga = await coordinator.execute([
+      makeParticipant("api-sdk", []),
+      makeParticipant("backend-svc", ["api-sdk"]),
+    ]);
+    const valid = saga.merkleBundle !== undefined && verifyCrossRepoMerkleBundle(saga.merkleBundle);
+    return {
+      valid,
+      outcome: saga.outcome,
+      waveCount: saga.waves.length,
+      merkleRoot: saga.merkleBundle?.merkleRoot ?? null,
+      leafCount: saga.merkleBundle?.leafCount ?? 0,
+    };
+  }
+
+  getFederationStatus(input: Readonly<Record<string, unknown>>): unknown {
+    const clusterId = readStr(input, "clusterId") ?? "cluster-local-primary";
+    const swarms = this.engine.listSwarms();
+    let totalNodes = 0;
+    let activeSwarms = 0;
+    for (const s of swarms) {
+      totalNodes += this.engine.getNodeCount(s.id);
+      if (s.state === "active") activeSwarms += 1;
+    }
+    const fleet = this.engine.compute.getFleetSummary();
+    return {
+      clusterId,
+      status: "ready",
+      totalSwarms: swarms.length,
+      activeSwarms,
+      totalNodes,
+      computeNodes: fleet.totalNodes,
+      healthyComputeNodes: fleet.healthyNodes,
+      peerCount: 0,
+      healthyPeers: 0,
+    };
+  }
+
+  async runLiveDemo(input: Readonly<Record<string, unknown>>): Promise<unknown> {
+    const isLive = Object.hasOwn(input, "live") && input["live"] === true;
+    const writeHtml = Object.hasOwn(input, "html") && input["html"] === true;
+    const outDir = readStr(input, "outDir");
+    if (isLive) {
+      return runInteractiveSwarmDemo({
+        html: writeHtml,
+        quiet: true,
+        ...(outDir !== undefined ? { outDir } : {}),
+      });
+    }
+    return buildHostedCiDemoReport();
   }
 }
 

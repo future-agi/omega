@@ -842,6 +842,10 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
         calls: [{ qualifiedName: "github.list_pull_requests", args: {} }],
       },
     },
+    { name: "swarm_cross_repo_plan", args: {} },
+    { name: "swarm_cross_repo_verify_bundle", args: {} },
+    { name: "swarm_federation_status", args: {} },
+    { name: "swarm_run_live_demo", args: { live: false } },
   ];
 
   let passedCalls = 1; // swarm_create already succeeded
@@ -866,7 +870,7 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
     }
   }
 
-  // Release acquired lease + halt swarm to cover the remaining 2 tools (31/31!).
+  // Release acquired lease + halt swarm to cover the remaining 2 tools (35/35!).
   const releaseResp = await callStdio("tools/call", {
     name: "swarm_lease_release",
     arguments: { swarmId, leaseId: acquiredLeaseId || "lease-none" },
@@ -924,7 +928,7 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
     await stdioServer.done;
   }
 
-  const totalExercised = toolCalls.length + 3; // create + toolCalls + release + halt = 31
+  const totalExercised = toolCalls.length + 3; // create + toolCalls + release + halt = 35
   return {
     toolsExposed: toolsList.length,
     toolsExercised: totalExercised,

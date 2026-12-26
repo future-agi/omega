@@ -30,4 +30,5 @@ export * from "./mcp/runtime-adapter.js";
 export * from "./github/review-engine.js";
 export * from "./github/autofix-engine.js";
 export * from "./benchmarks.js";
+export * from "./demo.js";
 export { runSwarmCli, type SwarmCliOptions } from "./cli.js";

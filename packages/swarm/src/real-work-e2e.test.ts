@@ -875,7 +875,7 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
 
       const listed = await stdioClient.request(2, "tools/list");
       const tools = asRecord(listed["result"])["tools"] as readonly { readonly name: string }[];
-      expect(tools.length).toBe(31);
+      expect(tools.length).toBe(35);
 
       const resList = await stdioClient.request(3, "resources/list");
       const staticResources = asRecord(resList["result"])["resources"] as readonly unknown[];
@@ -1145,7 +1145,7 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
       const sid = initResp.sessionId ?? undefined;
 
       const listResp = await rpc(2, "tools/list", undefined, sid);
-      expect((asRecord(listResp.body["result"])["tools"] as unknown[]).length).toBe(31);
+      expect((asRecord(listResp.body["result"])["tools"] as unknown[]).length).toBe(35);
 
       const createResp = await rpc(
         3,

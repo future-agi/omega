@@ -84,6 +84,10 @@ export interface SwarmMcpBackend {
   evolveGenome(input: Readonly<Record<string, unknown>>): Promise<unknown> | unknown;
   getMerkleProof(input: Readonly<Record<string, unknown>>): Promise<unknown> | unknown;
   manageSemanticLeases(input: Readonly<Record<string, unknown>>): Promise<unknown> | unknown;
+  planCrossRepo(input: Readonly<Record<string, unknown>>): Promise<unknown> | unknown;
+  verifyCrossRepoBundle(input: Readonly<Record<string, unknown>>): Promise<unknown> | unknown;
+  getFederationStatus(input: Readonly<Record<string, unknown>>): Promise<unknown> | unknown;
+  runLiveDemo(input: Readonly<Record<string, unknown>>): Promise<unknown> | unknown;
 }
 
 export interface SwarmMcpServerOptions {
@@ -597,6 +601,65 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
       },
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
+    {
+      name: "swarm_cross_repo_plan",
+      description:
+        "Plan topological multi-repo SAGA dependency waves and contract pins across N repositories.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          repos: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                repoId: { type: "string" },
+                dependsOn: { type: "array", items: { type: "string" } },
+              },
+            },
+          },
+        },
+      },
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    {
+      name: "swarm_cross_repo_verify_bundle",
+      description:
+        "Verify a Cross-Repo SAGA Merkle Bundle Receipt (or run a self-check 2-repo SAGA verification).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          bundle: { type: "object" },
+        },
+      },
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    {
+      name: "swarm_federation_status",
+      description:
+        "Inspect live multi-cluster Swarm-of-Swarms Federation cluster health, peers, and O(1) rollup.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          clusterId: { type: "string" },
+        },
+      },
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    {
+      name: "swarm_run_live_demo",
+      description:
+        "Run the zero-mock interactive Omega Swarm demo (or return the verified hosted CI baseline report).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          live: { type: "boolean" },
+          html: { type: "boolean" },
+          outDir: { type: "string" },
+        },
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
   ]);
 }
 
@@ -945,6 +1008,14 @@ export class SwarmMcpServer implements SwarmMcpRequestHandler {
         return this.backend.getMerkleProof(args);
       case "swarm_semantic_leases":
         return this.backend.manageSemanticLeases(args);
+      case "swarm_cross_repo_plan":
+        return this.backend.planCrossRepo(args);
+      case "swarm_cross_repo_verify_bundle":
+        return this.backend.verifyCrossRepoBundle(args);
+      case "swarm_federation_status":
+        return this.backend.getFederationStatus(args);
+      case "swarm_run_live_demo":
+        return this.backend.runLiveDemo(args);
       case "swarm_connectors_list": {
         const query = readStringField(args, "query") ?? "";
         const limit = readNumberField(args, "limit") ?? 25;

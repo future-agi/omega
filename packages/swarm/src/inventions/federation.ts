@@ -606,8 +606,8 @@ export class LiveSwarmFederationNode {
       if (method === "POST") {
         rawBody = await readJsonBody(req);
       }
-    } catch (err) {
-      writeJson(res, 413, { error: err instanceof Error ? err.message : "payload too large" });
+    } catch {
+      writeJson(res, 413, { error: "payload too large" });
       return;
     }
 

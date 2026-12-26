@@ -46,9 +46,9 @@ describe("7-Suite Hyperscale Swarm Benchmark Harness", () => {
     );
     expect(report.suite5LivingMemory.costReductionPct).toBeGreaterThan(40);
 
-    // Suite 6: End-to-End 31-tool Bidirectional MCP protocol control.
-    expect(report.suite6McpControl.toolsExposed).toBe(31);
-    expect(report.suite6McpControl.toolsExercised).toBe(31);
+    // Suite 6: End-to-End 35-tool Bidirectional MCP protocol control.
+    expect(report.suite6McpControl.toolsExposed).toBe(35);
+    expect(report.suite6McpControl.toolsExercised).toBe(35);
     expect(report.suite6McpControl.schemaPassRatePct).toBe(100);
     expect(report.suite6McpControl.resourcesRead).toBe(5);
 

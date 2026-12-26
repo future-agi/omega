@@ -288,7 +288,10 @@ export class OmegaNodeDaemon {
               };
         sendJson(res, 200, result);
       } catch (err) {
-        sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+        const tooLarge = err instanceof Error && err.message === "request body too large";
+        sendJson(res, tooLarge ? 413 : 400, {
+          error: tooLarge ? "request body too large" : "invalid execution request",
+        });
       } finally {
         this.activeJobs = Math.max(0, this.activeJobs - 1);
       }

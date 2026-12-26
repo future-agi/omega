@@ -130,6 +130,51 @@ function extractBacktickedToken(text: string): string | undefined {
   return text.slice(start + 1, end).trim();
 }
 
+function stripHeadingPrefix(line: string): string {
+  let i = 0;
+  while (i < line.length && line.charCodeAt(i) === 35) i += 1;
+  return line.slice(i).trim();
+}
+
+function isSpaceOrTab(code: number): boolean {
+  return code === 32 || code === 9;
+}
+
+function extractBulletText(line: string): string | undefined {
+  if (line.length < 3) return undefined;
+  let pos = 0;
+  const first = line.charCodeAt(0);
+  if (first === 45 || first === 42) {
+    pos = 1;
+  } else if (first >= 48 && first <= 57) {
+    while (pos < line.length) {
+      const code = line.charCodeAt(pos);
+      if (code < 48 || code > 57) break;
+      pos += 1;
+    }
+    if (pos >= line.length || line.charCodeAt(pos) !== 46) return undefined;
+    pos += 1;
+  } else {
+    return undefined;
+  }
+  if (pos >= line.length || !isSpaceOrTab(line.charCodeAt(pos))) return undefined;
+  while (pos < line.length && isSpaceOrTab(line.charCodeAt(pos))) pos += 1;
+  if (
+    pos + 3 < line.length &&
+    line.charCodeAt(pos) === 91 &&
+    (line.charCodeAt(pos + 1) === 32 ||
+      line.charCodeAt(pos + 1) === 120 ||
+      line.charCodeAt(pos + 1) === 88) &&
+    line.charCodeAt(pos + 2) === 93 &&
+    isSpaceOrTab(line.charCodeAt(pos + 3))
+  ) {
+    pos += 3;
+    while (pos < line.length && isSpaceOrTab(line.charCodeAt(pos))) pos += 1;
+  }
+  const remainder = line.slice(pos).trim();
+  return remainder.length > 0 ? remainder : undefined;
+}
+
 /** Parse bullet/checklist directives from an `AGENTS.md` (or `SWARM.md`) document into structured rules. */
 export function parseAgentsMdRules(markdown: string): readonly AgentsMdRule[] {
   const lines = markdown.split(/\r?\n/);
@@ -140,14 +185,12 @@ export function parseAgentsMdRules(markdown: string): readonly AgentsMdRule[] {
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
     if (trimmed.startsWith("#")) {
-      currentSection = trimmed.replace(/^#+\s*/, "").trim() || currentSection;
+      currentSection = stripHeadingPrefix(trimmed) || currentSection;
       continue;
     }
 
-    const bulletMatch = /^(?:[-*]|\d+\.)\s+(?:\[[ xX]\]\s+)?(.+)$/.exec(trimmed);
-    if (bulletMatch === null) continue;
-    const text = bulletMatch[1]?.trim() ?? "";
-    if (text.length === 0) continue;
+    const text = extractBulletText(trimmed);
+    if (text === undefined) continue;
 
     ruleIndex += 1;
     const lower = text.toLowerCase();

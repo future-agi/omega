@@ -20,7 +20,15 @@ permissions: {}
 
 jobs:
   swarm-benchmarks:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     timeout-minutes: 30
@@ -48,25 +56,36 @@ jobs:
       - name: Typecheck @omega/swarm
         run: pnpm --filter @omega/swarm typecheck
 
-      - name: Run @omega/swarm unit tests
+      - name: Run @omega/swarm unit and zero-mock E2E tests
         run: pnpm --filter @omega/swarm test
 
-      - name: Run 7-suite hyperscale benchmark harness (up to 1,000,000 nodes)
+      - name: Run live interactive omega-swarm demo (zero-mock E2E and HTML5 Control Room)
+        env:
+          SWARM_BENCH_ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
+          node packages/swarm/bin/omega-swarm.mjs demo --json --out "$RUNNER_TEMP/swarm-benchmarks" \
+            > "$RUNNER_TEMP/swarm-benchmarks/demo-receipt.json"
+          echo "Live interactive demo passed on $SWARM_BENCH_ARCH"
+
+      - name: Run 9-suite hyperscale benchmark and adversarial chaos harness (up to 1,000,000 nodes)
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          SWARM_BENCH_ARCH: ${{ matrix.arch }}
         run: |
           mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
           node packages/swarm/bench/run-benchmarks.mjs \
             --json "$RUNNER_TEMP/swarm-benchmarks/results.json" \
             --markdown "$RUNNER_TEMP/swarm-benchmarks/scorecard.md"
+          echo "## Runner Architecture: $SWARM_BENCH_ARCH" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/swarm-benchmarks/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload hyperscale benchmark scorecard and JSON receipts
+      - name: Upload hyperscale benchmark scorecard, live demo HTML, and JSON receipts
         if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: omega-swarm-hyperscale-benchmarks
+          name: omega-swarm-hyperscale-benchmarks-${{ matrix.arch }}
           path: ${{ runner.temp }}/swarm-benchmarks/
           if-no-files-found: warn
           retention-days: 30

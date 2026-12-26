@@ -4,6 +4,9 @@ export * from "./semantic-lease-graph.js";
 export * from "./org-genome.js";
 export * from "./time-machine.js";
 export * from "./merkle-proof.js";
+export * from "./cross-repo-saga.js";
+export * from "./federation.js";
+export * from "./phase2-proof.js";
 
 import { runMerkleProofBenchmark, type MerkleProofBenchmarkReport } from "./merkle-proof.js";
 import { runOrgGenomeEvolutionBenchmark, type OrgGenomeBenchmarkReport } from "./org-genome.js";

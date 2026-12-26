@@ -61,7 +61,7 @@ describe("SwarmMcpServer — 31-tool bidirectional JSON-RPC 2.0 control surface"
 
     const listed = await server.handleMessage({ jsonrpc: "2.0", id: 5, method: "tools/list" });
     const tools = asRecord(listed?.result)["tools"] as readonly { readonly name: string }[];
-    expect(tools.length).toBe(31);
+    expect(tools.length).toBe(35);
 
     const call = async (name: string, args: Record<string, unknown>) => {
       const resp = await server.handleMessage({
@@ -227,6 +227,18 @@ describe("SwarmMcpServer — 31-tool bidirectional JSON-RPC 2.0 control surface"
       allowedTools: ["github.list_pull_requests"],
     });
     expect((connCall["receipts"] as unknown[]).length).toBe(1);
+
+    const crossPlan = await call("swarm_cross_repo_plan", {});
+    expect(Number(crossPlan["waveCount"])).toBeGreaterThanOrEqual(2);
+
+    const crossVerify = await call("swarm_cross_repo_verify_bundle", {});
+    expect(crossVerify["valid"]).toBe(true);
+
+    const fedStatus = await call("swarm_federation_status", {});
+    expect(fedStatus["status"]).toBe("ready");
+
+    const demoSummary = await call("swarm_run_live_demo", { live: false });
+    expect(demoSummary["allPassed"]).toBe(true);
 
     const halted = await call("swarm_halt", { swarmId, reason: "done" });
     expect(halted["state"]).toBe("halted");
