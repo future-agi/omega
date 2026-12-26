@@ -68,6 +68,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => root.unmount());
   host.remove();
 });
@@ -85,13 +86,47 @@ describe("Continue of a run that was cut off", () => {
     await act(async () => ask("run_1"));
     expect(sheet()?.textContent).toContain("Run Pay Ben again?");
     expect(sheet()?.textContent).toContain(
-      "The step Pay Ben starts again from its beginning; what it already did outside the graph can happen a second time. That can be a payment or a mail.",
+      "The step Pay Ben starts again from its beginning; what it already did outside the graph can happen a second time. A payment or a mail would go out twice; a step that only reads does no harm.",
     );
     expect(document.activeElement?.getAttribute("data-testid")).toBe("continue-again-keep");
     expect(go).not.toHaveBeenCalled();
     await press("continue-again-confirm");
     expect(go.mock.calls).toEqual([["run_1"]]);
     expect(sheet()).toBeNull();
+  });
+
+  it("takes the second press of a double click for no answer, and closes only for a press beside it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+    const event = (type: string, id: string) =>
+      act(async () => {
+        at(id).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }));
+      });
+    const click = async (id: string) => {
+      await event("pointerdown", id);
+      await event("click", id);
+    };
+    await draw(view("run_1", ["ben"]));
+    for (const between of [60, 120, 220, 350]) {
+      for (const under of ["continue-again-backdrop", "continue-again-confirm"]) {
+        await act(async () => ask("run_1"));
+        vi.setSystemTime(Date.now() + between);
+        await click(under);
+        expect(sheet(), `${under} after ${String(between)} ms`).not.toBeNull();
+        vi.setSystemTime(Date.now() + 600);
+        // Text that is marked with the mouse and let go beside the question.
+        await event("pointerdown", "continue-again");
+        await event("click", "continue-again-backdrop");
+        expect(sheet()).not.toBeNull();
+        await click("continue-again-backdrop");
+        expect(sheet()).toBeNull();
+      }
+    }
+    expect(go).not.toHaveBeenCalled();
+    await act(async () => ask("run_1"));
+    vi.setSystemTime(Date.now() + 600);
+    await click("continue-again-confirm");
+    expect(go.mock.calls).toEqual([["run_1"]]);
   });
 
   it("goes away without a run on Not now, on Esc and with another turn, and shows the step on demand", async () => {

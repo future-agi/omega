@@ -18,6 +18,11 @@ export function againWords(steps: readonly Pick<CutOffStep, "name">[]): string {
     : `The step ${names === "" ? "that was at work" : names} starts again from its beginning; what it already did outside the graph can happen a second time.`;
 }
 
+/** The first press of a double click brings the question; the second one comes within this time, and is no answer to it. */
+const DOUBLE_PRESS_MS = 500;
+/** So little the pointer moves between the two. */
+const DOUBLE_PRESS_PX = 12;
+
 export function ContinueAgainSheet({
   steps,
   confirm,
@@ -35,8 +40,30 @@ export function ContinueAgainSheet({
   useModalFocus(root, close, "#continue-again-keep");
   const names = stepNames(steps),
     one = steps.length === 1;
+  const came = useRef(Date.now());
+  const moved = useRef(0);
+  const beganBeside = useRef(false);
+  const justCame = () => Date.now() - came.current < DOUBLE_PRESS_MS;
   return (
-    <div className="sheet-backdrop" onClick={close} data-testid="continue-again-backdrop">
+    <div
+      className="sheet-backdrop"
+      onPointerMove={(event) => {
+        moved.current += Math.abs(event.movementX) + Math.abs(event.movementY);
+      }}
+      onPointerDown={(event) => {
+        beganBeside.current = event.target === event.currentTarget && !justCame();
+      }}
+      // Where the question came under the pointer, the second press must not run the step again.
+      onClickCapture={(event) => {
+        if (event.detail > 0 && justCame() && moved.current < DOUBLE_PRESS_PX)
+          event.stopPropagation();
+      }}
+      // Only a press that began beside the question closes it.
+      onClick={() => {
+        if (beganBeside.current) close();
+      }}
+      data-testid="continue-again-backdrop"
+    >
       <div
         ref={root}
         className="sheet"
@@ -51,7 +78,8 @@ export function ContinueAgainSheet({
           {names === "" ? "Continue this run?" : `Run ${names} again?`}
         </h2>
         <p id="continue-again-text" className="sheet-text">
-          {againWords(steps)} That can be a payment or a mail. Every finished step is kept.
+          {againWords(steps)} A payment or a mail would go out twice; a step that only reads does no
+          harm. Every finished step is kept.
         </p>
         <div className="sheet-actions deploy-actions">
           <button

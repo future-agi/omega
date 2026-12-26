@@ -6,6 +6,7 @@
 //   an ordinary stop (SIGTERM): the step is named as well
 //   a loop: the step that had been done in the pass before is asked about; two side by side: the ones that are paid twice are named
 //   a page that was open all along: it asks from the first moment
+//   a double click asks once: its second press neither closes the question nor answers it, also where the two lie on each other
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -183,6 +184,60 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     expect(paid()).toEqual(["Ana", "Ben", "Ben", "Cleo"]);
     await close();
   }, 120_000);
+
+  it.each([1440, 390])(
+    "asks once for a double click, however quick, at %i",
+    async (width) => {
+      const { page, close } = await cutOff("SIGKILL", width);
+      await expect.poll(() => line(page)).toContain("during Pay Ben.");
+      const sheet = page.getByTestId("continue-again");
+      const button = page.locator('.composer [data-testid="run-action"]');
+      const double = async (between: number) => {
+        const box = (await button.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.up();
+        await page.waitForTimeout(between);
+        await page.mouse.down({ clickCount: 2 });
+        await page.mouse.up({ clickCount: 2 });
+        await page.waitForTimeout(700);
+        expect(await sheet.count(), `after ${String(between)} ms`).toBe(1);
+      };
+      for (const between of [60, 120, 220, 350]) {
+        await double(between);
+        await page.mouse.click(4, 4);
+        await sheet.waitFor({ state: "detached" });
+      }
+      // The Continue of an earlier turn can stand where the answer comes.
+      await button.click();
+      const answer = (await page.getByTestId("continue-again-confirm").boundingBox())!;
+      await page.getByTestId("continue-again-keep").click();
+      await sheet.waitFor({ state: "detached" });
+      await button.evaluate((element: HTMLElement, { x, y }) => {
+        element.style.setProperty("position", "fixed", "important");
+        element.style.setProperty("left", `${String(x)}px`);
+        element.style.setProperty("top", `${String(y)}px`);
+      }, answer);
+      const moved = (await button.boundingBox())!;
+      const [middleX, middleY] = [moved.x + moved.width / 2, moved.y + moved.height / 2];
+      expect(middleX > answer.x && middleX < answer.x + answer.width).toBe(true);
+      expect(middleY > answer.y && middleY < answer.y + answer.height).toBe(true);
+      for (const between of [60, 120, 220, 350]) {
+        await double(between);
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "detached" });
+      }
+      expect(paid()).toEqual(["Ana", "Ben"]);
+      // Back in its own place: there it is Stop as soon as the run goes on.
+      await button.evaluate((element: HTMLElement) => element.removeAttribute("style"));
+      await button.click();
+      await page.getByTestId("continue-again-confirm").dblclick();
+      await finished(page);
+      expect(paid()).toEqual(["Ana", "Ben", "Ben", "Cleo"]);
+      await close();
+    },
+    120_000,
+  );
 
   it("names the step after an ordinary stop too, on a phone", async () => {
     const { page, close } = await cutOff("SIGTERM", 390);
