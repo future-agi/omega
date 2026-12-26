@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { InMemoryMemoryStore } from "@omega/memory/stores";
 import { assembleContextPack, maybeRunMemoryConsolidation } from "./contexts.js";
 import type { AgentSpec } from "./types.js";
@@ -60,32 +60,53 @@ describe("standing learned rules recall without keyword overlap and opt-in conso
     expect(pack.entries.map(({ record }) => record.content)).not.toContain("Do not leak this rule.");
   });
 
-  it("caps alwaysKinds rows and keeps them additive to ranked recall", async () => {
-    const store = new InMemoryMemoryStore();
-    for (let i = 0; i < 50; i += 1) {
-      await store.put({ kind: "procedural", scope: "agent", agentId: AGENT.id, content: `Procedure ${i}: format the changelog before tagging.`, tags: [], importance: 0.5 });
+  describe("alwaysKinds rows beside ranked recall", () => {
+    const FACT = "The weather station code is KX41.";
+    const PROCEDURES = Array.from({ length: 50 }, (_, i) => `Procedure ${i}: format the changelog before tagging.`);
+    type Pack = Awaited<ReturnType<typeof assembleContextPack>>;
+    const contents = (pack: Pack) => pack.entries.map(({ record }) => record.content);
+
+    /** The pinned rows are the newest ones, so each row is written in a second of its own. */
+    async function filled(procedures: readonly string[]) {
+      const store = new InMemoryMemoryStore();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        for (const [second, content] of procedures.entries()) {
+          vi.setSystemTime(Date.UTC(2026, 0, 15, 12, 0, second));
+          await store.put({ kind: "procedural", scope: "agent", agentId: AGENT.id, content, tags: [], importance: 0.5 });
+        }
+        await store.put({ kind: "semantic", scope: "agent", agentId: AGENT.id, content: FACT, tags: [], importance: 0.5 });
+      } finally {
+        vi.useRealTimers();
+      }
+      return (memory: Partial<NonNullable<AgentSpec["memory"]>>) => assembleContextPack({
+        agent: { ...AGENT, memory: { enabled: true, scopes: ["agent"], ...memory } },
+        memory: store,
+        input: { input: "What is the weather station code?" },
+        context: { sessionId: "s-1" },
+      });
     }
-    await store.put({ kind: "semantic", scope: "agent", agentId: AGENT.id, content: "The weather station code is KX41.", tags: [], importance: 0.5 });
-    const assemble = (memory: AgentSpec["memory"]) => assembleContextPack({
-      agent: { ...AGENT, memory },
-      memory: store,
-      input: { input: "What is the weather station code?" },
-      context: { sessionId: "s-1" },
+
+    it.each([{ topK: 8 }, {}])("adds the eight newest rows to those of the search, each row once (%j)", async (limit) => {
+      const assemble = await filled(PROCEDURES);
+      const ranked = contents(await assemble(limit));
+      expect(ranked).toContain(FACT);
+      const both = contents(await assemble({ ...limit, alwaysKinds: ["procedural"] }));
+      expect(both.sort()).toEqual([...new Set([...PROCEDURES.slice(-8), ...ranked])].sort());
     });
-    // Always-rows carry an infinite score; ranked rows keep their retrieval score.
-    const alwaysRows = (pack: Awaited<ReturnType<typeof assemble>>) => pack.entries.filter(({ score }) => score === Number.POSITIVE_INFINITY).length;
 
-    const ranked = await assemble({ enabled: true, scopes: ["agent"], topK: 8 });
-    expect(ranked.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
-
-    const withTopK = await assemble({ enabled: true, scopes: ["agent"], alwaysKinds: ["procedural"], topK: 8 });
-    expect(withTopK.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
-    expect(alwaysRows(withTopK)).toBe(8);
-    expect(withTopK.entries.length - alwaysRows(withTopK)).toBe(ranked.entries.length);
-
-    const unbounded = await assemble({ enabled: true, scopes: ["agent"], alwaysKinds: ["procedural"] });
-    expect(unbounded.entries.map(({ record }) => record.content)).toContain("The weather station code is KX41.");
-    expect(alwaysRows(unbounded)).toBe(8);
+    it("a row that the search finds too stands there once, with its search score", async () => {
+      const found = contents(await (await filled(PROCEDURES))({ topK: 8 })).filter((content) => content !== FACT);
+      expect(found.length).toBeGreaterThan(0);
+      const assemble = await filled([...PROCEDURES.filter((content) => !found.includes(content)), ...found]);
+      const pack = await assemble({ alwaysKinds: ["procedural"], topK: 8 });
+      for (const content of found) {
+        const rows = pack.entries.filter(({ record }) => record.content === content);
+        expect(rows.map(({ score }) => Number.isFinite(score))).toEqual([true]);
+      }
+      // Only the rows that the policy alone brought carry the infinite score.
+      expect(pack.entries.filter(({ score }) => score === Number.POSITIVE_INFINITY)).toHaveLength(8 - found.length);
+    });
   });
 
   describe("alwaysKinds and the answer contract", () => {

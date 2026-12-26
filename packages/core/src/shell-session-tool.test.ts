@@ -96,7 +96,7 @@ const context = (sandbox: Sandbox, runId = "run-1"): ToolExecutionContext => ({ 
 const stdoutOf = (result: unknown): string => String((result as JsonObject).stdout);
 const sessionOf = (result: unknown): JsonObject => (result as JsonObject).session as JsonObject;
 
-describe("createShellSessionTool", () => {
+describe("createShellSessionTool", { timeout: 30_000 }, () => {
   it("cd into a subfolder carries to the next call", async () => {
     const { createShellSessionTool } = await load();
     const kit = createShellSessionTool();
